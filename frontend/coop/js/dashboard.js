@@ -1274,7 +1274,7 @@ const CARRIER_TYPE_LABEL_TH = { Internal: "รถของสหกรณ์เ�
 const VEHICLE_TYPE_LABEL_TH = { Truck: "รถบรรทุก", Pickup: "รถกระบะ", Trailer: "รถพ่วง", Other: "อื่นๆ" };
 const SHIPMENT_STATUS_LABEL_TH = { Pending: "รอดำเนินการ", InTransit: "กำลังเดินทาง", Delivered: "ส่งมอบแล้ว", Cancelled: "ยกเลิกแล้ว" };
 const SHIPMENT_STATUS_BADGE_CLASS = { Pending: "status-pending", InTransit: "status-active", Delivered: "status-completed", Cancelled: "status-declined" };
-const EXCEPTION_TYPE_LABEL_TH = { Damage: "สินค้าเสียหาย", Shortage: "ขาดหาย", Delay: "ล่าช้า", Rejected: "ถูกปฏิเสธรับสินค้า", Other: "อื่นๆ" };
+const EXCEPTION_TYPE_LABEL_TH = { Damage: "สินค้าเสียหาย", Shortage: "ขาดหาย", Delay: "ล่าช้า", Rejected: "ถูกปฏิเสธรับสินค้า", Temperature: "อุณหภูมิผิดเกณฑ์", Other: "อื่นๆ" };
 
 let govEndpointsCache = []; // GET /coop/gov/endpoints — platform-wide reference catalog, used to populate every endpoint dropdown in the M15 section
 const GOV_CONSENT_STATUS_LABEL_TH = { Active: "ใช้งานอยู่", Revoked: "ถูกเพิกถอนแล้ว" };
@@ -1556,6 +1556,7 @@ function shipmentCard(d) {
           <option value="Shortage">ขาดหาย</option>
           <option value="Delay">ล่าช้า</option>
           <option value="Rejected">ถูกปฏิเสธรับสินค้า</option>
+          <option value="Temperature">อุณหภูมิผิดเกณฑ์</option>
           <option value="Other">อื่นๆ</option>
         </select>
         <input type="text" class="reject-reason-input" data-exc-desc-for="${s.shipment_id}" placeholder="รายละเอียด" />
@@ -1570,6 +1571,7 @@ function shipmentCard(d) {
   return `
     <div class="item-card" data-shipment-id="${s.shipment_id}">
       <div class="row"><span class="title">${escapeHtml(s.destination_name)}</span>${badge}</div>
+      ${s.status !== "Cancelled" ? `<div class="detail-line"><a href="shipment-track.html?s=${encodeURIComponent(s.shipment_id)}" style="font-weight:600">📍 ติดตาม GPS และอุณหภูมิ →</a></div>` : ""}
       <div class="detail-line muted">ผู้ขนส่ง: ${escapeHtml(s.carrier_name || "-")}${s.license_plate ? " · ทะเบียน " + escapeHtml(s.license_plate) : ""}${s.driver_name ? " · คนขับ " + escapeHtml(s.driver_name) : ""}</div>
       <div class="detail-line">สินค้ารวม ${s.item_count} รายการ — ${Number(s.total_quantity_ton).toLocaleString("th-TH")} ตัน</div>
       ${itemsHtml}

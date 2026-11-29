@@ -222,7 +222,17 @@ grant_coop_registry.sql
 grant_crop_traceability.sql
 grant_origin_certificate.sql
 grant_coop_lending_restructure.sql
+grant_logistics_tracking.sql
 ```
+
+**เพิ่มเมื่อ 2026-11-29 (5): GPS และอุณหภูมิระหว่างขนส่ง** — รัน `grant_logistics_tracking.sql` (หลัง `grant_logistics_portal.sql`) ครั้งเดียว
+**ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้)
+- รายการขนส่ง (พอร์ทัลสหกรณ์และพอร์ทัลผู้ขนส่ง) › "📍 ติดตาม GPS และอุณหภูมิ" → `coop/shipment-track.html` / `logistics/track.html`
+- **ตำแหน่ง:** มือถือคนขับกด "เริ่มแชร์ตำแหน่ง" (ส่งทุก 30 วินาที ระหว่างสถานะกำลังเดินทาง) หรือกล่อง GPS ติดรถ ส่ง `POST /logistics-iot/readings` พร้อม header `X-Device-Key`
+- **อุณหภูมิ:** เซนเซอร์ผ่าน API เดียวกัน · กรอกค่าที่อ่านได้ · อัปโหลด CSV จาก data logger (หาคอลัมน์เวลา/อุณหภูมิเอง รองรับ พ.ศ. ไม่มีเขตเวลา = เวลาไทย · ไฟล์ซ้ำไม่รับ)
+- สหกรณ์ตั้งเกณฑ์อุณหภูมิต่อเที่ยว → ค่านอกเกณฑ์ครั้งแรกระหว่างเดินทางเปิดข้อยกเว้น "อุณหภูมิผิดเกณฑ์" อัตโนมัติ · หน้าติดตามแสดงแผนที่เส้นทาง (Leaflet + OpenStreetMap)
+  กราฟอุณหภูมิ เวลานอกเกณฑ์ และช่วงที่ไม่มีข้อมูล · ข้อมูลตำแหน่ง/อุณหภูมิเพิ่มได้อย่างเดียว · หน้าตรวจสอบย้อนกลับสาธารณะแสดงสรุปอุณหภูมิ แต่ไม่แสดงพิกัดรถ
+- ถ้า push ก่อนรันไฟล์: หน้าติดตามจะ error ส่วนอื่นใช้ได้
 
 **เพิ่มเมื่อ 2026-11-28 (4): ใบรับรองแหล่งที่มา + ปรับโครงสร้างหนี้** — รัน `grant_origin_certificate.sql` (หลัง `grant_crop_traceability.sql`)
 และ `grant_coop_lending_restructure.sql` (หลัง `grant_coop_lending_marketplace.sql`) อย่างละครั้ง **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้)

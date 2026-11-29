@@ -120,7 +120,7 @@ router.get('/empty-legs', async (req, res, next) => {
 
 router.use(requireLogisticsOrg);
 
-const EXCEPTION_TYPES = ['Damage', 'Shortage', 'Delay', 'Rejected', 'Other'];
+const EXCEPTION_TYPES = ['Damage', 'Shortage', 'Delay', 'Rejected', 'Temperature', 'Other']; // Temperature: grant_logistics_tracking.sql
 const VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup', 'Other'];
 const EMPTY_LEG_STATUSES = ['Open', 'Booked', 'Cancelled', 'Expired'];
 
@@ -658,5 +658,8 @@ router.post('/empty-legs/:id/status', async (req, res, next) => {
     return next(err);
   }
 });
+
+// GPS และอุณหภูมิระหว่างขนส่ง (grant_logistics_tracking.sql) — ใช้สิทธิ์ผ่าน requireLogisticsOrg ข้างบน
+router.use(require('./logisticsTracking').tracking('carrier'));
 
 module.exports = router;

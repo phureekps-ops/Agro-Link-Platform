@@ -13,6 +13,7 @@
  */
 const plotAI = require('./plotAI');
 const { TH_PROVINCE_NAME } = require('./thProvinces');
+const LT = require('./logisticsTracking');
 
 const CODE_RE = /^(LT|PB|FG)-[0-9A-HJKMNP-TV-Z]{8}$/;
 const PREFIX_TYPE = { LT: 'lot', PB: 'batch', FG: 'finished_good' };
@@ -135,6 +136,20 @@ async function loadTrace(c, start, orgId) {
     return acc;
   }, {}));
 
+  // อุณหภูมิระหว่างขนส่ง (grant_logistics_tracking.sql) — สรุปเฉพาะช่วงเดินทาง ไม่มีพิกัดรถ
+  if (shipments.length && (await q("SELECT to_regclass('logistics.temperature_reading') AS t"))[0].t) {
+    const ids = shipments.map((x) => x.shipment_id);
+    const cfg = Object.fromEntries((await q('SELECT shipment_id, temp_min_c, temp_max_c FROM logistics.shipment WHERE shipment_id = ANY($1::uuid[])', [ids])).map((x) => [x.shipment_id, x]));
+    const temps = await q('SELECT shipment_id, recorded_at, temp_c, source FROM logistics.temperature_reading WHERE shipment_id = ANY($1::uuid[]) ORDER BY recorded_at', [ids]);
+    for (const sh of shipments) {
+      const cf = cfg[sh.shipment_id] || {};
+      const tt = temps.filter((x) => x.shipment_id === sh.shipment_id);
+      if (!tt.length && cf.temp_min_c == null && cf.temp_max_c == null) continue;
+      const tc = LT.summarize({ temps: tt, window: { from: sh.dispatched_at, to: sh.delivered_at }, range: { min: cf.temp_min_c, max: cf.temp_max_c } }).temperature;
+      sh.cold_chain = { range: tc.range, readings: tc.readings, min: tc.min, max: tc.max, minutes_out_of_range: tc.minutes_out_of_range, data_gaps: tc.data_gaps, verdict: tc.verdict };
+    }
+  }
+
   const byLot = (arr) => arr.reduce((a, x) => { (a[x.lot_id] = a[x.lot_id] || []).push(x); return a; }, {});
   const delBy = byLot(deliveries); const movBy = byLot(movements);
   const dryBy = Object.fromEntries(drying.map((d) => [d.lot_id, d]));
@@ -203,6 +218,13 @@ function summarize(t) {
 }
 
 /** หน้าสาธารณะ: ไม่มีชื่อ/รหัสสมาชิก ไม่มีพิกัดแปลง ไม่มีชื่อผู้รับปลายทาง */
+function coldChainText(cc) {
+  const r = cc.range;
+  const rng = !r ? '' : (r.min !== null && r.max !== null ? `เกณฑ์ ${r.min}–${r.max}°C · ` : (r.min !== null ? `เกณฑ์ไม่ต่ำกว่า ${r.min}°C · ` : `เกณฑ์ไม่เกิน ${r.max}°C · `));
+  const verdict = { ok: 'อยู่ในเกณฑ์ตลอดการขนส่ง', excursion: `นอกเกณฑ์รวม ${cc.minutes_out_of_range} นาที`, no_range: 'ไม่ได้กำหนดเกณฑ์' }[cc.verdict] || '';
+  return `${rng}วัด ${cc.readings} ครั้ง (${cc.min}–${cc.max}°C) · ${verdict}${cc.data_gaps ? ` · มีช่วงไม่มีข้อมูล ${cc.data_gaps} ช่วง` : ''}`;
+}
+
 function publicView(t, coop) {
   const s = summarize(t);
   const fg = t.start.type === 'finished_good' ? t.finished_goods.find((f) => f.finished_good_id === t.start.id) : null;
@@ -225,6 +247,7 @@ function publicView(t, coop) {
       s.dried_lots ? { step: 'dry', title: 'ลดความชื้น/เก็บในคลัง', from: null, to: null, detail: `บันทึกความชื้น ${t.lots.reduce((a, l) => a + (l.drying ? l.drying.readings : 0), 0)} ครั้ง${s.final_moisture !== null ? ` · ความชื้นสุดท้าย ${s.final_moisture}%` : ''}` } : null,
       ...t.batches.filter((b) => b.status !== 'Cancelled').map((b) => ({ step: 'process', title: `${PROCESS_TH[b.process_type] || 'แปรรูป'}: ${b.output_product_name}`, from: b.started_at, to: b.completed_at, detail: b.yield_pct !== null ? `อัตราผลผลิต ${b.yield_pct}%` : '' })),
       fg ? { step: 'product', title: `สินค้า ${fg.product_name}`, from: fg.recorded_at, to: null, detail: `${fg.trace_code}` } : null,
+      ...(t.shipments || []).filter((x) => x.cold_chain && x.cold_chain.readings).map((x) => ({ step: 'cold_chain', title: 'ขนส่งแบบควบคุมอุณหภูมิ', from: x.dispatched_at, to: x.delivered_at, detail: coldChainText(x.cold_chain) })),
     ].filter(Boolean),
     note: 'ข้อมูลจากระบบบันทึกของสหกรณ์บนแพลตฟอร์ม AgroLink · ผลยืนยันแปลงจากภาพดาวเทียมเป็นการประเมินอัตโนมัติ · ไม่แสดงข้อมูลส่วนบุคคลของสมาชิก',
   };

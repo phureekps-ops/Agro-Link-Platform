@@ -259,6 +259,8 @@ app.use('/mushroom', mushroomRouter);
 app.use('/mushroom-member', mushroomMemberRouter);
 app.use('/mushroom-partner', mushroomPartnerRouter);
 app.use('/mushroom-iot', mushroomIotRouter);
+// อุปกรณ์ GPS/อุณหภูมิบนรถขนส่ง (X-Device-Key) — routes/logisticsTracking.js
+app.use('/logistics-iot', require('./routes/logisticsTracking').iot);
 app.use('/dairy', dairyRouter);
 app.use('/dairy-member', dairyMemberRouter);
 app.use('/dairy-partner', dairyPartnerRouter);

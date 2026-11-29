@@ -1612,7 +1612,7 @@ async function assertShipmentOwned(client, subjectId, shipmentId) {
 
 const CARRIER_TYPES = ['Internal', 'ThirdParty'];
 const VEHICLE_TYPES = ['Truck', 'Pickup', 'Trailer', 'Other'];
-const EXCEPTION_TYPES = ['Damage', 'Shortage', 'Delay', 'Rejected', 'Other'];
+const EXCEPTION_TYPES = ['Damage', 'Shortage', 'Delay', 'Rejected', 'Temperature', 'Other']; // Temperature: grant_logistics_tracking.sql
 
 /**
  * GET /coop/logistics/linkable-orgs?q=... — Verified 'Logistics' orgs this
@@ -4371,5 +4371,8 @@ router.get('/oae/datasets', async (req, res, next) => {
     return next(err);
   }
 });
+
+// GPS และอุณหภูมิระหว่างขนส่ง (grant_logistics_tracking.sql) — /coop/logistics/shipments/:id/tracking ฯลฯ
+router.use('/logistics', require('./logisticsTracking').tracking('coop'));
 
 module.exports = router;

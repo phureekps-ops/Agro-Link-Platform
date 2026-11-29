@@ -92,8 +92,15 @@ test('crop traceability: farmer plot → delivery → lot → drying → milling
     const s = (await db.query(`INSERT INTO logistics.shipment (org_id, carrier_id, destination_name, status, created_by, dispatched_at) VALUES ($1,$2,$3,'InTransit','ขนส่ง',now()) RETURNING shipment_id`, [coop.id, carrier, dest])).rows[0].shipment_id;
     await db.query(`INSERT INTO logistics.shipment_item (shipment_id, item_type, lot_id, finished_good_id, quantity_ton, recorded_by) VALUES ($1,$2,$3,$4,$5,'ขนส่ง')`,
       [s, item.type, item.lot || null, item.fg || null, item.ton]);
+    return s;
   };
-  await ship(`ห้างค้าปลีกปลายทาง ${tag}`, { type: 'FinishedGood', fg: FG.finished_good_id, ton: 1.5 });
+  const fgShip = await ship(`ห้างค้าปลีกปลายทาง ${tag}`, { type: 'FinishedGood', fg: FG.finished_good_id, ton: 1.5 });
+  // ขนส่งควบคุมอุณหภูมิ (grant_logistics_tracking.sql): หน้าสาธารณะเห็นสรุปอุณหภูมิ แต่ไม่เห็นพิกัดรถ
+  await db.query(`UPDATE logistics.shipment SET temp_min_c = 0, temp_max_c = 8, dispatched_at = now() - interval '1 hour' WHERE shipment_id = $1`, [fgShip]);
+  for (const [m, v] of [[50, 4], [40, 5], [30, 6]]) {
+    await db.query(`INSERT INTO logistics.temperature_reading (shipment_id, recorded_at, temp_c, source, recorded_by) VALUES ($1, now() - ($2 || ' minutes')::interval, $3, 'manual', 'คนขับ')`, [fgShip, m, v]);
+  }
+  await db.query(`INSERT INTO logistics.position (shipment_id, recorded_at, lat, lng, source) VALUES ($1, now() - interval '20 minutes', 14.123456, 103.654321, 'driver_app')`, [fgShip]);
   await ship(`โรงสีเอกชนปลายทาง ${tag}`, { type: 'Lot', lot: L2.lot_id, ton: 1 });
 
   await t.test('codes are assigned automatically and searchable', async () => {
@@ -146,7 +153,11 @@ test('crop traceability: farmer plot → delivery → lot → drying → milling
     assert.deepEqual([p.origin.farmers, p.origin.plots, p.origin.plots_confirmed], [2, 2, 1]);
     assert.equal(p.url, `https://trace.example/trace.html?c=${FG.trace_code}`);
     assert.ok(p.steps.some((s) => s.step === 'process' && /สี\/โม่/.test(s.title)));
+    const cold = p.steps.find((s) => s.step === 'cold_chain');
+    assert.ok(cold, 'cold-chain step on the public page');
+    assert.match(cold.detail, /เกณฑ์ 0–8°C · วัด 3 ครั้ง \(4–6°C\) · อยู่ในเกณฑ์ตลอดการขนส่ง/);
     const raw = JSON.stringify(p);
+    assert.ok(!raw.includes('14.123456') && !raw.includes('103.654321'), 'public page leaks vehicle position');
     for (const secret of [f1.name, f2.name, 'farmer_name', 'farmer_code', '"lat"', '"lon"', 'ห้างค้าปลีก', f1.fid]) assert.ok(!raw.includes(secret), `public page leaks ${secret}`);
     const qr = await fetch(`${base}/public/trace/${FG.trace_code}/qr.svg`);
     assert.equal(qr.status, 200);
