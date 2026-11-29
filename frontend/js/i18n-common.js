@@ -133,6 +133,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh_m_f_aqua": {"th": "เกษตรกรผู้เลี้ยงสัตว์น้ำ", "en": "Aquaculture Farmers"},
   "sh_m_f_crop": {"th": "เกษตรกรผู้ปลูกพืช", "en": "Crop Farmers"},
   "sh_m_f_live": {"th": "เกษตรกรผู้เลี้ยงสัตว์บก", "en": "Livestock Farmers"},
+  "sh_m_dairy_dash": {"th": "Dashboard โคนมแห่งชาติ", "en": "National Dairy Dashboard"},
+  "sh_md_dairy_dash": {"th": "ภาพรวมข้อมูลโคนมทั้งประเทศ · เปิดแท็บใหม่", "en": "Nationwide dairy data overview · opens in a new tab"},
   "sh_m_farmer": {"th": "สำหรับเกษตรกร", "en": "For Farmers"},
   "sh_m_farmos": {"th": "Farm OS", "en": "Farm OS"},
   "sh_m_fert": {"th": "ปุ๋ยสั่งตัด", "en": "Custom Fertilizer"},

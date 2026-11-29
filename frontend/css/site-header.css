@@ -83,6 +83,12 @@
 .sh-col a b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
 .sh-col a .sh-d { display: block; font-size: 12.5px; color: var(--sh-muted); line-height: 1.4; margin-top: 2px; }
 .sh-col a.sh-plain { padding: 7px 10px; font-size: 14.5px; font-weight: 500; }
+/* เมนูย่อยใต้รายการ (เช่น Dashboard โคนมแห่งชาติ ใต้เกษตรกรผู้เลี้ยงสัตว์บก) — เยื้องเข้าพร้อมเส้นนำสายตา */
+.sh-col li.sh-sub { position: relative; margin-left: 26px; }
+.sh-col li.sh-sub::before { content: ""; position: absolute; left: -10px; top: -4px; height: 24px; width: 10px; border-left: 2px solid var(--sh-leaf-soft); border-bottom: 2px solid var(--sh-leaf-soft); border-bottom-left-radius: 6px; }
+.sh-col li.sh-sub > a { padding-top: 6px; padding-bottom: 6px; }
+.sh-col li.sh-sub .sh-mi { width: 26px; height: 26px; font-size: 12px; }
+.sh-col li.sh-sub b { font-size: 14px; }
 .sh-feature {
   border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; color: #fff;
   background-color: #123D30;
