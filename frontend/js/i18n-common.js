@@ -162,6 +162,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh_md_bio": {"th": "เปลี่ยนวัสดุเหลือใช้เป็นรายได้", "en": "Turning residues into income"},
   "sh_md_carbon": {"th": "นาเปียกสลับแห้ง (AWD) และการทวนสอบ", "en": "AWD rice and verification"},
   "sh_md_coop": {"th": "Cooperative Digital Hub", "en": "Cooperative Digital Hub"},
+  "sh_m_coop_pilot": {"th": "Pilot Project 10 สหกรณ์", "en": "Pilot Project: 10 Cooperatives"},
+  "sh_md_coop_pilot": {"th": "โครงการนำร่องสหกรณ์ · เปิดแท็บใหม่", "en": "Cooperative pilot programme · opens in a new tab"},
   "sh_md_demo": {"th": "เดินเรื่องการใช้งานจริง 6 ขั้นตอน", "en": "A 6-step product walkthrough"},
   "sh_md_eco": {"th": "AgroLink เชื่อมทุกฝ่ายด้วยข้อมูลเดียวกัน", "en": "One data layer connecting every party"},
   "sh_md_farmer": {"th": "ข้อมูลแปลง การเงิน ตลาด ในที่เดียว", "en": "Plot data, finance and markets in one place"},
