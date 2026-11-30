@@ -223,7 +223,35 @@ grant_crop_traceability.sql
 grant_origin_certificate.sql
 grant_coop_lending_restructure.sql
 grant_logistics_tracking.sql
+grant_auth_login.sql
 ```
+
+**เพิ่มเมื่อ 2026-11-30 (6): เข้าสู่ระบบจริง — OTP ทางมือถือ + LINE Login · ผู้ดูแลรายบุคคล + MFA · เลขบัตรประชาชนแบบ HMAC** —
+รัน `grant_auth_login.sql` ครั้งเดียว **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้) แล้วตั้งค่าใน Render → agrolink-backend → Environment
+(ค่าความลับทั้งหมดใส่ที่ Render เท่านั้น ห้ามส่งในแชตหรือ commit):
+
+| ตัวแปร | ใช้ทำอะไร | ไม่ตั้ง = |
+|---|---|---|
+| `NATIONAL_ID_PEPPER` | สุ่มยาว ≥ 32 ตัว (กด Generate) · ตั้งแล้ว**ห้ามเปลี่ยน** — backend แปลงค่าแฮชเลขบัตรเดิมเป็น HMAC ให้เองตอนเริ่มระบบ | เลขบัตรยังเป็น SHA-256 ล้วน |
+| `AUTH_ENCRYPTION_KEY` | สุ่มยาว ≥ 32 ตัว ใช้เข้ารหัส TOTP secret ของผู้ดูแล (ถ้าเปลี่ยน ผู้ดูแลต้องรีเซ็ต MFA) | ใช้คีย์ที่แยกจาก `JWT_SECRET` แทน |
+| `LINE_LOGIN_CHANNEL_ID` / `LINE_LOGIN_CHANNEL_SECRET` | ช่อง **LINE Login** (สร้างใน LINE Developers ใต้ Provider เดียวกับ LINE OA) · Callback URL = `https://agrolink-backend-vhv6.onrender.com/auth/line/callback` | ไม่มีปุ่ม LINE |
+| `AUTH_CALLBACK_BASE` | `https://agrolink-backend-vhv6.onrender.com` (ต้องตรงกับ Callback URL ข้างบน) | เดาจาก request |
+| `AUTH_ALLOWED_ORIGINS` | โดเมนหน้าเว็บที่ LINE ส่งผู้ใช้กลับได้ คั่นด้วย , (มี www.agrolinkthai.com และ agrolink-frontend.onrender.com ให้แล้ว) | ใช้ค่าเริ่มต้น |
+| `SMS_PROVIDER` = `thaibulksms` + `THAIBULKSMS_API_KEY` / `THAIBULKSMS_API_SECRET` / `THAIBULKSMS_SENDER` | ส่ง OTP ทาง SMS (หรือ `twilio` + `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM`) | ไม่มีช่องเบอร์มือถือ |
+| `AUTH_LEGACY_CLAIM_LOGIN` | `allow` = ทางหนีไฟ ให้รหัสเดิม (oidc…) เข้าได้เหมือนเดิมชั่วคราว | รหัสเดิมใช้ผูกได้ครั้งเดียว |
+
+- **ยังไม่ตั้ง LINE/SMS = ระบบทำงานแบบเดิมทุกอย่าง** (deploy ได้ปลอดภัย) · ตั้งอย่างใดอย่างหนึ่งแล้ว: หน้าเข้าสู่ระบบทุกพอร์ทัลมีช่องเบอร์มือถือ/ปุ่ม LINE
+  รหัสยืนยันตัวตนเดิม (oidc|…) ใช้ได้**ครั้งเดียวเพื่อผูกเบอร์/LINE** แล้วถูกปลดระวาง · เกษตรกรที่สมัครด้วยเบอร์มือถือเข้าด้วย OTP ได้ทันทีโดยไม่ต้องผูก
+- เบอร์/LINE เดียวผูกได้หลายบัญชี (เช่น เป็นทั้งเกษตรกรและเจ้าหน้าที่สหกรณ์) → ระบบให้เลือกบัญชี · หน้า `account-security.html` เพิ่ม/ยกเลิกช่องทาง
+- OTP: 6 หลัก อายุ 5 นาที ผิดได้ 5 ครั้ง ขอใหม่ได้ทุก 60 วินาที ไม่เกิน 5 ครั้ง/ชม./เบอร์ และ 20 ครั้ง/ชม./IP · เก็บเฉพาะ HMAC ของรหัส · เบอร์ที่ไม่มีบัญชีไม่ส่ง SMS
+- **กู้บัญชี:** ผู้ดูแล › 🔐 บัญชีผู้ดูแล & ความปลอดภัย › ค้นหาผู้ใช้ › ออกรหัสกู้บัญชี (RC-…, ใช้ครั้งเดียว 24 ชม., ต้องระบุเหตุผล) → ผู้ใช้กรอกในช่องรหัสเดิม
+  → ช่องทางเดิมทั้งหมดถูกยกเลิก แล้วผูกช่องทางใหม่
+- **ผู้ดูแลรายบุคคล:** เปิดหน้าผู้ดูแลระบบ → "สร้างบัญชีผู้ดูแลคนแรก" (ใช้ `ADMIN_PASSCODE` ได้ครั้งเดียว) → สแกน QR ด้วยแอป Authenticator
+  หลังจากนี้**รหัสกลางใช้เข้าระบบไม่ได้อีก** และ session รหัสกลางเดิมหลุดทันที · ผู้ดูแลคนต่อไปสร้างจากหน้าบัญชีผู้ดูแล (รหัสผ่านชั่วคราว → บังคับตั้ง MFA และเปลี่ยนรหัสผ่าน)
+  ผิด 5 ครั้งล็อก 15 นาที · ทุกคำขอที่เปลี่ยนข้อมูล + การเข้าสู่ระบบ บันทึกใน `authn.admin_action_log` พร้อมชื่อผู้ดูแล
+- ผู้ดูแลคนเดียวทำมือถือหาย (ไม่มีใครรีเซ็ต MFA ให้): รันใน psql `UPDATE authn.platform_admin SET totp_secret_enc = NULL, mfa_enabled_at = NULL WHERE email = 'อีเมล';`
+  แล้วเข้าสู่ระบบใหม่เพื่อสแกน QR
+- ถ้า push ก่อนรันไฟล์: ทุกอย่างทำงานแบบเดิม (ปุ่มใหม่จะตอบว่ายังไม่ได้รัน migration)
 
 **เพิ่มเมื่อ 2026-11-29 (5): GPS และอุณหภูมิระหว่างขนส่ง** — รัน `grant_logistics_tracking.sql` (หลัง `grant_logistics_portal.sql`) ครั้งเดียว
 **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้)

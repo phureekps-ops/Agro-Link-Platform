@@ -251,6 +251,19 @@ registerForm.addEventListener("submit", async (e) => {
         "เจ้าหน้าที่ผู้ดูแลระบบจะตรวจสอบและติดต่อกลับเมื่ออนุมัติแล้ว";
 
     claimValueEl.textContent = body.external_subject_claim || "(ไม่พบรหัส — กรุณาติดต่อผู้ดูแลระบบ)";
+    // เปิดการเข้าด้วยเบอร์มือถือ/LINE แล้ว (backend/src/routes/authn.js): รหัสข้างบนใช้ได้ครั้งเดียวเพื่อผูกเบอร์/LINE
+    const lm = body.login_methods || {};
+    const bindNote = document.getElementById("bindNote") || document.createElement("div");
+    bindNote.id = "bindNote";
+    bindNote.style.cssText = "font-size:13px; line-height:1.6; background:#e9f6ee; color:#1f5f3f; border-radius:8px; padding:10px 12px; margin:10px 0;";
+    if (lm.binding_required) {
+      bindNote.innerHTML = "🔐 ระบบเข้าสู่ระบบด้วย<b>เบอร์มือถือ" + (lm.line ? " หรือ LINE" : "") + "</b> — รหัสข้างบนใช้ได้<b>ครั้งเดียว</b>เพื่อผูกช่องทางเข้าสู่ระบบ" +
+        (portal ? ' <a href="account-security.html?k=' + portal.sessionKey + '">ผูกเบอร์/LINE ตอนนี้เลย</a> (แนะนำ) แล้วครั้งต่อไปเข้าด้วยเบอร์/LINE ได้ทันที'
+          : " หลังได้รับอนุมัติ ให้กรอกรหัสนี้ที่หน้าเข้าสู่ระบบแล้วผูกเบอร์/LINE");
+      claimValueEl.parentNode.parentNode.appendChild(bindNote);
+    } else if (bindNote.parentNode) {
+      bindNote.remove();
+    }
 
     if (portal) {
       localStorage.setItem(portal.sessionKey, JSON.stringify(body));

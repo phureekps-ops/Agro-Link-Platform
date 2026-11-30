@@ -192,6 +192,7 @@
 
     </div>
   </div>
+<script src="js/agrolink-auth.js"></script>
 <script>
 /**
  * เข้าสู่ระบบช่องเดียว: POST /auth/login แล้ว GET /auth/my-portals
@@ -225,6 +226,17 @@
         showError(session.error === "unrecognized_subject_claim" ? "ไม่พบบัญชีที่ตรงกับรหัสยืนยันตัวตนนี้ในระบบ" : "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
         return;
       }
+      await adopt(session);
+    } catch (e) {
+      showError("เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      $("loginBtn").disabled = false;
+    }
+  }
+
+  // session จาก OTP / LINE / รหัสเดิม (js/agrolink-auth.js เรียกฟังก์ชันนี้) → เก็บให้ทุกพอร์ทัลที่บัญชีนี้ใช้ได้
+  async function adopt(session) {
+    try {
       var r2 = await fetch(API_BASE + "/auth/my-portals", { headers: { Authorization: "Bearer " + session.access_token } });
       var mine = await r2.json().catch(function () { return {}; });
       if (!r2.ok) { showError("เข้าสู่ระบบแล้ว แต่ดึงรายการพอร์ทัลไม่สำเร็จ — ใช้ \"เลือกพอร์ทัลเอง\" ด้านล่าง"); return; }
@@ -234,13 +246,13 @@
       render(mine);
     } catch (e) {
       showError("เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่อีกครั้ง");
-    } finally {
-      $("loginBtn").disabled = false;
     }
   }
+  window.AgroLinkAuthAdopt = adopt;
 
   function render(mine) {
     $("loginForm").style.display = "none";
+    renderHide();
     $("myPortals").style.display = "block";
     var who = mine.display_name ? "<b>" + esc(mine.display_name) + "</b>" : "บัญชีนี้";
     if (mine.org_name) who += " · " + esc(mine.org_name);
@@ -256,6 +268,7 @@
     }).join("");
   }
 
+  function renderHide() { var w = document.querySelector(".al-auth"); if (w) w.style.display = "none"; }
   $("loginForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var claim = $("claimInput").value.trim();

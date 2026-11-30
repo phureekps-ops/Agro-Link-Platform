@@ -5,6 +5,9 @@ const crypto = require('crypto');
 const { pool, withSessionContext, withServiceRole, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const membership = require('../lib/membershipClaim');
+const A = require('../lib/authn');
+const nationalIdLib = require('../lib/nationalId');
+const adminAuth = require('../lib/adminAuth');
 
 const router = express.Router();
 
@@ -86,11 +89,8 @@ const ORG_REGISTER_CONSTRAINT_ERRORS = {
 };
 
 // national_id_hash exists specifically so the raw national ID is never
-// stored — only a one-way hash of it. This is a plain SHA-256, adequate for
-// this sandbox; a production system would add a per-deployment pepper.
-function hashNationalId(nationalId) {
-  return crypto.createHash('sha256').update(String(nationalId).trim()).digest('hex');
-}
+// stored — only a one-way hash of it: HMAC(NATIONAL_ID_PEPPER, SHA-256) when
+// the pepper is set, plain SHA-256 otherwise — see src/lib/nationalId.js.
 
 // Real OIDC signup would come back from the IdP with a `sub` claim already
 // assigned. Since no IdP is connected here (same mock as /auth/login), we
@@ -142,8 +142,43 @@ router.post('/login', async (req, res, next) => {
 
     const { subject_type: subjectType, subject_id: subjectId } = result.rows[0];
 
+    // เข้าสู่ระบบจริง (grant_auth_login.sql, routes/authn.js): เมื่อเปิด OTP/LINE แล้ว รหัสเดิมนี้
+    // ใช้ได้เพื่อ "ผูกเบอร์มือถือ/LINE ครั้งแรก" เท่านั้น — ได้ bind_token (30 นาที) แทน session
+    // ผูกสำเร็จ (หรือเข้าด้วยเบอร์ที่สมัครไว้) แล้วรหัสนี้ถูกปลดระวาง ใช้อีกไม่ได้
+    // AUTH_LEGACY_CLAIM_LOGIN=allow = ทางหนีไฟ ให้รหัสเดิมเข้าได้เหมือนเดิม
+    const m = A.methods();
+    if (m.binding_required && A.SUBJECT_TYPES.includes(subjectType)) {
+      let legacy = null;
+      try {
+        legacy = await withServiceRole(async (c) => {
+          const r = (await c.query('SELECT retired_at FROM authn.legacy_claim WHERE subject_type = $1 AND subject_id = $2', [subjectType, subjectId])).rows[0];
+          if (r && r.retired_at) return { retired: true };
+          await c.query(
+            `INSERT INTO authn.legacy_claim (subject_type, subject_id) VALUES ($1, $2) ON CONFLICT (subject_type, subject_id) DO NOTHING`,
+            [subjectType, subjectId],
+          );
+          const d = (await require('./authn').helpers.describe(c, [{ type: subjectType, id: subjectId }]))[0];
+          return { retired: false, displayName: d ? d.display_name : null };
+        });
+      } catch (e) {
+        if (!adminAuth.isMissingSchema(e)) throw e;
+        console.warn('[auth] OTP/LINE configured but grant_auth_login.sql not applied — legacy claim login still allowed');
+      }
+      if (legacy && legacy.retired) {
+        return res.status(401).json({ error: 'legacy_claim_retired' });
+      }
+      if (legacy) {
+        return res.status(403).json({
+          error: 'binding_required',
+          bind_token: A.signAux('bind', { st: subjectType, sid: subjectId }, '30m'),
+          display_name: legacy.displayName,
+          methods: { phone_otp: m.phone_otp, line: m.line },
+        });
+      }
+    }
+
     const token = jwt.sign(
-      { subjectType, subjectId },
+      { subjectType, subjectId, typ: 'access', amr: ['legacy'] },
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || '8h' },
     );
@@ -220,7 +255,7 @@ router.post('/register', async (req, res, next) => {
     });
   }
 
-  const nationalIdHash = hashNationalId(nationalId);
+  const nid = nationalIdLib.hash(nationalId);
   const authSubjectId = generateAuthSubjectId();
 
   try {
@@ -233,13 +268,22 @@ router.post('/register', async (req, res, next) => {
       }
       await client.query('BEGIN');
       try {
+      // ช่วงที่ยังแปลงค่าแฮชเลขบัตรไม่ครบ ตรวจซ้ำทั้งรุ่นเก่าและใหม่
+      const dup = await client.query('SELECT 1 FROM identity.farmer WHERE national_id_hash = ANY($1::text[]) LIMIT 1', [nationalIdLib.candidates(nationalId)]);
+      if (dup.rows.length) {
+        const e = new Error('duplicate national id');
+        e.code = UNIQUE_VIOLATION;
+        e.constraint = 'uq_farmer_national_id_hash';
+        throw e;
+      }
       const { rows } = await client.query(
         `INSERT INTO identity.farmer (full_name, phone, national_id_hash, region_code, district_code, auth_subject_id, status)
          VALUES ($1, $2, $3, $4, $5, $6, 'pending_kyc')
          RETURNING farmer_id`,
-        [fullName, phone, nationalIdHash, regionCode, districtCode, authSubjectId],
+        [fullName, phone, nid.hash, regionCode, districtCode, authSubjectId],
       );
       const newFarmerId = rows[0].farmer_id;
+      await nationalIdLib.markVersion(client, 'identity.farmer', newFarmerId, nid.v);
 
       // Every subject needs a role grant before set_session_context() (and
       // therefore RLS) will recognize them at all — every previously-seeded
@@ -279,6 +323,8 @@ router.post('/register', async (req, res, next) => {
       subject_type: 'farmer',
       subject_id: farmerId,
       status: 'pending_kyc',
+      // ช่องทางเข้าสู่ระบบครั้งต่อไป: เปิด OTP แล้วใช้เบอร์ที่สมัครได้เลย · มีแค่ LINE ให้หน้าเว็บชวนผูก LINE
+      login_methods: A.methods(),
     });
   } catch (err) {
     if (membership.sendClaimError(res, err)) return undefined;
@@ -445,6 +491,8 @@ router.post('/org-register', async (req, res, next) => {
       // whoever holds the string gets in) — just closing the "there is
       // literally no way back in" gap while the mock-OIDC design stands.
       external_subject_claim: authSubjectId,
+      // เมื่อเปิด OTP/LINE แล้ว รหัสข้างบนใช้ได้เพื่อผูกเบอร์/LINE ครั้งแรกเท่านั้น (routes/authn.js)
+      login_methods: A.methods(),
     });
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION) {
@@ -484,12 +532,22 @@ router.post('/admin-login', async (req, res, next) => {
   }
 
   try {
-    if (passcode !== process.env.ADMIN_PASSCODE) {
+    // บัญชีผู้ดูแลรายบุคคล (grant_auth_login.sql): เมื่อมีผู้ดูแลคนแรกแล้ว ปิดการเข้าด้วยรหัสกลาง
+    // ใช้ POST /auth/admin/login (อีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator) แทน
+    const st = await adminAuth.adminState();
+    if (st.migrated && st.count > 0) {
+      return res.status(410).json({ error: 'passcode_login_disabled' });
+    }
+    const want = process.env.ADMIN_PASSCODE || '';
+    const same = want.length > 0 && crypto.timingSafeEqual(
+      crypto.createHash('sha256').update(passcode).digest(), crypto.createHash('sha256').update(want).digest(),
+    );
+    if (!same) {
       return res.status(401).json({ error: 'invalid_passcode' });
     }
 
     const token = jwt.sign(
-      { subjectType: 'platform' },
+      { subjectType: 'platform', typ: 'access', amr: ['passcode'] },
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || '8h' },
     );
@@ -500,6 +558,7 @@ router.post('/admin-login', async (req, res, next) => {
       expires_in: process.env.JWT_EXPIRES_IN || '8h',
       subject_type: 'platform',
       subject_id: null,
+      bootstrap_required: st.migrated,
     });
   } catch (err) {
     return next(err);

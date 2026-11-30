@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — บัญชีผู้ดูแล &amp; ความปลอดภัย</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+  .ac-back { color:#fff; opacity:.85; text-decoration:none; font-size:13px; margin-right:12px; }
+  .ac-wrap { max-width: 1100px; margin: 0 auto; padding: 18px 16px 48px; box-sizing: border-box; }
+  .ac-card { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(27,58,31,.08); padding:16px 18px; margin-bottom:14px; }
+  .ac-card h3 { margin:0 0 4px; font-size:16px; }
+  .ac-card p.sub { margin:0 0 12px; color:#5b6b63; font-size:13.5px; }
+  .ac-table { width:100%; border-collapse:collapse; font-size:14px; }
+  .ac-table th, .ac-table td { text-align:left; padding:8px 6px; border-bottom:1px solid #edf1ee; vertical-align:top; }
+  .ac-table th { font-size:12.5px; color:#5b6b63; font-weight:600; }
+  .ac-pill { display:inline-block; font-size:12px; border-radius:20px; padding:1px 8px; margin:0 4px 2px 0; background:#eef4f0; color:#1f5f3f; }
+  .ac-pill.bad { background:#fdecec; color:#9b1c1c; } .ac-pill.warn { background:#fff4d6; color:#7a5a00; }
+  .ac-btn { border:0; border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; background:#eef4f0; color:#1f5f3f; margin:0 4px 4px 0; }
+  .ac-btn.primary { background:#1f7a4d; color:#fff; } .ac-btn.danger { background:#fdecec; color:#9b1c1c; }
+  .ac-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+  .ac-form label { display:block; font-size:12.5px; color:#4a554d; font-weight:600; margin-bottom:3px; }
+  .ac-form input, .ac-form select { padding:8px 10px; border:1px solid #cfd8d3; border-radius:8px; font:inherit; min-width:200px; }
+  .ac-secret { background:#fff7e0; border:1px dashed #d9a400; border-radius:10px; padding:10px 12px; margin:10px 0; font-size:14px; }
+  .ac-secret code { font-size:18px; letter-spacing:1px; user-select:all; }
+  .ac-empty { color:#5b6b63; font-size:14px; padding:6px 0; }
+  .ac-scroll { overflow-x:auto; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1b3a1f; color:#fff; padding:10px 16px; border-radius:10px; display:none; z-index:9; }
+  #toast.err { background:#9b1c1c; }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><a class="ac-back" href="dashboard.html">← ผู้ดูแลระบบ</a>🔐 บัญชีผู้ดูแล &amp; ความปลอดภัย</div>
+    <div class="who"><span class="name" id="who"></span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
+  </header>
+  <div class="ac-wrap" id="wrap">
+    <div class="ac-card" id="legacyNote" style="display:none">
+      <h3>ยังเข้าด้วยรหัสกลาง</h3>
+      <p class="sub">หน้านี้ใช้ได้เฉพาะบัญชีผู้ดูแลรายบุคคล — ออกจากระบบ แล้วกด "สร้างบัญชีผู้ดูแลคนแรก" ที่หน้าเข้าสู่ระบบ (ใช้รหัสกลางได้ครั้งเดียว)
+        หลังจากนั้นรหัสกลางจะใช้เข้าระบบไม่ได้อีก และทุกการกระทำจะบันทึกว่าใครเป็นผู้ทำ</p>
+    </div>
+
+    <div id="main" style="display:none">
+      <div class="ac-card">
+        <h3>ผู้ดูแลระบบ</h3>
+        <p class="sub">แต่ละคนมีบัญชีของตัวเอง เข้าด้วยอีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator · ใส่รหัสผิด 5 ครั้งล็อก 15 นาที</p>
+        <div class="ac-scroll"><table class="ac-table"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>สถานะ</th><th>เข้าล่าสุด</th><th></th></tr></thead><tbody id="admins"></tbody></table></div>
+        <form class="ac-form" id="addAdmin" style="margin-top:12px">
+          <div><label for="newName">ชื่อผู้ดูแลใหม่</label><input id="newName" required minlength="2" /></div>
+          <div><label for="newEmail">อีเมล</label><input id="newEmail" type="email" required /></div>
+          <button class="ac-btn primary" type="submit">เพิ่มผู้ดูแล</button>
+        </form>
+        <div id="adminSecret"></div>
+      </div>
+
+      <div class="ac-card">
+        <h3>กู้บัญชีผู้ใช้ (ทำโทรศัพท์หาย / เปลี่ยนเบอร์ / เข้าไม่ได้)</h3>
+        <p class="sub">ยืนยันตัวตนผู้ใช้ก่อนเสมอ (เช่น ให้สหกรณ์ต้นสังกัดยืนยัน หรือดูบัตรประชาชนตัวจริง) แล้วออกรหัสกู้บัญชี — ใช้ได้ครั้งเดียวภายใน 24 ชั่วโมง
+          เมื่อผู้ใช้กรอกรหัส ช่องทางเดิมทั้งหมดจะถูกยกเลิกและต้องผูกเบอร์/LINE ใหม่ · ระบบบันทึกว่าผู้ดูแลคนไหนเป็นผู้ออกรหัส</p>
+        <form class="ac-form" id="searchForm">
+          <div><label for="q">ค้นหาชื่อ / เบอร์ / ชื่อหน่วยงาน / เลขผู้เสียภาษี</label><input id="q" required minlength="2" /></div>
+          <button class="ac-btn primary" type="submit">ค้นหา</button>
+        </form>
+        <div class="ac-scroll"><table class="ac-table" style="margin-top:10px"><tbody id="subjects"></tbody></table></div>
+        <div id="rcSecret"></div>
+      </div>
+
+      <div class="ac-card">
+        <h3>ประวัติการกระทำของผู้ดูแล</h3>
+        <p class="sub">ทุกคำขอที่เปลี่ยนข้อมูลในพอร์ทัลผู้ดูแล รวมถึงการเข้าสู่ระบบ/ใส่รหัสผิด (200 รายการล่าสุด)</p>
+        <form class="ac-form"><div><label for="actAdmin">ผู้ดูแล</label><select id="actAdmin"><option value="">ทุกคน</option></select></div></form>
+        <div class="ac-scroll"><table class="ac-table" style="margin-top:10px"><thead><tr><th>เวลา</th><th>ผู้ดูแล</th><th>การกระทำ</th><th>ผล</th></tr></thead><tbody id="actions"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+  <script src="js/api.js"></script>
+  <script>
+  /* global AgroLinkAdminAPI */
+  (function () {
+    "use strict";
+    const API = AgroLinkAdminAPI;
+    const session = API.requireSessionOrRedirect();
+    if (!session) return;
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const when = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "—");
+    const KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน", organization_member: "เจ้าหน้าที่หน่วยงาน", government_officer: "เจ้าหน้าที่ภาครัฐ" };
+    const ERR = {
+      cannot_apply_to_self: "ทำกับบัญชีตัวเองไม่ได้", last_active_admin: "ต้องเหลือผู้ดูแลที่ใช้งานได้อย่างน้อย 1 คน",
+      email_already_exists: "อีเมลนี้มีอยู่แล้ว", invalid_email: "อีเมลไม่ถูกต้อง", reason_required: "กรุณาระบุเหตุผล (5–300 ตัวอักษร)",
+      query_too_short: "พิมพ์อย่างน้อย 2 ตัวอักษร",
+    };
+    function toast(t, err) { const el = $("toast"); el.textContent = t; el.className = err ? "err" : ""; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = "none"; }, 3500); }
+    const fail = (e) => toast(ERR[e.message] || ("ไม่สำเร็จ: " + e.message), true);
+    $("logoutBtn").onclick = () => API.logout();
+    $("who").textContent = session.display_name || "ผู้ดูแลระบบ (รหัสกลาง)";
+    if (!session.admin_id) { $("legacyNote").style.display = ""; return; }
+    $("main").style.display = "";
+
+    function secretBox(target, html) { $(target).innerHTML = '<div class="ac-secret">' + html + "</div>"; }
+
+    async function loadAdmins() {
+      const rows = await API.get("/auth/admin/accounts");
+      $("admins").innerHTML = rows.map((a) => {
+        const pills = [
+          a.active ? '<span class="ac-pill">ใช้งาน</span>' : '<span class="ac-pill bad">ปิดใช้งาน</span>',
+          a.mfa_enabled ? '<span class="ac-pill">MFA</span>' : '<span class="ac-pill warn">ยังไม่ตั้ง MFA</span>',
+          a.locked ? '<span class="ac-pill bad">ล็อกอยู่</span>' : "",
+          a.must_change_password ? '<span class="ac-pill warn">รอเปลี่ยนรหัสผ่าน</span>' : "",
+        ].join("");
+        const self = a.admin_id === session.admin_id;
+        const btn = (act, label, cls) => `<button class="ac-btn ${cls || ""}" data-act="${act}" data-id="${a.admin_id}" data-name="${esc(a.display_name)}">${label}</button>`;
+        const acts = self ? '<span class="ac-pill">คุณ</span>' : [
+          a.locked ? btn("unlock", "ปลดล็อก") : "",
+          btn("reset-password", "รีเซ็ตรหัสผ่าน"),
+          btn("reset-mfa", "รีเซ็ต MFA"),
+          a.active ? btn("deactivate", "ปิดใช้งาน", "danger") : btn("activate", "เปิดใช้งาน"),
+        ].join("");
+        return `<tr><td>${esc(a.display_name)}</td><td>${esc(a.email)}</td><td>${pills}</td><td>${when(a.last_login_at)}</td><td>${acts}</td></tr>`;
+      }).join("");
+      $("actAdmin").innerHTML = '<option value="">ทุกคน</option>' + rows.map((a) => `<option value="${a.admin_id}">${esc(a.display_name)} (${esc(a.email)})</option>`).join("");
+    }
+    $("admins").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-act]");
+      if (!b) return;
+      const act = b.dataset.act; const name = b.dataset.name;
+      const ask = { deactivate: "ปิดใช้งานบัญชี " + name + " ? (เข้าระบบไม่ได้ทันที)", "reset-mfa": "รีเซ็ต MFA ของ " + name + " ? (ต้องสแกน QR ใหม่ตอนเข้าครั้งถัดไป)", "reset-password": "ออกรหัสผ่านชั่วคราวใหม่ให้ " + name + " ?" }[act];
+      if (ask && !window.confirm(ask)) return;
+      b.disabled = true;
+      try {
+        const r = await API.post(`/auth/admin/accounts/${b.dataset.id}/${act}`, {});
+        if (r.temp_password) secretBox("adminSecret", `รหัสผ่านชั่วคราวของ <b>${esc(name)}</b>: <code>${esc(r.temp_password)}</code><br>แสดงครั้งเดียว — ส่งให้เจ้าตัวทางช่องทางที่ปลอดภัย (ไม่ใช่กลุ่มแชต) เจ้าตัวต้องเปลี่ยนรหัสผ่านตอนเข้าครั้งแรก`);
+        toast("บันทึกแล้ว");
+        await loadAdmins(); loadActions();
+      } catch (err) { fail(err); } finally { b.disabled = false; }
+    });
+    $("addAdmin").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const r = await API.post("/auth/admin/accounts", { display_name: $("newName").value.trim(), email: $("newEmail").value.trim() });
+        secretBox("adminSecret", `สร้างบัญชี <b>${esc(r.display_name)}</b> (${esc(r.email)}) แล้ว · รหัสผ่านชั่วคราว: <code>${esc(r.temp_password)}</code><br>แสดงครั้งเดียว — ส่งให้เจ้าตัวทางช่องทางที่ปลอดภัย เจ้าตัวจะต้องสแกน QR ตั้ง MFA และเปลี่ยนรหัสผ่านตอนเข้าครั้งแรก`);
+        $("newName").value = ""; $("newEmail").value = "";
+        await loadAdmins(); loadActions();
+      } catch (err) { fail(err); }
+    });
+
+    $("searchForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("rcSecret").innerHTML = "";
+      try {
+        const rows = await API.get("/auth/admin/subjects?q=" + encodeURIComponent($("q").value.trim()));
+        $("subjects").innerHTML = rows.length ? rows.map((s) => `<tr><td><b>${esc(s.display_name)}</b><br><small>${esc(s.detail)}</small></td>
+          <td>${s.identities ? `ผูกไว้ ${s.identities} ช่องทาง` : '<span class="ac-pill warn">ยังไม่ผูกช่องทาง</span>'}</td>
+          <td><button class="ac-btn primary" data-rc="${s.subject_type}|${s.subject_id}" data-name="${esc(s.display_name)}">ออกรหัสกู้บัญชี</button></td></tr>`).join("")
+          : '<tr><td class="ac-empty">ไม่พบบัญชี</td></tr>';
+      } catch (err) { fail(err); }
+    });
+    $("subjects").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-rc]");
+      if (!b) return;
+      const reason = window.prompt("เหตุผลและวิธีที่ยืนยันตัวตน (บันทึกไว้ตรวจสอบ) เช่น \"ทำโทรศัพท์หาย สหกรณ์ยืนยันตัวตนแล้ว\"");
+      if (reason == null) return;
+      const [type, id] = b.dataset.rc.split("|");
+      try {
+        const r = await API.post("/auth/admin/recovery-codes", { subject_type: type, subject_id: id, reason });
+        secretBox("rcSecret", `รหัสกู้บัญชีของ <b>${esc(r.display_name)}</b> (${KIND[r.subject_type]}): <code>${esc(r.code)}</code><br>
+          ใช้ได้ครั้งเดียวถึง ${when(r.expires_at)} · แสดงครั้งเดียว · ให้ผู้ใช้กรอกรหัสนี้ในช่อง "รหัสยืนยันตัวตนเดิม" ที่หน้าเข้าสู่ระบบของพอร์ทัล แล้วผูกเบอร์/LINE ใหม่`);
+        loadActions();
+      } catch (err) { fail(err); }
+    });
+
+    const METHOD = { LOGIN: "เข้าสู่ระบบ", LOGIN_ENROLL: "เข้าสู่ระบบ (ตั้ง MFA ครั้งแรก)", LOGIN_FAIL: "เข้าสู่ระบบไม่สำเร็จ", MFA_FAIL: "รหัส MFA ผิด", BOOTSTRAP: "สร้างผู้ดูแลคนแรก" };
+    async function loadActions() {
+      const id = $("actAdmin").value;
+      const rows = await API.get("/auth/admin/actions" + (id ? "?admin_id=" + id : ""));
+      $("actions").innerHTML = rows.length ? rows.map((r) => `<tr><td>${when(r.at)}</td><td>${esc(r.display_name || "—")}</td>
+        <td>${esc(METHOD[r.method] || r.method)} <small>${esc(r.path)}</small></td>
+        <td>${r.status >= 400 ? `<span class="ac-pill bad">${r.status}</span>` : `<span class="ac-pill">${r.status || ""}</span>`}</td></tr>`).join("")
+        : '<tr><td class="ac-empty" colspan="4">ยังไม่มีรายการ</td></tr>';
+    }
+    $("actAdmin").addEventListener("change", loadActions);
+    loadAdmins().then(loadActions).catch(fail);
+  })();
+  </script>
+</body>
+</html>

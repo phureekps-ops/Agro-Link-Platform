@@ -1570,7 +1570,9 @@ router.post('/government-officers', async (req, res, next) => {
     return res.status(400).json({ error: 'missing_required_fields', required: ['province_code'] });
   }
 
-  const nationalIdHash = crypto.createHash('sha256').update(String(nationalId).trim()).digest('hex');
+  // eslint-disable-next-line global-require
+  const nationalIdLib = require('../lib/nationalId');
+  const nid = nationalIdLib.hash(nationalId);
   const authSubjectId = `oidc|gov-${crypto.randomUUID()}`;
 
   try {
@@ -1578,8 +1580,9 @@ router.post('/government-officers', async (req, res, next) => {
       try {
         const { rows } = await client.query(
           'SELECT identity.register_government_officer($1, $2, $3, $4, $5, $6, $7, $8) AS officer_id',
-          [fullName, nationalIdHash, scopeType, provinceCode || null, authSubjectId, roleCode, departmentCode, createdBy],
+          [fullName, nid.hash, scopeType, provinceCode || null, authSubjectId, roleCode, departmentCode, createdBy],
         );
+        await nationalIdLib.markVersion(client, 'identity.government_officer', rows[0].officer_id, nid.v);
         await logAccess(client, 'write', 'identity.government_officer', rows[0].officer_id);
         return { officerId: rows[0].officer_id };
       } catch (fnErr) {

@@ -133,6 +133,7 @@ const AgroLinkAdminAPI = (() => {
 
   return {
     getSession,
+    setSession,
     requireSessionOrRedirect,
     login,
     logout,

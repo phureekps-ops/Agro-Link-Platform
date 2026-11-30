@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 
 const { withSessionContext, logAccess } = require('../db/pool');
+const adminAuth = require('../lib/adminAuth');
 
 /**
  * Verifies the `Authorization: Bearer <jwt>` header issued by POST /auth/login
@@ -21,15 +22,20 @@ function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
+    // token ช่วย (bind/select/…) เซ็นด้วยคีย์อื่นอยู่แล้ว — กันไว้อีกชั้น: รับเฉพาะ access token (หรือ token รุ่นเก่าที่ไม่มี typ)
+    if (payload.typ && payload.typ !== 'access') {
+      return res.status(401).json({ error: 'invalid_token' });
+    }
     // Every OTHER subject type must carry a real subjectId (a farmer_id or
-    // org_id) — but 'platform' is deliberately the one exception: there is
-    // no per-admin identity table in this sandbox (see POST
-    // /auth/admin-login), and security.set_session_context() itself
-    // accepts a NULL subject_id specifically for subject_type='platform'.
+    // org_id) — but 'platform' is deliberately the one exception:
+    // security.set_session_context() accepts a NULL subject_id specifically
+    // for subject_type='platform'. ผู้ดูแลระบบรายบุคคล (grant_auth_login.sql)
+    // ถูกระบุด้วย adminId ใน token แทน — ตรวจใน requirePlatform
     if (!payload.subjectType || (payload.subjectType !== 'platform' && !payload.subjectId)) {
       return res.status(401).json({ error: 'malformed_token' });
     }
     req.subject = { subjectType: payload.subjectType, subjectId: payload.subjectId || null };
+    if (payload.subjectType === 'platform') req.subject.adminId = payload.adminId || null;
     return next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
@@ -69,12 +75,32 @@ function requireOrganization(req, res, next) {
 /**
  * Extra gate for the /admin/* slice (platform ops). A valid farmer or
  * organization JWT is still a valid JWT, but it has no business calling
- * these endpoints — only a token issued by POST /auth/admin-login
- * (subjectType='platform') does.
+ * these endpoints — only a platform token does.
+ *
+ * บัญชีผู้ดูแลรายบุคคล (grant_auth_login.sql, src/routes/authn.js):
+ *   - ยังไม่มีผู้ดูแลสักคน (หรือยังไม่รัน migration) → ยอมรับ token รหัสกลางแบบเดิม
+ *   - มีแล้ว → token ต้องมี adminId ของบัญชีที่ยัง active · ต้องเปลี่ยนรหัสผ่านชั่วคราวก่อนจึงทำรายการได้
+ *   - คำขอที่เปลี่ยนข้อมูลทุกครั้งบันทึก admin_id ลง authn.admin_action_log (รู้ว่าใครทำอะไร)
+ * req.admin = { adminId, email, displayName } เมื่อเป็นผู้ดูแลรายบุคคล
  */
-function requirePlatform(req, res, next) {
+async function requirePlatform(req, res, next) {
   if (!req.subject || req.subject.subjectType !== 'platform') {
     return res.status(403).json({ error: 'platform_subject_required' });
+  }
+  const st = await adminAuth.adminState();
+  const { adminId } = req.subject;
+  if (st.migrated && (st.count > 0 || adminId)) {
+    if (!adminId) return res.status(401).json({ error: 'admin_reauth_required' });
+    const a = await adminAuth.getAdmin(adminId);
+    if (!a || !a.active) return res.status(401).json({ error: 'admin_inactive' });
+    req.admin = { adminId: a.admin_id, email: a.email, displayName: a.display_name, mustChangePassword: a.must_change_password };
+    if (a.must_change_password && !req.allowPasswordChangePending) {
+      return res.status(403).json({ error: 'password_change_required' });
+    }
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const path = (req.originalUrl || req.url || '').split('?')[0];
+    res.on('finish', () => { adminAuth.logAction(adminId, req.method, path, res.statusCode, req); });
   }
   return next();
 }

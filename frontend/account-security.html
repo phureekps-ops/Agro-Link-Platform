@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — จัดการช่องทางเข้าสู่ระบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  .sec-list { list-style: none; padding: 0; margin: 8px 0 14px; }
+  .sec-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #dfe7e2; border-radius: 10px; margin-bottom: 8px; }
+  .sec-list .k { font-weight: 600; }
+  .sec-list small { display: block; color: #5b6b63; }
+  .sec-btn { border: 0; border-radius: 8px; padding: 7px 10px; font: inherit; cursor: pointer; background: #fdecec; color: #9b1c1c; }
+  .sec-h { font-weight: 700; margin: 16px 0 6px; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick small { display: block; color: #5b6b63; }
+  .tip { font-size: 13px; color: #5b6b63; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; }
+</style>
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="leaf">🔐</span>
+      <h1>ช่องทางเข้าสู่ระบบ</h1>
+    </div>
+    <p class="login-sub">ผูกเบอร์มือถือหรือ LINE กับบัญชีของท่าน เพื่อใช้เข้าสู่ระบบแทนรหัสยืนยันตัวตนเดิม ผูกไว้มากกว่า 1 ช่องทางจะช่วยให้เข้าได้แม้เปลี่ยนเบอร์หรือเปลี่ยนเครื่อง</p>
+    <div id="errorBox" class="error-box"></div>
+    <div id="view"></div>
+    <div class="divider">ทำโทรศัพท์หาย / เข้าไม่ได้?</div>
+    <p class="tip">ติดต่อผู้ดูแล AgroLink หรือสหกรณ์ของท่านเพื่อยืนยันตัวตน แล้วรับ <b>รหัสกู้บัญชี (RC-…)</b> ใช้ได้ครั้งเดียวภายใน 24 ชั่วโมง
+      นำไปกรอกในช่อง "รหัสยืนยันตัวตนเดิม" ที่หน้าเข้าสู่ระบบ ระบบจะยกเลิกช่องทางเดิมทั้งหมดแล้วให้ผูกช่องทางใหม่</p>
+    <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">กลับไปหน้าเข้าสู่ระบบ</a>
+  </div>
+
+<script src="js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth;
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $("view");
+  function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); }
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน", organization_member: "เจ้าหน้าที่หน่วยงาน", government_officer: "เจ้าหน้าที่ภาครัฐ" };
+
+  function payload(tok) {
+    try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; }
+  }
+  /** session ที่เข้าอยู่ในเบราว์เซอร์นี้ (ทุกพอร์ทัล) — ไม่นับผู้ดูแลระบบ */
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i);
+      if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session" || k === "agrolink_insurance_demo_session") continue;
+      var s; try { s = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      var p = s && s.access_token && payload(s.access_token);
+      if (!p || !KIND[p.subjectType] || (p.exp && p.exp * 1000 < Date.now())) continue;
+      var id = p.subjectType + ":" + p.subjectId;
+      if (seen[id]) continue;
+      seen[id] = true;
+      out.push({ key: k, session: s, type: p.subjectType, name: s.display_name || "" });
+    }
+    return out;
+  }
+
+  async function show(acc) {
+    showErr("");
+    var u = new URL(window.location.href); u.searchParams.set("k", acc.key); history.replaceState(null, "", u.toString());
+    var tok = acc.session.access_token;
+    var data;
+    try { data = await X.api("GET", "/auth/identities", undefined, tok); } catch (e) {
+      if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
+      showErr(X.msg(e.body)); return;
+    }
+    X.injectStyle();
+    view.innerHTML = "";
+    view.appendChild(X.el('<div class="sec-h">' + X.esc(acc.name || KIND[acc.type]) + ' <small style="font-weight:400;color:#5b6b63">· ' + KIND[acc.type] + '</small></div>'));
+    var list = X.el('<ul class="sec-list"></ul>');
+    if (!data.identities.length) list.appendChild(X.el('<li><span>ยังไม่ได้ผูกช่องทางใด — ผูกอย่างน้อย 1 ช่องทางด้านล่าง</span></li>'));
+    data.identities.forEach(function (it) {
+      var li = X.el('<li><span><span class="k">' + (it.kind === "phone" ? "📱 " : "💬 ") + X.esc(it.label) + '</span><small>ผูกเมื่อ ' +
+        new Date(it.verified_at).toLocaleDateString("th-TH") + (it.last_used_at ? " · ใช้ล่าสุด " + new Date(it.last_used_at).toLocaleString("th-TH") : "") + '</small></span></li>');
+      if (data.identities.length > 1) {
+        var b = X.el('<button type="button" class="sec-btn">ยกเลิก</button>');
+        b.addEventListener("click", async function () {
+          if (!window.confirm("ยกเลิกช่องทาง " + it.label + " ?")) return;
+          try { await X.api("POST", "/auth/identities/" + it.identity_id + "/revoke", {}, tok); show(acc); } catch (e) { showErr(X.msg(e.body)); }
+        });
+        li.appendChild(b);
+      }
+      list.appendChild(li);
+    });
+    view.appendChild(list);
+    var box = X.el('<div class="al-auth"></div>');
+    view.appendChild(box);
+    if (data.methods.phone_otp) {
+      box.appendChild(X.el('<div class="sec-h">เพิ่มเบอร์มือถือ</div>'));
+      X.phoneFlow(box, { purpose: "bind", accessToken: tok, onError: showErr, onResult: function () { show(acc); } });
+    }
+    if (data.methods.line) {
+      box.appendChild(X.el('<div class="sec-h">ผูกกับ LINE</div>'));
+      X.lineButton(box, { mode: "bind", accessToken: tok, onError: showErr }, "ผูกบัญชีนี้กับ LINE");
+    }
+    if (!data.methods.phone_otp && !data.methods.line) {
+      view.appendChild(X.el('<p class="tip">ระบบยังไม่เปิดการเข้าสู่ระบบด้วยเบอร์มือถือหรือ LINE — ใช้รหัสยืนยันตัวตนเดิมไปก่อน</p>'));
+    }
+  }
+
+  function pick(list) {
+    view.innerHTML = '<div class="sec-h">เลือกบัญชีที่ต้องการจัดการ</div>';
+    list.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "acc-pick";
+      b.innerHTML = "<b>" + X.esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small>";
+      b.addEventListener("click", function () { show(a); });
+      view.appendChild(b);
+    });
+  }
+
+  async function start() {
+    var list = sessions();
+    var want = new URLSearchParams(window.location.search).get("k");
+    await X.handleReturn(function (r) {
+      if (r.bound) showErr("");
+    }, showErr);
+    if (!list.length) {
+      view.innerHTML = '<p class="tip">ยังไม่ได้เข้าสู่ระบบในเบราว์เซอร์นี้ — เข้าสู่ระบบที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้</p>';
+      return;
+    }
+    var chosen = list.filter(function (a) { return a.key === want; })[0];
+    if (chosen || list.length === 1) show(chosen || list[0]); else pick(list);
+  }
+  start();
+})();
+</script>
+</body>
+</html>

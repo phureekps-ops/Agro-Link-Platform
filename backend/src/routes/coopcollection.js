@@ -2993,15 +2993,9 @@ router.get('/finance/revenue-by-function', async (req, res, next) => {
  * ============================================================================
  */
 
-// national_id_hash exists specifically so the raw national ID is never
-// stored — only a one-way hash of it. Same convention (and same caveat
-// about a real deployment needing a per-deployment pepper) as
-// hashNationalId() in auth.js — duplicated here rather than imported,
-// same one-line-helper-not-worth-coupling-files-together reasoning
-// admin.js's own generateOrgAuthSubjectId() comment already gives.
-function hashNationalId(nationalId) {
-  return crypto.createHash('sha256').update(String(nationalId).trim()).digest('hex');
-}
+// national_id_hash: never the raw national ID — HMAC(pepper, SHA-256) or
+// plain SHA-256 until NATIONAL_ID_PEPPER is set (src/lib/nationalId.js).
+const nationalIdLib = require('../lib/nationalId');
 
 function generateStaffAuthSubjectId() {
   return `oidc|staff-${crypto.randomUUID()}`;
@@ -3072,7 +3066,7 @@ router.post('/staff', async (req, res, next) => {
     return res.status(400).json({ error: 'missing_required_fields', required: ['full_name', 'national_id', 'role_code', 'created_by'] });
   }
 
-  const nationalIdHash = hashNationalId(nationalId);
+  const nid = nationalIdLib.hash(nationalId);
   const authSubjectId = generateStaffAuthSubjectId();
 
   try {
@@ -3080,8 +3074,9 @@ router.post('/staff', async (req, res, next) => {
       try {
         const { rows } = await client.query(
           'SELECT identity.register_staff_member($1, $2, $3, $4, $5, $6) AS member_id',
-          [subjectId, fullName, nationalIdHash, authSubjectId, roleCode, createdBy],
+          [subjectId, fullName, nid.hash, authSubjectId, roleCode, createdBy],
         );
+        await nationalIdLib.markVersion(client, 'identity.organization_member', rows[0].member_id, nid.v);
         await logAccess(client, 'write', 'identity.organization_member', rows[0].member_id);
         return { memberId: rows[0].member_id };
       } catch (fnErr) {

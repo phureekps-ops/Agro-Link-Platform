@@ -51,6 +51,10 @@ document.querySelectorAll("[data-page]").forEach((btn) => {
 // คนละหน้า — ตอนนี้รวมเป็นไฟล์เดียวจึงเหลือไว้ชุดเดียว)
 // ============================================================
 const session = AgroLinkAdminAPI.requireSessionOrRedirect();
+// ผู้ดูแลรายบุคคล (grant_auth_login.sql): แสดงชื่อคนที่เข้าอยู่ · session รหัสกลางแบบเดิมไม่มีชื่อ
+if (session && session.display_name && document.getElementById("adminWho")) {
+  document.getElementById("adminWho").textContent = session.display_name;
+}
 
 const toastEl = document.getElementById("toast");
 function toast(message, isError = false) {

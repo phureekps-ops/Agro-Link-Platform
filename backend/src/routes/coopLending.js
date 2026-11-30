@@ -25,6 +25,7 @@ const L = require('../lib/coopLending');
 const C = require('../lib/coopControls');
 const bank = require('../lib/bankGateway');
 const objectStorage = require('../lib/storage');
+const nationalIdLib = require('../lib/nationalId');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
@@ -525,8 +526,10 @@ savings.post('/staff', wrap(async (req, res) => {
   const authSubjectId = `oidc|staff-${crypto.randomUUID()}`;
   const out = await orgTx(req, async (c) => {
     const actor = await actorOf(c, req);
+    const h = nationalIdLib.hash(nid);
     const id = (await c.query('SELECT identity.register_staff_member($1,$2,$3,$4,$5,$6) AS id',
-      [req.org.org_id, fullName, crypto.createHash('sha256').update(nid).digest('hex'), authSubjectId, role, actor.label])).rows[0].id;
+      [req.org.org_id, fullName, h.hash, authSubjectId, role, actor.label])).rows[0].id;
+    await nationalIdLib.markVersion(c, 'identity.organization_member', id, h.v);
     return { member_id: id, auth_subject_id: authSubjectId };
   });
   res.status(201).json(out);

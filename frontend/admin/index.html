@@ -18,17 +18,72 @@
 
     <div id="errorBox" class="error-box"></div>
 
-    <form id="loginForm">
+    <!-- ขั้นตอนเข้าสู่ระบบผู้ดูแลรายบุคคล (js/login.js) — แสดงทีละขั้นตาม GET /auth/admin/status -->
+    <div id="stepLoading" class="hint">กำลังตรวจสอบระบบ…</div>
+
+    <form id="loginForm" style="display:none">
+      <div class="field">
+        <label for="emailInput">อีเมลผู้ดูแลระบบ</label>
+        <input type="email" id="emailInput" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="passwordInput">รหัสผ่าน</label>
+        <input type="password" id="passwordInput" autocomplete="current-password" required />
+      </div>
+      <button type="submit" class="btn btn-primary" id="loginBtn">ถัดไป</button>
+      <div class="hint" style="margin-top:10px">บัญชีผู้ดูแลรายบุคคล + รหัส 6 หลักจากแอป Authenticator (Google Authenticator, Microsoft Authenticator ฯลฯ)
+        ทุกการกระทำถูกบันทึกว่าผู้ดูแลคนไหนเป็นผู้ทำ · ลืมรหัสผ่าน/เปลี่ยนเครื่อง ให้ผู้ดูแลคนอื่นรีเซ็ตให้</div>
+    </form>
+
+    <form id="mfaForm" style="display:none">
+      <div class="field">
+        <label for="mfaInput">รหัส 6 หลักจากแอป Authenticator</label>
+        <input type="text" id="mfaInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required style="letter-spacing:6px;text-align:center;font-size:20px" />
+      </div>
+      <button type="submit" class="btn btn-primary" id="mfaBtn">ยืนยัน</button>
+    </form>
+
+    <form id="enrollForm" style="display:none">
+      <div class="field">
+        <label>ตั้งค่ายืนยันตัวตน 2 ขั้น (บังคับ)</label>
+        <div class="hint">1) เปิดแอป Authenticator บนมือถือ → เพิ่มบัญชี → สแกน QR นี้<br>2) กรอกรหัส 6 หลักที่แอปแสดง</div>
+        <div id="enrollQr" style="width:200px;max-width:100%;margin:10px auto;background:#fff"></div>
+        <div class="hint">สแกนไม่ได้? กรอกรหัสนี้ในแอปแทน: <code id="enrollSecret" style="word-break:break-all"></code></div>
+      </div>
+      <div class="field">
+        <label for="enrollInput">รหัส 6 หลักจากแอป</label>
+        <input type="text" id="enrollInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required style="letter-spacing:6px;text-align:center;font-size:20px" />
+      </div>
+      <button type="submit" class="btn btn-primary" id="enrollBtn">ยืนยันและเข้าสู่ระบบ</button>
+    </form>
+
+    <form id="pwForm" style="display:none">
+      <div class="hint" style="margin-bottom:10px;font-size:13px">ต้องเปลี่ยนรหัสผ่านชั่วคราวก่อนใช้งาน (อย่างน้อย 12 ตัวอักษร)</div>
+      <div class="field"><label for="pwCurrent">รหัสผ่านปัจจุบัน (ชั่วคราว)</label><input type="password" id="pwCurrent" autocomplete="current-password" required /></div>
+      <div class="field"><label for="pwNew">รหัสผ่านใหม่</label><input type="password" id="pwNew" autocomplete="new-password" minlength="12" required /></div>
+      <div class="field"><label for="pwNew2">ยืนยันรหัสผ่านใหม่</label><input type="password" id="pwNew2" autocomplete="new-password" minlength="12" required /></div>
+      <button type="submit" class="btn btn-primary" id="pwBtn">บันทึกรหัสผ่าน</button>
+    </form>
+
+    <form id="bootstrapForm" style="display:none">
+      <div class="hint" style="margin-bottom:10px;font-size:13px;line-height:1.6">ยังไม่มีบัญชีผู้ดูแลรายบุคคล — สร้างบัญชีแรก (ใช้รหัสกลาง <code>ADMIN_PASSCODE</code> ได้ครั้งเดียว
+        หลังจากนี้รหัสกลางจะใช้เข้าระบบไม่ได้อีก ผู้ดูแลคนต่อไปให้สร้างจากหน้า "บัญชีผู้ดูแล & ความปลอดภัย")</div>
+      <div class="field"><label for="bsPasscode">รหัสกลางผู้ดูแลระบบ (ADMIN_PASSCODE)</label><input type="password" id="bsPasscode" autocomplete="off" required /></div>
+      <div class="field"><label for="bsName">ชื่อผู้ดูแล</label><input type="text" id="bsName" required /></div>
+      <div class="field"><label for="bsEmail">อีเมล</label><input type="email" id="bsEmail" autocomplete="username" required /></div>
+      <div class="field"><label for="bsPw">รหัสผ่าน (อย่างน้อย 12 ตัวอักษร)</label><input type="password" id="bsPw" autocomplete="new-password" minlength="12" required /></div>
+      <div class="field"><label for="bsPw2">ยืนยันรหัสผ่าน</label><input type="password" id="bsPw2" autocomplete="new-password" minlength="12" required /></div>
+      <button type="submit" class="btn btn-primary" id="bsBtn">สร้างบัญชีผู้ดูแลคนแรก</button>
+      <a href="#" id="bsLegacy" class="hint" style="display:block;text-align:center;margin-top:10px">เข้าด้วยรหัสกลางแบบเดิมไปก่อน</a>
+    </form>
+
+    <form id="passcodeForm" style="display:none">
       <div class="field">
         <label for="passcodeInput">รหัสผ่านผู้ดูแลระบบ (Admin Passcode)</label>
         <input type="password" id="passcodeInput" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ" autocomplete="off" required />
-        <div class="hint">
-          หมายเหตุ: สภาพแวดล้อมนี้ยังไม่มีระบบบัญชีผู้ดูแลรายบุคคล (ไม่มี MFA / SSO จริง) —
-          จึงใช้รหัสผ่านกลางชุดเดียว (ตั้งค่าที่ <code>ADMIN_PASSCODE</code> ใน <code>.env</code> ฝั่ง backend)
-          แทนการยืนยันตัวตนของผู้ดูแลแต่ละคน ระบบจริงต้องมีบัญชีผู้ดูแลรายบุคคลเพื่อให้ตรวจสอบย้อนกลับ (audit) ได้ว่าใครเป็นผู้ทำรายการ
-        </div>
+        <div class="hint">รหัสกลางชุดเดียว (ADMIN_PASSCODE) ใช้ได้จนกว่าจะสร้างบัญชีผู้ดูแลรายบุคคลคนแรก — ควรสร้างโดยเร็วเพื่อให้ตรวจสอบย้อนกลับได้ว่าใครทำรายการ</div>
       </div>
-      <button type="submit" class="btn btn-primary" id="loginBtn">เข้าสู่ระบบ</button>
+      <button type="submit" class="btn btn-primary" id="passcodeBtn">เข้าสู่ระบบ</button>
     </form>
 
     <div class="divider">เกษตรกร / ผู้ปล่อยกู้ / ผู้รับซื้อผลผลิตการเกษตร / ผู้ให้บริการเครื่องจักรกล / ผู้ให้บริการขนส่ง / ผู้จำหน่ายปัจจัยการผลิต?</div>

@@ -162,6 +162,8 @@ app.get('/health', (_req, res) => {
 
 // portals.js — GET /auth/my-portals for the single login box on login.html
 app.use('/auth/my-portals', portalsRouter.router);
+// authn.js — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + ผู้ดูแลรายบุคคลพร้อม MFA (grant_auth_login.sql)
+app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
 // ldd.js — ข้อมูลดินกรมพัฒนาที่ดินสำหรับปุ๋ยสั่งตัด (grant_fertilizer_ldd.sql).
 // Mounted before '/farmer' and '/admin' for the same reason as plotai.js.
@@ -304,6 +306,15 @@ require('./lib/dairyIot').start();
 require('./lib/coopLending').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
+
+// เลขบัตรประชาชน: ตรวจ migration แล้วแปลงค่าแฮชเดิมเป็น HMAC เมื่อมี NATIONAL_ID_PEPPER (src/lib/nationalId.js)
+require('./lib/nationalId').init(require('./db/pool').withServiceRole)
+  .catch((e) => console.error('[national-id] init failed:', e.message));
+if (process.env.NODE_ENV === 'production') {
+  const { methods } = require('./lib/authn');
+  const m = methods();
+  console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
+}
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {

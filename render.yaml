@@ -49,6 +49,20 @@ services:
         generateValue: true
       - key: NODE_ENV
         value: production
+      # เข้าสู่ระบบจริง (backend/src/routes/authn.js, DEPLOY.md รายการ 2026-11-30 (6)) — บริการที่ deploy แล้ว
+      # ต้องเพิ่มค่าเองใน Render Dashboard → Environment (แก้ไฟล์นี้อย่างเดียวไม่ส่งค่าไปให้บริการเดิม)
+      - key: NATIONAL_ID_PEPPER
+        generateValue: true
+      - key: AUTH_ENCRYPTION_KEY
+        generateValue: true
+      - key: LINE_LOGIN_CHANNEL_ID
+        sync: false
+      - key: LINE_LOGIN_CHANNEL_SECRET
+        sync: false
+      - key: AUTH_CALLBACK_BASE
+        sync: false
+      - key: SMS_PROVIDER
+        sync: false
       # P7 (RAP-T readiness roadmap) — Sentinel Hub (Copernicus Data Space
       # Ecosystem) real NDVI integration, see backend/src/lib/sentinelHub.js.
       # sync: false (not generateValue) because these come from the user's

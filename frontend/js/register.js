@@ -74,8 +74,10 @@ registerForm.addEventListener("submit", async (e) => {
   try {
     // Backend auto-issues a session token on success (same shape as login)
     // and stores it via AgroLinkAPI.register() itself — see js/api.js.
-    await AgroLinkAPI.register({ fullName, phone, nationalId, regionCode, districtCode, memberships: membershipPicker.value() });
-    window.location.href = "dashboard.html";
+    const body = await AgroLinkAPI.register({ fullName, phone, nationalId, regionCode, districtCode, memberships: membershipPicker.value() });
+    // เปิด OTP แล้ว = ครั้งต่อไปเข้าด้วยเบอร์ที่สมัครได้เลย · มีแค่ LINE = พาไปผูก LINE ก่อน (ไม่งั้นเข้าครั้งหน้าไม่ได้)
+    const m = (body && body.login_methods) || {};
+    window.location.href = m.line && !m.phone_otp ? "account-security.html?k=agrolink_farmer_session" : "dashboard.html";
   } catch (err) {
     const messages = {
       missing_required_fields: "กรุณากรอกข้อมูลให้ครบถ้วน",
