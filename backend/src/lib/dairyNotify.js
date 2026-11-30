@@ -302,9 +302,8 @@ function kick() {
 let interval = null;
 /** Retry sweep every 60 s (called once from server.js). */
 function start() {
-  if (interval || process.env.NODE_ENV === 'test') return;
-  interval = setInterval(() => { flush(); }, 60000);
-  if (interval.unref) interval.unref();
+  if (interval) return;
+  interval = require('./jobs').schedule('dairy-line-notify-retry', 60000, () => flush()); // eslint-disable-line global-require
 }
 
 module.exports = {

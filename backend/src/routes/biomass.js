@@ -1,6 +1,7 @@
 const express = require('express');
 
 const { withSessionContext, withServiceRole, logAccess } = require('../db/pool');
+const media = require('../lib/media');
 const { requireAuth, requireOrganizationOrStaff, resolveEffectiveOrgSubject } = require('../middleware/auth');
 
 const router = express.Router();
@@ -221,7 +222,9 @@ router.put('/profile', async (req, res, next) => {
            is_active = EXCLUDED.is_active,
            updated_at = now()
          RETURNING description, capacity_note, contact_phone, cover_photo_data_url, is_active, updated_at`,
-        [subjectId, description || null, capacityNote || null, contactPhone || null, coverPhotoDataUrl || null, isActive],
+        [subjectId, description || null, capacityNote || null, contactPhone || null,
+          // รับเฉพาะ data:image/… หรือ URL รูปของระบบนี้ (เดิมรับข้อความอะไรก็ได้ แล้วไปแสดงใน <img src> ของหน้าไดเรกทอรีสาธารณะ)
+          await media.acceptImage(client, coverPhotoDataUrl, { ownerOrgId: subjectId, source: 'biomass.producer_profile', req }), isActive],
       );
       await logAccess(client, 'write', 'biomass.producer_profile', subjectId);
       return rows[0];

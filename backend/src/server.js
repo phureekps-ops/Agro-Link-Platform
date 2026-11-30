@@ -137,7 +137,14 @@ const app = express();
 // -- the app has no cookie-based auth (see middleware/requireAuth.js,
 // Authorization: Bearer <jwt>), so there is nothing new exposed by also
 // allowing credentials.
-app.use(cors({ origin: true, credentials: true }));
+// 2026-11-30: จำกัด CORS เฉพาะโดเมนของ AgroLink (เดิม origin: true = ทุกเว็บเรียก API ได้)
+// + security headers + จำกัดจำนวนคำขอต่อ IP — ดู src/lib/httpSecurity.js (เพิ่มโดเมนด้วย CORS_ALLOWED_ORIGINS)
+const httpSecurity = require('./lib/httpSecurity');
+
+app.disable('x-powered-by');
+app.use(httpSecurity.securityHeaders);
+app.use(cors(httpSecurity.corsOptions()));
+app.use(httpSecurity.createRateLimiter());
 // LINE webhook verifies an HMAC over the RAW body, so it is mounted before
 // express.json() and parses its own body (src/routes/line.js).
 const lineRouter = require('./routes/line');
@@ -156,8 +163,16 @@ app.use((req, _res, next) => {
   next();
 });
 
+// รูปสาธารณะจาก object storage (Cloudflare R2) — src/routes/media.js
+app.use('/media', require('./routes/media'));
+
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'agrolink-farmer-portal-api' });
+  res.json({ status: 'ok', service: 'agrolink-farmer-portal-api', storage: require('./lib/storage').driverName() });
+});
+// สถานะงานตั้งเวลา (src/lib/jobs.js) — ไม่มีข้อมูลผู้ใช้ ใช้ตั้ง uptime monitor ว่างานยังเดินอยู่
+app.get('/health/jobs', (_req, res) => {
+  const jobsLib = require('./lib/jobs');
+  res.set('Cache-Control', 'no-store').json({ enabled: jobsLib.enabled(), jobs: jobsLib.status() });
 });
 
 // portals.js — GET /auth/my-portals for the single login box on login.html
@@ -292,6 +307,9 @@ app.use((req, res) => {
 // Central error handler — keeps stack traces out of API responses.
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  // ข้อผิดพลาดจากการตรวจข้อมูล (เช่น รูปไม่ถูกต้อง src/lib/media.js) — ตอบตามที่กำหนด ไม่ใช่ 500
+  if (err && err.expose && err.status && err.status < 500) return res.status(err.status).json(err.expose);
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'payload_too_large' });
   console.error('[http] unhandled error', err);
   const status = err.status || 500;
   res.status(status).json({ error: err.publicMessage || 'internal_error' });
@@ -307,6 +325,16 @@ require('./lib/coopLending').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 
+// ไฟล์และรูป: เมื่อตั้ง S3_* (Cloudflare R2) แล้ว ย้ายไฟล์บนดิสก์เครื่องนี้ + รูป base64 เดิมในฐานข้อมูลขึ้น bucket (ทำครั้งเดียว ทีละเครื่อง)
+if (process.env.NODE_ENV !== 'test' && require('./lib/storage').driverName() === 's3') {
+  const { withServiceRole } = require('./db/pool');
+  setTimeout(() => {
+    require('./lib/jobs').runOnce('storage-migrate', async () => {
+      await require('./lib/storage').migrateLocalFiles();
+      await require('./lib/media').migrateLegacy(withServiceRole);
+    });
+  }, 10e3).unref();
+}
 // เลขบัตรประชาชน: ตรวจ migration แล้วแปลงค่าแฮชเดิมเป็น HMAC เมื่อมี NATIONAL_ID_PEPPER (src/lib/nationalId.js)
 require('./lib/nationalId').init(require('./db/pool').withServiceRole)
   .catch((e) => console.error('[national-id] init failed:', e.message));

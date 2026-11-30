@@ -260,14 +260,9 @@ async function checkOffline(c) {
 
 let interval = null;
 function start() {
-  if (interval || process.env.NODE_ENV === 'test') return;
+  if (interval) return;
   const { withServiceRole } = require('../db/pool'); // eslint-disable-line global-require
-  interval = setInterval(() => {
-    withServiceRole((c) => checkOffline(c)).catch((err) => {
-      if (err.code !== '42703' && err.code !== '42P01') console.error('[dairy-gateway] offline check failed', err.message);
-    });
-  }, 60000);
-  if (interval.unref) interval.unref();
+  interval = require('./jobs').schedule('dairy-gateway-offline', 60000, () => withServiceRole((c) => checkOffline(c))); // eslint-disable-line global-require
 }
 
 module.exports = {

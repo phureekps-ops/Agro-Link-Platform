@@ -265,27 +265,20 @@ function methods() {
   return { phone_otp: phone, line, binding_required: enforced && legacy !== 'allow', legacy_claim_login: enforced ? legacy : 'allow' };
 }
 
-/** origin ที่ยอมให้ LINE ส่งผู้ใช้กลับไป (กัน open redirect) */
+/** หน้าเว็บที่ LINE ส่งผู้ใช้กลับไปได้ (กัน open redirect) = โดเมนเดียวกับที่ CORS อนุญาต (src/lib/httpSecurity.js) */
 function allowedOrigins() {
-  const set = new Set(['https://www.agrolinkthai.com', 'https://agrolinkthai.com', 'https://agrolink-frontend.onrender.com']);
-  for (const v of [process.env.PUBLIC_SITE_URL, ...(String(process.env.AUTH_ALLOWED_ORIGINS || '').split(','))]) {
-    try { if (v && v.trim()) set.add(new URL(v.trim()).origin); } catch (e) { /* ข้ามค่าที่ไม่ใช่ URL */ }
-  }
-  return set;
+  return require('./httpSecurity').originList(); // eslint-disable-line global-require
 }
 function isAllowedReturn(url) {
   let u;
   try { u = new URL(url); } catch (e) { return false; }
   if (!['https:', 'http:'].includes(u.protocol)) return false;
-  if (!isProduction() && ['localhost', '127.0.0.1'].includes(u.hostname)) return true;
-  return u.protocol === 'https:' && allowedOrigins().has(u.origin);
+  return require('./httpSecurity').isAllowedOrigin(u.origin); // eslint-disable-line global-require
 }
 
-// IP ผู้ใช้สำหรับจำกัดจำนวนครั้ง: ใช้ค่าท้ายสุดของ X-Forwarded-For (proxy ของ Render เติมให้เอง)
-// ค่าแรก ๆ ผู้ใช้ปลอมมาเองได้ จึงไม่ใช้
+// IP ผู้ใช้สำหรับจำกัดจำนวนครั้ง — ดู src/lib/httpSecurity.js (Render อยู่หลัง Cloudflare: ใช้ CF-Connecting-IP)
 function clientIp(req) {
-  const xf = String(req.get('x-forwarded-for') || '').split(',').map((x) => x.trim()).filter(Boolean).pop();
-  return xf || req.ip || req.socket?.remoteAddress || '';
+  return require('./httpSecurity').clientIp(req); // eslint-disable-line global-require
 }
 
 module.exports = {

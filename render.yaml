@@ -31,8 +31,11 @@ services:
   - type: web
     runtime: node
     name: agrolink-backend
-    plan: free
+    # 2026-11-30: แผนที่ไม่หลับ (เดิม free หลับหลังไม่มีคนใช้ 15 นาที → งานตั้งเวลาใน src/lib/jobs.js หยุดตาม)
+    # 0.5c-512mb = ชื่อแผน Starter แบบใหม่ของ Render (ดู DEPLOY.md รายการ 2026-11-30 (7)) — เปลี่ยนใน Dashboard ก่อน push
+    plan: 0.5c-512mb
     region: singapore
+    healthCheckPath: /health
     rootDir: backend
     buildCommand: npm install
     startCommand: npm start
@@ -63,6 +66,17 @@ services:
         sync: false
       - key: SMS_PROVIDER
         sync: false
+      # ที่เก็บไฟล์ Cloudflare R2 (src/lib/s3.js, src/lib/storage.js) — DEPLOY.md รายการ 2026-11-30 (7)
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
       # P7 (RAP-T readiness roadmap) — Sentinel Hub (Copernicus Data Space
       # Ecosystem) real NDVI integration, see backend/src/lib/sentinelHub.js.
       # sync: false (not generateValue) because these come from the user's
@@ -94,3 +108,17 @@ services:
     rootDir: frontend
     buildCommand: echo "no build step needed"
     staticPublishPath: .
+    # security headers ของหน้าเว็บ (2026-11-30) — ไม่ใส่ CSP เพราะหน้าเว็บใช้สคริปต์ inline จำนวนมาก
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /admin/*
+        name: X-Frame-Options
+        value: SAMEORIGIN

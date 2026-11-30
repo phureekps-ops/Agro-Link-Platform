@@ -4,19 +4,31 @@ const path = require('path');
 const crypto = require('crypto');
 
 /**
- * Local-disk-backed object storage adapter (see backend/db/grant_object_
- * storage.sql for the storage.file_object metadata table this writes
- * alongside). Every function here is deliberately the ONLY place that
- * touches the filesystem for uploads — swapping this file's internals for
- * an S3/GCS/Azure Blob client is the entire migration path to a real
- * storage backend; nothing in routes/storage.js or any other route needs
- * to change.
+ * Object storage adapter (see backend/db/grant_object_storage.sql for the
+ * storage.file_object metadata table this writes alongside). Every function
+ * here is deliberately the ONLY place that touches file bytes for uploads —
+ * nothing in routes/storage.js or any other route needs to know where the
+ * bytes live.
  *
- * STORAGE_ROOT defaults to backend/storage_data/ (sibling of src/), created
- * on first use if missing. Override with the STORAGE_ROOT env var (e.g. to
- * point at a mounted volume in a real deployment).
+ * ที่เก็บไฟล์ (2026-11-30):
+ *   - ตั้ง S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY (Cloudflare R2 หรือ S3) → เก็บที่ bucket
+ *     ไฟล์ไม่หายเมื่อ deploy/รีสตาร์ต (ดิสก์ของ Render แบบไม่มี persistent disk ถูกล้างทุกครั้ง)
+ *   - ไม่ตั้ง → ดิสก์เครื่อง (STORAGE_ROOT) แบบเดิม ใช้ตอนพัฒนา/ทดสอบ
+ *   - ไฟล์เก่าที่อยู่บนดิสก์: อ่านจาก bucket ไม่เจอจะลองดิสก์แล้วอัปโหลดขึ้น bucket ให้เอง (migrateLocalFiles()
+ *     ตอนเริ่มระบบก็อัปโหลดให้ทั้งหมด) · storage_path รูปแบบเดิม (uuid.ext) ไม่ต้องแก้ข้อมูลในฐานข้อมูล
+ *
+ * STORAGE_ROOT defaults to backend/storage_data/ (sibling of src/).
  */
+const s3 = require('./s3');
+
 const STORAGE_ROOT = process.env.STORAGE_ROOT || path.join(__dirname, '..', '..', 'storage_data');
+
+function remote() {
+  return s3.config();
+}
+function driverName() {
+  return remote() ? 's3' : 'local';
+}
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB — matches the file_object_byte_size_check DB constraint and express.json's own 5mb body limit (server.js).
 
@@ -70,22 +82,65 @@ function decodeBase64Payload(fileBase64, contentType) {
  * file_object row.
  */
 async function saveFile(buffer, { originalFilename, contentType }) {
-  ensureStorageRoot();
   const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = path.extname(originalFilename || '').slice(0, 10).replace(/[^a-zA-Z0-9.]/g, '');
   const storagePath = `${crypto.randomUUID()}${ext}`;
-  const absolutePath = path.join(STORAGE_ROOT, storagePath);
-  await fsp.writeFile(absolutePath, buffer);
+  const cfg = remote();
+  if (cfg) {
+    await s3.putObject(cfg, storagePath, buffer, contentType || 'application/octet-stream');
+  } else {
+    ensureStorageRoot();
+    await fsp.writeFile(path.join(STORAGE_ROOT, storagePath), buffer);
+  }
   return { storagePath, sha256Hash, byteSize: buffer.length };
 }
 
+function localPath(storagePath) {
+  const p = path.join(STORAGE_ROOT, path.basename(String(storagePath)));
+  return p;
+}
+
 async function readFile(storagePath) {
-  const absolutePath = path.join(STORAGE_ROOT, storagePath);
-  return fsp.readFile(absolutePath);
+  const cfg = remote();
+  if (cfg) {
+    const buf = await s3.getObject(cfg, storagePath);
+    if (buf) return buf;
+    // ไฟล์ที่อัปโหลดก่อนย้ายไป bucket และยังอยู่บนดิสก์เครื่องนี้ → ย้ายขึ้น bucket แล้วส่งให้
+    const local = await fsp.readFile(localPath(storagePath)).catch(() => null);
+    if (local) {
+      await s3.putObject(cfg, storagePath, local, 'application/octet-stream').catch((e) => console.error('[storage] lazy upload failed', e.message));
+      return local;
+    }
+    const e = new Error('file_bytes_missing');
+    e.code = 'ENOENT';
+    throw e;
+  }
+  return fsp.readFile(localPath(storagePath));
+}
+
+/** อัปโหลดไฟล์บนดิสก์เครื่องนี้ที่ยังไม่มีใน bucket (ทำซ้ำได้) · คืนจำนวนไฟล์ที่อัปโหลด */
+async function migrateLocalFiles(log = console) {
+  const cfg = remote();
+  if (!cfg || !fs.existsSync(STORAGE_ROOT)) return 0;
+  let n = 0;
+  for (const name of await fsp.readdir(STORAGE_ROOT)) {
+    const full = path.join(STORAGE_ROOT, name);
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await fsp.stat(full)).isFile()) continue;
+    // eslint-disable-next-line no-await-in-loop
+    if (await s3.headObject(cfg, name)) continue;
+    // eslint-disable-next-line no-await-in-loop
+    await s3.putObject(cfg, name, await fsp.readFile(full), 'application/octet-stream');
+    n += 1;
+  }
+  if (n) log.log(`[storage] uploaded ${n} local file(s) to the bucket`);
+  return n;
 }
 
 module.exports = {
   STORAGE_ROOT,
+  driverName,
+  migrateLocalFiles,
   MAX_BYTES,
   ALLOWED_CONTENT_TYPES,
   decodeBase64Payload,

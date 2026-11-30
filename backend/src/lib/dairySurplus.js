@@ -471,9 +471,8 @@ async function scanAll() {
 let interval = null;
 /** สแกนทุก 15 นาที (เรียกครั้งเดียวจาก server.js; ปิดใน NODE_ENV=test). */
 function start() {
-  if (interval || process.env.NODE_ENV === 'test') return;
-  interval = setInterval(() => { scanAll(); }, 15 * 60 * 1000);
-  if (interval.unref) interval.unref();
+  if (interval) return;
+  interval = require('./jobs').schedule('dairy-surplus-scan', 15 * 60 * 1000, () => scanAll()); // eslint-disable-line global-require
 }
 
 module.exports = {

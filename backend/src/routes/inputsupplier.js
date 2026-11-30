@@ -1,6 +1,7 @@
 const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
+const media = require('../lib/media');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 
 const router = express.Router();
@@ -413,7 +414,7 @@ router.post('/products/:id/photos', async (req, res, next) => {
         `INSERT INTO marketplace.product_photo (listing_id, org_id, photo_data_url, caption)
          VALUES ($1, $2, $3, $4)
          RETURNING photo_id, photo_data_url, caption, created_at`,
-        [id, subjectId, photoDataUrl, caption || null],
+        [id, subjectId, await media.acceptImage(client, photoDataUrl, { ownerOrgId: subjectId, source: 'marketplace.product_photo', req, required: true }), caption || null],
       );
       await logAccess(client, 'write', 'marketplace.product_photo', rows[0].photo_id);
       return { photo: rows[0] };

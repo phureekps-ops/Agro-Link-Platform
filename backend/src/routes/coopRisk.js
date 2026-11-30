@@ -284,15 +284,9 @@ function attach({ savings, borrower, admin, gov }, H) {
 
 let timer = null;
 function start() {
-  if (timer || process.env.NODE_ENV === 'test') return;
+  if (timer) return;
   const { withServiceRole } = require('../db/pool'); // eslint-disable-line global-require
-  const run = () => withServiceRole((c) => sweep(c)).catch((err) => {
-    if (err && err.code === '42P01') return; // ยังไม่ได้รัน grant_coop_lending_risk.sql
-    console.error('[coop-lending] risk sweep failed', err.message);
-  });
-  setTimeout(run, 60e3);
-  timer = setInterval(run, 6 * 3600e3);
-  if (timer.unref) timer.unref();
+  timer = require('../lib/jobs').schedule('coop-lending-risk', 6 * 3600e3, () => withServiceRole((c) => sweep(c)), { firstDelayMs: 60e3 }); // eslint-disable-line global-require
 }
 
 module.exports = { attach, sweep, start };

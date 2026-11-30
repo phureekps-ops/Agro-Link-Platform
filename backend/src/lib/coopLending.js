@@ -525,15 +525,10 @@ async function facilityUsage(c, facilityId) {
 
 let timer = null;
 function start() {
-  if (timer || process.env.NODE_ENV === 'test') return;
+  if (timer) return;
   const { withServiceRole } = require('../db/pool'); // eslint-disable-line global-require
-  const run = () => withServiceRole((c) => slaSweep(c)).catch((err) => {
-    if (err && err.code === '42P01') return; // ยังไม่ได้รัน grant_coop_lending.sql
-    console.error('[coop-lending] sla sweep failed', err.message);
-  });
-  setTimeout(run, 20e3);
-  timer = setInterval(run, 15 * 60e3);
-  if (timer.unref) timer.unref();
+  // src/lib/jobs.js: รันทีละเครื่อง (advisory lock) · ข้ามเงียบ ๆ ถ้ายังไม่ได้รัน grant_coop_lending.sql
+  timer = require('./jobs').schedule('coop-lending-sla', 15 * 60e3, () => withServiceRole((c) => slaSweep(c)), { firstDelayMs: 20e3 }); // eslint-disable-line global-require
 }
 
 module.exports = {

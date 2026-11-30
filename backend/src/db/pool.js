@@ -16,7 +16,8 @@ const poolConfig = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-      max: 10,
+      // งานตั้งเวลา (src/lib/jobs.js) ถือ connection สำหรับ advisory lock ระหว่างรัน — เผื่อไว้ให้คำขอทั่วไป
+      max: Number(process.env.PG_POOL_MAX || 15),
       idleTimeoutMillis: 30000,
     }
   : {

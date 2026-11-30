@@ -224,7 +224,43 @@ grant_origin_certificate.sql
 grant_coop_lending_restructure.sql
 grant_logistics_tracking.sql
 grant_auth_login.sql
+grant_media_storage.sql
 ```
+
+**เพิ่มเมื่อ 2026-11-30 (7): ไฟล์ไม่หายเมื่อ deploy (Cloudflare R2) · CORS เฉพาะโดเมน AgroLink + rate limit + security headers · backend ไม่หลับ** —
+รัน `grant_media_storage.sql` (หลัง `grant_object_storage.sql`) ครั้งเดียว **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้)
+
+*ก. เปลี่ยน backend เป็นแผนที่ไม่หลับ (ทำก่อน push)* — Render → agrolink-backend → **Settings → Instance Type** → เลือก **Starter**
+(ชื่อใหม่ `0.5c-512mb`, 512 MB) → Save · `render.yaml` ตั้งเป็นแผนนี้แล้ว (ถ้าแผนใน Dashboard ไม่ตรงกับไฟล์ Blueprint sync อาจขึ้น error)
+- งานตั้งเวลาทั้ง 5 งาน (น้ำนมส่วนเกิน, ส่ง LINE ซ้ำ, ตรวจ IoT offline, SLA/ความเสี่ยงสินเชื่อสหกรณ์) ถือ advisory lock ทุกรอบ
+  ขยายเป็นหลายเครื่องได้โดยไม่รันซ้ำ · ดูสถานะที่ `https://agrolink-backend-vhv6.onrender.com/health/jobs`
+- **ฐานข้อมูล:** แผนเดิม (basic-256mb, RAM 256 MB) พอสำหรับนำร่องช่วงแรก เมื่อมีผู้ใช้จริงหลายสหกรณ์แนะนำขยายเป็น `0.5c-1g` (1 GB) ที่
+  agrolink-db → Settings (ย้ายจากแผนรุ่นเก่าแล้วย้อนกลับไม่ได้) · สำรองข้อมูล: แผนเสียเงินกู้คืนย้อนหลังได้ (point-in-time) 3 วันใน workspace
+  Hobby / 7 วันใน Pro · แนะนำกด **Create export** (agrolink-db → Recovery) ทุกสัปดาห์แล้วดาวน์โหลดเก็บไว้ (ไฟล์ export อยู่บน Render 7 วัน)
+
+*ข. Cloudflare R2 (ที่เก็บไฟล์)* — ยังไม่ตั้ง = เก็บบนดิสก์แบบเดิม (หายทุก deploy) · ตั้งแล้ว backend ย้ายไฟล์บนดิสก์ + รูป base64 เดิมในฐานข้อมูลขึ้น bucket ให้เอง
+1. dash.cloudflare.com → **R2 Object Storage** → เปิดใช้ (อาจต้องผูกบัตร ไม่เสียเงินถ้าไม่เกินโควตาฟรี 10 GB/เดือน) → **Create bucket**
+   ชื่อ `agrolink-files` · Location: Automatic หรือ Asia-Pacific · **ไม่ต้องเปิด Public access**
+2. R2 → **Manage API tokens** → **Create API token** → Permissions: **Object Read & Write** → Specify bucket: `agrolink-files` → Create
+   → จด **Access Key ID**, **Secret Access Key** และ endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (secret แสดงครั้งเดียว)
+3. Render → agrolink-backend → Environment: `S3_ENDPOINT` = endpoint ข้างบน · `S3_BUCKET` = `agrolink-files` · `S3_REGION` = `auto` ·
+   `S3_ACCESS_KEY_ID` · `S3_SECRET_ACCESS_KEY` → Save (ค่าความลับใส่ที่ Render เท่านั้น)
+4. ตรวจ: `https://agrolink-backend-vhv6.onrender.com/health` ต้องเห็น `"storage":"s3"` · Logs จะมี `[media] moved N base64 photo(s)` ถ้ามีรูปเดิม
+- รูปเครื่องจักร/บริการ รูปสินค้า และรูปปกผู้ผลิตชีวมวล เก็บใน bucket · ฐานข้อมูลเก็บแค่ URL `…/media/<uuid>.png` (เปิดดูได้โดยไม่ต้อง login เหมือนเดิม)
+  ช่องรูปรับเฉพาะรูปจริงหรือ URL รูปของระบบ (เดิมรูปปกชีวมวลรับข้อความอะไรก็ได้ → ฝังโค้ดลงหน้าไดเรกทอรีได้)
+- เอกสาร (/storage) ยังต้อง login และตรวจสิทธิ์เจ้าของเหมือนเดิม · bucket เป็น private
+- เปลี่ยน URL ของ backend ภายหลัง: ตั้ง `PUBLIC_API_URL` แล้วแก้ URL รูปเดิมด้วย SQL `UPDATE … SET photo_data_url = replace(photo_data_url, 'URL เดิม', 'URL ใหม่')`
+
+*ค. CORS / rate limit / headers* (ทำงานทันทีหลัง push ไม่ต้องตั้งค่า)
+- เว็บที่เรียก API ได้: `www.agrolinkthai.com`, `agrolinkthai.com`, `agrolink-dairy-platform.netlify.app`, `agrolink-coop-hub.netlify.app`
+  (+ localhost ตอนพัฒนา) · เปิดหน้าเว็บจากโดเมนอื่น (เช่น `agrolink-frontend.onrender.com`) จะเรียก API ไม่ได้ → เพิ่มที่ `CORS_ALLOWED_ORIGINS`
+  (คั่นด้วย ,) · ฉุกเฉิน: `CORS_ALLOWED_ORIGINS` = `*` เปิดทุกเว็บชั่วคราว
+- จำกัดต่อ IP: เข้าสู่ระบบ/สมัคร/OTP 30 ครั้ง/5 นาที · อุปกรณ์ IoT 1,200 ครั้ง/นาที · อื่น ๆ 600 ครั้ง/นาที → เกินตอบ 429
+  (ปรับด้วย `RATE_LIMIT_AUTH` / `RATE_LIMIT_DEVICE` / `RATE_LIMIT_API` · ปิดฉุกเฉิน `RATE_LIMIT_DISABLED` = `true`) · ใช้ IP จาก
+  `CF-Connecting-IP` ที่ Cloudflare หน้า Render ใส่ให้ (ผู้ใช้ปลอมไม่ได้)
+- headers: nosniff, X-Frame-Options, Referrer-Policy, HSTS, ซ่อน X-Powered-By · หน้าเว็บ (static site) ได้ headers ชุดเดียวกันจาก `render.yaml`
+- Cloudflare หน้า backend: บริการบน Render วิ่งผ่านเครือข่าย Cloudflare อยู่แล้ว (กัน DDoS พื้นฐาน) · ถ้าต้องการตั้งกฎ WAF เอง ต้องใช้โดเมนของตัวเอง
+  (เช่น `api.agrolinkthai.com`) และย้าย URL ของ backend ในหน้าเว็บเป็นค่าตั้งค่า — ทำพร้อมงาน "ใช้โดเมนของตัวเอง" ในรายการถัดไป
 
 **เพิ่มเมื่อ 2026-11-30 (6): เข้าสู่ระบบจริง — OTP ทางมือถือ + LINE Login · ผู้ดูแลรายบุคคล + MFA · เลขบัตรประชาชนแบบ HMAC** —
 รัน `grant_auth_login.sql` ครั้งเดียว **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้) แล้วตั้งค่าใน Render → agrolink-backend → Environment
@@ -236,7 +272,7 @@ grant_auth_login.sql
 | `AUTH_ENCRYPTION_KEY` | สุ่มยาว ≥ 32 ตัว ใช้เข้ารหัส TOTP secret ของผู้ดูแล (ถ้าเปลี่ยน ผู้ดูแลต้องรีเซ็ต MFA) | ใช้คีย์ที่แยกจาก `JWT_SECRET` แทน |
 | `LINE_LOGIN_CHANNEL_ID` / `LINE_LOGIN_CHANNEL_SECRET` | ช่อง **LINE Login** (สร้างใน LINE Developers ใต้ Provider เดียวกับ LINE OA) · Callback URL = `https://agrolink-backend-vhv6.onrender.com/auth/line/callback` | ไม่มีปุ่ม LINE |
 | `AUTH_CALLBACK_BASE` | `https://agrolink-backend-vhv6.onrender.com` (ต้องตรงกับ Callback URL ข้างบน) | เดาจาก request |
-| `AUTH_ALLOWED_ORIGINS` | โดเมนหน้าเว็บที่ LINE ส่งผู้ใช้กลับได้ คั่นด้วย , (มี www.agrolinkthai.com และ agrolink-frontend.onrender.com ให้แล้ว) | ใช้ค่าเริ่มต้น |
+| `AUTH_ALLOWED_ORIGINS` | เลิกใช้แล้ว — ใช้ `CORS_ALLOWED_ORIGINS` (รายการ (7)) ซึ่งใช้กับปุ่ม LINE ด้วย | ใช้ค่าเริ่มต้น |
 | `SMS_PROVIDER` = `thaibulksms` + `THAIBULKSMS_API_KEY` / `THAIBULKSMS_API_SECRET` / `THAIBULKSMS_SENDER` | ส่ง OTP ทาง SMS (หรือ `twilio` + `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM`) | ไม่มีช่องเบอร์มือถือ |
 | `AUTH_LEGACY_CLAIM_LOGIN` | `allow` = ทางหนีไฟ ให้รหัสเดิม (oidc…) เข้าได้เหมือนเดิมชั่วคราว | รหัสเดิมใช้ผูกได้ครั้งเดียว |
 
