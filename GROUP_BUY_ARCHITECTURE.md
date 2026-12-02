@@ -145,3 +145,21 @@ flowchart TD
 | `frontend/admin/group-buys.html` + `frontend/admin/js/group-buys.js` (ใหม่) | หน้าแอดมินเลือกสหกรณ์หัวขบวน + กดแปลงเป็นประมูล |
 | `frontend/admin/dashboard.html` | เพิ่มลิงก์เมนู "รวมออเดอร์ประมูลร่วม" |
 | `coop-portal.html` | ปรับคำอธิบายหัวข้อ "ประมูลซื้อแม่ปุ๋ย" ให้กล่าวถึงการรวมออเดอร์นี้แล้ว |
+
+---
+
+## 9. บันทึกการจ่ายเงินนอกระบบ (เพิ่ม 2026-12-02)
+
+บัญชี `vendor_settlement` ใน ledger ยังไม่มีเงินจริงเข้า (ระบบธนาคารจริงยังเป็น sandbox) → `procurement.pay_invoice()` และ
+`distribute_group_buy_settlement()` ใช้กับรอบจริงไม่ได้ จึงเพิ่มโหมด "โอนจริงผ่านธนาคาร + หลักฐาน + ผู้รับเงินยืนยัน" โดยไม่แก้ฟังก์ชันเดิม
+
+| ไฟล์ | การเปลี่ยนแปลง |
+|---|---|
+| `backend/db/grant_offline_payment.sql` (ใหม่) | ตาราง `procurement.offline_payment` (ใบแจ้งหนี้ หรือ บรรทัดส่วนแบ่ง อย่างใดอย่างหนึ่ง · รอตรวจ/ยืนยันได้ครั้งละ 1 รายการ) · คอลัมน์ `invoice.payment_method`, `group_buy_settlement_plan.settlement_mode`, `group_buy_settlement_line.settled_via/paid_at` · ฟังก์ชัน `confirm_offline_payment()` (ปิดใบแจ้งหนี้/PO/สัญญา หรือบรรทัด/แผน ในธุรกรรมเดียว) และ `start_offline_group_buy_settlement()` |
+| `backend/src/routes/offlinePayment.js` (ใหม่) | `POST /procurement/invoices/:id/offline-payments` (ผู้ออก PO) · `POST /procurement/group-buys/:id/settlement/lines/:lineId/offline-payments` (ผู้ร่วมรอบ) · `GET /procurement/offline-payments/mine` · `POST /procurement/offline-payments/:id/confirm` และ `/reject` (ผู้รับเงินเท่านั้น) · `GET /procurement/offline-payments/:id/evidence` |
+| `backend/src/routes/groupbuy.js` | `POST /group-buys/:id/settle` รับ `{ mode: 'offline' \| 'ledger' }` · RAISE จากฟังก์ชัน → 409 `cannot_settle` (เดิม 500) · `GET /settlement` และ `/mine` แสดงโหมดและสถานะแจ้งโอน |
+| `frontend/js/offline-payment.js` (ใหม่) | UI ร่วม: ฟอร์มแจ้งโอน, ปุ่มยืนยัน/ไม่พบยอดโอน, ตารางส่วนแบ่ง — ใช้ในแดชบอร์ดสหกรณ์ ผู้ขายปัจจัยการผลิต และผู้ซื้อ |
+| `backend/test/groupBuyAuction.db.test.js` (ใหม่) | ทดสอบครบ flow รวมออเดอร์ → ประมูลแบบปิด → สัญญา/PO/GRN/ใบแจ้งหนี้ → จ่ายนอกระบบ → แบ่งต้นทุน (นอกระบบและ ledger) รวมการตรวจสิทธิ์ |
+
+ข้อจำกัดที่ยังเหลือ: ระบบไม่ตรวจยอดกับธนาคารเอง (การยืนยันเป็นคำรับรองของผู้รับเงิน) · ยังไม่มีขั้นตอนแก้ข้อพิพาทเมื่อผู้รับไม่ยืนยัน (คุยกันนอกระบบ/ทีม AgroLink ช่วยดู)
+

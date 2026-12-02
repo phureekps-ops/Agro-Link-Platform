@@ -1459,12 +1459,14 @@ function grnAndInvoiceSectionHtml(p, isIssuer) {
     </div>
     ${invoice.dispute_reason ? `<div class="detail-line muted">ข้อโต้แย้ง: ${escapeHtml(invoice.dispute_reason)}</div>` : ""}
   `);
+  // โอนเงินนอกระบบ (โอนผ่านธนาคาร + หลักฐาน → ผู้รับเงินยืนยัน) — ../js/offline-payment.js
+  if (window.AgroLinkOfflinePay) parts.push(AgroLinkOfflinePay.invoiceHtml(invoice, isIssuer));
 
   if (invoice.status === "issued") {
     if (isIssuer) {
       parts.push(`
         <div class="action-row">
-          <button type="button" class="btn btn-approve btn-sm" data-invoice-pay="${invoice.invoice_id}">ชำระเงิน</button>
+          <button type="button" class="btn btn-approve btn-sm" data-invoice-pay="${invoice.invoice_id}" title="ตัดเงินจากบัญชีในแพลตฟอร์ม (ต้องมียอดเงินในระบบ)">ชำระผ่านบัญชีในระบบ</button>
           <button type="button" class="btn btn-decline btn-sm" data-invoice-dispute="${invoice.invoice_id}">โต้แย้งใบแจ้งหนี้</button>
         </div>
       `);
@@ -1518,6 +1520,7 @@ async function loadPurchaseOrdersMine() {
       AgroLinkInputSupplierAPI.get("/procurement/purchase-orders/mine"),
       AgroLinkInputSupplierAPI.get("/procurement/goods-receipts/mine"),
       AgroLinkInputSupplierAPI.get("/procurement/invoices/mine"),
+      window.AgroLinkOfflinePay ? AgroLinkOfflinePay.load(AgroLinkInputSupplierAPI) : null,
     ]);
     grnByPoCache = Object.fromEntries(grns.map((g) => [g.po_id, g]));
     invoiceByPoCache = Object.fromEntries(invoices.map((i) => [i.po_id, i]));
@@ -1701,3 +1704,8 @@ async function init() {
 }
 
 init();
+
+// ปุ่มแจ้งโอน/ยืนยันรับเงินนอกระบบใต้ใบแจ้งหนี้ (../js/offline-payment.js)
+if (window.AgroLinkOfflinePay) {
+  AgroLinkOfflinePay.bind(document.getElementById("purchaseOrdersMineSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadPurchaseOrdersMine });
+}

@@ -4360,6 +4360,8 @@ function grnAndInvoiceSectionHtml(p, isIssuer, session) {
     </div>
     ${invoice.dispute_reason ? `<div class="detail-line muted">ข้อโต้แย้ง: ${escapeHtml(invoice.dispute_reason)}</div>` : ""}
   `);
+  // โอนเงินนอกระบบ (โอนผ่านธนาคาร + หลักฐาน → ผู้รับเงินยืนยัน) — ../js/offline-payment.js
+  if (window.AgroLinkOfflinePay) parts.push(AgroLinkOfflinePay.invoiceHtml(invoice, isIssuer));
 
   if (invoice.status === "issued") {
     if (isIssuer) {
@@ -4367,7 +4369,7 @@ function grnAndInvoiceSectionHtml(p, isIssuer, session) {
       parts.push(`
         <div class="action-row">
           ${needsUnit ? `<select data-invoice-payer-unit="${invoice.invoice_id}" style="margin-right:6px;"><option value="">— เลือกแปลง/หน่วยผลิตที่จะใช้ชำระ —</option></select>` : ""}
-          <button type="button" class="btn btn-approve btn-sm" data-invoice-pay="${invoice.invoice_id}">ชำระเงิน</button>
+          <button type="button" class="btn btn-approve btn-sm" data-invoice-pay="${invoice.invoice_id}" title="ตัดเงินจากบัญชีในแพลตฟอร์ม (ต้องมียอดเงินในระบบ)">ชำระผ่านบัญชีในระบบ</button>
           <button type="button" class="btn btn-decline btn-sm" data-invoice-dispute="${invoice.invoice_id}">โต้แย้งใบแจ้งหนี้</button>
         </div>
       `);
@@ -4430,6 +4432,7 @@ async function loadPurchaseOrdersMine() {
       AgroLinkCoopAPI.get("/procurement/purchase-orders/mine"),
       AgroLinkCoopAPI.get("/procurement/goods-receipts/mine"),
       AgroLinkCoopAPI.get("/procurement/invoices/mine"),
+      window.AgroLinkOfflinePay ? AgroLinkOfflinePay.load(AgroLinkCoopAPI) : null,
     ]);
     grnByPoCache = Object.fromEntries(grns.map((g) => [g.po_id, g]));
     invoiceByPoCache = Object.fromEntries(invoices.map((i) => [i.po_id, i]));
@@ -4943,9 +4946,19 @@ function groupBuyMineCard(gb) {
   let actions = "";
   if (gb.status === "collecting" && gb.my_participation_status === "joined") {
     actions = `<div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-group-buy-withdraw="${gb.group_buy_id}">ถอนตัว</button></div>`;
-  } else if (gb.status === "converted" && gb.is_lead) {
-    actions = `<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-group-buy-settle="${gb.group_buy_id}">แบ่งต้นทุนคืนสหกรณ์ผู้ร่วมรอบ</button></div>`;
+  } else if (gb.status === "converted" && gb.is_lead && !gb.settlement_plan_id) {
+    // ยังไม่มีแผนแบ่งต้นทุน: เลือกได้ว่าจะให้ผู้ร่วมรอบโอนนอกระบบ (ผ่านธนาคาร) หรือตัดบัญชีในระบบ
+    actions = `
+      <div class="action-row">
+        <button type="button" class="btn btn-primary btn-sm" data-group-buy-settle="${gb.group_buy_id}" data-settle-mode="offline">แบ่งต้นทุน — ผู้ร่วมรอบโอนผ่านธนาคาร</button>
+        <button type="button" class="btn btn-sm" data-group-buy-settle="${gb.group_buy_id}" data-settle-mode="ledger">แบ่งต้นทุนโดยตัดบัญชีในระบบ</button>
+      </div>
+      <p style="font-size:12px; color:var(--gray-500); margin:4px 0 0;">ทำได้หลังชำระใบแจ้งหนี้ให้ผู้ขายเรียบร้อยแล้ว (ในระบบหรือแจ้งโอนนอกระบบที่ผู้ขายยืนยันแล้ว)</p>
+    `;
   }
+  // มีแผนแบ่งต้นทุนแล้ว → แสดงรายการส่วนแบ่ง (โหลดแยกใน loadGroupBuySettlements)
+  const showSettlement = gb.status === "converted" && gb.settlement_plan_id
+    && (gb.is_lead || gb.my_participation_status === "joined");
 
   return `
     <div class="item-card" data-group-buy-id="${gb.group_buy_id}">
@@ -4959,8 +4972,23 @@ function groupBuyMineCard(gb) {
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
       <div class="detail-line muted">${gb.status === "collecting" ? "ปิดรับสมัครภายใน" : "เปิดเมื่อ"} ${thaiDate(gb.status === "collecting" ? gb.closes_at : gb.created_at)}</div>
       ${actions}
+      ${showSettlement ? `<div data-gb-settlement="${gb.group_buy_id}" data-gb-unit="${escapeHtml(gb.target_unit || "")}"><div class="detail-line muted">กำลังโหลดส่วนแบ่งต้นทุน…</div></div>` : ""}
     </div>
   `;
+}
+
+/** เติมรายการส่วนแบ่งต้นทุนใต้การ์ดรอบที่มีแผนแล้ว (GET /procurement/group-buys/:id/settlement) */
+async function loadGroupBuySettlements() {
+  const slots = Array.from(document.querySelectorAll("#groupBuyMineSection [data-gb-settlement]"));
+  await Promise.all(slots.map(async (slot) => {
+    const id = slot.dataset.gbSettlement;
+    try {
+      const data = await AgroLinkCoopAPI.get(`/procurement/group-buys/${id}/settlement`);
+      slot.innerHTML = window.AgroLinkOfflinePay ? AgroLinkOfflinePay.settlementHtml(id, data, slot.dataset.gbUnit) : "";
+    } catch (err) {
+      slot.innerHTML = `<div class="detail-line muted">โหลดส่วนแบ่งต้นทุนไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+    }
+  }));
 }
 
 async function loadGroupBuyBrowse() {
@@ -4982,6 +5010,7 @@ async function loadGroupBuyMine() {
     el.innerHTML = list.length === 0
       ? `<div class="empty-state">ยังไม่มีรอบของท่าน — เปิดรอบใหม่หรือเข้าร่วมรอบที่เปิดอยู่ด้านบน</div>`
       : list.map(groupBuyMineCard).join("");
+    await loadGroupBuySettlements();
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดรอบของฉันไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
@@ -5070,20 +5099,33 @@ document.getElementById("groupBuyMineSection").addEventListener("click", async (
 
   if (settleBtn) {
     const groupBuyId = settleBtn.dataset.groupBuySettle;
-    if (!confirm("ยืนยันแบ่งต้นทุนคืนสหกรณ์ผู้ร่วมรอบ? ระบบจะโอนเงินจากบัญชีของแต่ละสหกรณ์เข้าบัญชีของท่านทันทีตามสัดส่วนที่แจ้งไว้ — ต้องชำระใบแจ้งหนี้ให้ซัพพลายเออร์เรียบร้อยแล้วเท่านั้น")) return;
+    const mode = settleBtn.dataset.settleMode === "ledger" ? "ledger" : "offline";
+    const question = mode === "offline"
+      ? "ยืนยันสร้างรายการแบ่งต้นทุน? ระบบจะคำนวณยอดที่สหกรณ์ผู้ร่วมรอบแต่ละรายต้องโอนคืนท่านตามสัดส่วนที่แจ้งไว้ — แต่ละรายโอนผ่านธนาคารแล้วแจ้งโอนพร้อมหลักฐาน ท่านตรวจยอดและกดยืนยันทีละราย"
+      : "ยืนยันแบ่งต้นทุนโดยตัดบัญชีในระบบ? ระบบจะโอนเงินจากบัญชีในแพลตฟอร์มของแต่ละสหกรณ์เข้าบัญชีของท่านทันที — รายที่ยอดเงินในระบบไม่พอจะขึ้นว่าไม่สำเร็จ และให้โอนนอกระบบแทนได้";
+    if (!confirm(question)) return;
     settleBtn.disabled = true;
     try {
-      const result = await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/settle`, {});
-      const paidCount = result.lines.filter((l) => l.status === "paid").length;
-      const failedCount = result.lines.filter((l) => l.status === "failed").length;
-      toast(`แบ่งต้นทุนสำเร็จ ${paidCount} ราย${failedCount > 0 ? ` (ล้มเหลว ${failedCount} ราย — ตรวจสอบบัญชีของสหกรณ์ที่ล้มเหลว)` : ""}`, failedCount > 0);
+      const result = await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/settle`, { mode });
+      if (mode === "offline") {
+        toast(`สร้างรายการแบ่งต้นทุนแล้ว ${result.lines.length} ราย — รอสหกรณ์ผู้ร่วมรอบแจ้งโอน`);
+      } else {
+        const paidCount = result.lines.filter((l) => l.status === "paid").length;
+        const failedCount = result.lines.filter((l) => l.status === "failed").length;
+        toast(`แบ่งต้นทุนสำเร็จ ${paidCount} ราย${failedCount > 0 ? ` (ไม่สำเร็จ ${failedCount} ราย — ให้รายนั้นโอนนอกระบบแล้วแจ้งโอน)` : ""}`, failedCount > 0);
+      }
       await refreshGroupBuys();
     } catch (err) {
-      toast("แบ่งต้นทุนไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      toast("แบ่งต้นทุนไม่สำเร็จ: " + (window.AgroLinkOfflinePay ? AgroLinkOfflinePay.errText(err) : ((err.body && err.body.error) || err.message)), true);
       settleBtn.disabled = false;
     }
   }
 });
+
+// แจ้งโอน/ยืนยันรับเงินส่วนแบ่งต้นทุนนอกระบบ (../js/offline-payment.js)
+if (window.AgroLinkOfflinePay) {
+  AgroLinkOfflinePay.bind(document.getElementById("groupBuyMineSection"), { api: AgroLinkCoopAPI, toast, reload: refreshGroupBuys });
+}
 
 // ============================================================
 // ระบบเติมทุนหมุนเวียนสหกรณ์ (Cooperative Working Capital Top-Up) — 2026-08-27
@@ -5532,3 +5574,8 @@ async function init() {
 }
 
 init();
+
+// ปุ่มแจ้งโอน/ยืนยันรับเงินนอกระบบใต้ใบแจ้งหนี้ (../js/offline-payment.js)
+if (window.AgroLinkOfflinePay) {
+  AgroLinkOfflinePay.bind(document.getElementById("purchaseOrdersMineSection"), { api: AgroLinkCoopAPI, toast, reload: loadPurchaseOrdersMine });
+}

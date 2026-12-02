@@ -181,14 +181,17 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 (gb.lead_org_id = $1) AS is_lead,
                 mp.requested_qty AS my_requested_qty,
                 mp.status AS my_participation_status,
-                COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty
+                COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
+                sp.plan_id AS settlement_plan_id, sp.status AS settlement_status, sp.settlement_mode
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
            LEFT JOIN procurement.group_buy_participant mp ON mp.group_buy_id = gb.group_buy_id AND mp.org_id = $1
            LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id
+           LEFT JOIN procurement.group_buy_settlement_plan sp ON sp.group_buy_id = gb.group_buy_id
           WHERE gb.initiator_org_id = $1 OR mp.participant_id IS NOT NULL
-          GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status
+          GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status,
+                   sp.plan_id, sp.status, sp.settlement_mode
           ORDER BY gb.created_at DESC`,
         [subjectId],
       );
@@ -361,9 +364,18 @@ router.get('/group-buys/:id/settlement', async (req, res, next) => {
       const isLead = plan.rows[0].lead_org_id === subjectId;
       const { rows: lines } = await client.query(
         `SELECT gbsl.line_id, gbsl.participant_org_id, o.org_name, gbsl.requested_qty,
-                gbsl.share_percent, gbsl.amount, gbsl.status, gbsl.failure_reason
+                gbsl.share_percent, gbsl.amount, gbsl.status, gbsl.failure_reason,
+                gbsl.settled_via, gbsl.paid_at,
+                op.payment_id AS offline_payment_id, op.status AS offline_status, op.paid_on AS offline_paid_on,
+                op.bank_ref AS offline_bank_ref, op.evidence_url AS offline_evidence_url,
+                (op.evidence_storage_path IS NOT NULL) AS offline_has_file, op.decision_note AS offline_decision_note
            FROM procurement.group_buy_settlement_line gbsl
            JOIN identity.organization o ON o.org_id = gbsl.participant_org_id
+           -- รายการแจ้งโอนนอกระบบล่าสุดของบรรทัดนี้ (grant_offline_payment.sql)
+           LEFT JOIN LATERAL (
+             SELECT * FROM procurement.offline_payment x
+              WHERE x.settlement_line_id = gbsl.line_id ORDER BY x.reported_at DESC LIMIT 1
+           ) op ON true
           WHERE gbsl.plan_id = $1 ${isLead ? '' : 'AND gbsl.participant_org_id = $2'}
           ORDER BY gbsl.amount DESC`,
         isLead ? [plan.rows[0].plan_id] : [plan.rows[0].plan_id, subjectId],
@@ -387,10 +399,17 @@ router.get('/group-buys/:id/settlement', async (req, res, next) => {
  * there is no reason for the lead org to review the split before money
  * moves — the split is a pure arithmetic function of quantities already
  * declared before the round closed).
+ *
+ * Body { mode: 'offline' } (grant_offline_payment.sql) — สร้างแผนแต่ไม่ย้ายเงินใน ledger:
+ * ผู้ร่วมรอบโอนจริงผ่านธนาคารแล้วแจ้งโอน (routes/offlinePayment.js) หัวขบวนยืนยันทีละบรรทัด
+ * ข้อผิดพลาดทางธุรกิจจากฟังก์ชันในฐานข้อมูล (RAISE → P0001 เช่น ยังไม่ได้ชำระใบแจ้งหนี้)
+ * ตอบ 409 cannot_settle พร้อมข้อความภาษาไทย แทน 500
  */
 router.post('/group-buys/:id/settle', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
+  const mode = (req.body && req.body.mode) || 'ledger';
+  if (!['ledger', 'offline'].includes(mode)) return res.status(400).json({ error: 'invalid_mode' });
 
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
@@ -402,20 +421,37 @@ router.post('/group-buys/:id/settle', async (req, res, next) => {
       if (gb.rows[0].lead_org_id !== subjectId) return { notLead: true };
       if (gb.rows[0].status !== 'converted') return { wrongStatus: gb.rows[0].status };
 
-      const planRes = await client.query(
-        'SELECT procurement.create_group_buy_settlement_plan($1) AS plan_id',
-        [id],
-      );
-      const planId = planRes.rows[0].plan_id;
-
-      const { rows: lines } = await client.query(
-        'SELECT * FROM procurement.distribute_group_buy_settlement($1)',
-        [planId],
-      );
+      let planId;
+      let lines;
+      try {
+        if (mode === 'offline') {
+          planId = (await client.query(
+            'SELECT procurement.start_offline_group_buy_settlement($1) AS plan_id',
+            [id],
+          )).rows[0].plan_id;
+          lines = (await client.query(
+            'SELECT line_id, status, transfer_entry_id, failure_reason FROM procurement.group_buy_settlement_line WHERE plan_id = $1',
+            [planId],
+          )).rows;
+        } else {
+          planId = (await client.query(
+            'SELECT procurement.create_group_buy_settlement_plan($1) AS plan_id',
+            [id],
+          )).rows[0].plan_id;
+          lines = (await client.query(
+            'SELECT * FROM procurement.distribute_group_buy_settlement($1)',
+            [planId],
+          )).rows;
+        }
+      } catch (fnErr) {
+        if (fnErr.code === 'P0001') return { businessError: fnErr.message };
+        throw fnErr;
+      }
       await logAccess(client, 'write', 'procurement.group_buy_settlement_plan', planId);
-      return { planId, lines };
+      return { planId, mode, lines };
     });
 
+    if (result.businessError) return res.status(409).json({ error: 'cannot_settle', detail: result.businessError });
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
     if (result.notLead) return res.status(403).json({ error: 'lead_org_required' });
     if (result.wrongStatus) return res.status(409).json({ error: 'group_buy_not_converted', current_status: result.wrongStatus });
