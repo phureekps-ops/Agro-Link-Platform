@@ -84,6 +84,17 @@ services:
         sync: false
       - key: WORKOS_ADMIN_EMAILS
         sync: false
+      # WorkOS อีเมลแจ้งเตือน (ไม่บังคับ · src/lib/workosNotify.js) — DEPLOY.md รายการ 2026-12-02 (9)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       # P7 (RAP-T readiness roadmap) — Sentinel Hub (Copernicus Data Space
       # Ecosystem) real NDVI integration, see backend/src/lib/sentinelHub.js.
       # sync: false (not generateValue) because these come from the user's

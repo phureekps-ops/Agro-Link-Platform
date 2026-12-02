@@ -5,10 +5,11 @@
  *   #pmo          PMO Control Tower
  *   #dept/<id>    Department Performance
  *   #me           My Workspace (ทุกคน)
- *   #work         Projects & Tasks · #kpi  KPI & OKR · #admin  Administration
- *   #pipeline / #finance  Phase 2 (แสดงสิ่งที่ต้องเตรียม)
+ *   #work         Projects & Tasks · #kpi (+/okr) KPI & OKR · #admin  Administration
+ *   #finance/<tab>  Finance & Budget · #pipeline  Business Pipeline (Phase 2)
+ *   ลิงก์ตรงจากแจ้งเตือน: #task/<id> · #project/<id> · #expense/<id> · #deal/<id>
  *
- * ไม่มีตัวเลขสมมติ: ข้อมูลที่ยังไม่เชื่อม (รายได้ GMV) แสดงสถานะ "ยังไม่เชื่อมข้อมูล" ตาม Spec §12 Data freshness
+ * ไม่มีตัวเลขสมมติ: รายได้/เงินสดแสดงเฉพาะที่ผู้รับรองคนที่สองรับรองแล้ว · GMV ยังรอนิยาม (Spec §12 Data freshness)
  */
 (function () {
   "use strict";
@@ -84,7 +85,8 @@
   function head(title, sub, extra = "") {
     const u = st.me.user;
     return `<div class="wo-head"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>
-      <div class="wo-who"><b>${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}</b><br>${esc(u.display_name)} · ${esc(ROLE_TH[u.role] || u.role)}</div></div>${extra}`;
+      <div class="wo-who"><b>${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}</b><br>${esc(u.display_name)} · ${esc(ROLE_TH[u.role] || u.role)}</div></div>
+      <div class="print-meta">AgroLink WorkOS · ${esc(title)} · รอบ ${esc(st.period)} · ตัวกรอง ${esc(decodeURIComponent(location.hash || "—"))} · สร้างรายงานเมื่อ ${esc(new Date().toLocaleString("th-TH"))} โดย ${esc(u.display_name)} · ข้อมูลจากระบบ WorkOS</div>${extra}`;
   }
   const stat = (k, v, n, alert) => `<div class="wo-card wo-stat${alert ? " alert" : ""}"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
   const fresh = (status, label) => `<span class="wo-fresh ${esc(status)}">${esc(label)}</span>`;
@@ -146,18 +148,18 @@
     const c = d.cards;
     const port = Object.fromEntries(d.portfolio.map((p) => [p.status, p.n]));
     view.innerHTML = head("Executive Overview", "ภาพรวมองค์กร • รายได้ • การใช้งบประมาณ • โครงการ • ประเด็นรอตัดสินใจ",
-      `<div class="wo-filters">${periodSelect()}</div>`) + `
+      `<div class="wo-filters">${periodSelect()}<button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
       <div class="wo-grid wo-cards">
-        ${stat("Revenue MTD", "฿—", fresh(c.revenue.status, c.revenue.note))}
+        ${stat("Revenue MTD", c.revenue.value == null ? "฿—" : baht(c.revenue.value), fresh(c.revenue.status === "certified" ? "live" : c.revenue.status, c.revenue.note))}
+        ${stat("ใช้งบประมาณสะสม", c.expense.value == null ? "฿—" : baht(c.expense.value), fresh(c.expense.status === "certified" ? "live" : c.expense.status, c.expense.budget ? `${num(c.expense.used_pct, 1)}% ของงบ ${baht(c.expense.budget)}` : c.expense.note))}
         ${stat("สหกรณ์ในแพลตฟอร์ม (ผ่าน KYB)", num(c.cooperatives.value), fresh(c.cooperatives.status, "นิยาม Active ต้องยืนยัน"))}
         ${stat("เกษตรกรที่ลงทะเบียน", num(c.farmers.value), fresh(c.farmers.status, "นิยาม Active ต้องยืนยัน"))}
         ${stat("GMV MTD", "฿—", fresh(c.gmv.status, "ต้องยืนยันนิยาม GMV"))}
         ${stat("Projects On Track", `${num(c.projects.on_track)} / ${num(c.projects.active)}`, fresh("live", "จากทะเบียนโครงการ"))}
       </div>
       <div class="wo-grid wo-two">
-        <div class="wo-card"><h2>Revenue Trend by Source <small>${fresh("not_connected", "ยังไม่เชื่อมข้อมูลบัญชี")}</small></h2>
-          <div class="wo-note">กราฟรายได้รายเดือนแยก 8 แหล่ง (Transaction Fee, Membership, SaaS, Advertising, Data &amp; AI Analytics, Carbon Credit, Value-Added Services, International Services)
-          จะแสดงเมื่อเชื่อมระบบบัญชีใน Phase 2 — ไม่แสดงตัวเลขสมมติ</div></div>
+        <div class="wo-card"><h2>Revenue Trend by Source <small>รับรองแล้ว · 12 เดือน · พันบาท</small></h2>
+          ${d.revenue_trend && d.revenue_trend.length ? revenueChart(d.revenue_trend, st.period) : `<div class="wo-note">ยังไม่มีรายได้ที่รับรองในช่วง 12 เดือนนี้ — ฝ่ายการเงินบันทึกรายได้รายเดือนแยก 8 แหล่ง (Transaction Fee, Membership, SaaS, Advertising, Data &amp; AI Analytics, Carbon Credit, Value-Added Services, International Services) ที่เมนู <a href="#finance/revenue">Finance → รายได้</a> แล้วผู้รับรองคนที่สองรับรอง · ไม่แสดงตัวเลขสมมติ</div>`}</div>
         <div class="wo-card"><h2>Department KPI Scorecard <small>ผลที่อนุมัติแล้ว · ${esc(st.period)}</small></h2>
           ${barRows(d.departments.filter((x) => !["CEO"].includes(x.code)).map((x) => ({
             label: x.name, sub: `KPI ${x.kpis} · อนุมัติ ${x.approved_count} · รออนุมัติ ${x.submitted} · ยังไม่ส่ง ${x.missing + x.draft}`,
@@ -178,6 +180,7 @@
       </div>`;
     bindPeriod(viewOverview);
     bindDecisionButtons(viewOverview);
+    bindPrint();
   }
 
   function decisionList(list) {
@@ -207,7 +210,7 @@
       `<div class="wo-filters">${periodSelect()}
         <button class="wo-btn ghost" id="addRisk">+ บันทึกความเสี่ยง/ประเด็น</button>
         <button class="wo-btn ghost" id="addDecision">+ เสนอเรื่องให้ตัดสินใจ</button>
-        <button class="wo-btn ghost" id="exportCsv">ส่งออกงานทั้งหมด (Excel/CSV)</button></div>`) + `
+        <button class="wo-btn ghost" id="exportCsv">ส่งออกงานทั้งหมด (Excel/CSV)</button><button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
       <div class="wo-grid wo-cards">
         ${stat("Active Projects", num(c.active_projects), "ทะเบียนโครงการ")}
         ${stat("Milestones Due", num(c.milestones_due), "ในรอบที่เลือก")}
@@ -227,6 +230,7 @@
         <div class="wo-card" style="grid-column:1/-1"><h2>Portfolio <small><a href="#work/projects">จัดการโครงการ</a></small></h2>${projectTable(d.projects)}</div>
       </div>`;
     bindPeriod(viewPmo);
+    bindPrint();
     bindTaskRows(viewPmo);
     bindDecisionButtons(viewPmo);
     bindProjectRows(viewPmo);
@@ -311,7 +315,7 @@
     view.innerHTML = head("Department Performance", "ผลลัพธ์รายฝ่าย • ภาระงาน • งานส่งมอบ • ประเด็นที่ต้องขอการสนับสนุน",
       `<div class="wo-filters"><label>ฝ่าย <select id="fDept">${opt(allowed.map((x) => [x.department_id, x.name]), deptId, { blank: null })}</select></label>${periodSelect()}
        <button class="wo-btn" id="addTask">+ มอบหมายงาน</button>
-       <button class="wo-btn ghost" id="askHelp">ขอการสนับสนุน / เสนอเรื่อง</button></div>`) + `
+       <button class="wo-btn ghost" id="askHelp">ขอการสนับสนุน / เสนอเรื่อง</button><button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
       <div class="wo-grid wo-cards">
         ${stat("KPI Achievement", c.kpi_achievement == null ? "—" : pct(c.kpi_achievement), `ถ่วงน้ำหนัก · อนุมัติ ${c.kpis_approved}/${c.kpis_total} KPI`)}
         ${stat("Tasks Completed", num(c.tasks_completed), "ผ่านการตรวจรับในรอบนี้")}
@@ -334,6 +338,7 @@
       </div>`;
     $("#fDept").addEventListener("change", (e) => { location.hash = `#dept/${e.target.value}`; });
     bindPeriod(() => viewDept(deptId));
+    bindPrint();
     bindTaskRows(() => viewDept(deptId));
     bindDecisionButtons(() => viewDept(deptId));
     $("#addTask").addEventListener("click", () => taskForm({ department_id: deptId }, () => viewDept(deptId)));
@@ -697,7 +702,7 @@
     const d = await WO.get(`/workos/kpis?period=${st.period}`);
     const canDefine = st.me.can.manage_all || st.me.user.role === "director";
     view.innerHTML = head("KPI & OKR", "นิยาม KPI (สูตร หน่วย ทิศทาง แหล่งข้อมูล) • ผลรายรอบ • หลักฐาน • การอนุมัติ",
-      `<div class="wo-filters">${periodSelect()}${canDefine ? '<button class="wo-btn" id="newKpi">+ กำหนด KPI</button>' : ""}</div>`) + `
+      `<div class="wo-tabs"><a href="#kpi" class="on">KPI</a><a href="#kpi/okr">OKR</a></div><div class="wo-filters">${periodSelect()}${canDefine ? '<button class="wo-btn" id="newKpi">+ กำหนด KPI</button>' : ""}</div>`) + `
       <div class="wo-note" style="margin-bottom:14px">Achievement: มากยิ่งดี = จริง ÷ เป้า × 100 · น้อยยิ่งดี = เป้า ÷ จริง × 100 (จริง = 0 ถือว่า 100%) · แสดงไม่เกิน 100% แต่เก็บค่าจริงไว้ ·
         ผลที่ส่งแล้วต้องได้รับอนุมัติก่อนนับในภาพรวม (KPI ฝ่าย: PMO/CEO อนุมัติ · KPI รายบุคคล: ผอ.ฝ่าย) · ห้ามอนุมัติผลที่ตนเองส่ง</div>
       <div class="wo-card"><div class="wo-scroll"><table class="wo-table"><thead><tr><th>KPI</th><th>ระดับ / ฝ่าย</th><th>เจ้าของ</th><th class="num">เป้า</th><th class="num">จริง</th><th class="num">Achievement</th><th>สถานะ</th><th></th></tr></thead><tbody>
@@ -782,28 +787,14 @@
   }
 
   // ===========================================================================
-  // Phase 2 (ยังไม่เปิด) — บอกตรง ๆ ว่าต้องเตรียมอะไร
-  // ===========================================================================
-  function viewSoon(kind) {
-    const info = {
-      pipeline: ["Business Pipeline", "Lead → Meeting → Proposal → Agreement → Activation → Revenue (ฝ่าย 1)",
-        ["นิยาม Qualified lead และขั้นตอน pipeline ที่ใช้จริง", "ระบบ CRM ที่ใช้อยู่ (หรือใช้โมดูลนี้เป็น CRM)", "ทะเบียน MOU และพันธมิตรที่เริ่มทำธุรกรรม"]],
-      finance: ["Finance & Budget", "Budget vs Actual • Cash flow • Purchase request • เอกสารเบิกจ่าย (ฝ่าย 4)",
-        ["ผังบัญชี (chart of accounts) และ mapping กับโครงการ", "ระบบบัญชีที่ใช้และวิธีส่งข้อมูล (API หรือไฟล์นำเข้าที่มีผู้รับรอง)", "อำนาจอนุมัติวงเงิน (Delegation of Authority) และสิทธิ์ดูข้อมูลเงินเดือน"]],
-    }[kind];
-    view.innerHTML = `${head(info[0], info[1])}<div class="wo-card"><h2>อยู่ใน Phase 2 (เดือน 3–4)</h2>
-      <p>ส่วนนี้ยังไม่เปิดใช้ เพื่อไม่แสดงตัวเลขที่ยังไม่ผ่านการรับรอง ต้องยืนยันข้อมูลต่อไปนี้ก่อนพัฒนา:</p>
-      <ul>${info[2].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
-  }
-
-  // ===========================================================================
   // Administration
   // ===========================================================================
   async function viewAdmin(tab) {
     const t = tab || "users";
-    const tabs = `<div class="wo-tabs"><a href="#admin/users" class="${t === "users" ? "on" : ""}">บุคลากรและสิทธิ์</a><a href="#admin/depts" class="${t === "depts" ? "on" : ""}">โครงสร้างองค์กร</a><a href="#admin/audit" class="${t === "audit" ? "on" : ""}">Audit Log</a></div>`;
+    const tabs = `<div class="wo-tabs"><a href="#admin/users" class="${t === "users" ? "on" : ""}">บุคลากรและสิทธิ์</a><a href="#admin/depts" class="${t === "depts" ? "on" : ""}">โครงสร้างองค์กร</a><a href="#admin/audit" class="${t === "audit" ? "on" : ""}">Audit Log</a>${st.me.user.is_admin ? `<a href="#admin/notify" class="${t === "notify" ? "on" : ""}">การแจ้งเตือน</a>` : ""}</div>`;
     view.innerHTML = head("Administration", "ผู้ใช้ บทบาท สิทธิ์ โครงสร้างองค์กร และประวัติการแก้ไข", tabs) + '<div id="admBody"><div class="wo-empty">กำลังโหลด…</div></div>';
     const body = $("#admBody");
+    if (t === "notify" && st.me.user.is_admin) { await adminNotifications(body); return; }
     if (t === "audit") {
       const rows = await WO.get("/workos/audit?limit=300");
       body.innerHTML = `<div class="wo-card"><h2>Audit Log <small>300 รายการล่าสุด · แก้ไขย้อนหลังไม่ได้</small></h2><div class="wo-scroll"><table class="wo-table"><thead><tr><th>เวลา</th><th>ผู้ทำ</th><th>การกระทำ</th><th>รายการ</th><th>รายละเอียด</th></tr></thead><tbody>
@@ -855,6 +846,641 @@
   }
 
   // ===========================================================================
+  // Phase 2 — ค่าคงที่และตัวช่วย
+  // ===========================================================================
+  const COST_TH = {
+    personnel: "บุคลากร", operations: "ดำเนินงาน", technology: "เทคโนโลยี/ระบบ", marketing: "การตลาด", travel: "เดินทาง",
+    training: "ฝึกอบรม", equipment: "อุปกรณ์", professional_fees: "ค่าบริการวิชาชีพ", field_operations: "งานภาคสนาม", other: "อื่น ๆ",
+  };
+  const REV_TH = {
+    transaction_fee: "Transaction Fee", membership: "Membership", saas: "SaaS", advertising: "Advertising", data_ai: "Data & AI Analytics",
+    carbon_credit: "Carbon Credit", value_added: "Value-Added Services", international: "International Services",
+  };
+  // ลำดับสีหมวดหมู่ 8 สี (ตรวจ CVD ระหว่างสีที่ติดกันผ่านแล้ว) — ใช้ตามแหล่งรายได้คงที่ ไม่เปลี่ยนตามอันดับ
+  const REV_COLOR = { transaction_fee: "#257de0", membership: "#f47230", saas: "#00b894", advertising: "#f2a600", data_ai: "#ee7fac", carbon_credit: "#008a17", value_added: "#6a4ce2", international: "#ec4647" };
+  const EXP_TH = { draft: "ร่าง", submitted: "รออนุมัติ", approved: "อนุมัติแล้ว รอจ่าย", rejected: "ไม่อนุมัติ", paid: "จ่ายแล้ว", cancelled: "ยกเลิก", pending_import: "รอรับรองไฟล์" };
+  const EXP_CHIP = { draft: "draft", submitted: "submitted", approved: "in_progress", rejected: "rejected", paid: "completed", cancelled: "cancelled", pending_import: "submitted" };
+  const BUD_TH = { draft: "ร่าง", submitted: "รอ CEO อนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ", closed: "ปิด" };
+  const CERT_TH = { recorded: "รอรับรอง", certified: "รับรองแล้ว", verified: "ตรวจแล้ว", rejected: "ไม่รับรอง", pending: "รอรับรอง" };
+  const STAGE_TH = { lead: "Lead", meeting: "Meeting", proposal: "Proposal", agreement: "Agreement", activation: "Activation", revenue: "Revenue", lost: "Lost" };
+  const STAGE_DESC = { lead: "รายชื่อเป้าหมาย", meeting: "นัดประชุมแล้ว", proposal: "ส่งข้อเสนอ", agreement: "ลงนาม MOU/สัญญา", activation: "เริ่มใช้งานจริง", revenue: "เกิดรายได้", lost: "ไม่สำเร็จ" };
+  const PARTNER_TH = { cooperative: "สหกรณ์", farmer_group: "กลุ่มเกษตรกร", buyer: "ผู้รับซื้อ", financial: "สถาบันการเงิน", technology: "พันธมิตรเทคโนโลยี", government: "หน่วยงานรัฐ", insurer: "ประกันภัย", logistics: "ขนส่ง", other: "อื่น ๆ" };
+  Object.assign(ERR, {
+    finance_only: "เฉพาะฝ่ายการเงิน", budget_locked: "งบที่ส่ง/อนุมัติแล้วแก้ไม่ได้ (ใช้ \"ขอปรับงบ\")", budget_line_exists: "มีบรรทัดงบนี้อยู่แล้ว",
+    over_approval_limit: "ยอดเกินวงเงินอนุมัติของท่าน", over_budget_ceo_only: "เกินงบหรือไม่มีงบ — ต้องให้กรรมการผู้จัดการอนุมัติ",
+    cannot_approve_own_request: "อนุมัติคำขอของตนเองไม่ได้", cannot_pay_own_request: "บันทึกจ่ายคำขอของตนเองไม่ได้", not_approved: "ยังไม่ได้อนุมัติ",
+    cannot_certify_own_entry: "รับรองรายการที่ตนเองบันทึกไม่ได้", already_reviewed: "รายการนี้พิจารณาแล้ว", duplicate_transaction_ref: "เลขอ้างอิงนี้ถูกใช้แล้ว",
+    already_recorded: "มีรายการนี้แล้ว", already_recorded_use_adjustment: "เดือนนี้บันทึกแล้ว — ใช้ \"รายการปรับปรุง\"", account_number_not_allowed: "ใส่ชื่อบัญชีเท่านั้น ไม่ต้องใส่เลขบัญชี",
+    csv_invalid: "ไฟล์มีข้อมูลไม่ถูกต้อง", csv_missing_columns: "ไฟล์ขาดคอลัมน์", csv_row_count: "จำนวนแถวต้องอยู่ระหว่าง 1–2,000",
+    expense_locked: "คำขอที่ส่งแล้วแก้ไม่ได้", already_paid: "จ่ายแล้ว ยกเลิกไม่ได้", agreement_date_required: "ต้องระบุวันที่ลงนาม",
+    activation_date_required: "ต้องระบุวันที่เริ่มใช้งานจริง", lost_reason_required: "ต้องระบุเหตุผลที่ไม่สำเร็จ", same_stage: "อยู่ขั้นนี้แล้ว",
+    ceo_or_admin_only: "เฉพาะกรรมการผู้จัดการหรือผู้ดูแลระบบ", admin_required: "เฉพาะผู้ดูแลระบบ", duplicate: "มีรายการนี้อยู่แล้ว",
+  });
+  const baht = (v) => (v == null ? "—" : `฿${num(v, 0)}`);
+  const bahtFull = (v) => (v == null ? "—" : Number(v).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const yearOpts = (y) => { const now = Number(today().slice(0, 4)); return [now + 1, now, now - 1, now - 2].map((x) => `<option value="${x}"${x === y ? " selected" : ""}>${x + 543} (${x})</option>`).join(""); };
+  function evidenceBlock(list, canAdd) {
+    return `<h4>หลักฐาน / เอกสาร (${list.length})</h4>
+      ${list.length ? `<ul class="wo-list">${list.map((e) => `<li><div><div class="t">${e.kind === "link" ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.description || e.url)}</a>` : `<a href="#" data-file="${e.evidence_id}">${esc(e.file_name)}</a>`}</div>
+        <div class="s">${esc(e.uploaded_by_name)} · ${fmtDT(e.created_at)}${e.kind === "file" && e.description ? ` · ${esc(e.description)}` : ""}</div></div></li>`).join("")}</ul>` : '<div class="wo-empty">ยังไม่มี</div>'}
+      ${canAdd ? `<form id="evForm" class="wo-form" style="margin-top:8px">
+        <div class="full"><label>ลิงก์ (เช่น Google Drive)</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>
+        <div><label>หรือแนบไฟล์ (PDF/JPG/PNG ≤ 5 MB)</label><input class="wo-in" type="file" id="evFile" accept=".pdf,image/jpeg,image/png,image/webp"></div>
+        <div><label>คำอธิบาย</label><input class="wo-in" name="description" maxlength="1000" placeholder="ใบเสร็จ / ใบกำกับภาษี / MOU"></div>
+        <div class="full"><button class="wo-btn ghost" type="submit">แนบ</button></div></form>` : ""}`;
+  }
+  function bindEvidence(m, postPath, refresh) {
+    $$("[data-file]", m.el).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); WO.download(`/workos/evidence/${a.dataset.file}/file`).catch((x) => toast(errText(x), true)); }));
+    const ev = $("#evForm", m.el);
+    if (!ev) return;
+    ev.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = formData(ev); const file = $("#evFile", m.el).files[0];
+      const body = { description: f.description };
+      if (file) {
+        if (file.size > 5 * 1024 * 1024) { toast(ERR.file_too_large, true); return; }
+        Object.assign(body, { file_base64: await fileToBase64(file), filename: file.name, content_type: file.type });
+      } else if (f.url) body.url = f.url;
+      else { toast("กรุณาใส่ลิงก์หรือเลือกไฟล์", true); return; }
+      if (await submitForm(ev, () => WO.post(postPath, body), "แนบแล้ว")) refresh();
+    });
+  }
+  const historyList = (h) => `<h4>ประวัติ</h4><ul class="wo-timeline">${h.map((x) => `<li><b>${esc(x.actor_name || "—")}</b> ${esc(x.action)}${x.after_value && x.after_value.note ? `<div>${esc(x.after_value.note)}</div>` : ""}<div class="s">${fmtDT(x.at)}</div></li>`).join("") || '<li class="s">ยังไม่มี</li>'}</ul>`;
+  /** แท่งเทียบงบ: เติมสีตาม % ที่ใช้ (เกิน 100% แสดงไอคอน+ข้อความ ไม่ใช้สีอย่างเดียว) */
+  function useBar(label, sub, used, budget) {
+    const p = budget > 0 ? (used / budget) * 100 : null;
+    const over = p != null && p > 100;
+    return `<div class="bar-row" title="${esc(`${label}: ใช้ ${bahtFull(used)} จากงบ ${bahtFull(budget)}`)}"><div class="lbl">${esc(label)}<small>${esc(sub)}</small></div>
+      <div class="bar-track">${p == null ? "" : `<div class="bar-fill${over ? " over" : ""}" style="width:${Math.min(100, p)}%"></div>`}</div>
+      <div class="bar-val${p == null ? " na" : ""}">${p == null ? "ไม่มีงบ" : `${over ? "▲ " : ""}${num(p, 0)}%`}</div></div>`;
+  }
+
+  // ===========================================================================
+  // แจ้งเตือน (กระดิ่ง)
+  // ===========================================================================
+  async function refreshBell() {
+    try {
+      const d = await WO.get("/workos/notifications?limit=1");
+      const el = $("#bellCount");
+      el.textContent = d.unread ? (d.unread > 99 ? "99+" : String(d.unread)) : "";
+      el.hidden = !d.unread;
+      $("#bellBtn").setAttribute("aria-label", `แจ้งเตือน${d.unread ? ` ${d.unread} รายการที่ยังไม่อ่าน` : ""}`);
+    } catch (e) { /* เงียบไว้ */ }
+  }
+  async function openBell() {
+    const d = await WO.get("/workos/notifications?limit=50");
+    const m = modal(`<h3>แจ้งเตือน</h3><div class="sub">${d.unread} รายการที่ยังไม่อ่าน · แจ้งตามเวลาทุกชั่วโมง (ใกล้/เกินกำหนด, รอตรวจรับ, milestone ล่าช้า, รอบส่ง KPI)</div>
+      <div class="wo-actions" style="margin-bottom:10px">${d.unread ? '<button class="wo-btn sm ghost" id="nAll">อ่านทั้งหมด</button>' : ""}
+        <label style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="nMail" ${d.email.enabled ? "checked" : ""}> รับสรุปทางอีเมล${d.email.configured ? "" : " (ระบบยังไม่ได้ตั้งค่าอีเมล)"}</label></div>
+      <ul class="wo-list wo-notes">${d.items.map((n) => `<li class="click${n.read_at ? "" : " unread"}" data-n="${n.notification_id}" data-link="${esc(n.link || "")}">
+        <div><div class="t">${n.severity === "critical" ? "‼ " : n.severity === "warning" ? "! " : ""}${esc(n.title)}</div>${n.body ? `<div class="s">${esc(n.body)}</div>` : ""}<div class="s">${fmtDT(n.created_at)}</div></div>
+        ${n.read_at ? "" : '<span class="dot" aria-label="ยังไม่อ่าน"></span>'}</li>`).join("") || '<li class="wo-empty">ยังไม่มีแจ้งเตือน</li>'}</ul>`);
+    const all = $("#nAll", m.el);
+    if (all) all.addEventListener("click", async () => { await WO.post("/workos/notifications/read", { all: true }); m.close(); refreshBell(); });
+    $("#nMail", m.el).addEventListener("change", async (e) => {
+      try { await WO.patch("/workos/me/preferences", { email_notifications: e.target.checked }); toast(e.target.checked ? "เปิดรับอีเมลแล้ว" : "ปิดรับอีเมลแล้ว"); } catch (x) { toast(errText(x), true); }
+    });
+    $$("[data-n]", m.el).forEach((li) => li.addEventListener("click", async () => {
+      await WO.post("/workos/notifications/read", { ids: [Number(li.dataset.n)] }).catch(() => {});
+      m.close(); refreshBell();
+      if (li.dataset.link) { if (location.hash === li.dataset.link) route(); else location.hash = li.dataset.link; }
+    }));
+  }
+
+  // ===========================================================================
+  // Finance & Budget
+  // ===========================================================================
+  async function viewFinance(tab) {
+    const c = st.me.can;
+    const all = c.finance_all;
+    const tabs = [
+      c.finance_view && ["overview", "ภาพรวม"], ["expenses", "คำขอเบิกจ่าย"], c.finance_view && ["budgets", "งบประมาณ"],
+      all && ["revenue", "รายได้"], all && ["cash", "เงินสด"], all && ["imports", "นำเข้าจากระบบบัญชี"], c.finance_view && ["doa", "วงเงินอนุมัติ"],
+    ].filter(Boolean);
+    const t = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
+    st.finYear = st.finYear || Number(today().slice(0, 4));
+    view.innerHTML = head("Finance & Budget", "งบประมาณ • Budget vs Actual • คำขอเบิกจ่าย • เงินสด • รายได้ที่รับรองแล้ว",
+      `<div class="wo-tabs">${tabs.map(([k, l]) => `<a href="#finance/${k}" class="${k === t ? "on" : ""}">${esc(l)}</a>`).join("")}</div>`) + '<div id="finBody"><div class="wo-empty">กำลังโหลด…</div></div>';
+    const body = $("#finBody");
+    const rerender = () => viewFinance(t);
+    const yearSel = `<label>ปีงบประมาณ <select id="fYear">${yearOpts(st.finYear)}</select></label>`;
+    const bindYear = () => { const y = $("#fYear"); if (y) y.addEventListener("change", () => { st.finYear = Number(y.value); rerender(); }); };
+
+    if (t === "overview") {
+      const d = await WO.get(`/workos/finance/summary?year=${st.finYear}`);
+      const k = d.kpis;
+      const byDept = {};
+      d.lines.forEach((l) => { const x = byDept[l.department_code] || (byDept[l.department_code] = { name: l.department_name, budget: 0, actual: 0, committed: 0 }); x.budget += l.approved_amount; x.actual += l.actual; x.committed += l.committed; });
+      const unbudgeted = d.actual_by_category.reduce((a, r) => a + r.unbudgeted, 0);
+      body.innerHTML = `<div class="wo-filters">${yearSel}<button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>
+        ${d.todo.approve + d.todo.pay + d.todo.budgets + d.todo.imports ? `<div class="wo-note warn" style="margin-bottom:14px">รอท่านดำเนินการ:
+          ${d.todo.approve ? `<a href="#finance/expenses?todo=approve">อนุมัติคำขอเบิก ${d.todo.approve}</a> · ` : ""}${d.todo.pay ? `<a href="#finance/expenses?todo=pay">บันทึกจ่าย ${d.todo.pay}</a> · ` : ""}
+          ${d.todo.budgets ? `<a href="#finance/budgets">อนุมัติงบ ${d.todo.budgets}</a> · ` : ""}${d.todo.imports ? `<a href="#finance/imports">รับรองไฟล์ ${d.todo.imports}</a>` : ""}</div>` : ""}
+        <div class="wo-grid wo-cards">
+          ${stat("งบที่อนุมัติ", baht(d.totals.budget), d.scope === "all" ? `ทุกฝ่าย ปี ${d.year + 543}` : "เฉพาะฝ่ายของท่าน")}
+          ${stat("จ่ายจริงสะสม", baht(d.totals.actual), k.budget_used_pct == null ? "ยังไม่มีงบที่อนุมัติ" : `ใช้ไป ${num(k.budget_used_pct, 1)}% ของงบ`)}
+          ${stat("อนุมัติแล้วรอจ่าย", baht(d.totals.committed), "ผูกพันงบแล้ว")}
+          ${stat("คงเหลือ", baht(d.totals.remaining), "งบ − จ่ายจริง − รอจ่าย", d.totals.remaining < 0)}
+          ${d.cash ? stat("Cash Position", d.cash.total == null ? "—" : baht(d.cash.total), d.cash.total == null ? "ยังไม่มียอดที่ตรวจแล้ว" : `ณ ${fmtD(d.cash.as_of)} · ตรวจแล้ว${d.cash.pending ? ` · รอตรวจ ${d.cash.pending}` : ""}`) : ""}
+        </div>
+        <div class="wo-grid wo-two">
+          <div class="wo-card"><h2>Budget vs Actual รายฝ่าย <small>รวมรอจ่าย · ${d.year + 543}</small></h2>
+            ${Object.keys(byDept).length ? Object.entries(byDept).map(([code, x]) => useBar(x.name, `งบ ${baht(x.budget)} · จ่าย ${baht(x.actual)} · รอจ่าย ${baht(x.committed)}`, x.actual + x.committed, x.budget)).join("") : '<div class="wo-empty">ยังไม่มีงบที่อนุมัติ</div>'}
+            ${unbudgeted ? `<div class="wo-note warn" style="margin-top:10px">มีรายการจ่าย ${unbudgeted} รายการที่ไม่มีบรรทัดงบรองรับ</div>` : ""}</div>
+          <div class="wo-card"><h2>KPI ฝ่าย 4 <small>สูตรตาม Spec §6–7</small></h2>
+            <dl class="wo-kv">
+              <dt>Budget variance</dt><dd><b>${k.budget_variance == null ? "—" : `${k.budget_variance > 0 ? "+" : ""}${num(k.budget_variance, 1)}%`}</b><br><small>(จ่ายจริงในบรรทัดงบ − งบ) ÷ งบ × 100</small></dd>
+              <dt>เอกสารเบิกจ่ายครบ</dt><dd><b>${k.doc_completeness == null ? "—" : `${num(k.doc_completeness, 1)}%`}</b><br><small>${num(k.doc_with)} จาก ${num(k.doc_paid)} รายการที่จ่ายแล้วมีหลักฐานแนบ</small></dd>
+              <dt>Cash position</dt><dd><b>${d.cash && d.cash.total != null ? baht(d.cash.total) : "—"}</b><br><small>${d.cash ? (d.cash.accounts.map((a) => `${esc(a.account)} ${baht(a.amount)} (${fmtD(a.as_of)})`).join(" · ") || "ยังไม่มียอดที่ตรวจแล้ว") : "เฉพาะการเงิน/ผู้บริหาร"}</small></dd>
+              <dt>วงเงินอนุมัติของท่าน</dt><dd>${d.my_unlimited ? "ไม่จำกัด (ยังไม่ได้ตั้งวงเงิน CEO)" : d.my_limit ? baht(d.my_limit) : "ไม่มีสิทธิ์อนุมัติค่าใช้จ่าย"}</dd>
+            </dl></div>
+          <div class="wo-card"><h2>จ่ายจริงรายเดือน <small>${d.year + 543}</small></h2>
+            ${d.monthly.length ? (() => { const max = Math.max(...d.monthly.map((x) => x.amount)); return d.monthly.map((x) => `<div class="bar-row" title="${esc(`${x.period}: ${bahtFull(x.amount)} บาท`)}"><div class="lbl">${esc(x.period)}</div><div class="bar-track"><div class="bar-fill" style="width:${(x.amount / max) * 100}%"></div></div><div class="bar-val">${baht(x.amount)}</div></div>`).join(""); })() : '<div class="wo-empty">ยังไม่มีรายการจ่าย</div>'}</div>
+          <div class="wo-card"><h2>รายได้ที่รับรองแล้ว <small>${d.revenue ? `รวม ${baht(d.revenue.total)}${d.revenue.pending ? ` · รอรับรอง ${d.revenue.pending}` : ""}` : ""}</small></h2>
+            ${d.revenue ? revenueBySource(d.revenue.by_month) : '<div class="wo-empty">เฉพาะการเงินและผู้บริหาร</div>'}</div>
+        </div>`;
+      bindYear();
+    } else if (t === "expenses") {
+      const q = new URLSearchParams(location.hash.split("?")[1] || "");
+      const f = { status: q.get("status") || "", todo: q.get("todo") || "", mine: q.get("mine") || (c.finance_view ? "" : "1") };
+      body.innerHTML = `<div class="wo-filters">
+        <label>แสดง <select id="xTodo">${opt([["", "ทั้งหมดที่ฉันเห็น"], ["approve", "รอฉันอนุมัติ"], ...(c.finance ? [["pay", "รอบันทึกจ่าย"]] : [])], f.todo, { blank: null })}</select></label>
+        <label>สถานะ <select id="xSt">${opt(Object.entries(EXP_TH), f.status, { blank: "ทุกสถานะ" })}</select></label>
+        <label><input type="checkbox" id="xMine" ${f.mine ? "checked" : ""}> เฉพาะคำขอของฉัน</label>
+        <button class="wo-btn" id="xNew">+ ขอเบิกจ่าย</button>${c.finance_view ? '<button class="wo-btn ghost" id="xCsv">ส่งออก CSV</button>' : ""}</div>
+        <div class="wo-note" style="margin-bottom:12px">ขั้นตอน: ผู้ขอส่งคำขอ → ผู้อนุมัติตามวงเงิน (ผอ.ฝ่าย / การเงิน / กรรมการผู้จัดการ) → ฝ่ายการเงินบันทึกจ่ายพร้อมเลขอ้างอิงและหลักฐาน · เกินงบหรือไม่มีงบต้องให้กรรมการผู้จัดการอนุมัติ · ผู้ขออนุมัติหรือจ่ายคำขอของตนเองไม่ได้</div>
+        <div class="wo-card" id="xList"><div class="wo-empty">กำลังโหลด…</div></div>`;
+      const load = async () => {
+        const p = new URLSearchParams();
+        if ($("#xTodo").value) p.set("todo", $("#xTodo").value);
+        if ($("#xSt").value) p.set("status", $("#xSt").value);
+        if ($("#xMine").checked) p.set("mine", "1");
+        history.replaceState(null, "", `#finance/expenses?${p}`);
+        const list = await WO.get(`/workos/finance/expenses?${p}`);
+        $("#xList").innerHTML = `<h2>คำขอเบิกจ่าย <small>${list.length} รายการ</small></h2>${expenseTable(list)}`;
+        $$("[data-exp]").forEach((r) => r.addEventListener("click", () => openExpense(r.dataset.exp, load)));
+      };
+      ["xTodo", "xSt", "xMine"].forEach((i) => $(`#${i}`).addEventListener("change", load));
+      $("#xNew").addEventListener("click", () => expenseForm({}, load));
+      const csv = $("#xCsv");
+      if (csv) csv.addEventListener("click", () => WO.download(`/workos/finance/expenses.csv?year=${st.finYear}`, `workos-expenses-${today()}.csv`).catch((e) => toast(errText(e), true)));
+      await load();
+    } else if (t === "budgets") {
+      const list = await WO.get(`/workos/finance/budgets?year=${st.finYear}`);
+      const tot = list.filter((b) => b.status === "approved").reduce((a, b) => a + b.approved_amount, 0);
+      body.innerHTML = `<div class="wo-filters">${yearSel}${c.finance ? '<button class="wo-btn" id="bNew">+ ตั้งงบประมาณ</button>' : ""}</div>
+        <div class="wo-note" style="margin-bottom:12px">ฝ่ายการเงินตั้งงบรายฝ่าย/โครงการ/หมวด → กรรมการผู้จัดการอนุมัติ · งบที่อนุมัติแล้วแก้ตรงไม่ได้ ต้อง "ขอปรับงบ" ซึ่งต้องอนุมัติใหม่ · หมวดค่าใช้จ่ายต้อง map กับผังบัญชีจริงก่อนนำเข้าข้อมูล</div>
+        <div class="wo-card"><h2>บรรทัดงบประมาณ ${st.finYear + 543} <small>อนุมัติแล้วรวม ${baht(tot)}</small></h2><div class="wo-scroll"><table class="wo-table"><thead><tr><th>ฝ่าย / โครงการ</th><th>หมวด</th><th class="num">งบ</th><th class="num">จ่ายจริง</th><th class="num">รอจ่าย</th><th class="num">คงเหลือ</th><th class="num">Variance</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${list.map((b) => `<tr><td>${esc(b.department_code)}${b.project_code ? ` · ${esc(b.project_code)}` : ""}<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(b.note || "")}</div></td><td>${esc(b.category_th)}</td>
+          <td class="num">${bahtFull(b.approved_amount)}</td><td class="num">${bahtFull(b.actual)}</td><td class="num">${bahtFull(b.committed)}</td>
+          <td class="num">${b.remaining == null ? "—" : `${b.remaining < 0 ? "▲ " : ""}${bahtFull(b.remaining)}`}</td><td class="num">${b.variance_pct == null ? "—" : `${num(b.variance_pct, 1)}%`}</td>
+          <td>${chip({ approved: "approved", submitted: "submitted", rejected: "rejected" }[b.status] || "draft", BUD_TH[b.status])}${b.review_note ? `<div style="font-size:11px;color:var(--wo-ink-3)">${esc(b.review_note)}</div>` : ""}</td>
+          <td><div class="wo-actions">${b.can.edit ? `<button class="wo-btn sm ghost" data-bsub="${b.budget_id}">ส่งอนุมัติ</button>` : ""}
+            ${b.can.approve ? `<button class="wo-btn sm" data-bapp="${b.budget_id}">อนุมัติ</button><button class="wo-btn sm danger" data-brej="${b.budget_id}">ไม่อนุมัติ</button>` : ""}
+            ${b.can.revise ? `<button class="wo-btn sm ghost" data-brev="${b.budget_id}">ขอปรับงบ</button>` : ""}</div></td></tr>`).join("") || '<tr><td colspan="9" class="wo-empty">ยังไม่มีงบประมาณของปีนี้</td></tr>'}
+        </tbody></table></div></div>`;
+      bindYear();
+      const nb = $("#bNew");
+      if (nb) nb.addEventListener("click", () => budgetForm(rerender));
+      const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); rerender(); } catch (e) { toast(errText(e), true); } };
+      $$("[data-bsub]").forEach((x) => x.addEventListener("click", () => act(() => WO.post(`/workos/finance/budgets/${x.dataset.bsub}/submit`, {}), "ส่งให้กรรมการผู้จัดการแล้ว")));
+      $$("[data-bapp]").forEach((x) => x.addEventListener("click", () => act(() => WO.post(`/workos/finance/budgets/${x.dataset.bapp}/review`, { decision: "approve" }), "อนุมัติงบแล้ว")));
+      $$("[data-brej]").forEach((x) => x.addEventListener("click", () => { const note = window.prompt("เหตุผลที่ไม่อนุมัติ"); if (note) act(() => WO.post(`/workos/finance/budgets/${x.dataset.brej}/review`, { decision: "reject", note }), "บันทึกแล้ว"); }));
+      $$("[data-brev]").forEach((x) => x.addEventListener("click", () => {
+        const amt = window.prompt("งบใหม่ (บาท)"); if (!amt) return;
+        const note = window.prompt("เหตุผลที่ขอปรับ"); if (!note) return;
+        act(() => WO.post(`/workos/finance/budgets/${x.dataset.brev}/revise`, { approved_amount: Number(amt.replace(/,/g, "")), note }), "ส่งขอปรับงบแล้ว");
+      }));
+    } else if (t === "revenue") {
+      const list = await WO.get(`/workos/finance/revenue?year=${st.finYear}`);
+      body.innerHTML = `<div class="wo-filters">${yearSel}${c.finance ? '<button class="wo-btn" id="rNew">+ บันทึกรายได้</button>' : ""}</div>
+        <div class="wo-note" style="margin-bottom:12px">รายได้แสดงในภาพรวมผู้บริหารเมื่อ<b>ผู้รับรองคนที่สอง</b> (การเงินอีกคนหรือกรรมการผู้จัดการ) รับรองแล้วเท่านั้น · แก้ตัวเลขที่รับรองแล้วด้วย "รายการปรับปรุง" พร้อมเหตุผล ไม่แก้ทับ (Spec §13)</div>
+        <div class="wo-card"><div class="wo-scroll"><table class="wo-table"><thead><tr><th>เดือน</th><th>แหล่งรายได้</th><th>ประเภท</th><th class="num">จำนวนเงิน</th><th>ผู้บันทึก</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${list.map((r) => `<tr><td>${esc(r.period)}</td><td><i class="sw" style="background:${REV_COLOR[r.source]}"></i> ${esc(r.source_th)}</td><td>${r.kind === "adjustment" ? "ปรับปรุง" : "รายการปกติ"}${r.note ? `<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(r.note)}</div>` : ""}</td>
+          <td class="num">${bahtFull(r.amount)}</td><td>${esc(r.recorded_by_name)}<div style="font-size:11px;color:var(--wo-ink-3)">หลักฐาน ${r.evidence_count}</div></td>
+          <td>${chip(r.status === "certified" ? "approved" : r.status === "rejected" ? "rejected" : "submitted", CERT_TH[r.status])}${r.certified_by_name ? `<div style="font-size:11px;color:var(--wo-ink-3)">${esc(r.certified_by_name)}</div>` : ""}</td>
+          <td>${r.can.review ? `<div class="wo-actions"><button class="wo-btn sm" data-cert="revenue/${r.revenue_id}">รับรอง</button><button class="wo-btn sm danger" data-rej="revenue/${r.revenue_id}">ไม่รับรอง</button></div>` : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="wo-empty">ยังไม่มีรายได้ของปีนี้</td></tr>'}
+        </tbody></table></div></div>`;
+      bindYear(); bindCert(rerender);
+      const rn = $("#rNew");
+      if (rn) rn.addEventListener("click", () => revenueForm(rerender));
+    } else if (t === "cash") {
+      const list = await WO.get("/workos/finance/cash");
+      body.innerHTML = `<div class="wo-filters">${c.finance ? '<button class="wo-btn" id="cNew">+ บันทึกยอดเงินสด</button>' : ""}</div>
+        <div class="wo-note" style="margin-bottom:12px">บันทึกยอดตาม bank statement / การกระทบยอด ณ วันตัดยอด แยกตามบัญชี (ใส่ชื่อบัญชี ไม่ใส่เลขบัญชี) → ผู้ตรวจคนที่สองยืนยัน</div>
+        <div class="wo-card"><div class="wo-scroll"><table class="wo-table"><thead><tr><th>ณ วันที่</th><th>บัญชี</th><th class="num">ยอด</th><th>ผู้บันทึก</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${list.map((x) => `<tr><td>${fmtD(x.as_of)}</td><td>${esc(x.account)}${x.note ? `<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(x.note)}</div>` : ""}</td><td class="num">${bahtFull(x.amount)}</td>
+          <td>${esc(x.recorded_by_name)}<div style="font-size:11px;color:var(--wo-ink-3)">หลักฐาน ${x.evidence_count}</div></td>
+          <td>${chip(x.status === "verified" ? "approved" : x.status === "rejected" ? "rejected" : "submitted", CERT_TH[x.status])}</td>
+          <td>${x.can.review ? `<div class="wo-actions"><button class="wo-btn sm" data-cert="cash/${x.cash_id}">ยืนยัน</button><button class="wo-btn sm danger" data-rej="cash/${x.cash_id}">ไม่ถูกต้อง</button></div>` : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="wo-empty">ยังไม่มีข้อมูล</td></tr>'}
+        </tbody></table></div></div>`;
+      bindCert(rerender);
+      const cn = $("#cNew");
+      if (cn) cn.addEventListener("click", () => cashForm(rerender));
+    } else if (t === "imports") {
+      const list = await WO.get("/workos/finance/imports");
+      const template = "date,department_code,category,amount,transaction_ref,description,project_code,vendor\n2026-12-01,COOP,travel,1500.00,JV-2026-0001,ค่าน้ำมันลงพื้นที่,PILOT-10,ปั๊มตัวอย่าง\n";
+      body.innerHTML = `${c.finance ? `<div class="wo-card" style="margin-bottom:16px"><h2>นำเข้ารายการจ่ายจากระบบบัญชี <small>CSV · สูงสุด 2,000 แถว</small></h2>
+          <div class="wo-note" style="margin-bottom:10px">คอลัมน์: <code>date, department_code, category, amount, transaction_ref</code> (บังคับ) + <code>description, project_code, vendor</code>
+          · category: ${Object.keys(COST_TH).map((k) => `<code>${k}</code>`).join(" ")} · เลขอ้างอิงห้ามซ้ำ · ทั้งไฟล์ต้องถูกต้องจึงนำเข้า · <b>นับเป็นยอดจ่ายจริงเมื่อผู้รับรองคนที่สองรับรองแล้ว</b>
+          · <a href="#" id="iTpl">ดาวน์โหลดแม่แบบ</a></div>
+          <form id="iForm" class="wo-form"><div><label>ไฟล์ CSV (UTF-8)</label><input class="wo-in" type="file" id="iFile" accept=".csv,text/csv"></div>
+          <div><label>หมายเหตุ</label><input class="wo-in" name="note" maxlength="2000" placeholder="เช่น ยอดจ่าย พ.ย. 2569 จาก GL"></div>
+          <div class="full"><button class="wo-btn" type="submit">ตรวจและนำเข้า</button></div></form><div id="iErr"></div></div>` : ""}
+        <div class="wo-card"><h2>ไฟล์ที่นำเข้า</h2><div class="wo-scroll"><table class="wo-table"><thead><tr><th>วันที่</th><th>ไฟล์</th><th class="num">แถว</th><th class="num">ยอดรวม</th><th>ผู้นำเข้า</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${list.map((b) => `<tr><td>${fmtDT(b.created_at)}</td><td>${esc(b.file_name || "—")}${b.note ? `<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(b.note)}</div>` : ""}</td><td class="num">${num(b.row_count)}</td><td class="num">${bahtFull(b.total_amount)}</td>
+          <td>${esc(b.uploaded_by_name)}</td><td>${chip(b.status === "certified" ? "approved" : b.status === "rejected" ? "rejected" : "submitted", CERT_TH[b.status])}${b.certified_by_name ? `<div style="font-size:11px;color:var(--wo-ink-3)">${esc(b.certified_by_name)}</div>` : ""}</td>
+          <td>${b.can.review ? `<div class="wo-actions"><button class="wo-btn sm" data-cert="imports/${b.batch_id}">รับรอง</button><button class="wo-btn sm danger" data-rej="imports/${b.batch_id}">ไม่รับรอง</button></div>` : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="wo-empty">ยังไม่มี</td></tr>'}
+        </tbody></table></div></div>`;
+      bindCert(rerender);
+      const tpl = $("#iTpl");
+      if (tpl) tpl.addEventListener("click", (e) => {
+        e.preventDefault();
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`﻿${template}`], { type: "text/csv" })); a.download = "workos-expense-import-template.csv"; a.click();
+      });
+      const form = $("#iForm");
+      if (form) form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const file = $("#iFile").files[0];
+        if (!file) { toast("กรุณาเลือกไฟล์", true); return; }
+        $("#iErr").innerHTML = "";
+        try {
+          const r = await WO.post("/workos/finance/imports", { csv_text: await file.text(), file_name: file.name, note: formData(form).note });
+          toast(`นำเข้า ${r.row_count} แถว · รอผู้รับรอง`); rerender();
+        } catch (x) {
+          const b = x.body || {};
+          $("#iErr").innerHTML = `<div class="wo-note warn" style="margin-top:10px">${esc(errText(x))}${b.columns ? `: ${esc(b.columns.join(", "))}` : ""}
+            ${b.errors ? `<ul>${b.errors.slice(0, 20).map((r) => `<li>แถว ${r.line}: ${esc(r.field)}${r.error === "already_recorded" ? " (เลขอ้างอิงนี้มีแล้ว)" : ""}</li>`).join("")}</ul>${b.error_count > 20 ? `และอีก ${b.error_count - 20} จุด` : ""}` : ""}</div>`;
+        }
+      });
+    } else if (t === "doa") {
+      const d = await WO.get("/workos/finance/approval-limits");
+      const val = (r) => { const x = d.limits.find((l) => l.role === r); return x ? x.max_amount : ""; };
+      body.innerHTML = `<div class="wo-card"><h2>วงเงินอนุมัติค่าใช้จ่าย (Delegation of Authority)</h2>
+        <div class="wo-note" style="margin-bottom:12px">ยังไม่ตั้ง = ผอ.ฝ่าย/การเงินอนุมัติไม่ได้ และกรรมการผู้จัดการอนุมัติได้ไม่จำกัด · ผอ.ฝ่ายอนุมัติเฉพาะฝ่ายตน · คำขอที่เกินงบคงเหลือหรือไม่มีงบ ต้องให้กรรมการผู้จัดการอนุมัติเสมอ · PMO ไม่อนุมัติค่าใช้จ่าย (Spec §10)
+          · วงเงินควรตรงกับระเบียบอำนาจอนุมัติที่คณะกรรมการรับรอง</div>
+        <form id="doa" class="wo-form">
+          <div><label>ผู้อำนวยการฝ่าย (บาท/รายการ)</label><input class="wo-in" type="number" min="0" step="1" name="director" value="${esc(val("director"))}" ${d.can_edit ? "" : "disabled"}></div>
+          <div><label>ฝ่ายการเงิน (บาท/รายการ)</label><input class="wo-in" type="number" min="0" step="1" name="finance" value="${esc(val("finance"))}" ${d.can_edit ? "" : "disabled"}></div>
+          <div><label>กรรมการผู้จัดการ (บาท/รายการ · ว่าง = ไม่จำกัด)</label><input class="wo-in" type="number" min="0" step="1" name="ceo" value="${esc(val("ceo"))}" ${d.can_edit ? "" : "disabled"}></div>
+          <div><label>วงเงินของท่าน</label><div style="padding:8px 0">${d.my_unlimited ? "ไม่จำกัด" : d.my_limit ? baht(d.my_limit) : "ไม่มีสิทธิ์อนุมัติ"}</div></div>
+          ${d.can_edit ? '<div class="full"><button class="wo-btn" type="submit">บันทึก</button></div>' : ""}</form>
+        ${d.limits.length ? `<div class="s" style="font-size:12px;color:var(--wo-ink-3);margin-top:8px">แก้ล่าสุด: ${d.limits.map((l) => `${esc(ROLE_TH[l.role] || l.role)} โดย ${esc(l.updated_by_name || "—")} ${fmtDT(l.updated_at)}`).join(" · ")}</div>` : ""}</div>`;
+      const form = $("#doa");
+      if (d.can_edit) form.addEventListener("submit", async (e) => { e.preventDefault(); if (await submitForm(form, (f) => WO.put("/workos/finance/approval-limits", f), "บันทึกวงเงินแล้ว")) rerender(); });
+    }
+    bindPrint();
+  }
+  function revenueTable(rows) {
+    if (!rows.length) return '<div class="wo-empty">ยังไม่มีรายได้ที่รับรอง</div>';
+    const months = [...new Set(rows.map((r) => r.period))].sort();
+    const sources = Object.keys(REV_TH).filter((s) => rows.some((r) => r.source === s));
+    const v = (p, s) => rows.filter((r) => r.period === p && r.source === s).reduce((a, r) => a + r.amount, 0);
+    return `<div class="wo-scroll"><table class="wo-table"><thead><tr><th>เดือน</th>${sources.map((s) => `<th class="num"><i class="sw" style="background:${REV_COLOR[s]}"></i> ${esc(REV_TH[s])}</th>`).join("")}<th class="num">รวม</th></tr></thead><tbody>
+      ${months.map((p) => `<tr><td style="white-space:nowrap">${esc(p)}</td>${sources.map((s) => `<td class="num">${baht(v(p, s))}</td>`).join("")}<td class="num"><b>${baht(sources.reduce((a, s) => a + v(p, s), 0))}</b></td></tr>`).join("")}</tbody></table></div>`;
+  }
+  /** สรุปรายได้ตามแหล่ง: สะสมทั้งปี · เดือนล่าสุด · สัดส่วน */
+  function revenueBySource(rows) {
+    if (!rows.length) return '<div class="wo-empty">ยังไม่มีรายได้ที่รับรอง</div>';
+    const last = rows.map((r) => r.period).sort().pop();
+    const total = rows.reduce((a, r) => a + r.amount, 0);
+    const list = Object.keys(REV_TH).map((s) => ({ s, ytd: rows.filter((r) => r.source === s).reduce((a, r) => a + r.amount, 0), lm: rows.filter((r) => r.source === s && r.period === last).reduce((a, r) => a + r.amount, 0) })).filter((x) => x.ytd);
+    return `<div class="wo-scroll"><table class="wo-table"><thead><tr><th>แหล่งรายได้</th><th class="num">สะสมทั้งปี</th><th class="num">${esc(last)}</th><th class="num">สัดส่วน</th></tr></thead><tbody>
+      ${list.map((x) => `<tr><td><i class="sw" style="background:${REV_COLOR[x.s]}"></i> ${esc(REV_TH[x.s])}</td><td class="num">${baht(x.ytd)}</td><td class="num">${baht(x.lm)}</td><td class="num">${total ? `${num((x.ytd / total) * 100, 1)}%` : "—"}</td></tr>`).join("")}
+      <tr><td><b>รวม</b></td><td class="num"><b>${baht(total)}</b></td><td class="num"><b>${baht(list.reduce((a, x) => a + x.lm, 0))}</b></td><td class="num">100%</td></tr></tbody></table></div>`;
+  }
+  /** กราฟแท่งซ้อนรายได้รายเดือนตามแหล่ง (สีคงที่ต่อแหล่ง + คำอธิบาย + ตาราง) */
+  function revenueChart(rows, endPeriod) {
+    const months = [];
+    const [y, m] = endPeriod.split("-").map(Number);
+    for (let i = 11; i >= 0; i -= 1) { const d = new Date(Date.UTC(y, m - 1 - i, 1)); months.push(d.toISOString().slice(0, 7)); }
+    const sources = Object.keys(REV_TH).filter((s) => rows.some((r) => r.source === s));
+    const v = (p, s) => rows.filter((r) => r.period === p && r.source === s).reduce((a, r) => a + r.amount, 0);
+    const totals = months.map((p) => sources.reduce((a, s) => a + Math.max(0, v(p, s)), 0));
+    const max = Math.max(1, ...totals);
+    const W0 = 640; const H0 = 220; const pad = 28; const bw = (W0 - pad) / months.length;
+    const bars = months.map((p, i) => {
+      let yy = H0 - 22;
+      const segs = sources.map((s) => {
+        const val = Math.max(0, v(p, s)); if (!val) return "";
+        const h = Math.max(2, ((val / max) * (H0 - 40)) - 2); yy -= h + 2;
+        return `<rect x="${pad + i * bw + 4}" y="${yy + 2}" width="${bw - 8}" height="${h}" fill="${REV_COLOR[s]}"><title>${esc(`${p} · ${REV_TH[s]}: ${bahtFull(val)} บาท`)}</title></rect>`;
+      }).join("");
+      return `${segs}<text x="${pad + i * bw + bw / 2}" y="${H0 - 6}" text-anchor="middle">${esc(p.slice(5))}</text>${totals[i] ? `<text x="${pad + i * bw + bw / 2}" y="${yy - 2}" text-anchor="middle" class="tot">${esc(num(totals[i] / 1000, 0))}k</text>` : ""}`;
+    }).join("");
+    return `<div class="legend">${sources.map((s) => `<span><i style="background:${REV_COLOR[s]}"></i>${esc(REV_TH[s])}</span>`).join("")}</div>
+      <svg class="tl rev" viewBox="0 0 ${W0} ${H0}" role="img" aria-label="รายได้รายเดือนที่รับรองแล้ว แยกตามแหล่งรายได้ 12 เดือนล่าสุด"><line class="grid" x1="${pad}" x2="${W0}" y1="${H0 - 22}" y2="${H0 - 22}"/>${bars}</svg>
+      <details><summary style="font-size:12px;cursor:pointer;color:var(--wo-ink-2)">ดูเป็นตาราง</summary>${revenueTable(rows)}</details>`;
+  }
+  function bindCert(rerender) {
+    const go = async (path, decision, note) => { try { await WO.post(`/workos/finance/${path}/review`, { decision, note }); toast("บันทึกแล้ว"); rerender(); } catch (e) { toast(errText(e), true); } };
+    $$("[data-cert]").forEach((b) => b.addEventListener("click", () => go(b.dataset.cert, "certify")));
+    $$("[data-rej]").forEach((b) => b.addEventListener("click", () => { const n = window.prompt("เหตุผล"); if (n) go(b.dataset.rej, "reject", n); }));
+  }
+  function expenseTable(list) {
+    if (!list.length) return '<div class="wo-empty">ไม่มีรายการ</div>';
+    return `<div class="wo-scroll"><table class="wo-table"><thead><tr><th>รายการ</th><th>ฝ่าย</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>ผู้ขอ</th><th>สถานะ</th><th class="num">หลักฐาน</th></tr></thead><tbody>
+      ${list.map((e) => `<tr class="click" data-exp="${e.expense_id}"><td><b>${esc(e.title)}</b><div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(e.code)}${e.project_code ? ` · ${esc(e.project_code)}` : ""}${e.source === "import" ? " · นำเข้าจากระบบบัญชี" : ""}</div></td>
+        <td>${esc(e.department_code)}</td><td>${esc(e.category_th)}</td><td class="num">${bahtFull(e.amount)}${e.status === "submitted" && e.would_exceed_budget ? '<div style="font-size:11px;color:#9d1f20">▲ เกินงบ/ไม่มีงบ</div>' : ""}</td>
+        <td>${esc(e.requested_by_name)}</td><td>${chip(EXP_CHIP[e.status], EXP_TH[e.status])}</td><td class="num">${e.evidence_count}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  async function openExpense(id, after) {
+    let e;
+    try { e = await WO.get(`/workos/finance/expenses/${id}`); } catch (x) { toast(errText(x), true); return; }
+    const m = modal(`<h3>${esc(e.title)}</h3><div class="sub">${esc(e.code)} · ${esc(e.department_name)}${e.project_name ? ` · ${esc(e.project_name)}` : ""} · ${esc(e.category_th)}</div>
+      <div class="wo-actions" style="margin-bottom:12px">${chip(EXP_CHIP[e.status], EXP_TH[e.status])}${e.over_budget ? ` ${chip("overdue", "อนุมัติเกินงบ")}` : ""}</div>
+      <dl class="wo-kv"><dt>จำนวนเงิน</dt><dd><b>${bahtFull(e.amount)} บาท</b></dd>
+        <dt>งบคงเหลือ</dt><dd>${e.budget_id ? (e.budget_remaining == null ? "งบยังไม่อนุมัติ" : `${bahtFull(e.budget_remaining)} บาท${e.would_exceed_budget && ["draft", "submitted"].includes(e.status) ? " — ▲ ไม่พอ ต้องให้กรรมการผู้จัดการอนุมัติ" : ""}`) : "ไม่มีบรรทัดงบรองรับ — ต้องให้กรรมการผู้จัดการอนุมัติ"}</dd>
+        <dt>ผู้ขอ</dt><dd>${esc(e.requested_by_name)}</dd>${e.vendor ? `<dt>ผู้ขาย/ผู้รับเงิน</dt><dd>${esc(e.vendor)}</dd>` : ""}${e.needed_by ? `<dt>ต้องการภายใน</dt><dd>${fmtD(e.needed_by)}</dd>` : ""}
+        ${e.approved_by_name ? `<dt>${e.source === "import" ? "ผู้รับรอง" : "ผู้อนุมัติ"}</dt><dd>${esc(e.approved_by_name)} · ${fmtDT(e.approved_at)}</dd>` : ""}
+        ${e.status === "paid" ? `<dt>จ่ายเมื่อ</dt><dd>${fmtD(e.paid_on)} · อ้างอิง ${esc(e.transaction_ref)}${e.paid_by_name ? ` · ${esc(e.paid_by_name)}` : ""}</dd>` : ""}
+        ${e.review_note ? `<dt>ความเห็น</dt><dd>${esc(e.review_note)}</dd>` : ""}${e.description ? `<dt>รายละเอียด</dt><dd style="white-space:pre-wrap">${esc(e.description)}</dd>` : ""}</dl>
+      <div class="wo-actions" style="margin-top:14px">
+        ${e.can.submit ? '<button class="wo-btn" id="eSub">ส่งขออนุมัติ</button>' : ""}${e.can.edit ? '<button class="wo-btn ghost" id="eEdit">แก้ไข</button>' : ""}
+        ${e.can.cancel ? '<button class="wo-btn danger" id="eCancel">ยกเลิกคำขอ</button>' : ""}</div>
+      ${e.can.approve ? `<h4>พิจารณาอนุมัติ</h4><textarea class="wo-in" id="eNote" placeholder="ความเห็น (จำเป็นเมื่อไม่อนุมัติ)"></textarea>
+        <div class="wo-actions" style="margin-top:8px"><button class="wo-btn" data-rv="approve">อนุมัติ</button><button class="wo-btn danger" data-rv="reject">ไม่อนุมัติ</button></div>` : ""}
+      ${e.can.pay ? `<h4>บันทึกการจ่าย</h4><form id="payForm" class="wo-form"><div><label>วันที่จ่าย</label><input class="wo-in" type="date" name="paid_on" value="${today()}" required></div>
+        <div><label>เลขอ้างอิง (เลขที่เอกสาร/รายการโอน) *</label><input class="wo-in" name="transaction_ref" required minlength="2" maxlength="120"></div>
+        <div class="full"><label>ลิงก์หลักฐานการจ่าย</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>
+        <div class="full"><button class="wo-btn" type="submit">บันทึกว่าจ่ายแล้ว</button></div></form>` : ""}
+      ${evidenceBlock(e.evidence, e.can.evidence)}${historyList(e.history)}`);
+    const refresh = async () => { m.close(); if (after) await after(); openExpense(id, after); };
+    const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); refresh(); } catch (x) { toast(errText(x), true); } };
+    const sub = $("#eSub", m.el); if (sub) sub.addEventListener("click", () => act(() => WO.post(`/workos/finance/expenses/${id}/submit`, {}), "ส่งขออนุมัติแล้ว"));
+    const ed = $("#eEdit", m.el); if (ed) ed.addEventListener("click", () => { m.close(); expenseForm(e, after); });
+    const ca = $("#eCancel", m.el); if (ca) ca.addEventListener("click", () => { const n = window.prompt("เหตุผลที่ยกเลิก"); if (n) act(() => WO.post(`/workos/finance/expenses/${id}/cancel`, { note: n }), "ยกเลิกแล้ว"); });
+    $$("[data-rv]", m.el).forEach((b) => b.addEventListener("click", () => act(() => WO.post(`/workos/finance/expenses/${id}/review`, { decision: b.dataset.rv, note: $("#eNote", m.el).value.trim() || null }), "บันทึกแล้ว")));
+    const pay = $("#payForm", m.el);
+    if (pay) pay.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(pay, (f) => WO.post(`/workos/finance/expenses/${id}/pay`, f), "บันทึกการจ่ายแล้ว")) refresh(); });
+    bindEvidence(m, `/workos/finance/expenses/${id}/evidence`, refresh);
+  }
+  async function expenseForm(e, after) {
+    const editing = Boolean(e.expense_id);
+    const projects = await WO.get("/workos/projects").catch(() => []);
+    const m = modal(`<h3>${editing ? "แก้ไขคำขอเบิก" : "ขอเบิกจ่าย / ขออนุมัติซื้อ"}</h3><div class="sub">ระบบจับคู่กับบรรทัดงบของฝ่าย/โครงการ/หมวดให้อัตโนมัติ</div>
+      <form class="wo-form" id="xf">
+        <div class="full"><label>รายการ *</label><input class="wo-in" name="title" required minlength="2" maxlength="300" value="${esc(e.title || "")}"></div>
+        <div><label>ฝ่าย</label><select class="wo-in" name="department_id">${deptOpts(e.department_id || st.me.user.department_id)}</select></div>
+        <div><label>โครงการ</label><select class="wo-in" name="project_id">${opt(projects.map((p) => [p.project_id, `${p.code} ${p.name}`]), e.project_id)}</select></div>
+        <div><label>หมวดค่าใช้จ่าย</label><select class="wo-in" name="cost_category">${opt(Object.entries(COST_TH), e.cost_category || "operations", { blank: null })}</select></div>
+        <div><label>จำนวนเงิน (บาท) *</label><input class="wo-in" type="number" step="0.01" min="0.01" name="amount" required value="${e.amount == null ? "" : esc(e.amount)}"></div>
+        <div><label>ผู้ขาย / ผู้รับเงิน</label><input class="wo-in" name="vendor" maxlength="200" value="${esc(e.vendor || "")}"></div>
+        <div><label>ต้องการภายใน</label><input class="wo-in" type="date" name="needed_by" value="${ds(e.needed_by)}"></div>
+        <div class="full"><label>รายละเอียด / เหตุผล</label><textarea class="wo-in" name="description" maxlength="4000">${esc(e.description || "")}</textarea></div>
+        ${editing ? "" : '<div class="full"><label>ลิงก์ใบเสนอราคา/เอกสาร (ถ้ามี)</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>'}
+        <div class="full wo-actions"><button class="wo-btn ghost" type="submit" data-s="0">บันทึกร่าง</button>${editing ? "" : '<button class="wo-btn" type="submit" data-s="1">ส่งขออนุมัติ</button>'}</div></form>`, { center: true });
+    const form = $("#xf", m.el);
+    let submit = false;
+    $$("[data-s]", form).forEach((b) => b.addEventListener("click", () => { submit = b.dataset.s === "1"; }));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const r = await submitForm(form, (f) => (editing ? WO.patch(`/workos/finance/expenses/${e.expense_id}`, f) : WO.post("/workos/finance/expenses", { ...f, submit })), submit ? "ส่งขออนุมัติแล้ว" : "บันทึกแล้ว");
+      if (r) { m.close(); if (after) await after(); openExpense(r.expense_id, after); }
+    });
+  }
+  async function budgetForm(after) {
+    const projects = await WO.get("/workos/projects").catch(() => []);
+    const m = modal(`<h3>ตั้งงบประมาณ</h3><div class="sub">1 บรรทัด = ปี × ฝ่าย × (โครงการ) × หมวด · ส่งให้กรรมการผู้จัดการอนุมัติ</div>
+      <form class="wo-form" id="bf">
+        <div><label>ปีงบประมาณ</label><select class="wo-in" name="fiscal_year">${yearOpts(st.finYear)}</select></div>
+        <div><label>ฝ่าย *</label><select class="wo-in" name="department_id" required>${deptOpts(null)}</select></div>
+        <div><label>โครงการ (ถ้าเป็นงบโครงการ)</label><select class="wo-in" name="project_id">${opt(projects.map((p) => [p.project_id, `${p.code} ${p.name}`]), null)}</select></div>
+        <div><label>หมวด</label><select class="wo-in" name="cost_category">${opt(Object.entries(COST_TH), "operations", { blank: null })}</select></div>
+        <div><label>วงเงิน (บาท) *</label><input class="wo-in" type="number" min="0" step="0.01" name="approved_amount" required></div><div></div>
+        <div class="full"><label>หมายเหตุ / ที่มา</label><textarea class="wo-in" name="note" maxlength="2000"></textarea></div>
+        <div class="full wo-actions"><button class="wo-btn ghost" type="submit" data-s="0">บันทึกร่าง</button><button class="wo-btn" type="submit" data-s="1">ส่งให้ CEO อนุมัติ</button></div></form>`, { center: true });
+    const form = $("#bf", m.el);
+    let submit = false;
+    $$("[data-s]", form).forEach((b) => b.addEventListener("click", () => { submit = b.dataset.s === "1"; }));
+    form.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(form, (f) => WO.post("/workos/finance/budgets", { ...f, submit }), "บันทึกแล้ว")) { m.close(); after(); } });
+  }
+  function revenueForm(after) {
+    const m = modal(`<h3>บันทึกรายได้</h3><div class="sub">1 รายการปกติต่อเดือนต่อแหล่ง · แก้ภายหลังด้วยรายการปรับปรุง (บวก/ลบ) พร้อมเหตุผล</div>
+      <form class="wo-form" id="rvf">
+        <div><label>เดือน</label><select class="wo-in" name="period">${periods().map((p) => `<option value="${p.v}"${p.v === st.period ? " selected" : ""}>${esc(p.l)}</option>`).join("")}</select></div>
+        <div><label>แหล่งรายได้</label><select class="wo-in" name="source">${opt(Object.entries(REV_TH), "transaction_fee", { blank: null })}</select></div>
+        <div><label>ประเภท</label><select class="wo-in" name="kind">${opt([["entry", "รายการปกติ"], ["adjustment", "รายการปรับปรุง"]], "entry", { blank: null })}</select></div>
+        <div><label>จำนวนเงิน (บาท)</label><input class="wo-in" type="number" step="0.01" name="amount" required></div>
+        <div class="full"><label>หมายเหตุ (จำเป็นสำหรับรายการปรับปรุง)</label><input class="wo-in" name="note" maxlength="2000"></div>
+        <div class="full"><label>ลิงก์เอกสารประกอบ (รายงานรายได้/ใบแจ้งหนี้)</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>
+        <div class="full"><button class="wo-btn" type="submit">บันทึก (ส่งให้ผู้รับรอง)</button></div></form>`, { center: true });
+    const form = $("#rvf", m.el);
+    form.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(form, (f) => WO.post("/workos/finance/revenue", f), "บันทึกแล้ว รอผู้รับรอง")) { m.close(); after(); } });
+  }
+  function cashForm(after) {
+    const m = modal(`<h3>บันทึกยอดเงินสด</h3><div class="sub">ตาม bank statement / การกระทบยอด ณ วันตัดยอด</div>
+      <form class="wo-form" id="cf"><div><label>ณ วันที่</label><input class="wo-in" type="date" name="as_of" required value="${today()}"></div>
+        <div><label>ชื่อบัญชี (ไม่ใส่เลขบัญชี)</label><input class="wo-in" name="account" required maxlength="120" placeholder="บัญชีกระแสรายวันหลัก"></div>
+        <div><label>ยอด (บาท)</label><input class="wo-in" type="number" step="0.01" name="amount" required></div><div></div>
+        <div class="full"><label>ลิงก์ statement / reconciliation</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>
+        <div class="full"><label>หมายเหตุ</label><input class="wo-in" name="note" maxlength="2000"></div>
+        <div class="full"><button class="wo-btn" type="submit">บันทึก (ส่งให้ผู้ตรวจ)</button></div></form>`, { center: true });
+    const form = $("#cf", m.el);
+    form.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(form, (f) => WO.post("/workos/finance/cash", f), "บันทึกแล้ว")) { m.close(); after(); } });
+  }
+
+  // ===========================================================================
+  // Business Pipeline
+  // ===========================================================================
+  async function viewPipeline() {
+    const d = await WO.get("/workos/dashboard/pipeline");
+    const c = d.cards;
+    const maxN = Math.max(1, ...d.funnel.filter((f) => f.stage !== "lost").map((f) => f.count));
+    view.innerHTML = head("Business Pipeline", "Lead → Meeting → Proposal → Agreement → Activation → Revenue (ฝ่าย 1)",
+      `<div class="wo-filters">${d.can_create ? '<button class="wo-btn" id="dNew">+ เพิ่มดีล / Lead</button>' : ""}<button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
+      <div class="wo-grid wo-cards">
+        ${stat("ดีลที่เปิดอยู่", num(c.open), `สร้างปีนี้ ${num(c.created_this_year)}`)}
+        ${stat("มูลค่าคาดการณ์ (ถ่วงน้ำหนัก)", baht(c.weighted_value), `มูลค่ารวม ${baht(c.pipeline_value)} × โอกาสตามขั้น`)}
+        ${stat("ลงนาม MOU/สัญญาปีนี้", num(c.agreements_this_year), `เริ่มใช้งานจริง ${num(c.activated)}`)}
+        ${stat("Win rate", c.win_rate == null ? "—" : `${num(c.win_rate, 1)}%`, "ลงนามแล้ว ÷ (ลงนาม + ไม่สำเร็จ)")}
+        ${stat("ดีลไม่ขยับ", num(c.stale), `ไม่มีความเคลื่อนไหว > ${d.stale_days} วัน`, c.stale > 0)}
+      </div>
+      <div class="wo-grid wo-two">
+        <div class="wo-card"><h2>Funnel <small>จำนวนดีล · มูลค่าถ่วงน้ำหนัก</small></h2>
+          ${d.funnel.map((f) => `<div class="bar-row" title="${esc(`${STAGE_TH[f.stage]}: ${f.count} ดีล · มูลค่า ${bahtFull(f.value)} · ถ่วงน้ำหนัก ${bahtFull(f.weighted)}`)}"><div class="lbl">${esc(STAGE_TH[f.stage])}<small>${esc(STAGE_DESC[f.stage])}</small></div>
+            <div class="bar-track">${f.count ? `<div class="bar-fill${f.stage === "lost" ? " muted" : ""}" style="width:${Math.min(100, (f.count / maxN) * 100)}%"></div>` : ""}</div><div class="bar-val">${num(f.count)}<small style="display:block;font-weight:400;font-size:11px;color:var(--wo-ink-3)">${baht(f.weighted)}</small></div></div>`).join("")}</div>
+        <div class="wo-card"><h2>นัดถัดไป <small>เรียงตามวันที่</small></h2>
+          ${d.upcoming.length ? `<ul class="wo-list">${d.upcoming.map((x) => `<li class="click" data-deal="${x.deal_id}"><div><div class="t">${esc(x.next_step || "—")}</div><div class="s">${esc(x.code)} ${esc(x.partner_name)} · ${esc(x.owner_name || "")}</div></div>
+            <span class="chip${x.next_overdue ? " overdue" : ""}">${fmtD(x.next_step_date)}</span></li>`).join("")}</ul>` : '<div class="wo-empty">ยังไม่มีนัด</div>'}
+          ${d.stale.length ? `<h4 style="margin:14px 0 6px;font-size:13px">ดีลที่ไม่ขยับ</h4><ul class="wo-list">${d.stale.map((x) => `<li class="click" data-deal="${x.deal_id}"><div><div class="t">${esc(x.code)} ${esc(x.name)}</div><div class="s">${esc(x.partner_name)} · ${esc(STAGE_TH[x.stage])} · เคลื่อนไหวล่าสุด ${fmtD(x.last_activity_at)}</div></div></li>`).join("")}</ul>` : ""}</div>
+      </div>
+      <div class="wo-card" style="margin-top:16px"><div class="wo-filters" style="margin-bottom:8px"><h2 style="margin:0;flex:1">ดีลทั้งหมด</h2>
+        <label>ขั้น <select id="dStage">${opt(Object.entries(STAGE_TH), "", { blank: "ทุกขั้น" })}</select></label><label><input type="checkbox" id="dMine"> เฉพาะของฉัน</label><input id="dQ" placeholder="ค้นหาชื่อ/พันธมิตร"></div><div id="dList"></div></div>`;
+    const load = async () => {
+      const p = new URLSearchParams();
+      if ($("#dStage").value) p.set("stage", $("#dStage").value);
+      if ($("#dMine").checked) p.set("mine", "1");
+      if ($("#dQ").value.trim()) p.set("q", $("#dQ").value.trim());
+      const list = await WO.get(`/workos/deals?${p}`);
+      $("#dList").innerHTML = list.length ? `<div class="wo-scroll"><table class="wo-table"><thead><tr><th>ดีล</th><th>พันธมิตร</th><th>ขั้น</th><th class="num">มูลค่า/ปี</th><th class="num">ถ่วงน้ำหนัก</th><th>เจ้าของ</th><th>นัดถัดไป</th></tr></thead><tbody>
+        ${list.map((x) => `<tr class="click" data-deal="${x.deal_id}"><td><b>${esc(x.name)}</b><div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(x.code)}${x.revenue_source_th ? ` · ${esc(x.revenue_source_th)}` : ""}</div></td>
+          <td>${esc(x.partner_name)}<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(PARTNER_TH[x.partner_type])}</div></td>
+          <td>${chip(x.stage === "lost" ? "cancelled" : ["agreement", "activation", "revenue"].includes(x.stage) ? "completed" : "in_progress", STAGE_TH[x.stage])}${x.stale ? ` ${chip("overdue", "ไม่ขยับ")}` : ""}</td>
+          <td class="num">${baht(x.expected_value)}</td><td class="num">${baht(x.weighted_value)}<div style="font-size:11px;color:var(--wo-ink-3)">${x.probability_effective}%</div></td>
+          <td>${esc(x.owner_name || "—")}</td><td>${x.next_step_date ? fmtD(x.next_step_date) : "—"}</td></tr>`).join("")}</tbody></table></div>` : '<div class="wo-empty">ยังไม่มีดีล</div>';
+      $$("#dList [data-deal]").forEach((r) => r.addEventListener("click", () => openDeal(r.dataset.deal, viewPipeline)));
+    };
+    ["dStage", "dMine"].forEach((i) => $(`#${i}`).addEventListener("change", load));
+    let tq; $("#dQ").addEventListener("input", () => { clearTimeout(tq); tq = setTimeout(load, 350); });
+    $$(".wo-two [data-deal]").forEach((r) => r.addEventListener("click", () => openDeal(r.dataset.deal, viewPipeline)));
+    const dn = $("#dNew"); if (dn) dn.addEventListener("click", () => dealForm({}, viewPipeline));
+    bindPrint();
+    await load();
+  }
+  async function openDeal(id, after) {
+    let d;
+    try { d = await WO.get(`/workos/deals/${id}`); } catch (x) { toast(errText(x), true); return; }
+    const order = ["lead", "meeting", "proposal", "agreement", "activation", "revenue"];
+    const next = order[order.indexOf(d.stage) + 1];
+    const m = modal(`<h3>${esc(d.name)}</h3><div class="sub">${esc(d.code)} · ${esc(d.partner_name)} (${esc(PARTNER_TH[d.partner_type])})${d.contact_name ? ` · ผู้ติดต่อ ${esc(d.contact_name)}` : ""}</div>
+      <div class="pipe-steps">${order.map((s) => `<span class="${s === d.stage ? "on" : order.indexOf(s) < order.indexOf(d.stage) ? "done" : ""}">${esc(STAGE_TH[s])}</span>`).join("")}${d.stage === "lost" ? '<span class="lost">✕ Lost</span>' : ""}</div>
+      <dl class="wo-kv"><dt>เจ้าของดีล</dt><dd>${esc(d.owner_name || "—")}</dd><dt>มูลค่า/ปี</dt><dd>${baht(d.expected_value)} · โอกาส ${d.probability_effective}% → ${baht(d.weighted_value)}</dd>
+        ${d.revenue_source_th ? `<dt>แหล่งรายได้</dt><dd>${esc(d.revenue_source_th)}</dd>` : ""}${d.expected_close ? `<dt>คาดว่าจะปิด</dt><dd>${fmtD(d.expected_close)}</dd>` : ""}
+        <dt>นัดถัดไป</dt><dd>${esc(d.next_step || "—")}${d.next_step_date ? ` · ${fmtD(d.next_step_date)}` : ""}</dd>
+        ${d.agreement_signed_on ? `<dt>ลงนาม</dt><dd>${fmtD(d.agreement_signed_on)}</dd>` : ""}${d.activated_on ? `<dt>เริ่มใช้งาน</dt><dd>${fmtD(d.activated_on)}</dd>` : ""}
+        ${d.lost_reason ? `<dt>เหตุผลที่ไม่สำเร็จ</dt><dd>${esc(d.lost_reason)}</dd>` : ""}</dl>
+      ${d.can.edit ? `<div class="wo-actions" style="margin-top:14px">${next && d.stage !== "lost" ? `<button class="wo-btn" data-to="${next}">ไปขั้น ${esc(STAGE_TH[next])} →</button>` : ""}
+        ${d.stage !== "lost" && d.stage !== "revenue" ? '<button class="wo-btn danger" data-to="lost">ไม่สำเร็จ</button>' : ""}${d.stage === "lost" ? '<button class="wo-btn ghost" data-to="lead">เปิดใหม่</button>' : ""}
+        <button class="wo-btn ghost" id="dEdit">แก้ไข</button></div>
+      <div id="stageExtra"></div>
+      <h4>บันทึกการติดต่อ</h4><form id="actForm" class="wo-form"><div><label>ประเภท</label><select class="wo-in" name="kind">${opt([["meeting", "ประชุม"], ["call", "โทร"], ["email", "อีเมล"], ["visit", "ลงพื้นที่"], ["note", "บันทึก"]], "meeting", { blank: null })}</select></div>
+        <div><label>วันที่</label><input class="wo-in" type="date" name="occurred_on" value="${today()}"></div>
+        <div class="full"><textarea class="wo-in" name="note" required minlength="2" placeholder="คุยอะไร ผลเป็นอย่างไร"></textarea></div>
+        <div><label>นัดถัดไป</label><input class="wo-in" name="next_step" maxlength="500" value="${esc(d.next_step || "")}"></div><div><label>วันที่นัด</label><input class="wo-in" type="date" name="next_step_date" value="${ds(d.next_step_date)}"></div>
+        <div class="full"><button class="wo-btn ghost" type="submit">บันทึก</button></div></form>` : ""}
+      ${evidenceBlock(d.evidence, d.can.edit)}
+      <h4>ประวัติ</h4><ul class="wo-timeline">${d.activities.map((a) => `<li><b>${esc(a.author_name)}</b> ${a.kind === "stage" ? `${a.stage_from ? `${esc(STAGE_TH[a.stage_from])} → ` : ""}${esc(STAGE_TH[a.stage_to])}` : esc({ meeting: "ประชุม", call: "โทร", email: "อีเมล", visit: "ลงพื้นที่", note: "บันทึก" }[a.kind])}${a.occurred_on ? ` · ${fmtD(a.occurred_on)}` : ""}${a.note ? `<div>${esc(a.note)}</div>` : ""}<div class="s">${fmtDT(a.created_at)}</div></li>`).join("")}</ul>`);
+    const refresh = async () => { m.close(); if (after) await after(); openDeal(id, after); };
+    $$("[data-to]", m.el).forEach((b) => b.addEventListener("click", () => {
+      const to = b.dataset.to;
+      const need = [];
+      if (["agreement", "activation", "revenue"].includes(to) && !d.agreement_signed_on) need.push(["agreement_signed_on", "วันที่ลงนาม MOU/สัญญา", "date"]);
+      if (["activation", "revenue"].includes(to) && !d.activated_on) need.push(["activated_on", "วันที่เริ่มใช้งานจริง", "date"]);
+      if (to === "lost") need.push(["lost_reason", "เหตุผลที่ไม่สำเร็จ", "text"]);
+      const box = $("#stageExtra", m.el);
+      box.innerHTML = `<form id="stf" class="wo-form" style="margin-top:10px">${need.map(([k, l, ty]) => `<div class="${ty === "text" ? "full" : ""}"><label>${esc(l)} *</label><input class="wo-in" type="${ty}" name="${k}" required ${ty === "text" ? 'minlength="3"' : `value="${today()}"`}></div>`).join("")}
+        <div class="full"><label>หมายเหตุ</label><input class="wo-in" name="note" maxlength="4000"></div><div class="full"><button class="wo-btn" type="submit">ยืนยันเปลี่ยนเป็น ${esc(STAGE_TH[to])}</button></div></form>`;
+      const f = $("#stf", m.el);
+      f.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(f, (x) => WO.post(`/workos/deals/${id}/stage`, { ...x, to }), "เปลี่ยนขั้นแล้ว")) refresh(); });
+    }));
+    const ed = $("#dEdit", m.el); if (ed) ed.addEventListener("click", () => { m.close(); dealForm(d, after); });
+    const af = $("#actForm", m.el);
+    if (af) af.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(af, (f) => WO.post(`/workos/deals/${id}/activities`, f), "บันทึกแล้ว")) refresh(); });
+    bindEvidence(m, `/workos/deals/${id}/evidence`, refresh);
+  }
+  async function dealForm(d, after) {
+    const editing = Boolean(d.deal_id);
+    const projects = await WO.get("/workos/projects").catch(() => []);
+    const m = modal(`<h3>${editing ? "แก้ไขดีล" : "เพิ่มดีล / Lead"}</h3><div class="sub">มูลค่าคาดการณ์ต่อปี × โอกาสตามขั้น (Lead 10% · Meeting 20% · Proposal 40% · Agreement 70% · Activation 90%) — ปรับเองได้</div>
+      <form class="wo-form" id="df2">
+        <div class="full"><label>ชื่อดีล / โอกาส *</label><input class="wo-in" name="name" required minlength="2" maxlength="300" value="${esc(d.name || "")}"></div>
+        <div><label>พันธมิตร / ลูกค้า *</label><input class="wo-in" name="partner_name" required minlength="2" maxlength="200" value="${esc(d.partner_name || "")}"></div>
+        <div><label>ประเภท</label><select class="wo-in" name="partner_type">${opt(Object.entries(PARTNER_TH), d.partner_type || "cooperative", { blank: null })}</select></div>
+        <div><label>ผู้ติดต่อ</label><input class="wo-in" name="contact_name" maxlength="200" value="${esc(d.contact_name || "")}"></div>
+        <div><label>เจ้าของดีล</label><select class="wo-in" name="owner_id">${peopleOpts(d.owner_id || st.me.user.user_id)}</select></div>
+        <div><label>มูลค่าคาดการณ์/ปี (บาท)</label><input class="wo-in" type="number" min="0" step="1" name="expected_value" value="${d.expected_value == null ? "" : esc(d.expected_value)}"></div>
+        <div><label>โอกาส (%) — ว่าง = ตามขั้น</label><input class="wo-in" type="number" min="0" max="100" name="probability" value="${d.probability == null ? "" : esc(d.probability)}"></div>
+        <div><label>แหล่งรายได้</label><select class="wo-in" name="revenue_source">${opt(Object.entries(REV_TH), d.revenue_source)}</select></div>
+        <div><label>โครงการที่เกี่ยวข้อง</label><select class="wo-in" name="project_id">${opt(projects.map((p) => [p.project_id, `${p.code} ${p.name}`]), d.project_id)}</select></div>
+        <div><label>คาดว่าจะปิด</label><input class="wo-in" type="date" name="expected_close" value="${ds(d.expected_close)}"></div><div></div>
+        <div><label>นัดถัดไป</label><input class="wo-in" name="next_step" maxlength="500" value="${esc(d.next_step || "")}"></div><div><label>วันที่นัด</label><input class="wo-in" type="date" name="next_step_date" value="${ds(d.next_step_date)}"></div>
+        <div class="full"><button class="wo-btn" type="submit">บันทึก</button></div></form>`, { center: true });
+    const form = $("#df2", m.el);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const r = await submitForm(form, (f) => (editing ? WO.patch(`/workos/deals/${d.deal_id}`, f) : WO.post("/workos/deals", f)), "บันทึกแล้ว");
+      if (r) { m.close(); if (after) await after(); openDeal(r.deal_id, after); }
+    });
+  }
+
+  // ===========================================================================
+  // OKR
+  // ===========================================================================
+  async function viewOkr() {
+    const year = st.period.slice(0, 4);
+    const q = `${year}-Q${Math.floor((Number(st.period.slice(5, 7)) - 1) / 3) + 1}`;
+    st.okrPeriod = st.okrPeriod || q;
+    const list = await WO.get(`/workos/objectives?period=${st.okrPeriod}`);
+    const canDefine = st.me.can.manage_all || st.me.user.role === "director";
+    const pOpts = [`${year}`, `${year}-Q1`, `${year}-Q2`, `${year}-Q3`, `${year}-Q4`, `${Number(year) + 1}`, `${Number(year) + 1}-Q1`];
+    view.innerHTML = head("KPI & OKR", "Objective (เป้าหมายเชิงคุณภาพ) → Key Results (KPI ที่วัดได้และมีผู้อนุมัติ)",
+      `<div class="wo-tabs"><a href="#kpi">KPI</a><a href="#kpi/okr" class="on">OKR</a></div>
+       <div class="wo-filters"><label>รอบ <select id="oPer">${pOpts.map((p) => `<option${p === st.okrPeriod ? " selected" : ""}>${p}</option>`).join("")}</select></label>${canDefine ? '<button class="wo-btn" id="oNew">+ ตั้ง Objective</button>' : ""}</div>`) + `
+      <div class="wo-note" style="margin-bottom:14px">ความคืบหน้า Objective = ค่าเฉลี่ยถ่วงน้ำหนักของ Key Results จากผล KPI ที่<b>อนุมัติแล้ว</b>ล่าสุดในรอบ (แต่ละ KR แสดงไม่เกิน 100%) · ใช้ติดตามทิศทาง ไม่ใช่คะแนนประเมินบุคคลเพียงอย่างเดียว</div>
+      ${list.map((o) => `<div class="wo-card" style="margin-bottom:14px"><h2>${esc(o.title)} <small>${esc({ company: "องค์กร", department: o.department_name || "ฝ่าย", individual: o.owner_name || "รายบุคคล" }[o.level])} · ${esc(o.period)} · ${esc({ active: "กำลังดำเนินการ", achieved: "สำเร็จ", missed: "ไม่ถึงเป้า", dropped: "ยกเลิก" }[o.status])}</small></h2>
+        ${barRows([{ label: "ความคืบหน้ารวม", sub: o.owner_name ? `เจ้าของ ${o.owner_name}` : "", value: o.progress, na: o.key_results.length ? "ยังไม่มีผลที่อนุมัติ" : "ยังไม่มี Key Result" }], "")}
+        ${o.description ? `<p style="color:var(--wo-ink-2);font-size:13px">${esc(o.description)}</p>` : ""}
+        <div class="wo-scroll"><table class="wo-table"><thead><tr><th>Key Result (KPI)</th><th>เจ้าของ</th><th class="num">เป้า</th><th class="num">จริง</th><th class="num">Achievement</th><th>รอบล่าสุด</th><th></th></tr></thead><tbody>
+          ${o.key_results.map((k) => `<tr><td><b>${esc(k.code)}</b> ${esc(k.name)}<div style="font-size:11px;color:var(--wo-ink-3)">${esc(k.unit)} · น้ำหนัก ${num(k.weight, 1)}</div></td><td>${esc(k.owner_name || "—")}</td>
+            <td class="num">${num(k.target, 2)}</td><td class="num">${num(k.actual, 2)}</td><td class="num">${k.achievement == null ? "—" : pct(k.achievement)}</td><td>${esc(k.latest_period || "—")}</td>
+            <td>${o.can.edit ? `<button class="wo-btn sm ghost" data-krdel="${o.objective_id}|${k.kpi_id}">เอาออก</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="wo-empty">ยังไม่มี Key Result — เพิ่ม KPI ที่วัดผลของ Objective นี้</td></tr>'}
+        </tbody></table></div>
+        ${o.can.edit ? `<div class="wo-actions" style="margin-top:8px"><button class="wo-btn sm ghost" data-kradd="${o.objective_id}">+ เพิ่ม Key Result</button><button class="wo-btn sm ghost" data-oedit="${o.objective_id}">แก้ไข/อัปเดตสถานะ</button></div>` : ""}</div>`).join("") || '<div class="wo-card wo-empty">ยังไม่มี Objective ในรอบนี้</div>'}`;
+    $("#oPer").addEventListener("change", (e) => { st.okrPeriod = e.target.value; viewOkr(); });
+    const on = $("#oNew"); if (on) on.addEventListener("click", () => objectiveForm({ period: st.okrPeriod }, viewOkr));
+    $$("[data-oedit]").forEach((b) => b.addEventListener("click", () => objectiveForm(list.find((o) => o.objective_id === b.dataset.oedit), viewOkr)));
+    $$("[data-krdel]").forEach((b) => b.addEventListener("click", async () => {
+      const [oid, kid] = b.dataset.krdel.split("|");
+      try { await WO.del(`/workos/objectives/${oid}/key-results/${kid}`); viewOkr(); } catch (e) { toast(errText(e), true); }
+    }));
+    $$("[data-kradd]").forEach((b) => b.addEventListener("click", async () => {
+      const kp = await WO.get(`/workos/kpis?period=${st.period}`);
+      const m = modal(`<h3>เพิ่ม Key Result</h3><div class="sub">เลือก KPI ที่มีอยู่ (ต้องกำหนด KPI ก่อนในแท็บ KPI)</div>
+        <form class="wo-form" id="krf"><div class="full"><select class="wo-in" name="kpi_id" required>${opt(kp.kpis.filter((k) => k.can.define).map((k) => [k.kpi_id, `${k.code} ${k.name}`]), null, { blank: "— เลือก KPI —" })}</select></div>
+        <div class="full"><button class="wo-btn" type="submit">เพิ่ม</button></div></form>`, { center: true });
+      const f = $("#krf", m.el);
+      f.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(f, (x) => WO.post(`/workos/objectives/${b.dataset.kradd}/key-results`, x), "เพิ่มแล้ว")) { m.close(); viewOkr(); } });
+    }));
+    bindPrint();
+  }
+  function objectiveForm(o, after) {
+    const editing = Boolean(o.objective_id);
+    const year = (o.period || st.period).slice(0, 4);
+    const m = modal(`<h3>${editing ? "แก้ไข Objective" : "ตั้ง Objective"}</h3><div class="sub">Objective = สิ่งที่อยากให้เกิด · วัดผลด้วย KPI ที่ผูกเป็น Key Results</div>
+      <form class="wo-form" id="of"><div class="full"><label>Objective *</label><input class="wo-in" name="title" required minlength="2" maxlength="300" value="${esc(o.title || "")}"></div>
+        <div><label>ระดับ</label><select class="wo-in" name="level">${opt([["department", "ฝ่าย"], ["individual", "รายบุคคล"], ...(st.me.can.manage_all ? [["company", "องค์กร"]] : [])], o.level || "department", { blank: null })}</select></div>
+        <div><label>รอบ</label><select class="wo-in" name="period">${[`${year}`, `${year}-Q1`, `${year}-Q2`, `${year}-Q3`, `${year}-Q4`, `${Number(year) + 1}`].map((p) => `<option${p === o.period ? " selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div><label>ฝ่าย</label><select class="wo-in" name="department_id">${deptOpts(o.department_id || st.me.user.department_id, "— ระดับองค์กร —")}</select></div>
+        <div><label>เจ้าของ</label><select class="wo-in" name="owner_id">${peopleOpts(o.owner_id)}</select></div>
+        ${editing ? `<div class="full"><label>สถานะ</label><select class="wo-in" name="status">${opt([["active", "กำลังดำเนินการ"], ["achieved", "สำเร็จ"], ["missed", "ไม่ถึงเป้า"], ["dropped", "ยกเลิก"]], o.status, { blank: null })}</select></div>` : ""}
+        <div class="full"><label>คำอธิบาย</label><textarea class="wo-in" name="description" maxlength="2000">${esc(o.description || "")}</textarea></div>
+        <div class="full"><button class="wo-btn" type="submit">บันทึก</button></div></form>`, { center: true });
+    const f = $("#of", m.el);
+    f.addEventListener("submit", async (ev) => { ev.preventDefault(); if (await submitForm(f, (x) => (editing ? WO.patch(`/workos/objectives/${o.objective_id}`, x) : WO.post("/workos/objectives", x)), "บันทึกแล้ว")) { m.close(); after(); } });
+  }
+
+  // ===========================================================================
+  // ตั้งค่าแจ้งเตือน (Administration)
+  // ===========================================================================
+  async function adminNotifications(body) {
+    const d = await WO.get("/workos/admin/settings");
+    const s = d.settings;
+    body.innerHTML = `<div class="wo-card"><h2>การแจ้งเตือน <small>Spec §11</small></h2>
+      <div class="wo-note${d.email_configured ? "" : " warn"}" style="margin-bottom:12px">${d.email_configured ? "ส่งอีเมลสรุปทุก 5 นาทีแล้ว (ผู้ใช้ปิดรับของตนเองได้)" : "ยังไม่ได้ตั้งค่าอีเมล (SMTP_HOST ฯลฯ ใน Render) — ตอนนี้แจ้งเตือนเฉพาะในระบบ (กระดิ่ง)"}</div>
+      <form id="sf" class="wo-form">
+        <div><label>แจ้งใกล้ครบกำหนดล่วงหน้า (วัน)</label><input class="wo-in" type="number" min="0" max="30" name="due_soon_days" value="${esc(s.due_soon_days)}"></div>
+        <div><label>เตือนผู้ตรวจรับเมื่อค้างเกิน (วัน)</label><input class="wo-in" type="number" min="1" max="30" name="review_reminder_days" value="${esc(s.review_reminder_days)}"></div>
+        <div><label>เรื่องรอตัดสินใจที่ไม่มีกำหนด เตือน CEO เมื่อค้างเกิน (วัน)</label><input class="wo-in" type="number" min="1" max="90" name="decision_sla_days" value="${esc(s.decision_sla_days)}"></div>
+        <div><label>ดีลไม่ขยับเกิน (วัน)</label><input class="wo-in" type="number" min="3" max="180" name="deal_stale_days" value="${esc(s.deal_stale_days)}"></div>
+        <div class="full wo-actions"><button class="wo-btn" type="submit">บันทึก</button><button class="wo-btn ghost" type="button" id="runNow">ตรวจและส่งแจ้งเตือนตอนนี้</button></div></form>
+      <h4>งานตั้งเวลา</h4><ul class="wo-list">${d.jobs.map((j) => `<li><div><div class="t">${esc(j.name)}</div><div class="s">ทุก ${num(j.every_seconds / 60)} นาที · สำเร็จล่าสุด ${fmtDT(j.last_ok_at)}${j.last_error ? ` · ผิดพลาด: ${esc(j.last_error.message)}` : ""}</div></div></li>`).join("") || '<li class="wo-empty">งานตั้งเวลาไม่ได้เปิดบนเครื่องนี้ (RUN_SCHEDULED_JOBS)</li>'}</ul></div>`;
+    const f = $("#sf");
+    f.addEventListener("submit", async (e) => { e.preventDefault(); await submitForm(f, (x) => WO.put("/workos/admin/settings", x), "บันทึกแล้ว"); });
+    $("#runNow").addEventListener("click", async () => {
+      try {
+        const r = await WO.post("/workos/admin/notifications/run", {});
+        const n = r.created ? Object.values(r.created).reduce((a, x) => a + x, 0) : 0;
+        toast(r.status === "ran" ? `สร้างแจ้งเตือนใหม่ ${n} รายการ · ส่งอีเมล ${r.emails_sent}` : "มีอีกเครื่องกำลังตรวจอยู่ ลองใหม่ภายหลัง"); refreshBell();
+      } catch (e) { toast(errText(e), true); }
+    });
+  }
+
+  function bindPrint() {
+    $$("[data-print]").forEach((b) => b.addEventListener("click", () => window.print()));
+  }
+
+  // ===========================================================================
   // เมนูและการนำทาง
   // ===========================================================================
   function nav() {
@@ -866,12 +1492,14 @@
       ["me", "My Workspace"],
       ["work", "Projects & Tasks"],
       ["kpi", "KPI & OKR"],
-      ["pipeline", "Business Pipeline", true],
-      ["finance", "Finance", true],
+      c.pipeline && ["pipeline", "Business Pipeline"],
+      ["finance", c.finance_view ? "Finance & Budget" : "เบิกจ่าย"],
       (u.is_admin || c.audit) && ["admin", "Administration"],
     ].filter(Boolean);
     const cur = (location.hash.slice(1).split(/[/?]/)[0]) || "";
-    $("#nav").innerHTML = items.map(([k, l, soon]) => `<a href="#${k}" class="${cur === k ? "on" : ""}">${esc(l)}${soon ? '<span class="soon">Phase 2</span>' : ""}</a>`).join("");
+    const alias = { task: "work", project: "work", expense: "finance", deal: "pipeline" };
+    const on = alias[cur] || cur;
+    $("#nav").innerHTML = items.map(([k, l]) => `<a href="#${k}" class="${on === k ? "on" : ""}">${esc(l)}</a>`).join("");
     $("#sideUser").textContent = `${u.display_name} · ${u.department_name || ROLE_TH[u.role]}`;
   }
 
@@ -890,8 +1518,13 @@
       else if (page === "pmo" && c.see_all) await viewPmo();
       else if (page === "dept") await viewDept(parts[1]);
       else if (page === "work") await viewWork(parts[1]);
-      else if (page === "kpi") await viewKpi();
-      else if (page === "pipeline" || page === "finance") viewSoon(page);
+      else if (page === "kpi") await (parts[1] === "okr" ? viewOkr() : viewKpi());
+      else if (page === "finance") await viewFinance(parts[1]);
+      else if (page === "pipeline" && c.pipeline) await viewPipeline();
+      else if (page === "task" && parts[1]) { await viewWork(); history.replaceState(null, "", "#work"); openTask(parts[1], () => viewWork()); }
+      else if (page === "project" && parts[1]) { await viewWork("projects"); history.replaceState(null, "", "#work/projects"); openProject(parts[1], () => viewWork("projects")); }
+      else if (page === "expense" && parts[1]) { await viewFinance("expenses"); openExpense(parts[1], () => viewFinance("expenses")); }
+      else if (page === "deal" && parts[1]) { await viewPipeline(); history.replaceState(null, "", "#pipeline"); openDeal(parts[1], viewPipeline); }
       else if (page === "admin" && (u.is_admin || c.audit)) await viewAdmin(parts[1] || (u.is_admin ? "users" : "audit"));
       else await viewMe();
     } catch (e) {
@@ -904,6 +1537,9 @@
     $("#logoutBtn").addEventListener("click", WO.logout);
     try { st.me = await WO.get("/workos/me"); } catch (e) { view.innerHTML = `<div class="wo-card"><h2>เข้าสู่ระบบไม่สำเร็จ</h2><p>${esc(errText(e))}</p><p><a href="index.html">กลับไปหน้าเข้าสู่ระบบ</a></p></div>`; return; }
     st.period = st.me.period;
+    $("#bellBtn").addEventListener("click", () => openBell().catch((e) => toast(errText(e), true)));
+    refreshBell();
+    setInterval(() => { if (document.visibilityState === "visible") refreshBell(); }, 60000);
     window.addEventListener("hashchange", route);
     route();
   }

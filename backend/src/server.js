@@ -327,6 +327,8 @@ require('./lib/dairyIot').start();
 require('./lib/coopLending').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
+// AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)
+require('./lib/workosNotify').start();
 
 // ไฟล์และรูป: เมื่อตั้ง S3_* (Cloudflare R2) แล้ว ย้ายไฟล์บนดิสก์เครื่องนี้ + รูป base64 เดิมในฐานข้อมูลขึ้น bucket (ทำครั้งเดียว ทีละเครื่อง)
 if (process.env.NODE_ENV !== 'test' && require('./lib/storage').driverName() === 's3') {

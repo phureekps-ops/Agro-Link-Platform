@@ -11,6 +11,7 @@
  *   /workos/projects · /workos/milestones · /workos/tasks (+status/review/updates/evidence/dependencies, tasks.csv)
  *   /workos/kpis (+results/:period, review) · /workos/risks · /workos/decisions (+decide)
  *   /workos/admin/{users,departments} · /workos/audit
+ *   Phase 2 (แจ้งเตือน · OKR · Finance · Pipeline): routes/workosPhase2.js
  */
 const crypto = require('crypto');
 const express = require('express');
@@ -21,6 +22,7 @@ const A = require('../lib/authn');
 const W = require('../lib/workos');
 const H = require('../lib/httpSecurity');
 const storage = require('../lib/storage');
+const N = require('../lib/workosNotify');
 
 const router = express.Router();
 const { fail } = A;
@@ -265,7 +267,11 @@ router.get('/me', wrap(async (req, res) => {
     can: {
       see_all: W.seesAll(u), manage_all: W.managesAll(u), director: u.role === 'director',
       decide: u.role === 'ceo', audit: u.is_admin || ['ceo', 'pmo'].includes(u.role),
+      finance: W.isFinance(u), finance_all: W.financeSeesAll(u), finance_view: W.financeSeesAll(u) || u.role === 'director',
+      pipeline: W.dealSeesAll(u) || !W.dealCreateDenied(u), deal_create: !W.dealCreateDenied(u), budget_approve: u.role === 'ceo',
+      doa_edit: u.role === 'ceo' || u.is_admin,
     },
+    preferences: { email_notifications: u.email_notifications !== false },
     ...out,
     period: W.currentPeriod(),
   });
@@ -435,7 +441,12 @@ router.post('/tasks', wrap(async (req, res) => {
       [...cols.map((k) => f[k]), source, u.user_id],
     )).rows[0];
     await audit(c, u.user_id, 'task.create', 'task', row.task_id, null, { ...f, source });
-    return loadTask(c, u, row.task_id);
+    const t = await loadTask(c, u, row.task_id);
+    await N.notify(c, t.assignee_id, {
+      kind: 'task.assigned', title: `งานใหม่: ${t.code} ${t.title}`, body: t.due_date ? `กำหนดส่ง ${ds(t.due_date)} · มอบหมายโดย ${u.display_name}` : `มอบหมายโดย ${u.display_name}`,
+      link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+    });
+    return t;
   });
   res.status(201).json(out);
 }));
@@ -462,6 +473,17 @@ router.patch('/tasks/:id', wrap(async (req, res) => {
       [t.task_id, ...cols.map((k) => f[k])],
     );
     await audit(c, u.user_id, 'task.update', 'task', t.task_id, before, f);
+    if (f.assignee_id && f.assignee_id !== t.assignee_id) {
+      await N.notify(c, f.assignee_id, {
+        kind: 'task.assigned', title: `งานใหม่: ${t.code} ${f.title || t.title}`, body: `มอบหมายโดย ${u.display_name}`,
+        link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+      });
+    }
+    if (f.reviewer_id && f.reviewer_id !== t.reviewer_id && t.status === 'pending_review') {
+      await N.notify(c, f.reviewer_id, {
+        kind: 'task.review_request', title: `รอท่านตรวจรับ: ${t.code} ${t.title}`, link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+      });
+    }
     return loadTask(c, u, t.task_id);
   });
   res.json(out);
@@ -485,6 +507,16 @@ router.post('/tasks/:id/status', wrap(async (req, res) => {
       [t.task_id, u.user_id, t.status, b.to, note],
     );
     await audit(c, u.user_id, 'task.status', 'task', t.task_id, { status: t.status }, { status: b.to, note });
+    if (b.to === 'pending_review') {
+      await N.notify(c, t.reviewer_id, {
+        kind: 'task.review_request', title: `รอท่านตรวจรับ: ${t.code} ${t.title}`, body: note || `ส่งโดย ${u.display_name}`,
+        link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+      });
+    } else if (b.to === 'cancelled') {
+      await N.notify(c, t.assignee_id, {
+        kind: 'task.cancelled', severity: 'warning', title: `ยกเลิกงาน: ${t.code} ${t.title}`, body: note, link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+      });
+    }
     return loadTask(c, u, t.task_id);
   });
   res.json(out);
@@ -508,6 +540,11 @@ router.post('/tasks/:id/review', wrap(async (req, res) => {
       [t.task_id, u.user_id, t.status, to, result, note],
     );
     await audit(c, u.user_id, `task.review.${result}`, 'task', t.task_id, { status: t.status }, { status: to, note });
+    await N.notify(c, t.assignee_id, {
+      kind: `task.${result}`, severity: result === 'approved' ? 'info' : 'warning',
+      title: `${{ approved: 'ผ่านการตรวจรับ', changes_requested: 'ให้แก้ไข', rejected: 'ไม่รับงาน' }[result]}: ${t.code} ${t.title}`, body: note,
+      link: `#task/${t.task_id}`, entity_type: 'task', entity_id: t.task_id, exclude: u.user_id,
+    });
     return loadTask(c, u, t.task_id);
   });
   res.json(out);
@@ -593,7 +630,10 @@ router.get('/evidence/:id/file', wrap(async (req, res) => {
     else if (e.entity_type === 'kpi_result') {
       const k = (await c.query('SELECT k.* FROM workos.kpi_result r JOIN workos.kpi k ON k.kpi_id = r.kpi_id WHERE r.result_id = $1', [e.entity_id])).rows[0];
       if (!k || !W.canViewKpi(req.wu, k)) fail(404, 'not_found');
-    } else if (!W.seesAll(req.wu)) fail(404, 'not_found');
+    } else {
+      const ok = await PHASE2.evidenceAccess(c, req.wu, e);
+      if (ok === false || (ok === null && !W.seesAll(req.wu))) fail(404, 'not_found');
+    }
     return { e, buf: await storage.readFile(e.storage_path) };
   });
   res.set({
@@ -937,6 +977,12 @@ router.put('/kpis/:id/results/:period', wrap(async (req, res) => {
     if (b.url) await addEvidence(c, u, 'kpi_result', row.result_id, { url: b.url, description: b.evidence_description });
     await audit(c, u.user_id, submit ? 'kpi_result.submit' : 'kpi_result.save', 'kpi_result', row.result_id,
       prev ? { target: prev.target, actual: prev.actual, status: prev.status } : null, { period, target, actual, achievement: ach && ach.raw });
+    if (submit) {
+      await N.notify(c, await N.kpiApprovers(c, k), {
+        kind: 'kpi.submitted', title: `ผล KPI รออนุมัติ: ${k.code} (${period})`, body: `${k.name} · ส่งโดย ${u.display_name}`, link: '#kpi',
+        entity_type: 'kpi', entity_id: k.kpi_id, exclude: u.user_id,
+      });
+    }
     return kpiResult(c, k.kpi_id, period);
   });
   res.json(out);
@@ -976,6 +1022,10 @@ router.post('/kpis/:id/results/:period/review', wrap(async (req, res) => {
               approved_at = CASE WHEN $2 = 'approved' THEN now() END, updated_at = now() WHERE result_id = $1`, [r.result_id, status, note, u.user_id],
     );
     await audit(c, u.user_id, `kpi_result.${status}`, 'kpi_result', r.result_id, { status: r.status }, { status, note });
+    await N.notify(c, r.submitted_by, {
+      kind: `kpi.${status}`, severity: status === 'approved' ? 'info' : 'warning',
+      title: `${status === 'approved' ? 'อนุมัติ' : 'ตีกลับ'}ผล KPI ${k.code} (${req.params.period})`, body: note, link: '#kpi', entity_type: 'kpi', entity_id: k.kpi_id, exclude: u.user_id,
+    });
     return kpiResult(c, k.kpi_id, req.params.period);
   });
   res.json(out);
@@ -1026,6 +1076,12 @@ router.post('/risks', wrap(async (req, res) => {
       [...cols.map((k) => f[k]), u.user_id],
     )).rows[0];
     await audit(c, u.user_id, 'risk.create', 'risk', row.record_id, null, f);
+    if (f.severity === 'critical') {
+      await N.notify(c, await N.usersByRole(c, ['ceo']), {
+        kind: 'risk.critical', severity: 'critical', title: `Critical Risk: ${f.title}`, body: f.impact, link: '#overview',
+        entity_type: 'risk', entity_id: row.record_id, dedupe_key: `risk.critical:${row.record_id}`, exclude: u.user_id,
+      });
+    }
     return (await c.query(`${RISK_SELECT} WHERE r.record_id = $1`, [row.record_id])).rows[0];
   });
   res.status(201).json(out);
@@ -1078,6 +1134,10 @@ router.post('/decisions', wrap(async (req, res) => {
       [...cols.map((k) => f[k]), u.user_id],
     )).rows[0];
     await audit(c, u.user_id, 'decision.propose', 'decision', row.decision_id, null, f);
+    await N.notify(c, await N.usersByRole(c, ['ceo']), {
+      kind: 'decision.proposed', title: `เรื่องเสนอให้ตัดสินใจ: ${f.title}`, body: f.due_date ? `ต้องการคำตอบภายใน ${f.due_date} · เสนอโดย ${u.display_name}` : `เสนอโดย ${u.display_name}`,
+      link: '#overview', entity_type: 'decision', entity_id: row.decision_id, exclude: u.user_id,
+    });
     return (await c.query(`${DECISION_SELECT} WHERE x.decision_id = $1`, [row.decision_id])).rows[0];
   });
   res.status(201).json(out);
@@ -1116,6 +1176,16 @@ router.post('/decisions/:id/decide', wrap(async (req, res) => {
       }
     }
     await audit(c, u.user_id, `decision.${status}`, 'decision', x.decision_id, { status: x.status }, { status, note, action_owner_id: owner, action_due: due, task_id: taskId });
+    await N.notify(c, x.proposed_by, {
+      kind: `decision.${status}`, title: `${{ decided: 'ตัดสินใจแล้ว', deferred: 'เลื่อนการตัดสินใจ', cancelled: 'ไม่ดำเนินการ' }[status]}: ${x.title}`, body: note,
+      link: '#overview', entity_type: 'decision', entity_id: x.decision_id, exclude: u.user_id,
+    });
+    if (taskId) {
+      await N.notify(c, owner, {
+        kind: 'task.assigned', severity: 'warning', title: `ข้อสั่งการ: ${x.title}`, body: due ? `กำหนดเสร็จ ${due}` : note,
+        link: `#task/${taskId}`, entity_type: 'task', entity_id: taskId, exclude: u.user_id,
+      });
+    }
     return { ...(await c.query(`${DECISION_SELECT} WHERE x.decision_id = $1`, [x.decision_id])).rows[0], task_id: taskId };
   });
   res.json(out);
@@ -1181,13 +1251,14 @@ router.get('/dashboard/executive', wrap(async (req, res) => {
               OR x.planned_date < (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY x.planned_date LIMIT 6`,
     )).rows;
     const pm = await platformMetrics(c);
+    const fin = await PHASE2.executiveFinance(c, period);
     const active = portfolio.reduce((a, r) => a + r.n, 0);
     const onTrack = (portfolio.find((r) => r.status === 'on_track') || { n: 0 }).n;
     return {
       period,
       cards: {
-        revenue: { value: null, status: 'not_connected', note: 'เชื่อมข้อมูลบัญชี (Phase 2)' },
-        expense: { value: null, status: 'not_connected', note: 'เชื่อมข้อมูลบัญชี (Phase 2)' },
+        revenue: fin ? fin.revenue : { value: null, status: 'not_connected', note: 'ยังไม่ได้รัน grant_workos_phase2.sql' },
+        expense: fin ? fin.expense : { value: null, status: 'not_connected', note: 'ยังไม่ได้รัน grant_workos_phase2.sql' },
         cooperatives: { value: pm.coops_verified, status: pm.coops_verified == null ? 'error' : 'needs_definition', note: 'สหกรณ์ที่ผ่าน KYB ในแพลตฟอร์ม · นิยาม Active ต้องยืนยัน', updated_at: pm.updated_at },
         farmers: { value: pm.farmers_registered, status: pm.farmers_registered == null ? 'error' : 'needs_definition', note: 'เกษตรกรที่ลงทะเบียน · นิยาม Active ต้องยืนยัน', updated_at: pm.updated_at },
         gmv: { value: null, status: 'needs_definition', note: 'ต้องยืนยันนิยาม GMV (ธุรกรรมสำเร็จ ไม่รวมยกเลิก/ทดสอบ)' },
@@ -1195,6 +1266,7 @@ router.get('/dashboard/executive', wrap(async (req, res) => {
       },
       departments: await kpiByDepartment(c, period),
       portfolio, decisions, risks, overdue_by_department: overdueByDept, slipping_milestones: slipping,
+      revenue_trend: fin ? fin.revenue_trend : null, revenue_sources: fin ? fin.revenue_sources : null,
     };
   }));
 }));
@@ -1405,12 +1477,20 @@ router.get('/audit', wrap(async (req, res) => {
   )).rows));
 }));
 
+// ===========================================================================
+// Phase 2: แจ้งเตือน · OKR · Finance basic · Business Pipeline (routes/workosPhase2.js)
+// ===========================================================================
+const PHASE2 = require('./workosPhase2').install(router, {
+  db, tx, audit, str, uuidOrNull, dateOrNull, oneOf, num, isUuid, ds, addEvidence, wrap, needAdmin, assertActiveUser,
+});
+
 // ---------------------------------------------------------------------------
 router.use((err, _req, res, next) => {
   if (err && err.expose) return res.status(err.status).json(err.expose);
   if (err && ['42P01', '3F000'].includes(err.code)) return res.status(503).json({ error: 'workos_migration_not_applied' });
   if (err && err.code === '23503') return res.status(400).json({ error: 'invalid_reference' });
   if (err && err.code === '23514') return res.status(400).json({ error: 'invalid_value' });
+  if (err && err.code === '23505') return res.status(409).json({ error: 'duplicate' });
   return next(err);
 });
 

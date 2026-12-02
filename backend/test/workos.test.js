@@ -111,3 +111,115 @@ test('periods: month and quarter ranges', () => {
   assert.equal(W.periodRange('2026-13'), null);
   assert.equal(W.currentPeriod(new Date('2026-11-30T20:00:00Z')), '2026-12');
 });
+
+// ===========================================================================
+// Phase 2
+// ===========================================================================
+const fin = { user_id: 'f1', role: 'employee', department_id: 'dfin', department_code: 'FIN' };
+const fin2 = { user_id: 'f2', role: 'finance', department_id: 'dfin', department_code: 'FIN' };
+const bd = { user_id: 'bd1', role: 'employee', department_id: 'dbd', department_code: 'BD' };
+
+test('finance scope (Spec §10): finance/CEO/board/PMO see all; directors their department; employees their own requests', () => {
+  assert.equal(W.isFinance(fin), true);
+  assert.equal(W.isFinance(fin2), true);
+  assert.equal(W.isFinance({ ...board, department_code: 'FIN' }), false);
+  [fin, ceo, board, pmo].forEach((u) => assert.equal(W.financeSeesAll(u), true));
+  assert.equal(W.financeSeesAll(asst), false);
+  const e = { department_id: D1, requested_by: 'e1' };
+  assert.equal(W.canViewExpense(emp1, e), true);
+  assert.equal(W.canViewExpense(dir1, e), true);
+  assert.equal(W.canViewExpense(emp2, e), false);
+  assert.equal(W.expenseCreateDenied(emp1, D1), null);
+  assert.equal(W.expenseCreateDenied(emp1, D2), 'other_department');
+  assert.equal(W.expenseCreateDenied(fin, D2), null);
+  assert.equal(W.expenseCreateDenied(board, D1), 'forbidden');
+  assert.equal(W.budgetEditDenied(dir1, null), 'finance_only');
+  assert.equal(W.budgetEditDenied(fin, { status: 'approved' }), 'budget_locked');
+  assert.equal(W.budgetApproveDenied(ceo, { status: 'submitted', submitted_by: 'f1' }), null);
+  assert.equal(W.budgetApproveDenied(ceo, { status: 'submitted', submitted_by: 'ceo' }), 'cannot_approve_own_submission');
+  assert.equal(W.budgetApproveDenied(fin, { status: 'submitted', submitted_by: 'f2' }), 'ceo_only');
+});
+
+test('Delegation of Authority: no limits set → only the CEO approves; limits per role; over budget → CEO; never your own request', () => {
+  const e = { status: 'submitted', department_id: D1, requested_by: 'e1', amount: 30000 };
+  assert.equal(W.approvalLimit(ceo, {}), Infinity);
+  assert.equal(W.approvalLimit(dir1, {}), 0);
+  assert.equal(W.expenseApproveDenied(dir1, e, {}, { remaining: 100000 }), 'over_approval_limit');
+  assert.equal(W.expenseApproveDenied(ceo, e, {}, { remaining: 100000 }), null);
+  const lim = { director: 50000, finance: 20000, ceo: 1000000 };
+  assert.equal(W.expenseApproveDenied(dir1, e, lim, { remaining: 100000 }), null);
+  assert.equal(W.expenseApproveDenied({ ...dir1, department_id: D2 }, e, lim, { remaining: 100000 }), 'not_approver');
+  assert.equal(W.expenseApproveDenied(fin, e, lim, { remaining: 100000 }), 'over_approval_limit');
+  assert.equal(W.expenseApproveDenied(fin, { ...e, amount: 15000 }, lim, { remaining: 100000 }), null);
+  assert.equal(W.expenseApproveDenied(pmo, e, lim, { remaining: 100000 }), 'not_approver'); // PMO ไม่แทนเจ้าของงบ
+  assert.equal(W.expenseApproveDenied(dir1, e, lim, { remaining: 20000 }), 'over_budget_ceo_only');
+  assert.equal(W.expenseApproveDenied(dir1, e, lim, { remaining: null }), 'over_budget_ceo_only');
+  assert.equal(W.expenseApproveDenied(ceo, e, lim, { remaining: null }), null);
+  assert.equal(W.expenseApproveDenied(ceo, { ...e, amount: 2000000 }, lim, { remaining: null }), 'over_approval_limit');
+  assert.equal(W.expenseApproveDenied(ceo, { ...e, requested_by: 'ceo' }, lim, { remaining: 1e9 }), 'cannot_approve_own_request');
+  assert.equal(W.expenseApproveDenied(ceo, { ...e, status: 'draft' }, lim, {}), 'not_submitted');
+  assert.equal(W.expensePayDenied(fin, { status: 'approved', requested_by: 'e1' }), null);
+  assert.equal(W.expensePayDenied(fin, { status: 'approved', requested_by: 'f1' }), 'cannot_pay_own_request');
+  assert.equal(W.expensePayDenied(dir1, { status: 'approved', requested_by: 'e1' }), 'finance_only');
+  assert.equal(W.certifyDenied(fin2, 'f1'), null);
+  assert.equal(W.certifyDenied(fin, 'f1'), 'cannot_certify_own_entry');
+  assert.equal(W.certifyDenied(ceo, 'f1'), null);
+  assert.equal(W.certifyDenied(dir1, 'f1'), 'finance_only');
+  assert.equal(W.budgetVariance(110, 100), 10);
+  assert.equal(W.budgetVariance(80, 100), -20);
+  assert.equal(W.budgetVariance(10, 0), null);
+});
+
+test('pipeline: BD sees all deals; stage gates need dates/reasons; weighted value uses stage probability', () => {
+  assert.equal(W.dealSeesAll(bd), true);
+  assert.equal(W.dealSeesAll(emp1), false);
+  assert.equal(W.dealCreateDenied(bd), null);
+  assert.equal(W.dealCreateDenied(emp1), 'forbidden');
+  assert.equal(W.dealCreateDenied(board), 'forbidden');
+  const d = { stage: 'proposal', owner_id: 'bd1', created_by: 'bd1', department_id: 'dbd', expected_value: 1000000, probability: null };
+  assert.equal(W.canEditDeal(bd, d), true);
+  assert.equal(W.canEditDeal(board, d), false);
+  assert.equal(W.dealStageDenied(d, 'agreement'), 'agreement_date_required');
+  assert.equal(W.dealStageDenied(d, 'agreement', { agreement_signed_on: '2026-12-01' }), null);
+  assert.equal(W.dealStageDenied(d, 'activation', { agreement_signed_on: '2026-12-01' }), 'activation_date_required');
+  assert.equal(W.dealStageDenied(d, 'lost'), 'lost_reason_required');
+  assert.equal(W.dealStageDenied(d, 'proposal'), 'same_stage');
+  assert.equal(W.dealStageDenied(d, 'won'), 'invalid_stage');
+  assert.equal(W.dealWeightedValue(d), 400000);
+  assert.equal(W.dealWeightedValue({ ...d, probability: 50 }), 500000);
+  assert.equal(W.dealWeightedValue({ ...d, stage: 'lost' }), 0);
+  assert.deepEqual(W.objectiveRange('2027'), { start: '2027-01-01', end: '2027-12-31' });
+  assert.deepEqual(W.objectiveRange('2027-Q1'), { start: '2027-01-01', end: '2027-03-31' });
+  assert.equal(W.objectiveRange('2027-01'), null);
+});
+
+test('notifications: reminder cadence and email digest (one email per person, marked as sent)', async () => {
+  const N = require('../src/lib/workosNotify');
+  assert.deepEqual([1, 2, 3, 4, 7, 10, 14, 21].map(N.remindDay), [true, false, true, false, true, false, true, true]);
+  assert.equal(N.weekOf('2026-12-03'), '2026-11-30');
+  const P = require('../src/routes/workosPhase2');
+  assert.deepEqual(P.parseCsv('a,b\r\n"x, y","say ""hi"""\n\n1,2'), [['a', 'b'], ['x, y', 'say "hi"'], ['1', '2']]);
+  const sent = [];
+  N.setSender(async (m) => { sent.push(m); });
+  const updates = [];
+  const fake = {
+    query: async (sql, params) => {
+      if (/^\s*SELECT n.notification_id/.test(sql)) {
+        return { rows: [
+          { notification_id: 1, title: 'งานใหม่ T-1', body: null, link: '#task/1', user_id: 'u1', email: 'a@agrolinkthai.com', display_name: 'A' },
+          { notification_id: 2, title: 'เกินกำหนด <T-2>', body: 'x', link: '#task/2', user_id: 'u1', email: 'a@agrolinkthai.com', display_name: 'A' },
+          { notification_id: 3, title: 'รอตรวจรับ', body: null, link: null, user_id: 'u2', email: 'b@agrolinkthai.com', display_name: 'B' },
+        ] };
+      }
+      updates.push(params[0]);
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  assert.equal(await N.flushEmail(fake), 2);
+  N.setSender(null);
+  assert.equal(sent.length, 2);
+  assert.match(sent[0].subject, /มี 2 รายการ/);
+  assert.match(sent[0].html, /&lt;T-2&gt;/); // escape HTML
+  assert.match(sent[1].subject, /รอตรวจรับ/);
+  assert.deepEqual(updates, [[1, 2], [3]]);
+});

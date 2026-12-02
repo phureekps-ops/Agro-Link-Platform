@@ -226,7 +226,31 @@ grant_logistics_tracking.sql
 grant_auth_login.sql
 grant_media_storage.sql
 grant_workos.sql
+grant_workos_phase2.sql
 ```
+
+**เพิ่มเมื่อ 2026-12-02 (9): AgroLink WorkOS Phase 2 — แจ้งเตือน · Finance & Budget · Business Pipeline · OKR · พิมพ์/PDF** —
+ลำดับ: **1) รัน SQL → 2) push → 3) (ถ้าต้องการอีเมล) ตั้ง SMTP**
+1. รัน `grant_workos_phase2.sql` ครั้งเดียว **ก่อน push โค้ด** (`tools\run-render-sql.bat backend\db\grant_workos_phase2.sql` · รันซ้ำได้ · ต้องรัน `grant_workos.sql` มาก่อนแล้ว)
+2. push → Render ติดตั้ง `nodemailer` ให้เองตอน build (อยู่ใน package.json แล้ว)
+3. **อีเมลแจ้งเตือน (ไม่บังคับ)** — ไม่ตั้ง = แจ้งเตือนในระบบ (กระดิ่ง) อย่างเดียว · ตั้งที่ Render → agrolink-backend → Environment:
+   | ตัวแปร | ค่า (ตัวอย่าง Google Workspace) |
+   |---|---|
+   | `SMTP_HOST` | `smtp.gmail.com` |
+   | `SMTP_PORT` | `465` |
+   | `SMTP_USER` | กล่องอีเมลที่ใช้ส่ง เช่น `workos@agrolinkthai.com` (ต้องเปิด 2-Step Verification) |
+   | `SMTP_PASS` | **App password** 16 ตัวของกล่องนั้น (myaccount.google.com → Security → App passwords) — ใส่ที่ Render เท่านั้น |
+   | `MAIL_FROM` | `AgroLink WorkOS <workos@agrolinkthai.com>` |
+   | `WORKOS_APP_URL` | ไม่ต้องตั้ง (ค่าเริ่มต้น `https://www.agrolinkthai.com/workos/app.html`) |
+   ส่งเป็นอีเมลสรุปต่อคนทุก 5 นาที · ผู้ใช้ปิดรับของตนเองได้ที่กระดิ่ง · ตรวจที่ Administration → การแจ้งเตือน → "ตรวจและส่งแจ้งเตือนตอนนี้"
+   (backend แผน Starter ส่ง SMTP ได้ · แผนฟรีของ Render ปิดพอร์ต SMTP)
+4. ตั้งค่าครั้งแรกในระบบ:
+   - **Finance → วงเงินอนุมัติ** (กรรมการผู้จัดการหรือผู้ดูแล): ใส่วงเงิน ผอ.ฝ่าย / การเงิน ต่อรายการ ตามระเบียบอำนาจอนุมัติ — ยังไม่ตั้ง = CEO อนุมัติทุกยอด
+   - **บุคลากรฝ่ายการเงิน**: ใส่ฝ่าย = "ฝ่าย 4 การเงินฯ" (หรือบทบาท "การเงิน") จึงจะตั้งงบ บันทึกจ่าย นำเข้า และรับรองได้ · ควรมีอย่างน้อย 2 คน (ผู้บันทึก ≠ ผู้รับรอง) ไม่อย่างนั้นงานรับรองจะไปที่ CEO
+   - **Finance → งบประมาณ**: การเงินตั้งงบรายฝ่าย/โครงการ/หมวด → CEO อนุมัติ
+- สิทธิ์: การเงิน/CEO/กรรมการ/PMO เห็นการเงินทุกฝ่าย · ผอ.ฝ่าย เห็นงบและคำขอของฝ่ายตน · พนักงานเห็นคำขอเบิกของตนเอง · Pipeline: ฝ่าย 1 + ผู้บริหาร
+- ตัวเลขที่ขึ้นภาพรวมผู้บริหาร (รายได้ เงินสด รายการจ่ายที่นำเข้า) ต้องผ่าน **ผู้รับรองคนที่สอง** ก่อนเสมอ · แก้รายได้ที่รับรองแล้วด้วยรายการปรับปรุง
+- หมวดค่าใช้จ่าย 10 หมวดในระบบเป็นค่าตั้งต้น — ควร map กับผังบัญชีจริงก่อนนำเข้าข้อมูลจากระบบบัญชี (แม่แบบ CSV ดาวน์โหลดได้ที่หน้า "นำเข้าจากระบบบัญชี")
 
 **เพิ่มเมื่อ 2026-12-02 (8): AgroLink WorkOS — ระบบบริหารงานภายใน (Phase 1)** —
 หน้าเว็บ `/workos/` (Executive Overview · PMO Control Tower · Department Performance · My Workspace · Projects & Tasks · KPI & OKR ·

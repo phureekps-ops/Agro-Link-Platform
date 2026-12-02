@@ -190,9 +190,137 @@ function canViewKpi(u, kpi) {
   return isDirectorOf(u, kpi.department_id) || kpi.level === 'company';
 }
 
+// ===========================================================================
+// Phase 2 — OKR · Finance basic · Business Pipeline (Spec §4 โมดูล 06–08, §7, §10)
+// ===========================================================================
+const COST_CATEGORIES = ['personnel', 'operations', 'technology', 'marketing', 'travel', 'training', 'equipment', 'professional_fees', 'field_operations', 'other'];
+const REVENUE_SOURCES = ['transaction_fee', 'membership', 'saas', 'advertising', 'data_ai', 'carbon_credit', 'value_added', 'international'];
+const DEAL_STAGES = ['lead', 'meeting', 'proposal', 'agreement', 'activation', 'revenue', 'lost'];
+/** ความน่าจะเป็นตั้งต้นตามขั้น (ใช้เมื่อเจ้าของดีลไม่กรอกเอง) — ปรับได้ต่อดีล */
+const STAGE_PROBABILITY = { lead: 10, meeting: 20, proposal: 40, agreement: 70, activation: 90, revenue: 100, lost: 0 };
+
+/** ผู้ใช้ฝ่ายการเงิน (บทบาท finance หรือสังกัดฝ่าย FIN) */
+function isFinance(u) {
+  return Boolean(u && u.role !== 'board' && (u.role === 'finance' || u.department_code === 'FIN'));
+}
+/** เห็นข้อมูลการเงินทุกฝ่าย: การเงิน · CEO · คณะกรรมการ (อ่าน) · PMO (ติดตามงบโครงการ ไม่อนุมัติแทนเจ้าของงบ) */
+function financeSeesAll(u) {
+  return Boolean(u && (isFinance(u) || ['ceo', 'board', 'pmo'].includes(u.role)));
+}
+function canViewExpense(u, e) {
+  return financeSeesAll(u) || e.requested_by === u.user_id || isDirectorOf(u, e.department_id);
+}
+function canViewBudget(u, b) {
+  return financeSeesAll(u) || isDirectorOf(u, b.department_id);
+}
+/** การเงินตั้ง/แก้งบประมาณ (เฉพาะร่าง) · CEO อนุมัติ (ไม่ใช่คนเดียวกับผู้ส่ง) */
+function budgetEditDenied(u, b) {
+  if (!isFinance(u)) return 'finance_only';
+  if (b && !['draft'].includes(b.status)) return 'budget_locked';
+  return null;
+}
+function budgetApproveDenied(u, b) {
+  if (u.role !== 'ceo') return 'ceo_only';
+  if (b.status !== 'submitted') return 'not_submitted';
+  if (b.submitted_by === u.user_id) return 'cannot_approve_own_submission';
+  return null;
+}
+/** ขอเบิกได้: ทุกคนยกเว้นคณะกรรมการ · ในฝ่ายตน (CEO/PMO/การเงิน ทุกฝ่าย) */
+function expenseCreateDenied(u, deptId) {
+  if (!u || u.role === 'board') return 'forbidden';
+  if (managesAll(u) || isFinance(u)) return null;
+  return deptId === u.department_id ? null : 'other_department';
+}
+/**
+ * วงเงินอนุมัติของผู้ใช้ (Delegation of Authority) จากตาราง approval_limit { role: max_amount }
+ * CEO: ตามที่ตั้ง หรือไม่จำกัดถ้ายังไม่ตั้ง · ผอ.ฝ่าย/การเงิน: ตามที่ตั้ง หรือ 0 (อนุมัติไม่ได้) ถ้ายังไม่ตั้ง
+ * PMO ไม่อนุมัติค่าใช้จ่าย (Spec §10: "ไม่แทนเจ้าของงบ")
+ */
+function approvalLimit(u, limits = {}) {
+  const lim = (k) => (limits[k] == null ? null : Number(limits[k]));
+  let best = 0;
+  if (u.role === 'ceo') best = lim('ceo') == null ? Infinity : lim('ceo');
+  if (u.role === 'director' && lim('director') != null) best = Math.max(best, lim('director'));
+  if (isFinance(u) && lim('finance') != null) best = Math.max(best, lim('finance'));
+  return best;
+}
+/**
+ * อนุมัติคำขอเบิก · ctx.remaining = งบคงเหลือของบรรทัดงบ (null = ไม่มีงบที่อนุมัติ)
+ * ผู้ขออนุมัติเองไม่ได้ · ผอ.ฝ่าย เฉพาะฝ่ายตน · เกินงบ/ไม่มีงบ → CEO เท่านั้น
+ */
+function expenseApproveDenied(u, e, limits = {}, { remaining = null } = {}) {
+  if (e.status !== 'submitted') return 'not_submitted';
+  if (e.requested_by === u.user_id) return 'cannot_approve_own_request';
+  const inScope = u.role === 'ceo' || isFinance(u) || isDirectorOf(u, e.department_id);
+  if (!inScope) return 'not_approver';
+  if (approvalLimit(u, limits) < Number(e.amount)) return 'over_approval_limit';
+  const overBudget = remaining == null || Number(e.amount) > Number(remaining);
+  if (overBudget && u.role !== 'ceo') return 'over_budget_ceo_only';
+  return null;
+}
+/** การเงินบันทึกการจ่าย (คนจ่ายไม่ใช่ผู้ขอ) */
+function expensePayDenied(u, e) {
+  if (!isFinance(u)) return 'finance_only';
+  if (e.status !== 'approved') return 'not_approved';
+  if (e.requested_by === u.user_id) return 'cannot_pay_own_request';
+  return null;
+}
+/** รับรองตัวเลข (รายได้ เงินสด ไฟล์นำเข้า) — การเงินหรือ CEO และต้องไม่ใช่ผู้บันทึก */
+function certifyDenied(u, recordedBy) {
+  if (!(isFinance(u) || u.role === 'ceo')) return 'finance_only';
+  if (recordedBy === u.user_id) return 'cannot_certify_own_entry';
+  return null;
+}
+/** Budget variance (Spec §7) = (Actual − Approved budget) ÷ Approved budget × 100 */
+function budgetVariance(actual, budget) {
+  const b = Number(budget); const a = Number(actual || 0);
+  if (!Number.isFinite(b) || b <= 0) return null;
+  return Math.round(((a - b) / b) * 1000) / 10;
+}
+
+/** Pipeline: ฝ่าย 1 + ผู้เห็นทุกฝ่าย เห็นทุกดีล · คนอื่นเห็นดีลที่ตนเป็นเจ้าของ */
+function dealSeesAll(u) {
+  return seesAll(u) || Boolean(u && u.department_code === 'BD');
+}
+function dealCreateDenied(u) {
+  if (!u || u.role === 'board') return 'forbidden';
+  return managesAll(u) || u.department_code === 'BD' || u.role === 'ceo_assistant' ? null : 'forbidden';
+}
+function canEditDeal(u, d) {
+  if (!u || u.role === 'board') return false;
+  return managesAll(u) || d.owner_id === u.user_id || d.created_by === u.user_id || isDirectorOf(u, d.department_id);
+}
+/** เงื่อนไขเปลี่ยนขั้น: Agreement ต้องมีวันลงนาม · Activation ต้องมีวันเริ่มใช้งาน · Lost ต้องมีเหตุผล */
+function dealStageDenied(d, to, f = {}) {
+  if (!DEAL_STAGES.includes(to)) return 'invalid_stage';
+  if (to === d.stage) return 'same_stage';
+  if (to === 'lost' && !(f.lost_reason || d.lost_reason)) return 'lost_reason_required';
+  if (['agreement', 'activation', 'revenue'].includes(to) && !(f.agreement_signed_on || d.agreement_signed_on)) return 'agreement_date_required';
+  if (['activation', 'revenue'].includes(to) && !(f.activated_on || d.activated_on)) return 'activation_date_required';
+  return null;
+}
+function dealWeightedValue(d) {
+  if (d.expected_value == null || d.stage === 'lost') return 0;
+  const p = d.probability == null ? STAGE_PROBABILITY[d.stage] : Number(d.probability);
+  return Math.round(Number(d.expected_value) * p) / 100;
+}
+
+/** รอบ OKR 'YYYY' หรือ 'YYYY-Qn' → { start, end } */
+function objectiveRange(period) {
+  const y = /^(\d{4})$/.exec(period || '');
+  if (y) return { start: `${y[1]}-01-01`, end: `${y[1]}-12-31` };
+  return /^\d{4}-Q[1-4]$/.test(period || '') ? periodRange(period) : null;
+}
+function objectiveDefineDenied(u, o) {
+  return kpiDefineDenied(u, o);
+}
+
 module.exports = {
   ROLES, ROLE_TH, TASK_STATUSES, CLOSED, PRIORITIES, PROJECT_STATUSES, REVIEW_RESULT,
   seesAll, managesAll, isDirectorOf, canViewDepartment, canViewTask, createTaskDenied, canEditTask,
   statusChangeDenied, reviewDenied, bangkokToday, isOverdue, daysBetween, periodRange, currentPeriod,
   achievement, weightedAchievement, kpiApproveDenied, kpiSubmitDenied, kpiDefineDenied, canViewKpi,
+  COST_CATEGORIES, REVENUE_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, isFinance, financeSeesAll, canViewExpense, canViewBudget,
+  budgetEditDenied, budgetApproveDenied, expenseCreateDenied, approvalLimit, expenseApproveDenied, expensePayDenied, certifyDenied,
+  budgetVariance, dealSeesAll, dealCreateDenied, canEditDeal, dealStageDenied, dealWeightedValue, objectiveRange, objectiveDefineDenied,
 };

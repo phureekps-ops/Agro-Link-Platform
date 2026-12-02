@@ -228,7 +228,7 @@ test('WorkOS: Google login (company domain only), RBAC scopes, task → evidence
   await t.test('dashboards: executive/PMO for leadership, department for its director, My Workspace for everyone', async () => {
     await call(T.dir, 'POST', '/workos/risks', { type: 'risk', title: 'สัญญาณอินเทอร์เน็ตในพื้นที่ไม่เสถียร', severity: 'critical', project_id: project.project_id, owner_id: U.emp.user_id }, 201);
     const ex = await call(T.ceo, 'GET', `/workos/dashboard/executive?period=${period}`);
-    assert.equal(ex.cards.revenue.status, 'not_connected');
+    assert.ok(['no_data', 'certified'].includes(ex.cards.revenue.status));
     assert.ok(ex.cards.projects.active >= 1);
     const coop = ex.departments.find((x) => x.code === 'COOP');
     assert.ok(coop.kpis >= 1);
@@ -260,5 +260,176 @@ test('WorkOS: Google login (company domain only), RBAC scopes, task → evidence
     const text = bytes.toString('utf8');
     assert.match(text, /ติดตั้งระบบที่สหกรณ์ A/);
     assert.equal((await call(T.admin, 'PATCH', `/workos/admin/users/${U.ceo.user_id}`, { is_admin: false })).is_admin, false);
+  });
+  // =========================================================================
+  // Phase 2
+  // =========================================================================
+  const bkk = (d) => new Date(Date.now() + 7 * 3600e3 + d * 86400e3).toISOString().slice(0, 10);
+  const kinds = async (tok) => (await call(tok, 'GET', '/workos/notifications?limit=100')).items.map((n) => n.kind);
+
+  await t.test('notifications: events reach the right people; the hourly sweep flags due-soon/overdue once; read + email preference', async () => {
+    assert.ok((await kinds(T.emp)).includes('task.assigned'));
+    assert.ok((await kinds(T.emp)).includes('task.changes_requested'));
+    assert.ok((await kinds(T.emp)).includes('task.approved'));
+    assert.ok((await kinds(T.dir)).includes('task.review_request'));
+    const ceoKinds = await kinds(T.ceo);
+    assert.ok(ceoKinds.includes('decision.proposed') && ceoKinds.includes('risk.critical'));
+    assert.ok((await kinds(T.pmo)).includes('kpi.submitted'));
+    assert.ok(!(await kinds(T.emp)).includes('kpi.submitted')); // ไม่แจ้งผู้ที่ทำรายการเอง
+    const soon = await call(T.dir, 'POST', '/workos/tasks', { title: 'ส่งรายชื่อผู้เข้าอบรม', department_id: depts.COOP, assignee_id: U.emp.user_id, due_date: bkk(1) }, 201);
+    const late = await call(T.dir, 'POST', '/workos/tasks', { title: 'สรุปผลเยี่ยมสหกรณ์', department_id: depts.COOP, assignee_id: U.emp.user_id, start_date: bkk(-5), due_date: bkk(-1) }, 201);
+    await call(T.emp, 'POST', '/workos/admin/notifications/run', undefined, 403);
+    const run = await call(T.admin, 'POST', '/workos/admin/notifications/run');
+    assert.equal(run.status, 'ran');
+    const items = (await call(T.emp, 'GET', '/workos/notifications?limit=100')).items;
+    assert.ok(items.some((n) => n.kind === 'task.due_soon' && n.link === `#task/${soon.task_id}`));
+    assert.ok(items.some((n) => n.kind === 'task.overdue' && n.link === `#task/${late.task_id}`));
+    assert.ok((await call(T.dir, 'GET', '/workos/notifications?limit=100')).items.some((n) => n.kind === 'task.overdue' && n.link === `#task/${late.task_id}`));
+    const before = (await call(T.emp, 'GET', '/workos/notifications?limit=100')).items.length;
+    await call(T.admin, 'POST', '/workos/admin/notifications/run');
+    assert.equal((await call(T.emp, 'GET', '/workos/notifications?limit=100')).items.length, before); // ไม่แจ้งซ้ำ
+    await call(T.emp, 'POST', '/workos/notifications/read', { all: true });
+    assert.equal((await call(T.emp, 'GET', '/workos/notifications')).unread, 0);
+    assert.equal((await call(T.emp, 'PATCH', '/workos/me/preferences', { email_notifications: false })).email_notifications, false);
+    assert.equal((await call(T.emp, 'GET', '/workos/notifications')).email.enabled, false);
+    await call(T.dir, 'PUT', '/workos/admin/settings', { due_soon_days: 3 }, 403);
+    assert.equal((await call(T.admin, 'PUT', '/workos/admin/settings', { due_soon_days: 2 })).settings.due_soon_days, 2);
+  });
+
+  const F = {};
+  // งบ/รายได้เป็นข้อมูลระดับบริษัท (ไม่มี tag) → เลือกปีที่ยังว่างในฐานข้อมูลทดสอบ เพื่อให้รันซ้ำได้
+  let FY = null; let FP = null;
+  async function pickYear(tok) {
+    for (let i = 0; i < 40 && !FY; i += 1) {
+      const y = 2030 + Math.floor(Math.random() * 70);
+      const lines = await call(tok, 'GET', `/workos/finance/budgets?year=${y}`);
+      const revs = await call(tok, 'GET', `/workos/finance/revenue?year=${y}`);
+      if (!lines.length && !revs.length) { FY = y; FP = `${y}-06`; }
+    }
+    assert.ok(FY);
+  }
+  await t.test('finance: CEO approves budgets; expenses follow the Delegation of Authority; finance pays with a reference; nobody approves or pays their own', async () => {
+    for (const [k, role] of [['fin1', 'employee'], ['fin2', 'finance']]) {
+      U[k] = await call(T.admin, 'POST', '/workos/admin/users', { email: mail(k), display_name: `การเงิน ${k} ${tag}`, role, department_id: depts.FIN }, 201);
+      T[k] = (await dev(mail(k))).access_token;
+    }
+    assert.equal((await call(T.fin1, 'GET', '/workos/me')).can.finance, true);
+    await pickYear(T.ceo);
+    await call(T.dir, 'PUT', '/workos/finance/approval-limits', { director: 1 }, 403);
+    await call(T.ceo, 'PUT', '/workos/finance/approval-limits', { director: 50000, finance: 20000 });
+    await call(T.dir, 'POST', '/workos/finance/budgets', { fiscal_year: FY, department_id: depts.COOP, cost_category: 'travel', approved_amount: 100000 }, 403);
+    const bud = await call(T.fin1, 'POST', '/workos/finance/budgets', { fiscal_year: FY, department_id: depts.COOP, cost_category: 'travel', approved_amount: 100000, submit: true }, 201);
+    assert.equal(bud.status, 'submitted');
+    assert.equal((await call(T.fin2, 'POST', `/workos/finance/budgets/${bud.budget_id}/review`, { decision: 'approve' }, 403)).error, 'ceo_only');
+    assert.equal((await call(T.ceo, 'POST', `/workos/finance/budgets/${bud.budget_id}/review`, { decision: 'approve' })).status, 'approved');
+    await call(T.fin1, 'PATCH', `/workos/finance/budgets/${bud.budget_id}`, { approved_amount: 1 }, 409); // อนุมัติแล้ว → ต้องขอปรับ
+
+    const e1 = await call(T.emp, 'POST', '/workos/finance/expenses', { title: 'ค่าเดินทางติดตั้งสหกรณ์ A', cost_category: 'travel', amount: 30000, needed_by: `${FY}-03-01`, submit: true }, 201);
+    assert.equal(e1.budget_id, bud.budget_id);
+    assert.equal(e1.budget_remaining, 100000);
+    assert.ok((await kinds(T.dir)).includes('expense.submitted'));
+    await call(T.emp, 'POST', `/workos/finance/expenses/${e1.expense_id}/review`, { decision: 'approve' }, 403);
+    await call(T.tech, 'GET', `/workos/finance/expenses/${e1.expense_id}`, undefined, 404);
+    assert.equal((await call(T.dir, 'POST', `/workos/finance/expenses/${e1.expense_id}/review`, { decision: 'approve' })).status, 'approved');
+    await call(T.emp, 'POST', `/workos/finance/expenses/${e1.expense_id}/pay`, { transaction_ref: 'TX-1' }, 403);
+    await call(T.fin1, 'POST', `/workos/finance/expenses/${e1.expense_id}/pay`, {}, 400);
+    const paid = await call(T.fin1, 'POST', `/workos/finance/expenses/${e1.expense_id}/pay`, { transaction_ref: `TX-${tag}-1`, paid_on: `${FY}-03-02` });
+    assert.equal(paid.status, 'paid');
+    assert.ok((await kinds(T.emp)).includes('expense.paid'));
+    const pdf = Buffer.from('%PDF-1.4 receipt').toString('base64');
+    const ev = await call(T.emp, 'POST', `/workos/finance/expenses/${e1.expense_id}/evidence`, { file_base64: pdf, filename: 'ใบเสร็จ.pdf', content_type: 'application/pdf' }, 201);
+    const fileId = ev.evidence[0].evidence_id;
+    assert.equal((await fetch(`${base}/workos/evidence/${fileId}/file`, { headers: { Authorization: `Bearer ${T.fin2}` } })).status, 200);
+    assert.equal((await fetch(`${base}/workos/evidence/${fileId}/file`, { headers: { Authorization: `Bearer ${T.tech}` } })).status, 404);
+
+    const e2 = await call(T.emp, 'POST', '/workos/finance/expenses', { title: 'เช่ารถตู้ลงพื้นที่ 2 สัปดาห์', cost_category: 'travel', amount: 80000, needed_by: `${FY}-03-05`, submit: true }, 201);
+    assert.equal(e2.would_exceed_budget, true); // คงเหลือ 70,000
+    assert.equal((await call(T.dir, 'POST', `/workos/finance/expenses/${e2.expense_id}/review`, { decision: 'approve' }, 403)).error, 'over_approval_limit');
+    const big = await call(T.ceo, 'POST', `/workos/finance/expenses/${e2.expense_id}/review`, { decision: 'approve', note: 'อนุมัติเกินงบ ใช้งบกลาง' });
+    assert.equal(big.over_budget, true);
+    assert.equal((await call(T.fin2, 'POST', `/workos/finance/expenses/${e2.expense_id}/pay`, { transaction_ref: `TX-${tag}-1` }, 409)).error, 'duplicate_transaction_ref');
+    const e3 = await call(T.fin1, 'POST', '/workos/finance/expenses', { title: 'ค่าธรรมเนียมธนาคาร', cost_category: 'other', amount: 500, needed_by: `${FY}-03-05`, submit: true }, 201);
+    assert.equal((await call(T.fin1, 'POST', `/workos/finance/expenses/${e3.expense_id}/review`, { decision: 'approve' }, 403)).error, 'cannot_approve_own_request');
+    assert.equal((await call(T.fin2, 'POST', `/workos/finance/expenses/${e3.expense_id}/review`, { decision: 'approve' }, 403)).error, 'over_budget_ceo_only'); // ไม่มีงบหมวดนี้
+    await call(T.fin2, 'POST', `/workos/finance/expenses/${e3.expense_id}/review`, { decision: 'reject' }, 400);
+    assert.equal((await call(T.fin2, 'POST', `/workos/finance/expenses/${e3.expense_id}/review`, { decision: 'reject', note: 'ไม่มีงบหมวดนี้' })).status, 'rejected');
+    F.e2 = e2;
+  });
+
+  await t.test('finance: accounting import needs a second person to certify; revenue and cash are certified before they count', async () => {
+    const bad = await call(T.fin1, 'POST', '/workos/finance/imports', { csv_text: 'date,department_code,category,amount,transaction_ref\n2026-13-01,COOP,travel,100,A1\n' }, 400);
+    assert.equal(bad.error, 'csv_invalid');
+    assert.ok(bad.errors.some((x) => x.field === 'date'));
+    await call(T.emp, 'POST', '/workos/finance/imports', { csv_text: 'x' }, 403);
+    const csv = `date,department_code,category,amount,transaction_ref,description\n${FY}-04-01,COOP,travel,"1,500.50",ACC-${tag}-1,ค่าน้ำมัน\n${FY}-04-01,TECH,technology,2000,ACC-${tag}-2,ค่า cloud\n`;
+    const imp = await call(T.fin1, 'POST', '/workos/finance/imports', { csv_text: csv, file_name: 'gl.csv' }, 201);
+    assert.equal(imp.row_count, 2);
+    assert.equal(imp.total_amount, 3500.5);
+    await call(T.fin1, 'POST', '/workos/finance/imports', { csv_text: csv }, 400); // เลขอ้างอิงซ้ำ
+    const s0 = await call(T.ceo, 'GET', `/workos/finance/summary?year=${FY}`);
+    assert.equal((await call(T.fin1, 'POST', `/workos/finance/imports/${imp.batch_id}/review`, { decision: 'certify' }, 403)).error, 'cannot_certify_own_entry');
+    await call(T.fin2, 'POST', `/workos/finance/imports/${imp.batch_id}/review`, { decision: 'certify' });
+    const s1 = await call(T.ceo, 'GET', `/workos/finance/summary?year=${FY}`);
+    assert.equal(Math.round((s1.totals.actual - s0.totals.actual) * 100) / 100, 3500.5);
+
+    await call(T.fin1, 'POST', '/workos/finance/revenue', { period: FP, source: 'saas', amount: 120000 }, 201);
+    await call(T.fin1, 'POST', '/workos/finance/revenue', { period: FP, source: 'saas', amount: 1 }, 409);
+    await call(T.fin1, 'POST', '/workos/finance/revenue', { period: FP, source: 'saas', kind: 'adjustment', amount: -5000 }, 400);
+    await call(T.fin1, 'POST', '/workos/finance/revenue', { period: FP, source: 'saas', kind: 'adjustment', amount: -5000, note: 'ลดหนี้ลูกค้า 1 ราย' }, 201);
+    const rev = (await call(T.fin2, 'GET', `/workos/finance/revenue?year=${FY}`)).filter((r) => r.period === FP && r.source === 'saas');
+    let ex = await call(T.ceo, 'GET', `/workos/dashboard/executive?period=${FP}`);
+    const before = ex.cards.revenue.value || 0;
+    for (const r of rev) await call(T.fin2, 'POST', `/workos/finance/revenue/${r.revenue_id}/review`, { decision: 'certify' });
+    ex = await call(T.ceo, 'GET', `/workos/dashboard/executive?period=${FP}`);
+    assert.equal(ex.cards.revenue.status, 'certified');
+    assert.equal(ex.cards.revenue.value - before, 115000);
+    assert.ok(ex.revenue_trend.some((r) => r.source === 'saas'));
+
+    await call(T.fin1, 'POST', '/workos/finance/cash', { as_of: bkk(0), account: 'กสิกร 1234567890', amount: 5 }, 400);
+    const cash = await call(T.fin1, 'POST', '/workos/finance/cash', { as_of: bkk(0), account: `บัญชีกระแสรายวันหลัก ${tag}`, amount: 2500000 }, 201);
+    await call(T.fin1, 'POST', `/workos/finance/cash/${cash.cash_id}/review`, { decision: 'certify' }, 403);
+    await call(T.ceo, 'POST', `/workos/finance/cash/${cash.cash_id}/review`, { decision: 'certify' });
+    const s2 = await call(T.ceo, 'GET', `/workos/finance/summary?year=${FY}`);
+    assert.ok(s2.cash.accounts.some((a) => a.account.includes(tag) && a.amount === 2500000));
+    const sd = await call(T.dir, 'GET', `/workos/finance/summary?year=${FY}`);
+    assert.equal(sd.scope, 'department');
+    assert.equal(sd.cash, null);
+    assert.ok(sd.lines.every((l) => l.department_code === 'COOP'));
+    await call(T.emp, 'GET', `/workos/finance/summary?year=${FY}`, undefined, 403);
+    await call(T.dir, 'GET', '/workos/finance/revenue', undefined, 403);
+    const csvRes = await fetch(`${base}/workos/finance/expenses.csv?year=${FY}`, { headers: { Authorization: `Bearer ${T.fin2}` } });
+    assert.match(Buffer.from(await csvRes.arrayBuffer()).toString('utf8'), /ค่าเดินทางติดตั้งสหกรณ์ A/);
+  });
+
+  await t.test('OKR: an objective rolls up approved KPI results as key results', async () => {
+    const o = await call(T.dir, 'POST', '/workos/objectives', { title: 'สหกรณ์นำร่องใช้งานได้จริง', department_id: depts.COOP, period: `${period.slice(0, 4)}-Q4` }, 201);
+    await call(T.emp, 'POST', '/workos/objectives', { title: 'ของพนักงาน', department_id: depts.COOP, period: '2026' }, 403);
+    const withKr = await call(T.dir, 'POST', `/workos/objectives/${o.objective_id}/key-results`, { kpi_id: kpi.kpi_id }, 201);
+    assert.equal(withKr.key_results.length, 1);
+    assert.equal(withKr.progress, 80);
+    const list = await call(T.emp, 'GET', `/workos/objectives?period=${period.slice(0, 4)}-Q4`);
+    assert.ok(list.some((x) => x.objective_id === o.objective_id));
+    assert.equal((await call(T.tech, 'GET', '/workos/objectives')).some((x) => x.objective_id === o.objective_id), false);
+  });
+
+  await t.test('pipeline: BD owns deals; stage gates; CEO hears about signed agreements; funnel dashboard', async () => {
+    U.bd = await call(T.admin, 'POST', '/workos/admin/users', { email: mail('bd'), display_name: `ธุรกิจ ${tag}`, role: 'employee', department_id: depts.BD }, 201);
+    T.bd = (await dev(mail('bd'))).access_token;
+    await call(T.emp, 'POST', '/workos/deals', { name: 'x', partner_name: 'y' }, 403);
+    const d = await call(T.bd, 'POST', '/workos/deals', { name: 'ใช้ระบบรับซื้อน้ำนม', partner_name: 'สหกรณ์โคนมตัวอย่าง', partner_type: 'cooperative', expected_value: 600000, revenue_source: 'saas', next_step: 'นัดประชุมกรรมการ', next_step_date: bkk(-1) }, 201);
+    assert.equal(d.weighted_value, 60000);
+    await call(T.emp, 'GET', `/workos/deals/${d.deal_id}`, undefined, 404);
+    assert.equal((await call(T.bd, 'POST', `/workos/deals/${d.deal_id}/stage`, { to: 'agreement' }, 409)).error, 'agreement_date_required');
+    await call(T.bd, 'POST', `/workos/deals/${d.deal_id}/stage`, { to: 'meeting', note: 'ประชุมครั้งแรก' });
+    const signed = await call(T.bd, 'POST', `/workos/deals/${d.deal_id}/stage`, { to: 'agreement', agreement_signed_on: bkk(0) });
+    assert.equal(signed.stage, 'agreement');
+    assert.ok((await kinds(T.ceo)).includes('deal.agreement'));
+    await call(T.bd, 'POST', `/workos/deals/${d.deal_id}/activities`, { kind: 'meeting', note: 'เตรียมอบรมเจ้าหน้าที่', next_step: 'ติดตั้งระบบ', next_step_date: bkk(7) }, 201);
+    const full = await call(T.bd, 'GET', `/workos/deals/${d.deal_id}`);
+    assert.equal(full.activities.length, 4);
+    const pl = await call(T.ceo, 'GET', '/workos/dashboard/pipeline');
+    assert.ok(pl.cards.agreements_this_year >= 1);
+    assert.ok(pl.funnel.find((f) => f.stage === 'agreement').count >= 1);
+    await call(T.board, 'POST', '/workos/deals', { name: 'xx', partner_name: 'yy' }, 403);
   });
 });
