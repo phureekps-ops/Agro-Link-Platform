@@ -105,6 +105,7 @@ const AUTH_PATHS = [
   /^\/auth\/otp\//,
   /^\/auth\/line\/start$/,
   /^\/auth\/admin\/(login|bootstrap|mfa|enroll|password)$/,
+  /^\/workos\/auth\//,
 ];
 const DEVICE_PREFIXES = ['/logistics-iot', '/dairy-iot', '/mushroom-iot'];
 const EXEMPT_PREFIXES = ['/health', '/line']; // LINE webhook ตรวจลายเซ็นเองอยู่แล้ว และมาจาก server ของ LINE

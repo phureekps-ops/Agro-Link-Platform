@@ -225,7 +225,39 @@ grant_coop_lending_restructure.sql
 grant_logistics_tracking.sql
 grant_auth_login.sql
 grant_media_storage.sql
+grant_workos.sql
 ```
+
+**เพิ่มเมื่อ 2026-12-02 (8): AgroLink WorkOS — ระบบบริหารงานภายใน (Phase 1)** —
+หน้าเว็บ `/workos/` (Executive Overview · PMO Control Tower · Department Performance · My Workspace · Projects & Tasks · KPI & OKR ·
+Administration) · ข้อมูลอยู่ใน schema `workos` แยกจากข้อมูลเกษตรกร/สหกรณ์ · token ของ WorkOS ใช้กับ API แพลตฟอร์มไม่ได้ และกลับกัน
+
+ลำดับ: **1) รัน SQL → 2) ตั้ง Google OAuth + env → 3) push**
+1. รัน `grant_workos.sql` ครั้งเดียว **ก่อน push โค้ด** (`tools\run-render-sql.bat backend\db\grant_workos.sql` · รันซ้ำได้)
+   สร้างฝ่ายเริ่มต้น 6 ฝ่าย (CEO, PMO, ฝ่าย 1–4) — แก้ชื่อ/ผู้อำนวยการได้ที่ Administration → โครงสร้างองค์กร
+2. Google Cloud Console (ใช้บัญชีผู้ดูแล Google Workspace ของ agrolinkthai.com):
+   - สร้าง/เลือก project → **APIs & Services → OAuth consent screen** → User type: **Internal** (เฉพาะคนในองค์กร) → ชื่อแอป `AgroLink WorkOS`
+     → Scopes: `openid`, `email`, `profile` เท่านั้น
+   - **Credentials → Create credentials → OAuth client ID** → Application type: **Web application**
+     → Authorized redirect URIs: `https://agrolink-backend-vhv6.onrender.com/workos/auth/google/callback` → Create
+   - จด **Client ID** และ **Client secret** (ใส่ที่ Render เท่านั้น ห้ามส่งในแชต/อีเมล)
+3. Render → agrolink-backend → Environment:
+   | ตัวแปร | ค่า |
+   |---|---|
+   | `GOOGLE_CLIENT_ID` | Client ID จากข้อ 2 |
+   | `GOOGLE_CLIENT_SECRET` | Client secret จากข้อ 2 |
+   | `WORKOS_ADMIN_EMAILS` | อีเมลผู้ดูแลระบบคนแรก เช่น `ceo@agrolinkthai.com` (คั่นด้วย , ได้หลายคน) — เข้าสู่ระบบครั้งแรกแล้วได้สิทธิ์ผู้ดูแลอัตโนมัติ |
+   | `WORKOS_ALLOWED_DOMAIN` | ไม่ต้องตั้ง (ค่าเริ่มต้น `agrolinkthai.com`) |
+   | `AUTH_CALLBACK_BASE` | ตั้งไว้แล้วจากรายการ (6) — ต้องเป็น `https://agrolink-backend-vhv6.onrender.com` |
+4. push แล้วเปิด `https://www.agrolinkthai.com/workos/` (หรือโดเมน Netlify ที่อยู่ใน CORS) → **เข้าสู่ระบบด้วยบัญชี Google ของบริษัท**
+5. ผู้ดูแลคนแรก: Administration → **เพิ่มบุคลากร** (อีเมล @agrolinkthai.com · ฝ่าย · บทบาท) → **โครงสร้างองค์กร** เลือกผู้อำนวยการแต่ละฝ่าย
+   → พนักงานเข้าระบบด้วย Google ได้ทันที (ไม่มีรหัสผ่านแยก · ปิดใช้งานแล้ว token เดิมใช้ไม่ได้ทันที)
+- สิทธิ์ตาม Spec §10: CEO/ผู้ช่วย CEO/PMO/กรรมการเห็นทุกฝ่าย (กรรมการอ่านอย่างเดียว) · ผอ.ฝ่ายเห็นและมอบหมายงานในฝ่ายตน · พนักงานเห็นงานของตน
+  · ตรวจรับงานตนเองไม่ได้ · อนุมัติผล KPI ที่ตนส่งไม่ได้ · ลบงานไม่ได้ (ยกเลิกแทน) · ทุกการแก้ไขอยู่ใน Audit Log
+- หลักฐานแนบเป็นลิงก์ https (เช่น Google Drive) หรือไฟล์ PDF/JPG/PNG/WEBP ≤ 5 MB (เก็บใน R2 ถ้าตั้งไว้ตามรายการ (7))
+- รายได้ / GMV / Finance / Business Pipeline ยังไม่แสดงตัวเลข (ขึ้น "ยังไม่เชื่อมข้อมูลบัญชี" / "ต้องยืนยันนิยาม") จนกว่าจะเชื่อมระบบบัญชีใน Phase 2
+- ทดสอบในเครื่อง: backend ตั้ง `WORKOS_DEV_LOGIN=1` + `WORKOS_ADMIN_EMAILS` (ใช้ได้เฉพาะ NODE_ENV ≠ production) แล้วเปิด
+  `http://localhost:8765/workos/` เข้าด้วยอีเมลได้โดยไม่ผ่าน Google
 
 **เพิ่มเมื่อ 2026-11-30 (7): ไฟล์ไม่หายเมื่อ deploy (Cloudflare R2) · CORS เฉพาะโดเมน AgroLink + rate limit + security headers · backend ไม่หลับ** —
 รัน `grant_media_storage.sql` (หลัง `grant_object_storage.sql`) ครั้งเดียว **ก่อน push โค้ด** (ใช้ `tools\run-render-sql.bat` · รันซ้ำได้)

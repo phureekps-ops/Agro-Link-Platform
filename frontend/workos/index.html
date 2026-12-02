@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink WorkOS — เข้าสู่ระบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/workos.css" />
+</head>
+<body class="wo">
+  <div class="wo-login">
+    <div class="box">
+      <div class="tag">AGROLINK WORKOS</div>
+      <h1>ระบบบริหารงานภายใน</h1>
+      <p>Organization Performance &amp; Intelligence System — สำหรับผู้บริหารและพนักงาน บริษัท ภักดี คอร์ปอเรชั่น จำกัด</p>
+      <div class="wo-err" id="err"></div>
+      <button type="button" class="g-btn" id="googleBtn">เข้าสู่ระบบด้วยบัญชี Google ของบริษัท</button>
+      <p style="font-size:12px;margin-top:10px" id="domainNote">ใช้ได้เฉพาะอีเมล @agrolinkthai.com ที่ผู้ดูแลระบบเพิ่มชื่อไว้แล้ว</p>
+      <form id="devForm" style="display:none;margin-top:16px;border-top:1px dashed #ddd;padding-top:12px">
+        <p style="font-size:12px;margin:0 0 6px">โหมดพัฒนา (เฉพาะเครื่องทดสอบ): เข้าด้วยอีเมลโดยไม่ผ่าน Google</p>
+        <div style="display:flex;gap:8px"><input class="wo-in" id="devEmail" type="email" placeholder="name@agrolinkthai.com" style="flex:1" />
+        <button class="wo-btn" type="submit">เข้า</button></div>
+      </form>
+    </div>
+  </div>
+<script src="js/api.js"></script>
+<script>
+(function () {
+  "use strict";
+  const MSG = {
+    domain_not_allowed: "ใช้ได้เฉพาะบัญชี Google ของบริษัท (@agrolinkthai.com)",
+    not_registered: "บัญชีนี้ยังไม่มีในระบบ — ติดต่อผู้ดูแลระบบให้เพิ่มชื่อของท่านก่อน",
+    account_inactive: "บัญชีนี้ถูกปิดใช้งาน",
+    google_account_mismatch: "อีเมลนี้ผูกกับบัญชี Google อื่นอยู่แล้ว — ติดต่อผู้ดูแลระบบ",
+    cancelled: "ยกเลิกการเข้าสู่ระบบ",
+    login_failed: "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่",
+    exchange_invalid: "ลิงก์เข้าสู่ระบบหมดอายุ กรุณาลองใหม่",
+    google_login_not_configured: "ยังไม่ได้ตั้งค่าการเข้าสู่ระบบด้วย Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)",
+    return_to_not_allowed: "โดเมนของหน้านี้ยังไม่ได้รับอนุญาต (CORS_ALLOWED_ORIGINS)",
+    network: "เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่",
+    session_expired: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง",
+  };
+  const err = (code) => { const el = document.getElementById("err"); el.textContent = MSG[code] || ("เข้าสู่ระบบไม่สำเร็จ (" + code + ")"); el.style.display = "block"; };
+  const done = (s) => { WO.setSession(s); window.location.href = "app.html"; };
+  const reason = new URLSearchParams(location.search).get("reason");
+  if (reason) err(reason);
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("wo_code") || h.get("wo_error")) {
+    history.replaceState(null, "", location.href.split("#")[0]);
+    if (h.get("wo_error")) err(h.get("wo_error"));
+    else WO.post("/workos/auth/exchange", { code: h.get("wo_code") }).then(done).catch((e) => err((e.body && e.body.error) || "login_failed"));
+  } else if (WO.session() && !reason) {
+    window.location.href = "app.html";
+  }
+  WO.get("/workos/auth/config").then((c) => {
+    document.getElementById("domainNote").textContent = "ใช้ได้เฉพาะอีเมล @" + c.domain + " ที่ผู้ดูแลระบบเพิ่มชื่อไว้แล้ว";
+    if (c.dev_login) document.getElementById("devForm").style.display = "block";
+  }).catch(() => {});
+  document.getElementById("googleBtn").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try {
+      const r = await WO.post("/workos/auth/google/start", { return_to: location.href.split("#")[0].split("?")[0] });
+      window.location.href = r.url;
+    } catch (x) { e.target.disabled = false; err((x.body && x.body.error) || "login_failed"); }
+  });
+  document.getElementById("devForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    WO.post("/workos/auth/dev-login", { email: document.getElementById("devEmail").value.trim() }).then(done).catch((x) => err((x.body && x.body.error) || "login_failed"));
+  });
+})();
+</script>
+</body>
+</html>

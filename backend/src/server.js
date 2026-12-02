@@ -163,6 +163,9 @@ app.use((req, _res, next) => {
   next();
 });
 
+// AgroLink WorkOS — ระบบบริหารงานภายในบริษัท (grant_workos.sql, src/routes/workos.js) — token แยกจากแพลตฟอร์ม
+app.use('/workos', require('./routes/workos'));
+
 // รูปสาธารณะจาก object storage (Cloudflare R2) — src/routes/media.js
 app.use('/media', require('./routes/media'));
 

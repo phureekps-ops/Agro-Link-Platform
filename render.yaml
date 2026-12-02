@@ -77,6 +77,13 @@ services:
         sync: false
       - key: S3_REGION
         value: auto
+      # AgroLink WorkOS — Google Login เฉพาะ @agrolinkthai.com (src/routes/workos.js) — DEPLOY.md รายการ 2026-12-02 (8)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: WORKOS_ADMIN_EMAILS
+        sync: false
       # P7 (RAP-T readiness roadmap) — Sentinel Hub (Copernicus Data Space
       # Ecosystem) real NDVI integration, see backend/src/lib/sentinelHub.js.
       # sync: false (not generateValue) because these come from the user's
