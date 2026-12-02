@@ -1,0 +1,532 @@
+const express = require('express');
+
+const { withSessionContext, logAccess } = require('../db/pool');
+const { requireAuth, requireOrganization } = require('../middleware/auth');
+
+const router = express.Router();
+
+/**
+ * ประมูลรวมออเดอร์ — ประกาศ / ผู้ขนส่ง / ใบส่งสินค้า (backend/db/grant_group_buy_fulfillment.sql)
+ * mounted at '/procurement' ก่อน groupbuy.js (groupbuy.js กันทุกคำขอที่ผ่านให้เป็นสหกรณ์เท่านั้น
+ * แต่ endpoint ที่นี่ใช้โดยผู้ขายและผู้ขนส่งด้วย)
+ *
+ *   GET  /group-buy-auctions/:auctionId                ประกาศ: ผู้ซื้อทุกราย (ชื่อ ที่อยู่ ปริมาณ) + ข้อเสนอขนส่ง
+ *   POST /group-buy-auctions/:auctionId/transport-selection   ผู้ขายเลือกผู้ขนส่งไว้ล่วงหน้า
+ *   GET  /transport/announcements                       ผู้ขนส่ง (สมาชิก): ประกาศที่ยังไม่ปิด
+ *   PUT  /transport/announcements/:auctionId/offer      ผู้ขนส่ง: เสนอ/แก้ค่าขนส่งต่อปลายทาง
+ *   POST /transport/announcements/:auctionId/offer/withdraw
+ *   POST /group-buys/:id/transport-booking              ผู้ขายที่ชนะ: เรียกใช้บริการผู้ขนส่ง
+ *   POST /transport-bookings/:id/cancel                 ผู้ขาย: ยกเลิกการเรียกใช้ (ก่อนออกเดินทาง)
+ *   GET  /transport/bookings                            ผู้ขนส่ง: งานที่ถูกเรียกใช้
+ *   POST /transport/bookings/:id/status                 ผู้ขนส่ง: รับงาน/ปฏิเสธ/ออกเดินทาง/ส่งถึง
+ *   GET  /delivery-notes/mine                           ผู้ขาย/ผู้ซื้อ/ผู้ขนส่ง
+ *   POST /delivery-notes/:id/dispatch                   ผู้ขาย: บันทึกส่งของออกเอง (รถเที่ยวเปล่า/ขนส่งเอง)
+ *
+ * เงื่อนไขการใช้ผู้ขนส่ง (2026-12-02):
+ *   - ค่าธรรมเนียมแพลตฟอร์ม TRANSPORT_FEE_PERCENT (5%) ของค่าขนส่งที่ผู้ขนส่งเรียกเก็บ — บันทึกในแต่ละงาน
+ *   - ผู้ชนะต้องเรียกใช้ผู้ขนส่งที่เลือกไว้ตอนปิดประมูล (group_buy.committed_offer_id) ไม่น้อยกว่า
+ *     transport_min_share_percent (80%) ของปริมาณที่ประมูลได้ ส่วนที่เหลือหารถเที่ยวเปล่า/ขนส่งเองได้
+ *     หลังจากครอบคลุมครบ 80% แล้ว · ถ้าผู้ขนส่งรายนั้นปฏิเสธงาน เงื่อนไขสิ้นผล
+ */
+router.use(requireAuth, requireOrganization);
+
+// ค่าธรรมเนียมแพลตฟอร์มที่เก็บจากผู้ให้บริการขนส่ง (% ของค่าขนส่งที่เรียกเก็บจากผู้ใช้บริการ)
+const TRANSPORT_FEE_PERCENT = 5;
+const ACTIVE_BOOKING = ['requested', 'accepted', 'in_transit', 'delivered'];
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class HttpError extends Error {
+  constructor(status, error, extra = {}) { super(error); this.status = status; this.body = { error, ...extra }; }
+}
+const fail = (status, error, extra) => { throw new HttpError(status, error, extra); };
+const wrap = (fn) => async (req, res, next) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+  return undefined;
+};
+const db = (req, fn) => withSessionContext('organization', req.subject.subjectId, fn);
+const needUuid = (v, error) => { if (!UUID_RE.test(String(v || ''))) fail(404, error); };
+
+async function verifiedOrg(client, orgId) {
+  const o = (await client.query('SELECT org_id, org_name, org_type, kyb_status FROM identity.organization WHERE org_id = $1', [orgId])).rows[0];
+  if (!o) fail(403, 'organization_subject_required');
+  if (o.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { org_name: o.org_name });
+  return o;
+}
+async function isCarrier(client, orgId) {
+  return (await client.query('SELECT procurement.is_transport_member($1) AS ok', [orgId])).rows[0].ok;
+}
+async function requireCarrier(client, orgId) {
+  if (!(await isCarrier(client, orgId))) fail(403, 'not_transport_member');
+}
+
+/** ประกาศประมูลรวมออเดอร์ + ผู้ซื้อทุกราย */
+async function loadAnnouncement(client, auctionId) {
+  const a = (await client.query(
+    `SELECT a.auction_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id,
+            gb.group_buy_id, gb.product_description, gb.target_unit, gb.category, gb.award_mode,
+            gb.transport_min_share_percent,
+            r.quantity AS total_quantity, lo.org_name AS lead_org_name
+       FROM procurement.auction a
+       JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
+       JOIN procurement.group_buy gb ON gb.converted_rfq_id = r.rfq_id
+       LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
+      WHERE a.auction_id = $1`, [auctionId],
+  )).rows[0];
+  if (!a) fail(404, 'group_buy_auction_not_found');
+  const now = Date.now();
+  a.is_scheduled = a.status === 'open' && new Date(a.starts_at).getTime() > now;
+  a.accepting_offers = a.status === 'open' && new Date(a.closes_at).getTime() > now;
+  a.price_terms = 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
+  a.platform_fee_percent = TRANSPORT_FEE_PERCENT;
+  const buyers = (await client.query(
+    `SELECT p.participant_id, o.org_name, p.delivery_address, p.delivery_province, p.requested_qty AS quantity
+       FROM procurement.group_buy_participant p
+       JOIN identity.organization o ON o.org_id = p.org_id
+      WHERE p.group_buy_id = $1 AND p.status = 'joined'
+      ORDER BY p.requested_qty DESC, o.org_name`, [a.group_buy_id],
+  )).rows;
+  return { ...a, buyers };
+}
+
+async function loadOffers(client, auctionId, onlyCarrierId) {
+  const params = [auctionId];
+  let filter = "AND o.status = 'active'";
+  if (onlyCarrierId) { params.push(onlyCarrierId); filter = `AND o.carrier_org_id = $${params.length}`; }
+  const offers = (await client.query(
+    `SELECT o.offer_id, o.carrier_org_id, c.org_name AS carrier_name, o.origin_province, o.vehicle_type,
+            o.available_from, o.note, o.total_price, o.status, o.updated_at,
+            COALESCE(json_agg(json_build_object('participant_id', l.participant_id, 'price', l.price))
+                     FILTER (WHERE l.participant_id IS NOT NULL), '[]') AS lines
+       FROM procurement.transport_offer o
+       JOIN identity.organization c ON c.org_id = o.carrier_org_id
+       LEFT JOIN procurement.transport_offer_line l ON l.offer_id = o.offer_id
+      WHERE o.auction_id = $1 ${filter}
+      GROUP BY o.offer_id, c.org_name
+      ORDER BY o.total_price ASC`, params,
+  )).rows;
+  return offers;
+}
+
+// ---------------------------------------------------------------- ประกาศ (ผู้ขาย/ทุกองค์กรที่ผ่าน KYB)
+
+router.get('/group-buy-auctions/:auctionId', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    const carrier = await isCarrier(client, me);
+    const offers = await loadOffers(client, ann.auction_id, carrier ? me : null);
+    const sel = (await client.query(
+      'SELECT offer_id FROM procurement.transport_selection WHERE auction_id = $1 AND seller_org_id = $2',
+      [ann.auction_id, me],
+    )).rows[0];
+    await logAccess(client, 'read', 'procurement.group_buy', ann.group_buy_id);
+    return { ...ann, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier };
+  });
+  res.json(out);
+}));
+
+router.post('/group-buy-auctions/:auctionId/transport-selection', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  const me = req.subject.subjectId;
+  const offerId = req.body && req.body.offer_id;
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    if (!ann.accepting_offers) fail(409, 'auction_closed');
+    if (!offerId) {
+      await client.query('DELETE FROM procurement.transport_selection WHERE auction_id = $1 AND seller_org_id = $2', [ann.auction_id, me]);
+      return { offer_id: null };
+    }
+    needUuid(offerId, 'transport_offer_not_found');
+    const offer = (await client.query(
+      `SELECT offer_id, carrier_org_id FROM procurement.transport_offer WHERE offer_id = $1 AND auction_id = $2 AND status = 'active'`,
+      [offerId, ann.auction_id],
+    )).rows[0];
+    if (!offer) fail(404, 'transport_offer_not_found');
+    if (offer.carrier_org_id === me) fail(409, 'cannot_select_own_offer');
+    await client.query(
+      `INSERT INTO procurement.transport_selection (auction_id, seller_org_id, offer_id) VALUES ($1, $2, $3)
+       ON CONFLICT (auction_id, seller_org_id) DO UPDATE SET offer_id = EXCLUDED.offer_id, selected_at = now()`,
+      [ann.auction_id, me, offerId],
+    );
+    return { offer_id: offerId };
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ผู้ขนส่ง
+
+router.get('/transport/announcements', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    await requireCarrier(client, me);
+    const ids = (await client.query(
+      `SELECT a.auction_id FROM procurement.auction a
+         JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
+        WHERE gb.award_mode = 'per_buyer' AND a.status = 'open' AND a.closes_at > now()
+        ORDER BY a.starts_at ASC`,
+    )).rows;
+    const list = [];
+    for (const { auction_id: id } of ids) {
+      // eslint-disable-next-line no-await-in-loop
+      const ann = await loadAnnouncement(client, id);
+      // eslint-disable-next-line no-await-in-loop
+      const mine = await loadOffers(client, id, me);
+      list.push({ ...ann, my_offer: mine[0] || null });
+    }
+    return list;
+  });
+  res.json(out);
+}));
+
+router.put('/transport/announcements/:auctionId/offer', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const origin = String(b.origin_province || '').trim();
+  if (origin.length < 2 || origin.length > 100) fail(400, 'invalid_origin_province');
+  const vehicle = b.vehicle_type ? String(b.vehicle_type).trim().slice(0, 100) : null;
+  const note = b.note ? String(b.note).trim().slice(0, 1000) : null;
+  let availableFrom = null;
+  if (b.available_from) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.available_from))) fail(400, 'invalid_available_from');
+    availableFrom = String(b.available_from);
+  }
+  if (!Array.isArray(b.prices) || !b.prices.length) fail(400, 'prices_required');
+
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    await requireCarrier(client, me);
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    if (ann.award_mode !== 'per_buyer') fail(409, 'not_a_delivered_price_round');
+    if (!ann.accepting_offers) fail(409, 'auction_closed');
+    const byId = new Map();
+    for (const p of b.prices) {
+      const price = Number(p && p.price);
+      if (!p || !UUID_RE.test(String(p.participant_id)) || !Number.isFinite(price) || price <= 0) fail(400, 'invalid_price_line');
+      byId.set(String(p.participant_id), Math.round(price * 100) / 100);
+    }
+    // ต้องเสนอครบทุกปลายทาง — ผู้ขายที่ชนะต้องส่งของให้ผู้ซื้อทุกราย
+    const missing = ann.buyers.filter((x) => !byId.has(x.participant_id));
+    if (missing.length || byId.size !== ann.buyers.length) {
+      fail(400, 'price_required_for_every_destination', { missing: missing.map((x) => x.org_name) });
+    }
+    const total = [...byId.values()].reduce((s, v) => s + v, 0);
+    const offer = (await client.query(
+      `INSERT INTO procurement.transport_offer
+         (auction_id, carrier_org_id, origin_province, vehicle_type, available_from, note, total_price)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (auction_id, carrier_org_id) DO UPDATE SET
+         origin_province = EXCLUDED.origin_province, vehicle_type = EXCLUDED.vehicle_type,
+         available_from = EXCLUDED.available_from, note = EXCLUDED.note, total_price = EXCLUDED.total_price,
+         status = 'active', updated_at = now()
+       RETURNING offer_id`,
+      [ann.auction_id, me, origin, vehicle, availableFrom, note, total],
+    )).rows[0];
+    await client.query('DELETE FROM procurement.transport_offer_line WHERE offer_id = $1', [offer.offer_id]);
+    for (const [pid, price] of byId) {
+      // eslint-disable-next-line no-await-in-loop
+      await client.query('INSERT INTO procurement.transport_offer_line (offer_id, participant_id, price) VALUES ($1, $2, $3)', [offer.offer_id, pid, price]);
+    }
+    await logAccess(client, 'write', 'procurement.transport_offer', offer.offer_id);
+    return (await loadOffers(client, ann.auction_id, me))[0];
+  });
+  res.json(out);
+}));
+
+router.post('/transport/announcements/:auctionId/offer/withdraw', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  const me = req.subject.subjectId;
+  await db(req, async (client) => {
+    await requireCarrier(client, me);
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    if (!ann.accepting_offers) fail(409, 'auction_closed');
+    const o = (await client.query(
+      `UPDATE procurement.transport_offer SET status = 'withdrawn', updated_at = now()
+        WHERE auction_id = $1 AND carrier_org_id = $2 AND status = 'active' RETURNING offer_id`,
+      [ann.auction_id, me],
+    )).rows[0];
+    if (!o) fail(404, 'transport_offer_not_found');
+    await client.query('DELETE FROM procurement.transport_selection WHERE offer_id = $1', [o.offer_id]);
+    await logAccess(client, 'write', 'procurement.transport_offer', o.offer_id);
+  });
+  res.json({ status: 'withdrawn' });
+}));
+
+// ---------------------------------------------------------------- เรียกใช้บริการขนส่ง (ผู้ขายที่ชนะ)
+
+/**
+ * สถานะเงื่อนไข "ใช้ผู้ขนส่งที่ตกลงไว้ ≥ 80%" ของผู้ขายในรอบนี้
+ * คืน { active, committedOfferId, minQty, committedQty, totalQty }
+ */
+async function commitmentState(client, groupBuyId, sellerId) {
+  const gb = (await client.query(
+    'SELECT committed_offer_id, transport_min_share_percent FROM procurement.group_buy WHERE group_buy_id = $1', [groupBuyId],
+  )).rows[0];
+  const totalQty = Number((await client.query(
+    `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.group_buy_delivery_note
+      WHERE group_buy_id = $1 AND seller_org_id = $2 AND status <> 'cancelled'`, [groupBuyId, sellerId],
+  )).rows[0].q);
+  const minQty = Math.round(totalQty * Number(gb.transport_min_share_percent)) / 100;
+  if (!gb.committed_offer_id) return { active: false, totalQty, minQty, committedQty: 0, committedOfferId: null };
+  const declined = (await client.query(
+    `SELECT 1 FROM procurement.transport_booking WHERE group_buy_id = $1 AND offer_id = $2 AND status = 'declined' LIMIT 1`,
+    [groupBuyId, gb.committed_offer_id],
+  )).rows.length > 0;
+  const committedQty = Number((await client.query(
+    `SELECT COALESCE(SUM(dn.quantity), 0) AS q FROM procurement.group_buy_delivery_note dn
+       JOIN procurement.transport_booking b ON b.booking_id = dn.booking_id
+      WHERE dn.group_buy_id = $1 AND dn.status <> 'cancelled' AND b.offer_id = $2 AND b.status = ANY($3)`,
+    [groupBuyId, gb.committed_offer_id, ACTIVE_BOOKING],
+  )).rows[0].q);
+  return { active: !declined, committedOfferId: gb.committed_offer_id, minQty, committedQty, totalQty };
+}
+
+/**
+ * POST /procurement/group-buys/:id/transport-booking
+ * Body { offer_id?, delivery_note_ids?, pickup_note? } — ไม่ระบุ offer = ผู้ขนส่งที่ตกลงไว้/ที่เลือกไว้,
+ * ไม่ระบุ delivery_note_ids = ทุกใบที่ยังไม่ได้จองและยังไม่ส่งออก
+ */
+router.post('/group-buys/:id/transport-booking', wrap(async (req, res) => {
+  needUuid(req.params.id, 'group_buy_not_found');
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    const notes = (await client.query(
+      `SELECT dn.delivery_note_id, dn.participant_id, dn.quantity, dn.status,
+              (bk.booking_id IS NOT NULL AND bk.status = ANY($3)) AS booked
+         FROM procurement.group_buy_delivery_note dn
+         LEFT JOIN procurement.transport_booking bk ON bk.booking_id = dn.booking_id
+        WHERE dn.group_buy_id = $1 AND dn.seller_org_id = $2 AND dn.status <> 'cancelled'`,
+      [req.params.id, me, ACTIVE_BOOKING],
+    )).rows;
+    if (!notes.length) fail(404, 'no_delivery_notes_for_seller');
+    let chosen;
+    if (Array.isArray(b.delivery_note_ids) && b.delivery_note_ids.length) {
+      const ids = new Set(b.delivery_note_ids.map(String));
+      chosen = notes.filter((n) => ids.has(n.delivery_note_id));
+      if (chosen.length !== ids.size) fail(404, 'delivery_note_not_found');
+      if (chosen.some((n) => n.booked)) fail(409, 'delivery_note_already_booked');
+      if (chosen.some((n) => n.status !== 'issued')) fail(409, 'delivery_note_already_dispatched');
+    } else {
+      chosen = notes.filter((n) => !n.booked && n.status === 'issued');
+    }
+    if (!chosen.length) fail(409, 'nothing_to_book');
+
+    const au = (await client.query(
+      `SELECT a.auction_id FROM procurement.group_buy gb JOIN procurement.auction a ON a.rfq_id = gb.converted_rfq_id
+        WHERE gb.group_buy_id = $1`, [req.params.id],
+    )).rows[0];
+    const cs = await commitmentState(client, req.params.id, me);
+    let offerId = b.offer_id || cs.committedOfferId;
+    if (!offerId) {
+      const sel = (await client.query(
+        'SELECT offer_id FROM procurement.transport_selection WHERE auction_id = $1 AND seller_org_id = $2',
+        [au.auction_id, me],
+      )).rows[0];
+      if (!sel) fail(400, 'offer_id_required');
+      offerId = sel.offer_id;
+    }
+    needUuid(offerId, 'transport_offer_not_found');
+    const offer = (await client.query(
+      `SELECT offer_id, carrier_org_id, status FROM procurement.transport_offer WHERE offer_id = $1 AND auction_id = $2`,
+      [offerId, au.auction_id],
+    )).rows[0];
+    // ข้อเสนอที่ตกลงไว้ตอนปิดประมูลยังใช้ได้แม้ผู้ขนส่งจะถอนประกาศภายหลัง · รายอื่นต้องยังเปิดอยู่
+    if (!offer || (offer.status !== 'active' && offerId !== cs.committedOfferId)) fail(404, 'transport_offer_not_found');
+    if (!(await isCarrier(client, offer.carrier_org_id))) fail(409, 'carrier_no_longer_member');
+
+    // เงื่อนไข ≥ 80% กับผู้ขนส่งที่ตกลงไว้
+    const thisQty = chosen.reduce((s2, n) => s2 + Number(n.quantity), 0);
+    if (cs.active) {
+      const afterQty = cs.committedQty + (offerId === cs.committedOfferId ? thisQty : 0);
+      if (afterQty + 1e-9 < cs.minQty) {
+        fail(409, 'transport_commitment_not_met', {
+          required_qty: cs.minQty, committed_qty: cs.committedQty, this_qty: thisQty, total_qty: cs.totalQty,
+        });
+      }
+    }
+
+    const prices = new Map((await client.query(
+      'SELECT participant_id, price FROM procurement.transport_offer_line WHERE offer_id = $1', [offerId],
+    )).rows.map((r) => [r.participant_id, Number(r.price)]));
+    const total = Math.round(chosen.reduce((s2, n) => s2 + (prices.get(n.participant_id) || 0), 0) * 100) / 100;
+    const fee = Math.round(total * TRANSPORT_FEE_PERCENT) / 100;
+    const pickup = b.pickup_note ? String(b.pickup_note).trim().slice(0, 1000) : null;
+    const booking = (await client.query(
+      `INSERT INTO procurement.transport_booking
+         (group_buy_id, offer_id, seller_org_id, carrier_org_id, total_price, pickup_note, quantity, platform_fee_percent, platform_fee_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING booking_id, status, total_price, quantity, platform_fee_percent, platform_fee_amount, requested_at`,
+      [req.params.id, offerId, me, offer.carrier_org_id, total, pickup, thisQty, TRANSPORT_FEE_PERCENT, fee],
+    )).rows[0];
+    for (const n of chosen) {
+      // eslint-disable-next-line no-await-in-loop
+      await client.query(
+        'UPDATE procurement.group_buy_delivery_note SET booking_id = $2, transport_price = $3, transport_note = NULL WHERE delivery_note_id = $1',
+        [n.delivery_note_id, booking.booking_id, prices.get(n.participant_id) || null],
+      );
+    }
+    await logAccess(client, 'write', 'procurement.transport_booking', booking.booking_id);
+    return booking;
+  });
+  res.status(201).json(out);
+}));
+
+router.post('/transport-bookings/:id/cancel', wrap(async (req, res) => {
+  needUuid(req.params.id, 'transport_booking_not_found');
+  const me = req.subject.subjectId;
+  await db(req, async (client) => {
+    const bk = (await client.query(
+      `UPDATE procurement.transport_booking SET status = 'cancelled', updated_at = now()
+        WHERE booking_id = $1 AND seller_org_id = $2 AND status IN ('requested', 'accepted') RETURNING booking_id`,
+      [req.params.id, me],
+    )).rows[0];
+    if (!bk) fail(409, 'transport_booking_not_cancellable');
+    // ใบส่งสินค้ากลับมาเรียกใช้ผู้ขนส่ง/ส่งเองได้ใหม่
+    await client.query('UPDATE procurement.group_buy_delivery_note SET booking_id = NULL WHERE booking_id = $1', [bk.booking_id]);
+    await logAccess(client, 'write', 'procurement.transport_booking', bk.booking_id);
+  });
+  res.json({ status: 'cancelled' });
+}));
+
+const CARRIER_NEXT = { requested: ['accepted', 'declined'], accepted: ['in_transit'], in_transit: ['delivered'] };
+
+router.get('/transport/bookings', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await requireCarrier(client, me);
+    const bookings = (await client.query(
+      `SELECT b.booking_id, b.group_buy_id, b.status, b.total_price, b.pickup_note, b.status_note, b.requested_at, b.updated_at,
+              b.quantity, b.platform_fee_percent, b.platform_fee_amount,
+              (b.total_price - COALESCE(b.platform_fee_amount, 0)) AS carrier_net_amount,
+              s.org_name AS seller_name, gb.product_description, gb.target_unit, o.origin_province
+         FROM procurement.transport_booking b
+         JOIN identity.organization s ON s.org_id = b.seller_org_id
+         JOIN procurement.group_buy gb ON gb.group_buy_id = b.group_buy_id
+         JOIN procurement.transport_offer o ON o.offer_id = b.offer_id
+        WHERE b.carrier_org_id = $1
+        ORDER BY b.requested_at DESC LIMIT 200`, [me],
+    )).rows;
+    for (const bk of bookings) {
+      // ปลายทางพร้อมผู้ติดต่อ — ผู้ขนส่งต้องใช้ติดต่อส่งของ
+      // eslint-disable-next-line no-await-in-loop
+      bk.stops = (await client.query(
+        `SELECT dn.delivery_note_no, o.org_name AS buyer_name, dn.delivery_address, dn.delivery_province,
+                dn.contact_name, dn.contact_phone, dn.quantity, dn.quantity_unit, dn.transport_price, dn.status
+           FROM procurement.group_buy_delivery_note dn JOIN identity.organization o ON o.org_id = dn.buyer_org_id
+          WHERE dn.booking_id = $1 ORDER BY dn.quantity DESC`, [bk.booking_id],
+      )).rows;
+    }
+    return bookings;
+  });
+  res.json(out);
+}));
+
+router.post('/transport/bookings/:id/status', wrap(async (req, res) => {
+  needUuid(req.params.id, 'transport_booking_not_found');
+  const me = req.subject.subjectId;
+  const next = String((req.body && req.body.status) || '');
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 1000) : null;
+  const out = await db(req, async (client) => {
+    await requireCarrier(client, me);
+    const bk = (await client.query(
+      'SELECT booking_id, status FROM procurement.transport_booking WHERE booking_id = $1 AND carrier_org_id = $2 FOR UPDATE',
+      [req.params.id, me],
+    )).rows[0];
+    if (!bk) fail(404, 'transport_booking_not_found');
+    if (!(CARRIER_NEXT[bk.status] || []).includes(next)) fail(409, 'invalid_status_transition', { current_status: bk.status });
+    await client.query(
+      'UPDATE procurement.transport_booking SET status = $2, status_note = COALESCE($3, status_note), updated_at = now() WHERE booking_id = $1',
+      [bk.booking_id, next, note],
+    );
+    if (next === 'declined') {
+      await client.query('UPDATE procurement.group_buy_delivery_note SET booking_id = NULL WHERE booking_id = $1', [bk.booking_id]);
+    }
+    // ออกเดินทาง = ผู้ขายส่งของออกแล้ว (ใบส่งสินค้า → dispatched)
+    if (next === 'in_transit') {
+      await client.query(
+        `UPDATE procurement.group_buy_delivery_note SET status = 'dispatched', dispatched_at = now()
+          WHERE booking_id = $1 AND status = 'issued'`, [bk.booking_id],
+      );
+    }
+    await logAccess(client, 'write', 'procurement.transport_booking', bk.booking_id);
+    return { status: next };
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ใบส่งสินค้า
+
+router.get('/delivery-notes/mine', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const rows = await db(req, async (client) => (await client.query(
+    `SELECT dn.delivery_note_id, dn.delivery_note_no, dn.group_buy_id, dn.product_description, dn.quantity, dn.quantity_unit,
+            dn.unit_price, dn.amount, dn.delivery_address, dn.delivery_province, dn.contact_name, dn.contact_phone,
+            dn.status, dn.issued_at, dn.dispatched_at, dn.delivered_at, dn.transport_price, dn.transport_note,
+            bk.offer_id AS booking_offer_id, bk.platform_fee_percent, gbx.committed_offer_id, gbx.transport_min_share_percent,
+            cc.org_name AS committed_carrier_name,
+            EXISTS (SELECT 1 FROM procurement.transport_booking xb WHERE xb.group_buy_id = dn.group_buy_id
+                     AND xb.offer_id = gbx.committed_offer_id AND xb.status = 'declined') AS commitment_void,
+            po.po_number, po.po_id, b.name AS buyer_name, b.tax_id AS buyer_tax_id, s.org_name AS seller_name, s.tax_id AS seller_tax_id,
+            bk.booking_id, bk.status AS booking_status, c.org_name AS carrier_name,
+            (dn.seller_org_id = $1) AS is_seller, (dn.buyer_org_id = $1) AS is_buyer
+       FROM procurement.group_buy_delivery_note dn
+       JOIN procurement.purchase_order po ON po.po_id = dn.po_id
+       JOIN LATERAL (SELECT org_name AS name, tax_id FROM identity.organization WHERE org_id = dn.buyer_org_id) b ON true
+       JOIN identity.organization s ON s.org_id = dn.seller_org_id
+       LEFT JOIN procurement.transport_booking bk ON bk.booking_id = dn.booking_id
+       LEFT JOIN identity.organization c ON c.org_id = bk.carrier_org_id
+       JOIN procurement.group_buy gbx ON gbx.group_buy_id = dn.group_buy_id
+       LEFT JOIN procurement.transport_offer co ON co.offer_id = gbx.committed_offer_id
+       LEFT JOIN identity.organization cc ON cc.org_id = co.carrier_org_id
+      WHERE dn.seller_org_id = $1 OR dn.buyer_org_id = $1
+      ORDER BY dn.issued_at DESC, dn.quantity DESC
+      LIMIT 500`, [me],
+  )).rows);
+  res.json(rows);
+}));
+
+/**
+ * POST /procurement/delivery-notes/:id/dispatch { transport_note? } — ผู้ขายส่งของออกเอง
+ * (รถเที่ยวเปล่า/รถของตนเอง) สำหรับใบที่ไม่ได้เรียกใช้ผู้ขนส่งผ่านระบบ — ทำได้เมื่อเรียกใช้ผู้ขนส่ง
+ * ที่ตกลงไว้ครบ 80% ของปริมาณแล้ว (หรือไม่มีผู้ขนส่งที่ตกลงไว้ / ผู้ขนส่งปฏิเสธงาน)
+ */
+router.post('/delivery-notes/:id/dispatch', wrap(async (req, res) => {
+  needUuid(req.params.id, 'delivery_note_not_found');
+  const me = req.subject.subjectId;
+  const note = req.body && req.body.transport_note ? String(req.body.transport_note).trim().slice(0, 500) : null;
+  await db(req, async (client) => {
+    const dn = (await client.query(
+      `SELECT dn.delivery_note_id, dn.group_buy_id, dn.status, (bk.booking_id IS NOT NULL AND bk.status = ANY($3)) AS booked
+         FROM procurement.group_buy_delivery_note dn
+         LEFT JOIN procurement.transport_booking bk ON bk.booking_id = dn.booking_id
+        WHERE dn.delivery_note_id = $1 AND dn.seller_org_id = $2`, [req.params.id, me, ACTIVE_BOOKING],
+    )).rows[0];
+    if (!dn) fail(404, 'delivery_note_not_found');
+    if (dn.status !== 'issued') fail(409, 'delivery_note_not_dispatchable');
+    if (dn.booked) fail(409, 'delivery_note_booked_with_carrier');
+    const cs = await commitmentState(client, dn.group_buy_id, me);
+    if (cs.active && cs.committedQty + 1e-9 < cs.minQty) {
+      fail(409, 'transport_commitment_not_met', { required_qty: cs.minQty, committed_qty: cs.committedQty, total_qty: cs.totalQty });
+    }
+    await client.query(
+      `UPDATE procurement.group_buy_delivery_note SET status = 'dispatched', dispatched_at = now(), transport_note = $2
+        WHERE delivery_note_id = $1`, [dn.delivery_note_id, note],
+    );
+    await logAccess(client, 'write', 'procurement.group_buy_delivery_note', dn.delivery_note_id);
+  });
+  res.json({ status: 'dispatched' });
+}));
+
+module.exports = router;

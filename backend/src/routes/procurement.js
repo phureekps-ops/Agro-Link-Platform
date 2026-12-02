@@ -757,6 +757,14 @@ async function closeAndAwardAuction(client, auction) {
   );
   await logAccess(client, 'write', 'procurement.auction', auction.auction_id);
 
+  // ประมูลรวมออเดอร์แบบส่งถึงผู้ซื้อแต่ละราย (grant_group_buy_fulfillment.sql): แยกสัญญา/PO/ใบส่งสินค้า
+  // ต่อผู้ซื้อตามปริมาณที่แจ้งไว้ — ฟังก์ชันไม่ทำอะไรกับ RFQ ทั่วไป · ตรวจว่ามีฟังก์ชันก่อน
+  // เพื่อไม่ให้การปิดประมูลทั้งระบบพังถ้ายังไม่ได้รัน migration
+  const splitFn = await client.query("SELECT to_regprocedure('procurement.split_group_buy_award(uuid)') IS NOT NULL AS ok");
+  if (splitFn.rows[0].ok) {
+    await client.query('SELECT procurement.split_group_buy_award($1)', [auction.rfq_id]);
+  }
+
   return { auction: rows[0], awarded: true, rfq: award.rfq, contractId: award.contractId };
 }
 
@@ -891,11 +899,13 @@ router.get('/auctions', async (req, res, next) => {
                 r.title, r.category, r.description, r.quantity, r.quantity_unit,
                 COALESCE(f.full_name, o.org_name) AS requester_name,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
-                (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count
+                (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count,
+                gb.group_buy_id, gb.award_mode
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
            LEFT JOIN identity.farmer f ON r.requester_subject_type = 'farmer' AND f.farmer_id = r.requester_subject_id
            LEFT JOIN identity.organization o ON r.requester_subject_type = 'organization' AND o.org_id = r.requester_subject_id
+           LEFT JOIN procurement.group_buy gb ON gb.converted_rfq_id = r.rfq_id
           ${where}
           ORDER BY a.created_at DESC`,
         params,
@@ -910,6 +920,7 @@ router.get('/auctions', async (req, res, next) => {
         if (out.bid_visibility === 'sealed' && out.status === 'open') {
           out = { ...out, current_lowest_bid: null };
         }
+        out.is_scheduled = out.status === 'open' && new Date(out.starts_at).getTime() > Date.now();
         settled.push(out);
       }
       return settled;
@@ -991,11 +1002,13 @@ router.get('/auctions/:id', async (req, res, next) => {
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
                 r.title, r.category, r.description, r.quantity, r.quantity_unit, r.target_price,
                 r.delivery_location, r.needed_by_date,
-                COALESCE(f.full_name, o.org_name) AS requester_name
+                COALESCE(f.full_name, o.org_name) AS requester_name,
+                gb.group_buy_id, gb.award_mode
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
            LEFT JOIN identity.farmer f ON r.requester_subject_type = 'farmer' AND f.farmer_id = r.requester_subject_id
            LEFT JOIN identity.organization o ON r.requester_subject_type = 'organization' AND o.org_id = r.requester_subject_id
+           LEFT JOIN procurement.group_buy gb ON gb.converted_rfq_id = r.rfq_id
           WHERE a.auction_id = $1`,
         [id],
       );
@@ -1008,6 +1021,7 @@ router.get('/auctions/:id', async (req, res, next) => {
       }
 
       const sealedAndOpen = auction.bid_visibility === 'sealed' && auction.status === 'open';
+      auction.is_scheduled = auction.status === 'open' && new Date(auction.starts_at).getTime() > Date.now();
 
       const countRes = await client.query(
         'SELECT count(*)::int AS bid_count FROM procurement.auction_bid WHERE auction_id = $1',
@@ -1094,7 +1108,9 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
       if (!gate.ok) return { gate };
 
       const auctionRes = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.status, a.closes_at, a.bid_visibility, a.auction_mode, r.category
+        `SELECT a.auction_id, a.rfq_id, a.status, a.starts_at, a.closes_at, a.bid_visibility, a.auction_mode,
+                r.category, r.quantity,
+                EXISTS (SELECT 1 FROM procurement.group_buy gb WHERE gb.converted_rfq_id = a.rfq_id) AS is_group_buy
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
           WHERE a.auction_id = $1`,
@@ -1119,6 +1135,15 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
         auction = { ...auction, status: fresh.status };
       }
       if (auction.status !== 'open') return { wrongStatus: auction.status };
+      // ประกาศล่วงหน้า: ยังไม่ถึงเวลาเริ่มรับราคา
+      if (auction.starts_at && new Date(auction.starts_at).getTime() > Date.now()) {
+        return { notStarted: auction.starts_at };
+      }
+      // ประมูลรวมออเดอร์: ต้องเสนอขายครบทุกผู้ซื้อ (ปริมาณรวม) — ผู้ชนะได้ส่งทุกปลายทาง
+      if (auction.is_group_buy && bidQuantityRaw !== undefined && bidQuantityRaw !== null
+        && Number(bidQuantityRaw) < Number(auction.quantity)) {
+        return { partialQty: Number(auction.quantity) };
+      }
 
       const sealed = auction.bid_visibility === 'sealed';
       let currentLowest = null;
@@ -1173,6 +1198,8 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
     if (result.notFound) return res.status(404).json({ error: 'auction_not_found' });
     if (result.wrongMode) return res.status(409).json({ error: 'forward_auction_use_aquaculture_bids_endpoint' });
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
+    if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
+    if (result.partialQty) return res.status(409).json({ error: 'group_buy_requires_full_quantity', quantity: result.partialQty });
     if (result.notCompetitive) {
       return res.status(409).json({ error: 'bid_not_competitive', current_lowest_bid: result.currentLowest });
     }
@@ -1241,7 +1268,7 @@ router.post('/auctions/:id/close', async (req, res, next) => {
   try {
     const result = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const auctionRes = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode FROM procurement.auction a
+        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode, a.starts_at FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
           WHERE a.auction_id = $1 AND r.requester_subject_type = $2 AND r.requester_subject_id = $3`,
         [id, subject.subjectType, subject.subjectId],
@@ -1254,6 +1281,7 @@ router.post('/auctions/:id/close', async (req, res, next) => {
       // SHRIMP_AUCTION_ARCHITECTURE.md section 3.8.
       if (auction.auction_mode === 'forward') return { wrongMode: true };
       if (auction.status !== 'open') return { wrongStatus: auction.status };
+      if (auction.starts_at && new Date(auction.starts_at).getTime() > Date.now()) return { notStarted: auction.starts_at };
 
       const closeResult = await closeAndAwardAuction(client, auction);
       return { closeResult };
@@ -1262,6 +1290,7 @@ router.post('/auctions/:id/close', async (req, res, next) => {
     if (result.notFound) return res.status(404).json({ error: 'auction_not_found' });
     if (result.wrongMode) return res.status(409).json({ error: 'forward_auction_use_aquaculture_close_endpoint' });
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
+    if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
     // Include contract_id when the close produced an award — mirrors POST
     // /rfqs/:id/quotes/:quoteId/accept's response shape (which returns the
     // RFQ row, contract_id included) so a caller never has to make a

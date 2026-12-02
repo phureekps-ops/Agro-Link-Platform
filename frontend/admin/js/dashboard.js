@@ -2223,16 +2223,33 @@ async function loadGroupBuys() {
 }
 
 function convertFormHtml(groupBuyId, participants) {
-  const options = participants
-    .filter((p) => p.status === "joined")
+  const joined = participants.filter((p) => p.status === "joined");
+  const missing = joined.filter((p) => !p.delivery_address || !p.delivery_province);
+  // ผู้ซื้อทุกรายพร้อมที่อยู่จัดส่ง — จะแสดงในประกาศให้ผู้ขาย/ผู้ขนส่งเห็น
+  const buyersTable = `
+    <div style="overflow-x:auto; margin-bottom:10px;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead><tr><th style="text-align:left; padding:6px;">ผู้ซื้อ</th><th style="text-align:left; padding:6px;">ที่อยู่จัดส่ง</th><th style="text-align:left; padding:6px;">ผู้ติดต่อ</th><th style="text-align:right; padding:6px;">ปริมาณ</th></tr></thead>
+      <tbody>${joined.map((p) => `<tr>
+        <td style="padding:6px; border-top:1px solid #eee;">${escapeHtml(p.org_name)}</td>
+        <td style="padding:6px; border-top:1px solid #eee;">${p.delivery_address ? `${escapeHtml(p.delivery_address)} จ.${escapeHtml(p.delivery_province || "")}` : '<strong style="color:#b42318;">ยังไม่แจ้ง</strong>'}</td>
+        <td style="padding:6px; border-top:1px solid #eee;">${escapeHtml(p.contact_name || "-")} ${escapeHtml(p.contact_phone || "")}</td>
+        <td style="padding:6px; border-top:1px solid #eee; text-align:right;">${Number(p.requested_qty).toLocaleString("th-TH")}</td></tr>`).join("")}</tbody>
+    </table></div>
+    ${missing.length ? `<div class="empty-state" style="margin-bottom:10px;">ยังแปลงไม่ได้: ${missing.length} สหกรณ์ยังไม่แจ้งที่อยู่จัดส่ง (ราคาประมูลเป็นราคาส่งถึงผู้ซื้อแต่ละราย) — แจ้งให้สหกรณ์กรอกที่ "รอบของฉัน"</div>` : ""}`;
+  const options = joined
     .map((p) => `<option value="${p.org_id}">${escapeHtml(p.org_name)} (${Number(p.requested_qty).toLocaleString("th-TH")})</option>`)
     .join("");
   return `
     <div class="panel">
+      ${buyersTable}
       <div class="form-grid" style="margin-bottom:12px;">
         <div class="field full">
-          <label for="leadOrgSelect-${groupBuyId}">สหกรณ์หัวขบวน (ผู้เซ็นสัญญา/รับของ/จ่ายเงินก่อน)</label>
+          <label for="leadOrgSelect-${groupBuyId}">สหกรณ์หัวขบวน (ผู้ประสานงาน/ปิดประมูล — ทุกสหกรณ์ได้ใบสั่งซื้อ ใบส่งสินค้า และใบแจ้งหนี้ของตนเอง)</label>
           <select id="leadOrgSelect-${groupBuyId}">${options}</select>
+        </div>
+        <div class="field">
+          <label for="convertStartsAt-${groupBuyId}">วัน-เวลาเริ่มรับราคา (ประกาศล่วงหน้าได้ — เว้นว่าง = เริ่มทันที)</label>
+          <input type="datetime-local" id="convertStartsAt-${groupBuyId}" />
         </div>
         <div class="field">
           <label for="convertClosesAt-${groupBuyId}">วัน-เวลาปิดรับราคา (e-Auction)</label>
@@ -2246,7 +2263,8 @@ function convertFormHtml(groupBuyId, participants) {
           </select>
         </div>
       </div>
-      <button type="button" class="btn btn-primary btn-sm" data-submit-convert="${groupBuyId}">ยืนยันแปลงเป็นประมูล</button>
+      <p style="font-size:12px; color:var(--gray-500); margin:0 0 8px;">ระหว่างรอเริ่ม ผู้ขายและผู้ให้บริการขนส่งที่เป็นสมาชิกเห็นประกาศ รายชื่อ ที่อยู่ และปริมาณของผู้ซื้อทุกราย · ผู้ขนส่งเสนอค่าขนส่งต่อปลายทางให้ผู้ขายเลือกไว้ล่วงหน้า</p>
+      <button type="button" class="btn btn-primary btn-sm" data-submit-convert="${groupBuyId}" ${missing.length ? "disabled" : ""}>ยืนยันแปลงเป็นประกาศประมูล</button>
     </div>
   `;
 }
@@ -2265,10 +2283,14 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
     if (!isHidden) {
       container.style.display = "none";
       toggleBtn.textContent = "แปลงเป็นประมูล (เลือกสหกรณ์หัวขบวน)";
+      const cardClose = toggleBtn.closest(".item-card");
+      if (cardClose) cardClose.style.gridColumn = "";
       return;
     }
     container.style.display = "block";
     toggleBtn.textContent = "ยกเลิก";
+    const card = toggleBtn.closest(".item-card");
+    if (card) card.style.gridColumn = "1 / -1"; // ตารางผู้ซื้อ + ที่อยู่ต้องการพื้นที่เต็มแถว
     container.innerHTML = `<div class="loading-line">กำลังโหลดรายชื่อผู้เข้าร่วม…</div>`;
     try {
       const detail = await AgroLinkAdminAPI.get(`/admin/group-buys/${groupBuyId}`);
@@ -2287,6 +2309,8 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
     const groupBuyId = submitBtn.dataset.submitConvert;
     const leadOrgId = document.getElementById(`leadOrgSelect-${groupBuyId}`).value;
     const closesAtValue = document.getElementById(`convertClosesAt-${groupBuyId}`).value;
+    const startsAtValue = document.getElementById(`convertStartsAt-${groupBuyId}`).value;
+    const startsAtDate = startsAtValue ? new Date(startsAtValue) : null;
     const bidVisibility = document.getElementById(`convertBidVisibility-${groupBuyId}`).value;
     if (!leadOrgId) {
       toast("กรุณาเลือกสหกรณ์หัวขบวน", true);
@@ -2301,18 +2325,29 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
       toast("วัน-เวลาปิดรับราคาต้องเป็นเวลาในอนาคต", true);
       return;
     }
-    if (!confirm("ยืนยันแปลงรอบนี้เป็นการประมูลซื้อ? หลังจากนี้จะไม่มีสหกรณ์เข้าร่วมเพิ่มได้อีก")) return;
+    if (startsAtDate && (Number.isNaN(startsAtDate.getTime()) || startsAtDate.getTime() >= closesAtDate.getTime())) {
+      toast("วัน-เวลาเริ่มรับราคาต้องก่อนวัน-เวลาปิด", true);
+      return;
+    }
+    if (!confirm(`ยืนยันแปลงรอบนี้เป็นประกาศประมูลซื้อ${startsAtDate ? ` (เริ่มรับราคา ${startsAtDate.toLocaleString("th-TH")})` : ""}? หลังจากนี้จะไม่มีสหกรณ์เข้าร่วมเพิ่มได้อีก`)) return;
     submitBtn.disabled = true;
     try {
       await AgroLinkAdminAPI.post(`/admin/group-buys/${groupBuyId}/convert`, {
         lead_org_id: leadOrgId,
         closes_at: closesAtDate.toISOString(),
+        starts_at: startsAtDate ? startsAtDate.toISOString() : undefined,
         bid_visibility: bidVisibility,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
     } catch (err) {
-      toast("แปลงเป็นประมูลไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      const code = (err.body && err.body.error) || err.message;
+      const CONVERT_ERR_TH = {
+        participants_missing_delivery_address: `สหกรณ์ยังไม่แจ้งที่อยู่จัดส่ง: ${((err.body && err.body.org_names) || []).join(", ")}`,
+        invalid_starts_at: "วันเริ่มต้องไม่ใช่อดีต และไม่เกิน 90 วันข้างหน้า",
+        closes_at_must_be_after_starts_at: "วันปิดต้องหลังวันเริ่ม",
+      };
+      toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;
     }
   }

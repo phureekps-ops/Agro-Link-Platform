@@ -2503,7 +2503,8 @@ router.get('/group-buys/:id', async (req, res, next) => {
       if (gbRows.length === 0) return { notFound: true };
 
       const { rows: participants } = await client.query(
-        `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at
+        `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at,
+                p.delivery_address, p.delivery_province, p.contact_name, p.contact_phone
            FROM procurement.group_buy_participant p
            JOIN identity.organization o ON o.org_id = p.org_id
           WHERE p.group_buy_id = $1
@@ -2533,12 +2534,27 @@ router.get('/group-buys/:id', async (req, res, next) => {
 router.post('/group-buys/:id/convert', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
-  const { lead_org_id: leadOrgId, closes_at: closesAt, bid_visibility: bidVisibilityRaw } = req.body || {};
+  const {
+    lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
+  } = req.body || {};
 
   if (!leadOrgId) return res.status(400).json({ error: 'lead_org_id_required' });
   const closesAtDate = closesAt ? new Date(closesAt) : null;
   if (!closesAtDate || Number.isNaN(closesAtDate.getTime()) || closesAtDate.getTime() <= Date.now()) {
     return res.status(400).json({ error: 'invalid_closes_at', detail: 'must be a valid future timestamp' });
+  }
+  // ประกาศล่วงหน้า (grant_group_buy_fulfillment.sql): เลือกวัน-เวลาเริ่มรับราคาได้ (ไม่ระบุ = เริ่มทันที)
+  // ระหว่างรอเริ่ม ผู้ขายและผู้ขนส่งเห็นประกาศ/รายชื่อผู้ซื้อ และผู้ขนส่งเสนอค่าขนส่งได้ แต่ยังเสนอราคาสินค้าไม่ได้
+  let startsAtDate = new Date();
+  if (startsAt) {
+    startsAtDate = new Date(startsAt);
+    if (Number.isNaN(startsAtDate.getTime()) || startsAtDate.getTime() < Date.now() - 5 * 60e3
+      || startsAtDate.getTime() > Date.now() + 90 * 864e5) {
+      return res.status(400).json({ error: 'invalid_starts_at', detail: 'ต้องไม่ใช่อดีต และไม่เกิน 90 วันข้างหน้า' });
+    }
+  }
+  if (closesAtDate.getTime() <= startsAtDate.getTime()) {
+    return res.status(400).json({ error: 'closes_at_must_be_after_starts_at' });
   }
   // Sealed-bid is the recommended default for a group buy specifically —
   // suppliers competing for one large pooled order have the strongest
@@ -2574,6 +2590,16 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
       const totalQty = Number(totalRows[0].total_qty);
       if (totalQty <= 0) return { noParticipants: true };
 
+      // ราคาส่งถึงผู้ซื้อแต่ละราย → ทุกรายต้องมีที่อยู่จัดส่งก่อนประกาศ
+      const { rows: missing } = await client.query(
+        `SELECT o.org_name FROM procurement.group_buy_participant p
+           JOIN identity.organization o ON o.org_id = p.org_id
+          WHERE p.group_buy_id = $1 AND p.status = 'joined'
+            AND (p.delivery_address IS NULL OR p.delivery_province IS NULL)`,
+        [id],
+      );
+      if (missing.length) return { missingDelivery: missing.map((m) => m.org_name) };
+
       const rfqRes = await client.query(
         `INSERT INTO procurement.rfq
            (requester_subject_type, requester_subject_id, title, category, description, quantity, quantity_unit)
@@ -2591,16 +2617,16 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
       const rfqId = rfqRes.rows[0].rfq_id;
 
       const auctionRes = await client.query(
-        `INSERT INTO procurement.auction (rfq_id, closes_at, bid_visibility)
-         VALUES ($1, $2, $3)
+        `INSERT INTO procurement.auction (rfq_id, starts_at, closes_at, bid_visibility)
+         VALUES ($1, $2, $3, $4)
          RETURNING auction_id, rfq_id, starts_at, closes_at, status, bid_visibility`,
-        [rfqId, closesAtDate.toISOString(), bidVisibility],
+        [rfqId, startsAtDate.toISOString(), closesAtDate.toISOString(), bidVisibility],
       );
 
       await client.query(
         `UPDATE procurement.group_buy
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
-                converted_by_subject_id = $4, updated_at = now()
+                converted_by_subject_id = $4, award_mode = 'per_buyer', updated_at = now()
           WHERE group_buy_id = $1`,
         [id, leadOrgId, rfqId, subjectId],
       );
@@ -2614,6 +2640,9 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
     if (result.wrongStatus) return res.status(409).json({ error: 'group_buy_not_collecting', current_status: result.wrongStatus });
     if (result.leadNotAParticipant) return res.status(400).json({ error: 'lead_org_must_be_a_joined_participant' });
     if (result.noParticipants) return res.status(409).json({ error: 'no_joined_participants' });
+    if (result.missingDelivery) {
+      return res.status(409).json({ error: 'participants_missing_delivery_address', org_names: result.missingDelivery });
+    }
     return res.status(201).json(result);
   } catch (err) {
     return next(err);

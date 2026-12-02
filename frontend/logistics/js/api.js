@@ -101,7 +101,7 @@ const AgroLinkLogisticsAPI = (() => {
     }
     if (res.status === 403) {
       const body = await res.json().catch(() => ({}));
-      if (body.error === "kyb_not_verified" || body.error === "role_not_verified") {
+      if (body.error === "kyb_not_verified" || body.error === "role_not_verified" || body.error === "not_transport_member") {
         const err = new Error(body.error);
         err.status = 403;
         err.body = body;
@@ -126,6 +126,7 @@ const AgroLinkLogisticsAPI = (() => {
 
   const get = (path) => request(path, { method: "GET" });
   const post = (path, data) => request(path, { method: "POST", body: JSON.stringify(data) });
+  const put = (path, data) => request(path, { method: "PUT", body: JSON.stringify(data) });
 
   return {
     getSession,
@@ -134,5 +135,6 @@ const AgroLinkLogisticsAPI = (() => {
     logout,
     get,
     post,
+    put,
   };
 })();

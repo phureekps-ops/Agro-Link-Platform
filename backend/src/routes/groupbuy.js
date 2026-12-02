@@ -28,6 +28,24 @@ router.use(requireAuth, requireOrganization);
 const GROUP_BUY_CATEGORIES = ['input_product', 'produce', 'processed_good', 'machinery_service', 'other'];
 
 /**
+ * ที่อยู่จัดส่ง + ผู้ติดต่อของผู้ร่วมรอบ (grant_group_buy_fulfillment.sql) — ผู้ขายเสนอ "ราคาส่งถึง"
+ * ที่อยู่นี้ และผู้ขนส่งเสนอค่าขนส่งต่อปลายทาง จึงบังคับกรอกตอนเข้าร่วม
+ * คืน { value } หรือ { error }
+ */
+function readDelivery(body) {
+  const b = body || {};
+  const address = String(b.delivery_address || '').trim();
+  const province = String(b.delivery_province || '').trim();
+  const contactName = String(b.contact_name || '').trim();
+  const phone = String(b.contact_phone || '').replace(/[\s-]/g, '');
+  if (address.length < 10 || address.length > 500) return { error: 'invalid_delivery_address' };
+  if (province.length < 2 || province.length > 100) return { error: 'invalid_delivery_province' };
+  if (contactName.length < 2 || contactName.length > 120) return { error: 'invalid_contact_name' };
+  if (!/^\+?\d{9,12}$/.test(phone)) return { error: 'invalid_contact_phone' };
+  return { value: { address, province, contactName, phone } };
+}
+
+/**
  * Same two-layer KYB/role gate (entity kyb_status, then role-level status)
  * as requireCooperativeOrg in coopcollection.js — copy-pasted rather than
  * imported, matching this codebase's established "no generic
@@ -182,16 +200,25 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 mp.requested_qty AS my_requested_qty,
                 mp.status AS my_participation_status,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
-                sp.plan_id AS settlement_plan_id, sp.status AS settlement_status, sp.settlement_mode
+                sp.plan_id AS settlement_plan_id, sp.status AS settlement_status, sp.settlement_mode,
+                gb.award_mode, au.auction_id, au.starts_at AS auction_starts_at, au.closes_at AS auction_closes_at,
+                au.status AS auction_status,
+                mp.delivery_address AS my_delivery_address, mp.delivery_province AS my_delivery_province,
+                mp.contact_name AS my_contact_name, mp.contact_phone AS my_contact_phone,
+                dn.delivery_note_id AS my_delivery_note_id, dn.delivery_note_no AS my_delivery_note_no,
+                dn.status AS my_delivery_note_status
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
            LEFT JOIN procurement.group_buy_participant mp ON mp.group_buy_id = gb.group_buy_id AND mp.org_id = $1
            LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id
            LEFT JOIN procurement.group_buy_settlement_plan sp ON sp.group_buy_id = gb.group_buy_id
+           LEFT JOIN procurement.auction au ON au.rfq_id = gb.converted_rfq_id
+           LEFT JOIN procurement.group_buy_delivery_note dn ON dn.group_buy_id = gb.group_buy_id AND dn.buyer_org_id = $1
           WHERE gb.initiator_org_id = $1 OR mp.participant_id IS NOT NULL
           GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status,
-                   sp.plan_id, sp.status, sp.settlement_mode
+                   mp.delivery_address, mp.delivery_province, mp.contact_name, mp.contact_phone,
+                   sp.plan_id, sp.status, sp.settlement_mode, au.auction_id, dn.delivery_note_id
           ORDER BY gb.created_at DESC`,
         [subjectId],
       );
@@ -226,12 +253,15 @@ router.get('/group-buys/:id', async (req, res, next) => {
       if (gbRows.length === 0) return { notFound: true };
 
       const { rows: participants } = await client.query(
-        `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at
+        `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at,
+                p.delivery_address, p.delivery_province,
+                CASE WHEN p.org_id = $2 THEN p.contact_name END AS contact_name,
+                CASE WHEN p.org_id = $2 THEN p.contact_phone END AS contact_phone
            FROM procurement.group_buy_participant p
            JOIN identity.organization o ON o.org_id = p.org_id
           WHERE p.group_buy_id = $1
           ORDER BY p.requested_qty DESC`,
-        [id],
+        [id, subjectId],
       );
 
       const totalRequestedQty = participants
@@ -267,6 +297,9 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
   if (!Number.isFinite(Number(requestedQty)) || Number(requestedQty) <= 0) {
     return res.status(400).json({ error: 'invalid_requested_qty' });
   }
+  const delivery = readDelivery(req.body);
+  if (delivery.error) return res.status(400).json({ error: delivery.error });
+  const d = delivery.value;
 
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
@@ -279,16 +312,21 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
       if (new Date(gb.rows[0].closes_at).getTime() <= Date.now()) return { closed: true };
 
       const { rows } = await client.query(
-        `INSERT INTO procurement.group_buy_participant (group_buy_id, org_id, requested_qty)
-         VALUES ($1, $2, $3)
+        `INSERT INTO procurement.group_buy_participant
+           (group_buy_id, org_id, requested_qty, delivery_address, delivery_province, contact_name, contact_phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (group_buy_id, org_id) DO UPDATE SET
            requested_qty = EXCLUDED.requested_qty,
+           delivery_address = EXCLUDED.delivery_address,
+           delivery_province = EXCLUDED.delivery_province,
+           contact_name = EXCLUDED.contact_name,
+           contact_phone = EXCLUDED.contact_phone,
            status = 'joined',
            joined_at = now(),
            withdrawn_at = NULL,
            updated_at = now()
          RETURNING participant_id, group_buy_id, org_id, requested_qty, status, joined_at`,
-        [id, subjectId, Number(requestedQty)],
+        [id, subjectId, Number(requestedQty), d.address, d.province, d.contactName, d.phone],
       );
       await logAccess(client, 'write', 'procurement.group_buy_participant', rows[0].participant_id);
       return { participant: rows[0] };
@@ -298,6 +336,47 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
     if (result.wrongStatus) return res.status(409).json({ error: 'group_buy_not_collecting', current_status: result.wrongStatus });
     if (result.closed) return res.status(409).json({ error: 'group_buy_closes_at_passed' });
     return res.status(201).json(result.participant);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PUT /procurement/group-buys/:id/delivery — แก้ที่อยู่จัดส่ง/ผู้ติดต่อของตนเอง
+ * ได้ระหว่างเปิดรับสมัคร หรือหลังแปลงเป็นประกาศประมูลแต่ประมูลยังไม่เริ่ม
+ */
+router.put('/group-buys/:id/delivery', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const { id } = req.params;
+  const delivery = readDelivery(req.body);
+  if (delivery.error) return res.status(400).json({ error: delivery.error });
+  const d = delivery.value;
+  try {
+    const result = await withSessionContext('organization', subjectId, async (client) => {
+      const gb = (await client.query(
+        `SELECT gb.status, au.starts_at FROM procurement.group_buy gb
+           LEFT JOIN procurement.auction au ON au.rfq_id = gb.converted_rfq_id
+          WHERE gb.group_buy_id = $1`, [id],
+      )).rows[0];
+      if (!gb) return { notFound: true };
+      const editable = gb.status === 'collecting'
+        || (gb.status === 'converted' && gb.starts_at && new Date(gb.starts_at).getTime() > Date.now());
+      if (!editable) return { locked: true };
+      const { rows } = await client.query(
+        `UPDATE procurement.group_buy_participant
+            SET delivery_address = $3, delivery_province = $4, contact_name = $5, contact_phone = $6, updated_at = now()
+          WHERE group_buy_id = $1 AND org_id = $2 AND status = 'joined'
+          RETURNING participant_id, delivery_address, delivery_province, contact_name, contact_phone`,
+        [id, subjectId, d.address, d.province, d.contactName, d.phone],
+      );
+      if (!rows.length) return { notJoined: true };
+      await logAccess(client, 'write', 'procurement.group_buy_participant', rows[0].participant_id);
+      return { row: rows[0] };
+    });
+    if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
+    if (result.locked) return res.status(409).json({ error: 'delivery_locked_after_auction_start' });
+    if (result.notJoined) return res.status(409).json({ error: 'not_a_joined_participant' });
+    return res.json(result.row);
   } catch (err) {
     return next(err);
   }
@@ -414,11 +493,13 @@ router.post('/group-buys/:id/settle', async (req, res, next) => {
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
       const gb = await client.query(
-        'SELECT status, lead_org_id FROM procurement.group_buy WHERE group_buy_id = $1',
+        'SELECT status, lead_org_id, award_mode FROM procurement.group_buy WHERE group_buy_id = $1',
         [id],
       );
       if (gb.rows.length === 0) return { notFound: true };
       if (gb.rows[0].lead_org_id !== subjectId) return { notLead: true };
+      // รอบแบบแยกรายผู้ซื้อ: แต่ละสหกรณ์จ่ายผู้ขายเองตามใบแจ้งหนี้ของตน — ไม่มีการแบ่งต้นทุนผ่านหัวขบวน
+      if (gb.rows[0].award_mode === 'per_buyer') return { businessError: 'รอบนี้ออกใบส่งสินค้า/ใบแจ้งหนี้แยกให้ผู้ซื้อแต่ละรายแล้ว แต่ละสหกรณ์ชำระผู้ขายเอง จึงไม่ต้องแบ่งต้นทุนผ่านหัวขบวน' };
       if (gb.rows[0].status !== 'converted') return { wrongStatus: gb.rows[0].status };
 
       let planId;

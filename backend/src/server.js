@@ -61,6 +61,9 @@ const groupBuyRouter = require('./routes/groupbuy');
 // ใช้ prefix '/procurement' เช่นกัน · ต้อง mount ก่อน groupBuyRouter เพราะ groupbuy.js
 // ใช้ requireOrganization กับทุกคำขอที่ผ่าน ซึ่งจะกันเกษตรกร (ผู้ออก PO ได้) ไม่ให้แจ้งโอน
 const offlinePaymentRouter = require('./routes/offlinePayment');
+// groupBuyFulfillment.js — ประกาศประมูลรวมออเดอร์ (ผู้ซื้อทุกราย), ผู้ขนส่งเสนอค่าขนส่ง, ใบส่งสินค้ารายผู้ซื้อ
+// ใช้โดยผู้ขาย/ผู้ขนส่งด้วย จึงต้อง mount ก่อน groupBuyRouter (ซึ่งรับเฉพาะสหกรณ์)
+const groupBuyFulfillmentRouter = require('./routes/groupBuyFulfillment');
 // farmer360.js — Farmer 360° View (see FARMER_360_ARCHITECTURE.md).
 // Generic across ANY verified organization (same "own prefix, not
 // portal-scoped" reasoning as procurement.js above) — used by the
@@ -273,6 +276,7 @@ app.use('/oae', oaeRouter);
 app.use('/storage', storageRouter);
 app.use('/procurement', procurementRouter);
 app.use('/procurement', offlinePaymentRouter);
+app.use('/procurement', groupBuyFulfillmentRouter);
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

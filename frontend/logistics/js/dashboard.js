@@ -929,6 +929,35 @@ async function init() {
   loadRfqMyQuotes();
   loadEmptyLegMine();
   loadEmptyLegBoard();
+  loadGroupBuyTransport();
 }
+
+// ประมูลรวมออเดอร์: ประกาศที่รับข้อเสนอค่าขนส่ง + งานที่ถูกเรียกใช้ (../js/group-buy-delivery.js)
+async function loadGroupBuyTransport() {
+  const annEl = document.getElementById("gbTransportAnnouncementsSection");
+  const bkEl = document.getElementById("gbTransportBookingsSection");
+  const badge = document.getElementById("gbTransportBadge");
+  try {
+    const [list, bookings] = await Promise.all([
+      AgroLinkLogisticsAPI.get("/procurement/transport/announcements"),
+      AgroLinkLogisticsAPI.get("/procurement/transport/bookings"),
+    ]);
+    annEl.innerHTML = AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list);
+    bkEl.innerHTML = AgroLinkGroupBuyUI.carrierBookingsHtml(bookings);
+    const pending = list.filter((a) => !a.my_offer || a.my_offer.status !== "active").length
+      + bookings.filter((b) => b.status === "requested").length;
+    badge.textContent = pending ? `${pending} ใหม่` : "";
+    badge.style.display = pending ? "" : "none";
+  } catch (err) {
+    const msg = err.message === "not_transport_member"
+      ? "ส่วนนี้สำหรับผู้ให้บริการขนส่งที่เป็นสมาชิก (ผ่าน KYB และได้รับการยืนยันบทบาทผู้ให้บริการขนส่ง) — ติดต่อทีม AgroLink"
+      : `โหลดไม่สำเร็จ: ${escapeHtml(err.message)}`;
+    annEl.innerHTML = `<div class="empty-state">${msg}</div>`;
+    bkEl.innerHTML = "";
+  }
+}
+AgroLinkGroupBuyUI.bind(document.querySelector('[data-page-content="gb-transport"]'), {
+  api: AgroLinkLogisticsAPI, toast, reload: loadGroupBuyTransport,
+});
 
 init();

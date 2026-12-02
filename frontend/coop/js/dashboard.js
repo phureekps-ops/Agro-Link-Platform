@@ -4915,6 +4915,35 @@ function groupBuyProgressLine(gb) {
   return `ยอดรวมตอนนี้ ${total} ${unit}`;
 }
 
+// ที่อยู่จัดส่ง + ผู้ติดต่อ (บังคับตอนเข้าร่วม — ผู้ขายเสนอ "ราคาส่งถึง" และผู้ขนส่งเสนอค่าขนส่งต่อปลายทาง)
+let groupBuyLastDelivery = null;
+function groupBuyDeliveryFieldsHtml(key, d) {
+  const v = d || {};
+  return `
+    <div class="form-grid" style="margin-top:8px;">
+      <div class="field full"><label>ที่อยู่จัดส่ง (บ้านเลขที่ หมู่ ถนน ตำบล อำเภอ)</label><input type="text" maxlength="500" data-gb-del-address="${key}" value="${escapeHtml(v.delivery_address || "")}" /></div>
+      <div class="field"><label>จังหวัด</label><input type="text" maxlength="100" data-gb-del-province="${key}" value="${escapeHtml(v.delivery_province || "")}" /></div>
+      <div class="field"><label>ผู้ติดต่อรับของ</label><input type="text" maxlength="120" data-gb-del-contact="${key}" value="${escapeHtml(v.contact_name || "")}" /></div>
+      <div class="field"><label>เบอร์โทร</label><input type="tel" maxlength="20" data-gb-del-phone="${key}" value="${escapeHtml(v.contact_phone || "")}" /></div>
+    </div>
+    <p style="font-size:12px; color:var(--gray-500); margin:2px 0 0;">ชื่อสหกรณ์ ที่อยู่ จังหวัด และปริมาณจะแสดงในประกาศประมูลให้ผู้ขายและผู้ขนส่งเห็น · ผู้ติดต่อ/เบอร์โทรแสดงเฉพาะผู้ชนะประมูลและผู้ขนส่งที่ถูกเรียกใช้</p>
+  `;
+}
+function readGroupBuyDelivery(key) {
+  const val = (attr) => { const el = document.querySelector(`[${attr}="${key}"]`); return el ? el.value.trim() : ""; };
+  return {
+    delivery_address: val("data-gb-del-address"), delivery_province: val("data-gb-del-province"),
+    contact_name: val("data-gb-del-contact"), contact_phone: val("data-gb-del-phone"),
+  };
+}
+const GROUP_BUY_DELIVERY_ERR_TH = {
+  invalid_delivery_address: "กรอกที่อยู่จัดส่งอย่างน้อย 10 ตัวอักษร",
+  invalid_delivery_province: "กรอกจังหวัดที่จัดส่ง",
+  invalid_contact_name: "กรอกชื่อผู้ติดต่อรับของ",
+  invalid_contact_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)",
+  delivery_locked_after_auction_start: "การประมูลเริ่มแล้ว แก้ที่อยู่จัดส่งไม่ได้",
+};
+
 function groupBuyBrowseCard(gb) {
   const badgeClass = GROUP_BUY_STATUS_BADGE_CLASS[gb.status] || "status-pending";
   return `
@@ -4930,6 +4959,7 @@ function groupBuyBrowseCard(gb) {
         <input type="number" min="0.01" step="0.01" placeholder="ปริมาณที่ต้องการ" data-group-buy-qty-input="${gb.group_buy_id}" style="max-width:160px;" />
         <button type="button" class="btn btn-primary btn-sm" data-group-buy-join="${gb.group_buy_id}">เข้าร่วม</button>
       </div>
+      ${groupBuyDeliveryFieldsHtml(`${gb.group_buy_id}:join`, groupBuyLastDelivery)}
     </div>
   `;
 }
@@ -4946,7 +4976,7 @@ function groupBuyMineCard(gb) {
   let actions = "";
   if (gb.status === "collecting" && gb.my_participation_status === "joined") {
     actions = `<div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-group-buy-withdraw="${gb.group_buy_id}">ถอนตัว</button></div>`;
-  } else if (gb.status === "converted" && gb.is_lead && !gb.settlement_plan_id) {
+  } else if (gb.status === "converted" && gb.is_lead && !gb.settlement_plan_id && gb.award_mode !== "per_buyer") {
     // ยังไม่มีแผนแบ่งต้นทุน: เลือกได้ว่าจะให้ผู้ร่วมรอบโอนนอกระบบ (ผ่านธนาคาร) หรือตัดบัญชีในระบบ
     actions = `
       <div class="action-row">
@@ -4956,6 +4986,31 @@ function groupBuyMineCard(gb) {
       <p style="font-size:12px; color:var(--gray-500); margin:4px 0 0;">ทำได้หลังชำระใบแจ้งหนี้ให้ผู้ขายเรียบร้อยแล้ว (ในระบบหรือแจ้งโอนนอกระบบที่ผู้ขายยืนยันแล้ว)</p>
     `;
   }
+  // ส่งถึงผู้ซื้อแต่ละราย: ที่อยู่จัดส่งของฉัน (แก้ได้ก่อนประมูลเริ่ม) + ใบส่งสินค้าของฉัน
+  const scheduled = gb.status === "converted" && gb.auction_starts_at && new Date(gb.auction_starts_at).getTime() > Date.now();
+  const deliveryEditable = gb.my_participation_status === "joined" && (gb.status === "collecting" || scheduled);
+  let deliveryBlock = "";
+  if (gb.my_participation_status === "joined") {
+    deliveryBlock = `
+      <div class="detail-line muted">📍 ส่งที่: ${gb.my_delivery_address ? `${escapeHtml(gb.my_delivery_address)} จ.${escapeHtml(gb.my_delivery_province || "")} · ${escapeHtml(gb.my_contact_name || "")} ${escapeHtml(gb.my_contact_phone || "")}` : "<strong>ยังไม่ได้แจ้งที่อยู่จัดส่ง — กรุณาแจ้งก่อนทีมงานประกาศประมูล</strong>"}</div>
+      ${deliveryEditable ? `
+        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-gb-toggle-delivery="${gb.group_buy_id}">แก้ไขที่อยู่จัดส่ง</button></div>
+        <div data-gb-delivery-form="${gb.group_buy_id}" hidden>
+          ${groupBuyDeliveryFieldsHtml(`${gb.group_buy_id}:edit`, { delivery_address: gb.my_delivery_address, delivery_province: gb.my_delivery_province, contact_name: gb.my_contact_name, contact_phone: gb.my_contact_phone })}
+          <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-save-delivery="${gb.group_buy_id}">บันทึกที่อยู่จัดส่ง</button></div>
+        </div>` : ""}`;
+  }
+  if (gb.status === "converted" && gb.auction_id) {
+    deliveryBlock += `<div class="detail-line muted">🏆 ประมูล${scheduled ? "ประกาศล่วงหน้า เริ่ม" : "เริ่ม"} ${thaiDate(gb.auction_starts_at)} · ปิด ${thaiDate(gb.auction_closes_at)}${gb.award_mode === "per_buyer" ? " · ราคาส่งถึงที่อยู่ของแต่ละสหกรณ์" : ""}</div>`;
+  }
+  if (gb.my_delivery_note_id) {
+    const DN_TH = { issued: "รอผู้ขายส่งของ", dispatched: "กำลังจัดส่ง", delivered: "รับของแล้ว", cancelled: "ยกเลิก" };
+    deliveryBlock += `
+      <div class="detail-line">🚚 ใบส่งสินค้า ${escapeHtml(gb.my_delivery_note_no)} — ${escapeHtml(DN_TH[gb.my_delivery_note_status] || gb.my_delivery_note_status)}
+        <button type="button" class="btn btn-ghost btn-sm" data-gb-print-dn="${gb.my_delivery_note_id}">พิมพ์</button></div>
+      <div class="detail-line muted">ใบสั่งซื้อและใบแจ้งหนี้ของสหกรณ์ท่านอยู่ในส่วน "ใบสั่งซื้อ" — บันทึกรับของ (GRN) เมื่อสินค้าถึง แล้วชำระผู้ขายโดยตรง</div>`;
+  }
+
   // มีแผนแบ่งต้นทุนแล้ว → แสดงรายการส่วนแบ่ง (โหลดแยกใน loadGroupBuySettlements)
   const showSettlement = gb.status === "converted" && gb.settlement_plan_id
     && (gb.is_lead || gb.my_participation_status === "joined");
@@ -4971,6 +5026,7 @@ function groupBuyMineCard(gb) {
       ${gb.my_requested_qty ? `<div class="detail-line muted">ปริมาณที่ฉันแจ้งไว้: ${Number(gb.my_requested_qty).toLocaleString("th-TH")} ${escapeHtml(gb.target_unit || "")}</div>` : ""}
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
       <div class="detail-line muted">${gb.status === "collecting" ? "ปิดรับสมัครภายใน" : "เปิดเมื่อ"} ${thaiDate(gb.status === "collecting" ? gb.closes_at : gb.created_at)}</div>
+      ${deliveryBlock}
       ${actions}
       ${showSettlement ? `<div data-gb-settlement="${gb.group_buy_id}" data-gb-unit="${escapeHtml(gb.target_unit || "")}"><div class="detail-line muted">กำลังโหลดส่วนแบ่งต้นทุน…</div></div>` : ""}
     </div>
@@ -5007,6 +5063,16 @@ async function loadGroupBuyMine() {
   const el = document.getElementById("groupBuyMineSection");
   try {
     const list = await AgroLinkCoopAPI.get("/procurement/group-buys/mine");
+    const withAddr = list.find((g) => g.my_delivery_address);
+    if (withAddr) {
+      groupBuyLastDelivery = {
+        delivery_address: withAddr.my_delivery_address, delivery_province: withAddr.my_delivery_province,
+        contact_name: withAddr.my_contact_name, contact_phone: withAddr.my_contact_phone,
+      };
+    }
+    if (window.AgroLinkGroupBuyUI && list.some((g) => g.my_delivery_note_id)) {
+      AgroLinkGroupBuyUI.setNotes(await AgroLinkCoopAPI.get("/procurement/delivery-notes/mine").catch(() => []));
+    }
     el.innerHTML = list.length === 0
       ? `<div class="empty-state">ยังไม่มีรอบของท่าน — เปิดรอบใหม่หรือเข้าร่วมรอบที่เปิดอยู่ด้านบน</div>`
       : list.map(groupBuyMineCard).join("");
@@ -5017,7 +5083,9 @@ async function loadGroupBuyMine() {
 }
 
 async function refreshGroupBuys() {
-  await Promise.all([loadGroupBuyBrowse(), loadGroupBuyMine()]);
+  // โหลด "รอบของฉัน" ก่อน เพื่อเติมที่อยู่จัดส่งล่าสุดให้ฟอร์มเข้าร่วมรอบใหม่
+  await loadGroupBuyMine();
+  await loadGroupBuyBrowse();
 }
 
 document.getElementById("groupBuyPostForm").addEventListener("submit", async (e) => {
@@ -5069,11 +5137,12 @@ document.getElementById("groupBuyBrowseSection").addEventListener("click", async
   }
   joinBtn.disabled = true;
   try {
-    await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/join`, { requested_qty: qty });
+    await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/join`, { requested_qty: qty, ...readGroupBuyDelivery(`${groupBuyId}:join`) });
     toast("เข้าร่วมรอบเรียบร้อยแล้ว");
     await refreshGroupBuys();
   } catch (err) {
-    toast("เข้าร่วมไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+    const code = (err.body && err.body.error) || err.message;
+    toast("เข้าร่วมไม่สำเร็จ: " + (GROUP_BUY_DELIVERY_ERR_TH[code] || code), true);
     joinBtn.disabled = false;
   }
 });
@@ -5081,6 +5150,28 @@ document.getElementById("groupBuyBrowseSection").addEventListener("click", async
 document.getElementById("groupBuyMineSection").addEventListener("click", async (e) => {
   const withdrawBtn = e.target.closest("[data-group-buy-withdraw]");
   const settleBtn = e.target.closest("[data-group-buy-settle]");
+  const toggleDelivery = e.target.closest("[data-gb-toggle-delivery]");
+  const saveDelivery = e.target.closest("[data-gb-save-delivery]");
+
+  if (toggleDelivery) {
+    const form = document.querySelector(`[data-gb-delivery-form="${toggleDelivery.dataset.gbToggleDelivery}"]`);
+    if (form) form.hidden = !form.hidden;
+    return;
+  }
+  if (saveDelivery) {
+    const groupBuyId = saveDelivery.dataset.gbSaveDelivery;
+    saveDelivery.disabled = true;
+    try {
+      await AgroLinkCoopAPI.put(`/procurement/group-buys/${groupBuyId}/delivery`, readGroupBuyDelivery(`${groupBuyId}:edit`));
+      toast("บันทึกที่อยู่จัดส่งแล้ว");
+      await refreshGroupBuys();
+    } catch (err) {
+      const code = (err.body && err.body.error) || err.message;
+      toast("บันทึกไม่สำเร็จ: " + (GROUP_BUY_DELIVERY_ERR_TH[code] || code), true);
+      saveDelivery.disabled = false;
+    }
+    return;
+  }
 
   if (withdrawBtn) {
     const groupBuyId = withdrawBtn.dataset.groupBuyWithdraw;
@@ -5125,6 +5216,10 @@ document.getElementById("groupBuyMineSection").addEventListener("click", async (
 // แจ้งโอน/ยืนยันรับเงินส่วนแบ่งต้นทุนนอกระบบ (../js/offline-payment.js)
 if (window.AgroLinkOfflinePay) {
   AgroLinkOfflinePay.bind(document.getElementById("groupBuyMineSection"), { api: AgroLinkCoopAPI, toast, reload: refreshGroupBuys });
+}
+// พิมพ์ใบส่งสินค้าของสหกรณ์ (../js/group-buy-delivery.js)
+if (window.AgroLinkGroupBuyUI) {
+  AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyMineSection"), { api: AgroLinkCoopAPI, toast, reload: refreshGroupBuys });
 }
 
 // ============================================================

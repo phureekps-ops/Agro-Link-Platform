@@ -1167,12 +1167,15 @@ document.getElementById("auctionMineSection").addEventListener("click", async (e
 
 function auctionBrowseCard(a) {
   const badgeClass = AUCTION_STATUS_BADGE_CLASS[a.status] || "status-pending";
-  const lowestText = a.current_lowest_bid
+  let lowestText = a.current_lowest_bid
     ? `ราคาต่ำสุดขณะนี้ ${rfqMoney(a.current_lowest_bid)} บาท (มีผู้เสนอราคา ${a.bid_count} ราย) — ต้องเสนอราคาต่ำกว่านี้`
     : "ยังไม่มีผู้เสนอราคา — เสนอราคาใดก็ได้ที่มากกว่า 0";
-  const showBidForm = rfqIsOrganization && a.status === "open";
+  if (a.bid_visibility === "sealed") lowestText = `ประมูลแบบปิด — ไม่แสดงราคาระหว่างประมูล (มีผู้เสนอราคา ${a.bid_count} ราย)`;
+  // ประกาศล่วงหน้า: ยังเสนอราคาไม่ได้จนถึงเวลาเริ่ม
+  if (a.is_scheduled) lowestText = `📅 ประกาศล่วงหน้า — เริ่มรับราคา ${thaiDate(a.starts_at)}`;
+  const showBidForm = rfqIsOrganization && a.status === "open" && !a.is_scheduled;
   return `
-    <div class="item-card" data-auction-id="${a.auction_id}">
+    <div class="item-card" data-auction-id="${a.auction_id}"${a.group_buy_id ? ' style="grid-column:1/-1;"' : ""}>
       <div class="row">
         <span class="title">${escapeHtml(a.title)}</span>
         <span class="badge ${badgeClass}">${escapeHtml(AUCTION_STATUS_LABEL_TH[a.status] || a.status)}</span>
@@ -1181,6 +1184,7 @@ function auctionBrowseCard(a) {
       ${a.quantity ? `<div class="detail-line muted">จำนวน ${rfqMoney(a.quantity)} ${escapeHtml(a.quantity_unit || "")}</div>` : ""}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${lowestText}</div>
       <div class="detail-line muted">ปิดรับราคาภายใน ${thaiDate(a.closes_at)}</div>
+      ${a.group_buy_id ? `<div data-gba="${a.auction_id}"><div class="detail-line muted">กำลังโหลดรายชื่อผู้ซื้อ…</div></div>` : ""}
       ${showBidForm ? `
         <div class="action-row">
           <button type="button" class="btn btn-ghost btn-sm" data-toggle-bid-form="${a.auction_id}">เสนอราคาแข่งขัน</button>
@@ -1188,7 +1192,7 @@ function auctionBrowseCard(a) {
         <div data-bid-form-container="${a.auction_id}" style="display:none; margin-top:8px;">
           <div class="form-grid">
             <div class="field">
-              <label>ราคาที่เสนอ (บาท) — ต้องต่ำกว่าราคาต่ำสุดปัจจุบัน</label>
+              <label>${a.group_buy_id ? "ราคาที่เสนอ (บาท ต่อหน่วย ส่งถึงผู้ซื้อทุกราย)" : "ราคาที่เสนอ (บาท) — ต้องต่ำกว่าราคาต่ำสุดปัจจุบัน"}</label>
               <input type="number" min="0.01" step="0.01" data-bid-price="${a.auction_id}" />
             </div>
             <div class="field">
@@ -1217,6 +1221,7 @@ async function loadAuctionsBrowse() {
     el.innerHTML = list.length === 0
       ? `<div class="empty-state">ไม่มีการประมูลที่เปิดอยู่ในขณะนี้</div>`
       : list.map(auctionBrowseCard).join("");
+    if (window.AgroLinkGroupBuyUI) await AgroLinkGroupBuyUI.fillAnnouncements(el, AgroLinkInputSupplierAPI);
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดรายการประมูลไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
@@ -1264,6 +1269,10 @@ document.getElementById("auctionBrowseSection").addEventListener("click", async 
         msg = "องค์กรของท่านยังไม่ผ่านการยืนยัน KYB จึงยังเสนอราคาไม่ได้";
       } else if (errCode === "auction_not_open") {
         msg = "การประมูลนี้ปิดรับราคาแล้ว";
+      } else if (errCode === "auction_not_started") {
+        msg = "ยังไม่ถึงเวลาเริ่มรับราคา";
+      } else if (errCode === "group_buy_requires_full_quantity") {
+        msg = `ประมูลรวมออเดอร์ต้องเสนอขายครบ ${rfqMoney(err.body.quantity)} (ส่งถึงผู้ซื้อทุกราย)`;
       }
       toast("เสนอราคาไม่สำเร็จ: " + msg, true);
       submitBtn.disabled = false;
@@ -1672,6 +1681,7 @@ async function refreshRfq() {
     loadAuctionsBrowse(),
     loadContractsMine(),
     loadPurchaseOrdersMine(),
+    loadGroupBuyDeliveryNotes(),
   ]);
   if (rfqIsOrganization) await loadRfqMyQuotes();
 }
@@ -1708,4 +1718,22 @@ init();
 // ปุ่มแจ้งโอน/ยืนยันรับเงินนอกระบบใต้ใบแจ้งหนี้ (../js/offline-payment.js)
 if (window.AgroLinkOfflinePay) {
   AgroLinkOfflinePay.bind(document.getElementById("purchaseOrdersMineSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadPurchaseOrdersMine });
+}
+
+// ประมูลรวมออเดอร์: ข้อเสนอขนส่ง (เลือกไว้ล่วงหน้า) + ใบส่งสินค้ารายผู้ซื้อเมื่อชนะ (../js/group-buy-delivery.js)
+async function loadGroupBuyDeliveryNotes() {
+  const el = document.getElementById("groupBuyDeliveryNotesSection");
+  if (!el || !window.AgroLinkGroupBuyUI) return;
+  try {
+    const notes = await AgroLinkInputSupplierAPI.get("/procurement/delivery-notes/mine");
+    el.innerHTML = AgroLinkGroupBuyUI.deliveryNotesHtml(notes);
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดใบส่งสินค้าไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+if (window.AgroLinkGroupBuyUI) {
+  AgroLinkGroupBuyUI.bind(document.getElementById("auctionBrowseSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadAuctionsBrowse });
+  AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyDeliveryNotesSection"), {
+    api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },
+  });
 }

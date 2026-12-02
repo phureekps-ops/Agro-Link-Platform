@@ -1,0 +1,320 @@
+/**
+ * ประมูลรวมออเดอร์แบบ "ส่งถึงผู้ซื้อแต่ละราย" — UI ร่วม (backend/src/routes/groupBuyFulfillment.js)
+ * ใช้ในแดชบอร์ดสหกรณ์ (ผู้ซื้อ), ผู้ขายปัจจัยการผลิต (ผู้เสนอราคา/ผู้ชนะ) และผู้ให้บริการขนส่ง
+ *
+ *   AgroLinkGroupBuyUI.fillAnnouncements(root, api)      เติมประกาศ (ผู้ซื้อทุกราย + ข้อเสนอขนส่ง) ใน [data-gba="<auctionId>"]
+ *   AgroLinkGroupBuyUI.deliveryNotesHtml(notes)          ใบส่งสินค้า (ผู้ขาย: ส่งของ/เรียกผู้ขนส่ง · ผู้ซื้อ: พิมพ์)
+ *   AgroLinkGroupBuyUI.setNotes(notes)                   เก็บใบส่งสินค้าไว้ให้ปุ่ม [data-gb-print-dn] ใช้ (เมื่อ render เอง)
+ *   AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list) / carrierBookingsHtml(list)
+ *   AgroLinkGroupBuyUI.bind(container, { api, toast, reload })   ผูกปุ่มทั้งหมด
+ */
+window.AgroLinkGroupBuyUI = (() => {
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const qty = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+  const dt = (d) => (d ? new Date(d).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+  const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "-");
+  const cache = { announcements: {}, notes: [] };
+
+  const ERR = {
+    auction_not_started: "ยังไม่ถึงเวลาเริ่มรับราคา",
+    auction_closed: "ประกาศนี้ปิดรับแล้ว",
+    not_transport_member: "บัญชีของท่านยังไม่เป็นสมาชิกผู้ให้บริการขนส่งที่ยืนยันแล้ว",
+    price_required_for_every_destination: "ต้องเสนอค่าขนส่งให้ครบทุกปลายทาง",
+    invalid_origin_province: "กรอกจังหวัดต้นทาง",
+    invalid_price_line: "ค่าขนส่งต้องมากกว่า 0",
+    transport_already_booked: "เรียกใช้ผู้ขนส่งสำหรับรอบนี้แล้ว",
+    offer_id_required: "ยังไม่ได้เลือกผู้ขนส่ง — เลือกจากข้อเสนอขนส่งก่อน",
+    transport_offer_not_found: "ข้อเสนอขนส่งนี้ถูกถอนแล้ว",
+    carrier_no_longer_member: "ผู้ขนส่งรายนี้ไม่ได้เป็นสมาชิกแล้ว — เลือกรายอื่น",
+    invalid_status_transition: "สถานะงานเปลี่ยนไปแล้ว — โหลดหน้าใหม่",
+    delivery_note_not_dispatchable: "ใบส่งสินค้านี้ส่งออกไปแล้ว",
+    transport_booking_not_cancellable: "ยกเลิกไม่ได้แล้ว (ผู้ขนส่งออกเดินทางแล้ว)",
+    cannot_select_own_offer: "เลือกข้อเสนอของตนเองไม่ได้",
+    delivery_note_already_booked: "ใบส่งสินค้านี้เรียกใช้ผู้ขนส่งไปแล้ว",
+    delivery_note_already_dispatched: "ใบส่งสินค้านี้ส่งออกไปแล้ว",
+    delivery_note_booked_with_carrier: "ใบนี้อยู่ในงานของผู้ขนส่งแล้ว — ผู้ขนส่งเป็นผู้บันทึกออกเดินทาง",
+    nothing_to_book: "ไม่มีใบส่งสินค้าที่รอเรียกใช้ผู้ขนส่ง",
+  };
+  const errText = (err) => {
+    const b = err && err.body;
+    if (b && b.error === "price_required_for_every_destination" && b.missing && b.missing.length) return `${ERR[b.error]} (ขาด: ${b.missing.join(", ")})`;
+    if (b && b.error === "transport_commitment_not_met") {
+      return `ต้องเรียกใช้ผู้ขนส่งที่ตกลงไว้ไม่น้อยกว่า ${qty(b.required_qty)} (80% ของ ${qty(b.total_qty)}) ก่อน — ตอนนี้ ${qty(b.committed_qty)}${b.this_qty ? ` + รายการที่เลือก ${qty(b.this_qty)}` : ""} · ส่วนที่เหลือจึงหารถเที่ยวเปล่า/ส่งเองได้`;
+    }
+    const code = (b && b.error) || (err && err.message);
+    return ERR[code] || (b && b.detail) || code || "เกิดข้อผิดพลาด";
+  };
+
+  const DN_STATUS = {
+    issued: ["รอส่งของ", "status-pending"],
+    dispatched: ["กำลังจัดส่ง", "status-active"],
+    delivered: ["ผู้ซื้อรับของแล้ว", "status-approved"],
+    cancelled: ["ยกเลิก", "status-declined"],
+  };
+  const BK_STATUS = {
+    requested: ["รอผู้ขนส่งตอบรับ", "status-pending"],
+    accepted: ["ผู้ขนส่งรับงานแล้ว", "status-active"],
+    declined: ["ผู้ขนส่งปฏิเสธ", "status-declined"],
+    in_transit: ["กำลังขนส่ง", "status-active"],
+    delivered: ["ขนส่งเสร็จแล้ว", "status-approved"],
+    cancelled: ["ยกเลิก", "status-declined"],
+  };
+  const badge = (map, s) => { const [l, c] = map[s] || [s, "status-pending"]; return `<span class="badge ${c}">${esc(l)}</span>`; };
+  const table = (head, rows) => `
+    <div style="overflow-x:auto; margin-top:6px;">
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead><tr>${head.map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300); white-space:nowrap;">${h}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200); vertical-align:top;">${c}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+    </div>`;
+
+  // ------------------------------------------------------------ ประกาศ (ผู้ขาย)
+  function announcementHtml(a) {
+    const unit = esc(a.target_unit || "หน่วย");
+    const buyers = table(["ผู้ซื้อ", "ที่อยู่จัดส่ง", "จังหวัด", "ปริมาณ"], a.buyers.map((b) => [
+      esc(b.org_name), esc(b.delivery_address), esc(b.delivery_province), `${qty(b.quantity)} ${unit}`,
+    ]));
+    const canSelect = !a.is_carrier && a.accepting_offers;
+    const offers = a.transport_offers.length === 0
+      ? `<div class="detail-line muted">ยังไม่มีผู้ให้บริการขนส่งเสนอราคา</div>`
+      : table(["ผู้ขนส่ง", "ต้นทาง / รถ", ...a.buyers.map((b) => `ถึง ${esc(b.org_name)}`), "รวม", ""],
+        a.transport_offers.map((o) => {
+          const lines = new Map(o.lines.map((l) => [l.participant_id, l.price]));
+          const chosen = a.my_transport_offer_id === o.offer_id;
+          return [
+            `<strong>${esc(o.carrier_name)}</strong>${o.note ? `<br><span class="muted">${esc(o.note)}</span>` : ""}`,
+            `${esc(o.origin_province)}${o.vehicle_type ? ` · ${esc(o.vehicle_type)}` : ""}${o.available_from ? `<br><span class="muted">พร้อม ${dateOnly(o.available_from)}</span>` : ""}`,
+            ...a.buyers.map((b) => (lines.has(b.participant_id) ? `${money(lines.get(b.participant_id))}` : "-")),
+            `<strong>${money(o.total_price)}</strong>`,
+            canSelect
+              ? (chosen
+                ? `<span class="badge status-approved">เลือกไว้</span> <button type="button" class="btn btn-ghost btn-sm" data-gb-select-offer="${esc(a.auction_id)}" data-offer-id="">ยกเลิก</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" data-gb-select-offer="${esc(a.auction_id)}" data-offer-id="${esc(o.offer_id)}">เลือกผู้ขนส่งนี้</button>`)
+              : (chosen ? `<span class="badge status-approved">เลือกไว้</span>` : ""),
+          ];
+        }));
+    return `
+      <div class="sub-panel" style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
+        <div class="detail-line" style="font-weight:700;">📦 ประมูลรวมออเดอร์ — ${esc(a.price_terms)}</div>
+        <div class="detail-line muted">${a.is_scheduled ? `ประกาศล่วงหน้า · เริ่มรับราคา ${dt(a.starts_at)}` : `เปิดรับราคาตั้งแต่ ${dt(a.starts_at)}`} · ปิดรับราคา ${dt(a.closes_at)} · ต้องเสนอขายครบ ${qty(a.total_quantity)} ${unit}</div>
+        <div class="detail-line" style="margin-top:6px; font-weight:700;">ผู้ซื้อ ${a.buyers.length} ราย</div>
+        ${buyers}
+        <div class="detail-line" style="margin-top:10px; font-weight:700;">🚚 ข้อเสนอค่าขนส่งจากผู้ให้บริการขนส่ง (บาท ต่อปลายทาง)</div>
+        <div class="detail-line muted">เลือกผู้ขนส่งไว้ล่วงหน้าเพื่อใช้คิดราคาส่งถึง — ถ้าท่านชนะการประมูล ผู้ขนส่งที่เลือกไว้ตอนปิดประมูลถือเป็นผู้ขนส่งที่ตกลงกันไว้:
+          ท่านรับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณที่ประมูลได้ ส่วนที่เหลือหารถเที่ยวเปล่าหรือขนส่งเองได้</div>
+        ${offers}
+      </div>`;
+  }
+
+  async function fillAnnouncements(root, api) {
+    const slots = Array.from((root || document).querySelectorAll("[data-gba]"));
+    await Promise.all(slots.map(async (slot) => {
+      try {
+        const a = await api.get(`/procurement/group-buy-auctions/${slot.dataset.gba}`);
+        cache.announcements[a.auction_id] = a;
+        slot.innerHTML = announcementHtml(a);
+      } catch (err) {
+        slot.innerHTML = `<div class="detail-line muted">โหลดรายละเอียดผู้ซื้อไม่สำเร็จ: ${esc(errText(err))}</div>`;
+      }
+    }));
+  }
+
+  // ------------------------------------------------------------ ใบส่งสินค้า
+  function deliveryNotesHtml(notes) {
+    cache.notes = notes || [];
+    if (!cache.notes.length) return `<div class="empty-state">ยังไม่มีใบส่งสินค้า</div>`;
+    const groups = new Map();
+    cache.notes.forEach((n) => { if (!groups.has(n.group_buy_id)) groups.set(n.group_buy_id, []); groups.get(n.group_buy_id).push(n); });
+    return Array.from(groups.entries()).map(([gbId, list]) => {
+      const first = list[0];
+      const isSeller = first.is_seller;
+      const ACTIVE = ["requested", "accepted", "in_transit", "delivered"];
+      const live = list.filter((n) => n.status !== "cancelled");
+      const totalQty = live.reduce((s2, n) => s2 + Number(n.quantity), 0);
+      const minPct = Number(first.transport_min_share_percent || 80);
+      const minQty = Math.round(totalQty * minPct) / 100;
+      const committedQty = live.filter((n) => n.committed_offer_id && n.booking_offer_id === n.committed_offer_id && ACTIVE.includes(n.booking_status))
+        .reduce((s2, n) => s2 + Number(n.quantity), 0);
+      const commitmentActive = !!first.committed_offer_id && !first.commitment_void;
+      const selfShipAllowed = !commitmentActive || committedQty + 1e-9 >= minQty;
+      const bookable = live.filter((n) => n.status === "issued" && !ACTIVE.includes(n.booking_status));
+      const bookings = new Map();
+      list.filter((n) => n.booking_id).forEach((n) => bookings.set(n.booking_id, n));
+      const total = list.reduce((s, n) => s + Number(n.amount), 0);
+      const rows = list.map((n) => `
+        <div style="border-top:1px solid var(--gray-200); padding:8px 0;">
+          <div class="detail-line">${isSeller && bookable.includes(n) ? `<input type="checkbox" data-gb-book-pick="${esc(gbId)}" value="${esc(n.delivery_note_id)}" checked style="margin-right:6px;">` : ""}<strong>${esc(n.delivery_note_no)}</strong> ${badge(DN_STATUS, n.status)} · PO ${esc(n.po_number)}</div>
+          <div class="detail-line">${isSeller ? `ส่งถึง <strong>${esc(n.buyer_name)}</strong> — ` : `จาก <strong>${esc(n.seller_name)}</strong> — `}${qty(n.quantity)} ${esc(n.quantity_unit || "")} × ${money(n.unit_price)} = <strong>${money(n.amount)} บาท</strong> (ราคาส่งถึง)</div>
+          <div class="detail-line muted">${esc(n.delivery_address)} จ.${esc(n.delivery_province)} · ผู้ติดต่อ ${esc(n.contact_name || "-")} ${esc(n.contact_phone || "")}</div>
+          ${n.booking_id && ACTIVE.includes(n.booking_status) && n.transport_price ? `<div class="detail-line muted">🚚 ${esc(n.carrier_name || "")} ${badge(BK_STATUS, n.booking_status)} · ค่าขนส่งปลายทางนี้ ${money(n.transport_price)} บาท</div>` : ""}
+          ${!ACTIVE.includes(n.booking_status) && n.transport_price && n.status === "issued" ? `<div class="detail-line muted">ค่าขนส่งตามข้อเสนอที่ตกลงไว้ ${money(n.transport_price)} บาท</div>` : ""}
+          ${n.transport_note ? `<div class="detail-line muted">ขนส่งโดย: ${esc(n.transport_note)}</div>` : ""}
+          <div class="action-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-gb-print-dn="${esc(n.delivery_note_id)}">พิมพ์ใบส่งสินค้า</button>
+            ${isSeller && bookable.includes(n) && selfShipAllowed ? `<button type="button" class="btn btn-primary btn-sm" data-gb-dispatch="${esc(n.delivery_note_id)}">ส่งเอง/รถเที่ยวเปล่า — บันทึกส่งของออกแล้ว</button>` : ""}
+          </div>
+        </div>`).join("");
+      return `
+        <div class="item-card" style="grid-column:1/-1;">
+          <div class="row"><span class="title">${esc(first.product_description)}</span><span class="badge status-active">${list.length} ปลายทาง</span></div>
+          <div class="detail-line" style="font-weight:700; color:var(--green-900);">มูลค่ารวม ${money(total)} บาท</div>
+          ${isSeller && commitmentActive ? `
+            <div class="detail-line" style="margin-top:4px;">🤝 ผู้ขนส่งที่ตกลงไว้: <strong>${esc(first.committed_carrier_name || "-")}</strong> —
+              เรียกใช้แล้ว ${qty(committedQty)} / ขั้นต่ำ ${qty(minQty)} ${esc(first.quantity_unit || "")} (${qty(minPct)}% ของ ${qty(totalQty)})
+              ${selfShipAllowed ? '<span class="badge status-approved">ครบเงื่อนไขแล้ว</span>' : '<span class="badge status-pending">ยังไม่ครบ</span>'}</div>
+            <div class="detail-line muted">${selfShipAllowed ? "ใบที่เหลือ หารถเที่ยวเปล่าหรือขนส่งเองได้ — กด \"ส่งเอง/รถเที่ยวเปล่า\" ที่ใบนั้น" : "เลือกใบส่งสินค้า (☑) ให้ปริมาณรวมกับผู้ขนส่งที่ตกลงไว้ไม่น้อยกว่าขั้นต่ำ แล้วกดเรียกใช้ — ส่วนที่เหลือจึงหารถเที่ยวเปล่าได้"}</div>` : ""}
+          ${isSeller && first.commitment_void ? `<div class="detail-line muted">ผู้ขนส่งที่ตกลงไว้ปฏิเสธงาน — เงื่อนไข ${qty(minPct)}% สิ้นผล เลือกผู้ขนส่งรายอื่นหรือขนส่งเองได้</div>` : ""}
+          ${Array.from(bookings.values()).map((bk) => `
+            <div class="detail-line">🚚 งานขนส่ง: ${esc(bk.carrier_name || "-")} ${badge(BK_STATUS, bk.booking_status)}
+              ${isSeller && ["requested", "accepted"].includes(bk.booking_status) ? `<button type="button" class="btn btn-decline btn-sm" data-gb-cancel-booking="${esc(bk.booking_id)}">ยกเลิกการเรียกใช้</button>` : ""}</div>`).join("")}
+          ${isSeller && bookable.length ? `
+            <div class="action-row">
+              <button type="button" class="btn btn-approve btn-sm" data-gb-book="${esc(gbId)}">เรียกใช้ผู้ขนส่งที่ตกลงไว้ สำหรับใบที่เลือก (☑)</button>
+            </div>
+            <p style="font-size:12px; color:var(--gray-500); margin:4px 0 0;">ผู้ขนส่งจะเห็นรายการปลายทางและผู้ติดต่อทันที · ค่าขนส่งตามข้อเสนอที่ตกลงไว้ต่อปลายทาง</p>` : ""}
+          ${rows}
+        </div>`;
+    }).join("");
+  }
+
+  function printDeliveryNote(n) {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(n.delivery_note_no)}</title>
+      <style>body{font-family:Sarabun,Tahoma,sans-serif;margin:32px;color:#222}h1{font-size:22px;margin:0 0 4px}
+      table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #999;padding:8px;text-align:left}
+      .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.box{border:1px solid #ccc;padding:10px;border-radius:6px}
+      .sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:56px;text-align:center}.muted{color:#666;font-size:13px}
+      @media print{button{display:none}}</style></head><body>
+      <button onclick="window.print()" style="float:right">พิมพ์</button>
+      <h1>ใบส่งสินค้า</h1><div>เลขที่ <strong>${esc(n.delivery_note_no)}</strong> · อ้างอิงใบสั่งซื้อ ${esc(n.po_number)} · วันที่ออก ${dateOnly(n.issued_at)}</div>
+      <div class="grid">
+        <div class="box"><strong>ผู้ขาย / ผู้ส่ง</strong><br>${esc(n.seller_name)}<br><span class="muted">เลขประจำตัวผู้เสียภาษี ${esc(n.seller_tax_id || "-")}</span></div>
+        <div class="box"><strong>ผู้ซื้อ / สถานที่ส่งมอบ</strong><br>${esc(n.buyer_name)}<br>${esc(n.delivery_address)} จ.${esc(n.delivery_province)}<br>
+          <span class="muted">ผู้ติดต่อ ${esc(n.contact_name || "-")} โทร ${esc(n.contact_phone || "-")}</span></div>
+      </div>
+      <table><thead><tr><th>รายการ</th><th>จำนวน</th><th>ราคาต่อหน่วย (ส่งถึง)</th><th>จำนวนเงิน (บาท)</th></tr></thead>
+        <tbody><tr><td>${esc(n.product_description)}</td><td>${qty(n.quantity)} ${esc(n.quantity_unit || "")}</td><td>${money(n.unit_price)}</td><td>${money(n.amount)}</td></tr></tbody></table>
+      <p class="muted">ราคาเป็นราคาส่งถึงสถานที่ส่งมอบของผู้ซื้อ (รวมค่าขนส่ง) ตามผลการประมูลรวมออเดอร์ในระบบ AgroLink${n.carrier_name ? ` · ผู้ขนส่ง: ${esc(n.carrier_name)}` : ""}</p>
+      <div class="sign"><div>______________________<br>ผู้ส่งสินค้า</div><div>______________________<br>ผู้ขนส่ง</div><div>______________________<br>ผู้รับสินค้า / วันที่</div></div>
+      </body></html>`);
+    w.document.close();
+  }
+
+  // ------------------------------------------------------------ ผู้ขนส่ง
+  function carrierAnnouncementsHtml(list) {
+    if (!list.length) return `<div class="empty-state">ยังไม่มีประกาศประมูลรวมออเดอร์ที่เปิดรับข้อเสนอขนส่ง</div>`;
+    return list.map((a) => {
+      const unit = esc(a.target_unit || "หน่วย");
+      const my = a.my_offer && a.my_offer.status === "active" ? a.my_offer : null;
+      const myLines = new Map(((a.my_offer && a.my_offer.lines) || []).map((l) => [l.participant_id, l.price]));
+      const rows = a.buyers.map((b) => [
+        esc(b.org_name), `${esc(b.delivery_address)} จ.${esc(b.delivery_province)}`, `${qty(b.quantity)} ${unit}`,
+        `<input type="number" min="1" step="0.01" style="max-width:140px;" data-gb-price="${esc(a.auction_id)}" data-participant="${esc(b.participant_id)}" value="${myLines.has(b.participant_id) ? esc(myLines.get(b.participant_id)) : ""}" placeholder="บาท">`,
+      ]);
+      const o = a.my_offer || {};
+      return `
+        <div class="item-card" style="grid-column:1/-1;" data-gb-carrier-card="${esc(a.auction_id)}">
+          <div class="row"><span class="title">${esc(a.product_description)}</span>
+            <span class="badge ${a.is_scheduled ? "status-pending" : "status-active"}">${a.is_scheduled ? "ประกาศล่วงหน้า" : "กำลังประมูล"}</span></div>
+          <div class="detail-line">ปริมาณรวม ${qty(a.total_quantity)} ${unit} · ${a.buyers.length} ปลายทาง · สหกรณ์หัวขบวน ${esc(a.lead_org_name || "-")}</div>
+          <div class="detail-line muted">ประมูลเริ่ม ${dt(a.starts_at)} · ปิด ${dt(a.closes_at)} — เสนอ/แก้ค่าขนส่งได้จนปิดประมูล</div>
+          <div class="detail-line muted">ผู้ขายที่ชนะและเลือกท่านไว้ รับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณ · ค่าธรรมเนียมแพลตฟอร์ม ${qty(a.platform_fee_percent || 5)}% ของค่าขนส่งที่เรียกเก็บ</div>
+          ${my ? `<div class="detail-line" style="font-weight:700; color:var(--green-900);">ข้อเสนอของท่าน: รวม ${money(my.total_price)} บาท (แก้ไขด้านล่างได้)</div>` : ""}
+          ${table(["ผู้ซื้อ (ปลายทาง)", "ที่อยู่จัดส่ง", "ปริมาณ", "ค่าขนส่งถึงปลายทาง"], rows)}
+          <div class="form-grid" style="margin-top:8px;">
+            <div class="field"><label>จังหวัดต้นทาง (รับสินค้า)</label><input type="text" data-gb-origin="${esc(a.auction_id)}" value="${esc(o.origin_province || "")}" maxlength="100"></div>
+            <div class="field"><label>ประเภทรถ</label><input type="text" data-gb-vehicle="${esc(a.auction_id)}" value="${esc(o.vehicle_type || "")}" maxlength="100" placeholder="เช่น รถพ่วง 22 ตัน"></div>
+            <div class="field"><label>พร้อมรับงานตั้งแต่</label><input type="date" data-gb-from="${esc(a.auction_id)}" value="${esc(o.available_from ? String(o.available_from).slice(0, 10) : "")}"></div>
+            <div class="field"><label>หมายเหตุ</label><input type="text" data-gb-note="${esc(a.auction_id)}" value="${esc(o.note || "")}" maxlength="1000"></div>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn btn-primary btn-sm" data-gb-submit-offer="${esc(a.auction_id)}">${my ? "บันทึกการแก้ไขข้อเสนอ" : "ส่งข้อเสนอค่าขนส่ง"}</button>
+            ${my ? `<button type="button" class="btn btn-decline btn-sm" data-gb-withdraw-offer="${esc(a.auction_id)}">ถอนข้อเสนอ</button>` : ""}
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  const CARRIER_ACTIONS = {
+    requested: [["accepted", "รับงาน", "btn-approve"], ["declined", "ปฏิเสธ", "btn-decline"]],
+    accepted: [["in_transit", "ออกเดินทางแล้ว", "btn-primary"]],
+    in_transit: [["delivered", "ส่งครบทุกปลายทางแล้ว", "btn-approve"]],
+  };
+  function carrierBookingsHtml(list) {
+    if (!list.length) return `<div class="empty-state">ยังไม่มีงานที่ถูกเรียกใช้</div>`;
+    return list.map((b) => `
+      <div class="item-card" style="grid-column:1/-1;">
+        <div class="row"><span class="title">${esc(b.product_description)}</span>${badge(BK_STATUS, b.status)}</div>
+        <div class="detail-line">ผู้ว่าจ้าง: <strong>${esc(b.seller_name)}</strong> · ต้นทาง ${esc(b.origin_province)} · ${qty(b.quantity)} ${esc(b.target_unit || "")} · ค่าขนส่งรวม <strong>${money(b.total_price)} บาท</strong></div>
+        <div class="detail-line muted">ค่าธรรมเนียม AgroLink ${qty(b.platform_fee_percent)}% = ${money(b.platform_fee_amount)} บาท · ท่านได้รับสุทธิ ${money(b.carrier_net_amount)} บาท</div>
+        ${b.pickup_note ? `<div class="detail-line muted">นัดรับสินค้า: ${esc(b.pickup_note)}</div>` : ""}
+        <div class="detail-line muted">เรียกใช้เมื่อ ${dt(b.requested_at)}</div>
+        ${table(["ใบส่งสินค้า", "ผู้รับ", "ที่อยู่", "ผู้ติดต่อ", "ปริมาณ", "ค่าขนส่ง"], b.stops.map((s) => [
+          esc(s.delivery_note_no), esc(s.buyer_name), `${esc(s.delivery_address)} จ.${esc(s.delivery_province)}`,
+          `${esc(s.contact_name || "-")}<br>${esc(s.contact_phone || "")}`, `${qty(s.quantity)} ${esc(s.quantity_unit || "")}`, money(s.transport_price),
+        ]))}
+        ${(CARRIER_ACTIONS[b.status] || []).length ? `<div class="action-row">${CARRIER_ACTIONS[b.status].map(([st, label, cls]) => `<button type="button" class="btn ${cls} btn-sm" data-gb-booking-status="${esc(b.booking_id)}" data-status="${st}">${label}</button>`).join("")}</div>` : ""}
+      </div>`).join("");
+  }
+
+  // ------------------------------------------------------------ ปุ่ม
+  function bind(container, { api, toast, reload }) {
+    if (!container || container.dataset.gbBound) return;
+    container.dataset.gbBound = "1";
+    const say = (m, e) => (toast ? toast(m, e) : alert(m));
+    const run = async (btn, fn, okMsg) => {
+      btn.disabled = true;
+      try { await fn(); if (okMsg) say(okMsg); if (reload) await reload(); } catch (err) { say(errText(err), true); btn.disabled = false; }
+    };
+    container.addEventListener("click", async (e) => {
+      const t = (sel) => e.target.closest(sel);
+      let b;
+      if ((b = t("[data-gb-select-offer]"))) {
+        const aid = b.dataset.gbSelectOffer;
+        await run(b, () => api.post(`/procurement/group-buy-auctions/${aid}/transport-selection`, { offer_id: b.dataset.offerId || null }),
+          b.dataset.offerId ? "เลือกผู้ขนส่งไว้แล้ว" : "ยกเลิกการเลือกแล้ว");
+      } else if ((b = t("[data-gb-print-dn]"))) {
+        const n = cache.notes.find((x) => x.delivery_note_id === b.dataset.gbPrintDn);
+        if (n) printDeliveryNote(n);
+      } else if ((b = t("[data-gb-dispatch]"))) {
+        const tn = prompt("ขนส่งโดย (เช่น รถเที่ยวเปล่า บริษัท/ทะเบียนรถ หรือ รถของบริษัทเอง)", "รถเที่ยวเปล่า ");
+        if (tn === null) return;
+        await run(b, () => api.post(`/procurement/delivery-notes/${b.dataset.gbDispatch}/dispatch`, { transport_note: tn.trim() || undefined }), "บันทึกส่งของออกแล้ว");
+      } else if ((b = t("[data-gb-book]"))) {
+        const note = prompt("นัดรับสินค้า (สถานที่/วันเวลา) สำหรับผู้ขนส่ง — เว้นว่างได้", "");
+        if (note === null) return;
+        const ids = Array.from(container.querySelectorAll(`[data-gb-book-pick="${CSS.escape(b.dataset.gbBook)}"]:checked`)).map((i) => i.value);
+        if (!ids.length) { say("เลือกใบส่งสินค้าที่จะเรียกใช้ผู้ขนส่งก่อน", true); return; }
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbBook}/transport-booking`, { delivery_note_ids: ids, pickup_note: note || undefined }), "เรียกใช้ผู้ขนส่งแล้ว — รอผู้ขนส่งตอบรับ");
+      } else if ((b = t("[data-gb-cancel-booking]"))) {
+        if (!confirm("ยกเลิกการเรียกใช้ผู้ขนส่งรายนี้?")) return;
+        await run(b, () => api.post(`/procurement/transport-bookings/${b.dataset.gbCancelBooking}/cancel`, {}), "ยกเลิกแล้ว");
+      } else if ((b = t("[data-gb-submit-offer]"))) {
+        const aid = b.dataset.gbSubmitOffer;
+        const q = (attr) => container.querySelector(`[${attr}="${CSS.escape(aid)}"]`);
+        const prices = Array.from(container.querySelectorAll(`[data-gb-price="${CSS.escape(aid)}"]`))
+          .map((i) => ({ participant_id: i.dataset.participant, price: Number(i.value) }));
+        if (prices.some((p) => !(p.price > 0))) { say(ERR.price_required_for_every_destination, true); return; }
+        const body = {
+          origin_province: q("data-gb-origin").value.trim(), vehicle_type: q("data-gb-vehicle").value.trim() || undefined,
+          available_from: q("data-gb-from").value || undefined, note: q("data-gb-note").value.trim() || undefined, prices,
+        };
+        if (!body.origin_province) { say(ERR.invalid_origin_province, true); return; }
+        await run(b, () => api.put(`/procurement/transport/announcements/${aid}/offer`, body), "ส่งข้อเสนอค่าขนส่งแล้ว — ผู้ขายที่เข้าประมูลจะเห็นข้อเสนอนี้");
+      } else if ((b = t("[data-gb-withdraw-offer]"))) {
+        if (!confirm("ถอนข้อเสนอค่าขนส่งนี้?")) return;
+        await run(b, () => api.post(`/procurement/transport/announcements/${b.dataset.gbWithdrawOffer}/offer/withdraw`, {}), "ถอนข้อเสนอแล้ว");
+      } else if ((b = t("[data-gb-booking-status]"))) {
+        const st = b.dataset.status;
+        if (st === "declined" && !confirm("ปฏิเสธงานนี้?")) return;
+        await run(b, () => api.post(`/procurement/transport/bookings/${b.dataset.gbBookingStatus}/status`, { status: st }), "อัปเดตสถานะงานแล้ว");
+      }
+    });
+  }
+
+  const setNotes = (notes) => { cache.notes = notes || []; };
+
+  return { setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml, carrierBookingsHtml, printDeliveryNote, bind, errText };
+})();
