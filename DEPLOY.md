@@ -227,7 +227,24 @@ grant_auth_login.sql
 grant_media_storage.sql
 grant_workos.sql
 grant_workos_phase2.sql
+grant_workos_phase3.sql
 ```
+
+**เพิ่มเมื่อ 2026-12-02 (10): AgroLink WorkOS Phase 3 — KPI อัตโนมัติจากแพลตฟอร์ม · Management Brief · Business Analytics · รายงาน PDF/Excel** —
+ลำดับ: **1) รัน SQL → 2) push** (ไม่มีตัวแปร Render ใหม่ · ไม่มีไลบรารีใหม่)
+1. รัน `grant_workos_phase3.sql` ครั้งเดียว **ก่อน push โค้ด** (`tools\run-render-sql.bat backend\db\grant_workos_phase3.sql` · รันซ้ำได้ ·
+   ต้องรัน `grant_workos.sql` และ `grant_workos_phase2.sql` มาก่อนแล้ว)
+2. push แล้วตั้งค่าในระบบ (ผู้ดูแล): **Administration → นิยามตัวชี้วัด**
+   - เลือกธุรกรรมที่นับเป็น **GMV** และ **Active** (ค่าตั้งต้น: รับซื้อน้ำนมผ่านเกณฑ์ · คำสั่งซื้อตลาดกลางที่ส่งมอบ · ส่งมอบผลผลิตที่ผู้ซื้อรับ · ขายเห็ดที่ส่งมอบ/ชำระ)
+   - ใส่รหัส `org_id` ของ**องค์กรทดสอบ/สาธิต**ที่ต้องตัดออก (ไม่อย่างนั้นตัวเลขจะรวมข้อมูลทดสอบ)
+   - ทุกหน้าจะติดป้าย "นิยามตั้งต้น" จนกว่าผู้บริหารยืนยันนิยาม (Spec §7)
+3. KPI ที่ "ผลจริงมาจากระบบ": เลือกตอนกำหนด KPI (เมนู KPI & OKR) — ระบบเติมผลจริงทุก 6 ชม. · ผู้ใช้แก้ผลจริงเองไม่ได้ ·
+   เจ้าของ KPI ใส่เป้าแล้วส่ง · ผู้อนุมัติอนุมัติตามเดิม · ผลที่ส่ง/อนุมัติแล้วไม่ถูกเขียนทับ
+- WorkOS อ่านตารางของแพลตฟอร์มแบบ**นับรวมเท่านั้น** (ไม่คัดลอกข้อมูลรายบุคคลมาเก็บ)
+- **Management Brief** สรุปจากกฎตายตัวในระบบ (ไม่ใช้ AI · ไม่ส่งข้อมูลออกนอกระบบ) แสดงในภาพรวมผู้บริหาร Dashboard ฝ่าย และ CEO Weekly Brief
+- **รายงานมาตรฐาน** (เมนู "รายงาน"): CEO Weekly Brief · Department Monthly · Project Status · Employee Performance (เฉพาะเจ้าตัว/ผอ.ฝ่าย/CEO) ·
+  Finance Monthly — ดาวน์โหลด PDF และ Excel ระบุช่วงเวลา ตัวกรอง วันที่สร้าง ผู้สร้าง · ทุกครั้งบันทึกใน Audit Log
+- **CEO Weekly Brief ทางอีเมล**: ส่ง PDF ให้กรรมการผู้จัดการและผู้ช่วยทุกวันจันทร์หลัง 08:00 เมื่อตั้ง SMTP ตามรายการ (9) แล้ว (ปิดได้ที่หน้านิยามตัวชี้วัด)
 
 **เพิ่มเมื่อ 2026-12-02 (9): AgroLink WorkOS Phase 2 — แจ้งเตือน · Finance & Budget · Business Pipeline · OKR · พิมพ์/PDF** —
 ลำดับ: **1) รัน SQL → 2) push → 3) (ถ้าต้องการอีเมล) ตั้ง SMTP**

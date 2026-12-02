@@ -7,6 +7,7 @@
  *   #me           My Workspace (ทุกคน)
  *   #work         Projects & Tasks · #kpi (+/okr) KPI & OKR · #admin  Administration
  *   #finance/<tab>  Finance & Budget · #pipeline  Business Pipeline (Phase 2)
+ *   #analytics  Business & Revenue Analytics · #reports  รายงานมาตรฐาน PDF/Excel · #admin/metrics นิยามตัวชี้วัด (Phase 3)
  *   ลิงก์ตรงจากแจ้งเตือน: #task/<id> · #project/<id> · #expense/<id> · #deal/<id>
  *
  * ไม่มีตัวเลขสมมติ: รายได้/เงินสดแสดงเฉพาะที่ผู้รับรองคนที่สองรับรองแล้ว · GMV ยังรอนิยาม (Spec §12 Data freshness)
@@ -152,11 +153,12 @@
       <div class="wo-grid wo-cards">
         ${stat("Revenue MTD", c.revenue.value == null ? "฿—" : baht(c.revenue.value), fresh(c.revenue.status === "certified" ? "live" : c.revenue.status, c.revenue.note))}
         ${stat("ใช้งบประมาณสะสม", c.expense.value == null ? "฿—" : baht(c.expense.value), fresh(c.expense.status === "certified" ? "live" : c.expense.status, c.expense.budget ? `${num(c.expense.used_pct, 1)}% ของงบ ${baht(c.expense.budget)}` : c.expense.note))}
-        ${stat("สหกรณ์ในแพลตฟอร์ม (ผ่าน KYB)", num(c.cooperatives.value), fresh(c.cooperatives.status, "นิยาม Active ต้องยืนยัน"))}
-        ${stat("เกษตรกรที่ลงทะเบียน", num(c.farmers.value), fresh(c.farmers.status, "นิยาม Active ต้องยืนยัน"))}
-        ${stat("GMV MTD", "฿—", fresh(c.gmv.status, "ต้องยืนยันนิยาม GMV"))}
+        ${c.coops_active ? stat("สหกรณ์ที่ใช้งานจริง", num(c.coops_active.value), `${fresh(c.coops_active.status, "นิยามตั้งต้น")} ผ่าน KYB สะสม ${num(c.cooperatives.value)}`) : stat("สหกรณ์ (ผ่าน KYB)", num(c.cooperatives.value), fresh(c.cooperatives.status, c.cooperatives.note))}
+        ${c.farmers_active ? stat("เกษตรกรที่ใช้งานจริง", num(c.farmers_active.value), `${fresh(c.farmers_active.status, "นิยามตั้งต้น")} ลงทะเบียน ${num(c.farmers.value)}`) : stat("เกษตรกรที่ลงทะเบียน", num(c.farmers.value), fresh(c.farmers.status, c.farmers.note))}
+        ${stat("GMV MTD", c.gmv.value == null ? "฿—" : baht(c.gmv.value), `${fresh(c.gmv.status, c.gmv.status === "definition_default" ? "นิยามตั้งต้น" : c.gmv.note)} <a href="#analytics">แนวโน้ม</a>`)}
         ${stat("Projects On Track", `${num(c.projects.on_track)} / ${num(c.projects.active)}`, fresh("live", "จากทะเบียนโครงการ"))}
       </div>
+      <div class="wo-card" id="briefCard" style="margin-bottom:16px"><h2>Management Brief</h2><div class="wo-empty">กำลังวิเคราะห์…</div></div>
       <div class="wo-grid wo-two">
         <div class="wo-card"><h2>Revenue Trend by Source <small>รับรองแล้ว · 12 เดือน · พันบาท</small></h2>
           ${d.revenue_trend && d.revenue_trend.length ? revenueChart(d.revenue_trend, st.period) : `<div class="wo-note">ยังไม่มีรายได้ที่รับรองในช่วง 12 เดือนนี้ — ฝ่ายการเงินบันทึกรายได้รายเดือนแยก 8 แหล่ง (Transaction Fee, Membership, SaaS, Advertising, Data &amp; AI Analytics, Carbon Credit, Value-Added Services, International Services) ที่เมนู <a href="#finance/revenue">Finance → รายได้</a> แล้วผู้รับรองคนที่สองรับรอง · ไม่แสดงตัวเลขสมมติ</div>`}</div>
@@ -181,6 +183,7 @@
     bindPeriod(viewOverview);
     bindDecisionButtons(viewOverview);
     bindPrint();
+    loadBrief($("#briefCard"), `period=${st.period}`);
   }
 
   function decisionList(list) {
@@ -335,10 +338,12 @@
           }).join("") : '<div class="wo-empty">ยังไม่มีบุคลากรในฝ่าย</div>'}</div>
         <div class="wo-card"><h2>Tasks &amp; Deliverables</h2>${taskTable(d.tasks, { cols: ["task", "owner", "due", "status", "evidence"], empty: "ยังไม่มีงานในรอบนี้" })}</div>
         <div class="wo-card"><h2>Escalations &amp; Support Needed</h2>${riskList(d.issues)}<h4 style="margin:14px 0 6px;font-size:13px">เรื่องที่เสนอผู้บริหาร</h4>${decisionList(d.decisions)}</div>
+        <div class="wo-card" id="deptBrief"><h2>Management Brief</h2><div class="wo-empty">กำลังวิเคราะห์…</div></div>
       </div>`;
     $("#fDept").addEventListener("change", (e) => { location.hash = `#dept/${e.target.value}`; });
     bindPeriod(() => viewDept(deptId));
     bindPrint();
+    loadBrief($("#deptBrief"), `period=${st.period}&department_id=${deptId}`);
     bindTaskRows(() => viewDept(deptId));
     bindDecisionButtons(() => viewDept(deptId));
     $("#addTask").addEventListener("click", () => taskForm({ department_id: deptId }, () => viewDept(deptId)));
@@ -708,7 +713,7 @@
       <div class="wo-card"><div class="wo-scroll"><table class="wo-table"><thead><tr><th>KPI</th><th>ระดับ / ฝ่าย</th><th>เจ้าของ</th><th class="num">เป้า</th><th class="num">จริง</th><th class="num">Achievement</th><th>สถานะ</th><th></th></tr></thead><tbody>
       ${d.kpis.map((k) => `<tr><td><b>${esc(k.code)}</b> ${esc(k.name)}<div style="font-size:11.5px;color:var(--wo-ink-3)" title="${esc(k.formula)}">${esc(k.unit)} · ${k.direction === "lower" ? "น้อยยิ่งดี" : "มากยิ่งดี"} · ${k.frequency === "quarterly" ? "รายไตรมาส" : "รายเดือน"} · v${k.version}${k.source ? ` · ${esc(k.source)}` : ""}</div></td>
         <td>${esc({ company: "องค์กร", department: "ฝ่าย", individual: "รายบุคคล" }[k.level])}<div style="font-size:11.5px;color:var(--wo-ink-3)">${esc(k.department_name || "")}</div></td>
-        <td>${esc(k.owner_name || "—")}</td><td class="num">${num(k.target, 2)}</td><td class="num">${num(k.actual, 2)}</td>
+        <td>${esc(k.owner_name || "—")}</td><td class="num">${num(k.target, 2)}</td><td class="num">${num(k.actual, 2)}${k.auto_metric ? '<div style="font-size:10.5px;color:var(--wo-ink-3)" title="ระบบคำนวณจากข้อมูลจริง แก้เองไม่ได้">⟳ ระบบคำนวณ</div>' : ""}</td>
         <td class="num">${k.achievement == null ? "—" : `${num(Math.min(100, k.achievement), 1)}%${Number(k.achievement) > 100 ? `<div style="font-size:11px;color:var(--wo-ink-3)">จริง ${num(k.achievement, 1)}%</div>` : ""}`}</td>
         <td>${k.result_status ? chip(k.result_status, KPI_ST_TH[k.result_status]) : chip("", "ยังไม่ส่ง")}${k.evidence_count ? `<div style="font-size:11px;color:var(--wo-ink-3)">หลักฐาน ${k.evidence_count}</div>` : ""}${k.review_note ? `<div style="font-size:11px;color:var(--wo-ink-3)">${esc(k.review_note)}</div>` : ""}</td>
         <td><div class="wo-actions">${k.can.submit ? `<button class="wo-btn sm ghost" data-kres="${k.kpi_id}">กรอกผล</button>` : ""}
@@ -723,13 +728,18 @@
     $$("[data-kapp]").forEach((b) => b.addEventListener("click", () => kpiReviewForm(byId(b.dataset.kapp), viewKpi)));
   }
 
-  function kpiForm(k, after) {
+  async function kpiForm(k, after) {
     const editing = Boolean(k.kpi_id);
+    const cat = await WO.get("/workos/metrics/catalog").catch(() => ({ metrics: [] }));
+    const GROUP = { platform: "ข้อมูลแพลตฟอร์ม AgroLink", workos: "ข้อมูลงานใน WorkOS", finance: "ข้อมูลการเงินใน WorkOS" };
     const m = modal(`<h3>${editing ? "นิยาม KPI" : "กำหนด KPI ใหม่"}</h3><div class="sub">ทุก KPI ต้องมี สูตร หน่วย ทิศทาง แหล่งข้อมูล ความถี่ และผู้อนุมัติ (Spec §7) · แก้สูตร/หน่วย/ทิศทาง = version ใหม่</div>
       <form class="wo-form" id="kf">
         <div><label>รหัส *</label><input class="wo-in" name="code" required pattern="[A-Za-z0-9-]{2,24}" value="${esc(k.code || "")}" ${editing ? "readonly" : ""}></div>
         <div><label>ระดับ</label><select class="wo-in" name="level">${opt([["department", "ฝ่าย"], ["individual", "รายบุคคล"], ...(st.me.can.manage_all ? [["company", "องค์กร"]] : [])], k.level || "department", { blank: null })}</select></div>
         <div class="full"><label>ชื่อ KPI *</label><input class="wo-in" name="name" required minlength="2" maxlength="200" value="${esc(k.name || "")}"></div>
+        <div class="full"><label>ผลจริงมาจาก</label><select class="wo-in" name="auto_metric" id="kfAuto"><option value="">กรอกเอง (พร้อมหลักฐาน)</option>
+          ${Object.entries(GROUP).map(([g, gl]) => `<optgroup label="ระบบคำนวณ — ${esc(gl)}">${cat.metrics.filter((x) => x.group === g).map((x) => `<option value="${esc(x.key)}"${x.key === k.auto_metric ? " selected" : ""}>${esc(x.label)} (${esc(x.unit)})</option>`).join("")}</optgroup>`).join("")}</select>
+          <div class="s" id="kfAutoDef" style="font-size:12px;color:var(--wo-ink-3);margin-top:4px"></div></div>
         <div><label>ฝ่าย</label><select class="wo-in" name="department_id">${deptOpts(k.department_id || st.me.user.department_id, "— ระดับองค์กร —")}</select></div>
         <div><label>เจ้าของ KPI</label><select class="wo-in" name="owner_id">${peopleOpts(k.owner_id)}</select></div>
         <div><label>หน่วย *</label><input class="wo-in" name="unit" required maxlength="40" value="${esc(k.unit || "")}" placeholder="แห่ง, คน, %, บาท"></div>
@@ -743,6 +753,19 @@
         <div class="full"><label>คำอธิบาย</label><textarea class="wo-in" name="description" maxlength="2000">${esc(k.description || "")}</textarea></div>
         <div class="full"><button class="wo-btn" type="submit">บันทึก</button></div></form>`, { center: true });
     const form = $("#kf", m.el);
+    const autoSel = $("#kfAuto", m.el);
+    const showDef = (fill) => {
+      const x = cat.metrics.find((mm) => mm.key === autoSel.value);
+      $("#kfAutoDef", m.el).textContent = x ? `นิยาม: ${x.definition}${x.group === "platform" ? " · นิยามตั้งต้น ต้องให้ผู้บริหารยืนยัน" : ""} · ผลจริงเติมให้อัตโนมัติ เจ้าของ KPI ใส่เป้าและส่งให้อนุมัติ` : "";
+      if (x && fill) {
+        const set = (n, v) => { const el = $(`[name="${n}"]`, form); if (el && !el.value) el.value = v; };
+        set("unit", x.unit); set("formula", x.definition); set("source", "คำนวณอัตโนมัติจากระบบ");
+        $('[name="direction"]', form).value = x.direction;
+        $('[name="evidence_required"]', form).checked = false; // ผลจริงมาจากระบบ ไม่ต้องแนบหลักฐานเอง
+        if (!$('[name="name"]', form).value) $('[name="name"]', form).value = x.label;
+      }
+    };
+    autoSel.addEventListener("change", () => showDef(true)); showDef(false);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const r = await submitForm(form, (f) => { if (editing) delete f.code; return editing ? WO.patch(`/workos/kpis/${k.kpi_id}`, f) : WO.post("/workos/kpis", f); }, "บันทึก KPI แล้ว");
@@ -755,7 +778,8 @@
       <div class="wo-note" style="margin-bottom:10px">สูตร: ${esc(k.formula)}${k.source ? `<br>แหล่งข้อมูล: ${esc(k.source)}` : ""}</div>
       <form class="wo-form" id="rf2">
         <div><label>เป้าหมาย</label><input class="wo-in" type="number" step="any" name="target" value="${k.target == null ? "" : esc(k.target)}"></div>
-        <div><label>ผลจริง</label><input class="wo-in" type="number" step="any" name="actual" value="${k.actual == null ? "" : esc(k.actual)}"></div>
+        <div><label>ผลจริง${k.auto_metric ? " (ระบบคำนวณ — แก้ไม่ได้)" : ""}</label><input class="wo-in" type="number" step="any" name="actual" value="${k.actual == null ? "" : esc(k.actual)}" ${k.auto_metric ? "readonly" : ""}>
+          ${k.auto_metric && k.computed_at ? `<div class="s" style="font-size:11px;color:var(--wo-ink-3)">คำนวณล่าสุด ${fmtDT(k.computed_at)} · ระบบคำนวณใหม่อีกครั้งตอนส่ง</div>` : ""}</div>
         <div class="full"><label>หมายเหตุ</label><textarea class="wo-in" name="note" maxlength="2000">${esc(k.note || "")}</textarea></div>
         <div class="full"><label>ลิงก์หลักฐาน${k.evidence_required ? " (ต้องมีอย่างน้อย 1 รายการก่อนส่ง)" : ""}</label><input class="wo-in" name="url" placeholder="https://drive.google.com/..."></div>
         <div class="full wo-actions"><button class="wo-btn ghost" type="submit" data-submit="0">บันทึกร่าง</button><button class="wo-btn" type="submit" data-submit="1">ส่งให้อนุมัติ</button></div></form>`, { center: true });
@@ -791,10 +815,11 @@
   // ===========================================================================
   async function viewAdmin(tab) {
     const t = tab || "users";
-    const tabs = `<div class="wo-tabs"><a href="#admin/users" class="${t === "users" ? "on" : ""}">บุคลากรและสิทธิ์</a><a href="#admin/depts" class="${t === "depts" ? "on" : ""}">โครงสร้างองค์กร</a><a href="#admin/audit" class="${t === "audit" ? "on" : ""}">Audit Log</a>${st.me.user.is_admin ? `<a href="#admin/notify" class="${t === "notify" ? "on" : ""}">การแจ้งเตือน</a>` : ""}</div>`;
+    const tabs = `<div class="wo-tabs"><a href="#admin/users" class="${t === "users" ? "on" : ""}">บุคลากรและสิทธิ์</a><a href="#admin/depts" class="${t === "depts" ? "on" : ""}">โครงสร้างองค์กร</a><a href="#admin/audit" class="${t === "audit" ? "on" : ""}">Audit Log</a>${st.me.user.is_admin ? `<a href="#admin/notify" class="${t === "notify" ? "on" : ""}">การแจ้งเตือน</a><a href="#admin/metrics" class="${t === "metrics" ? "on" : ""}">นิยามตัวชี้วัด</a>` : ""}</div>`;
     view.innerHTML = head("Administration", "ผู้ใช้ บทบาท สิทธิ์ โครงสร้างองค์กร และประวัติการแก้ไข", tabs) + '<div id="admBody"><div class="wo-empty">กำลังโหลด…</div></div>';
     const body = $("#admBody");
     if (t === "notify" && st.me.user.is_admin) { await adminNotifications(body); return; }
+    if (t === "metrics" && st.me.user.is_admin) { await adminMetrics(body); return; }
     if (t === "audit") {
       const rows = await WO.get("/workos/audit?limit=300");
       body.innerHTML = `<div class="wo-card"><h2>Audit Log <small>300 รายการล่าสุด · แก้ไขย้อนหลังไม่ได้</small></h2><div class="wo-scroll"><table class="wo-table"><thead><tr><th>เวลา</th><th>ผู้ทำ</th><th>การกระทำ</th><th>รายการ</th><th>รายละเอียด</th></tr></thead><tbody>
@@ -1481,6 +1506,144 @@
   }
 
   // ===========================================================================
+  // Phase 3 — Management Brief · Business Analytics · รายงานมาตรฐาน · นิยามตัวชี้วัด
+  // ===========================================================================
+  const SEV_LABEL = { critical: "เร่งด่วน", warning: "ติดตาม", info: "ข้อมูล", good: "ผลงานเด่น" };
+  Object.assign(ERR, { metric_unavailable: "คำนวณตัวชี้วัดจากระบบไม่ได้ในขณะนี้", unknown_organization: "ไม่พบองค์กรรหัสนี้ในแพลตฟอร์ม", invalid_period: "รอบเวลาไม่ถูกต้อง" });
+  /** รายการ Brief (สีสถานะ + ไอคอน + คำ ไม่ใช้สีอย่างเดียว) */
+  function briefList(items, limit = 8) {
+    if (!items.length) return '<div class="wo-empty">ไม่มีประเด็นที่ต้องติดตามจากข้อมูลในระบบ</div>';
+    return `<ul class="wo-list wo-brief">${items.slice(0, limit).map((b) => `<li${b.link ? ` class="click" data-go="${esc(b.link)}"` : ""}><div><span class="chip sev-${esc(b.severity)}">${esc(SEV_LABEL[b.severity])}</span>
+      <span class="s">${esc(b.area)}</span><div class="t" style="font-weight:500">${esc(b.text)}</div></div></li>`).join("")}</ul>
+      ${items.length > limit ? `<div class="s" style="font-size:12px;color:var(--wo-ink-3);margin-top:6px">และอีก ${items.length - limit} รายการ — ดูทั้งหมดใน CEO Weekly Brief (เมนูรายงาน)</div>` : ""}`;
+  }
+  function bindBrief() { $$("[data-go]").forEach((li) => li.addEventListener("click", () => { location.hash = li.dataset.go; })); }
+  async function loadBrief(el, q) {
+    try {
+      const d = await WO.get(`/workos/dashboard/brief?${q}`);
+      el.innerHTML = `<h2>Management Brief <small>${esc(d.headline)} · สรุปจากกฎในระบบ ไม่ใช้ AI</small></h2>${briefList(d.items)}`;
+      bindBrief();
+    } catch (e) { el.innerHTML = `<h2>Management Brief</h2><div class="wo-empty">${esc(errText(e))}</div>`; }
+  }
+
+  /** กราฟแท่งชุดเดียว (สีเดียว) + ป้ายค่าเฉพาะแท่งล่าสุด + tooltip ทุกแท่ง */
+  function barChart(points, { unit = "", fmt = (v) => num(v, 0), forecast = [], label = "" } = {}) {
+    const all = [...points, ...forecast.map((f) => ({ ...f, fc: true }))];
+    const max = Math.max(1, ...all.map((p) => Number(p.value) || 0));
+    const W0 = 560; const H0 = 170; const pad = 6; const bw = (W0 - pad) / all.length;
+    const bars = all.map((p, i) => {
+      const v = Number(p.value) || 0; const h = p.value == null ? 0 : Math.max(2, (v / max) * (H0 - 40));
+      const x = pad + i * bw + 3; const y = H0 - 20 - h;
+      return `${p.value == null ? `<text x="${x + (bw - 6) / 2}" y="${H0 - 24}" text-anchor="middle" class="na">–</text>` : `<rect x="${x}" y="${y}" width="${bw - 6}" height="${h}" rx="3" class="${p.fc ? "fc" : "bar"}"><title>${esc(`${p.period}: ${fmt(p.value)} ${unit}${p.fc ? " (คาดการณ์ถ่วงน้ำหนัก)" : ""}`)}</title></rect>`}
+        <text x="${x + (bw - 6) / 2}" y="${H0 - 6}" text-anchor="middle">${esc(p.period.slice(5))}</text>
+        ${i === points.length - 1 && p.value != null ? `<text x="${x + (bw - 6) / 2}" y="${y - 4}" text-anchor="middle" class="tot">${esc(fmt(p.value))}</text>` : ""}`;
+    }).join("");
+    return `<svg class="tl chart" viewBox="0 0 ${W0} ${H0}" role="img" aria-label="${esc(label)}"><line class="grid" x1="0" x2="${W0}" y1="${H0 - 20}" y2="${H0 - 20}"/>${bars}</svg>`;
+  }
+  const growth = (v) => (v == null ? "—" : `${v > 0 ? "▲ +" : v < 0 ? "▼ " : ""}${num(v, 1)}%`);
+
+  async function viewAnalytics() {
+    const d = await WO.get(`/workos/dashboard/analytics?period=${st.period}`);
+    const s = d.series;
+    const pts = (k) => s[k].map((x) => ({ period: x.period, value: x.value }));
+    const last = (k) => s[k][s[k].length - 1].value;
+    const k1000 = (v) => (v == null ? "—" : Number(v) >= 1e6 ? `${num(v / 1e6, 2)}M` : `${num(v / 1000, 0)}k`);
+    const gr = d.growth;
+    const cmp = (v) => `${esc(gr.basis)} เทียบ ${esc(gr.against)} ${growth(v)}`;
+    const partialNote = gr.partial ? ` · เดือนนี้ข้อมูลถึง ${fmtD(gr.as_of)}` : "";
+    const noForecast = d.pipeline_forecast.every((x) => !x.weighted);
+    view.innerHTML = head("Business & Revenue Analytics", "แนวโน้ม 12 เดือนจากข้อมูลจริงของแพลตฟอร์มและรายได้ที่รับรองแล้ว",
+      `<div class="wo-filters">${periodSelect()}<button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
+      <div class="wo-note warn" style="margin-bottom:14px">GMV และ Active ใช้<b>นิยามตั้งต้น</b>: ${esc(d.definitions.filter((x) => ["platform.gmv", "platform.coops_active"].includes(x.key)).map((x) => `${x.label} = ${x.definition}`).join(" · "))}
+        · นับธุรกรรม: ${esc(d.config.metric_gmv_flows.map((f) => d.flows[f]).join(", "))}${d.config.metric_exclude_orgs.length ? ` · ตัดองค์กรทดสอบ ${d.config.metric_exclude_orgs.length} แห่ง` : " · ยังไม่ได้ตัดองค์กรทดสอบ"}
+        ${st.me.user.is_admin ? ' · <a href="#admin/metrics">ปรับนิยาม</a>' : ""}</div>
+      <div class="wo-grid wo-cards">
+        ${stat("GMV เดือนนี้", baht(last("platform.gmv")), `${cmp(gr.gmv_mom)}${partialNote}`)}
+        ${stat("สหกรณ์ที่ใช้งานจริง", num(last("platform.coops_active")), `${cmp(gr.coops_mom)}${partialNote}`)}
+        ${stat("เกษตรกรที่ใช้งานจริง", num(last("platform.farmers_active")), `มีธุรกรรมสำเร็จในเดือน${partialNote}`)}
+        ${stat("รายได้ที่รับรอง (เดือนนี้)", baht(d.revenue_by_month[11].amount), cmp(gr.revenue_mom))}
+        ${stat("รายได้ต่อสหกรณ์ Active", baht(d.unit_economics[11].revenue_per_active_coop), "รายได้รับรอง ÷ สหกรณ์ที่ใช้งานจริง")}
+      </div>
+      <div class="wo-grid wo-two">
+        <div class="wo-card"><h2>GMV รายเดือน <small>บาท · นิยามตั้งต้น</small></h2>${barChart(pts("platform.gmv"), { unit: "บาท", fmt: k1000, label: "GMV รายเดือน 12 เดือน" })}
+          <details><summary class="s" style="font-size:12px;cursor:pointer">ส่วนประกอบ GMV ตามประเภทธุรกรรม</summary><div class="wo-scroll"><table class="wo-table"><thead><tr><th>เดือน</th>${d.config.metric_gmv_flows.map((f) => `<th class="num">${esc(d.flows[f])}</th>`).join("")}</tr></thead><tbody>
+            ${s["platform.gmv"].map((x) => `<tr><td>${esc(x.period)}</td>${d.config.metric_gmv_flows.map((f) => `<td class="num">${x.detail ? baht(x.detail[f]) : "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details></div>
+        <div class="wo-card"><h2>รายได้ที่รับรอง + คาดการณ์จาก Pipeline <small>แท่งจาง = มูลค่าดีลถ่วงน้ำหนักตามวันคาดว่าจะปิด (6 เดือนหน้า)</small></h2>
+          <div class="legend"><span><i style="background:#257de0"></i>รายได้รับรองแล้ว</span><span><i class="fc-sw"></i>คาดการณ์จาก Pipeline (ไม่ใช่รายได้)</span></div>
+          ${barChart(d.revenue_by_month.map((x) => ({ period: x.period, value: x.amount })), { unit: "บาท", fmt: k1000, forecast: d.pipeline_forecast.map((x) => ({ period: x.period, value: x.weighted })), label: "รายได้ที่รับรอง 12 เดือนและคาดการณ์จาก pipeline 6 เดือน" })}
+          ${noForecast ? '<div class="wo-note" style="margin-top:8px">ยังไม่มีคาดการณ์ — ใส่ "คาดว่าจะปิด" และมูลค่าในดีลที่เมนู Business Pipeline</div>' : ""}</div>
+        <div class="wo-card"><h2>สหกรณ์ที่ใช้งานจริง <small>แห่ง/เดือน</small></h2>${barChart(pts("platform.coops_active"), { unit: "แห่ง", label: "สหกรณ์ที่ใช้งานจริงรายเดือน" })}</div>
+        <div class="wo-card"><h2>เกษตรกรที่ใช้งานจริง <small>คน/เดือน</small></h2>${barChart(pts("platform.farmers_active"), { unit: "คน", label: "เกษตรกรที่ใช้งานจริงรายเดือน" })}</div>
+        <div class="wo-card"><h2>น้ำนมดิบที่รับซื้อ <small>กก./เดือน</small></h2>${barChart(pts("platform.milk_kg"), { unit: "กก.", fmt: k1000, label: "น้ำนมดิบรายเดือน" })}</div>
+        <div class="wo-card"><h2>ตารางข้อมูล <small>ใช้ตรวจสอบตัวเลขในกราฟ</small></h2><div class="wo-scroll"><table class="wo-table"><thead><tr><th>เดือน</th><th class="num">GMV</th><th class="num">สหกรณ์ Active</th><th class="num">เกษตรกร Active</th><th class="num">สหกรณ์ใหม่</th><th class="num">รายได้รับรอง</th><th class="num">MOU ลงนาม</th></tr></thead><tbody>
+          ${d.months.map((p, i) => `<tr><td style="white-space:nowrap">${esc(p)}</td><td class="num">${baht(s["platform.gmv"][i].value)}</td><td class="num">${num(s["platform.coops_active"][i].value)}</td><td class="num">${num(s["platform.farmers_active"][i].value)}</td>
+            <td class="num">${num(s["platform.coops_new"][i].value)}</td><td class="num">${baht(d.revenue_by_month[i].amount)}</td><td class="num">${num((d.agreements[i] || {}).agreements)}</td></tr>`).join("")}</tbody></table></div></div>
+      </div>`;
+    bindPeriod(viewAnalytics); bindPrint();
+  }
+
+  async function viewReports() {
+    const o = await WO.get("/workos/reports/options");
+    const TYPE_DESC = {
+      "ceo-weekly": "ผลงานเด่น KPI ต่ำกว่าเป้า งานล่าช้า ความเสี่ยง เรื่องรอตัดสินใจ + Management Brief (ส่งอีเมลอัตโนมัติเช้าวันจันทร์ถ้าตั้งค่าอีเมล)",
+      "department-monthly": "KPI ฝ่าย งานส่งมอบ อัตราเสร็จตรงเวลา ประเด็นปัญหา แผนเดือนถัดไป งบของฝ่าย",
+      "project-status": "Schedule (milestone) งบ/ค่าใช้จ่าย ขอบเขตงาน ความเสี่ยง และหลักฐาน",
+      "employee-performance": "KPI ที่รับผิดชอบ ผลจริง งาน feedback จากผู้ตรวจรับ — เปิดได้เฉพาะเจ้าตัว ผอ.ฝ่าย และกรรมการผู้จัดการ",
+      "finance-monthly": "Budget vs Actual เงินสด สถานะเบิกจ่าย เอกสารค้าง รายได้ตามแหล่ง",
+    };
+    const field = (t) => ({
+      "ceo-weekly": `<div><label>สัปดาห์ที่สิ้นสุดวันที่</label><input class="wo-in" type="date" name="date" value="${today()}"></div>`,
+      "department-monthly": `<div><label>ฝ่าย</label><select class="wo-in" name="department_id">${opt(o.departments.map((d) => [d.department_id, d.name]), (o.departments.find((d) => d.department_id === st.me.user.department_id) || o.departments[0] || {}).department_id, { blank: null })}</select></div>
+        <div><label>เดือน</label><select class="wo-in" name="period">${periods().map((p) => `<option value="${p.v}"${p.v === st.period ? " selected" : ""}>${esc(p.l)}</option>`).join("")}</select></div>`,
+      "project-status": `<div class="full"><label>โครงการ</label><select class="wo-in" name="project_id">${opt(o.projects.map((p) => [p.project_id, `${p.code} ${p.name}`]), (o.projects[0] || {}).project_id, { blank: null })}</select></div>`,
+      "employee-performance": `<div><label>บุคลากร</label><select class="wo-in" name="user_id">${opt(o.people.map((p) => [p.user_id, p.display_name]), st.me.user.user_id, { blank: null })}</select></div>
+        <div><label>ช่วง</label><select class="wo-in" name="period">${(() => { const y = st.period.slice(0, 4); return [st.period, `${y}-Q1`, `${y}-Q2`, `${y}-Q3`, `${y}-Q4`].map((p) => `<option${p === st.period ? " selected" : ""}>${p}</option>`).join(""); })()}</select></div>`,
+      "finance-monthly": `<div><label>เดือน</label><select class="wo-in" name="period">${periods().map((p) => `<option value="${p.v}"${p.v === st.period ? " selected" : ""}>${esc(p.l)}</option>`).join("")}</select></div>`,
+    })[t];
+    view.innerHTML = head("รายงานมาตรฐาน", "PDF สำหรับอ่าน/ส่งต่อ · Excel สำหรับวิเคราะห์ต่อ · ทุกฉบับระบุช่วงเวลา ตัวกรอง วันที่สร้าง และผู้สร้าง (Spec §14, AC-09)") + `
+      <div class="wo-grid wo-two">${o.types.map((t) => `<div class="wo-card"><h2>${esc(t.title)}</h2><p style="color:var(--wo-ink-2);font-size:13px;margin-top:-6px">${esc(TYPE_DESC[t.type])}</p>
+        <form class="wo-form" data-rep="${t.type}">${field(t.type)}<div class="full wo-actions"><button class="wo-btn" type="submit" data-fmt="pdf">ดาวน์โหลด PDF</button><button class="wo-btn ghost" type="submit" data-fmt="xlsx">ดาวน์โหลด Excel</button></div></form></div>`).join("")}</div>
+      ${o.recent.length ? `<div class="wo-card" style="margin-top:16px"><h2>ประวัติการออกรายงาน</h2><ul class="wo-list">${o.recent.map((r) => `<li><div><div class="t">${esc(r.report_type)} · ${esc(r.format.toUpperCase())}</div><div class="s">${esc(r.generated_by || "ระบบ (อัตโนมัติ)")} · ${fmtDT(r.generated_at)} · ${esc(JSON.stringify(r.params || {}))}</div></div></li>`).join("")}</ul></div>` : ""}`;
+    $$("[data-rep]").forEach((form) => {
+      let fmt = "pdf";
+      $$("[data-fmt]", form).forEach((b) => b.addEventListener("click", () => { fmt = b.dataset.fmt; }));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const p = new URLSearchParams(Object.entries(formData(form)).filter(([, v]) => v));
+        const btns = $$("button", form); btns.forEach((b) => { b.disabled = true; });
+        try { await WO.download(`/workos/reports/${form.dataset.rep}/${fmt}?${p}`, `agrolink-${form.dataset.rep}-${today()}.${fmt}`); toast("สร้างรายงานแล้ว"); } catch (x) { toast(errText(x), true); } finally { btns.forEach((b) => { b.disabled = false; }); }
+      });
+    });
+  }
+
+  async function adminMetrics(body) {
+    const d = await WO.get("/workos/admin/metric-settings");
+    const c = d.config;
+    const box = (name, f, list) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--wo-ink)"><input type="checkbox" name="${name}" value="${f}" ${list.includes(f) ? "checked" : ""}> ${esc(d.flows[f])}</label>`;
+    body.innerHTML = `<div class="wo-card"><h2>นิยามตัวชี้วัดจากแพลตฟอร์ม <small>Spec §7 — ต้องให้ผู้บริหารยืนยัน</small></h2>
+      <div class="wo-note warn" style="margin-bottom:12px">ค่าที่ตั้งไว้เป็นนิยามตั้งต้น ทุกหน้าจะแสดงป้าย "นิยามตั้งต้น" กำกับ · การเปลี่ยนนิยามบันทึกใน Audit Log และคำนวณ KPI อัตโนมัติที่ยังไม่ส่ง/อนุมัติใหม่ทันที (ผลที่อนุมัติแล้วไม่เปลี่ยน)</div>
+      <form id="mf" class="wo-form">
+        <div><label>GMV นับธุรกรรมสำเร็จประเภท</label>${Object.keys(d.flows).map((f) => box("gmv", f, c.metric_gmv_flows)).join("")}</div>
+        <div><label>"ใช้งานจริง (Active)" นับเมื่อมีธุรกรรม</label>${Object.keys(d.flows).filter((f) => f !== "produce").map((f) => box("act", f, c.metric_active_flows)).join("")}</div>
+        <div class="full"><label>องค์กรทดสอบ/สาธิตที่ต้องตัดออก (รหัส org_id คั่นด้วยบรรทัดใหม่)</label><textarea class="wo-in" name="exclude" rows="4" placeholder="ไม่มี">${esc(c.metric_exclude_orgs.join("\n"))}</textarea>
+          ${d.excluded.length ? `<div class="s" style="font-size:12px;color:var(--wo-ink-3)">${d.excluded.map((o) => `${esc(o.org_name)} (${esc(o.org_type)})`).join(" · ")}</div>` : ""}</div>
+        <div class="full"><label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--wo-ink)"><input type="checkbox" name="weekly" ${d.weekly_brief_enabled ? "checked" : ""}> ส่ง CEO Weekly Brief (PDF) ทางอีเมลทุกเช้าวันจันทร์ ${d.email_configured ? "" : "— ยังไม่ได้ตั้งค่าอีเมล (SMTP)"}${d.weekly_brief_last ? ` · ส่งล่าสุดสัปดาห์ ${esc(d.weekly_brief_last)}` : ""}</label></div>
+        <div class="full wo-actions"><button class="wo-btn" type="submit">บันทึกนิยาม</button><button class="wo-btn ghost" type="button" id="mRefresh">คำนวณ KPI อัตโนมัติตอนนี้</button></div></form></div>`;
+    const f = $("#mf");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body2 = {
+        metric_gmv_flows: $$('[name="gmv"]:checked', f).map((x) => x.value), metric_active_flows: $$('[name="act"]:checked', f).map((x) => x.value),
+        metric_exclude_orgs: $('[name="exclude"]', f).value.split(/[\s,]+/).filter(Boolean), weekly_brief_enabled: $('[name="weekly"]', f).checked,
+      };
+      try { const r = await WO.put("/workos/admin/metric-settings", body2); toast(`บันทึกแล้ว · คำนวณ KPI ใหม่ ${r.refreshed} รายการ`); adminMetrics(body); } catch (x) {
+        const b = x.body || {}; toast(`${errText(x)}${b.org_ids ? `: ${b.org_ids.join(", ")}` : ""}`, true);
+      }
+    });
+    $("#mRefresh").addEventListener("click", async () => { try { const r = await WO.post("/workos/admin/metrics/refresh", {}); toast(r.status === "ran" ? `คำนวณแล้ว ${r.refreshed} รายการ` : "มีอีกเครื่องกำลังคำนวณอยู่"); } catch (x) { toast(errText(x), true); } });
+  }
+
+  // ===========================================================================
   // เมนูและการนำทาง
   // ===========================================================================
   function nav() {
@@ -1492,8 +1655,10 @@
       ["me", "My Workspace"],
       ["work", "Projects & Tasks"],
       ["kpi", "KPI & OKR"],
+      c.see_all && ["analytics", "Business Analytics"],
       c.pipeline && ["pipeline", "Business Pipeline"],
       ["finance", c.finance_view ? "Finance & Budget" : "เบิกจ่าย"],
+      ["reports", "รายงาน"],
       (u.is_admin || c.audit) && ["admin", "Administration"],
     ].filter(Boolean);
     const cur = (location.hash.slice(1).split(/[/?]/)[0]) || "";
@@ -1520,6 +1685,8 @@
       else if (page === "work") await viewWork(parts[1]);
       else if (page === "kpi") await (parts[1] === "okr" ? viewOkr() : viewKpi());
       else if (page === "finance") await viewFinance(parts[1]);
+      else if (page === "analytics" && c.see_all) await viewAnalytics();
+      else if (page === "reports") await viewReports();
       else if (page === "pipeline" && c.pipeline) await viewPipeline();
       else if (page === "task" && parts[1]) { await viewWork(); history.replaceState(null, "", "#work"); openTask(parts[1], () => viewWork()); }
       else if (page === "project" && parts[1]) { await viewWork("projects"); history.replaceState(null, "", "#work/projects"); openProject(parts[1], () => viewWork("projects")); }

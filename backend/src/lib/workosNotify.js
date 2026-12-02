@@ -289,5 +289,5 @@ function start() {
 }
 
 module.exports = {
-  notify, usersByRole, directorOf, financeUsers, kpiApprovers, settings, sweep, flushEmail, mailConfigured, setSender, start, remindDay, weekOf,
+  notify, usersByRole, directorOf, financeUsers, kpiApprovers, settings, sweep, flushEmail, mailConfigured, setSender, sendMail, start, remindDay, weekOf,
 };

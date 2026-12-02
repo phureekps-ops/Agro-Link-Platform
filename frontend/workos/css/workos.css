@@ -205,3 +205,19 @@ i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; ver
   .wo-two, .wo-two-wide { grid-template-columns: 1fr 1fr; }
   .bar-fill, .stack span, i.sw, .legend i, .chip, rect { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---- Phase 3: Brief · Analytics ---- */
+.wo-fresh.definition_default { background: #fff3d6; color: #6b4b00; }
+.wo-fresh.definition_default::before { content: "◐"; }
+.wo-fresh.no_data::before { content: "○"; }
+.chip.sev-critical { background: #fde4e4; color: #9d1f20; } .chip.sev-critical::before { content: "‼"; }
+.chip.sev-warning { background: #fff3d6; color: #7a5400; } .chip.sev-warning::before { content: "!"; }
+.chip.sev-info { background: #e3efff; color: #164f99; } .chip.sev-info::before { content: "i"; font-style: italic; }
+.chip.sev-good { background: #e3f5e6; color: #146b24; } .chip.sev-good::before { content: "✓"; }
+.wo-brief li { align-items: flex-start; }
+.wo-brief .s { margin-left: 6px; }
+.tl.chart rect.bar { fill: #257de0; }
+.tl.chart rect.fc { fill: #cce3fd; stroke: #257de0; stroke-dasharray: 3 2; stroke-width: 1; }
+.tl.chart text.tot { font-size: 11px; fill: var(--wo-ink); font-weight: 600; }
+.tl.chart text.na { fill: var(--wo-ink-3); }
+.legend i.fc-sw { background: #cce3fd; outline: 1px dashed #257de0; }

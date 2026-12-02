@@ -23,6 +23,7 @@ const W = require('../lib/workos');
 const H = require('../lib/httpSecurity');
 const storage = require('../lib/storage');
 const N = require('../lib/workosNotify');
+const MET = require('../lib/workosMetrics');
 
 const router = express.Router();
 const { fail } = A;
@@ -865,6 +866,7 @@ router.get('/kpis', wrap(async (req, res) => {
     const list = (await c.query(
       `SELECT k.*, d.name AS department_name, o.display_name AS owner_name,
               r.result_id, r.target, r.actual, r.achievement, r.status AS result_status, r.note, r.review_note, r.submitted_at, r.approved_at,
+              to_jsonb(r) -> 'actual_source' AS actual_source, to_jsonb(r) -> 'computed_at' AS computed_at, to_jsonb(r) -> 'compute_detail' AS compute_detail,
               (SELECT count(*)::int FROM workos.evidence e WHERE e.entity_type = 'kpi_result' AND e.entity_id = r.result_id) AS evidence_count
          FROM workos.kpi k LEFT JOIN workos.department d ON d.department_id = k.department_id
          LEFT JOIN workos.app_user o ON o.user_id = k.owner_id
@@ -899,13 +901,23 @@ function kpiFields(b, partial) {
   set('frequency', oneOf(b.frequency, ['monthly', 'quarterly'], 'frequency', 'monthly'));
   set('evidence_required', b.evidence_required === undefined ? true : Boolean(b.evidence_required));
   set('weight', b.weight == null || b.weight === '' ? 1 : num(b.weight, 'weight'));
+  if (b.auto_metric !== undefined) {
+    if (b.auto_metric && !MET.METRICS[b.auto_metric]) fail(400, 'invalid_field', { field: 'auto_metric' });
+    f.auto_metric = b.auto_metric || null;
+  }
   if (partial) ['level', 'direction', 'frequency', 'evidence_required', 'weight'].forEach((k) => { if (b[k] === undefined) delete f[k]; });
   if (f.weight !== undefined && !(f.weight > 0 && f.weight <= 100)) fail(400, 'invalid_field', { field: 'weight' });
   return f;
 }
+/** KPI ที่ระบบคำนวณ: เติมสูตร/หน่วย/ทิศทางตั้งต้นจากนิยามตัวชี้วัด ถ้าผู้ใช้ไม่ได้กรอก */
+function withMetricDefaults(b) {
+  const m = b && b.auto_metric && MET.METRICS[b.auto_metric];
+  if (!m) return b || {};
+  return { ...b, formula: b.formula || m.definition.slice(0, 1000), unit: b.unit || m.unit, direction: b.direction || m.direction, source: b.source || 'คำนวณอัตโนมัติจากระบบ' };
+}
 router.post('/kpis', wrap(async (req, res) => {
   const u = req.wu;
-  const f = kpiFields(req.body || {}, false);
+  const f = kpiFields(withMetricDefaults(req.body), false);
   if (f.level === 'company') f.department_id = f.department_id || null;
   const denied = W.kpiDefineDenied(u, f);
   if (denied) fail(403, denied);
@@ -921,6 +933,7 @@ router.post('/kpis', wrap(async (req, res) => {
       await audit(c, u.user_id, 'kpi.create', 'kpi', row.kpi_id, null, f);
       return loadKpi(c, u, row.kpi_id);
     });
+    if (out.auto_metric) await db((c) => MET.refreshAutoKpis(c, { kpiId: out.kpi_id }));
     res.status(201).json(out);
   } catch (e) { if (e.code === '23505') fail(409, 'code_already_exists'); if (e.code === '23514') fail(400, 'invalid_kpi_level'); throw e; }
 }));
@@ -944,6 +957,7 @@ router.patch('/kpis/:id', wrap(async (req, res) => {
     await audit(c, u.user_id, bump ? 'kpi.update.new_version' : 'kpi.update', 'kpi', k.kpi_id, before, f);
     return loadKpi(c, u, k.kpi_id);
   });
+  if (out.auto_metric) await db((c) => MET.refreshAutoKpis(c, { kpiId: out.kpi_id }));
   res.json(out);
 }));
 
@@ -953,8 +967,21 @@ router.put('/kpis/:id/results/:period', wrap(async (req, res) => {
   if (!W.periodRange(period)) fail(400, 'invalid_period');
   const b = req.body || {};
   const target = num(b.target, 'target');
-  const actual = num(b.actual, 'actual');
+  let actual = num(b.actual, 'actual');
   const note = str(b.note, 'note', { max: 2000 });
+  // KPI ที่ระบบคำนวณ: ผลจริงมาจากระบบเสมอ (ผู้ใช้แก้ไม่ได้ · Spec §13)
+  let auto = null;
+  if (isUuid(req.params.id)) {
+    const pre = await db(async (c) => {
+      const k0 = (await c.query('SELECT to_jsonb(k) AS j FROM workos.kpi k WHERE kpi_id = $1', [req.params.id])).rows[0];
+      const metric = k0 && k0.j.auto_metric;
+      return metric ? { metric, m: await MET.computeMetric(c, metric, period, k0.j) } : null;
+    });
+    if (pre) {
+      if (pre.m.status !== 'ok') fail(503, 'metric_unavailable', { detail: pre.m.error });
+      auto = pre; actual = pre.m.value;
+    }
+  }
   const out = await tx(async (c) => {
     const k = await loadKpi(c, u, req.params.id);
     const denied = W.kpiSubmitDenied(u, k);
@@ -974,6 +1001,10 @@ router.put('/kpis/:id/results/:period', wrap(async (req, res) => {
        RETURNING result_id`,
       [k.kpi_id, period, target, actual, ach ? ach.raw : null, k.version, submit ? 'submitted' : 'draft', note, u.user_id],
     )).rows[0];
+    if (auto) {
+      await c.query(`UPDATE workos.kpi_result SET actual_source = 'auto', computed_at = now(), compute_detail = $2 WHERE result_id = $1`,
+        [row.result_id, JSON.stringify({ metric: auto.metric, ...(auto.m.detail || {}) })]);
+    }
     if (b.url) await addEvidence(c, u, 'kpi_result', row.result_id, { url: b.url, description: b.evidence_description });
     await audit(c, u.user_id, submit ? 'kpi_result.submit' : 'kpi_result.save', 'kpi_result', row.result_id,
       prev ? { target: prev.target, actual: prev.actual, status: prev.status } : null, { period, target, actual, achievement: ach && ach.raw });
@@ -1252,6 +1283,10 @@ router.get('/dashboard/executive', wrap(async (req, res) => {
     )).rows;
     const pm = await platformMetrics(c);
     const fin = await PHASE2.executiveFinance(c, period);
+    // ตัวชี้วัดแพลตฟอร์มตามนิยามตั้งต้น (Phase 3 · workosMetrics) — ยังไม่รัน migration = ใช้ค่าเดิม
+    const cfg = await MET.metricConfig(c);
+    const met = {};
+    for (const k of ['platform.gmv', 'platform.coops_active', 'platform.farmers_active']) met[k] = await MET.computeMetric(c, k, period, null, cfg);
     const active = portfolio.reduce((a, r) => a + r.n, 0);
     const onTrack = (portfolio.find((r) => r.status === 'on_track') || { n: 0 }).n;
     return {
@@ -1259,9 +1294,11 @@ router.get('/dashboard/executive', wrap(async (req, res) => {
       cards: {
         revenue: fin ? fin.revenue : { value: null, status: 'not_connected', note: 'ยังไม่ได้รัน grant_workos_phase2.sql' },
         expense: fin ? fin.expense : { value: null, status: 'not_connected', note: 'ยังไม่ได้รัน grant_workos_phase2.sql' },
-        cooperatives: { value: pm.coops_verified, status: pm.coops_verified == null ? 'error' : 'needs_definition', note: 'สหกรณ์ที่ผ่าน KYB ในแพลตฟอร์ม · นิยาม Active ต้องยืนยัน', updated_at: pm.updated_at },
-        farmers: { value: pm.farmers_registered, status: pm.farmers_registered == null ? 'error' : 'needs_definition', note: 'เกษตรกรที่ลงทะเบียน · นิยาม Active ต้องยืนยัน', updated_at: pm.updated_at },
-        gmv: { value: null, status: 'needs_definition', note: 'ต้องยืนยันนิยาม GMV (ธุรกรรมสำเร็จ ไม่รวมยกเลิก/ทดสอบ)' },
+        cooperatives: { value: pm.coops_verified, status: pm.coops_verified == null ? 'error' : 'live', note: 'สหกรณ์ที่ผ่าน KYB ในแพลตฟอร์ม (สะสม)', updated_at: pm.updated_at },
+        farmers: { value: pm.farmers_registered, status: pm.farmers_registered == null ? 'error' : 'live', note: 'เกษตรกรที่ลงทะเบียน (สะสม)', updated_at: pm.updated_at },
+        coops_active: { value: met['platform.coops_active'].value, status: met['platform.coops_active'].status === 'ok' ? 'definition_default' : 'error', note: 'มีธุรกรรมสำเร็จในเดือน · นิยามตั้งต้น' },
+        farmers_active: { value: met['platform.farmers_active'].value, status: met['platform.farmers_active'].status === 'ok' ? 'definition_default' : 'error', note: 'มีธุรกรรมสำเร็จในเดือน · นิยามตั้งต้น' },
+        gmv: { value: met['platform.gmv'].value, detail: met['platform.gmv'].detail, status: met['platform.gmv'].status === 'ok' ? 'definition_default' : 'error', note: 'ธุรกรรมสำเร็จในเดือน · นิยามตั้งต้น (ยืนยันที่ Administration)' },
         projects: { on_track: onTrack, active, status: 'live' },
       },
       departments: await kpiByDepartment(c, period),
@@ -1483,6 +1520,8 @@ router.get('/audit', wrap(async (req, res) => {
 const PHASE2 = require('./workosPhase2').install(router, {
   db, tx, audit, str, uuidOrNull, dateOrNull, oneOf, num, isUuid, ds, addEvidence, wrap, needAdmin, assertActiveUser,
 });
+// Phase 3: KPI อัตโนมัติจากแพลตฟอร์ม · Management Brief · Analytics · รายงาน PDF/Excel (routes/workosPhase3.js)
+require('./workosPhase3').install(router, { db, tx, audit, isUuid, wrap, needAdmin });
 
 // ---------------------------------------------------------------------------
 router.use((err, _req, res, next) => {

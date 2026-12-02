@@ -329,6 +329,8 @@ require('./lib/coopLending').start();
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)
 require('./lib/workosNotify').start();
+// WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)
+require('./routes/workosPhase3').start();
 
 // ไฟล์และรูป: เมื่อตั้ง S3_* (Cloudflare R2) แล้ว ย้ายไฟล์บนดิสก์เครื่องนี้ + รูป base64 เดิมในฐานข้อมูลขึ้น bucket (ทำครั้งเดียว ทีละเครื่อง)
 if (process.env.NODE_ENV !== 'test' && require('./lib/storage').driverName() === 's3') {

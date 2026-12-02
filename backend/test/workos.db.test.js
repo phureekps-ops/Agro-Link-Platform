@@ -432,4 +432,95 @@ test('WorkOS: Google login (company domain only), RBAC scopes, task → evidence
     assert.ok(pl.funnel.find((f) => f.stage === 'agreement').count >= 1);
     await call(T.board, 'POST', '/workos/deals', { name: 'xx', partner_name: 'yy' }, 403);
   });
+  // =========================================================================
+  // Phase 3
+  // =========================================================================
+  const raw = async (tok, p) => { const r = await fetch(base + p, { headers: { Authorization: `Bearer ${tok}` } }); return { status: r.status, buf: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') }; };
+
+  await t.test('auto KPI from platform/WorkOS data: the system fills the actual and the owner cannot overwrite it', async () => {
+    const cat = await call(T.emp, 'GET', '/workos/metrics/catalog');
+    assert.ok(cat.metrics.some((m) => m.key === 'platform.gmv' && m.definition));
+    await call(T.dir, 'POST', '/workos/kpis', { code: `BAD-${tag}`.toUpperCase(), name: 'x', department_id: depts.COOP, auto_metric: 'no.such' }, 400);
+    const k = await call(T.dir, 'POST', '/workos/kpis', { code: `AUTO-${tag}`.toUpperCase(), name: 'งานเสร็จตรงเวลา ฝ่ายสหกรณ์', department_id: depts.COOP, owner_id: U.emp.user_id, auto_metric: 'workos.on_time_completion', evidence_required: false }, 201);
+    assert.equal(k.unit, '%');
+    assert.match(k.formula, /ตรวจรับ/);
+    const cur = (await call(T.emp, 'GET', `/workos/kpis?period=${period}`)).kpis.find((x) => x.kpi_id === k.kpi_id);
+    assert.equal(cur.actual_source, 'auto');
+    const r = await call(T.emp, 'PUT', `/workos/kpis/${k.kpi_id}/results/${period}`, { target: 90, actual: 999, submit: true });
+    assert.notEqual(Number(r.actual), 999);
+    assert.equal(r.actual_source, 'auto');
+    assert.ok(r.compute_detail && r.compute_detail.metric === 'workos.on_time_completion');
+    const gm = await call(T.ceo, 'POST', '/workos/kpis', { code: `GMV-${tag}`.toUpperCase(), name: 'GMV แพลตฟอร์ม', level: 'company', auto_metric: 'platform.gmv' }, 201);
+    const g = (await call(T.ceo, 'GET', `/workos/kpis?period=${period}`)).kpis.find((x) => x.kpi_id === gm.kpi_id);
+    assert.ok(g.actual != null);
+    assert.equal((await call(T.admin, 'POST', '/workos/admin/metrics/refresh')).status, 'ran');
+  });
+
+  await t.test('metric definitions are admin-only, validated, and audited', async () => {
+    await call(T.ceo, 'PUT', '/workos/admin/metric-settings', { metric_gmv_flows: ['dairy_milk'] }, 403);
+    await call(T.admin, 'PUT', '/workos/admin/metric-settings', { metric_gmv_flows: ['bitcoin'] }, 400);
+    assert.equal((await call(T.admin, 'PUT', '/workos/admin/metric-settings', { metric_exclude_orgs: [crypto.randomUUID()] }, 400)).error, 'unknown_organization');
+    const before = await call(T.admin, 'GET', '/workos/admin/metric-settings');
+    const out = await call(T.admin, 'PUT', '/workos/admin/metric-settings', { metric_gmv_flows: before.config.metric_gmv_flows, weekly_brief_enabled: true });
+    assert.deepEqual(out.config.metric_gmv_flows, before.config.metric_gmv_flows);
+    assert.ok((await call(T.admin, 'GET', '/workos/audit?entity_type=setting&entity_id=metrics')).length >= 1);
+  });
+
+  await t.test('management brief and business analytics follow the same visibility rules', async () => {
+    const b = await call(T.ceo, 'GET', `/workos/dashboard/brief?period=${period}`);
+    assert.equal(b.method, 'rules');
+    assert.ok(Array.isArray(b.items) && b.headline);
+    assert.ok(b.items.every((x) => ['critical', 'warning', 'info', 'good'].includes(x.severity) && x.text));
+    await call(T.emp, 'GET', '/workos/dashboard/brief', undefined, 403);
+    await call(T.dir, 'GET', `/workos/dashboard/brief?department_id=${depts.COOP}`);
+    await call(T.dir, 'GET', `/workos/dashboard/brief?department_id=${depts.TECH}`, undefined, 403);
+    const a = await call(T.ceo, 'GET', `/workos/dashboard/analytics?period=${period}`);
+    assert.equal(a.months.length, 12);
+    assert.equal(a.series['platform.gmv'].length, 12);
+    assert.equal(a.pipeline_forecast.length, 6);
+    await call(T.dir, 'GET', '/workos/dashboard/analytics', undefined, 403);
+    const ex = await call(T.ceo, 'GET', `/workos/dashboard/executive?period=${period}`);
+    assert.equal(ex.cards.gmv.status, 'definition_default');
+    assert.ok(ex.cards.coops_active.value != null);
+  });
+
+  await t.test('standard reports: PDF and Excel, scoped by role (performance data only to self, own director, CEO)', async () => {
+    const opts = await call(T.emp, 'GET', '/workos/reports/options');
+    assert.deepEqual(opts.types.map((x) => x.type), ['employee-performance']);
+    assert.deepEqual(opts.people.map((p) => p.user_id), [U.emp.user_id]);
+    const pdf = await raw(T.ceo, `/workos/reports/ceo-weekly/pdf`);
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.buf.subarray(0, 5).toString(), '%PDF-');
+    const xl = await raw(T.ceo, `/workos/reports/ceo-weekly/xlsx`);
+    assert.equal(xl.buf.subarray(0, 2).toString(), 'PK');
+    assert.match(xl.type, /spreadsheetml/);
+    assert.equal((await raw(T.dir, `/workos/reports/department-monthly/pdf?department_id=${depts.COOP}&period=${period}`)).status, 200);
+    assert.equal((await raw(T.dir, `/workos/reports/department-monthly/pdf?department_id=${depts.TECH}&period=${period}`)).status, 403);
+    assert.equal((await raw(T.dir, `/workos/reports/project-status/xlsx?project_id=${project.project_id}`)).status, 200);
+    assert.equal((await raw(T.tech, `/workos/reports/project-status/pdf?project_id=${project.project_id}`)).status, 403);
+    assert.equal((await raw(T.emp, `/workos/reports/employee-performance/pdf?period=${period}`)).status, 200);
+    assert.equal((await raw(T.dir, `/workos/reports/employee-performance/xlsx?user_id=${U.emp.user_id}&period=${period.slice(0, 4)}-Q4`)).status, 200);
+    assert.equal((await raw(T.pmo, `/workos/reports/employee-performance/pdf?user_id=${U.emp.user_id}`)).status, 403);
+    assert.equal((await raw(T.tech, `/workos/reports/employee-performance/pdf?user_id=${U.emp.user_id}`)).status, 403);
+    assert.equal((await raw(T.fin2, `/workos/reports/finance-monthly/pdf?period=${period}`)).status, 200);
+    assert.equal((await raw(T.dir, `/workos/reports/finance-monthly/pdf?period=${period}`)).status, 403);
+    assert.equal((await raw(T.ceo, `/workos/reports/nope/pdf`)).status, 404);
+    assert.ok((await call(T.ceo, 'GET', '/workos/audit?entity_type=report')).some((x) => x.action === 'report.export'));
+  });
+
+  await t.test('CEO Weekly Brief e-mail: one PDF per week to the CEO', async () => {
+    const N = require('../src/lib/workosNotify'); // eslint-disable-line global-require
+    const P3 = require('../src/routes/workosPhase3'); // eslint-disable-line global-require
+    const { withServiceRole, pool } = require('../src/db/pool'); // eslint-disable-line global-require
+    const sent = [];
+    N.setSender(async (m) => { sent.push(m); });
+    try {
+      const r = await withServiceRole((c) => P3.sendWeeklyBrief(c, { force: true }));
+      assert.equal(r, 'sent');
+      assert.ok(sent[0].to.includes(mail('ceo')));
+      assert.equal(sent[0].attachments[0].content.subarray(0, 5).toString(), '%PDF-');
+      // ไม่ถึงเวลา (ไม่ใช่วันจันทร์ 08:00) → ไม่ส่ง
+      assert.equal(await withServiceRole((c) => P3.sendWeeklyBrief(c, { now: new Date('2026-12-02T03:00:00Z') })), 'not_due');
+    } finally { N.setSender(null); await pool.end(); }
+  });
 });

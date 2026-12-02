@@ -223,3 +223,66 @@ test('notifications: reminder cadence and email digest (one email per person, ma
   assert.match(sent[1].subject, /รอตรวจรับ/);
   assert.deepEqual(updates, [[1, 2], [3]]);
 });
+
+// ===========================================================================
+// Phase 3
+// ===========================================================================
+test('xlsx writer: valid zip (CRC-32), column names, Thai text survives', () => {
+  const X = require('../src/lib/xlsx');
+  assert.equal(X.crc32(Buffer.from('123456789')), 0xcbf43926);
+  assert.deepEqual([0, 25, 26, 27, 701, 702].map(X.colName), ['A', 'Z', 'AA', 'AB', 'ZZ', 'AAA']);
+  const buf = X.buildXlsx([{ name: 'สรุป/ทดสอบ', title: ['รายงาน'], columns: [{ header: 'ชื่อ' }, { header: 'เงิน', type: 'money' }], rows: [['ภาษาไทย <&>', 1234.5]] }]);
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const zlib = require('zlib');
+  // อ่าน entry แรกกลับ: [Content_Types].xml
+  const nameLen = buf.readUInt16LE(26); const compLen = buf.readUInt32LE(18);
+  const first = zlib.inflateRawSync(buf.subarray(30 + nameLen, 30 + nameLen + compLen)).toString();
+  assert.match(first, /spreadsheetml\.sheet\.main/);
+  assert.ok(buf.includes(Buffer.from('xl/worksheets/sheet1.xml')));
+});
+
+test('management brief rules: KPI below target, overdue, budget, slipping milestones, platform change', () => {
+  const I = require('../src/lib/workosInsights');
+  const items = I.build({
+    period: '2026-11', today: '2026-12-10', range: { start: '2026-11-01', end: '2026-11-30' },
+    kpis: [
+      { code: 'A', name: 'a', unit: 'แห่ง', status: 'approved', achievement: 40, actual: 4, target: 10, dept: 'COOP' },
+      { code: 'B', name: 'b', unit: '%', status: 'approved', achievement: 120, dept: 'TECH' },
+      { code: 'C', name: 'c', unit: '%', status: null, dept: 'BD' },
+    ],
+    overdue: [{ code: 'T-1', title: 'x', days: 20, dept: 'COOP', assignee: 'ก', assignee_id: 'u1' }, { code: 'T-2', title: 'y', days: 2, dept: 'COOP', assignee: 'ก', assignee_id: 'u1' }, { code: 'T-3', title: 'z', days: 1, dept: 'COOP', assignee: 'ก', assignee_id: 'u1' }],
+    done: { n: 4, on_time: 2, with_due: 4 }, waitingReview: 0,
+    milestones: [{ name: 'm', code: 'P', project_id: 'p', status: 'planned', slip: 40 }],
+    risks: [{ title: 'r', severity: 'critical', status: 'open' }], decisionsLate: [],
+    budgets: [{ dept: 'COOP', cost_category: 'travel', approved_amount: 100, used: 95 }, { dept: 'BD', cost_category: 'marketing', approved_amount: 100, used: 130 }],
+    expensesWaiting: { n: 0 }, revenue: { now: 80, prev: 100 },
+    platform: { 'platform.gmv': { now: 50, prev: 100, ok: true }, 'platform.coops_active': { now: 10, prev: 10, ok: true } },
+    deals: { stale: 1, signed: 2, activated: 0 },
+  });
+  const t = items.map((x) => `${x.severity}:${x.area}`);
+  assert.equal(items[0].severity, 'critical');
+  assert.ok(t.includes('critical:KPI'));        // 40% ของเป้า
+  assert.ok(t.includes('good:KPI'));            // ถึงเป้า
+  assert.ok(t.includes('warning:KPI'));         // ยังไม่ส่งเกิน 5 วันหลังสิ้นรอบ
+  assert.ok(t.includes('critical:งาน'));        // ค้าง ≥ 14 วัน
+  assert.ok(t.includes('warning:ภาระงาน'));     // คนเดียวค้าง 3 งาน
+  assert.ok(t.includes('warning:งาน'));         // ตรงเวลา 50% < 80%
+  assert.ok(t.includes('critical:โครงการ'));    // เลื่อน > 30 วัน
+  assert.ok(t.includes('warning:งบประมาณ') && t.includes('critical:งบประมาณ'));
+  assert.ok(t.includes('warning:รายได้'));      // -20%
+  assert.ok(t.includes('warning:แพลตฟอร์ม'));   // GMV -50%
+  assert.ok(t.includes('good:Pipeline'));
+  assert.match(I.headline(items), /เรื่องเร่งด่วน \d+ เรื่อง/);
+  assert.equal(I.headline([]), 'ไม่มีประเด็นที่ต้องติดตามจากข้อมูลในระบบ');
+});
+
+test('auto KPI periods and weekly brief schedule helpers', () => {
+  const M = require('../src/lib/workosMetrics');
+  assert.deepEqual(M.periodsFor({ frequency: 'monthly' }, '2026-01-03'), ['2026-01', '2025-12']);
+  assert.deepEqual(M.periodsFor({ frequency: 'quarterly' }, '2026-04-02'), ['2026-Q2', '2026-Q1']);
+  assert.ok(M.catalog().every((m) => m.definition && m.unit && ['higher', 'lower'].includes(m.direction)));
+  const P3 = require('../src/routes/workosPhase3');
+  assert.equal(P3.mondayOf('2026-12-06'), '2026-11-30');
+  assert.equal(P3.mondayOf('2026-11-30'), '2026-11-30');
+  assert.deepEqual(P3.prevMonths('2026-02', 3), ['2025-12', '2026-01', '2026-02']);
+});
