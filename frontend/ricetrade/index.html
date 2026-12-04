@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — ตลาดข้าวสารส่งออก (หยง · โรงสี · ผู้ส่งออก · ผู้ขนส่ง)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="leaf">🌾</span>
+      <h1>AgroLink Platform</h1>
+    </div>
+    <p class="login-sub">ตลาดข้าวสารส่งออก — หยงเปิดรอบจัดหาให้ผู้ส่งออก โรงสีเสนอราคาหน้าโรงสี ผู้ขนส่งเสนอค่าขนส่งต่อต้นทาง ระบบจัดสรรหลายโรงสีตามต้นทุนถึงโกดังต่ำสุด</p>
+
+    <div id="errorBox" class="error-box"></div>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="claimInput">รหัสยืนยันตัวตนองค์กร (จากระบบยืนยันตัวตนกลาง)</label>
+        <input type="text" id="claimInput" placeholder="เช่น oidc|org-..." autocomplete="off" required />
+        <div class="hint">
+          หมายเหตุ: ระบบยืนยันตัวตน (OIDC) จริงยังไม่ได้เชื่อมต่อในสภาพแวดล้อมนี้ —
+          ช่องนี้จำลองค่า <code>sub claim</code> ขององค์กร ที่ปกติจะมาจากโทเค็นที่ยืนยันตัวตนแล้ว
+          (ค่านี้จะได้รับหลังจากสมัครสมาชิกที่หน้า "สมัครเป็นผู้ให้บริการ")
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" id="loginBtn">เข้าสู่ระบบ</button>
+    </form>
+
+    <div class="divider">เป็นผู้ส่งออก? ใช้บัญชีผู้รับซื้อผลผลิตเดิมเข้าสู่ระบบที่นี่ได้เลย · เป็นผู้ขนส่ง? ใช้บัญชีโลจิสติกส์</div>
+
+    <div class="divider">ยังไม่มีบัญชีองค์กร?</div>
+    <a href="../register-provider.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">สมัครเป็นผู้ให้บริการ</a>
+  </div>
+
+  <script src="../js/agrolink-auth.js" data-session-key="agrolink_ricetrade_session" data-subject-types="organization,organization_member" data-next="dashboard.html"></script>
+  <script src="js/api.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>

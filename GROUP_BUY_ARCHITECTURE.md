@@ -239,3 +239,32 @@ API: `/logistics/vehicles` (+PUT) และ `/logistics/drivers` (logistics.js) 
 
 ยังไม่ทำ: ผูก GPS/ตำแหน่งรถ (`logistics.position` ของระบบติดตามเดิม) กับเที่ยวรถประมูลรวมออเดอร์ · แจ้งเตือน LINE/อีเมลเมื่อรถออก/ถึง
 
+
+## 14. ตลาดข้าวสารส่งออก — หยงดิจิทัล H1–H2 (2026-12-04)
+
+แยกจากประมูลรวมออเดอร์ (ทิศทางกลับกัน: ผู้ซื้อรายเดียว ผู้ขายหลายราย) แต่ใช้ `procurement.receiving_point`, `procurement.product_spec`,
+`procurement.is_transport_member()` และสัญญา/ใบสั่งซื้อเดิม
+
+ข้อตัดสินใจ (ยืนยันกับผู้ใช้ 2026-12-04): AgroLink ไม่ได้เป็นหยง — หยงตัวจริงใช้ระบบ · ระบบจัดสรรแล้วผู้ส่งออกปรับได้ ·
+โรงสีเสนอราคาหน้าโรงสี ผู้ขนส่งเสนอค่าขนส่งต่อต้นทาง · ค่านายหน้าหยงเก็บจากโรงสี (ผู้ส่งออกไม่เห็น) · ชำระเงินนอกระบบในระยะนำร่อง ·
+รายได้ AgroLink = ค่าสมาชิกจากหยง · ตัวอย่างข้าวบังคับก่อนจัดสรร + ตรวจคุณภาพด้วย AI ทั้งที่โรงสีและจุดรับข้าวของผู้ส่งออก = **H3** (รอตรวจ API/ราคา/ความแม่นยำของผู้ให้บริการ)
+
+`backend/db/grant_rice_sourcing.sql` — บทบาท `RiceBroker` · `procurement.broker_membership` (ค่าสมาชิก ชำระถึง สถานะ)
+· `procurement.sourcing_round` (pending_exporter → open → allocating → awaiting_mills → completed | cancelled)
+· `sourcing_offer` (ex_mill | delivered, ปริมาณสูงสุด/ขั้นต่ำ, ต้นทาง) · `sourcing_transport_quote` (ต่อข้อเสนอโรงสี)
+· `sourcing_allocation` (proposed → pending_mill → accepted | declined | expired; source auto/manual/backfill; ต้นทุนถึงโกดัง)
+· `issue_sourcing_documents(round_id)` สัญญา `forward_purchase` + PO (acknowledged) รายโรงสีที่ยืนยัน
+
+`src/lib/riceSourcing.js` — `allocate()` เรียงตามต้นทุนถึงโกดัง (ราคา + ค่าขนส่งต่ำสุด; ราคาส่งถึงไม่บวก; ไม่มีค่าขนส่ง = ข้าม)
+เคารพขั้นต่ำต่อโรงสี/ต่อล็อต สัดส่วนสูงสุด และจำนวนโรงสีสูงสุด · `checkManual()` ตรวจการปรับของผู้ส่งออก · `sweep()` ปิดรอบที่หมดเวลา
+และหมดเวลายืนยันของโรงสี → เลื่อนรายถัดไป → ออกเอกสาร (งาน `rice-sourcing` ทุก 60 วินาที + lazy ตอนเปิดหน้า)
+
+API `routes/ricetrade.js` (mount `/ricetrade`): `/me` · หยง `POST /rounds`, `/rounds/:id/cancel`, `/exporters` · ผู้ส่งออก
+`/rounds/:id/accept|decline`, `PUT /rounds/:id/allocation`, `/allocation/auto`, `/allocation/confirm`, `/receiving-points` · โรงสี `/market`,
+`PUT /rounds/:id/offer`, `/offer/withdraw`, `/allocations/mine`, `/allocations/:id/decision` · ผู้ขนส่ง `/transport/rounds`,
+`PUT /offers/:id/transport-quote`, `/transport-quote/withdraw` · แอดมิน `/admin/rice-brokers`, `/admin/rice-brokers/:orgId/membership`, `/admin/rice-rounds`
+
+ราคาโรงสีปิด (เห็นแค่ชื่อ/จังหวัด) จนปิดรับ · โรงสีและผู้ขนส่งไม่เห็นชื่อผู้ส่งออกจนได้รับจัดสรร · Frontend `frontend/ricetrade/`
+(ส่งต่อเซสชันจากพอร์ทัลผู้รับซื้อ/โลจิสติกส์) · ทดสอบ `test/riceSourcing.test.js`, `test/riceSourcing.db.test.js`
+
+ยังไม่ทำ: H3 ตัวอย่างข้าว + ตรวจคุณภาพด้วย AI สองฝั่งและเทียบผล · H4 แบ่งงวดตามตารางเรือ + ใบส่งสินค้า/เที่ยวรถของรอบข้าว · แจ้งเตือน LINE/อีเมล

@@ -36,7 +36,7 @@ const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
 const SESSION_KEYS = [
   "agrolink_lender_session", "agrolink_buyer_session", "agrolink_machinery_session",
   "agrolink_inputsupplier_session", "agrolink_fertilizermixing_session", "agrolink_marketvenue_session",
-  "agrolink_villagefund_session",
+  "agrolink_villagefund_session", "agrolink_ricetrade_session",
 ];
 
 function findSession() {

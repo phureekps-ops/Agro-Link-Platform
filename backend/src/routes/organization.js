@@ -71,6 +71,9 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
   'FertilizerMixingService',
   'BiomassProducer',
   'BiomassBuyer',
+  // 2026-12-04 หยงดิจิทัล (routes/ricetrade.js) — องค์กรที่มีอยู่แล้ว (เช่น ผู้ส่งออกหรือโรงสีที่สมัครเป็นผู้รับซื้อไว้) ขอเพิ่มบทบาทได้
+  'RiceBroker',
+  'Mill',
 ];
 
 // Kept covering ALL of TractorService/DroneService/HarvesterService/
@@ -92,6 +95,8 @@ const ROLE_LABEL_TH = {
   FertilizerMixingService: 'ผู้ให้บริการผสมปุ๋ยสั่งตัด',
   BiomassProducer: 'ผู้ผลิตสินค้าจากชีวมวล',
   BiomassBuyer: 'ผู้รับซื้อชีวมวล',
+  RiceBroker: 'หยง (ผู้รวบรวมข้าวสารส่งผู้ส่งออก)',
+  Mill: 'โรงสีข้าว',
 };
 
 /**

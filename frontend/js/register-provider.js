@@ -22,7 +22,9 @@
  * dropdown entirely on 2026-07-24 — see ORG_SELF_REGISTER_TYPES in
  * backend/src/routes/auth.js. 'VillageFund' was ADDED to the dropdown on
  * 2026-08-17 for the Farmer 360° View feature — see
- * FARMER_360_ARCHITECTURE.md §6.)
+ * FARMER_360_ARCHITECTURE.md §6. 'Mill' came BACK and 'RiceBroker' was
+ * added on 2026-12-04 for the export-rice market (หยงดิจิทัล) — both land on
+ * frontend/ricetrade/, see backend/src/routes/ricetrade.js.)
  */
 const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
   ? "http://localhost:4000"
@@ -56,6 +58,8 @@ const backHomeLink = document.getElementById("backHomeLink");
 const ORG_TYPE_LABEL = {
   Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
+  RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
+  Mill: "โรงสีข้าว",
   Logistics: "โลจิสติกส์/ขนส่งทั่วไป",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",
@@ -213,6 +217,9 @@ registerForm.addEventListener("submit", async (e) => {
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
+      // ตลาดข้าวสารส่งออก (หยงดิจิทัล, backend/src/routes/ricetrade.js) — หยงและโรงสีใช้พอร์ทัลเดียวกัน
+      RiceBroker: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
+      Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       // Split out of the shared machinery portal into its own dedicated
       // frontend on 2026-09-12 (see frontend/dryingyard/) — listed
       // explicitly here (ahead of the MACHINERY_ORG_TYPES fallback below)

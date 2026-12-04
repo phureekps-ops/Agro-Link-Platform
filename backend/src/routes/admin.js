@@ -2863,6 +2863,83 @@ router.post('/product-specs/:id/retire', async (req, res, next) => {
 
 
 // ============================================================================
+// หยงดิจิทัล (grant_rice_sourcing.sql, routes/ricetrade.js) — ค่าสมาชิกหยง + ภาพรวมรอบจัดหา
+//   GET /admin/rice-brokers                         หยงที่ผ่าน KYB + สมาชิกภาพ
+//   PUT /admin/rice-brokers/:orgId/membership       { monthly_fee, paid_until (YYYY-MM-DD), status, note } บันทึกหลังรับชำระนอกระบบ
+//   GET /admin/rice-rounds                          รอบจัดหาทั้งหมด (ล่าสุดก่อน)
+// ============================================================================
+router.get('/rice-brokers', async (req, res, next) => {
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT o.org_id, o.org_name, o.kyb_status, r.status AS role_status, m.monthly_fee,
+              to_char(m.paid_until, 'YYYY-MM-DD') AS paid_until, m.status AS membership_status, m.note, m.updated_at,
+              (SELECT count(*)::int FROM procurement.sourcing_round s WHERE s.broker_org_id = o.org_id) AS round_count
+         FROM identity.organization o
+         JOIN identity.organization_role r ON r.org_id = o.org_id AND r.role_type = 'RiceBroker'
+         LEFT JOIN procurement.broker_membership m ON m.org_id = o.org_id
+        ORDER BY o.org_name`,
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/rice-brokers/:orgId/membership', async (req, res, next) => {
+  const { orgId } = req.params;
+  const b = req.body || {};
+  const fee = Number(b.monthly_fee);
+  const paidUntil = b.paid_until ? String(b.paid_until) : null;
+  const status = b.status || 'active';
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(orgId))) return res.status(404).json({ error: 'broker_not_found' });
+  if (!(fee >= 0) || fee > 1e7) return res.status(400).json({ error: 'invalid_monthly_fee' });
+  if (paidUntil && !/^\d{4}-\d{2}-\d{2}$/.test(paidUntil)) return res.status(400).json({ error: 'invalid_paid_until' });
+  if (!['active', 'suspended'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
+  try {
+    const row = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const ok = (await client.query(
+        `SELECT 1 FROM identity.organization_role WHERE org_id = $1 AND role_type = 'RiceBroker'`, [orgId],
+      )).rows[0];
+      if (!ok) return null;
+      const { rows } = await client.query(
+        `INSERT INTO procurement.broker_membership (org_id, monthly_fee, paid_until, status, note)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (org_id) DO UPDATE SET monthly_fee = EXCLUDED.monthly_fee, paid_until = EXCLUDED.paid_until,
+           status = EXCLUDED.status, note = EXCLUDED.note, updated_at = now()
+         RETURNING org_id, monthly_fee, to_char(paid_until, 'YYYY-MM-DD') AS paid_until, status, note`,
+        [orgId, fee, paidUntil, status, note],
+      );
+      await logAccess(client, 'write', 'procurement.broker_membership', orgId);
+      return rows[0];
+    });
+    if (!row) return res.status(404).json({ error: 'broker_not_found' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/rice-rounds', async (req, res, next) => {
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT r.round_id, r.round_no, r.product_description, r.quantity, r.quantity_unit, r.status, r.closes_at, r.created_at,
+              b.org_name AS broker_name, e.org_name AS exporter_name,
+              (SELECT count(*)::int FROM procurement.sourcing_offer o WHERE o.round_id = r.round_id AND o.status = 'active') AS offer_count,
+              (SELECT COALESCE(SUM(quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = r.round_id AND a.state = 'accepted') AS accepted_qty
+         FROM procurement.sourcing_round r
+         JOIN identity.organization b ON b.org_id = r.broker_org_id
+         JOIN identity.organization e ON e.org_id = r.exporter_org_id
+        ORDER BY r.created_at DESC LIMIT 200`,
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+
+// ============================================================================
 // ระบบเติมทุนหมุนเวียนสหกรณ์ (Cooperative Working Capital Top-Up) — 2026-08-27
 // ฝั่งแอดมิน: อนุมัติ/ปฏิเสธคำขอวงเงินจากแหล่งทุนภายนอก + ประเมินธรรมาภิบาล +
 // จัดการไดเรกทอรีแหล่งทุน — ตั้งใจแยกจากฝั่งสหกรณ์ (coopcollection.js) เพื่อไม่

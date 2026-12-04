@@ -25,6 +25,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "featured-listings": "รายการแนะนำ",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
+  "rice-trade": "ตลาดข้าวสารส่งออก (หยง)",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   support: "ข้อความสนับสนุน",
 };
@@ -116,7 +117,7 @@ const KYB_STATUS_LABEL = { Pending: "รอตรวจสอบ", Verified: "�
 // migrated.
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
-  Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
+  RiceBroker: "หยง/นายหน้าข้าวสาร", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   TractorService: "บริการรถไถ", DroneService: "บริการโดรน/ฉีดพ่นสารเคมี", HarvesterService: "บริการรถเกี่ยวข้าว",
   TruckService: "บริการรถบรรทุก", DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",
@@ -2610,6 +2611,73 @@ document.getElementById("specListSection").addEventListener("click", async (e) =
 });
 
 // ============================================================
+// 🌾 ตลาดข้าวสารส่งออก (หยงดิจิทัล) — backend/src/routes/admin.js /admin/rice-*
+// ============================================================
+const RICE_ROUND_STATUS_TH = {
+  pending_exporter: "รอผู้ส่งออกตอบรับ", open: "เปิดรับข้อเสนอ", allocating: "รอผู้ส่งออกยืนยันผลจัดสรร",
+  awaiting_mills: "รอโรงสียืนยัน", completed: "ออกเอกสารแล้ว", cancelled: "ยกเลิก",
+};
+function bkkToday() {
+  return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+}
+async function loadRiceTrade() {
+  const bl = document.getElementById("riceBrokerList");
+  const rl = document.getElementById("riceRoundList");
+  if (!bl) return;
+  try {
+    const brokers = await AgroLinkAdminAPI.get("/admin/rice-brokers");
+    const today = bkkToday();
+    bl.innerHTML = brokers.length ? brokers.map((b) => {
+      const active = b.membership_status === "active" && b.paid_until && b.paid_until >= today;
+      const k = escapeHtml(b.org_id);
+      return `
+      <div class="item-card">
+        <div class="row"><span class="title">${escapeHtml(b.org_name)}</span>${active ? '<span class="badge status-approved">สมาชิกใช้งานได้</span>' : '<span class="badge status-pending">ยังไม่ใช้งาน/หมดอายุ</span>'}</div>
+        <div class="detail-line muted">KYB ${escapeHtml(b.kyb_status)} · บทบาทหยง ${escapeHtml(b.role_status)} · เปิดรอบแล้ว ${b.round_count} รอบ${b.paid_until ? ` · ชำระถึง ${escapeHtml(b.paid_until)}` : ""}</div>
+        ${b.note ? `<div class="detail-line muted">หมายเหตุ: ${escapeHtml(b.note)}</div>` : ""}
+        <div class="form-grid" style="margin-top:6px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+          <div class="field"><label>ค่าสมาชิก (บาท/เดือน)</label><input type="number" min="0" step="1" data-rb="fee" data-org="${k}" value="${b.monthly_fee == null ? "" : Number(b.monthly_fee)}"></div>
+          <div class="field"><label>ชำระถึงวันที่</label><input type="date" data-rb="until" data-org="${k}" value="${escapeHtml(b.paid_until || "")}"></div>
+          <div class="field"><label>สถานะ</label><select data-rb="status" data-org="${k}"><option value="active"${b.membership_status === "suspended" ? "" : " selected"}>ใช้งาน</option><option value="suspended"${b.membership_status === "suspended" ? " selected" : ""}>ระงับ</option></select></div>
+          <div class="field"><label>หมายเหตุ (เช่น เลขที่หลักฐานโอน)</label><input type="text" maxlength="500" data-rb="note" data-org="${k}" value="${escapeHtml(b.note || "")}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-rb-save="${k}">บันทึกสมาชิกภาพ</button></div>
+      </div>`;
+    }).join("") : '<div class="empty-state">ยังไม่มีองค์กรที่มีบทบาทหยง</div>';
+  } catch (err) {
+    bl.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+  try {
+    const rounds = await AgroLinkAdminAPI.get("/admin/rice-rounds");
+    rl.innerHTML = rounds.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead><tr>${["รอบ", "สินค้า", "หยง", "ผู้ส่งออก", "ปริมาณ", "ข้อเสนอ", "โรงสียืนยัน", "สถานะ", "เปิดเมื่อ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
+      <tbody>${rounds.map((r) => `<tr>${[escapeHtml(r.round_no), escapeHtml(r.product_description), escapeHtml(r.broker_name), escapeHtml(r.exporter_name),
+        `${Number(r.quantity).toLocaleString("th-TH")} ${escapeHtml(r.quantity_unit)}`, r.offer_count, `${Number(r.accepted_qty).toLocaleString("th-TH")}`,
+        escapeHtml(RICE_ROUND_STATUS_TH[r.status] || r.status), thaiDate(r.created_at)].map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200);">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : '<div class="empty-state">ยังไม่มีรอบจัดหา</div>';
+  } catch (err) {
+    rl.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("riceBrokerList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rb-save]");
+  if (!b) return;
+  const org = b.dataset.rbSave;
+  const f = (k) => document.querySelector(`[data-rb="${k}"][data-org="${CSS.escape(org)}"]`).value.trim();
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.put(`/admin/rice-brokers/${org}/membership`, {
+      monthly_fee: Number(f("fee") || 0), paid_until: f("until") || null, status: f("status"), note: f("note") || null,
+    });
+    toast("บันทึกสมาชิกภาพหยงแล้ว");
+    await loadRiceTrade();
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${err.message || ""}`, true);
+    b.disabled = false;
+  }
+});
+
+// ============================================================
 // ระบบเติมทุนหมุนเวียนสหกรณ์ (เดิมอยู่ที่ capital-topup.html/
 // js/capital-topup.js แยกหน้า — รวมเข้ามาที่นี่)
 // หมายเหตุ: ไฟล์เดิมมี thaiDate() ของตัวเองที่จริงๆ format เหมือนกับ
@@ -3435,6 +3503,7 @@ initAgrimap();
 initFeaturedListings();
 initGroupBuys();
 loadProductSpecs();
+loadRiceTrade();
 initCapitalTopup();
 initSupport();
 initProductiveAlliance();
