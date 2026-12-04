@@ -1173,7 +1173,8 @@ function auctionBrowseCard(a) {
   if (a.bid_visibility === "sealed") lowestText = `ประมูลแบบปิด — ไม่แสดงราคาระหว่างประมูล (มีผู้เสนอราคา ${a.bid_count} ราย)`;
   // ประกาศล่วงหน้า: ยังเสนอราคาไม่ได้จนถึงเวลาเริ่ม
   if (a.is_scheduled) lowestText = `📅 ประกาศล่วงหน้า — เริ่มรับราคา ${thaiDate(a.starts_at)}`;
-  const showBidForm = rfqIsOrganization && a.status === "open" && !a.is_scheduled;
+  // ประมูลรวมออเดอร์ใช้ฟอร์มราคาส่งถึงรายปลายทางในประกาศ (../js/group-buy-delivery.js) แทนฟอร์มนี้
+  const showBidForm = rfqIsOrganization && a.status === "open" && !a.is_scheduled && !a.group_buy_id;
   return `
     <div class="item-card" data-auction-id="${a.auction_id}"${a.group_buy_id ? ' style="grid-column:1/-1;"' : ""}>
       <div class="row">
@@ -1682,6 +1683,7 @@ async function refreshRfq() {
     loadContractsMine(),
     loadPurchaseOrdersMine(),
     loadGroupBuyDeliveryNotes(),
+    loadGroupBuyAwards(),
   ]);
   if (rfqIsOrganization) await loadRfqMyQuotes();
 }
@@ -1731,7 +1733,20 @@ async function loadGroupBuyDeliveryNotes() {
     el.innerHTML = `<div class="empty-state">โหลดใบส่งสินค้าไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
 }
+// ผลประมูลรวมออเดอร์ที่ชนะ: รอผู้ซื้ออนุมัติ / ยืนยันขายตามปริมาณที่เหลือ
+async function loadGroupBuyAwards() {
+  const el = document.getElementById("groupBuyAwardsSection");
+  if (!el || !window.AgroLinkGroupBuyUI) return;
+  try {
+    el.innerHTML = AgroLinkGroupBuyUI.awardsSellerHtml(await AgroLinkInputSupplierAPI.get("/procurement/group-buy-awards/mine"));
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดผลประมูลไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
 if (window.AgroLinkGroupBuyUI) {
+  AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyAwardsSection"), {
+    api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyAwards(), loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },
+  });
   AgroLinkGroupBuyUI.bind(document.getElementById("auctionBrowseSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadAuctionsBrowse });
   AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyDeliveryNotesSection"), {
     api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },

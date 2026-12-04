@@ -39,6 +39,14 @@ window.AgroLinkGroupBuyUI = (() => {
     delivery_note_not_dispatchable: "ใบส่งสินค้านี้ส่งออกไปแล้ว",
     transport_booking_not_cancellable: "ยกเลิกไม่ได้แล้ว (ผู้ขนส่งออกเดินทางแล้ว)",
     cannot_select_own_offer: "เลือกข้อเสนอของตนเองไม่ได้",
+    price_required_for_every_buyer: "ต้องใส่ราคาส่งถึงให้ครบทุกผู้ซื้อ",
+    invalid_destination_price: "ราคาส่งถึงต้องมากกว่า 0",
+    auction_not_open: "การประมูลนี้ปิดรับราคาแล้ว",
+    bid_not_competitive: "ต้นทุนรวมที่เสนอต้องต่ำกว่าข้อเสนอต่ำสุดปัจจุบัน",
+    kyb_not_verified: "องค์กรของท่านยังไม่ผ่านการยืนยัน KYB",
+    approval_closed: "ช่วงอนุมัติปิดแล้ว",
+    already_decided: "ท่านตัดสินใจรายการนี้ไปแล้ว",
+    reason_required: "กรุณาระบุเหตุผล",
     delivery_note_already_booked: "ใบส่งสินค้านี้เรียกใช้ผู้ขนส่งไปแล้ว",
     delivery_note_already_dispatched: "ใบส่งสินค้านี้ส่งออกไปแล้ว",
     delivery_note_booked_with_carrier: "ใบนี้อยู่ในงานของผู้ขนส่งแล้ว — ผู้ขนส่งเป็นผู้บันทึกออกเดินทาง",
@@ -112,7 +120,134 @@ window.AgroLinkGroupBuyUI = (() => {
         <div class="detail-line muted">เลือกผู้ขนส่งไว้ล่วงหน้าเพื่อใช้คิดราคาส่งถึง — ถ้าท่านชนะการประมูล ผู้ขนส่งที่เลือกไว้ตอนปิดประมูลถือเป็นผู้ขนส่งที่ตกลงกันไว้:
           ท่านรับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณที่ประมูลได้ ส่วนที่เหลือหารถเที่ยวเปล่าหรือขนส่งเองได้</div>
         ${offers}
+        ${!a.is_carrier && a.accepting_offers && !a.is_scheduled ? bidFormHtml(a) : ""}
       </div>`;
+  }
+
+  /** ราคาส่งถึงรายปลายทาง (Mode B): ราคาต่อหน่วยแยกต่อผู้ซื้อ ระบบรวมเป็นต้นทุนรวมถึงปลายทาง */
+  function bidFormHtml(a) {
+    const unit = esc(a.target_unit || "หน่วย");
+    const key = esc(a.auction_id);
+    return `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--gray-200);">
+        <div class="detail-line" style="font-weight:700;">💰 เสนอราคาส่งถึงผู้ซื้อแต่ละราย (บาท/${unit})</div>
+        <div class="detail-line muted">ใส่ราคาเดียวกันทุกปลายทาง หรือแยกตามระยะทางก็ได้ · ระบบจัดอันดับจากต้นทุนรวมถึงปลายทาง${a.bid_visibility === "sealed" ? " · ประมูลแบบปิด ไม่มีใครเห็นราคาจนปิดตลาด เสนอใหม่ได้จนหมดเวลา" : ""}</div>
+        <div class="action-row" style="display:flex; gap:8px; align-items:center;">
+          <input type="number" min="0.01" step="0.01" placeholder="ราคาเดียวทุกปลายทาง" data-gb-fill-all="${key}" style="max-width:200px;" />
+        </div>
+        ${table(["ผู้ซื้อ", "จังหวัด", "ปริมาณ", `ราคาส่งถึง (บาท/${unit})`, "รวม (บาท)"], a.buyers.map((b) => [
+          esc(b.org_name), esc(b.delivery_province), `${qty(b.quantity)} ${unit}`,
+          `<input type="number" min="0.01" step="0.01" style="max-width:140px;" data-gb-bid-price="${key}" data-participant="${esc(b.participant_id)}" data-qty="${esc(b.quantity)}">`,
+          `<span data-gb-bid-line="${key}" data-participant="${esc(b.participant_id)}">-</span>`,
+        ]))}
+        <div class="detail-line" style="margin-top:6px;" data-gb-bid-total="${key}">ต้นทุนรวมถึงปลายทาง: -</div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-submit-bid="${key}">ส่งราคาเสนอ</button></div>
+      </div>`;
+  }
+
+  function refreshBidTotals(container, key) {
+    let total = 0;
+    let q = 0;
+    let complete = true;
+    container.querySelectorAll(`[data-gb-bid-price="${CSS.escape(key)}"]`).forEach((i) => {
+      const price = Number(i.value);
+      const line = container.querySelector(`[data-gb-bid-line="${CSS.escape(key)}"][data-participant="${CSS.escape(i.dataset.participant)}"]`);
+      if (price > 0) {
+        total += price * Number(i.dataset.qty);
+        q += Number(i.dataset.qty);
+        if (line) line.textContent = money(price * Number(i.dataset.qty));
+      } else {
+        complete = false;
+        if (line) line.textContent = "-";
+      }
+    });
+    const el = container.querySelector(`[data-gb-bid-total="${CSS.escape(key)}"]`);
+    if (el) el.textContent = complete && q ? `ต้นทุนรวมถึงปลายทาง ${money(total)} บาท · เฉลี่ย ${money(total / q)} บาท/หน่วย` : "ต้นทุนรวมถึงปลายทาง: ใส่ราคาให้ครบทุกผู้ซื้อ";
+  }
+
+  // ------------------------------------------------------------ ผลประมูล: ใบแจ้งต้นทุน อนุมัติ ยืนยันกลุ่ม
+  const AWARD_STATUS = {
+    pending_approval: ["รอผู้ซื้ออนุมัติ", "status-pending"],
+    seller_reconfirm: ["รอผู้ขายยืนยันปริมาณที่เหลือ", "status-pending"],
+    ready: ["พร้อมให้หัวขบวนยืนยันแผนกลุ่ม", "status-active"],
+    confirmed: ["ยืนยันแผนแล้ว — ออกเอกสารแล้ว", "status-approved"],
+    cancelled: ["ยกเลิก", "status-declined"],
+  };
+  const LINE_DECISION = {
+    pending: ["รออนุมัติ", "status-pending"],
+    approved: ["อนุมัติแล้ว", "status-approved"],
+    declined: ["ไม่อนุมัติ", "status-declined"],
+    expired: ["ไม่ตอบภายในเวลา", "status-declined"],
+  };
+  const cacheAwards = {};
+
+  function awardHtml(aw) {
+    cacheAwards[aw.group_buy_id] = aw;
+    const unit = esc(aw.target_unit || "หน่วย");
+    const id = esc(aw.group_buy_id);
+    const mine = aw.my_line;
+    const parts = [`
+      <div class="detail-line" style="font-weight:700; margin-top:6px;">🧾 ผลประมูล — ผู้ขาย ${esc(aw.seller_name)} ${badge(AWARD_STATUS, aw.status)}</div>
+      ${aw.status === "pending_approval" ? `<div class="detail-line muted">อนุมัติได้ถึง ${dt(aw.approval_deadline)} · ไม่ตอบภายในเวลาถือว่าไม่อนุมัติ</div>` : ""}
+      ${aw.cancelled_reason ? `<div class="detail-line muted">เหตุผล: ${esc(aw.cancelled_reason)}</div>` : ""}`];
+    if (mine) {
+      parts.push(`
+        <div class="detail-line">ต้นทุนของท่าน: ${qty(mine.quantity)} ${unit} × ${money(mine.delivered_unit_price)} = <strong>${money(mine.amount)} บาท</strong> (ราคาส่งถึง ${esc(mine.delivery_province)}) ${badge(LINE_DECISION, mine.decision)}</div>
+        <div class="action-row">
+          <button type="button" class="btn btn-ghost btn-sm" data-gb-print-statement="${id}">พิมพ์ใบแจ้งต้นทุน</button>
+          ${aw.status === "pending_approval" && mine.decision === "pending" ? `
+            <button type="button" class="btn btn-approve btn-sm" data-gb-award-approve="${id}">อนุมัติต้นทุนนี้</button>
+            <button type="button" class="btn btn-decline btn-sm" data-gb-award-decline="${id}">ไม่อนุมัติ</button>` : ""}
+        </div>`);
+    }
+    if (aw.is_lead || aw.is_seller) {
+      parts.push(`
+        <div class="detail-line muted">อนุมัติแล้ว ${aw.summary.approved}/${aw.summary.buyers} ราย · ${qty(aw.summary.approved_quantity)}/${qty(aw.summary.total_quantity)} ${unit}${aw.committed_carrier_name ? ` · ผู้ขนส่งที่ตกลงไว้: ${esc(aw.committed_carrier_name)}` : ""}</div>
+        ${table(["ผู้ซื้อ", "ปริมาณ", "ราคาส่งถึง", "ยอด (บาท)", "สถานะ"], aw.lines.map((l) => [
+          `${esc(l.buyer_name)}<br><span class="muted">จ.${esc(l.delivery_province)}</span>`, `${qty(l.quantity)} ${unit}`, money(l.delivered_unit_price), money(l.amount),
+          `${badge(LINE_DECISION, l.decision)}${l.decision_note ? `<br><span class="muted">${esc(l.decision_note)}</span>` : ""}`,
+        ]))}`);
+    }
+    if (aw.is_seller && aw.status === "seller_reconfirm") {
+      parts.push(`
+        <div class="detail-line">มีผู้ซื้อไม่อนุมัติ — ปริมาณเหลือ ${qty(aw.summary.approved_quantity)} ${unit} ท่านยังขายตามราคาเดิมหรือไม่?</div>
+        <div class="action-row">
+          <button type="button" class="btn btn-approve btn-sm" data-gb-seller-accept="${id}">ยืนยันขายตามปริมาณที่เหลือ</button>
+          <button type="button" class="btn btn-decline btn-sm" data-gb-seller-decline="${id}">ไม่ขาย (ยกเลิกผลประมูล)</button>
+        </div>`);
+    }
+    if (aw.is_lead && aw.status === "ready") {
+      parts.push(`
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-award-confirm="${id}">ยืนยันแผนกลุ่ม — ออกใบสั่งซื้อและใบส่งสินค้า</button></div>
+        <p style="font-size:12px; color:var(--gray-500); margin:4px 0 0;">ระบบออกสัญญา ใบสั่งซื้อ และใบส่งสินค้าให้ผู้ซื้อที่อนุมัติแต่ละราย ตามราคาส่งถึงของแต่ละราย</p>`);
+    }
+    return parts.join("");
+  }
+
+  function awardsSellerHtml(list) {
+    const open = (list || []).filter((aw) => aw.status !== "confirmed");
+    if (!open.length) return `<div class="empty-state">ไม่มีผลประมูลที่รอดำเนินการ</div>`;
+    return open.map((aw) => `<div class="item-card" style="grid-column:1/-1;"><div class="row"><span class="title">${esc(aw.product_description)}</span></div>${awardHtml(aw)}</div>`).join("");
+  }
+
+  function printStatement(aw) {
+    const l = aw.my_line;
+    if (!l) return;
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบแจ้งต้นทุน</title>
+      <style>body{font-family:Sarabun,Tahoma,sans-serif;margin:32px;color:#222}h1{font-size:22px;margin:0 0 4px}
+      table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #999;padding:8px;text-align:left}.muted{color:#666;font-size:13px}
+      @media print{button{display:none}}</style></head><body>
+      <button onclick="window.print()" style="float:right">พิมพ์</button>
+      <h1>ใบแจ้งต้นทุน — ประมูลรวมออเดอร์</h1>
+      <div>ผู้ซื้อ <strong>${esc(l.buyer_name)}</strong> · ผู้ขาย ${esc(aw.seller_name)} · สหกรณ์หัวขบวน ${esc(aw.lead_org_name || "-")}</div>
+      <div class="muted">สถานที่ส่งมอบ ${esc(l.delivery_address)} จ.${esc(l.delivery_province)}</div>
+      <table><thead><tr><th>รายการ</th><th>ปริมาณ</th><th>ราคาส่งถึง (บาท/หน่วย)</th><th>จำนวนเงิน (บาท)</th></tr></thead>
+      <tbody><tr><td>${esc(aw.product_description)}</td><td>${qty(l.quantity)} ${esc(l.quantity_unit || "")}</td><td>${money(l.delivered_unit_price)}</td><td>${money(l.amount)}</td></tr></tbody></table>
+      <p class="muted">ราคารวมค่าขนส่งถึงสถานที่ส่งมอบแล้ว · ผลการตัดสินใจ: ${esc((LINE_DECISION[l.decision] || [l.decision])[0])}${aw.status === "pending_approval" ? ` · อนุมัติได้ถึง ${dt(aw.approval_deadline)}` : ""}</p>
+      </body></html>`);
+    w.document.close();
   }
 
   async function fillAnnouncements(root, api) {
@@ -276,6 +411,16 @@ window.AgroLinkGroupBuyUI = (() => {
       btn.disabled = true;
       try { await fn(); if (okMsg) say(okMsg); if (reload) await reload(); } catch (err) { say(errText(err), true); btn.disabled = false; }
     };
+    container.addEventListener("input", (e) => {
+      const fill = e.target.closest("[data-gb-fill-all]");
+      const one = e.target.closest("[data-gb-bid-price]");
+      if (fill) {
+        container.querySelectorAll(`[data-gb-bid-price="${CSS.escape(fill.dataset.gbFillAll)}"]`).forEach((i) => { i.value = fill.value; });
+        refreshBidTotals(container, fill.dataset.gbFillAll);
+      } else if (one) {
+        refreshBidTotals(container, one.dataset.gbBidPrice);
+      }
+    });
     container.addEventListener("click", async (e) => {
       const t = (sel) => e.target.closest(sel);
       let b;
@@ -314,6 +459,38 @@ window.AgroLinkGroupBuyUI = (() => {
       } else if ((b = t("[data-gb-withdraw-offer]"))) {
         if (!confirm("ถอนข้อเสนอค่าขนส่งนี้?")) return;
         await run(b, () => api.post(`/procurement/transport/announcements/${b.dataset.gbWithdrawOffer}/offer/withdraw`, {}), "ถอนข้อเสนอแล้ว");
+      } else if ((b = t("[data-gb-submit-bid]"))) {
+        const key = b.dataset.gbSubmitBid;
+        const prices = Array.from(container.querySelectorAll(`[data-gb-bid-price="${CSS.escape(key)}"]`))
+          .map((i) => ({ participant_id: i.dataset.participant, delivered_unit_price: Number(i.value) }));
+        if (prices.some((p) => !(p.delivered_unit_price > 0))) { say("ใส่ราคาส่งถึงให้ครบทุกผู้ซื้อ", true); return; }
+        const total = Array.from(container.querySelectorAll(`[data-gb-bid-price="${CSS.escape(key)}"]`)).reduce((t2, i) => t2 + Number(i.dataset.qty), 0);
+        b.disabled = true;
+        try {
+          const r = await api.post(`/procurement/auctions/${key}/bids`, { destination_prices: prices, bid_quantity: total });
+          say(r.is_leading === undefined ? "ส่งราคาเสนอแล้ว" : (r.is_leading ? "ส่งราคาแล้ว — ขณะนี้ท่านเสนอต้นทุนรวมต่ำสุด" : "ส่งราคาแล้ว — ยังมีผู้เสนอต้นทุนรวมต่ำกว่า"));
+          if (reload) await reload();
+        } catch (err) { say(errText(err), true); b.disabled = false; }
+      } else if ((b = t("[data-gb-award-approve]"))) {
+        if (!confirm("อนุมัติต้นทุนนี้? เมื่อหัวขบวนยืนยันแผนกลุ่ม ระบบจะออกใบสั่งซื้อในนามสหกรณ์ของท่าน")) return;
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbAwardApprove}/award/decision`, { decision: "approve" }), "อนุมัติแล้ว");
+      } else if ((b = t("[data-gb-award-decline]"))) {
+        const note = prompt("เหตุผลที่ไม่อนุมัติ (หัวขบวนและผู้ขายจะเห็น)");
+        if (!note || !note.trim()) return;
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbAwardDecline}/award/decision`, { decision: "decline", note: note.trim() }), "บันทึกว่าไม่อนุมัติแล้ว");
+      } else if ((b = t("[data-gb-seller-accept]"))) {
+        if (!confirm("ยืนยันขายตามปริมาณที่เหลือในราคาเดิม?")) return;
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbSellerAccept}/award/seller-decision`, { accept: true }), "ยืนยันแล้ว — รอหัวขบวนยืนยันแผนกลุ่ม");
+      } else if ((b = t("[data-gb-seller-decline]"))) {
+        const note = prompt("เหตุผลที่ไม่ขายตามปริมาณที่เหลือ (ผลประมูลจะถูกยกเลิก)");
+        if (note === null) return;
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbSellerDecline}/award/seller-decision`, { accept: false, note: note.trim() || undefined }), "ยกเลิกผลประมูลแล้ว");
+      } else if ((b = t("[data-gb-award-confirm]"))) {
+        if (!confirm("ยืนยันแผนกลุ่ม? ระบบจะออกสัญญา ใบสั่งซื้อ และใบส่งสินค้าให้ผู้ซื้อที่อนุมัติทุกราย")) return;
+        await run(b, () => api.post(`/procurement/group-buys/${b.dataset.gbAwardConfirm}/award/confirm`, {}), "ยืนยันแผนกลุ่มแล้ว — ออกเอกสารให้ผู้ซื้อแต่ละรายแล้ว");
+      } else if ((b = t("[data-gb-print-statement]"))) {
+        const aw = cacheAwards[b.dataset.gbPrintStatement];
+        if (aw) printStatement(aw);
       } else if ((b = t("[data-gb-booking-status]"))) {
         const st = b.dataset.status;
         if (st === "declined" && !confirm("ปฏิเสธงานนี้?")) return;
@@ -324,5 +501,5 @@ window.AgroLinkGroupBuyUI = (() => {
 
   const setNotes = (notes) => { cache.notes = notes || []; };
 
-  return { setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml, carrierBookingsHtml, printDeliveryNote, bind, errText };
+  return { awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml, carrierBookingsHtml, printDeliveryNote, bind, errText };
 })();

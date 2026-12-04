@@ -2540,8 +2540,16 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   const { id } = req.params;
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
-    duration_minutes: durationRaw,
+    duration_minutes: durationRaw, approval_hours: approvalHoursRaw,
   } = req.body || {};
+  // เวลาที่ให้ผู้ซื้อแต่ละรายอนุมัติต้นทุนหลังปิดประมูล (grant_group_buy_approval.sql) ค่าเริ่มต้น 48 ชม.
+  let approvalHours = 48;
+  if (approvalHoursRaw !== undefined && approvalHoursRaw !== null && approvalHoursRaw !== '') {
+    approvalHours = Number(approvalHoursRaw);
+    if (!Number.isInteger(approvalHours) || approvalHours < 1 || approvalHours > 336) {
+      return res.status(400).json({ error: 'invalid_approval_hours', min: 1, max: 336 });
+    }
+  }
 
   if (!leadOrgId) return res.status(400).json({ error: 'lead_org_id_required' });
   // ประกาศล่วงหน้า (grant_group_buy_fulfillment.sql): เลือกวัน-เวลาเริ่มรับราคาได้ (ไม่ระบุ = เริ่มทันที)
@@ -2642,9 +2650,9 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
       await client.query(
         `UPDATE procurement.group_buy
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
-                converted_by_subject_id = $4, award_mode = 'per_buyer', updated_at = now()
+                converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, updated_at = now()
           WHERE group_buy_id = $1`,
-        [id, leadOrgId, rfqId, subjectId],
+        [id, leadOrgId, rfqId, subjectId, approvalHours],
       );
 
       await logAccess(client, 'write', 'procurement.group_buy', id);

@@ -206,7 +206,8 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 mp.delivery_address AS my_delivery_address, mp.delivery_province AS my_delivery_province,
                 mp.contact_name AS my_contact_name, mp.contact_phone AS my_contact_phone,
                 dn.delivery_note_id AS my_delivery_note_id, dn.delivery_note_no AS my_delivery_note_no,
-                dn.status AS my_delivery_note_status
+                dn.status AS my_delivery_note_status,
+                aw.status AS award_status, aw.approval_deadline AS award_approval_deadline, al.decision AS my_award_decision
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
@@ -215,10 +216,13 @@ router.get('/group-buys/mine', async (req, res, next) => {
            LEFT JOIN procurement.group_buy_settlement_plan sp ON sp.group_buy_id = gb.group_buy_id
            LEFT JOIN procurement.auction au ON au.rfq_id = gb.converted_rfq_id
            LEFT JOIN procurement.group_buy_delivery_note dn ON dn.group_buy_id = gb.group_buy_id AND dn.buyer_org_id = $1
+           LEFT JOIN procurement.group_buy_award aw ON aw.group_buy_id = gb.group_buy_id
+           LEFT JOIN procurement.group_buy_award_line al ON al.group_buy_id = gb.group_buy_id AND al.buyer_org_id = $1
           WHERE gb.initiator_org_id = $1 OR mp.participant_id IS NOT NULL
           GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status,
                    mp.delivery_address, mp.delivery_province, mp.contact_name, mp.contact_phone,
-                   sp.plan_id, sp.status, sp.settlement_mode, au.auction_id, dn.delivery_note_id
+                   sp.plan_id, sp.status, sp.settlement_mode, au.auction_id, dn.delivery_note_id,
+                   aw.group_buy_id, al.group_buy_id, al.participant_id
           ORDER BY gb.created_at DESC`,
         [subjectId],
       );

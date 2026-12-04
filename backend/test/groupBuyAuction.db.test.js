@@ -355,8 +355,36 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
 
     assert.equal((await call(S1.tok, 'POST', `/procurement/auctions/${aid}/bids`, { bid_price: 15000, bid_quantity: 20 }, 409)).error, 'group_buy_requires_full_quantity');
     await call(S1.tok, 'POST', `/procurement/auctions/${aid}/bids`, { bid_price: 15800, bid_quantity: 30 }, 201);
-    await call(S2.tok, 'POST', `/procurement/auctions/${aid}/bids`, { bid_price: 15500 }, 201);
+    // ราคาส่งถึงรายปลายทาง (Mode B): ต้องครบทุกผู้ซื้อ · ราคาเสนอ = ค่าเฉลี่ยถ่วงน้ำหนักตามปริมาณ
+    const pid = (n) => ann.buyers.find((x) => x.org_name.includes(n)).participant_id;
+    const dest = [{ participant_id: pid('หัวขบวน A'), delivered_unit_price: 15400 }, { participant_id: pid('สหกรณ์ B'), delivered_unit_price: 15500 }, { participant_id: pid('สหกรณ์ C'), delivered_unit_price: 15700 }];
+    assert.equal((await call(S2.tok, 'POST', `/procurement/auctions/${aid}/bids`, { destination_prices: dest.slice(0, 2) }, 400)).error, 'price_required_for_every_buyer');
+    await call(S2.tok, 'POST', `/procurement/auctions/${aid}/bids`, { destination_prices: dest }, 201);
     await call(A.tok, 'POST', `/procurement/auctions/${aid}/close`, {});
+
+    // ยังไม่ออกเอกสารจนกว่าผู้ซื้ออนุมัติต้นทุนของตนและหัวขบวนยืนยันแผนกลุ่ม
+    assert.equal((await call(S2.tok, 'GET', '/procurement/delivery-notes/mine')).filter((n) => n.group_buy_id === gb).length, 0);
+    const awardUrl = `/procurement/group-buys/${gb}/award`;
+    const awB = await call(B.tok, 'GET', awardUrl);
+    assert.equal(awB.status, 'pending_approval');
+    assert.equal(awB.lines.length, 1, 'ผู้ซื้อเห็นเฉพาะต้นทุนของตน');
+    assert.equal(Number(awB.my_line.delivered_unit_price), 15500);
+    assert.equal(Number(awB.my_line.amount), 155000);
+    assert.match(awB.seller_name, /ผู้ขายแม่ปุ๋ย 2/);
+    const awA = await call(A.tok, 'GET', awardUrl);
+    assert.equal(awA.is_lead, true);
+    assert.equal(awA.lines.length, 3);
+    assert.equal(Number(awA.average_delivered_price), 15493.33, '(14×15,400 + 10×15,500 + 6×15,700) ÷ 30');
+    assert.equal((await call(S2.tok, 'GET', awardUrl)).is_seller, true);
+    await call(S1.tok, 'GET', awardUrl, undefined, 404);
+    assert.equal((await call(A.tok, 'POST', `${awardUrl}/confirm`, {}, 409)).error, 'cannot_confirm_award');
+    await call(B.tok, 'POST', `${awardUrl}/decision`, { decision: 'decline' }, 400);
+    for (const who of [A, B, C]) await call(who.tok, 'POST', `${awardUrl}/decision`, { decision: 'approve' });
+    assert.equal((await call(B.tok, 'POST', `${awardUrl}/decision`, { decision: 'approve' }, 409)).error, 'approval_closed');
+    assert.match((await call(B.tok, 'POST', `${awardUrl}/confirm`, {}, 409)).detail, /หัวขบวน/);
+    const conf = await call(A.tok, 'POST', `${awardUrl}/confirm`, {});
+    assert.equal(conf.delivery_notes, 3);
+    assert.equal(conf.award.status, 'confirmed');
 
     // ใบส่งสินค้าแยกรายผู้ซื้อ ตามปริมาณและที่อยู่ที่แจ้งไว้ ราคาส่งถึง
     const notes = (await call(S2.tok, 'GET', '/procurement/delivery-notes/mine')).filter((n) => n.group_buy_id === gb);
@@ -366,6 +394,8 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     assert.equal(Number(nB.quantity), 10);
     assert.equal(Number(nB.amount), 155000);
     assert.equal(nC.delivery_province, 'มหาสารคาม');
+    assert.equal(Number(nC.unit_price), 15700, 'ราคาส่งถึงรายปลายทาง');
+    assert.equal(Number(notes.find((n) => n.buyer_name.includes('หัวขบวน A')).amount), 14 * 15400);
     assert.ok(nB.committed_offer_id, 'ผู้ขนส่งที่เลือกไว้ตอนปิดประมูล = ผู้ขนส่งที่ตกลงกันไว้');
     assert.equal(nB.contact_phone, '0812345678', 'ผู้ชนะเห็นผู้ติดต่อในใบส่งสินค้า');
     assert.ok(/^DN-/.test(nB.delivery_note_no) && nB.is_seller && nB.status === 'issued');
@@ -431,6 +461,53 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     const mineA = (await call(A.tok, 'GET', '/procurement/group-buys/mine')).find((x) => x.group_buy_id === gb);
     assert.equal(mineA.award_mode, 'per_buyer');
     assert.ok(mineA.my_delivery_note_no);
+  });
+
+  await t.test('ผู้ซื้อไม่อนุมัติ/ไม่ตอบภายในเวลา → ผู้ขายยืนยันปริมาณที่เหลือ → ยืนยันแผนกลุ่ม · ผู้ขายปฏิเสธ = ยกเลิกผลประมูล', async () => {
+    async function round(label) {
+      const g = (await call(A.tok, 'POST', '/procurement/group-buys', {
+        category: 'input_product', product_description: `ปุ๋ย ${label}`, target_unit: 'ตัน', min_total_qty: 1,
+        closes_at: new Date(Date.now() + 864e5).toISOString(),
+      }, 201)).group_buy_id;
+      await call(A.tok, 'POST', `/procurement/group-buys/${g}/join`, { requested_qty: 6, ...addr('A') }, 201);
+      await call(B.tok, 'POST', `/procurement/group-buys/${g}/join`, { requested_qty: 4, ...addr('B') }, 201);
+      await call(C.tok, 'POST', `/procurement/group-buys/${g}/join`, { requested_qty: 2, ...addr('C') }, 201);
+      const { auction } = await call(ADMIN, 'POST', `/admin/group-buys/${g}/convert`, { lead_org_id: A.id, duration_minutes: 60, approval_hours: 24, bid_visibility: 'sealed' }, 201);
+      await call(S2.tok, 'POST', `/procurement/auctions/${auction.auction_id}/bids`, { bid_price: 15000 }, 201);
+      await call(A.tok, 'POST', `/procurement/auctions/${auction.auction_id}/close`, {});
+      return g;
+    }
+    const g1 = await round('ไม่อนุมัติบางราย');
+    const u1 = `/procurement/group-buys/${g1}/award`;
+    const dl = Date.parse((await call(A.tok, 'GET', u1)).approval_deadline) - Date.now();
+    assert.ok(dl > 23 * 3600e3 && dl <= 24 * 3600e3, 'เวลาอนุมัติ 24 ชม. ตามที่ตั้ง');
+    await call(A.tok, 'POST', `${u1}/decision`, { decision: 'approve' });
+    await call(B.tok, 'POST', `${u1}/decision`, { decision: 'decline', note: 'งบไม่พอรอบนี้' });
+    // C ไม่ตอบจนหมดเวลา
+    await db.query(`UPDATE procurement.group_buy_award SET approval_deadline = now() - interval '1 minute' WHERE group_buy_id = $1`, [g1]);
+    const st = await call(A.tok, 'GET', u1);
+    assert.equal(st.status, 'seller_reconfirm');
+    assert.equal(st.lines.find((l) => l.buyer_org_id === C.id).decision, 'expired');
+    assert.equal(st.summary.approved_quantity, 6);
+    assert.match((await call(A.tok, 'POST', `${u1}/confirm`, {}, 409)).detail, /ผู้ขาย/);
+    await call(B.tok, 'POST', `${u1}/seller-decision`, { accept: true }, 409);
+    assert.equal((await call(S2.tok, 'POST', `${u1}/seller-decision`, { accept: true })).status, 'ready');
+    assert.equal((await call(A.tok, 'POST', `${u1}/confirm`, {})).delivery_notes, 1);
+    const n1 = (await call(S2.tok, 'GET', '/procurement/delivery-notes/mine')).filter((n) => n.group_buy_id === g1);
+    assert.deepEqual(n1.map((n) => Number(n.quantity)), [6]);
+    assert.equal((await call(B.tok, 'GET', '/procurement/delivery-notes/mine')).filter((n) => n.group_buy_id === g1).length, 0);
+
+    const g2 = await round('ผู้ขายปฏิเสธ');
+    const u2 = `/procurement/group-buys/${g2}/award`;
+    await call(A.tok, 'POST', `${u2}/decision`, { decision: 'approve' });
+    await call(B.tok, 'POST', `${u2}/decision`, { decision: 'decline', note: 'ไม่ต้องการแล้ว' });
+    await call(C.tok, 'POST', `${u2}/decision`, { decision: 'approve' });
+    assert.equal((await call(S2.tok, 'POST', `${u2}/seller-decision`, { accept: false, note: 'ปริมาณไม่คุ้มขนส่ง' })).status, 'cancelled');
+    await call(A.tok, 'POST', `${u2}/confirm`, {}, 409);
+    const mainC = (await db.query('SELECT c.status FROM procurement.group_buy gb JOIN procurement.rfq r ON r.rfq_id = gb.converted_rfq_id JOIN contract.contract c ON c.contract_id = r.contract_id WHERE gb.group_buy_id = $1', [g2])).rows[0];
+    assert.equal(mainC.status, 'terminated');
+    const mine = (await call(S2.tok, 'GET', '/procurement/group-buy-awards/mine')).find((a) => a.group_buy_id === g2);
+    assert.equal(mine.status, 'cancelled');
   });
 
   assert.doesNotMatch(log, /Unhandled|TypeError|ReferenceError/);

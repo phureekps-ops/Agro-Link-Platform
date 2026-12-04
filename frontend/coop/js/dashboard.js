@@ -5016,7 +5016,7 @@ function groupBuyMineCard(gb) {
     && (gb.is_lead || gb.my_participation_status === "joined");
 
   return `
-    <div class="item-card" data-group-buy-id="${gb.group_buy_id}">
+    <div class="item-card" data-group-buy-id="${gb.group_buy_id}"${gb.award_status && gb.is_lead ? ' style="grid-column:1/-1;"' : ""}>
       <div class="row">
         <span class="title">${escapeHtml(gb.product_description)}</span>
         <span class="badge ${badgeClass}">${escapeHtml(GROUP_BUY_STATUS_LABEL_TH[gb.status] || gb.status)}</span>
@@ -5027,6 +5027,7 @@ function groupBuyMineCard(gb) {
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
       <div class="detail-line muted">${gb.status === "collecting" ? "ปิดรับสมัครภายใน" : "เปิดเมื่อ"} ${thaiDate(gb.status === "collecting" ? gb.closes_at : gb.created_at)}</div>
       ${deliveryBlock}
+      ${gb.award_status ? `<div data-gb-award="${gb.group_buy_id}"><div class="detail-line muted">กำลังโหลดผลประมูล…</div></div>` : ""}
       ${actions}
       ${showSettlement ? `<div data-gb-settlement="${gb.group_buy_id}" data-gb-unit="${escapeHtml(gb.target_unit || "")}"><div class="detail-line muted">กำลังโหลดส่วนแบ่งต้นทุน…</div></div>` : ""}
     </div>
@@ -5034,6 +5035,19 @@ function groupBuyMineCard(gb) {
 }
 
 /** เติมรายการส่วนแบ่งต้นทุนใต้การ์ดรอบที่มีแผนแล้ว (GET /procurement/group-buys/:id/settlement) */
+/** ผลประมูล: ใบแจ้งต้นทุนรายผู้ซื้อ อนุมัติ/ไม่อนุมัติ และ (หัวขบวน) ยืนยันแผนกลุ่ม */
+async function loadGroupBuyAwards() {
+  const slots = Array.from(document.querySelectorAll("#groupBuyMineSection [data-gb-award]"));
+  await Promise.all(slots.map(async (slot) => {
+    try {
+      const aw = await AgroLinkCoopAPI.get(`/procurement/group-buys/${slot.dataset.gbAward}/award`);
+      slot.innerHTML = window.AgroLinkGroupBuyUI ? AgroLinkGroupBuyUI.awardHtml(aw) : "";
+    } catch (err) {
+      slot.innerHTML = `<div class="detail-line muted">โหลดผลประมูลไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+    }
+  }));
+}
+
 async function loadGroupBuySettlements() {
   const slots = Array.from(document.querySelectorAll("#groupBuyMineSection [data-gb-settlement]"));
   await Promise.all(slots.map(async (slot) => {
@@ -5076,7 +5090,7 @@ async function loadGroupBuyMine() {
     el.innerHTML = list.length === 0
       ? `<div class="empty-state">ยังไม่มีรอบของท่าน — เปิดรอบใหม่หรือเข้าร่วมรอบที่เปิดอยู่ด้านบน</div>`
       : list.map(groupBuyMineCard).join("");
-    await loadGroupBuySettlements();
+    await Promise.all([loadGroupBuySettlements(), loadGroupBuyAwards()]);
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดรอบของฉันไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }

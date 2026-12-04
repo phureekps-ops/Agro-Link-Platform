@@ -2278,6 +2278,15 @@ function convertFormHtml(groupBuyId, participants) {
           <div class="detail-line muted" id="convertClosePreview-${groupBuyId}">ปิดตลาดอัตโนมัติ 1 ชั่วโมงหลังเริ่มรับราคา</div>
         </div>
         <div class="field">
+          <label for="convertApprovalHours-${groupBuyId}">เวลาให้ผู้ซื้ออนุมัติต้นทุนหลังปิดตลาด</label>
+          <select id="convertApprovalHours-${groupBuyId}">
+            <option value="24">24 ชั่วโมง</option>
+            <option value="48" selected>48 ชั่วโมง</option>
+            <option value="72">72 ชั่วโมง</option>
+            <option value="168">7 วัน</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="convertBidVisibility-${groupBuyId}">รูปแบบการประมูล</label>
           <select id="convertBidVisibility-${groupBuyId}">
             <option value="sealed">ปิดราคาทั้งหมดจนกว่าจะปิดประมูล (แนะนำ)</option>
@@ -2402,6 +2411,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
       await AgroLinkAdminAPI.post(`/admin/group-buys/${groupBuyId}/convert`, {
         lead_org_id: leadOrgId,
         duration_minutes: timing.minutes || undefined,
+        approval_hours: Number(document.getElementById(`convertApprovalHours-${groupBuyId}`).value),
         closes_at: timing.closesAt ? timing.closesAt.toISOString() : undefined,
         starts_at: startsAtDate ? startsAtDate.toISOString() : undefined,
         bid_visibility: bidVisibility,

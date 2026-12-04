@@ -181,3 +181,14 @@ flowchart TD
 
 ยังไม่ทำ: ระบบค่าสมาชิกผู้ขนส่งจริง · ตัดค่าธรรมเนียม 5% อัตโนมัติ · แจ้งเตือนผู้ขนส่งทางอีเมล/LINE · เชื่อมกระดานรถเที่ยวเปล่าเข้ากับใบส่งสินค้าโดยตรง
 
+---
+
+## 11. ราคาส่งถึงรายปลายทาง + อนุมัติรายผู้ซื้อ + ยืนยันแผนกลุ่ม (ระยะ 1 ส่วน A, 2026-12-04)
+
+`backend/db/grant_group_buy_approval.sql` — `auction_bid_destination` (ราคาส่งถึงต่อผู้ซื้อ; bid_price = ต้นทุนรวม ÷ ปริมาณรวม) ·
+`group_buy_award` + `group_buy_award_line` (ข้อเสนอผลการจัดซื้อ) · `split_group_buy_award()` เปลี่ยนเป็นสร้างข้อเสนอรออนุมัติ ·
+`refresh_group_buy_award()` (หมดเวลา → expired; ครบ → ready / seller_reconfirm / cancelled) · `seller_decide_group_buy_award()` ·
+`confirm_group_buy_award()` (หัวขบวน → ออกสัญญา/PO/ใบส่งสินค้ารายผู้ซื้อที่อนุมัติ) ·
+API ใน `routes/groupBuyFulfillment.js`: `GET /group-buys/:id/award`, `POST …/award/decision`, `…/award/seller-decision`, `…/award/confirm`, `GET /group-buy-awards/mine` ·
+ราคารายปลายทางใน `POST /procurement/auctions/:id/bids` (`destination_prices`, `lib/groupBuyBids.js`)
+

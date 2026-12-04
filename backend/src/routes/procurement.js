@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
+const { perBuyerGroupBuyId, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
 
 const router = express.Router();
 
@@ -1092,9 +1093,14 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
     return res.status(403).json({ error: 'organization_subject_required' });
   }
   const { id } = req.params;
-  const { bid_price: bidPriceRaw, bid_quantity: bidQuantityRaw, message, lot_id: lotId } = req.body || {};
-  const bidPrice = Number(bidPriceRaw);
-  if (!Number.isFinite(bidPrice) || bidPrice <= 0) {
+  const {
+    bid_price: bidPriceRaw, bid_quantity: bidQuantityRaw, message, lot_id: lotId,
+    destination_prices: destinationPrices,
+  } = req.body || {};
+  // ราคาส่งถึงรายปลายทาง (ประมูลรวมออเดอร์, lib/groupBuyBids.js): bid_price คำนวณจากราคารายปลายทาง
+  const hasDestinationPrices = Array.isArray(destinationPrices) && destinationPrices.length > 0;
+  let bidPrice = Number(bidPriceRaw);
+  if (!hasDestinationPrices && (!Number.isFinite(bidPrice) || bidPrice <= 0)) {
     return res.status(400).json({ error: 'invalid_bid_price' });
   }
   if (bidQuantityRaw !== undefined && bidQuantityRaw !== null
@@ -1145,6 +1151,16 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
         return { partialQty: Number(auction.quantity) };
       }
 
+      let destinationLines = null;
+      if (hasDestinationPrices) {
+        const gbId = auction.is_group_buy ? await perBuyerGroupBuyId(client, auction.rfq_id) : null;
+        if (!gbId) return { destNotAllowed: true };
+        const priced = await priceDestinationBid(client, gbId, destinationPrices);
+        if (priced.error) return { destError: priced };
+        bidPrice = priced.bidPrice;
+        destinationLines = priced.lines;
+      }
+
       const sealed = auction.bid_visibility === 'sealed';
       let currentLowest = null;
       if (!sealed) {
@@ -1174,6 +1190,7 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
         [id, subject.subjectId, bidPrice, bidQuantityRaw || null, message || null, lotId || null],
       );
       await logAccess(client, 'write', 'procurement.auction_bid', rows[0].bid_id);
+      if (destinationLines) await saveDestinationLines(client, rows[0].bid_id, destinationLines);
 
       if (sealed) {
         const { isLeading } = await computeLeadingStatus(client, id, subject.subjectId);
@@ -1200,6 +1217,8 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
     if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
     if (result.partialQty) return res.status(409).json({ error: 'group_buy_requires_full_quantity', quantity: result.partialQty });
+    if (result.destNotAllowed) return res.status(400).json({ error: 'destination_prices_only_for_group_buy' });
+    if (result.destError) return res.status(400).json({ error: result.destError.error, missing: result.destError.detail });
     if (result.notCompetitive) {
       return res.status(409).json({ error: 'bid_not_competitive', current_lowest_bid: result.currentLowest });
     }

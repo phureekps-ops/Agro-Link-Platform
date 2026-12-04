@@ -21,6 +21,11 @@ const router = express.Router();
  *   POST /transport/bookings/:id/status                 ผู้ขนส่ง: รับงาน/ปฏิเสธ/ออกเดินทาง/ส่งถึง
  *   GET  /delivery-notes/mine                           ผู้ขาย/ผู้ซื้อ/ผู้ขนส่ง
  *   POST /delivery-notes/:id/dispatch                   ผู้ขาย: บันทึกส่งของออกเอง (รถเที่ยวเปล่า/ขนส่งเอง)
+ *   GET  /group-buys/:id/award                          ใบแจ้งต้นทุน/ผลประมูล (ผู้ซื้อเห็นของตน · หัวขบวน/ผู้ขายเห็นทุกราย)
+ *   POST /group-buys/:id/award/decision                 ผู้ซื้อ: อนุมัติ/ไม่อนุมัติต้นทุนของตน
+ *   POST /group-buys/:id/award/seller-decision          ผู้ขาย: ยืนยันขายตามปริมาณที่เหลือ (มีผู้ซื้อไม่อนุมัติ)
+ *   POST /group-buys/:id/award/confirm                  หัวขบวน: ยืนยันแผนกลุ่ม → ออกเอกสารรายผู้ซื้อ
+ *   GET  /group-buy-awards/mine                         ผู้ขาย: ผลประมูลที่ชนะ
  *
  * เงื่อนไขการใช้ผู้ขนส่ง (2026-12-02):
  *   - ค่าธรรมเนียมแพลตฟอร์ม TRANSPORT_FEE_PERCENT (5%) ของค่าขนส่งที่ผู้ขนส่งเรียกเก็บ — บันทึกในแต่ละงาน
@@ -527,6 +532,141 @@ router.post('/delivery-notes/:id/dispatch', wrap(async (req, res) => {
     await logAccess(client, 'write', 'procurement.group_buy_delivery_note', dn.delivery_note_id);
   });
   res.json({ status: 'dispatched' });
+}));
+
+// ---------------------------------------------------------------- ผลประมูล: ใบแจ้งต้นทุน อนุมัติรายผู้ซื้อ ยืนยันกลุ่ม
+// (backend/db/grant_group_buy_approval.sql) ปิดประมูลแล้ว → ผู้ซื้อแต่ละรายอนุมัติต้นทุนของตน →
+// ผู้ขายยืนยันกรณีปริมาณลดลง → สหกรณ์หัวขบวนยืนยันแผนกลุ่ม → ออกสัญญา/PO/ใบส่งสินค้า
+
+const AWARD_SELECT = `
+  SELECT aw.group_buy_id, aw.status, aw.approval_deadline, aw.seller_decision, aw.seller_decided_at, aw.seller_note,
+         aw.confirmed_at, aw.cancelled_reason, aw.created_at, aw.seller_org_id,
+         s.org_name AS seller_name, gb.product_description, gb.target_unit, gb.lead_org_id, lo.org_name AS lead_org_name,
+         b.bid_price AS average_delivered_price, co.org_name AS committed_carrier_name
+    FROM procurement.group_buy_award aw
+    JOIN procurement.group_buy gb ON gb.group_buy_id = aw.group_buy_id
+    JOIN identity.organization s ON s.org_id = aw.seller_org_id
+    LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
+    JOIN procurement.auction_bid b ON b.bid_id = aw.winning_bid_id
+    LEFT JOIN procurement.transport_offer t ON t.offer_id = aw.committed_offer_id
+    LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id`;
+
+async function loadAward(client, groupBuyId, me) {
+  await client.query('SELECT procurement.refresh_group_buy_award($1)', [groupBuyId]);
+  const aw = (await client.query(`${AWARD_SELECT} WHERE aw.group_buy_id = $1`, [groupBuyId])).rows[0];
+  if (!aw) fail(404, 'award_not_found');
+  const lines = (await client.query(
+    `SELECT al.participant_id, al.buyer_org_id, o.org_name AS buyer_name, al.quantity, al.quantity_unit,
+            al.delivered_unit_price, al.amount, al.decision, al.decided_at, al.decision_note,
+            p.delivery_address, p.delivery_province
+       FROM procurement.group_buy_award_line al
+       JOIN identity.organization o ON o.org_id = al.buyer_org_id
+       JOIN procurement.group_buy_participant p ON p.participant_id = al.participant_id
+      WHERE al.group_buy_id = $1 ORDER BY al.quantity DESC`, [groupBuyId],
+  )).rows;
+  const isSeller = aw.seller_org_id === me;
+  const isLead = aw.lead_org_id === me;
+  const mine = lines.find((l) => l.buyer_org_id === me) || null;
+  if (!isSeller && !isLead && !mine) fail(404, 'award_not_found');
+  const summary = {
+    buyers: lines.length,
+    approved: lines.filter((l) => l.decision === 'approved').length,
+    pending: lines.filter((l) => l.decision === 'pending').length,
+    declined: lines.filter((l) => ['declined', 'expired'].includes(l.decision)).length,
+    total_quantity: lines.reduce((t, l) => t + Number(l.quantity), 0),
+    approved_quantity: lines.filter((l) => l.decision === 'approved').reduce((t, l) => t + Number(l.quantity), 0),
+  };
+  return {
+    ...aw, is_seller: isSeller, is_lead: isLead, summary,
+    // ผู้ซื้อทั่วไปเห็นเฉพาะต้นทุนของตน · หัวขบวนและผู้ขายเห็นทุกราย
+    lines: isSeller || isLead ? lines : [mine],
+    my_line: mine,
+  };
+}
+
+router.get('/group-buys/:id/award', wrap(async (req, res) => {
+  needUuid(req.params.id, 'award_not_found');
+  res.json(await db(req, (client) => loadAward(client, req.params.id, req.subject.subjectId)));
+}));
+
+router.post('/group-buys/:id/award/decision', wrap(async (req, res) => {
+  needUuid(req.params.id, 'award_not_found');
+  const me = req.subject.subjectId;
+  const decision = String((req.body && req.body.decision) || '');
+  if (!['approve', 'decline'].includes(decision)) fail(400, 'invalid_decision');
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 1000) : null;
+  if (decision === 'decline' && !note) fail(400, 'reason_required');
+  const out = await db(req, async (client) => {
+    await client.query('SELECT procurement.refresh_group_buy_award($1)', [req.params.id]);
+    const aw = (await client.query('SELECT status FROM procurement.group_buy_award WHERE group_buy_id = $1', [req.params.id])).rows[0];
+    if (!aw) fail(404, 'award_not_found');
+    if (aw.status !== 'pending_approval') fail(409, 'approval_closed', { current_status: aw.status });
+    const upd = await client.query(
+      `UPDATE procurement.group_buy_award_line SET decision = $3, decided_at = now(), decision_note = $4
+        WHERE group_buy_id = $1 AND buyer_org_id = $2 AND decision = 'pending' RETURNING participant_id`,
+      [req.params.id, me, decision === 'approve' ? 'approved' : 'declined', note],
+    );
+    if (!upd.rowCount) {
+      const has = (await client.query('SELECT decision FROM procurement.group_buy_award_line WHERE group_buy_id = $1 AND buyer_org_id = $2', [req.params.id, me])).rows[0];
+      if (!has) fail(404, 'award_not_found');
+      fail(409, 'already_decided', { decision: has.decision });
+    }
+    await logAccess(client, 'write', 'procurement.group_buy_award_line', upd.rows[0].participant_id);
+    return loadAward(client, req.params.id, me);
+  });
+  res.json(out);
+}));
+
+async function businessCall(client, sql, params, code) {
+  try {
+    return (await client.query(sql, params)).rows[0];
+  } catch (e) {
+    if (e.code === 'P0001') fail(409, code, { detail: e.message });
+    throw e;
+  }
+}
+
+router.post('/group-buys/:id/award/seller-decision', wrap(async (req, res) => {
+  needUuid(req.params.id, 'award_not_found');
+  const me = req.subject.subjectId;
+  const accept = req.body && req.body.accept === true;
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 1000) : null;
+  const out = await db(req, async (client) => {
+    await businessCall(client, 'SELECT procurement.seller_decide_group_buy_award($1, $2, $3, $4) AS status',
+      [req.params.id, me, accept, note], 'cannot_decide_award');
+    await logAccess(client, 'write', 'procurement.group_buy_award', req.params.id);
+    return loadAward(client, req.params.id, me);
+  });
+  res.json(out);
+}));
+
+router.post('/group-buys/:id/award/confirm', wrap(async (req, res) => {
+  needUuid(req.params.id, 'award_not_found');
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    const r = await businessCall(client, 'SELECT procurement.confirm_group_buy_award($1, $2) AS n',
+      [req.params.id, me], 'cannot_confirm_award');
+    await logAccess(client, 'write', 'procurement.group_buy_award', req.params.id);
+    return { delivery_notes: r.n, award: await loadAward(client, req.params.id, me) };
+  });
+  res.json(out);
+}));
+
+/** GET /procurement/group-buy-awards/mine — ผู้ขาย: ผลประมูลรวมออเดอร์ที่ตนชนะ (ล่าสุดก่อน) */
+router.get('/group-buy-awards/mine', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    const ids = (await client.query(
+      `SELECT group_buy_id FROM procurement.group_buy_award WHERE seller_org_id = $1 ORDER BY created_at DESC LIMIT 50`, [me],
+    )).rows;
+    const list = [];
+    for (const { group_buy_id: id } of ids) {
+      // eslint-disable-next-line no-await-in-loop
+      list.push(await loadAward(client, id, me));
+    }
+    return list;
+  });
+  res.json(out);
 }));
 
 module.exports = router;
