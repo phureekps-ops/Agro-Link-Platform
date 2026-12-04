@@ -9,6 +9,7 @@
  *   AgroLinkGroupBuyUI.bind(container, { api, toast, reload })   ผูกปุ่มทั้งหมด
  *   AgroLinkGroupBuyUI.receivingText(snapshot) / specHtml(spec)   เงื่อนไขจุดรับของ / สเปกกลาง (grant_collective_master_data.sql)
  *   AgroLinkGroupBuyUI.trackingHtml(note)                         สถานะการจัดส่ง (เที่ยวรถ/รถ/คนขับ/เวลาถึง) — grant_group_buy_shipment.sql
+ *   AgroLinkGroupBuyUI.sellerFeesHtml(data)                       ผู้ขาย: ค่าธรรมเนียมการขายที่ต้องจ่าย AgroLink + แจ้งโอน — grant_seller_fee.sql
  */
 window.AgroLinkGroupBuyUI = (() => {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,6 +64,8 @@ window.AgroLinkGroupBuyUI = (() => {
   }
 
   const ERR = {
+    invalid_bank_ref: "กรอกเลขอ้างอิงการโอน", invalid_paid_on: "วันที่โอนต้องไม่ใช่วันในอนาคต",
+    invalid_evidence_url: "ลิงก์หลักฐานต้องขึ้นต้นด้วย https://", charge_not_due: "รายการนี้แจ้งโอนแล้วหรือปิดแล้ว",
     auction_not_started: "ยังไม่ถึงเวลาเริ่มรับราคา",
     auction_closed: "ประกาศนี้ปิดรับแล้ว",
     not_transport_member: "บัญชีของท่านยังไม่เป็นสมาชิกผู้ให้บริการขนส่งที่ยืนยันแล้ว",
@@ -182,6 +185,7 @@ window.AgroLinkGroupBuyUI = (() => {
         <div class="detail-line" style="font-weight:700;">📦 ประมูลรวมออเดอร์ — ${esc(a.price_terms)}</div>
         <div class="detail-line muted">${a.is_scheduled ? `ประกาศล่วงหน้า · เริ่มรับราคา ${dt(a.starts_at)}` : `เปิดรับราคาตั้งแต่ ${dt(a.starts_at)}`} · ปิดรับราคา ${dt(a.closes_at)} (เปิดให้เสนอราคา ${span(a.starts_at, a.closes_at)}) · ต้องเสนอขายครบ ${qty(a.total_quantity)} ${unit}</div>
         ${specHtml(a.spec)}
+        ${a.seller_fee_percent != null && !a.is_carrier ? `<div class="detail-line">💳 ค่าธรรมเนียมการขาย AgroLink <strong>${qty(a.seller_fee_percent)}%</strong> ของยอดที่ได้รับเงินจริง — ผู้ขายจ่ายหลังผู้ซื้อชำระ (ไม่แสดงให้ผู้ซื้อเห็น · คิดรวมในราคาที่เสนอเอง)</div>` : ""}
         <div class="detail-line" style="margin-top:6px; font-weight:700;">ผู้ซื้อ ${a.buyers.length} ราย</div>
         ${buyers}
         <div class="detail-line" style="margin-top:10px; font-weight:700;">🚚 ข้อเสนอค่าขนส่งจากผู้ให้บริการขนส่ง (บาท ต่อปลายทาง)</div>
@@ -257,7 +261,8 @@ window.AgroLinkGroupBuyUI = (() => {
     const parts = [`
       <div class="detail-line" style="font-weight:700; margin-top:6px;">🧾 ผลประมูล — ผู้ขาย ${esc(aw.seller_name)} ${badge(AWARD_STATUS, aw.status)}</div>
       ${aw.status === "pending_approval" ? `<div class="detail-line muted">อนุมัติได้ถึง ${dt(aw.approval_deadline)} · ไม่ตอบภายในเวลาถือว่าไม่อนุมัติ</div>` : ""}
-      ${aw.cancelled_reason ? `<div class="detail-line muted">เหตุผล: ${esc(aw.cancelled_reason)}</div>` : ""}`];
+      ${aw.cancelled_reason ? `<div class="detail-line muted">เหตุผล: ${esc(aw.cancelled_reason)}</div>` : ""}
+      ${aw.is_seller && aw.seller_fee_percent ? `<div class="detail-line muted">💳 ค่าธรรมเนียมการขาย ${qty(aw.seller_fee_percent)}% ของยอดที่ได้รับเงิน — ระบบแจ้งยอดเมื่อผู้ซื้อแต่ละรายชำระ</div>` : ""}`];
     if (mine) {
       parts.push(`
         <div class="detail-line">ต้นทุนของท่าน: ${qty(mine.quantity)} ${unit} × ${money(mine.delivered_unit_price)} = <strong>${money(mine.amount)} บาท</strong> (ราคาส่งถึง ${esc(mine.delivery_province)}) ${badge(LINE_DECISION, mine.decision)}</div>
@@ -296,6 +301,38 @@ window.AgroLinkGroupBuyUI = (() => {
     const open = (list || []).filter((aw) => aw.status !== "confirmed");
     if (!open.length) return `<div class="empty-state">ไม่มีผลประมูลที่รอดำเนินการ</div>`;
     return open.map((aw) => `<div class="item-card" style="grid-column:1/-1;"><div class="row"><span class="title">${esc(aw.product_description)}</span></div>${awardHtml(aw)}</div>`).join("");
+  }
+
+  // ------------------------------------------------------------ ค่าธรรมเนียมการขาย (ผู้ขาย)
+  const FEE_STATUS = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอทีมงานตรวจ", "status-pending"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
+  function sellerFeesHtml(data) {
+    const list = (data && data.charges) || [];
+    if (!list.length) return `<div class="empty-state">ยังไม่มีค่าธรรมเนียมที่ต้องชำระ — ระบบแจ้งยอดเมื่อผู้ซื้อชำระใบแจ้งหนี้ของรอบประมูลรวมออเดอร์</div>`;
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const head = `
+      <div class="item-card" style="grid-column:1/-1;">
+        <div class="detail-line">ค้างชำระ <strong>${money(data.outstanding)} บาท</strong> · ชำระภายใน ${esc(data.due_days)} วันหลังได้รับเงินจากผู้ซื้อ</div>
+        ${data.payment_instructions ? `<div class="detail-line muted">วิธีชำระ: ${esc(data.payment_instructions)}</div>` : '<div class="detail-line muted">วิธีชำระ: ติดต่อทีมงาน AgroLink</div>'}
+      </div>`;
+    return head + list.map((c) => {
+      const k = esc(c.charge_id);
+      const late = c.status === "due" && c.due_date < today;
+      return `
+      <div class="item-card" style="grid-column:1/-1;">
+        <div class="row"><span class="title">${esc(c.charge_no)} — ${esc(c.product_description)}</span>${badge(FEE_STATUS, c.status)}</div>
+        <div class="detail-line"><strong>${money(c.fee_amount)} บาท</strong> = ${money(c.base_amount)} × ${qty(c.fee_percent)}% · ใบแจ้งหนี้ ${esc(c.invoice_no)}</div>
+        <div class="detail-line ${late ? "" : "muted"}" ${late ? 'style="color:#b42318;"' : ""}>ครบกำหนด ${esc(c.due_date)}${late ? " (เลยกำหนด)" : ""}${c.reported_at ? ` · แจ้งโอน ${esc(c.paid_on || "")} อ้างอิง ${esc(c.bank_ref || "")}` : ""}</div>
+        ${c.decision_note ? `<div class="detail-line muted">ทีมงาน: ${esc(c.decision_note)}</div>` : ""}
+        ${c.status === "due" ? `
+          <div class="form-grid" style="margin-top:6px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+            <div class="field"><label>วันที่โอน</label><input type="date" max="${today}" value="${today}" data-fee-f="paid_on" data-fee="${k}"></div>
+            <div class="field"><label>เลขอ้างอิงการโอน</label><input type="text" maxlength="120" data-fee-f="bank_ref" data-fee="${k}"></div>
+            <div class="field"><label>ลิงก์หลักฐาน (https:// ถ้ามี)</label><input type="url" data-fee-f="evidence_url" data-fee="${k}"></div>
+            <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-fee-f="note" data-fee="${k}"></div>
+          </div>
+          <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-fee-report="${k}">แจ้งโอนค่าธรรมเนียม</button></div>` : ""}
+      </div>`;
+    }).join("");
   }
 
   function printStatement(aw) {
@@ -597,6 +634,12 @@ window.AgroLinkGroupBuyUI = (() => {
       } else if ((b = t("[data-gb-print-statement]"))) {
         const aw = cacheAwards[b.dataset.gbPrintStatement];
         if (aw) printStatement(aw);
+      } else if ((b = t("[data-gb-fee-report]"))) {
+        const id = b.dataset.gbFeeReport;
+        const f = (k) => (container.querySelector(`[data-fee-f="${k}"][data-fee="${CSS.escape(id)}"]`).value || "").trim();
+        await run(b, () => api.post(`/procurement/seller-fees/${id}/report`, {
+          paid_on: f("paid_on"), bank_ref: f("bank_ref"), evidence_url: f("evidence_url") || null, note: f("note") || null,
+        }), "แจ้งโอนแล้ว — รอทีมงาน AgroLink ตรวจยอด");
       } else if ((b = t("[data-gb-booking-status]"))) {
         const st = b.dataset.status;
         if (st === "declined" && !confirm("ปฏิเสธงานนี้?")) return;
@@ -609,6 +652,6 @@ window.AgroLinkGroupBuyUI = (() => {
 
   return {
     awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml,
-    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH, trackingHtml, noteById,
+    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH, trackingHtml, noteById, sellerFeesHtml,
   };
 })();

@@ -274,3 +274,20 @@ API `routes/ricetrade.js` (mount `/ricetrade`): `/me` · หยง `POST /rounds
 (ส่งต่อเซสชันจากพอร์ทัลผู้รับซื้อ/โลจิสติกส์) · ทดสอบ `test/riceSourcing.test.js`, `test/riceSourcing.db.test.js`
 
 ยังไม่ทำ: H3 ตัวอย่างข้าว + ตรวจคุณภาพด้วย AI สองฝั่งและเทียบผล · H4 แบ่งงวดตามตารางเรือ + ใบส่งสินค้า/เที่ยวรถของรอบข้าว · แจ้งเตือน LINE/อีเมล
+
+## 15. ค่าธรรมเนียมการขายจากผู้ขาย (ข้อตัดสินใจที่ 7, 2026-12-04)
+
+ตัดสินแล้ว: ผู้ขายจ่ายหลังได้รับเงิน ไม่เปิดเผยต่อผู้ซื้อ · อัตรากำหนดได้ในระบบ: ค่าเริ่มต้น + รายหมวดสินค้า + รายรอบ · ล็อกกับรอบตอนเริ่มประมูล
+· ค่าเริ่มต้นตั้งจากผลประหยัดของรอบนำร่อง (เริ่มที่ 0%)
+
+`backend/db/grant_seller_fee.sql` — `procurement.seller_fee_rate` (scope `default` | `category:<หมวด>`, 0–20%) · `seller_fee_config`
+(วิธีชำระ, จำนวนวันที่ต้องชำระ) · `group_buy.seller_fee_percent/source/locked_at` + trigger ห้ามแก้หลังล็อก ·
+`resolve_seller_fee(category, round_percent)` (รายรอบ > รายหมวด > ค่าเริ่มต้น) · `seller_fee_charge` (due → reported → paid | waived;
+reported → due เมื่อทีมงานไม่พบยอด) · trigger `invoice_paid_seller_fee` บน `procurement.invoice` เมื่อสถานะเป็น paid (ทั้งโอนนอกระบบและ ledger)
+หา group buy จาก PO ด้วย `group_buy_of_po()` (ใบส่งสินค้ารายผู้ซื้อ หรือ rfq.contract_id ของรอบแบบหัวขบวนรับรวม) · ยอด = ยอดใบแจ้งหนี้ × อัตราที่ล็อก
+
+API: แอดมิน `/admin/seller-fees/settings`, `PUT /admin/seller-fees/rates/:scope`, `PUT /admin/seller-fees/config`, `/admin/seller-fees/charges`,
+`/charges/:id/confirm|reject|waive` · `POST /admin/group-buys/:id/convert` รับ `seller_fee_percent` (เว้นว่าง = ไม่กำหนดรายรอบ) แล้วล็อก ·
+ผู้ขาย `GET /procurement/seller-fees/mine`, `POST /procurement/seller-fees/:id/report` · `GET /procurement/group-buy-auctions/:id` แนบ
+`seller_fee_percent` เฉพาะผู้ที่ไม่ใช่ผู้ซื้อ/หัวขบวนของรอบ · `GET /procurement/group-buys/:id/award` แนบเฉพาะผู้ขาย ·
+`GET /procurement/group-buys/:id` (สหกรณ์) ตัดฟิลด์ค่าธรรมเนียมออก · ทดสอบ `test/sellerFee.db.test.js`

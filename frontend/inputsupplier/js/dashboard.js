@@ -1719,7 +1719,7 @@ init();
 
 // ปุ่มแจ้งโอน/ยืนยันรับเงินนอกระบบใต้ใบแจ้งหนี้ (../js/offline-payment.js)
 if (window.AgroLinkOfflinePay) {
-  AgroLinkOfflinePay.bind(document.getElementById("purchaseOrdersMineSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadPurchaseOrdersMine });
+  AgroLinkOfflinePay.bind(document.getElementById("purchaseOrdersMineSection"), { api: AgroLinkInputSupplierAPI, toast, reload: async () => { await loadPurchaseOrdersMine(); await loadSellerFees(); } });
 }
 
 // ประมูลรวมออเดอร์: ข้อเสนอขนส่ง (เลือกไว้ล่วงหน้า) + ใบส่งสินค้ารายผู้ซื้อเมื่อชนะ (../js/group-buy-delivery.js)
@@ -1731,6 +1731,16 @@ async function loadGroupBuyDeliveryNotes() {
     el.innerHTML = AgroLinkGroupBuyUI.deliveryNotesHtml(notes);
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดใบส่งสินค้าไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+// ค่าธรรมเนียมการขาย (ข้อตัดสินใจที่ 7): ยอดเกิดเมื่อผู้ซื้อชำระ → ผู้ขายแจ้งโอน → ทีมงานยืนยัน
+async function loadSellerFees() {
+  const el = document.getElementById("sellerFeesSection");
+  if (!el || !window.AgroLinkGroupBuyUI) return;
+  try {
+    el.innerHTML = AgroLinkGroupBuyUI.sellerFeesHtml(await AgroLinkInputSupplierAPI.get("/procurement/seller-fees/mine"));
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดค่าธรรมเนียมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
 }
 // ผลประมูลรวมออเดอร์ที่ชนะ: รอผู้ซื้ออนุมัติ / ยืนยันขายตามปริมาณที่เหลือ
@@ -1748,6 +1758,8 @@ if (window.AgroLinkGroupBuyUI) {
     api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyAwards(), loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },
   });
   AgroLinkGroupBuyUI.bind(document.getElementById("auctionBrowseSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadAuctionsBrowse });
+  AgroLinkGroupBuyUI.bind(document.getElementById("sellerFeesSection"), { api: AgroLinkInputSupplierAPI, toast, reload: loadSellerFees });
+  loadSellerFees();
   AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyDeliveryNotesSection"), {
     api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },
   });

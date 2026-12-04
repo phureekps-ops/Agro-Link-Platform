@@ -26,6 +26,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ตลาดข้าวสารส่งออก (หยง)",
+  "seller-fees": "ค่าธรรมเนียมการขาย",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   support: "ข้อความสนับสนุน",
 };
@@ -2199,7 +2200,7 @@ function groupBuyCard(gb) {
       <div class="detail-line" style="font-weight:700;">${groupBuyProgressLine(gb)}</div>
       ${gb.spec_code ? `<div class="detail-line">📐 สเปก ${escapeHtml(gb.spec_code)} v${gb.spec_version} — ${escapeHtml(gb.spec_name || "")}</div>` : ""}
       <div class="detail-line muted">ปิดรับสมัครภายใน ${thaiDateTime(gb.closes_at)}${readyToConvert ? " — พร้อมแปลงเป็นประมูลแล้ว" : ""}</div>
-      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
+      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}${gb.seller_fee_percent != null ? ` · ค่าธรรมเนียมการขาย ${Number(gb.seller_fee_percent)}% (ล็อกแล้ว · ${escapeHtml({ round: "รายรอบ", category: "รายหมวด", default: "ค่าเริ่มต้น" }[gb.seller_fee_source] || "")})` : ""}</div>` : ""}
       ${gb.status === "collecting" ? `
         <div class="action-row">
           <button type="button" class="btn btn-approve btn-sm" data-toggle-convert-form="${gb.group_buy_id}">แปลงเป็นประมูล (เลือกสหกรณ์หัวขบวน)</button>
@@ -2297,6 +2298,10 @@ function convertFormHtml(groupBuyId, participants, detail) {
             <option value="72">72 ชั่วโมง</option>
             <option value="168">7 วัน</option>
           </select>
+        </div>
+        <div class="field">
+          <label for="convertSellerFee-${groupBuyId}">ค่าธรรมเนียมการขายรอบนี้ (%) — ผู้ขายจ่าย ผู้ซื้อไม่เห็น</label>
+          <input type="number" min="0" max="20" step="0.01" id="convertSellerFee-${groupBuyId}" placeholder="เว้นว่าง = ${escapeHtml(sellerFeeDefaultText(detail && detail.groupBuy ? detail.groupBuy.category : null))}" />
         </div>
         <div class="field">
           <label for="convertBidVisibility-${groupBuyId}">รูปแบบการประมูล</label>
@@ -2429,6 +2434,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         starts_at: startsAtDate ? startsAtDate.toISOString() : undefined,
         bid_visibility: bidVisibility,
         spec_id: document.getElementById(`convertSpec-${groupBuyId}`).value || null,
+        seller_fee_percent: document.getElementById(`convertSellerFee-${groupBuyId}`).value.trim() || null,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
@@ -2440,6 +2446,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         closes_at_must_be_after_starts_at: "วันปิดต้องหลังวันเริ่ม",
         invalid_duration_minutes: "ระยะเวลาเปิดรับราคาต้องอยู่ระหว่าง 5 นาที ถึง 30 วัน",
         spec_not_active: "สเปกที่เลือกยังไม่เปิดใช้",
+        invalid_seller_fee_percent: "ค่าธรรมเนียมการขายต้องอยู่ระหว่าง 0–20%",
       };
       toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;
@@ -2607,6 +2614,129 @@ document.getElementById("specListSection").addEventListener("click", async (e) =
   } else if (ret) {
     await run(ret, `/admin/product-specs/${ret.dataset.specRetire}/retire`,
       "เลิกใช้สเปกนี้? รอบที่อ้างอิงอยู่ยังใช้ต่อได้ แต่เปิดรอบใหม่ด้วยสเปกนี้ไม่ได้", "เลิกใช้สเปกแล้ว");
+  }
+});
+
+// ============================================================
+// 💳 ค่าธรรมเนียมการขายจากผู้ขาย (backend/src/routes/admin.js /admin/seller-fees/*, ข้อตัดสินใจที่ 7)
+// ============================================================
+const FEE_CATEGORY_TH = {
+  input_product: "ปัจจัยการผลิต (ปุ๋ย/เมล็ดพันธุ์/ยา)", produce: "ผลผลิตการเกษตร", processed_good: "สินค้าแปรรูป",
+  machinery_service: "บริการเครื่องจักรกล", other: "อื่นๆ",
+};
+const FEE_STATUS_TH = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอตรวจ", "status-pending"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
+let sellerFeeSettings = null;
+function sellerFeeDefaultText(category) {
+  if (!sellerFeeSettings) return "อัตรารายหมวด/ค่าเริ่มต้น";
+  const cat = sellerFeeSettings.rates.find((r) => r.scope === `category:${category}`);
+  const def = sellerFeeSettings.rates.find((r) => r.scope === "default");
+  return cat ? `อัตรารายหมวด ${Number(cat.fee_percent)}%` : `ค่าเริ่มต้น ${def ? Number(def.fee_percent) : 0}%`;
+}
+async function loadSellerFeeSettings() {
+  const el = document.getElementById("sellerFeeRates");
+  if (!el) return;
+  try {
+    sellerFeeSettings = await AgroLinkAdminAPI.get("/admin/seller-fees/settings");
+    const rate = (scope) => sellerFeeSettings.rates.find((r) => r.scope === scope);
+    const row = (key, label, r, isDefault) => `
+      <div class="form-grid" style="grid-template-columns:minmax(200px,1.4fr) 120px minmax(160px,2fr) auto; align-items:end; margin-bottom:6px;">
+        <div class="field"><label>${escapeHtml(label)}</label><div class="detail-line muted">${r ? `ใช้อยู่ ${Number(r.fee_percent)}% · แก้ล่าสุด ${thaiDate(r.updated_at)}` : (isDefault ? "" : "ไม่กำหนด (ใช้ค่าเริ่มต้น)")}</div></div>
+        <div class="field"><label>อัตรา (%)</label><input type="number" min="0" max="20" step="0.01" data-fee-rate="${key}" value="${r ? Number(r.fee_percent) : ""}" placeholder="${isDefault ? "0" : "ค่าเริ่มต้น"}"></div>
+        <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-fee-note="${key}" value="${escapeHtml((r && r.note) || "")}"></div>
+        <div class="action-row" style="margin:0 0 4px;"><button type="button" class="btn btn-primary btn-sm" data-fee-save="${key}">บันทึก</button>${!isDefault && r ? ` <button type="button" class="btn btn-ghost btn-sm" data-fee-clear="${key}">ใช้ค่าเริ่มต้น</button>` : ""}</div>
+      </div>`;
+    const cfg = sellerFeeSettings.config || {};
+    el.innerHTML = `
+      ${row("default", "ค่าเริ่มต้น (ทุกหมวด)", rate("default"), true)}
+      ${sellerFeeSettings.categories.map((c) => row(c, `หมวด: ${FEE_CATEGORY_TH[c] || c}`, rate(`category:${c}`), false)).join("")}
+      <div class="form-grid" style="margin-top:12px; grid-template-columns:minmax(260px,3fr) 160px auto; align-items:end;">
+        <div class="field"><label>วิธีชำระที่แสดงให้ผู้ขาย (เช่น ชื่อบัญชี/ธนาคาร)</label><textarea id="sellerFeeInstructions" maxlength="1000" rows="2">${escapeHtml(cfg.payment_instructions || "")}</textarea></div>
+        <div class="field"><label>ชำระภายใน (วัน) หลังได้รับเงิน</label><input type="number" min="1" max="90" id="sellerFeeDueDays" value="${Number(cfg.due_days || 15)}"></div>
+        <div class="action-row" style="margin:0 0 4px;"><button type="button" class="btn btn-primary btn-sm" id="sellerFeeConfigSave">บันทึกวิธีชำระ</button></div>
+      </div>`;
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+async function loadSellerFeeCharges() {
+  const el = document.getElementById("sellerFeeCharges");
+  if (!el) return;
+  const status = document.getElementById("sellerFeeFilter").value;
+  try {
+    const rows = await AgroLinkAdminAPI.get(`/admin/seller-fees/charges${status ? `?status=${status}` : ""}`);
+    const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    el.innerHTML = rows.length ? rows.map((c) => {
+      const [label, cls] = FEE_STATUS_TH[c.status] || [c.status, "status-pending"];
+      const k = escapeHtml(c.charge_id);
+      return `
+      <div class="item-card">
+        <div class="row"><span class="title">${escapeHtml(c.charge_no)} — ${escapeHtml(c.seller_name)}</span><span class="badge ${cls}">${label}</span></div>
+        <div class="detail-line"><strong>${money(c.fee_amount)} บาท</strong> = ${money(c.base_amount)} × ${Number(c.fee_percent)}% · ใบแจ้งหนี้ ${escapeHtml(c.invoice_no)} · ${escapeHtml(c.product_description)}</div>
+        <div class="detail-line muted">ครบกำหนด ${escapeHtml(c.due_date)}${c.status === "due" && c.due_date < bkkToday() ? ' <span style="color:#b42318;">(เลยกำหนด)</span>' : ""}${c.reported_at ? ` · แจ้งโอน ${escapeHtml(c.paid_on || "")} อ้างอิง ${escapeHtml(c.bank_ref || "")}` : ""}${c.evidence_url ? ` · <a href="${escapeHtml(c.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}</div>
+        ${c.report_note ? `<div class="detail-line muted">ผู้ขาย: ${escapeHtml(c.report_note)}</div>` : ""}
+        ${c.decision_note ? `<div class="detail-line muted">ทีมงาน: ${escapeHtml(c.decision_note)}</div>` : ""}
+        ${["due", "reported"].includes(c.status) ? `<div class="action-row">
+          <button type="button" class="btn btn-approve btn-sm" data-fee-act="confirm" data-charge="${k}">ยืนยันรับเงิน</button>
+          ${c.status === "reported" ? `<button type="button" class="btn btn-decline btn-sm" data-fee-act="reject" data-charge="${k}">ไม่พบยอดโอน</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-fee-act="waive" data-charge="${k}">ยกเว้น</button></div>` : ""}
+      </div>`;
+    }).join("") : '<div class="empty-state">ไม่มีรายการ</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("sellerFeeFilter")?.addEventListener("change", loadSellerFeeCharges);
+document.getElementById("sellerFeeRates")?.addEventListener("click", async (e) => {
+  const save = e.target.closest("[data-fee-save]");
+  const clear = e.target.closest("[data-fee-clear]");
+  const cfgBtn = e.target.closest("#sellerFeeConfigSave");
+  const errTh = (err) => ({
+    invalid_seller_fee_percent: "อัตราต้องอยู่ระหว่าง 0–20%", default_rate_required: "ค่าเริ่มต้นต้องมีอัตรา (ใส่ 0 ถ้ายังไม่เก็บ)",
+    invalid_due_days: "จำนวนวัน 1–90",
+  }[err.body && err.body.error] || err.message);
+  try {
+    if (save) {
+      const key = save.dataset.feeSave;
+      const v = document.querySelector(`[data-fee-rate="${key}"]`).value.trim();
+      if (!v && key !== "default") { toast('ใส่อัตรา หรือกด "ใช้ค่าเริ่มต้น"', true); return; }
+      if (!confirm(`ตั้งอัตรา ${key === "default" ? "ค่าเริ่มต้น" : FEE_CATEGORY_TH[key]} = ${v || 0}%?\nมีผลกับรอบที่แปลงเป็นประมูลหลังจากนี้เท่านั้น`)) return;
+      await AgroLinkAdminAPI.put(`/admin/seller-fees/rates/${key}`, { fee_percent: Number(v || 0), note: document.querySelector(`[data-fee-note="${key}"]`).value.trim() || null });
+      toast("บันทึกอัตราแล้ว");
+      await loadSellerFeeSettings();
+    } else if (clear) {
+      await AgroLinkAdminAPI.put(`/admin/seller-fees/rates/${clear.dataset.feeClear}`, { fee_percent: null });
+      toast("หมวดนี้ใช้ค่าเริ่มต้นแล้ว");
+      await loadSellerFeeSettings();
+    } else if (cfgBtn) {
+      await AgroLinkAdminAPI.put("/admin/seller-fees/config", {
+        payment_instructions: document.getElementById("sellerFeeInstructions").value.trim() || null,
+        due_days: Number(document.getElementById("sellerFeeDueDays").value),
+      });
+      toast("บันทึกวิธีชำระแล้ว");
+    }
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${errTh(err)}`, true);
+  }
+});
+document.getElementById("sellerFeeCharges")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-fee-act]");
+  if (!b) return;
+  const act = b.dataset.feeAct;
+  let note = null;
+  if (act === "confirm") {
+    if (!confirm("ยืนยันว่าได้รับค่าธรรมเนียมรายการนี้แล้ว?")) return;
+  } else {
+    note = prompt(act === "reject" ? "เหตุผล (ผู้ขายจะเห็น เช่น ยังไม่พบยอดเข้าบัญชี)" : "เหตุผลที่ยกเว้น");
+    if (!note || !note.trim()) return;
+  }
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.post(`/admin/seller-fees/charges/${b.dataset.charge}/${act}`, { note });
+    toast({ confirm: "ยืนยันรับเงินแล้ว", reject: "ส่งกลับให้ผู้ขายแจ้งใหม่แล้ว", waive: "ยกเว้นแล้ว" }[act]);
+    await loadSellerFeeCharges();
+  } catch (err) {
+    toast(`ไม่สำเร็จ: ${err.message || ""}`, true);
+    b.disabled = false;
   }
 });
 
@@ -3504,6 +3634,8 @@ initFeaturedListings();
 initGroupBuys();
 loadProductSpecs();
 loadRiceTrade();
+loadSellerFeeSettings();
+loadSellerFeeCharges();
 initCapitalTopup();
 initSupport();
 initProductiveAlliance();

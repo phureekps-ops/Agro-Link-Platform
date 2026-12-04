@@ -30,6 +30,8 @@ const router = express.Router();
  *   POST /group-buys/:id/award/seller-decision          ผู้ขาย: ยืนยันขายตามปริมาณที่เหลือ (มีผู้ซื้อไม่อนุมัติ)
  *   POST /group-buys/:id/award/confirm                  หัวขบวน: ยืนยันแผนกลุ่ม → ออกเอกสารรายผู้ซื้อ
  *   GET  /group-buy-awards/mine                         ผู้ขาย: ผลประมูลที่ชนะ
+ *   GET  /seller-fees/mine                              ผู้ขาย: ค่าธรรมเนียมการขายที่ต้องจ่าย AgroLink (grant_seller_fee.sql)
+ *   POST /seller-fees/:id/report                        ผู้ขาย: แจ้งโอนค่าธรรมเนียม (เลขอ้างอิง) → ทีมงานยืนยัน
  *   GET  /product-specs                                 คลังสเปกกลาง: สเปกที่เปิดใช้ (ทุกองค์กร)
  *   GET  /product-specs/:id                             สเปกรายเวอร์ชัน (ไม่รวมฉบับร่าง)
  *
@@ -170,7 +172,18 @@ router.get('/group-buy-auctions/:auctionId', wrap(async (req, res) => {
       [ann.auction_id, me],
     )).rows[0];
     await logAccess(client, 'read', 'procurement.group_buy', ann.group_buy_id);
-    return { ...ann, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier };
+    // ค่าธรรมเนียมการขาย (ล็อกกับรอบแล้ว) — แสดงให้ผู้ขายก่อนเสนอราคา · ไม่แสดงให้ผู้ซื้อในรอบ
+    const isBuyer = (await client.query(
+      `SELECT 1 FROM procurement.group_buy_participant WHERE group_buy_id = $1 AND org_id = $2
+        UNION SELECT 1 FROM procurement.group_buy WHERE group_buy_id = $1 AND lead_org_id = $2`, [ann.group_buy_id, me],
+    )).rows.length > 0;
+    const fee = isBuyer ? null : (await client.query(
+      'SELECT seller_fee_percent FROM procurement.group_buy WHERE group_buy_id = $1', [ann.group_buy_id],
+    )).rows[0].seller_fee_percent;
+    return {
+      ...ann, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier,
+      ...(isBuyer ? {} : { seller_fee_percent: fee === null ? null : Number(fee) }),
+    };
   });
   res.json(out);
 }));
@@ -659,8 +672,13 @@ async function loadAward(client, groupBuyId, me) {
     total_quantity: lines.reduce((t, l) => t + Number(l.quantity), 0),
     approved_quantity: lines.filter((l) => l.decision === 'approved').reduce((t, l) => t + Number(l.quantity), 0),
   };
+  // ค่าธรรมเนียมการขายเห็นเฉพาะผู้ขาย (ผู้ซื้อ/หัวขบวนไม่เห็น)
+  const fee = isSeller ? (await client.query(
+    'SELECT seller_fee_percent FROM procurement.group_buy WHERE group_buy_id = $1', [groupBuyId],
+  )).rows[0].seller_fee_percent : null;
   return {
     ...aw, is_seller: isSeller, is_lead: isLead, summary,
+    ...(isSeller ? { seller_fee_percent: fee === null ? null : Number(fee) } : {}),
     // ผู้ซื้อทั่วไปเห็นเฉพาะต้นทุนของตน · หัวขบวนและผู้ขายเห็นทุกราย
     lines: isSeller || isLead ? lines : [mine],
     my_line: mine,
@@ -756,6 +774,59 @@ router.get('/group-buy-awards/mine', wrap(async (req, res) => {
       list.push(await loadAward(client, id, me));
     }
     return list;
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ค่าธรรมเนียมการขาย (ผู้ขาย)
+
+const FEE_COLS = `c.charge_id, c.charge_no, c.group_buy_id, gb.product_description, inv.invoice_no, c.base_amount,
+  c.fee_percent, c.fee_amount, c.status, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on,
+  c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at`;
+
+router.get('/seller-fees/mine', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    const charges = (await client.query(
+      `SELECT ${FEE_COLS} FROM procurement.seller_fee_charge c
+         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         JOIN procurement.invoice inv ON inv.invoice_id = c.invoice_id
+        WHERE c.seller_org_id = $1
+        ORDER BY CASE c.status WHEN 'due' THEN 0 WHEN 'reported' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
+        LIMIT 200`, [me],
+    )).rows;
+    const cfg = (await client.query('SELECT payment_instructions, due_days FROM procurement.seller_fee_config WHERE id')).rows[0] || {};
+    const outstanding = charges.filter((c) => ['due', 'reported'].includes(c.status)).reduce((t, c) => t + Number(c.fee_amount), 0);
+    return { charges, payment_instructions: cfg.payment_instructions || null, due_days: cfg.due_days || 15, outstanding: Math.round(outstanding * 100) / 100 };
+  });
+  res.json(out);
+}));
+
+router.post('/seller-fees/:id/report', wrap(async (req, res) => {
+  needUuid(req.params.id, 'charge_not_found');
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const bankRef = String(b.bank_ref || '').trim();
+  const paidOn = String(b.paid_on || '').trim();
+  const url = b.evidence_url ? String(b.evidence_url).trim() : null;
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if (bankRef.length < 2 || bankRef.length > 120) fail(400, 'invalid_bank_ref');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || paidOn > new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) fail(400, 'invalid_paid_on');
+  if (url && !/^https:\/\//i.test(url)) fail(400, 'invalid_evidence_url');
+  const out = await db(req, async (client) => {
+    const c = (await client.query(
+      'SELECT seller_org_id, status FROM procurement.seller_fee_charge WHERE charge_id = $1 FOR UPDATE', [req.params.id],
+    )).rows[0];
+    if (!c || c.seller_org_id !== me) fail(404, 'charge_not_found');
+    if (c.status !== 'due') fail(409, 'charge_not_due', { current_status: c.status });
+    const r = (await client.query(
+      `UPDATE procurement.seller_fee_charge
+          SET status = 'reported', paid_on = $2, bank_ref = $3, evidence_url = $4, report_note = $5, reported_at = now(),
+              decision_note = NULL
+        WHERE charge_id = $1 RETURNING charge_id, charge_no, status`, [req.params.id, paidOn, bankRef, url, note],
+    )).rows[0];
+    await logAccess(client, 'write', 'procurement.seller_fee_charge', req.params.id);
+    return r;
   });
   res.json(out);
 }));

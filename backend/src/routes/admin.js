@@ -2547,7 +2547,16 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
     duration_minutes: durationRaw, approval_hours: approvalHoursRaw, spec_id: specIdRaw,
+    seller_fee_percent: sellerFeeRaw,
   } = req.body || {};
+  // ค่าธรรมเนียมการขายรายรอบ (grant_seller_fee.sql) — เว้นว่าง = ใช้อัตรารายหมวด/ค่าเริ่มต้น · ล็อกกับรอบตอนแปลง
+  let roundFee = null;
+  if (sellerFeeRaw !== undefined && sellerFeeRaw !== null && sellerFeeRaw !== '') {
+    roundFee = Number(sellerFeeRaw);
+    if (!Number.isFinite(roundFee) || roundFee < 0 || roundFee > 20 || Math.round(roundFee * 100) !== roundFee * 100) {
+      return res.status(400).json({ error: 'invalid_seller_fee_percent', min: 0, max: 20 });
+    }
+  }
   // สเปกจากคลังสเปกกลาง (ไม่ระบุ = ใช้สเปกที่สหกรณ์เลือกตอนเปิดรอบ ถ้ามี) · "" หรือ null = ไม่ผูกสเปก
   const specChange = specIdRaw !== undefined;
   if (specIdRaw && !/^[0-9a-f-]{36}$/i.test(String(specIdRaw))) return res.status(400).json({ error: 'spec_not_found' });
@@ -2669,18 +2678,22 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
         [rfqId, startsAtDate.toISOString(), closesAtDate.toISOString(), bidVisibility],
       );
 
+      const fee = (await client.query(
+        'SELECT fee_percent, source FROM procurement.resolve_seller_fee($1, $2::numeric)', [gb.rows[0].category, roundFee],
+      )).rows[0];
       await client.query(
         `UPDATE procurement.group_buy
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
                 converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, spec_id = $6,
+                seller_fee_percent = $7, seller_fee_source = $8, seller_fee_locked_at = now(),
                 updated_at = now()
           WHERE group_buy_id = $1`,
-        [id, leadOrgId, rfqId, subjectId, approvalHours, specId],
+        [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source],
       );
 
       await logAccess(client, 'write', 'procurement.group_buy', id);
       await logAccess(client, 'write', 'procurement.rfq', rfqId);
-      return { rfqId, auction: auctionRes.rows[0] };
+      return { rfqId, auction: auctionRes.rows[0], seller_fee: { percent: Number(fee.fee_percent), source: fee.source } };
     });
 
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
@@ -2861,6 +2874,139 @@ router.post('/product-specs/:id/retire', async (req, res, next) => {
   }
 });
 
+
+// ============================================================================
+// ค่าธรรมเนียมการขายจากผู้ขาย — ประมูลรวมออเดอร์ (grant_seller_fee.sql, ข้อตัดสินใจที่ 7)
+//   GET  /admin/seller-fees/settings                อัตรา (ค่าเริ่มต้น + รายหมวด) + วิธีชำระ
+//   PUT  /admin/seller-fees/rates/:scope            { fee_percent (null = ลบอัตรารายหมวด), note } scope = default | <หมวด>
+//   PUT  /admin/seller-fees/config                  { payment_instructions, due_days }
+//   GET  /admin/seller-fees/charges?status=         ยอดค่าธรรมเนียมทั้งหมด
+//   POST /admin/seller-fees/charges/:id/confirm     ยืนยันรับเงิน (ผู้ขายแจ้งโอนแล้ว)
+//   POST /admin/seller-fees/charges/:id/reject      ไม่พบยอดโอน → กลับเป็นรอชำระ { note }
+//   POST /admin/seller-fees/charges/:id/waive       ยกเว้น { note }
+// ============================================================================
+const SELLER_FEE_CATEGORIES = ['input_product', 'produce', 'processed_good', 'machinery_service', 'other'];
+
+router.get('/seller-fees/settings', async (req, res, next) => {
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => ({
+      rates: (await client.query(
+        'SELECT scope, fee_percent, note, updated_at FROM procurement.seller_fee_rate ORDER BY scope',
+      )).rows,
+      config: (await client.query('SELECT payment_instructions, due_days, updated_at FROM procurement.seller_fee_config WHERE id')).rows[0],
+      categories: SELLER_FEE_CATEGORIES,
+    }));
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/seller-fees/rates/:scope', async (req, res, next) => {
+  const raw = String(req.params.scope || '');
+  const scope = raw === 'default' ? 'default' : (SELLER_FEE_CATEGORIES.includes(raw) ? `category:${raw}` : null);
+  if (!scope) return res.status(404).json({ error: 'fee_scope_not_found', valid: ['default', ...SELLER_FEE_CATEGORIES] });
+  const b = req.body || {};
+  const remove = b.fee_percent === null || b.fee_percent === '';
+  const pct = Number(b.fee_percent);
+  if (remove && scope === 'default') return res.status(400).json({ error: 'default_rate_required' });
+  if (!remove && (!Number.isFinite(pct) || pct < 0 || pct > 20 || Math.round(pct * 100) !== pct * 100)) {
+    return res.status(400).json({ error: 'invalid_seller_fee_percent', min: 0, max: 20 });
+  }
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  try {
+    const row = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      if (remove) {
+        await client.query('DELETE FROM procurement.seller_fee_rate WHERE scope = $1', [scope]);
+        await logAccess(client, 'write', 'procurement.seller_fee_rate', null);
+        return { scope, removed: true };
+      }
+      const r = (await client.query(
+        `INSERT INTO procurement.seller_fee_rate (scope, fee_percent, note, updated_at, updated_by_subject_id)
+         VALUES ($1, $2, $3, now(), $4)
+         ON CONFLICT (scope) DO UPDATE SET fee_percent = EXCLUDED.fee_percent, note = EXCLUDED.note,
+           updated_at = now(), updated_by_subject_id = EXCLUDED.updated_by_subject_id
+         RETURNING scope, fee_percent, note, updated_at`, [scope, pct, note, req.subject.subjectId || null],
+      )).rows[0];
+      await logAccess(client, 'write', 'procurement.seller_fee_rate', null);
+      return r;
+    });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/seller-fees/config', async (req, res, next) => {
+  const b = req.body || {};
+  const instructions = b.payment_instructions ? String(b.payment_instructions).trim() : null;
+  const days = b.due_days === undefined ? 15 : Number(b.due_days);
+  if (instructions && instructions.length > 1000) return res.status(400).json({ error: 'invalid_payment_instructions' });
+  if (!Number.isInteger(days) || days < 1 || days > 90) return res.status(400).json({ error: 'invalid_due_days', min: 1, max: 90 });
+  try {
+    const row = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `UPDATE procurement.seller_fee_config SET payment_instructions = $1, due_days = $2, updated_at = now() WHERE id
+       RETURNING payment_instructions, due_days, updated_at`, [instructions, days],
+    )).rows[0]);
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/seller-fees/charges', async (req, res, next) => {
+  const status = req.query.status ? String(req.query.status) : null;
+  if (status && !['due', 'reported', 'paid', 'waived'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT c.charge_id, c.charge_no, c.group_buy_id, gb.product_description, c.invoice_id, inv.invoice_no,
+              c.seller_org_id, o.org_name AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
+              to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref,
+              c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at
+         FROM procurement.seller_fee_charge c
+         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         JOIN procurement.invoice inv ON inv.invoice_id = c.invoice_id
+         JOIN identity.organization o ON o.org_id = c.seller_org_id
+        WHERE ($1::text IS NULL OR c.status = $1)
+        ORDER BY CASE c.status WHEN 'reported' THEN 0 WHEN 'due' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
+        LIMIT 500`, [status],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+async function decideSellerFee(req, res, next, action) {
+  const { id } = req.params;
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 500) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ error: 'charge_not_found' });
+  if ((action === 'waive' || action === 'reject') && !note) return res.status(400).json({ error: 'note_required' });
+  const from = { confirm: ['reported', 'due'], reject: ['reported'], waive: ['due', 'reported'] }[action];
+  const to = { confirm: 'paid', reject: 'due', waive: 'waived' }[action];
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const c = (await client.query('SELECT status FROM procurement.seller_fee_charge WHERE charge_id = $1 FOR UPDATE', [id])).rows[0];
+      if (!c) return { notFound: true };
+      if (!from.includes(c.status)) return { wrong: c.status };
+      const r = (await client.query(
+        `UPDATE procurement.seller_fee_charge
+            SET status = $2, decided_at = now(), decided_by_subject_id = $3, decision_note = $4
+          WHERE charge_id = $1 RETURNING charge_id, charge_no, status`, [id, to, req.subject.subjectId || null, note],
+      )).rows[0];
+      await logAccess(client, 'write', 'procurement.seller_fee_charge', id);
+      return r;
+    });
+    if (out.notFound) return res.status(404).json({ error: 'charge_not_found' });
+    if (out.wrong) return res.status(409).json({ error: 'charge_status_conflict', current_status: out.wrong });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+}
+router.post('/seller-fees/charges/:id/confirm', (req, res, next) => decideSellerFee(req, res, next, 'confirm'));
+router.post('/seller-fees/charges/:id/reject', (req, res, next) => decideSellerFee(req, res, next, 'reject'));
+router.post('/seller-fees/charges/:id/waive', (req, res, next) => decideSellerFee(req, res, next, 'waive'));
 
 // ============================================================================
 // หยงดิจิทัล (grant_rice_sourcing.sql, routes/ricetrade.js) — ค่าสมาชิกหยง + ภาพรวมรอบจัดหา

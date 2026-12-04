@@ -444,6 +444,8 @@ router.get('/group-buys/:id', async (req, res, next) => {
            FROM procurement.product_spec WHERE spec_id = $1`, [gbRows[0].spec_id],
       )).rows[0] : null;
 
+      // ค่าธรรมเนียมการขาย (ผู้ขายจ่าย) ไม่เปิดเผยต่อผู้ซื้อ — grant_seller_fee.sql
+      delete gbRows[0].seller_fee_percent; delete gbRows[0].seller_fee_source; delete gbRows[0].seller_fee_locked_at;
       return {
         groupBuy: gbRows[0], participants, totalRequestedQty, myParticipation, spec,
         isLead: gbRows[0].lead_org_id === subjectId,

@@ -101,6 +101,7 @@
           <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
+          <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียมการขาย</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ตลาดข้าวสารส่งออก (หยง)</button>
         </div>
         <div class="admin-nav-group">
@@ -987,6 +988,21 @@
     <div id="groupBuyListSection" class="card-list">
       <div class="loading-line">กำลังโหลด…</div>
     </div>
+      </div>
+
+      <div class="admin-page" data-page-content="seller-fees" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
+      ค่าธรรมเนียมการขายจากผู้ขายในประมูลรวมออเดอร์ — ผู้ขายจ่ายหลังได้รับเงินจากผู้ซื้อ และ<strong>ไม่แสดงให้ผู้ซื้อเห็น</strong>
+      · อัตราที่ใช้: รายรอบ (ใส่ตอนแปลงเป็นประมูล) → รายหมวดสินค้า → ค่าเริ่มต้น · <strong>ล็อกกับรอบตอนแปลงเป็นประมูล</strong> เปลี่ยนอัตราภายหลังไม่กระทบรอบที่ประกาศไปแล้ว
+      · ผู้ขายเห็นอัตราในประกาศก่อนเสนอราคา · ยอดเกิดอัตโนมัติเมื่อใบแจ้งหนี้ของรอบถูกชำระ
+    </p>
+    <div class="section-title">⚙️ อัตราค่าธรรมเนียม</div>
+    <div id="sellerFeeRates" class="panel"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🧾 ยอดค่าธรรมเนียมจากผู้ขาย</div>
+    <div class="action-row" style="margin-bottom:10px;">
+      <select id="sellerFeeFilter" style="max-width:220px;"><option value="">ทุกสถานะ</option><option value="reported" selected>แจ้งโอนแล้ว รอตรวจ</option><option value="due">รอชำระ</option><option value="paid">ชำระแล้ว</option><option value="waived">ยกเว้น</option></select>
+    </div>
+    <div id="sellerFeeCharges"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="rice-trade" style="display:none;">
