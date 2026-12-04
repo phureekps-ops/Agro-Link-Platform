@@ -90,11 +90,12 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   r.delivery_address, r.delivery_province, r.status, r.starts_at, r.closes_at, r.exporter_accepted_at,
   r.allocation_proposed_at, r.exporter_confirmed_at, r.completed_at, r.cancelled_at, r.cancel_reason, r.created_at,
   b.org_name AS broker_name, e.org_name AS exporter_name, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
-  ps.parameters AS spec_parameters`;
+  ps.parameters AS spec_parameters, r.parent_round_id, r.opened_by, pr.round_no AS parent_round_no`;
 const ROUND_FROM = `procurement.sourcing_round r
   JOIN identity.organization b ON b.org_id = r.broker_org_id
   JOIN identity.organization e ON e.org_id = r.exporter_org_id
-  LEFT JOIN procurement.product_spec ps ON ps.spec_id = r.spec_id`;
+  LEFT JOIN procurement.product_spec ps ON ps.spec_id = r.spec_id
+  LEFT JOIN procurement.sourcing_round pr ON pr.round_id = r.parent_round_id`;
 
 const commissionOf = (r, qty, price) => (r.commission_type === 'percent'
   ? RS.r2((Number(qty) * Number(price) * Number(r.commission_value)) / 100)
@@ -149,6 +150,19 @@ async function allocationRows(client, roundId, millOrgId = null) {
 }
 
 const sealed = (r) => ['pending_exporter', 'open'].includes(r.status);
+
+/** ปริมาณที่โรงสียืนยันแล้ว + รอบเพิ่มที่ยังไม่ยกเลิก (ใช้กับรายการรอบของหยง/ผู้ส่งออก) */
+const FOLLOW_UP_COLS = `(SELECT COALESCE(SUM(a.quantity), 0) FROM procurement.sourcing_allocation a
+                         WHERE a.round_id = r.round_id AND a.state = 'accepted') AS accepted_qty,
+              (SELECT c.round_no FROM procurement.sourcing_round c
+                WHERE c.parent_round_id = r.round_id AND c.status <> 'cancelled' LIMIT 1) AS follow_up_round_no`;
+/** รอบที่เปิดรอบเพิ่มได้: ออกเอกสารแล้วแต่ไม่ครบ หรือยกเลิกเพราะไม่มีโรงสียืนยันเลย (ผู้ส่งออกยืนยันผลจัดสรรไปแล้ว) */
+const followUpEligible = (r) => r.status === 'completed' || (r.status === 'cancelled' && !!r.exporter_confirmed_at);
+function withShortfall(r) {
+  if (r.accepted_qty === undefined) return r;
+  const shortfall = followUpEligible(r) ? Math.max(0, RS.r2(Number(r.quantity) - Number(r.accepted_qty))) : 0;
+  return { ...r, shortfall, can_follow_up: r.my_role === 'exporter' && shortfall > 0 && !r.follow_up_round_no };
+}
 
 // ---------------------------------------------------------------- ทั่วไป
 
@@ -246,10 +260,11 @@ router.get('/rounds/mine', wrap(async (req, res) => {
     if (ids.length) await RS.sweep(client, { roundIds: ids });
     const rows = (await client.query(
       `SELECT ${ROUND_COLS},
-              (SELECT count(*)::int FROM procurement.sourcing_offer o WHERE o.round_id = r.round_id AND o.status = 'active') AS offer_count
+              (SELECT count(*)::int FROM procurement.sourcing_offer o WHERE o.round_id = r.round_id AND o.status = 'active') AS offer_count,
+              ${FOLLOW_UP_COLS}
          FROM ${ROUND_FROM} WHERE r.broker_org_id = $1 OR r.exporter_org_id = $1 ORDER BY r.created_at DESC LIMIT 200`, [me],
     )).rows;
-    return rows.map((r) => ({ ...shape(r, r.broker_org_id === me ? 'broker' : 'exporter'), my_role: r.broker_org_id === me ? 'broker' : 'exporter' }));
+    return rows.map((r) => withShortfall({ ...shape(r, r.broker_org_id === me ? 'broker' : 'exporter'), my_role: r.broker_org_id === me ? 'broker' : 'exporter' }));
   });
   res.json(out);
 }));
@@ -277,6 +292,8 @@ router.get('/rounds/:id', wrap(async (req, res) => {
       // ราคาโรงสีปิดจนปิดรับข้อเสนอ
       out2.offers = sealed(r) ? offers.map((o) => ({ offer_id: o.offer_id, mill_name: o.mill_name, origin_province: o.origin_province, status: o.status }))
         : offers;
+      Object.assign(out2, (await client.query(`SELECT ${FOLLOW_UP_COLS} FROM procurement.sourcing_round r WHERE r.round_id = $1`, [r.round_id])).rows[0]);
+      Object.assign(out2, withShortfall(out2));
       const allocs = await allocationRows(client, r.round_id);
       out2.allocations = allocs.map((a) => (view === 'broker' ? { ...a, commission_amount: commissionOf(r, a.quantity, a.unit_price) } : a));
     }
@@ -417,6 +434,80 @@ router.post('/rounds/:id/allocation/confirm', wrap(async (req, res) => {
     return { status: 'awaiting_mills', mills: n, mill_deadline: deadline };
   });
   res.json(out);
+}));
+
+/**
+ * POST /ricetrade/rounds/:id/follow-up — ผู้ส่งออกเปิดรอบเพิ่มสำหรับส่วนที่ขาด
+ * หยงเดิม ค่านายหน้า/บรรจุ/การชำระ/เกณฑ์หักราคาเดิม · เปิดรับข้อเสนอทันที (ผู้ส่งออกเป็นผู้เปิดจึงไม่ต้องตอบรับอีก)
+ * body: { quantity? (ไม่เกินส่วนที่ขาด, ค่าเริ่มต้น = ส่วนที่ขาด), delivery_from?, delivery_to?, duration_minutes,
+ *         mill_confirm_hours?, receiving_point_id? (ค่าเริ่มต้น = จุดเดิม), vessel_note? }
+ */
+router.post('/rounds/:id/follow-up', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const out = await db(req, async (client) => {
+    const who = await loadMe(client, me);
+    need(who, 'exporter');
+    const p = await lockRound(client, req.params.id);
+    if (p.exporter_org_id !== me) fail(404, 'round_not_found');
+    if (!followUpEligible(p)) fail(409, 'round_not_follow_up_eligible', { current_status: p.status });
+    const dup = (await client.query(
+      `SELECT round_no FROM procurement.sourcing_round WHERE parent_round_id = $1 AND status <> 'cancelled' LIMIT 1`, [p.round_id],
+    )).rows[0];
+    if (dup) fail(409, 'follow_up_exists', { round_no: dup.round_no });
+    const accepted = Number((await client.query(
+      `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.sourcing_allocation WHERE round_id = $1 AND state = 'accepted'`, [p.round_id],
+    )).rows[0].q);
+    const shortfall = RS.r2(Number(p.quantity) - accepted);
+    if (!(shortfall > 0)) fail(409, 'no_shortfall');
+    const qty = b.quantity === undefined || b.quantity === null || b.quantity === '' ? shortfall : Number(b.quantity);
+    if (!(qty > 0) || qty > shortfall + 1e-9) fail(400, 'invalid_follow_up_quantity', { max: shortfall });
+
+    const ymd = (d) => (d instanceof Date ? new Date(d.getTime() + 7 * 3600e3).toISOString().slice(0, 10) : String(d).slice(0, 10));
+    const today = todayBkk();
+    let from = str(b.delivery_from) || ymd(p.delivery_from);
+    const to = str(b.delivery_to) || ymd(p.delivery_to);
+    if (!b.delivery_from && from < today) from = today;
+    if (!DATE_RE.test(from) || !DATE_RE.test(to) || from > to || from < today) fail(400, 'invalid_delivery_window');
+    const duration = Number(b.duration_minutes);
+    if (!Number.isInteger(duration) || duration < 5 || duration > 43200) fail(400, 'invalid_duration_minutes', { min: 5, max: 43200 });
+    const confirmHours = b.mill_confirm_hours === undefined ? Number(p.mill_confirm_hours) : Number(b.mill_confirm_hours);
+    if (!Number.isInteger(confirmHours) || confirmHours < 1 || confirmHours > 336) fail(400, 'invalid_mill_confirm_hours');
+    const vessel = b.vessel_note === undefined ? p.vessel_note : (str(b.vessel_note) || null);
+    if (vessel && vessel.length > 500) fail(400, 'invalid_vessel');
+
+    const pointId = str(b.receiving_point_id) || p.receiving_point_id;
+    if (!pointId || !UUID_RE.test(pointId)) fail(400, 'receiving_point_required');
+    const pt = (await client.query(
+      'SELECT point_id, address, province FROM procurement.receiving_point WHERE point_id = $1 AND org_id = $2 AND active', [pointId, me],
+    )).rows[0];
+    if (!pt) fail(400, 'receiving_point_not_found');
+
+    // หยงต้องยังเป็นสมาชิกที่ใช้งานได้ (รายได้ของแพลตฟอร์มมาจากค่าสมาชิกหยง)
+    const broker = await loadMe(client, p.broker_org_id);
+    if (!broker.roles.broker) fail(409, 'broker_not_available');
+    if (!broker.membership || !broker.membership.active) fail(409, 'broker_membership_inactive_for_exporter');
+
+    const startsAt = new Date();
+    const closesAt = new Date(startsAt.getTime() + duration * 60e3);
+    const row = (await client.query(
+      `INSERT INTO procurement.sourcing_round
+         (round_no, broker_org_id, exporter_org_id, spec_id, product_description, quantity, quantity_unit, delivery_from, delivery_to,
+          vessel_note, packaging, payment_terms, deduction_terms, commission_type, commission_value, min_lot, max_mills,
+          max_share_percent, duration_minutes, mill_confirm_hours, receiving_point_id, receiving_snapshot, delivery_address,
+          delivery_province, status, starts_at, closes_at, exporter_accepted_at, parent_round_id, opened_by)
+       VALUES ('RS-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, LEAST($15::numeric, $5::numeric), $16, $17, $18, $19,
+               $20, procurement.receiving_point_snapshot($20), $21, $22, 'open', $23, $24, now(), $25, 'exporter')
+       RETURNING round_id, round_no, status, starts_at, closes_at, quantity`,
+      [p.broker_org_id, me, p.spec_id, p.product_description, qty, p.quantity_unit, from, to, vessel, p.packaging,
+        p.payment_terms, p.deduction_terms, p.commission_type, p.commission_value, p.min_lot, p.max_mills, p.max_share_percent,
+        duration, confirmHours, pt.point_id, pt.address, pt.province, startsAt.toISOString(), closesAt.toISOString(), p.round_id],
+    )).rows[0];
+    await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
+    return { ...row, parent_round_no: p.round_no, shortfall };
+  });
+  res.status(201).json(out);
 }));
 
 // ---------------------------------------------------------------- ผู้ส่งออก: จุดรับข้าว (procurement.receiving_point เดียวกับสหกรณ์)

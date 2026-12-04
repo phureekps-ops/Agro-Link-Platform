@@ -10,6 +10,7 @@
 --   5. ค่าขนส่งต่อต้นทาง (sourcing_transport_quote): ผู้ขนส่งสมาชิกเสนอบาท/ตัน จากโรงสีถึงจุดรับข้าวผู้ส่งออก
 --   6. ผลจัดสรร (sourcing_allocation): ต้นทุนถึงโกดัง = ราคาหน้าโรงสี + ค่าขนส่งต่ำสุดของต้นทางนั้น
 --   ค่านายหน้าของหยงเก็บจากโรงสี (ตั้งในรอบ) — ไม่แสดงให้ผู้ส่งออกเห็น
+--   7. รอบเพิ่ม: โรงสียืนยันไม่ครบ → ผู้ส่งออกเปิดรอบเพิ่มเฉพาะส่วนที่ขาด (หยงเดิม เงื่อนไขเดิม เปิดรับข้อเสนอทันที)
 -- รันหลัง grant_group_buy_shipment.sql · รันซ้ำได้
 -- ============================================================
 
@@ -90,6 +91,18 @@ CREATE TABLE IF NOT EXISTS procurement.sourcing_round (
 CREATE INDEX IF NOT EXISTS sourcing_round_status_idx ON procurement.sourcing_round (status, closes_at);
 CREATE INDEX IF NOT EXISTS sourcing_round_broker_idx ON procurement.sourcing_round (broker_org_id);
 CREATE INDEX IF NOT EXISTS sourcing_round_exporter_idx ON procurement.sourcing_round (exporter_org_id);
+-- รอบเพิ่มสำหรับส่วนที่ขาด (เพิ่ม 2026-12-04): ผู้ส่งออกเปิดต่อจากรอบที่โรงสียืนยันไม่ครบ — หยงเดิม เงื่อนไขเดิม
+-- รอบหนึ่งมีรอบเพิ่มที่ยังไม่ยกเลิกได้ครั้งละ 1 รอบ (รอบเพิ่มที่ขาดอีกเปิดต่อจากรอบเพิ่มนั้นได้)
+ALTER TABLE procurement.sourcing_round ADD COLUMN IF NOT EXISTS parent_round_id uuid REFERENCES procurement.sourcing_round(round_id);
+ALTER TABLE procurement.sourcing_round ADD COLUMN IF NOT EXISTS opened_by text NOT NULL DEFAULT 'broker';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sourcing_round_opened_by_check') THEN
+    ALTER TABLE procurement.sourcing_round ADD CONSTRAINT sourcing_round_opened_by_check CHECK (opened_by IN ('broker', 'exporter'));
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS sourcing_round_one_follow_up ON procurement.sourcing_round (parent_round_id)
+  WHERE parent_round_id IS NOT NULL AND status <> 'cancelled';
 
 -- 4. ข้อเสนอโรงสี
 CREATE TABLE IF NOT EXISTS procurement.sourcing_offer (

@@ -2924,12 +2924,13 @@ router.get('/rice-rounds', async (req, res, next) => {
   try {
     const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
       `SELECT r.round_id, r.round_no, r.product_description, r.quantity, r.quantity_unit, r.status, r.closes_at, r.created_at,
-              b.org_name AS broker_name, e.org_name AS exporter_name,
+              b.org_name AS broker_name, e.org_name AS exporter_name, pr.round_no AS parent_round_no,
               (SELECT count(*)::int FROM procurement.sourcing_offer o WHERE o.round_id = r.round_id AND o.status = 'active') AS offer_count,
               (SELECT COALESCE(SUM(quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = r.round_id AND a.state = 'accepted') AS accepted_qty
          FROM procurement.sourcing_round r
          JOIN identity.organization b ON b.org_id = r.broker_org_id
          JOIN identity.organization e ON e.org_id = r.exporter_org_id
+         LEFT JOIN procurement.sourcing_round pr ON pr.round_id = r.parent_round_id
         ORDER BY r.created_at DESC LIMIT 200`,
     )).rows);
     return res.json(rows);

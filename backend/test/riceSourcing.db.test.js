@@ -224,6 +224,48 @@ test('หยงดิจิทัล: รอบจัดหาข้าวสา
     assert.equal(Number(rr.accepted_qty), 1400);
   });
 
+  let followId;
+  await t.test('โรงสียืนยันไม่ครบ → ผู้ส่งออกเปิดรอบเพิ่มเฉพาะส่วนที่ขาด (หยงเดิม เงื่อนไขเดิม เปิดรับทันที)', async () => {
+    const xm = (await call(X.tok, 'GET', '/ricetrade/rounds/mine')).find((r) => r.round_id === roundId);
+    assert.equal(xm.shortfall, 600);
+    assert.equal(xm.can_follow_up, true);
+    const km = (await call(K.tok, 'GET', '/ricetrade/rounds/mine')).find((r) => r.round_id === roundId);
+    assert.equal(km.can_follow_up, false, 'หยงเห็นส่วนที่ขาดแต่ไม่ใช่ผู้เปิดรอบเพิ่ม');
+    assert.equal((await call(K.tok, 'POST', `/ricetrade/rounds/${roundId}/follow-up`, { duration_minutes: 60 }, 403)).error, 'not_exporter');
+    const over = await call(X.tok, 'POST', `/ricetrade/rounds/${roundId}/follow-up`, { duration_minutes: 60, quantity: 700 }, 400);
+    assert.equal(over.error, 'invalid_follow_up_quantity');
+    assert.equal(over.max, 600);
+    const f = await call(X.tok, 'POST', `/ricetrade/rounds/${roundId}/follow-up`, { duration_minutes: 60, vessel_note: 'เรือเที่ยวถัดไป' }, 201);
+    assert.equal(Number(f.quantity), 600);
+    assert.equal(f.status, 'open');
+    followId = f.round_id;
+    assert.equal((await call(X.tok, 'POST', `/ricetrade/rounds/${roundId}/follow-up`, { duration_minutes: 60 }, 409)).error, 'follow_up_exists');
+    assert.equal((await call(X.tok, 'POST', `/ricetrade/rounds/${followId}/follow-up`, { duration_minutes: 60 }, 409)).error, 'round_not_follow_up_eligible');
+    const kv = await call(K.tok, 'GET', `/ricetrade/rounds/${followId}`);
+    assert.equal(kv.opened_by, 'exporter');
+    assert.equal(kv.parent_round_id, roundId);
+    assert.match(kv.parent_round_no, /^RS-/);
+    assert.equal(Number(kv.commission_value), 50, 'ค่านายหน้าเดิม');
+    assert.equal(Number(kv.min_lot), 100);
+    assert.equal(kv.vessel_note, 'เรือเที่ยวถัดไป');
+    assert.match(kv.delivery_address, /ลาดกระบัง/, 'จุดรับข้าวเดิม');
+    assert.ok((await call(M.ข.tok, 'GET', '/ricetrade/market')).some((r) => r.round_id === followId), 'โรงสีที่เคยปฏิเสธเสนอใหม่ได้');
+    assert.equal((await call(X.tok, 'GET', '/ricetrade/rounds/mine')).find((r) => r.round_id === roundId).follow_up_round_no, f.round_no);
+
+    // รอบเพิ่มยังขาดอีก 200 → ออกเอกสารให้ ข 400
+    const o = await call(M.ข.tok, 'PUT', `/ricetrade/rounds/${followId}/offer`, { unit_price: 30100, max_qty: 400, origin_address: 'ข หมู่ 1 อ.เมือง', origin_province: 'ร้อยเอ็ด' });
+    await call(L.tok, 'PUT', `/ricetrade/offers/${o.offer_id}/transport-quote`, { price_per_unit: 900 });
+    await db.query(`UPDATE procurement.sourcing_round SET starts_at = now() - interval '2 hours', closes_at = now() - interval '1 second' WHERE round_id = $1`, [followId]);
+    await call(X.tok, 'GET', `/ricetrade/rounds/${followId}`);
+    await call(X.tok, 'POST', `/ricetrade/rounds/${followId}/allocation/confirm`, {});
+    const a = (await call(M.ข.tok, 'GET', '/ricetrade/allocations/mine')).find((x) => x.round_id === followId);
+    await call(M.ข.tok, 'POST', `/ricetrade/allocations/${a.allocation_id}/decision`, { accept: true });
+    const fv = await call(X.tok, 'GET', `/ricetrade/rounds/${followId}`);
+    assert.equal(fv.status, 'completed');
+    assert.equal(fv.shortfall, 200);
+    assert.equal(fv.can_follow_up, true);
+  });
+
   await t.test('หยงยกเลิกรอบได้ก่อนผู้ส่งออกยืนยัน · ผู้ส่งออกปฏิเสธรอบได้ · ระงับสมาชิกภาพ = เปิดรอบไม่ได้', async () => {
     const r2 = await call(K.tok, 'POST', '/ricetrade/rounds', roundBody, 201);
     await call(X.tok, 'POST', `/ricetrade/rounds/${r2.round_id}/decline`, { note: 'ไม่ได้สั่ง' });
@@ -232,5 +274,7 @@ test('หยงดิจิทัล: รอบจัดหาข้าวสา
     await call(K.tok, 'POST', `/ricetrade/rounds/${r3.round_id}/cancel`, { note: 'ผู้ส่งออกเปลี่ยนแผน' });
     await call(ADMIN, 'PUT', `/admin/rice-brokers/${K.id}/membership`, { monthly_fee: 3000, paid_until: day(30), status: 'suspended' });
     assert.equal((await call(K.tok, 'POST', '/ricetrade/rounds', roundBody, 403)).error, 'broker_membership_inactive');
+    assert.equal((await call(X.tok, 'POST', `/ricetrade/rounds/${followId}/follow-up`, { duration_minutes: 60 }, 409)).error,
+      'broker_membership_inactive_for_exporter', 'หยงหมดสมาชิกภาพ = ผู้ส่งออกเปิดรอบเพิ่มไม่ได้');
   });
 });

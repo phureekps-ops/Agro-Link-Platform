@@ -264,6 +264,12 @@ API `routes/ricetrade.js` (mount `/ricetrade`): `/me` · หยง `POST /rounds
 `PUT /rounds/:id/offer`, `/offer/withdraw`, `/allocations/mine`, `/allocations/:id/decision` · ผู้ขนส่ง `/transport/rounds`,
 `PUT /offers/:id/transport-quote`, `/transport-quote/withdraw` · แอดมิน `/admin/rice-brokers`, `/admin/rice-brokers/:orgId/membership`, `/admin/rice-rounds`
 
+**รอบเพิ่ม** (ตัดสินใจ 2026-12-04: ผู้ส่งออกเปิดรอบเพิ่มได้) `POST /ricetrade/rounds/:id/follow-up` — จากรอบ completed ที่ยืนยันไม่ครบ
+หรือ cancelled หลังผู้ส่งออกยืนยันผลจัดสรร (ไม่มีโรงสียืนยัน) · ปริมาณ ≤ ส่วนที่ขาด · คัดลอกหยง/สเปก/ค่านายหน้า/บรรจุ/การชำระ/เกณฑ์หักราคา/
+ขั้นต่ำ (ไม่เกินปริมาณใหม่) · ปรับช่วงส่งมอบ เรือ จุดรับข้าว ระยะเวลา เวลาให้โรงสียืนยัน · สถานะ open ทันที · `parent_round_id`, `opened_by='exporter'`
+· unique index ให้มีรอบเพิ่มที่ไม่ถูกยกเลิกได้ 1 รอบต่อรอบแม่ · หยงหมดสมาชิกภาพ = เปิดไม่ได้ (`broker_membership_inactive_for_exporter`)
+· `/rounds/mine` และ `/rounds/:id` (หยง/ผู้ส่งออก) แนบ `accepted_qty`, `shortfall`, `follow_up_round_no`, `can_follow_up`
+
 ราคาโรงสีปิด (เห็นแค่ชื่อ/จังหวัด) จนปิดรับ · โรงสีและผู้ขนส่งไม่เห็นชื่อผู้ส่งออกจนได้รับจัดสรร · Frontend `frontend/ricetrade/`
 (ส่งต่อเซสชันจากพอร์ทัลผู้รับซื้อ/โลจิสติกส์) · ทดสอบ `test/riceSourcing.test.js`, `test/riceSourcing.db.test.js`
 

@@ -2651,7 +2651,7 @@ async function loadRiceTrade() {
     const rounds = await AgroLinkAdminAPI.get("/admin/rice-rounds");
     rl.innerHTML = rounds.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
       <thead><tr>${["รอบ", "สินค้า", "หยง", "ผู้ส่งออก", "ปริมาณ", "ข้อเสนอ", "โรงสียืนยัน", "สถานะ", "เปิดเมื่อ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
-      <tbody>${rounds.map((r) => `<tr>${[escapeHtml(r.round_no), escapeHtml(r.product_description), escapeHtml(r.broker_name), escapeHtml(r.exporter_name),
+      <tbody>${rounds.map((r) => `<tr>${[escapeHtml(r.round_no) + (r.parent_round_no ? `<br><span style="color:var(--gray-500);">↪ รอบเพิ่มของ ${escapeHtml(r.parent_round_no)}</span>` : ""), escapeHtml(r.product_description), escapeHtml(r.broker_name), escapeHtml(r.exporter_name),
         `${Number(r.quantity).toLocaleString("th-TH")} ${escapeHtml(r.quantity_unit)}`, r.offer_count, `${Number(r.accepted_qty).toLocaleString("th-TH")}`,
         escapeHtml(RICE_ROUND_STATUS_TH[r.status] || r.status), thaiDate(r.created_at)].map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200);">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : '<div class="empty-state">ยังไม่มีรอบจัดหา</div>';

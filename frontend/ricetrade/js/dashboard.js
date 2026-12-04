@@ -25,6 +25,9 @@ const ERR = {
   round_not_open: "รอบนี้ไม่ได้เปิดรับข้อเสนอ", round_not_started: "ยังไม่ถึงเวลาเริ่มรับข้อเสนอ", round_closed: "ปิดรับแล้ว",
   invalid_unit_price: "ราคาไม่ถูกต้อง", invalid_max_qty: "ปริมาณสูงสุดไม่ถูกต้อง", invalid_min_qty: "ปริมาณขั้นต่ำต้องไม่เกินปริมาณสูงสุด",
   invalid_origin_address: "กรอกที่อยู่ต้นทาง (โรงสี)", invalid_origin_province: "กรอกจังหวัดต้นทาง",
+  follow_up_exists: "รอบนี้เปิดรอบเพิ่มไปแล้ว", round_not_follow_up_eligible: "รอบนี้ยังเปิดรอบเพิ่มไม่ได้",
+  no_shortfall: "โรงสียืนยันครบแล้ว ไม่มีส่วนที่ขาด", broker_not_available: "หยงของรอบนี้ไม่มีบทบาทหยงแล้ว",
+  broker_membership_inactive_for_exporter: "สมาชิกภาพของหยงรอบนี้หมดอายุ — ติดต่อหยงหรือทีม AgroLink",
   allocation_empty: "ยังไม่มีผลจัดสรร", reason_required: "กรุณาระบุเหตุผล", decision_deadline_passed: "เลยเวลายืนยันแล้ว",
   allocation_not_pending: "รายการนี้ตัดสินแล้ว", offer_is_delivered_price: "โรงสีเสนอราคาส่งถึงแล้ว ไม่ต้องเสนอค่าขนส่ง",
   invalid_price_per_unit: "ค่าขนส่งไม่ถูกต้อง", cannot_offer_own_round: "เสนอราคาในรอบของตนเองไม่ได้",
@@ -45,6 +48,7 @@ const ALLOC_ERR = {
 };
 const errText = (err) => {
   const b = (err && err.body) || {};
+  if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   return ERR[b.error] || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
@@ -69,6 +73,7 @@ const commText = (r) => (r.commission_type === "percent" ? `${num(r.commission_v
 function roundInfo(r) {
   const spec = r.spec_code ? `<div class="detail-line">📐 สเปกกลาง <strong>${esc(r.spec_code)} v${esc(r.spec_version)}</strong> — ${esc(r.spec_name)}</div>` : "";
   return `
+    ${r.parent_round_no ? `<div class="detail-line">↪ รอบเพิ่มต่อจาก <strong>${esc(r.parent_round_no)}</strong>${r.opened_by === "exporter" ? " (ผู้ส่งออกเปิด)" : ""}</div>` : ""}
     <div class="detail-line"><strong>${num(r.quantity)} ${esc(r.quantity_unit)}</strong> · ส่งมอบ ${dOnly(r.delivery_from)} – ${dOnly(r.delivery_to)} · หยง ${esc(r.broker_name)}${r.exporter_name ? ` · ผู้ส่งออก ${esc(r.exporter_name)}` : ""}</div>
     ${spec}
     ${r.delivery_province ? `<div class="detail-line muted">📍 ส่งที่ ${r.delivery_address ? esc(r.delivery_address) + " " : ""}จ.${esc(r.delivery_province)}${r.receiving_snapshot ? ` · ⏰ ${esc(recv(r.receiving_snapshot))}` : ""}</div>` : ""}
@@ -117,8 +122,45 @@ function roundCard(r, role) {
       <div class="row"><span class="title">${esc(r.round_no)} — ${esc(r.product_description)}</span>${badge(STATUS, r.status)}</div>
       ${roundInfo(r)}
       <div class="detail-line muted">ข้อเสนอโรงสี ${r.offer_count || 0} ราย · เปิดรอบเมื่อ ${dt(r.created_at)}</div>
+      ${shortfallLine(r)}
       <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-toggle-round="${esc(r.round_id)}" data-role="${role}">${opened.has(r.round_id) ? "ซ่อนรายละเอียด" : "รายละเอียด / ดำเนินการ"}</button></div>
+      <div data-follow-form="${esc(r.round_id)}"></div>
       <div data-round-detail="${esc(r.round_id)}"></div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- รอบเพิ่มสำหรับส่วนที่ขาด
+const ROUNDS = new Map();
+function shortfallLine(r) {
+  ROUNDS.set(r.round_id, r);
+  if (!(Number(r.shortfall) > 0)) return "";
+  const next = r.follow_up_round_no ? ` · เปิดรอบเพิ่มแล้ว <strong>${esc(r.follow_up_round_no)}</strong>`
+    : (r.my_role === "broker" ? " · ผู้ส่งออกเปิดรอบเพิ่มได้" : "");
+  return `
+    <div class="detail-line" style="color:#b54708;">⚠ โรงสียืนยัน ${num(r.accepted_qty)} / ${num(r.quantity)} ${esc(r.quantity_unit)} — ขาด <strong>${num(r.shortfall)} ${esc(r.quantity_unit)}</strong>${next}</div>
+    ${r.can_follow_up ? `<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-follow-open="${esc(r.round_id)}">เปิดรอบเพิ่มสำหรับส่วนที่ขาด</button></div>` : ""}`;
+}
+function followForm(r) {
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const from = String(r.delivery_from).slice(0, 10) < today ? today : String(r.delivery_from).slice(0, 10);
+  const to = String(r.delivery_to).slice(0, 10) < from ? from : String(r.delivery_to).slice(0, 10);
+  const k = esc(r.round_id);
+  return `
+    <div class="panel" style="margin-top:8px; background:#fffaf0;">
+      <div class="detail-line" style="font-weight:700;">เปิดรอบเพิ่ม — หยงเดิม (${esc(r.broker_name)}) บรรจุ/การชำระ/เกณฑ์หักราคาเดิม · เปิดรับข้อเสนอทันที</div>
+      <div class="form-grid">
+        <div class="field"><label>ปริมาณ (ตัน) ไม่เกิน ${num(r.shortfall)}</label><input type="number" min="0.01" step="0.01" max="${esc(r.shortfall)}" value="${esc(r.shortfall)}" data-ff="qty" data-r="${k}"></div>
+        <div class="field"><label>ส่งมอบตั้งแต่</label><input type="date" min="${today}" value="${from}" data-ff="from" data-r="${k}"></div>
+        <div class="field"><label>ถึง</label><input type="date" min="${today}" value="${to}" data-ff="to" data-r="${k}"></div>
+        <div class="field"><label>เปิดรับข้อเสนอนาน</label><select data-ff="dur" data-r="${k}"><option value="60">1 ชั่วโมง</option><option value="240">4 ชั่วโมง</option><option value="1440" selected>1 วัน</option><option value="4320">3 วัน</option></select></div>
+        <div class="field"><label>เวลาให้โรงสียืนยัน</label><select data-ff="confirm" data-r="${k}">${[12, 24, 48].map((h) => `<option value="${h}"${Number(r.mill_confirm_hours) === h ? " selected" : ""}>${h} ชั่วโมง</option>`).join("")}</select></div>
+        <div class="field"><label>จุดรับข้าว</label><select data-ff="point" data-r="${k}">${POINTS.map((p) => `<option value="${esc(p.point_id)}"${p.point_id === r.receiving_point_id ? " selected" : ""}>${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")}</select></div>
+        <div class="field full"><label>เรือ/กำหนดปิดตู้ (ถ้าเปลี่ยน)</label><input type="text" maxlength="500" value="${esc(r.vessel_note || "")}" data-ff="vessel" data-r="${k}"></div>
+      </div>
+      <div class="action-row">
+        <button type="button" class="btn btn-primary btn-sm" data-follow-submit="${k}">เปิดรอบเพิ่ม</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-follow-cancel="${k}">ยกเลิก</button>
+      </div>
     </div>`;
 }
 
@@ -254,6 +296,19 @@ document.getElementById("mainContainer").addEventListener("click", async (e) => 
     const note = prompt("เหตุผลที่ปฏิเสธรอบนี้ (หยงจะเห็น)");
     if (note === null) return;
     await run(b, () => API.post(`/ricetrade/rounds/${b.dataset.decline}/decline`, { note }), "ปฏิเสธรอบแล้ว", reloadRoundLists);
+  } else if ((b = t("[data-follow-open]"))) {
+    const r = ROUNDS.get(b.dataset.followOpen);
+    if (!POINTS.length) await loadPoints();
+    document.querySelector(`[data-follow-form="${CSS.escape(r.round_id)}"]`).innerHTML = followForm(r);
+  } else if ((b = t("[data-follow-cancel]"))) {
+    document.querySelector(`[data-follow-form="${CSS.escape(b.dataset.followCancel)}"]`).innerHTML = "";
+  } else if ((b = t("[data-follow-submit]"))) {
+    const id = b.dataset.followSubmit;
+    const f = (k) => document.querySelector(`[data-ff="${k}"][data-r="${CSS.escape(id)}"]`).value.trim();
+    await run(b, () => API.post(`/ricetrade/rounds/${id}/follow-up`, {
+      quantity: Number(f("qty")), delivery_from: f("from"), delivery_to: f("to"), duration_minutes: Number(f("dur")),
+      mill_confirm_hours: Number(f("confirm")), receiving_point_id: f("point"), vessel_note: f("vessel"),
+    }), (x) => `เปิดรอบเพิ่ม ${x.round_no} แล้ว ${num(x.quantity)} ตัน — โรงสีเสนอราคาได้ถึง ${dt(x.closes_at)}`, reloadRoundLists);
   } else if ((b = t("[data-cancel-round]"))) {
     const note = prompt("เหตุผลที่ยกเลิกรอบ");
     if (note === null) return;
