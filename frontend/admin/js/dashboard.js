@@ -2252,8 +2252,30 @@ function convertFormHtml(groupBuyId, participants) {
           <input type="datetime-local" id="convertStartsAt-${groupBuyId}" />
         </div>
         <div class="field">
-          <label for="convertClosesAt-${groupBuyId}">วัน-เวลาปิดรับราคา (e-Auction)</label>
-          <input type="datetime-local" id="convertClosesAt-${groupBuyId}" />
+          <label for="convertDuration-${groupBuyId}">เปิดให้เสนอราคานานเท่าไรจึงปิดตลาด</label>
+          <select id="convertDuration-${groupBuyId}" data-convert-duration="${groupBuyId}">
+            <option value="15">15 นาที</option>
+            <option value="30">30 นาที</option>
+            <option value="60" selected>1 ชั่วโมง</option>
+            <option value="120">2 ชั่วโมง</option>
+            <option value="240">4 ชั่วโมง</option>
+            <option value="1440">1 วัน</option>
+            <option value="4320">3 วัน</option>
+            <option value="10080">7 วัน</option>
+            <option value="custom-minutes">กำหนดเอง (นาที)</option>
+            <option value="custom-datetime">กำหนดวัน-เวลาปิดเอง</option>
+          </select>
+        </div>
+        <div class="field" id="convertCustomMinutesWrap-${groupBuyId}" style="display:none;">
+          <label for="convertCustomMinutes-${groupBuyId}">จำนวนนาที (5 นาที ถึง 30 วัน)</label>
+          <input type="number" min="5" max="43200" step="1" id="convertCustomMinutes-${groupBuyId}" data-convert-duration="${groupBuyId}" placeholder="เช่น 45" />
+        </div>
+        <div class="field" id="convertClosesAtWrap-${groupBuyId}" style="display:none;">
+          <label for="convertClosesAt-${groupBuyId}">วัน-เวลาปิดรับราคา</label>
+          <input type="datetime-local" id="convertClosesAt-${groupBuyId}" data-convert-duration="${groupBuyId}" />
+        </div>
+        <div class="field full">
+          <div class="detail-line muted" id="convertClosePreview-${groupBuyId}">ปิดตลาดอัตโนมัติ 1 ชั่วโมงหลังเริ่มรับราคา</div>
         </div>
         <div class="field">
           <label for="convertBidVisibility-${groupBuyId}">รูปแบบการประมูล</label>
@@ -2268,6 +2290,51 @@ function convertFormHtml(groupBuyId, participants) {
     </div>
   `;
 }
+
+// ระยะเวลาเปิดรับราคา: เลือกเป็นนาที (ปิดตลาด = เวลาเริ่ม + นาที) หรือกำหนดวัน-เวลาปิดเอง
+function readConvertTiming(groupBuyId) {
+  const choice = document.getElementById(`convertDuration-${groupBuyId}`).value;
+  if (choice === "custom-datetime") {
+    const v = document.getElementById(`convertClosesAt-${groupBuyId}`).value;
+    const d = v ? new Date(v) : null;
+    if (!d || Number.isNaN(d.getTime()) || d.getTime() <= Date.now()) return { error: "กรุณาเลือกวัน-เวลาปิดรับราคาในอนาคต" };
+    return { closesAt: d };
+  }
+  const minutes = Number(choice === "custom-minutes" ? document.getElementById(`convertCustomMinutes-${groupBuyId}`).value : choice);
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 43200) return { error: "ระยะเวลาเปิดรับราคาต้องอยู่ระหว่าง 5 นาที ถึง 30 วัน" };
+  return { minutes };
+}
+function durationLabelTh(minutes) {
+  if (minutes % 1440 === 0) return `${minutes / 1440} วัน`;
+  if (minutes % 60 === 0) return `${minutes / 60} ชั่วโมง`;
+  if (minutes > 60) return `${Math.floor(minutes / 60)} ชั่วโมง ${minutes % 60} นาที`;
+  return `${minutes} นาที`;
+}
+function refreshConvertPreview(groupBuyId) {
+  const choice = document.getElementById(`convertDuration-${groupBuyId}`).value;
+  document.getElementById(`convertCustomMinutesWrap-${groupBuyId}`).style.display = choice === "custom-minutes" ? "" : "none";
+  document.getElementById(`convertClosesAtWrap-${groupBuyId}`).style.display = choice === "custom-datetime" ? "" : "none";
+  const el = document.getElementById(`convertClosePreview-${groupBuyId}`);
+  const t = readConvertTiming(groupBuyId);
+  if (t.error) { el.textContent = t.error; return; }
+  const startsV = document.getElementById(`convertStartsAt-${groupBuyId}`).value;
+  const start = startsV ? new Date(startsV) : new Date();
+  const close = t.closesAt || new Date(start.getTime() + t.minutes * 60e3);
+  const fmt = (d) => d.toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  el.textContent = t.minutes
+    ? `เปิดรับราคา ${durationLabelTh(t.minutes)} · เริ่ม ${startsV ? fmt(start) : "ทันทีที่ยืนยัน"} · ปิดตลาดอัตโนมัติ ${startsV ? fmt(close) : `${durationLabelTh(t.minutes)}หลังยืนยัน`}`
+    : `ปิดตลาดอัตโนมัติ ${fmt(close)}`;
+}
+document.getElementById("groupBuyListSection").addEventListener("input", (e) => {
+  const el = e.target.closest("[data-convert-duration], [id^='convertStartsAt-']");
+  if (!el) return;
+  const id = el.dataset.convertDuration || el.id.replace("convertStartsAt-", "");
+  refreshConvertPreview(id);
+});
+document.getElementById("groupBuyListSection").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-convert-duration]");
+  if (el) refreshConvertPreview(el.dataset.convertDuration);
+});
 
 document.getElementById("groupBuyStatusFilter").addEventListener("change", loadGroupBuys);
 
@@ -2308,33 +2375,34 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
   if (submitBtn) {
     const groupBuyId = submitBtn.dataset.submitConvert;
     const leadOrgId = document.getElementById(`leadOrgSelect-${groupBuyId}`).value;
-    const closesAtValue = document.getElementById(`convertClosesAt-${groupBuyId}`).value;
     const startsAtValue = document.getElementById(`convertStartsAt-${groupBuyId}`).value;
     const startsAtDate = startsAtValue ? new Date(startsAtValue) : null;
+    const timing = readConvertTiming(groupBuyId);
+    if (timing.error) {
+      toast(timing.error, true);
+      return;
+    }
     const bidVisibility = document.getElementById(`convertBidVisibility-${groupBuyId}`).value;
     if (!leadOrgId) {
       toast("กรุณาเลือกสหกรณ์หัวขบวน", true);
       return;
     }
-    if (!closesAtValue) {
-      toast("กรุณาเลือกวัน-เวลาปิดรับราคา", true);
+    if (startsAtDate && Number.isNaN(startsAtDate.getTime())) {
+      toast("วัน-เวลาเริ่มรับราคาไม่ถูกต้อง", true);
       return;
     }
-    const closesAtDate = new Date(closesAtValue);
-    if (Number.isNaN(closesAtDate.getTime()) || closesAtDate.getTime() <= Date.now()) {
-      toast("วัน-เวลาปิดรับราคาต้องเป็นเวลาในอนาคต", true);
+    if (timing.closesAt && timing.closesAt.getTime() <= (startsAtDate || new Date()).getTime()) {
+      toast("วัน-เวลาปิดรับราคาต้องหลังเวลาเริ่ม", true);
       return;
     }
-    if (startsAtDate && (Number.isNaN(startsAtDate.getTime()) || startsAtDate.getTime() >= closesAtDate.getTime())) {
-      toast("วัน-เวลาเริ่มรับราคาต้องก่อนวัน-เวลาปิด", true);
-      return;
-    }
-    if (!confirm(`ยืนยันแปลงรอบนี้เป็นประกาศประมูลซื้อ${startsAtDate ? ` (เริ่มรับราคา ${startsAtDate.toLocaleString("th-TH")})` : ""}? หลังจากนี้จะไม่มีสหกรณ์เข้าร่วมเพิ่มได้อีก`)) return;
+    const previewText = document.getElementById(`convertClosePreview-${groupBuyId}`).textContent;
+    if (!confirm(`ยืนยันแปลงรอบนี้เป็นประกาศประมูลซื้อ?\n${previewText}\nหลังจากนี้จะไม่มีสหกรณ์เข้าร่วมเพิ่มได้อีก`)) return;
     submitBtn.disabled = true;
     try {
       await AgroLinkAdminAPI.post(`/admin/group-buys/${groupBuyId}/convert`, {
         lead_org_id: leadOrgId,
-        closes_at: closesAtDate.toISOString(),
+        duration_minutes: timing.minutes || undefined,
+        closes_at: timing.closesAt ? timing.closesAt.toISOString() : undefined,
         starts_at: startsAtDate ? startsAtDate.toISOString() : undefined,
         bid_visibility: bidVisibility,
       });
@@ -2346,6 +2414,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         participants_missing_delivery_address: `สหกรณ์ยังไม่แจ้งที่อยู่จัดส่ง: ${((err.body && err.body.org_names) || []).join(", ")}`,
         invalid_starts_at: "วันเริ่มต้องไม่ใช่อดีต และไม่เกิน 90 วันข้างหน้า",
         closes_at_must_be_after_starts_at: "วันปิดต้องหลังวันเริ่ม",
+        invalid_duration_minutes: "ระยะเวลาเปิดรับราคาต้องอยู่ระหว่าง 5 นาที ถึง 30 วัน",
       };
       toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;

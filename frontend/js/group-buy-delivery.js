@@ -13,6 +13,14 @@ window.AgroLinkGroupBuyUI = (() => {
   const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const qty = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
   const dt = (d) => (d ? new Date(d).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+  // ช่วงเวลาเปิดรับราคา (นาที) ที่ผู้ตั้งตลาดเลือก
+  const span = (a, b) => {
+    const m = Math.round((Date.parse(b) - Date.parse(a)) / 60e3);
+    if (!(m > 0)) return "";
+    if (m % 1440 === 0) return `${m / 1440} วัน`;
+    if (m % 60 === 0) return `${m / 60} ชั่วโมง`;
+    return m > 60 ? `${Math.floor(m / 60)} ชั่วโมง ${m % 60} นาที` : `${m} นาที`;
+  };
   const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "-");
   const cache = { announcements: {}, notes: [] };
 
@@ -97,7 +105,7 @@ window.AgroLinkGroupBuyUI = (() => {
     return `
       <div class="sub-panel" style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
         <div class="detail-line" style="font-weight:700;">📦 ประมูลรวมออเดอร์ — ${esc(a.price_terms)}</div>
-        <div class="detail-line muted">${a.is_scheduled ? `ประกาศล่วงหน้า · เริ่มรับราคา ${dt(a.starts_at)}` : `เปิดรับราคาตั้งแต่ ${dt(a.starts_at)}`} · ปิดรับราคา ${dt(a.closes_at)} · ต้องเสนอขายครบ ${qty(a.total_quantity)} ${unit}</div>
+        <div class="detail-line muted">${a.is_scheduled ? `ประกาศล่วงหน้า · เริ่มรับราคา ${dt(a.starts_at)}` : `เปิดรับราคาตั้งแต่ ${dt(a.starts_at)}`} · ปิดรับราคา ${dt(a.closes_at)} (เปิดให้เสนอราคา ${span(a.starts_at, a.closes_at)}) · ต้องเสนอขายครบ ${qty(a.total_quantity)} ${unit}</div>
         <div class="detail-line" style="margin-top:6px; font-weight:700;">ผู้ซื้อ ${a.buyers.length} ราย</div>
         ${buyers}
         <div class="detail-line" style="margin-top:10px; font-weight:700;">🚚 ข้อเสนอค่าขนส่งจากผู้ให้บริการขนส่ง (บาท ต่อปลายทาง)</div>
@@ -219,7 +227,7 @@ window.AgroLinkGroupBuyUI = (() => {
           <div class="row"><span class="title">${esc(a.product_description)}</span>
             <span class="badge ${a.is_scheduled ? "status-pending" : "status-active"}">${a.is_scheduled ? "ประกาศล่วงหน้า" : "กำลังประมูล"}</span></div>
           <div class="detail-line">ปริมาณรวม ${qty(a.total_quantity)} ${unit} · ${a.buyers.length} ปลายทาง · สหกรณ์หัวขบวน ${esc(a.lead_org_name || "-")}</div>
-          <div class="detail-line muted">ประมูลเริ่ม ${dt(a.starts_at)} · ปิด ${dt(a.closes_at)} — เสนอ/แก้ค่าขนส่งได้จนปิดประมูล</div>
+          <div class="detail-line muted">ประมูลเริ่ม ${dt(a.starts_at)} · ปิด ${dt(a.closes_at)} (เปิดรับราคา ${span(a.starts_at, a.closes_at)}) — เสนอ/แก้ค่าขนส่งได้จนปิดประมูล</div>
           <div class="detail-line muted">ผู้ขายที่ชนะและเลือกท่านไว้ รับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณ · ค่าธรรมเนียมแพลตฟอร์ม ${qty(a.platform_fee_percent || 5)}% ของค่าขนส่งที่เรียกเก็บ</div>
           ${my ? `<div class="detail-line" style="font-weight:700; color:var(--green-900);">ข้อเสนอของท่าน: รวม ${money(my.total_price)} บาท (แก้ไขด้านล่างได้)</div>` : ""}
           ${table(["ผู้ซื้อ (ปลายทาง)", "ที่อยู่จัดส่ง", "ปริมาณ", "ค่าขนส่งถึงปลายทาง"], rows)}

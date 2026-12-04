@@ -301,7 +301,11 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     await call(B.tok, 'PUT', `/procurement/group-buys/${gb}/delivery`, addr('B'));
     await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { ...conv, starts_at: new Date(Date.now() - 864e5).toISOString() }, 400);
     await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { ...conv, closes_at: new Date(startsAt.getTime() - 3600e3).toISOString() }, 400);
-    const { auction } = await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, conv, 201);
+    // ระยะเวลาเปิดรับราคาเลือกเป็นนาทีได้ (5 นาที ถึง 30 วัน)
+    assert.equal((await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { ...conv, closes_at: undefined, duration_minutes: 3 }, 400)).error, 'invalid_duration_minutes');
+    assert.equal((await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { ...conv, closes_at: undefined, duration_minutes: 50000 }, 400)).error, 'invalid_duration_minutes');
+    const { auction } = await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { ...conv, closes_at: undefined, duration_minutes: 1440 }, 201);
+    assert.equal(new Date(auction.closes_at).getTime() - new Date(auction.starts_at).getTime(), 1440 * 60e3, 'ปิดตลาด = เริ่ม + 1,440 นาที');
     const aid = auction.auction_id;
     assert.equal(new Date(auction.starts_at).getTime(), startsAt.getTime(), 'ประกาศล่วงหน้า 2 วัน');
 

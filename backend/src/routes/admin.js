@@ -2531,18 +2531,19 @@ router.get('/group-buys/:id', async (req, res, next) => {
  * shape, so everything downstream (bidding, close, contract, PO, GRN,
  * invoice, payment) behaves exactly as it does for any other RFQ/Auction.
  */
+// ช่วงเวลาเปิดรับราคาที่เลือกได้ (นาที) — 5 นาที ถึง 30 วัน
+const MIN_BID_MINUTES = 5;
+const MAX_BID_MINUTES = 30 * 24 * 60;
+
 router.post('/group-buys/:id/convert', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
+    duration_minutes: durationRaw,
   } = req.body || {};
 
   if (!leadOrgId) return res.status(400).json({ error: 'lead_org_id_required' });
-  const closesAtDate = closesAt ? new Date(closesAt) : null;
-  if (!closesAtDate || Number.isNaN(closesAtDate.getTime()) || closesAtDate.getTime() <= Date.now()) {
-    return res.status(400).json({ error: 'invalid_closes_at', detail: 'must be a valid future timestamp' });
-  }
   // ประกาศล่วงหน้า (grant_group_buy_fulfillment.sql): เลือกวัน-เวลาเริ่มรับราคาได้ (ไม่ระบุ = เริ่มทันที)
   // ระหว่างรอเริ่ม ผู้ขายและผู้ขนส่งเห็นประกาศ/รายชื่อผู้ซื้อ และผู้ขนส่งเสนอค่าขนส่งได้ แต่ยังเสนอราคาสินค้าไม่ได้
   let startsAtDate = new Date();
@@ -2551,6 +2552,21 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
     if (Number.isNaN(startsAtDate.getTime()) || startsAtDate.getTime() < Date.now() - 5 * 60e3
       || startsAtDate.getTime() > Date.now() + 90 * 864e5) {
       return res.status(400).json({ error: 'invalid_starts_at', detail: 'ต้องไม่ใช่อดีต และไม่เกิน 90 วันข้างหน้า' });
+    }
+  }
+  // ระยะเวลาเปิดรับราคา: เลือกเป็นนาที (duration_minutes, 5 นาที ถึง 30 วัน) → ปิดตลาด = เวลาเริ่ม + ระยะเวลา
+  // หรือระบุวัน-เวลาปิดเอง (closes_at) แบบเดิม · ส่งมาทั้งคู่ใช้ duration_minutes
+  let closesAtDate;
+  if (durationRaw !== undefined && durationRaw !== null && durationRaw !== '') {
+    const minutes = Number(durationRaw);
+    if (!Number.isInteger(minutes) || minutes < MIN_BID_MINUTES || minutes > MAX_BID_MINUTES) {
+      return res.status(400).json({ error: 'invalid_duration_minutes', min: MIN_BID_MINUTES, max: MAX_BID_MINUTES });
+    }
+    closesAtDate = new Date(startsAtDate.getTime() + minutes * 60e3);
+  } else {
+    closesAtDate = closesAt ? new Date(closesAt) : null;
+    if (!closesAtDate || Number.isNaN(closesAtDate.getTime()) || closesAtDate.getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'invalid_closes_at', detail: 'must be a valid future timestamp' });
     }
   }
   if (closesAtDate.getTime() <= startsAtDate.getTime()) {
