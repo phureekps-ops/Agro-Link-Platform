@@ -4915,22 +4915,189 @@ function groupBuyProgressLine(gb) {
   return `ยอดรวมตอนนี้ ${total} ${unit}`;
 }
 
-// ที่อยู่จัดส่ง + ผู้ติดต่อ (บังคับตอนเข้าร่วม — ผู้ขายเสนอ "ราคาส่งถึง" และผู้ขนส่งเสนอค่าขนส่งต่อปลายทาง)
-let groupBuyLastDelivery = null;
-function groupBuyDeliveryFieldsHtml(key, d) {
-  const v = d || {};
+// ---------------------------------------------------------------- จุดรับของ (grant_collective_master_data.sql)
+let receivingPoints = [];
+const receivingText = (r) => (window.AgroLinkGroupBuyUI ? AgroLinkGroupBuyUI.receivingText(r) : "");
+const RECEIVING_POINT_ERR_TH = {
+  invalid_point_name: "กรอกชื่อจุดรับของ (2–120 ตัวอักษร)",
+  invalid_delivery_address: "กรอกที่อยู่อย่างน้อย 10 ตัวอักษร",
+  invalid_delivery_province: "กรอกจังหวัด",
+  invalid_contact_name: "กรอกชื่อผู้ติดต่อรับของ",
+  invalid_contact_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)",
+  invalid_receiving_days: "เลือกวันรับของอย่างน้อย 1 วัน",
+  invalid_receiving_hours: "เวลาเริ่มรับของต้องก่อนเวลาหยุดรับของ",
+  invalid_max_gross_tons: "น้ำหนักรถรวมสูงสุดไม่ถูกต้อง",
+  invalid_unload_tons_per_day: "ปริมาณลงของต่อวันไม่ถูกต้อง",
+  invalid_location: "พิกัดไม่ถูกต้อง — ใส่เป็น ละติจูด, ลองจิจูด",
+  receiving_point_not_found: "ไม่พบจุดรับของนี้ (อาจถูกเลิกใช้แล้ว)",
+};
+
+function receivingPointCard(p) {
   return `
+    <div class="item-card" data-rp-id="${p.point_id}">
+      <div class="row">
+        <span class="title">${escapeHtml(p.name)}</span>
+        ${p.is_default ? '<span class="badge status-approved">จุดหลัก</span>' : ""}
+      </div>
+      <div class="detail-line">${escapeHtml(p.address)} จ.${escapeHtml(p.province)}</div>
+      <div class="detail-line muted">⏰ ${escapeHtml(receivingText(p))}</div>
+      <div class="detail-line muted">ผู้ติดต่อ ${escapeHtml(p.contact_name)} ${escapeHtml(p.contact_phone)}${p.lat != null ? ` · พิกัด ${Number(p.lat)}, ${Number(p.lng)}` : ""}</div>
+      <div class="action-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-rp-edit="${p.point_id}">แก้ไข</button>
+        <button type="button" class="btn btn-decline btn-sm" data-rp-deactivate="${p.point_id}">เลิกใช้</button>
+      </div>
+    </div>`;
+}
+
+async function loadReceivingPoints() {
+  const el = document.getElementById("receivingPointSection");
+  try {
+    receivingPoints = await AgroLinkCoopAPI.get("/procurement/receiving-points");
+    el.innerHTML = receivingPoints.length === 0
+      ? `<div class="empty-state">ยังไม่มีจุดรับของ — เพิ่มไว้เพื่อแจ้งวัน/เวลารับของ ขนาดรถ และเครื่องชั่งให้ผู้ขายและผู้ขนส่ง</div>`
+      : receivingPoints.map(receivingPointCard).join("");
+  } catch (err) {
+    receivingPoints = [];
+    el.innerHTML = `<div class="empty-state">โหลดจุดรับของไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function fillReceivingPointForm(p) {
+  const v = p || {};
+  const set = (id, val) => { document.getElementById(id).value = val == null ? "" : val; };
+  set("rpPointId", v.point_id || "");
+  set("rpName", v.name); set("rpAddress", v.address); set("rpProvince", v.province);
+  set("rpLatLng", v.lat != null ? `${Number(v.lat)}, ${Number(v.lng)}` : "");
+  set("rpOpen", v.open_time || "08:00"); set("rpClose", v.close_time || "16:00");
+  set("rpVehicle", v.max_vehicle || "any");
+  set("rpMaxTons", v.max_gross_tons != null ? Number(v.max_gross_tons) : "");
+  set("rpUnload", v.unload_tons_per_day != null ? Number(v.unload_tons_per_day) : "");
+  set("rpContact", v.contact_name); set("rpPhone", v.contact_phone); set("rpNotes", v.notes);
+  const days = v.receiving_days || [1, 2, 3, 4, 5];
+  document.querySelectorAll("#rpDays input").forEach((cb) => { cb.checked = days.includes(Number(cb.value)); });
+  document.getElementById("rpWeighbridge").checked = !!v.has_weighbridge;
+  document.getElementById("rpForklift").checked = !!v.has_forklift;
+  document.getElementById("rpDefault").checked = !!v.is_default;
+  document.getElementById("rpSubmitBtn").textContent = v.point_id ? "บันทึกการแก้ไข" : "บันทึกจุดรับของ";
+  const form = document.getElementById("receivingPointForm");
+  form.hidden = false;
+  form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("receivingPointAddBtn").addEventListener("click", () => fillReceivingPointForm(null));
+document.getElementById("rpCancelBtn").addEventListener("click", () => { document.getElementById("receivingPointForm").hidden = true; });
+document.getElementById("receivingPointForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const val = (id) => document.getElementById(id).value.trim();
+  const num = (id) => (val(id) === "" ? null : Number(val(id)));
+  let lat = null;
+  let lng = null;
+  if (val("rpLatLng")) {
+    const parts = val("rpLatLng").split(/[\s,]+/).filter(Boolean).map(Number);
+    if (parts.length !== 2 || parts.some((n) => !Number.isFinite(n))) {
+      toast(RECEIVING_POINT_ERR_TH.invalid_location, true);
+      return;
+    }
+    [lat, lng] = parts;
+  }
+  const body = {
+    name: val("rpName"), address: val("rpAddress"), province: val("rpProvince"), lat, lng,
+    receiving_days: Array.from(document.querySelectorAll("#rpDays input:checked")).map((cb) => Number(cb.value)),
+    open_time: val("rpOpen"), close_time: val("rpClose"), max_vehicle: val("rpVehicle"),
+    max_gross_tons: num("rpMaxTons"), unload_tons_per_day: num("rpUnload"),
+    has_weighbridge: document.getElementById("rpWeighbridge").checked, has_forklift: document.getElementById("rpForklift").checked,
+    contact_name: val("rpContact"), contact_phone: val("rpPhone"), notes: val("rpNotes") || null,
+    is_default: document.getElementById("rpDefault").checked,
+  };
+  const id = val("rpPointId");
+  const btn = document.getElementById("rpSubmitBtn");
+  btn.disabled = true;
+  try {
+    if (id) await AgroLinkCoopAPI.put(`/procurement/receiving-points/${id}`, body);
+    else await AgroLinkCoopAPI.post("/procurement/receiving-points", body);
+    toast("บันทึกจุดรับของแล้ว");
+    document.getElementById("receivingPointForm").hidden = true;
+    await refreshGroupBuys();
+  } catch (err) {
+    const code = (err.body && err.body.error) || err.message;
+    toast("บันทึกไม่สำเร็จ: " + (RECEIVING_POINT_ERR_TH[code] || code), true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("receivingPointSection").addEventListener("click", async (e) => {
+  const edit = e.target.closest("[data-rp-edit]");
+  const off = e.target.closest("[data-rp-deactivate]");
+  if (edit) {
+    fillReceivingPointForm(receivingPoints.find((p) => p.point_id === edit.dataset.rpEdit));
+    return;
+  }
+  if (off) {
+    if (!confirm("เลิกใช้จุดรับของนี้? รอบที่เข้าร่วมไปแล้วยังใช้ข้อมูลเดิม")) return;
+    off.disabled = true;
+    try {
+      await AgroLinkCoopAPI.post(`/procurement/receiving-points/${off.dataset.rpDeactivate}/deactivate`, {});
+      toast("เลิกใช้จุดรับของแล้ว");
+      await refreshGroupBuys();
+    } catch (err) {
+      toast("ไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      off.disabled = false;
+    }
+  }
+});
+
+// ---------------------------------------------------------------- สเปกกลาง (ตอนเปิดรอบ)
+let groupBuySpecs = [];
+async function loadGroupBuySpecOptions() {
+  const sel = document.getElementById("groupBuySpecSelect");
+  const category = document.getElementById("groupBuyCategorySelect").value;
+  try {
+    groupBuySpecs = await AgroLinkCoopAPI.get(`/procurement/product-specs?category=${encodeURIComponent(category)}`);
+  } catch (err) {
+    groupBuySpecs = [];
+  }
+  sel.innerHTML = `<option value="">— ไม่ใช้สเปกกลาง —</option>`
+    + groupBuySpecs.map((sp) => `<option value="${sp.spec_id}">${escapeHtml(sp.spec_code)} v${sp.version} — ${escapeHtml(sp.name)}</option>`).join("");
+  sel.disabled = groupBuySpecs.length === 0;
+}
+document.getElementById("groupBuyCategorySelect").addEventListener("change", loadGroupBuySpecOptions);
+document.getElementById("groupBuySpecSelect").addEventListener("change", (e) => {
+  const sp = groupBuySpecs.find((x) => x.spec_id === e.target.value);
+  if (!sp) return;
+  document.getElementById("groupBuyProductDescInput").value = sp.name;
+  document.getElementById("groupBuyTargetUnitInput").value = sp.unit;
+});
+
+// ที่อยู่จัดส่ง + ผู้ติดต่อ (บังคับตอนเข้าร่วม — ผู้ขายเสนอ "ราคาส่งถึง" และผู้ขนส่งเสนอค่าขนส่งต่อปลายทาง)
+// เลือกจุดรับของที่บันทึกไว้ (แนะนำ) หรือกรอกที่อยู่เอง
+let groupBuyLastDelivery = null;
+function groupBuyDeliveryFieldsHtml(key, d, pointId) {
+  const v = d || {};
+  const def = receivingPoints.find((p) => p.is_default);
+  const selected = pointId === undefined ? (def ? def.point_id : "") : (receivingPoints.some((p) => p.point_id === pointId) ? pointId : "");
+  const pointSelect = receivingPoints.length ? `
     <div class="form-grid" style="margin-top:8px;">
+      <div class="field full"><label>จุดรับของ</label>
+        <select data-gb-del-point="${key}">
+          ${receivingPoints.map((p) => `<option value="${p.point_id}"${p.point_id === selected ? " selected" : ""}>${escapeHtml(p.name)} — จ.${escapeHtml(p.province)}</option>`).join("")}
+          <option value=""${selected ? "" : " selected"}>กรอกที่อยู่จัดส่งเอง</option>
+        </select>
+      </div>
+    </div>` : "";
+  return `${pointSelect}
+    <div class="form-grid" style="margin-top:8px;${selected ? " display:none;" : ""}" data-gb-del-manual="${key}">
       <div class="field full"><label>ที่อยู่จัดส่ง (บ้านเลขที่ หมู่ ถนน ตำบล อำเภอ)</label><input type="text" maxlength="500" data-gb-del-address="${key}" value="${escapeHtml(v.delivery_address || "")}" /></div>
       <div class="field"><label>จังหวัด</label><input type="text" maxlength="100" data-gb-del-province="${key}" value="${escapeHtml(v.delivery_province || "")}" /></div>
       <div class="field"><label>ผู้ติดต่อรับของ</label><input type="text" maxlength="120" data-gb-del-contact="${key}" value="${escapeHtml(v.contact_name || "")}" /></div>
       <div class="field"><label>เบอร์โทร</label><input type="tel" maxlength="20" data-gb-del-phone="${key}" value="${escapeHtml(v.contact_phone || "")}" /></div>
+      ${receivingPoints.length ? "" : '<div class="field full" style="font-size:12px; color:var(--gray-500);">บันทึก "จุดรับของ" ด้านบนไว้ เพื่อแจ้งวัน/เวลารับของ ขนาดรถ และเครื่องชั่งให้ผู้ขายและผู้ขนส่งด้วย</div>'}
     </div>
     <p style="font-size:12px; color:var(--gray-500); margin:2px 0 0;">ชื่อสหกรณ์ ที่อยู่ จังหวัด และปริมาณจะแสดงในประกาศประมูลให้ผู้ขายและผู้ขนส่งเห็น · ผู้ติดต่อ/เบอร์โทรแสดงเฉพาะผู้ชนะประมูลและผู้ขนส่งที่ถูกเรียกใช้</p>
   `;
 }
 function readGroupBuyDelivery(key) {
   const val = (attr) => { const el = document.querySelector(`[${attr}="${key}"]`); return el ? el.value.trim() : ""; };
+  if (val("data-gb-del-point")) return { receiving_point_id: val("data-gb-del-point") };
   return {
     delivery_address: val("data-gb-del-address"), delivery_province: val("data-gb-del-province"),
     contact_name: val("data-gb-del-contact"), contact_phone: val("data-gb-del-phone"),
@@ -4942,7 +5109,16 @@ const GROUP_BUY_DELIVERY_ERR_TH = {
   invalid_contact_name: "กรอกชื่อผู้ติดต่อรับของ",
   invalid_contact_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)",
   delivery_locked_after_auction_start: "การประมูลเริ่มแล้ว แก้ที่อยู่จัดส่งไม่ได้",
+  receiving_point_not_found: "ไม่พบจุดรับของนี้ (อาจถูกเลิกใช้แล้ว)",
 };
+document.addEventListener("change", (e) => {
+  const sel = e.target.closest && e.target.closest("[data-gb-del-point]");
+  if (!sel) return;
+  const manual = document.querySelector(`[data-gb-del-manual="${sel.dataset.gbDelPoint}"]`);
+  if (manual) manual.style.display = sel.value ? "none" : ""; // .form-grid ตั้ง display:grid จึงใช้ hidden ไม่ได้
+});
+const groupBuySpecLine = (gb) => (gb.spec_code
+  ? `<div class="detail-line">📐 สเปกกลาง <strong>${escapeHtml(gb.spec_code)} v${gb.spec_version}</strong> — ${escapeHtml(gb.spec_name || "")}</div>` : "");
 
 function groupBuyBrowseCard(gb) {
   const badgeClass = GROUP_BUY_STATUS_BADGE_CLASS[gb.status] || "status-pending";
@@ -4953,6 +5129,7 @@ function groupBuyBrowseCard(gb) {
         <span class="badge ${badgeClass}">${escapeHtml(GROUP_BUY_STATUS_LABEL_TH[gb.status] || gb.status)}</span>
       </div>
       <div class="detail-line">${escapeHtml(RFQ_CATEGORY_LABEL_TH[gb.category] || gb.category)} · เปิดโดย ${escapeHtml(gb.initiator_org_name || "-")}</div>
+      ${groupBuySpecLine(gb)}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${groupBuyProgressLine(gb)}</div>
       <div class="detail-line muted">ปิดรับสมัครเข้าร่วมภายใน ${thaiDate(gb.closes_at)} · ${gb.participant_count || 0} สหกรณ์เข้าร่วมแล้ว</div>
       <div class="action-row" style="display:flex; gap:8px; align-items:center;">
@@ -4992,11 +5169,12 @@ function groupBuyMineCard(gb) {
   let deliveryBlock = "";
   if (gb.my_participation_status === "joined") {
     deliveryBlock = `
-      <div class="detail-line muted">📍 ส่งที่: ${gb.my_delivery_address ? `${escapeHtml(gb.my_delivery_address)} จ.${escapeHtml(gb.my_delivery_province || "")} · ${escapeHtml(gb.my_contact_name || "")} ${escapeHtml(gb.my_contact_phone || "")}` : "<strong>ยังไม่ได้แจ้งที่อยู่จัดส่ง — กรุณาแจ้งก่อนทีมงานประกาศประมูล</strong>"}</div>
+      <div class="detail-line muted">📍 ส่งที่: ${gb.my_receiving_snapshot && gb.my_receiving_snapshot.name ? `<strong>${escapeHtml(gb.my_receiving_snapshot.name)}</strong> — ` : ""}${gb.my_delivery_address ? `${escapeHtml(gb.my_delivery_address)} จ.${escapeHtml(gb.my_delivery_province || "")} · ${escapeHtml(gb.my_contact_name || "")} ${escapeHtml(gb.my_contact_phone || "")}` : "<strong>ยังไม่ได้แจ้งที่อยู่จัดส่ง — กรุณาแจ้งก่อนทีมงานประกาศประมูล</strong>"}</div>
+      ${gb.my_receiving_snapshot ? `<div class="detail-line muted">⏰ ${escapeHtml(receivingText(gb.my_receiving_snapshot))}</div>` : ""}
       ${deliveryEditable ? `
-        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-gb-toggle-delivery="${gb.group_buy_id}">แก้ไขที่อยู่จัดส่ง</button></div>
+        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-gb-toggle-delivery="${gb.group_buy_id}">แก้ไขที่อยู่จัดส่ง / จุดรับของ</button></div>
         <div data-gb-delivery-form="${gb.group_buy_id}" hidden>
-          ${groupBuyDeliveryFieldsHtml(`${gb.group_buy_id}:edit`, { delivery_address: gb.my_delivery_address, delivery_province: gb.my_delivery_province, contact_name: gb.my_contact_name, contact_phone: gb.my_contact_phone })}
+          ${groupBuyDeliveryFieldsHtml(`${gb.group_buy_id}:edit`, { delivery_address: gb.my_delivery_address, delivery_province: gb.my_delivery_province, contact_name: gb.my_contact_name, contact_phone: gb.my_contact_phone }, gb.my_receiving_point_id || "")}
           <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-save-delivery="${gb.group_buy_id}">บันทึกที่อยู่จัดส่ง</button></div>
         </div>` : ""}`;
   }
@@ -5022,6 +5200,7 @@ function groupBuyMineCard(gb) {
         <span class="badge ${badgeClass}">${escapeHtml(GROUP_BUY_STATUS_LABEL_TH[gb.status] || gb.status)}</span>
       </div>
       <div class="detail-line">${escapeHtml(RFQ_CATEGORY_LABEL_TH[gb.category] || gb.category)}${roleTags ? " · " + escapeHtml(roleTags) : ""}</div>
+      ${groupBuySpecLine(gb)}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${groupBuyProgressLine(gb)}</div>
       ${gb.my_requested_qty ? `<div class="detail-line muted">ปริมาณที่ฉันแจ้งไว้: ${Number(gb.my_requested_qty).toLocaleString("th-TH")} ${escapeHtml(gb.target_unit || "")}</div>` : ""}
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
@@ -5097,7 +5276,9 @@ async function loadGroupBuyMine() {
 }
 
 async function refreshGroupBuys() {
-  // โหลด "รอบของฉัน" ก่อน เพื่อเติมที่อยู่จัดส่งล่าสุดให้ฟอร์มเข้าร่วมรอบใหม่
+  // จุดรับของก่อน (ใช้ในฟอร์มเข้าร่วม/แก้ที่อยู่) แล้วจึง "รอบของฉัน" เพื่อเติมที่อยู่จัดส่งล่าสุดให้ฟอร์มเข้าร่วมรอบใหม่
+  await loadReceivingPoints();
+  if (!groupBuySpecs.length) await loadGroupBuySpecOptions();
   await loadGroupBuyMine();
   await loadGroupBuyBrowse();
 }
@@ -5121,6 +5302,7 @@ document.getElementById("groupBuyPostForm").addEventListener("submit", async (e)
     target_unit: document.getElementById("groupBuyTargetUnitInput").value.trim() || null,
     min_total_qty: document.getElementById("groupBuyMinQtyInput").value ? Number(document.getElementById("groupBuyMinQtyInput").value) : null,
     closes_at: closesAtDate.toISOString(),
+    spec_id: document.getElementById("groupBuySpecSelect").value || undefined,
   };
   if (!payload.product_description) {
     toast("กรุณาระบุสินค้าที่ต้องการรวมซื้อ", true);
@@ -5131,6 +5313,7 @@ document.getElementById("groupBuyPostForm").addEventListener("submit", async (e)
     await AgroLinkCoopAPI.post("/procurement/group-buys", payload);
     toast("เปิดรอบรวมออเดอร์เรียบร้อยแล้ว");
     document.getElementById("groupBuyPostForm").reset();
+    await loadGroupBuySpecOptions();
     await refreshGroupBuys();
   } catch (err) {
     toast("เปิดรอบไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);

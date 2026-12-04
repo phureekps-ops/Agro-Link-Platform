@@ -100,6 +100,7 @@
           <div class="admin-nav-group-title">ตลาดและโปรโมท</div>
           <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
+          <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
         </div>
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">การเงิน</div>
@@ -987,6 +988,43 @@
     </div>
       </div>
 
+      <div class="admin-page" data-page-content="product-specs" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
+      สเปกมาตรฐานที่ AgroLink ดูแล ให้สหกรณ์เลือกตอนเปิดรอบรวมออเดอร์ และทีมงานยืนยันตอนแปลงเป็นประมูล — ผู้ขายเสนอราคาตามสเปกเดียวกัน
+      และพิมพ์เกณฑ์ลงใบส่งสินค้าเพื่อใช้ตรวจรับ · ฉบับร่างแก้ไขได้ · เปิดใช้แล้วแก้ไม่ได้ (ออกเวอร์ชันใหม่แทน เวอร์ชันเดิมจะถูกเลิกใช้เมื่อเวอร์ชันใหม่เปิดใช้)
+      · <strong>สเปกตัวอย่าง 3 สูตรที่ระบบสร้างไว้ ใส่เฉพาะธาตุอาหารตามเกรด — ตรวจสอบเกณฑ์กับมาตรฐาน/ทะเบียนปุ๋ยทางการก่อนกดเปิดใช้</strong>
+    </p>
+    <div class="action-row" style="margin-bottom:12px;"><button type="button" class="btn btn-primary btn-sm" id="specNewBtn">➕ สร้างสเปกใหม่</button></div>
+    <form id="specForm" class="panel" hidden style="margin-bottom:16px;">
+      <input type="hidden" id="specFormId" />
+      <div class="form-grid">
+        <div class="field"><label for="specCode">รหัสสเปก (A–Z 0–9 -)</label><input type="text" id="specCode" maxlength="40" placeholder="เช่น FERT-46-0-0" required /></div>
+        <div class="field full"><label for="specName">ชื่อสเปก</label><input type="text" id="specName" maxlength="200" required /></div>
+        <div class="field"><label for="specCategory">หมวดหมู่</label>
+          <select id="specCategory">
+            <option value="input_product">ปัจจัยการผลิต</option><option value="produce">ผลผลิตทางการเกษตร</option>
+            <option value="processed_good">สินค้าแปรรูป</option><option value="machinery_service">บริการเครื่องจักรกล</option><option value="other">อื่นๆ</option>
+          </select>
+        </div>
+        <div class="field"><label for="specUnit">หน่วยซื้อขาย</label><input type="text" id="specUnit" maxlength="40" placeholder="เช่น ตัน" required /></div>
+        <div class="field"><label for="specPack">บรรจุภัณฑ์</label><input type="text" id="specPack" maxlength="100" placeholder="เช่น กระสอบ 50 กก." /></div>
+        <div class="field full"><label for="specStd">มาตรฐานอ้างอิง</label><input type="text" id="specStd" maxlength="300" /></div>
+        <div class="field full"><label for="specDesc">รายละเอียด / เอกสารที่ต้องแนบตอนส่งมอบ</label><input type="text" id="specDesc" maxlength="2000" /></div>
+        <div class="field full"><label>คุณสมบัติ (เกณฑ์ตรวจรับ)</label>
+          <div id="specParams"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="specAddParam">➕ เพิ่มคุณสมบัติ</button>
+        </div>
+      </div>
+      <div class="action-row">
+        <button type="submit" class="btn btn-primary btn-sm" id="specSubmitBtn">บันทึกฉบับร่าง</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="specCancelBtn">ยกเลิก</button>
+      </div>
+    </form>
+    <div id="specListSection" class="card-list">
+      <div class="loading-line">กำลังโหลด…</div>
+    </div>
+      </div>
+
       <div class="admin-page" data-page-content="capital-topup" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
       สหกรณ์ยื่นคำขอวงเงินจากแหล่งทุนภายนอกผ่านพอร์ทัลสหกรณ์ โดยอ้างอิง AgroLink Cooperative Credit Score — หน้าที่ของทีมงาน AgroLink คือบันทึกผล
@@ -1082,6 +1120,7 @@
   <script src="../js/plot-ai-panel.js"></script>
   <script src="js/dairy-directory.js"></script>
   <script src="js/ldd-soil.js"></script>
+  <script src="../js/group-buy-delivery.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

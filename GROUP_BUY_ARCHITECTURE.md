@@ -192,3 +192,21 @@ flowchart TD
 API ใน `routes/groupBuyFulfillment.js`: `GET /group-buys/:id/award`, `POST …/award/decision`, `…/award/seller-decision`, `…/award/confirm`, `GET /group-buy-awards/mine` ·
 ราคารายปลายทางใน `POST /procurement/auctions/:id/bids` (`destination_prices`, `lib/groupBuyBids.js`)
 
+## 12. จุดรับของของสหกรณ์ + คลังสเปกกลาง (ระยะ 1 ส่วน B, 2026-12-04)
+
+`backend/db/grant_collective_master_data.sql` —
+`receiving_point` (โปรไฟล์จุดรับของต่อสหกรณ์: วัน/เวลารับของ, `max_vehicle` pickup/6w/10w/trailer/any, `max_gross_tons`, เครื่องชั่ง, รถยก,
+ลงของต่อวัน, ผู้ติดต่อ · จุดหลัก 1 จุดต่อสหกรณ์) ·
+`group_buy_participant.receiving_point_id` + `receiving_snapshot` (สำเนาเงื่อนไข ณ วันที่เข้าร่วม/แก้ที่อยู่ของรอบ —
+ผู้ขาย/ผู้ขนส่งจึงเสนอราคาตามที่ประกาศจริง) · trigger `delivery_note_copy_receiving` คัดลอกสำเนาลงใบส่งสินค้า ·
+`product_spec` (รหัส + เวอร์ชัน, draft → active → retired, active ได้ 1 เวอร์ชันต่อรหัส, trigger `product_spec_guard` ห้ามแก้เนื้อหาเวอร์ชันที่ไม่ใช่ร่าง) ·
+`group_buy.spec_id`
+
+API: สหกรณ์ `GET/POST /procurement/receiving-points`, `PUT …/:id`, `POST …/:id/deactivate` (groupbuy.js) ·
+เข้าร่วม/แก้ที่อยู่ส่ง `receiving_point_id` แทนที่อยู่ได้ · เปิดรอบส่ง `spec_id` (ต้องเปิดใช้และหมวดหมู่ตรงกัน) ·
+ทุกองค์กร `GET /procurement/product-specs`, `GET /procurement/product-specs/:id` (ไม่รวมร่าง) ·
+แอดมิน `GET/POST /admin/product-specs`, `PUT …/:id`, `POST …/:id/new-version | activate | retire` ·
+แปลงรอบ `spec_id` (เปลี่ยนได้เฉพาะสเปกที่เปิดใช้; สเปกเดิมของรอบที่ถูกเลิกใช้ภายหลังยังใช้ต่อได้) · RFQ description ระบุรหัสสเปก ·
+ประกาศ/ใบส่งสินค้า/งานขนส่ง ส่ง `spec` และ `receiving_snapshot` ไปแสดง
+
+ยังไม่ทำ (ส่วน C): ตรวจประเภทรถของผู้ขนส่งกับข้อจำกัดจุดรับของอัตโนมัติ (ตอนนี้แสดงให้เห็นเท่านั้น) · ทะเบียนรถ/คนขับ · แผนการส่ง

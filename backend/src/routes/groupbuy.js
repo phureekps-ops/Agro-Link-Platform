@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
+const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterData');
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ const router = express.Router();
 router.use(requireAuth, requireOrganization);
 
 const GROUP_BUY_CATEGORIES = ['input_product', 'produce', 'processed_good', 'machinery_service', 'other'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * ที่อยู่จัดส่ง + ผู้ติดต่อของผู้ร่วมรอบ (grant_group_buy_fulfillment.sql) — ผู้ขายเสนอ "ราคาส่งถึง"
@@ -43,6 +45,25 @@ function readDelivery(body) {
   if (contactName.length < 2 || contactName.length > 120) return { error: 'invalid_contact_name' };
   if (!/^\+?\d{9,12}$/.test(phone)) return { error: 'invalid_contact_phone' };
   return { value: { address, province, contactName, phone } };
+}
+
+/**
+ * ที่อยู่จัดส่งจาก "จุดรับของ" ที่บันทึกไว้ (grant_collective_master_data.sql) หรือกรอกเอง
+ * ส่ง receiving_point_id → ใช้ที่อยู่/ผู้ติดต่อของจุดรับของนั้น และเก็บสำเนาเงื่อนไขการรับของ
+ * คืน { pointId } (ต้องโหลดในธุรกรรม) / { value } / { error }
+ */
+function readDeliveryOrPoint(body) {
+  const pointId = body && body.receiving_point_id;
+  if (pointId) return UUID_RE.test(String(pointId)) ? { pointId: String(pointId) } : { error: 'receiving_point_not_found' };
+  return readDelivery(body);
+}
+async function loadPointDelivery(client, orgId, pointId) {
+  const pt = (await client.query(
+    `SELECT point_id, address, province, contact_name, contact_phone FROM procurement.receiving_point
+      WHERE point_id = $1 AND org_id = $2 AND active`, [pointId, orgId],
+  )).rows[0];
+  if (!pt) return null;
+  return { address: pt.address, province: pt.province, contactName: pt.contact_name, phone: pt.contact_phone, pointId: pt.point_id };
 }
 
 /**
@@ -93,6 +114,123 @@ async function requireCooperativeOrg(req, res, next) {
 
 router.use(requireCooperativeOrg);
 
+// ---------------------------------------------------------------- จุดรับของ (grant_collective_master_data.sql)
+/**
+ * GET  /procurement/receiving-points?all=1        จุดรับของของสหกรณ์ตนเอง (ค่าเริ่มต้น: เฉพาะที่ใช้งาน)
+ * POST /procurement/receiving-points              เพิ่ม
+ * PUT  /procurement/receiving-points/:id          แก้ไข (รอบที่เข้าร่วมแล้วใช้สำเนาเดิม จนกว่าจะแก้ที่อยู่จัดส่งของรอบนั้น)
+ * POST /procurement/receiving-points/:id/deactivate  เลิกใช้
+ */
+const pointParams = (v) => [v.name, v.address, v.province, v.lat, v.lng, v.days, v.openTime, v.closeTime, v.maxVehicle,
+  v.maxGross, v.hasWeighbridge, v.hasForklift, v.unload, v.contactName, v.phone, v.notes, v.isDefault];
+
+router.get('/receiving-points', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  try {
+    const rows = await withSessionContext('organization', subjectId, async (client) => (await client.query(
+      `SELECT ${POINT_COLUMNS} FROM procurement.receiving_point
+        WHERE org_id = $1 AND ($2::boolean OR active)
+        ORDER BY active DESC, is_default DESC, name`, [subjectId, req.query.all === '1'],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/receiving-points', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const p = readReceivingPoint(req.body);
+  if (p.error) return res.status(400).json(p);
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const count = (await client.query(
+        'SELECT count(*)::int AS n FROM procurement.receiving_point WHERE org_id = $1 AND active', [subjectId],
+      )).rows[0].n;
+      const v = { ...p.value, isDefault: p.value.isDefault || count === 0 };
+      if (v.isDefault) {
+        await client.query('UPDATE procurement.receiving_point SET is_default = false WHERE org_id = $1 AND is_default', [subjectId]);
+      }
+      const { rows } = await client.query(
+        `INSERT INTO procurement.receiving_point
+           (org_id, name, address, province, lat, lng, receiving_days, open_time, close_time, max_vehicle,
+            max_gross_tons, has_weighbridge, has_forklift, unload_tons_per_day, contact_name, contact_phone, notes, is_default)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         RETURNING ${POINT_COLUMNS}`, [subjectId, ...pointParams(v)],
+      );
+      await logAccess(client, 'write', 'procurement.receiving_point', rows[0].point_id);
+      return rows[0];
+    });
+    return res.status(201).json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/receiving-points/:id', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'receiving_point_not_found' });
+  const p = readReceivingPoint(req.body);
+  if (p.error) return res.status(400).json(p);
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const cur = (await client.query(
+        'SELECT is_default FROM procurement.receiving_point WHERE point_id = $1 AND org_id = $2 AND active FOR UPDATE',
+        [req.params.id, subjectId],
+      )).rows[0];
+      if (!cur) return null;
+      // จุดรับของหลักยกเลิกเองไม่ได้ — ต้องตั้งจุดอื่นเป็นหลักแทน
+      const v = { ...p.value, isDefault: p.value.isDefault || cur.is_default };
+      if (v.isDefault && !cur.is_default) {
+        await client.query('UPDATE procurement.receiving_point SET is_default = false WHERE org_id = $1 AND is_default', [subjectId]);
+      }
+      const { rows } = await client.query(
+        `UPDATE procurement.receiving_point SET
+           name = $3, address = $4, province = $5, lat = $6, lng = $7, receiving_days = $8, open_time = $9, close_time = $10,
+           max_vehicle = $11, max_gross_tons = $12, has_weighbridge = $13, has_forklift = $14, unload_tons_per_day = $15,
+           contact_name = $16, contact_phone = $17, notes = $18, is_default = $19, updated_at = now()
+         WHERE point_id = $1 AND org_id = $2
+         RETURNING ${POINT_COLUMNS}`, [req.params.id, subjectId, ...pointParams(v)],
+      );
+      await logAccess(client, 'write', 'procurement.receiving_point', req.params.id);
+      return rows[0];
+    });
+    if (!row) return res.status(404).json({ error: 'receiving_point_not_found' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/receiving-points/:id/deactivate', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'receiving_point_not_found' });
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE procurement.receiving_point SET active = false, is_default = false, updated_at = now()
+          WHERE point_id = $1 AND org_id = $2 AND active RETURNING point_id`,
+        [req.params.id, subjectId],
+      );
+      if (!rows.length) return null;
+      // ยังมีจุดอื่นที่ใช้งาน → ตั้งจุดที่เพิ่มล่าสุดเป็นหลักถ้าไม่มีจุดหลักเหลือ
+      await client.query(
+        `UPDATE procurement.receiving_point SET is_default = true
+          WHERE point_id = (SELECT point_id FROM procurement.receiving_point WHERE org_id = $1 AND active
+                             ORDER BY created_at DESC LIMIT 1)
+            AND NOT EXISTS (SELECT 1 FROM procurement.receiving_point WHERE org_id = $1 AND active AND is_default)`,
+        [subjectId],
+      );
+      await logAccess(client, 'write', 'procurement.receiving_point', req.params.id);
+      return rows[0];
+    });
+    if (!row) return res.status(404).json({ error: 'receiving_point_not_found' });
+    return res.json({ point_id: row.point_id, active: false });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 /**
  * POST /procurement/group-buys — open a new round. Any KYB-Verified
  * cooperative can open one freely (no platform-ops pre-approval in this
@@ -102,8 +240,9 @@ router.post('/group-buys', async (req, res, next) => {
   const { subjectId } = req.subject;
   const {
     category, product_description: productDescription, target_unit: targetUnit,
-    min_total_qty: minTotalQty, closes_at: closesAt,
+    min_total_qty: minTotalQty, closes_at: closesAt, spec_id: specId,
   } = req.body || {};
+  if (specId && !UUID_RE.test(String(specId))) return res.status(400).json({ error: 'spec_not_found' });
 
   if (!category || !GROUP_BUY_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: 'invalid_category', valid: GROUP_BUY_CATEGORIES });
@@ -121,17 +260,29 @@ router.post('/group-buys', async (req, res, next) => {
 
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
+      // สเปกจากคลังสเปกกลาง (ต้องเปิดใช้แล้ว) — หน่วยนับตามสเปกถ้าไม่ได้ระบุ
+      let spec = null;
+      if (specId) {
+        spec = (await client.query(
+          `SELECT spec_id, unit, category FROM procurement.product_spec WHERE spec_id = $1 AND status = 'active'`, [specId],
+        )).rows[0];
+        if (!spec) return { specInvalid: true };
+        if (spec.category !== category) return { specCategoryMismatch: spec.category };
+      }
       const { rows } = await client.query(
         `INSERT INTO procurement.group_buy
-           (initiator_org_id, category, product_description, target_unit, min_total_qty, closes_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (initiator_org_id, category, product_description, target_unit, min_total_qty, closes_at, spec_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING group_buy_id, initiator_org_id, category, product_description, target_unit,
-                   min_total_qty, opens_at, closes_at, status, created_at`,
-        [subjectId, category, productDescription.trim(), targetUnit || null, minTotalQty || null, closesAtDate.toISOString()],
+                   min_total_qty, opens_at, closes_at, status, created_at, spec_id`,
+        [subjectId, category, productDescription.trim(), targetUnit || (spec ? spec.unit : null), minTotalQty || null,
+          closesAtDate.toISOString(), spec ? spec.spec_id : null],
       );
       await logAccess(client, 'write', 'procurement.group_buy', rows[0].group_buy_id);
       return { groupBuy: rows[0] };
     });
+    if (result.specInvalid) return res.status(400).json({ error: 'spec_not_found' });
+    if (result.specCategoryMismatch) return res.status(400).json({ error: 'spec_category_mismatch', spec_category: result.specCategoryMismatch });
     return res.status(201).json(result.groupBuy);
   } catch (err) {
     return next(err);
@@ -160,13 +311,15 @@ router.get('/group-buys', async (req, res, next) => {
                 io.org_name AS initiator_org_name,
                 lo.org_name AS lead_org_name,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
-                COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count
+                COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count,
+                gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
            LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id
+           LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
           WHERE ($1::text IS NULL OR gb.status = $1)
-          GROUP BY gb.group_buy_id, io.org_name, lo.org_name
+          GROUP BY gb.group_buy_id, io.org_name, lo.org_name, ps.spec_id
           ORDER BY gb.created_at DESC`,
         [status || null],
       );
@@ -207,7 +360,9 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 mp.contact_name AS my_contact_name, mp.contact_phone AS my_contact_phone,
                 dn.delivery_note_id AS my_delivery_note_id, dn.delivery_note_no AS my_delivery_note_no,
                 dn.status AS my_delivery_note_status,
-                aw.status AS award_status, aw.approval_deadline AS award_approval_deadline, al.decision AS my_award_decision
+                aw.status AS award_status, aw.approval_deadline AS award_approval_deadline, al.decision AS my_award_decision,
+                mp.receiving_point_id AS my_receiving_point_id, mp.receiving_snapshot AS my_receiving_snapshot,
+                gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
@@ -218,11 +373,12 @@ router.get('/group-buys/mine', async (req, res, next) => {
            LEFT JOIN procurement.group_buy_delivery_note dn ON dn.group_buy_id = gb.group_buy_id AND dn.buyer_org_id = $1
            LEFT JOIN procurement.group_buy_award aw ON aw.group_buy_id = gb.group_buy_id
            LEFT JOIN procurement.group_buy_award_line al ON al.group_buy_id = gb.group_buy_id AND al.buyer_org_id = $1
+           LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
           WHERE gb.initiator_org_id = $1 OR mp.participant_id IS NOT NULL
           GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status,
                    mp.delivery_address, mp.delivery_province, mp.contact_name, mp.contact_phone,
                    sp.plan_id, sp.status, sp.settlement_mode, au.auction_id, dn.delivery_note_id,
-                   aw.group_buy_id, al.group_buy_id, al.participant_id
+                   aw.group_buy_id, al.group_buy_id, al.participant_id, mp.participant_id, ps.spec_id
           ORDER BY gb.created_at DESC`,
         [subjectId],
       );
@@ -258,7 +414,8 @@ router.get('/group-buys/:id', async (req, res, next) => {
 
       const { rows: participants } = await client.query(
         `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at,
-                p.delivery_address, p.delivery_province,
+                p.delivery_address, p.delivery_province, p.receiving_snapshot,
+                CASE WHEN p.org_id = $2 THEN p.receiving_point_id END AS receiving_point_id,
                 CASE WHEN p.org_id = $2 THEN p.contact_name END AS contact_name,
                 CASE WHEN p.org_id = $2 THEN p.contact_phone END AS contact_phone
            FROM procurement.group_buy_participant p
@@ -273,9 +430,13 @@ router.get('/group-buys/:id', async (req, res, next) => {
         .reduce((sum, p) => sum + Number(p.requested_qty), 0);
 
       const myParticipation = participants.find((p) => p.org_id === subjectId) || null;
+      const spec = gbRows[0].spec_id ? (await client.query(
+        `SELECT spec_id, spec_code, version, name, unit, pack_size, standard_reference, parameters, status
+           FROM procurement.product_spec WHERE spec_id = $1`, [gbRows[0].spec_id],
+      )).rows[0] : null;
 
       return {
-        groupBuy: gbRows[0], participants, totalRequestedQty, myParticipation,
+        groupBuy: gbRows[0], participants, totalRequestedQty, myParticipation, spec,
         isLead: gbRows[0].lead_org_id === subjectId,
       };
     });
@@ -301,12 +462,13 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
   if (!Number.isFinite(Number(requestedQty)) || Number(requestedQty) <= 0) {
     return res.status(400).json({ error: 'invalid_requested_qty' });
   }
-  const delivery = readDelivery(req.body);
+  const delivery = readDeliveryOrPoint(req.body);
   if (delivery.error) return res.status(400).json({ error: delivery.error });
-  const d = delivery.value;
 
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
+      const d = delivery.pointId ? await loadPointDelivery(client, subjectId, delivery.pointId) : delivery.value;
+      if (!d) return { pointMissing: true };
       const gb = await client.query(
         'SELECT status, closes_at FROM procurement.group_buy WHERE group_buy_id = $1 FOR UPDATE',
         [id],
@@ -317,20 +479,23 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
 
       const { rows } = await client.query(
         `INSERT INTO procurement.group_buy_participant
-           (group_buy_id, org_id, requested_qty, delivery_address, delivery_province, contact_name, contact_phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           (group_buy_id, org_id, requested_qty, delivery_address, delivery_province, contact_name, contact_phone,
+            receiving_point_id, receiving_snapshot)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, procurement.receiving_point_snapshot($8::uuid))
          ON CONFLICT (group_buy_id, org_id) DO UPDATE SET
            requested_qty = EXCLUDED.requested_qty,
            delivery_address = EXCLUDED.delivery_address,
            delivery_province = EXCLUDED.delivery_province,
            contact_name = EXCLUDED.contact_name,
            contact_phone = EXCLUDED.contact_phone,
+           receiving_point_id = EXCLUDED.receiving_point_id,
+           receiving_snapshot = EXCLUDED.receiving_snapshot,
            status = 'joined',
            joined_at = now(),
            withdrawn_at = NULL,
            updated_at = now()
          RETURNING participant_id, group_buy_id, org_id, requested_qty, status, joined_at`,
-        [id, subjectId, Number(requestedQty), d.address, d.province, d.contactName, d.phone],
+        [id, subjectId, Number(requestedQty), d.address, d.province, d.contactName, d.phone, d.pointId || null],
       );
       await logAccess(client, 'write', 'procurement.group_buy_participant', rows[0].participant_id);
       return { participant: rows[0] };
@@ -339,6 +504,7 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
     if (result.wrongStatus) return res.status(409).json({ error: 'group_buy_not_collecting', current_status: result.wrongStatus });
     if (result.closed) return res.status(409).json({ error: 'group_buy_closes_at_passed' });
+    if (result.pointMissing) return res.status(400).json({ error: 'receiving_point_not_found' });
     return res.status(201).json(result.participant);
   } catch (err) {
     return next(err);
@@ -352,11 +518,12 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
 router.put('/group-buys/:id/delivery', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
-  const delivery = readDelivery(req.body);
+  const delivery = readDeliveryOrPoint(req.body);
   if (delivery.error) return res.status(400).json({ error: delivery.error });
-  const d = delivery.value;
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
+      const d = delivery.pointId ? await loadPointDelivery(client, subjectId, delivery.pointId) : delivery.value;
+      if (!d) return { pointMissing: true };
       const gb = (await client.query(
         `SELECT gb.status, au.starts_at FROM procurement.group_buy gb
            LEFT JOIN procurement.auction au ON au.rfq_id = gb.converted_rfq_id
@@ -368,16 +535,20 @@ router.put('/group-buys/:id/delivery', async (req, res, next) => {
       if (!editable) return { locked: true };
       const { rows } = await client.query(
         `UPDATE procurement.group_buy_participant
-            SET delivery_address = $3, delivery_province = $4, contact_name = $5, contact_phone = $6, updated_at = now()
+            SET delivery_address = $3, delivery_province = $4, contact_name = $5, contact_phone = $6,
+                receiving_point_id = $7::uuid, receiving_snapshot = procurement.receiving_point_snapshot($7::uuid),
+                updated_at = now()
           WHERE group_buy_id = $1 AND org_id = $2 AND status = 'joined'
-          RETURNING participant_id, delivery_address, delivery_province, contact_name, contact_phone`,
-        [id, subjectId, d.address, d.province, d.contactName, d.phone],
+          RETURNING participant_id, delivery_address, delivery_province, contact_name, contact_phone,
+                    receiving_point_id, receiving_snapshot`,
+        [id, subjectId, d.address, d.province, d.contactName, d.phone, d.pointId || null],
       );
       if (!rows.length) return { notJoined: true };
       await logAccess(client, 'write', 'procurement.group_buy_participant', rows[0].participant_id);
       return { row: rows[0] };
     });
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
+    if (result.pointMissing) return res.status(400).json({ error: 'receiving_point_not_found' });
     if (result.locked) return res.status(409).json({ error: 'delivery_locked_after_auction_start' });
     if (result.notJoined) return res.status(409).json({ error: 'not_a_joined_participant' });
     return res.json(result.row);

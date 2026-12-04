@@ -6,6 +6,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const carbonAggregation = require('../lib/carbonAggregation');
 const sentinelHub = require('../lib/sentinelHub');
 const plotSatellite = require('../lib/plotSatellite');
+const { readSpec, SPEC_COLUMNS } = require('../lib/collectiveMasterData');
 
 const router = express.Router();
 
@@ -2462,13 +2463,15 @@ router.get('/group-buys', async (req, res, next) => {
                 io.org_name AS initiator_org_name,
                 lo.org_name AS lead_org_name,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
-                COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count
+                COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count,
+                gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
            LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id
+           LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
           WHERE ($1::text IS NULL OR gb.status = $1)
-          GROUP BY gb.group_buy_id, io.org_name, lo.org_name
+          GROUP BY gb.group_buy_id, io.org_name, lo.org_name, ps.spec_id
           ORDER BY gb.created_at DESC`,
         [status || null],
       );
@@ -2504,14 +2507,17 @@ router.get('/group-buys/:id', async (req, res, next) => {
 
       const { rows: participants } = await client.query(
         `SELECT p.participant_id, p.org_id, o.org_name, p.requested_qty, p.status, p.joined_at, p.withdrawn_at,
-                p.delivery_address, p.delivery_province, p.contact_name, p.contact_phone
+                p.delivery_address, p.delivery_province, p.contact_name, p.contact_phone, p.receiving_snapshot
            FROM procurement.group_buy_participant p
            JOIN identity.organization o ON o.org_id = p.org_id
           WHERE p.group_buy_id = $1
           ORDER BY p.requested_qty DESC`,
         [id],
       );
-      return { groupBuy: gbRows[0], participants };
+      const spec = gbRows[0].spec_id ? (await client.query(
+        `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec WHERE spec_id = $1`, [gbRows[0].spec_id],
+      )).rows[0] : null;
+      return { groupBuy: gbRows[0], participants, spec };
     });
 
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
@@ -2540,8 +2546,11 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   const { id } = req.params;
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
-    duration_minutes: durationRaw, approval_hours: approvalHoursRaw,
+    duration_minutes: durationRaw, approval_hours: approvalHoursRaw, spec_id: specIdRaw,
   } = req.body || {};
+  // สเปกจากคลังสเปกกลาง (ไม่ระบุ = ใช้สเปกที่สหกรณ์เลือกตอนเปิดรอบ ถ้ามี) · "" หรือ null = ไม่ผูกสเปก
+  const specChange = specIdRaw !== undefined;
+  if (specIdRaw && !/^[0-9a-f-]{36}$/i.test(String(specIdRaw))) return res.status(400).json({ error: 'spec_not_found' });
   // เวลาที่ให้ผู้ซื้อแต่ละรายอนุมัติต้นทุนหลังปิดประมูล (grant_group_buy_approval.sql) ค่าเริ่มต้น 48 ชม.
   let approvalHours = 48;
   if (approvalHoursRaw !== undefined && approvalHoursRaw !== null && approvalHoursRaw !== '') {
@@ -2624,6 +2633,18 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
       );
       if (missing.length) return { missingDelivery: missing.map((m) => m.org_name) };
 
+      let specId = specChange ? (specIdRaw || null) : gb.rows[0].spec_id;
+      let spec = null;
+      if (specId) {
+        spec = (await client.query(
+          `SELECT spec_id, spec_code, version, name, status FROM procurement.product_spec WHERE spec_id = $1`, [specId],
+        )).rows[0];
+        // เปลี่ยนสเปกได้เฉพาะสเปกที่เปิดใช้ · สเปกเดิมของรอบที่ถูกเลิกใช้ภายหลังยังใช้ต่อได้ (เนื้อหาคงที่)
+        const keepsOwn = spec && spec.status === 'retired' && spec.spec_id === gb.rows[0].spec_id;
+        if (!spec || (spec.status !== 'active' && !keepsOwn)) return { specInvalid: true };
+        specId = spec.spec_id;
+      }
+
       const rfqRes = await client.query(
         `INSERT INTO procurement.rfq
            (requester_subject_type, requester_subject_id, title, category, description, quantity, quantity_unit)
@@ -2633,7 +2654,8 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
           leadOrgId,
           `รวมออเดอร์ประมูลร่วม: ${gb.rows[0].product_description}`,
           gb.rows[0].category,
-          `สร้างอัตโนมัติจากรอบรวมออเดอร์ ${id} — ปริมาณรวมจากสหกรณ์ที่เข้าร่วมทั้งหมด`,
+          `สร้างอัตโนมัติจากรอบรวมออเดอร์ ${id} — ปริมาณรวมจากสหกรณ์ที่เข้าร่วมทั้งหมด`
+            + (spec ? ` · สเปก ${spec.spec_code} v${spec.version} ${spec.name}` : ''),
           totalQty,
           gb.rows[0].target_unit,
         ],
@@ -2650,9 +2672,10 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
       await client.query(
         `UPDATE procurement.group_buy
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
-                converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, updated_at = now()
+                converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, spec_id = $6,
+                updated_at = now()
           WHERE group_buy_id = $1`,
-        [id, leadOrgId, rfqId, subjectId, approvalHours],
+        [id, leadOrgId, rfqId, subjectId, approvalHours, specId],
       );
 
       await logAccess(client, 'write', 'procurement.group_buy', id);
@@ -2667,7 +2690,172 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
     if (result.missingDelivery) {
       return res.status(409).json({ error: 'participants_missing_delivery_address', org_names: result.missingDelivery });
     }
+    if (result.specInvalid) return res.status(400).json({ error: 'spec_not_active' });
     return res.status(201).json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+
+// ============================================================================
+// คลังสเปกกลาง (procurement.product_spec — grant_collective_master_data.sql) — AgroLink ดูแล
+//   GET  /admin/product-specs                  ทุกสถานะ (ล่าสุดก่อน)
+//   POST /admin/product-specs                  สร้างฉบับร่าง (รหัสใหม่ = v1)
+//   PUT  /admin/product-specs/:id              แก้ฉบับร่าง
+//   POST /admin/product-specs/:id/new-version  คัดลอกเป็นฉบับร่างเวอร์ชันถัดไป
+//   POST /admin/product-specs/:id/activate     เปิดใช้ (เวอร์ชันที่เปิดใช้อยู่ของรหัสเดียวกันถูกเลิกใช้)
+//   POST /admin/product-specs/:id/retire       เลิกใช้
+// เวอร์ชันที่เปิดใช้แล้วแก้เนื้อหาไม่ได้ (trigger product_spec_guard)
+// ============================================================================
+const SPEC_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const specParams = (v) => [v.name, v.category, v.unit, v.packSize, v.standardReference, v.description, JSON.stringify(v.parameters)];
+
+router.get('/product-specs', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  try {
+    const rows = await withSessionContext('platform', subjectId, async (client) => (await client.query(
+      `SELECT ${SPEC_COLUMNS},
+              (SELECT count(*)::int FROM procurement.group_buy gb WHERE gb.spec_id = s.spec_id) AS group_buy_count
+         FROM procurement.product_spec s ORDER BY spec_code, version DESC`,
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/product-specs', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const v = readSpec(req.body);
+  if (v.error) return res.status(400).json(v);
+  try {
+    const row = await withSessionContext('platform', subjectId, async (client) => {
+      const exists = (await client.query('SELECT 1 FROM procurement.product_spec WHERE spec_code = $1', [v.value.specCode])).rows[0];
+      if (exists) return { duplicate: true };
+      const { rows } = await client.query(
+        `INSERT INTO procurement.product_spec
+           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, created_by_subject_id)
+         VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING ${SPEC_COLUMNS}`,
+        [v.value.specCode, ...specParams(v.value), subjectId],
+      );
+      await logAccess(client, 'write', 'procurement.product_spec', rows[0].spec_id);
+      return rows[0];
+    });
+    if (row.duplicate) return res.status(409).json({ error: 'spec_code_exists', detail: 'ใช้ "ออกเวอร์ชันใหม่" จากสเปกเดิม' });
+    return res.status(201).json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/product-specs/:id', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!SPEC_UUID.test(req.params.id)) return res.status(404).json({ error: 'spec_not_found' });
+  try {
+    const row = await withSessionContext('platform', subjectId, async (client) => {
+      const cur = (await client.query(
+        'SELECT spec_code, status FROM procurement.product_spec WHERE spec_id = $1 FOR UPDATE', [req.params.id],
+      )).rows[0];
+      if (!cur) return { notFound: true };
+      if (cur.status !== 'draft') return { immutable: true };
+      // รหัสสเปกเปลี่ยนไม่ได้ — ใช้ของเดิมเสมอ
+      const v = readSpec({ ...req.body, spec_code: cur.spec_code });
+      if (v.error) return { invalid: v };
+      const { rows } = await client.query(
+        `UPDATE procurement.product_spec
+            SET name = $2, category = $3, unit = $4, pack_size = $5, standard_reference = $6, description = $7, parameters = $8::jsonb
+          WHERE spec_id = $1 RETURNING ${SPEC_COLUMNS}`,
+        [req.params.id, ...specParams(v.value)],
+      );
+      await logAccess(client, 'write', 'procurement.product_spec', req.params.id);
+      return rows[0];
+    });
+    if (row.notFound) return res.status(404).json({ error: 'spec_not_found' });
+    if (row.immutable) return res.status(409).json({ error: 'spec_version_immutable', detail: 'ออกเวอร์ชันใหม่เพื่อแก้ไข' });
+    if (row.invalid) return res.status(400).json(row.invalid);
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/product-specs/:id/new-version', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!SPEC_UUID.test(req.params.id)) return res.status(404).json({ error: 'spec_not_found' });
+  try {
+    const row = await withSessionContext('platform', subjectId, async (client) => {
+      const cur = (await client.query('SELECT spec_code FROM procurement.product_spec WHERE spec_id = $1', [req.params.id])).rows[0];
+      if (!cur) return { notFound: true };
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`product_spec:${cur.spec_code}`]);
+      const draft = (await client.query(
+        `SELECT spec_id FROM procurement.product_spec WHERE spec_code = $1 AND status = 'draft'`, [cur.spec_code],
+      )).rows[0];
+      if (draft) return { draftExists: draft.spec_id };
+      const { rows } = await client.query(
+        `INSERT INTO procurement.product_spec
+           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, created_by_subject_id)
+         SELECT spec_code, (SELECT max(version) + 1 FROM procurement.product_spec WHERE spec_code = s.spec_code),
+                name, category, unit, pack_size, standard_reference, description, parameters, $2
+           FROM procurement.product_spec s WHERE spec_id = $1
+         RETURNING ${SPEC_COLUMNS}`, [req.params.id, subjectId],
+      );
+      await logAccess(client, 'write', 'procurement.product_spec', rows[0].spec_id);
+      return rows[0];
+    });
+    if (row.notFound) return res.status(404).json({ error: 'spec_not_found' });
+    if (row.draftExists) return res.status(409).json({ error: 'spec_draft_exists', spec_id: row.draftExists });
+    return res.status(201).json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/product-specs/:id/activate', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!SPEC_UUID.test(req.params.id)) return res.status(404).json({ error: 'spec_not_found' });
+  try {
+    const row = await withSessionContext('platform', subjectId, async (client) => {
+      const cur = (await client.query(
+        'SELECT spec_code, status, parameters FROM procurement.product_spec WHERE spec_id = $1 FOR UPDATE', [req.params.id],
+      )).rows[0];
+      if (!cur) return { notFound: true };
+      if (cur.status !== 'draft') return { wrongStatus: cur.status };
+      if (!Array.isArray(cur.parameters) || !cur.parameters.length) return { noParameters: true };
+      await client.query(
+        `UPDATE procurement.product_spec SET status = 'retired', retired_at = now()
+          WHERE spec_code = $1 AND status = 'active'`, [cur.spec_code],
+      );
+      const { rows } = await client.query(
+        `UPDATE procurement.product_spec SET status = 'active', activated_at = now()
+          WHERE spec_id = $1 RETURNING ${SPEC_COLUMNS}`, [req.params.id],
+      );
+      await logAccess(client, 'write', 'procurement.product_spec', req.params.id);
+      return rows[0];
+    });
+    if (row.notFound) return res.status(404).json({ error: 'spec_not_found' });
+    if (row.wrongStatus) return res.status(409).json({ error: 'spec_not_draft', current_status: row.wrongStatus });
+    if (row.noParameters) return res.status(409).json({ error: 'spec_parameters_required' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/product-specs/:id/retire', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!SPEC_UUID.test(req.params.id)) return res.status(404).json({ error: 'spec_not_found' });
+  try {
+    const row = await withSessionContext('platform', subjectId, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE procurement.product_spec SET status = 'retired', retired_at = now()
+          WHERE spec_id = $1 AND status = 'active' RETURNING ${SPEC_COLUMNS}`, [req.params.id],
+      );
+      if (rows[0]) await logAccess(client, 'write', 'procurement.product_spec', req.params.id);
+      return rows[0] || null;
+    });
+    if (!row) return res.status(409).json({ error: 'spec_not_active' });
+    return res.json(row);
   } catch (err) {
     return next(err);
   }

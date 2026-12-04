@@ -1002,9 +1002,59 @@
     <div class="section-title" style="margin-top:22px;">🤝 รวมออเดอร์ประมูลร่วม (Group Buy)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
       รวมปริมาณความต้องการซื้อกับสหกรณ์อื่นก่อน แล้วให้ทีมงาน AgroLink แปลงเป็นการประมูลซื้อ (e-Auction) ก้อนเดียวเพื่อให้ผู้จำหน่ายแข่งราคากันในปริมาณมาก —
-      ทีมงาน AgroLink เป็นผู้เลือก "สหกรณ์หัวขบวน" ที่จะเซ็นสัญญา/รับของ/จ่ายเงินให้ซัพพลายเออร์ก่อน แล้วสหกรณ์อื่นค่อยโอนส่วนแบ่งต้นทุนคืนภายหลัง —
-      การส่งของในรอบแรกส่งที่สหกรณ์หัวขบวนจุดเดียว สหกรณ์อื่นมารับต่อเอง
+      ทีมงาน AgroLink เป็นผู้เลือก "สหกรณ์หัวขบวน" ที่ยืนยันแผนกลุ่มหลังประมูล —
+      ผู้ขายเสนอราคาส่งถึงจุดรับของของแต่ละสหกรณ์ และออกใบสั่งซื้อ/ใบส่งสินค้า/ใบแจ้งหนี้แยกรายสหกรณ์
     </p>
+
+    <div class="section-title" style="margin-top:18px; font-size:16px;">📍 จุดรับของของสหกรณ์</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+      บันทึกไว้ครั้งเดียว แล้วเลือกใช้ตอนเข้าร่วมรอบ — วัน/เวลารับของ ขนาดรถที่เข้าได้ และเครื่องชั่ง จะแสดงในประกาศประมูลให้ผู้ขายและผู้ขนส่งคิดราคาได้ถูกต้อง
+      และพิมพ์ลงใบส่งสินค้า (รอบที่เข้าร่วมแล้วใช้ข้อมูล ณ วันที่เข้าร่วม จนกว่าจะกดแก้ที่อยู่จัดส่งของรอบนั้น)
+    </p>
+    <div id="receivingPointSection" class="card-list">
+      <div class="loading-line">กำลังโหลด…</div>
+    </div>
+    <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="receivingPointAddBtn">➕ เพิ่มจุดรับของ</button></div>
+    <form id="receivingPointForm" class="panel" hidden>
+      <style>#receivingPointForm label.rp-chk{display:inline-flex;align-items:center;gap:6px;margin:0 14px 0 0;font-weight:400}#receivingPointForm label.rp-chk input{width:auto;margin:0}</style>
+      <input type="hidden" id="rpPointId" />
+      <div class="form-grid">
+        <div class="field"><label for="rpName">ชื่อจุดรับของ</label><input type="text" id="rpName" maxlength="120" placeholder="เช่น โกดังสหกรณ์ (สำนักงานใหญ่)" required /></div>
+        <div class="field full"><label for="rpAddress">ที่อยู่ (บ้านเลขที่ หมู่ ถนน ตำบล อำเภอ)</label><input type="text" id="rpAddress" maxlength="500" required /></div>
+        <div class="field"><label for="rpProvince">จังหวัด</label><input type="text" id="rpProvince" maxlength="100" required /></div>
+        <div class="field"><label for="rpLatLng">พิกัด (ละติจูด, ลองจิจูด) ถ้ามี</label><input type="text" id="rpLatLng" placeholder="เช่น 16.4419, 102.8360" /></div>
+        <div class="field full"><label>วันรับของ</label>
+          <div id="rpDays" style="display:flex; gap:14px; flex-wrap:wrap;">
+            <label class="rp-chk"><input type="checkbox" value="1" checked /> จันทร์</label><label class="rp-chk"><input type="checkbox" value="2" checked /> อังคาร</label>
+            <label class="rp-chk"><input type="checkbox" value="3" checked /> พุธ</label><label class="rp-chk"><input type="checkbox" value="4" checked /> พฤหัสฯ</label>
+            <label class="rp-chk"><input type="checkbox" value="5" checked /> ศุกร์</label><label class="rp-chk"><input type="checkbox" value="6" /> เสาร์</label>
+            <label class="rp-chk"><input type="checkbox" value="7" /> อาทิตย์</label>
+          </div>
+        </div>
+        <div class="field"><label for="rpOpen">เวลาเริ่มรับของ</label><input type="time" id="rpOpen" value="08:00" required /></div>
+        <div class="field"><label for="rpClose">เวลาหยุดรับของ</label><input type="time" id="rpClose" value="16:00" required /></div>
+        <div class="field"><label for="rpVehicle">รถใหญ่สุดที่เข้าได้</label>
+          <select id="rpVehicle">
+            <option value="any">ไม่จำกัด</option><option value="trailer">รถพ่วง/เทรลเลอร์</option>
+            <option value="10w">รถ 10 ล้อ</option><option value="6w">รถ 6 ล้อ</option><option value="pickup">รถกระบะ</option>
+          </select>
+        </div>
+        <div class="field"><label for="rpMaxTons">น้ำหนักรถรวมสูงสุด (ตัน) ถ้ามี</label><input type="number" id="rpMaxTons" min="0.1" step="0.1" /></div>
+        <div class="field"><label for="rpUnload">ลงของได้ (ตัน/วัน) ถ้ามี</label><input type="number" id="rpUnload" min="0.1" step="0.1" /></div>
+        <div class="field"><label>อุปกรณ์</label>
+          <label class="rp-chk"><input type="checkbox" id="rpWeighbridge" /> มีเครื่องชั่งรถ</label>
+          <label class="rp-chk"><input type="checkbox" id="rpForklift" /> มีรถยก (โฟล์คลิฟท์)</label>
+        </div>
+        <div class="field"><label for="rpContact">ผู้ติดต่อรับของ</label><input type="text" id="rpContact" maxlength="120" required /></div>
+        <div class="field"><label for="rpPhone">เบอร์โทร</label><input type="tel" id="rpPhone" maxlength="20" required /></div>
+        <div class="field full"><label for="rpNotes">หมายเหตุ (เช่น ทางเข้า ข้อห้าม)</label><input type="text" id="rpNotes" maxlength="500" /></div>
+        <div class="field"><label class="rp-chk"><input type="checkbox" id="rpDefault" /> ตั้งเป็นจุดรับของหลัก</label></div>
+      </div>
+      <div class="action-row">
+        <button type="submit" class="btn btn-primary btn-sm" id="rpSubmitBtn">บันทึกจุดรับของ</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="rpCancelBtn">ยกเลิก</button>
+      </div>
+    </form>
 
     <div class="section-title" style="margin-top:18px; font-size:16px;">➕ เปิดรอบใหม่</div>
     <form id="groupBuyPostForm" class="panel">
@@ -1018,6 +1068,10 @@
             <option value="machinery_service">บริการเครื่องจักรกล</option>
             <option value="other">อื่นๆ</option>
           </select>
+        </div>
+        <div class="field">
+          <label for="groupBuySpecSelect">สเปกกลาง (ถ้ามี)</label>
+          <select id="groupBuySpecSelect"><option value="">— ไม่ใช้สเปกกลาง —</option></select>
         </div>
         <div class="field full">
           <label for="groupBuyProductDescInput">สินค้าที่ต้องการรวมซื้อ</label>

@@ -7,6 +7,7 @@
  *   AgroLinkGroupBuyUI.setNotes(notes)                   เก็บใบส่งสินค้าไว้ให้ปุ่ม [data-gb-print-dn] ใช้ (เมื่อ render เอง)
  *   AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list) / carrierBookingsHtml(list)
  *   AgroLinkGroupBuyUI.bind(container, { api, toast, reload })   ผูกปุ่มทั้งหมด
+ *   AgroLinkGroupBuyUI.receivingText(snapshot) / specHtml(spec)   เงื่อนไขจุดรับของ / สเปกกลาง (grant_collective_master_data.sql)
  */
 window.AgroLinkGroupBuyUI = (() => {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,6 +24,42 @@ window.AgroLinkGroupBuyUI = (() => {
   };
   const dateOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "-");
   const cache = { announcements: {}, notes: [] };
+
+  // ------------------------------------------------------------ จุดรับของ + สเปกกลาง
+  const VEHICLE_TH = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์", any: "ไม่จำกัดขนาดรถ" };
+  const DAY_TH = ["", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
+  /** สรุปเงื่อนไขการรับของจากสำเนาจุดรับของ (receiving_snapshot) — คืนข้อความล้วน (ยังไม่ escape) */
+  function receivingText(r) {
+    if (!r) return "";
+    const days = (r.receiving_days || []).map((d) => DAY_TH[d] || "").join(" ");
+    const parts = [
+      `รับของ ${days} ${r.open_time || ""}–${r.close_time || ""} น.`,
+      r.max_vehicle === "any" ? VEHICLE_TH.any : `รถใหญ่สุด ${VEHICLE_TH[r.max_vehicle] || r.max_vehicle}`,
+      r.max_gross_tons ? `น้ำหนักรถรวมไม่เกิน ${qty(r.max_gross_tons)} ตัน` : "",
+      r.has_weighbridge ? "มีเครื่องชั่งรถ" : "ไม่มีเครื่องชั่งรถ",
+      r.has_forklift ? "มีรถยก" : "",
+      r.unload_tons_per_day ? `ลงของได้ ${qty(r.unload_tons_per_day)} ตัน/วัน` : "",
+      r.notes || "",
+    ];
+    return parts.filter(Boolean).join(" · ");
+  }
+  const range = (p) => {
+    const u = p.unit ? ` ${p.unit}` : "";
+    if (p.min != null && p.max != null) return `${qty(p.min)}–${qty(p.max)}${u}`;
+    if (p.min != null) return `ไม่ต่ำกว่า ${qty(p.min)}${u}`;
+    if (p.max != null) return `ไม่เกิน ${qty(p.max)}${u}`;
+    return "ต้องระบุ/แนบหลักฐาน";
+  };
+  /** สเปกจากคลังสเปกกลาง (ใช้ในประกาศ ใบส่งสินค้า และหน้าสหกรณ์) */
+  function specHtml(spec, { compact } = {}) {
+    if (!spec) return "";
+    const head = `📐 สเปกกลาง <strong>${esc(spec.spec_code)} v${esc(spec.version)}</strong> — ${esc(spec.name)}${spec.pack_size ? ` · บรรจุ ${esc(spec.pack_size)}` : ""}${spec.status === "retired" ? ' <span class="badge status-pending">มีเวอร์ชันใหม่แล้ว</span>' : ""}`;
+    if (compact) return `<div class="detail-line">${head}</div>`;
+    return `
+      <div class="detail-line" style="margin-top:6px;">${head}</div>
+      ${table(["คุณสมบัติ", "เกณฑ์", "บังคับ"], (spec.parameters || []).map((p) => [esc(p.name), esc(range(p)), p.required === false ? "-" : "✓"]))}
+      ${spec.standard_reference ? `<div class="detail-line muted">อ้างอิง: ${esc(spec.standard_reference)}</div>` : ""}`;
+  }
 
   const ERR = {
     auction_not_started: "ยังไม่ถึงเวลาเริ่มรับราคา",
@@ -88,8 +125,9 @@ window.AgroLinkGroupBuyUI = (() => {
   // ------------------------------------------------------------ ประกาศ (ผู้ขาย)
   function announcementHtml(a) {
     const unit = esc(a.target_unit || "หน่วย");
-    const buyers = table(["ผู้ซื้อ", "ที่อยู่จัดส่ง", "จังหวัด", "ปริมาณ"], a.buyers.map((b) => [
+    const buyers = table(["ผู้ซื้อ", "ที่อยู่จัดส่ง", "จังหวัด", "ปริมาณ", "เงื่อนไขการรับของ"], a.buyers.map((b) => [
       esc(b.org_name), esc(b.delivery_address), esc(b.delivery_province), `${qty(b.quantity)} ${unit}`,
+      b.receiving_snapshot ? `<span class="muted">${esc(receivingText(b.receiving_snapshot))}</span>` : '<span class="muted">-</span>',
     ]));
     const canSelect = !a.is_carrier && a.accepting_offers;
     const offers = a.transport_offers.length === 0
@@ -114,6 +152,7 @@ window.AgroLinkGroupBuyUI = (() => {
       <div class="sub-panel" style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
         <div class="detail-line" style="font-weight:700;">📦 ประมูลรวมออเดอร์ — ${esc(a.price_terms)}</div>
         <div class="detail-line muted">${a.is_scheduled ? `ประกาศล่วงหน้า · เริ่มรับราคา ${dt(a.starts_at)}` : `เปิดรับราคาตั้งแต่ ${dt(a.starts_at)}`} · ปิดรับราคา ${dt(a.closes_at)} (เปิดให้เสนอราคา ${span(a.starts_at, a.closes_at)}) · ต้องเสนอขายครบ ${qty(a.total_quantity)} ${unit}</div>
+        ${specHtml(a.spec)}
         <div class="detail-line" style="margin-top:6px; font-weight:700;">ผู้ซื้อ ${a.buyers.length} ราย</div>
         ${buyers}
         <div class="detail-line" style="margin-top:10px; font-weight:700;">🚚 ข้อเสนอค่าขนส่งจากผู้ให้บริการขนส่ง (บาท ต่อปลายทาง)</div>
@@ -290,6 +329,7 @@ window.AgroLinkGroupBuyUI = (() => {
           <div class="detail-line">${isSeller && bookable.includes(n) ? `<input type="checkbox" data-gb-book-pick="${esc(gbId)}" value="${esc(n.delivery_note_id)}" checked style="margin-right:6px;">` : ""}<strong>${esc(n.delivery_note_no)}</strong> ${badge(DN_STATUS, n.status)} · PO ${esc(n.po_number)}</div>
           <div class="detail-line">${isSeller ? `ส่งถึง <strong>${esc(n.buyer_name)}</strong> — ` : `จาก <strong>${esc(n.seller_name)}</strong> — `}${qty(n.quantity)} ${esc(n.quantity_unit || "")} × ${money(n.unit_price)} = <strong>${money(n.amount)} บาท</strong> (ราคาส่งถึง)</div>
           <div class="detail-line muted">${esc(n.delivery_address)} จ.${esc(n.delivery_province)} · ผู้ติดต่อ ${esc(n.contact_name || "-")} ${esc(n.contact_phone || "")}</div>
+          ${n.receiving_snapshot ? `<div class="detail-line muted">⏰ ${esc(receivingText(n.receiving_snapshot))}</div>` : ""}
           ${n.booking_id && ACTIVE.includes(n.booking_status) && n.transport_price ? `<div class="detail-line muted">🚚 ${esc(n.carrier_name || "")} ${badge(BK_STATUS, n.booking_status)} · ค่าขนส่งปลายทางนี้ ${money(n.transport_price)} บาท</div>` : ""}
           ${!ACTIVE.includes(n.booking_status) && n.transport_price && n.status === "issued" ? `<div class="detail-line muted">ค่าขนส่งตามข้อเสนอที่ตกลงไว้ ${money(n.transport_price)} บาท</div>` : ""}
           ${n.transport_note ? `<div class="detail-line muted">ขนส่งโดย: ${esc(n.transport_note)}</div>` : ""}
@@ -302,6 +342,7 @@ window.AgroLinkGroupBuyUI = (() => {
         <div class="item-card" style="grid-column:1/-1;">
           <div class="row"><span class="title">${esc(first.product_description)}</span><span class="badge status-active">${list.length} ปลายทาง</span></div>
           <div class="detail-line" style="font-weight:700; color:var(--green-900);">มูลค่ารวม ${money(total)} บาท</div>
+          ${first.spec_code ? `<div class="detail-line">📐 สเปกกลาง <strong>${esc(first.spec_code)} v${esc(first.spec_version)}</strong> — ${esc(first.spec_name)}</div>` : ""}
           ${isSeller && commitmentActive ? `
             <div class="detail-line" style="margin-top:4px;">🤝 ผู้ขนส่งที่ตกลงไว้: <strong>${esc(first.committed_carrier_name || "-")}</strong> —
               เรียกใช้แล้ว ${qty(committedQty)} / ขั้นต่ำ ${qty(minQty)} ${esc(first.quantity_unit || "")} (${qty(minPct)}% ของ ${qty(totalQty)})
@@ -335,10 +376,15 @@ window.AgroLinkGroupBuyUI = (() => {
       <div class="grid">
         <div class="box"><strong>ผู้ขาย / ผู้ส่ง</strong><br>${esc(n.seller_name)}<br><span class="muted">เลขประจำตัวผู้เสียภาษี ${esc(n.seller_tax_id || "-")}</span></div>
         <div class="box"><strong>ผู้ซื้อ / สถานที่ส่งมอบ</strong><br>${esc(n.buyer_name)}<br>${esc(n.delivery_address)} จ.${esc(n.delivery_province)}<br>
-          <span class="muted">ผู้ติดต่อ ${esc(n.contact_name || "-")} โทร ${esc(n.contact_phone || "-")}</span></div>
+          <span class="muted">ผู้ติดต่อ ${esc(n.contact_name || "-")} โทร ${esc(n.contact_phone || "-")}</span>
+          ${n.receiving_snapshot ? `<br><span class="muted">${esc(n.receiving_snapshot.name || "จุดรับของ")}: ${esc(receivingText(n.receiving_snapshot))}</span>` : ""}</div>
       </div>
       <table><thead><tr><th>รายการ</th><th>จำนวน</th><th>ราคาต่อหน่วย (ส่งถึง)</th><th>จำนวนเงิน (บาท)</th></tr></thead>
-        <tbody><tr><td>${esc(n.product_description)}</td><td>${qty(n.quantity)} ${esc(n.quantity_unit || "")}</td><td>${money(n.unit_price)}</td><td>${money(n.amount)}</td></tr></tbody></table>
+        <tbody><tr><td>${esc(n.product_description)}${n.spec_code ? `<br><span class="muted">สเปกกลาง ${esc(n.spec_code)} v${esc(n.spec_version)} — ${esc(n.spec_name)}</span>` : ""}</td><td>${qty(n.quantity)} ${esc(n.quantity_unit || "")}</td><td>${money(n.unit_price)}</td><td>${money(n.amount)}</td></tr></tbody></table>
+      ${n.spec_code && Array.isArray(n.spec_parameters) && n.spec_parameters.length ? `
+        <table><thead><tr><th>คุณสมบัติตามสเปก (ตรวจรับ)</th><th>เกณฑ์</th><th>ผลตรวจรับ</th></tr></thead>
+          <tbody>${n.spec_parameters.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(range(p))}</td><td>☐ ผ่าน ☐ ไม่ผ่าน</td></tr>`).join("")}</tbody></table>
+        ${n.spec_standard_reference ? `<p class="muted">อ้างอิง: ${esc(n.spec_standard_reference)}</p>` : ""}` : ""}
       <p class="muted">ราคาเป็นราคาส่งถึงสถานที่ส่งมอบของผู้ซื้อ (รวมค่าขนส่ง) ตามผลการประมูลรวมออเดอร์ในระบบ AgroLink${n.carrier_name ? ` · ผู้ขนส่ง: ${esc(n.carrier_name)}` : ""}</p>
       <div class="sign"><div>______________________<br>ผู้ส่งสินค้า</div><div>______________________<br>ผู้ขนส่ง</div><div>______________________<br>ผู้รับสินค้า / วันที่</div></div>
       </body></html>`);
@@ -353,7 +399,9 @@ window.AgroLinkGroupBuyUI = (() => {
       const my = a.my_offer && a.my_offer.status === "active" ? a.my_offer : null;
       const myLines = new Map(((a.my_offer && a.my_offer.lines) || []).map((l) => [l.participant_id, l.price]));
       const rows = a.buyers.map((b) => [
-        esc(b.org_name), `${esc(b.delivery_address)} จ.${esc(b.delivery_province)}`, `${qty(b.quantity)} ${unit}`,
+        esc(b.org_name),
+        `${esc(b.delivery_address)} จ.${esc(b.delivery_province)}${b.receiving_snapshot ? `<br><span class="muted">${esc(receivingText(b.receiving_snapshot))}</span>` : ""}`,
+        `${qty(b.quantity)} ${unit}`,
         `<input type="number" min="1" step="0.01" style="max-width:140px;" data-gb-price="${esc(a.auction_id)}" data-participant="${esc(b.participant_id)}" value="${myLines.has(b.participant_id) ? esc(myLines.get(b.participant_id)) : ""}" placeholder="บาท">`,
       ]);
       const o = a.my_offer || {};
@@ -362,6 +410,7 @@ window.AgroLinkGroupBuyUI = (() => {
           <div class="row"><span class="title">${esc(a.product_description)}</span>
             <span class="badge ${a.is_scheduled ? "status-pending" : "status-active"}">${a.is_scheduled ? "ประกาศล่วงหน้า" : "กำลังประมูล"}</span></div>
           <div class="detail-line">ปริมาณรวม ${qty(a.total_quantity)} ${unit} · ${a.buyers.length} ปลายทาง · สหกรณ์หัวขบวน ${esc(a.lead_org_name || "-")}</div>
+          ${specHtml(a.spec, { compact: true })}
           <div class="detail-line muted">ประมูลเริ่ม ${dt(a.starts_at)} · ปิด ${dt(a.closes_at)} (เปิดรับราคา ${span(a.starts_at, a.closes_at)}) — เสนอ/แก้ค่าขนส่งได้จนปิดประมูล</div>
           <div class="detail-line muted">ผู้ขายที่ชนะและเลือกท่านไว้ รับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณ · ค่าธรรมเนียมแพลตฟอร์ม ${qty(a.platform_fee_percent || 5)}% ของค่าขนส่งที่เรียกเก็บ</div>
           ${my ? `<div class="detail-line" style="font-weight:700; color:var(--green-900);">ข้อเสนอของท่าน: รวม ${money(my.total_price)} บาท (แก้ไขด้านล่างได้)</div>` : ""}
@@ -395,7 +444,8 @@ window.AgroLinkGroupBuyUI = (() => {
         ${b.pickup_note ? `<div class="detail-line muted">นัดรับสินค้า: ${esc(b.pickup_note)}</div>` : ""}
         <div class="detail-line muted">เรียกใช้เมื่อ ${dt(b.requested_at)}</div>
         ${table(["ใบส่งสินค้า", "ผู้รับ", "ที่อยู่", "ผู้ติดต่อ", "ปริมาณ", "ค่าขนส่ง"], b.stops.map((s) => [
-          esc(s.delivery_note_no), esc(s.buyer_name), `${esc(s.delivery_address)} จ.${esc(s.delivery_province)}`,
+          esc(s.delivery_note_no), esc(s.buyer_name),
+          `${esc(s.delivery_address)} จ.${esc(s.delivery_province)}${s.receiving_snapshot ? `<br><span class="muted">${esc(receivingText(s.receiving_snapshot))}</span>` : ""}`,
           `${esc(s.contact_name || "-")}<br>${esc(s.contact_phone || "")}`, `${qty(s.quantity)} ${esc(s.quantity_unit || "")}`, money(s.transport_price),
         ]))}
         ${(CARRIER_ACTIONS[b.status] || []).length ? `<div class="action-row">${CARRIER_ACTIONS[b.status].map(([st, label, cls]) => `<button type="button" class="btn ${cls} btn-sm" data-gb-booking-status="${esc(b.booking_id)}" data-status="${st}">${label}</button>`).join("")}</div>` : ""}
@@ -501,5 +551,8 @@ window.AgroLinkGroupBuyUI = (() => {
 
   const setNotes = (notes) => { cache.notes = notes || []; };
 
-  return { awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml, carrierBookingsHtml, printDeliveryNote, bind, errText };
+  return {
+    awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml,
+    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH,
+  };
 })();

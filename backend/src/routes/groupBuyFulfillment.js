@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
+const { SPEC_COLUMNS } = require('../lib/collectiveMasterData');
 
 const router = express.Router();
 
@@ -26,6 +27,8 @@ const router = express.Router();
  *   POST /group-buys/:id/award/seller-decision          ผู้ขาย: ยืนยันขายตามปริมาณที่เหลือ (มีผู้ซื้อไม่อนุมัติ)
  *   POST /group-buys/:id/award/confirm                  หัวขบวน: ยืนยันแผนกลุ่ม → ออกเอกสารรายผู้ซื้อ
  *   GET  /group-buy-awards/mine                         ผู้ขาย: ผลประมูลที่ชนะ
+ *   GET  /product-specs                                 คลังสเปกกลาง: สเปกที่เปิดใช้ (ทุกองค์กร)
+ *   GET  /product-specs/:id                             สเปกรายเวอร์ชัน (ไม่รวมฉบับร่าง)
  *
  * เงื่อนไขการใช้ผู้ขนส่ง (2026-12-02):
  *   - ค่าธรรมเนียมแพลตฟอร์ม TRANSPORT_FEE_PERCENT (5%) ของค่าขนส่งที่ผู้ขนส่งเรียกเก็บ — บันทึกในแต่ละงาน
@@ -75,7 +78,7 @@ async function loadAnnouncement(client, auctionId) {
   const a = (await client.query(
     `SELECT a.auction_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id,
             gb.group_buy_id, gb.product_description, gb.target_unit, gb.category, gb.award_mode,
-            gb.transport_min_share_percent,
+            gb.transport_min_share_percent, gb.spec_id,
             r.quantity AS total_quantity, lo.org_name AS lead_org_name
        FROM procurement.auction a
        JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
@@ -89,8 +92,13 @@ async function loadAnnouncement(client, auctionId) {
   a.accepting_offers = a.status === 'open' && new Date(a.closes_at).getTime() > now;
   a.price_terms = 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
   a.platform_fee_percent = TRANSPORT_FEE_PERCENT;
+  a.spec = a.spec_id ? (await client.query(
+    `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec WHERE spec_id = $1`, [a.spec_id],
+  )).rows[0] || null : null;
+  // receiving_snapshot = เงื่อนไขจุดรับของ (วัน/เวลา รถใหญ่สุด เครื่องชั่ง) — ผู้ขาย/ผู้ขนส่งใช้ประกอบการเสนอราคา
   const buyers = (await client.query(
-    `SELECT p.participant_id, o.org_name, p.delivery_address, p.delivery_province, p.requested_qty AS quantity
+    `SELECT p.participant_id, o.org_name, p.delivery_address, p.delivery_province, p.requested_qty AS quantity,
+            p.receiving_snapshot
        FROM procurement.group_buy_participant p
        JOIN identity.organization o ON o.org_id = p.org_id
       WHERE p.group_buy_id = $1 AND p.status = 'joined'
@@ -117,6 +125,27 @@ async function loadOffers(client, auctionId, onlyCarrierId) {
   )).rows;
   return offers;
 }
+
+// ---------------------------------------------------------------- คลังสเปกกลาง (อ่านอย่างเดียว)
+
+router.get('/product-specs', wrap(async (req, res) => {
+  const category = req.query.category ? String(req.query.category) : null;
+  const rows = await db(req, async (client) => (await client.query(
+    `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec
+      WHERE status = 'active' AND ($1::text IS NULL OR category = $1)
+      ORDER BY spec_code`, [category],
+  )).rows);
+  res.json(rows);
+}));
+
+router.get('/product-specs/:id', wrap(async (req, res) => {
+  needUuid(req.params.id, 'spec_not_found');
+  const row = await db(req, async (client) => (await client.query(
+    `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec WHERE spec_id = $1 AND status <> 'draft'`, [req.params.id],
+  )).rows[0]);
+  if (!row) fail(404, 'spec_not_found');
+  res.json(row);
+}));
 
 // ---------------------------------------------------------------- ประกาศ (ผู้ขาย/ทุกองค์กรที่ผ่าน KYB)
 
@@ -428,7 +457,8 @@ router.get('/transport/bookings', wrap(async (req, res) => {
       // eslint-disable-next-line no-await-in-loop
       bk.stops = (await client.query(
         `SELECT dn.delivery_note_no, o.org_name AS buyer_name, dn.delivery_address, dn.delivery_province,
-                dn.contact_name, dn.contact_phone, dn.quantity, dn.quantity_unit, dn.transport_price, dn.status
+                dn.contact_name, dn.contact_phone, dn.quantity, dn.quantity_unit, dn.transport_price, dn.status,
+                dn.receiving_snapshot
            FROM procurement.group_buy_delivery_note dn JOIN identity.organization o ON o.org_id = dn.buyer_org_id
           WHERE dn.booking_id = $1 ORDER BY dn.quantity DESC`, [bk.booking_id],
       )).rows;
@@ -485,7 +515,9 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
                      AND xb.offer_id = gbx.committed_offer_id AND xb.status = 'declined') AS commitment_void,
             po.po_number, po.po_id, b.name AS buyer_name, b.tax_id AS buyer_tax_id, s.org_name AS seller_name, s.tax_id AS seller_tax_id,
             bk.booking_id, bk.status AS booking_status, c.org_name AS carrier_name,
-            (dn.seller_org_id = $1) AS is_seller, (dn.buyer_org_id = $1) AS is_buyer
+            (dn.seller_org_id = $1) AS is_seller, (dn.buyer_org_id = $1) AS is_buyer,
+            dn.receiving_snapshot, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
+            ps.parameters AS spec_parameters, ps.standard_reference AS spec_standard_reference
        FROM procurement.group_buy_delivery_note dn
        JOIN procurement.purchase_order po ON po.po_id = dn.po_id
        JOIN LATERAL (SELECT org_name AS name, tax_id FROM identity.organization WHERE org_id = dn.buyer_org_id) b ON true
@@ -495,6 +527,7 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
        JOIN procurement.group_buy gbx ON gbx.group_buy_id = dn.group_buy_id
        LEFT JOIN procurement.transport_offer co ON co.offer_id = gbx.committed_offer_id
        LEFT JOIN identity.organization cc ON cc.org_id = co.carrier_org_id
+       LEFT JOIN procurement.product_spec ps ON ps.spec_id = gbx.spec_id
       WHERE dn.seller_org_id = $1 OR dn.buyer_org_id = $1
       ORDER BY dn.issued_at DESC, dn.quantity DESC
       LIMIT 500`, [me],

@@ -24,6 +24,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "ldd-soil": "ข้อมูลดิน กพด. (ปุ๋ยสั่งตัด)",
   "featured-listings": "รายการแนะนำ",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
+  "product-specs": "คลังสเปกกลาง",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   support: "ข้อความสนับสนุน",
 };
@@ -2195,6 +2196,7 @@ function groupBuyCard(gb) {
       </div>
       <div class="detail-line muted">${escapeHtml(GROUP_BUY_CATEGORY_LABEL_TH[gb.category] || gb.category)} · เปิดโดย ${escapeHtml(gb.initiator_org_name || "-")} · ${gb.participant_count || 0} สหกรณ์เข้าร่วม</div>
       <div class="detail-line" style="font-weight:700;">${groupBuyProgressLine(gb)}</div>
+      ${gb.spec_code ? `<div class="detail-line">📐 สเปก ${escapeHtml(gb.spec_code)} v${gb.spec_version} — ${escapeHtml(gb.spec_name || "")}</div>` : ""}
       <div class="detail-line muted">ปิดรับสมัครภายใน ${thaiDateTime(gb.closes_at)}${readyToConvert ? " — พร้อมแปลงเป็นประมูลแล้ว" : ""}</div>
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
       ${gb.status === "collecting" ? `
@@ -2222,8 +2224,13 @@ async function loadGroupBuys() {
   }
 }
 
-function convertFormHtml(groupBuyId, participants) {
+function convertFormHtml(groupBuyId, participants, detail) {
   const joined = participants.filter((p) => p.status === "joined");
+  const currentSpecId = detail && detail.groupBuy ? detail.groupBuy.spec_id : null;
+  const recv = (r) => (r && window.AgroLinkGroupBuyUI ? `<br><span style="color:#667085;">⏰ ${escapeHtml(AgroLinkGroupBuyUI.receivingText(r))}</span>` : "");
+  const specOptions = activeSpecsCache.map((sp) => `<option value="${sp.spec_id}"${sp.spec_id === currentSpecId ? " selected" : ""}>${escapeHtml(sp.spec_code)} v${sp.version} — ${escapeHtml(sp.name)}</option>`).join("");
+  const keepRetired = detail && detail.spec && detail.spec.status !== "active"
+    ? `<option value="${detail.spec.spec_id}" selected>${escapeHtml(detail.spec.spec_code)} v${detail.spec.version} — ${escapeHtml(detail.spec.name)} (เลิกใช้แล้ว — ใช้ต่อได้)</option>` : "";
   const missing = joined.filter((p) => !p.delivery_address || !p.delivery_province);
   // ผู้ซื้อทุกรายพร้อมที่อยู่จัดส่ง — จะแสดงในประกาศให้ผู้ขาย/ผู้ขนส่งเห็น
   const buyersTable = `
@@ -2231,7 +2238,7 @@ function convertFormHtml(groupBuyId, participants) {
       <thead><tr><th style="text-align:left; padding:6px;">ผู้ซื้อ</th><th style="text-align:left; padding:6px;">ที่อยู่จัดส่ง</th><th style="text-align:left; padding:6px;">ผู้ติดต่อ</th><th style="text-align:right; padding:6px;">ปริมาณ</th></tr></thead>
       <tbody>${joined.map((p) => `<tr>
         <td style="padding:6px; border-top:1px solid #eee;">${escapeHtml(p.org_name)}</td>
-        <td style="padding:6px; border-top:1px solid #eee;">${p.delivery_address ? `${escapeHtml(p.delivery_address)} จ.${escapeHtml(p.delivery_province || "")}` : '<strong style="color:#b42318;">ยังไม่แจ้ง</strong>'}</td>
+        <td style="padding:6px; border-top:1px solid #eee;">${p.delivery_address ? `${escapeHtml(p.delivery_address)} จ.${escapeHtml(p.delivery_province || "")}${recv(p.receiving_snapshot)}` : '<strong style="color:#b42318;">ยังไม่แจ้ง</strong>'}</td>
         <td style="padding:6px; border-top:1px solid #eee;">${escapeHtml(p.contact_name || "-")} ${escapeHtml(p.contact_phone || "")}</td>
         <td style="padding:6px; border-top:1px solid #eee; text-align:right;">${Number(p.requested_qty).toLocaleString("th-TH")}</td></tr>`).join("")}</tbody>
     </table></div>
@@ -2246,6 +2253,10 @@ function convertFormHtml(groupBuyId, participants) {
         <div class="field full">
           <label for="leadOrgSelect-${groupBuyId}">สหกรณ์หัวขบวน (ผู้ประสานงาน/ปิดประมูล — ทุกสหกรณ์ได้ใบสั่งซื้อ ใบส่งสินค้า และใบแจ้งหนี้ของตนเอง)</label>
           <select id="leadOrgSelect-${groupBuyId}">${options}</select>
+        </div>
+        <div class="field full">
+          <label for="convertSpec-${groupBuyId}">สเปกกลางที่ใช้ประมูล (ผู้ขายเสนอราคาตามสเปกนี้ · พิมพ์ลงใบส่งสินค้าเพื่อตรวจรับ)</label>
+          <select id="convertSpec-${groupBuyId}">${keepRetired}<option value=""${currentSpecId ? "" : " selected"}>— ไม่ผูกสเปก —</option>${specOptions}</select>
         </div>
         <div class="field">
           <label for="convertStartsAt-${groupBuyId}">วัน-เวลาเริ่มรับราคา (ประกาศล่วงหน้าได้ — เว้นว่าง = เริ่มทันที)</label>
@@ -2374,7 +2385,8 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         container.innerHTML = `<div class="empty-state">ยังไม่มีสหกรณ์เข้าร่วมรอบนี้ — ยังแปลงเป็นประมูลไม่ได้</div>`;
         return;
       }
-      container.innerHTML = convertFormHtml(groupBuyId, detail.participants);
+      await loadActiveSpecs();
+      container.innerHTML = convertFormHtml(groupBuyId, detail.participants, detail);
     } catch (err) {
       container.innerHTML = `<div class="empty-state">โหลดรายชื่อผู้เข้าร่วมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
     }
@@ -2415,6 +2427,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         closes_at: timing.closesAt ? timing.closesAt.toISOString() : undefined,
         starts_at: startsAtDate ? startsAtDate.toISOString() : undefined,
         bid_visibility: bidVisibility,
+        spec_id: document.getElementById(`convertSpec-${groupBuyId}`).value || null,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
@@ -2425,6 +2438,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         invalid_starts_at: "วันเริ่มต้องไม่ใช่อดีต และไม่เกิน 90 วันข้างหน้า",
         closes_at_must_be_after_starts_at: "วันปิดต้องหลังวันเริ่ม",
         invalid_duration_minutes: "ระยะเวลาเปิดรับราคาต้องอยู่ระหว่าง 5 นาที ถึง 30 วัน",
+        spec_not_active: "สเปกที่เลือกยังไม่เปิดใช้",
       };
       toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;
@@ -2435,6 +2449,165 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
 async function initGroupBuys() {
   await loadGroupBuys();
 }
+
+// ============================================================
+// 📐 คลังสเปกกลาง (backend/src/routes/admin.js /admin/product-specs)
+// ============================================================
+let activeSpecsCache = [];
+let specsCache = [];
+async function loadActiveSpecs() {
+  try {
+    activeSpecsCache = (await AgroLinkAdminAPI.get("/admin/product-specs")).filter((sp) => sp.status === "active");
+  } catch (err) {
+    activeSpecsCache = [];
+  }
+}
+const SPEC_STATUS = { draft: ["ฉบับร่าง", "status-pending"], active: ["เปิดใช้", "status-approved"], retired: ["เลิกใช้", "status-declined"] };
+const SPEC_ERR_TH = {
+  invalid_spec_code: "รหัสสเปกใช้ได้เฉพาะ A–Z 0–9 และ - (2–40 ตัว)",
+  invalid_spec_name: "กรอกชื่อสเปก",
+  invalid_unit: "กรอกหน่วยซื้อขาย",
+  invalid_parameter_key: "รหัสคุณสมบัติต้องเป็น A–Z a–z 0–9 _ และไม่ซ้ำกัน",
+  invalid_parameter: "กรอกชื่อคุณสมบัติให้ครบ",
+  invalid_parameter_range: "ค่าต่ำสุดต้องไม่มากกว่าค่าสูงสุด",
+  spec_code_exists: "มีรหัสสเปกนี้แล้ว — ใช้ \"ออกเวอร์ชันใหม่\" จากสเปกเดิม",
+  spec_version_immutable: "เวอร์ชันที่เปิดใช้แล้วแก้ไม่ได้ — ออกเวอร์ชันใหม่",
+  spec_draft_exists: "มีฉบับร่างของรหัสนี้อยู่แล้ว — แก้ฉบับร่างนั้นแทน",
+  spec_parameters_required: "ต้องมีคุณสมบัติอย่างน้อย 1 รายการก่อนเปิดใช้",
+  spec_not_draft: "เปิดใช้ได้เฉพาะฉบับร่าง",
+  spec_not_active: "เลิกใช้ได้เฉพาะสเปกที่เปิดใช้อยู่",
+};
+const specErr = (err) => { const code = (err.body && err.body.error) || err.message; return SPEC_ERR_TH[code] || code; };
+
+function specParamRow(p) {
+  const v = p || {};
+  const cell = "display:flex; flex-direction:column; gap:2px; font-size:12px;";
+  return `
+    <div data-spec-param style="display:grid; grid-template-columns:90px minmax(160px,2fr) 70px 100px 100px auto; gap:8px; align-items:end; padding:6px 0; border-bottom:1px dashed #ddd;">
+      <label style="${cell}">รหัส<input type="text" data-sp="key" maxlength="20" value="${escapeHtml(v.key || "")}" placeholder="เช่น N" /></label>
+      <label style="${cell}">ชื่อคุณสมบัติ<input type="text" data-sp="name" maxlength="100" value="${escapeHtml(v.name || "")}" /></label>
+      <label style="${cell}">หน่วย<input type="text" data-sp="unit" maxlength="20" value="${escapeHtml(v.unit || "")}" placeholder="%" /></label>
+      <label style="${cell}">ค่าต่ำสุด<input type="number" step="any" data-sp="min" value="${v.min == null ? "" : v.min}" /></label>
+      <label style="${cell}">ค่าสูงสุด<input type="number" step="any" data-sp="max" value="${v.max == null ? "" : v.max}" /></label>
+      <div style="display:flex; gap:8px; align-items:center; padding-bottom:6px;">
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap;"><input type="checkbox" data-sp="required" style="width:auto; margin:0;" ${v.required === false ? "" : "checked"} /> บังคับ</label>
+        <button type="button" class="btn btn-ghost btn-sm" data-spec-param-remove>ลบ</button>
+      </div>
+    </div>`;
+}
+
+function specCard(sp) {
+  const [label, cls] = SPEC_STATUS[sp.status] || [sp.status, "status-pending"];
+  const params = window.AgroLinkGroupBuyUI ? AgroLinkGroupBuyUI.specHtml(sp) : "";
+  return `
+    <div class="item-card" style="grid-column:1/-1;">
+      <div class="row"><span class="title">${escapeHtml(sp.spec_code)} v${sp.version} — ${escapeHtml(sp.name)}</span><span class="badge ${cls}">${label}</span></div>
+      <div class="detail-line muted">หน่วย ${escapeHtml(sp.unit)}${sp.pack_size ? ` · ${escapeHtml(sp.pack_size)}` : ""} · ใช้ใน ${sp.group_buy_count || 0} รอบ${sp.activated_at ? ` · เปิดใช้ ${thaiDateTime(sp.activated_at)}` : ""}${sp.retired_at ? ` · เลิกใช้ ${thaiDateTime(sp.retired_at)}` : ""}</div>
+      ${sp.description ? `<div class="detail-line muted">${escapeHtml(sp.description)}</div>` : ""}
+      ${params}
+      <div class="action-row">
+        ${sp.status === "draft" ? `<button type="button" class="btn btn-ghost btn-sm" data-spec-edit="${sp.spec_id}">แก้ไขฉบับร่าง</button>
+          <button type="button" class="btn btn-approve btn-sm" data-spec-activate="${sp.spec_id}">เปิดใช้</button>` : ""}
+        ${sp.status !== "draft" ? `<button type="button" class="btn btn-ghost btn-sm" data-spec-new-version="${sp.spec_id}">ออกเวอร์ชันใหม่</button>` : ""}
+        ${sp.status === "active" ? `<button type="button" class="btn btn-decline btn-sm" data-spec-retire="${sp.spec_id}">เลิกใช้</button>` : ""}
+      </div>
+    </div>`;
+}
+
+async function loadProductSpecs() {
+  const el = document.getElementById("specListSection");
+  try {
+    specsCache = await AgroLinkAdminAPI.get("/admin/product-specs");
+    activeSpecsCache = specsCache.filter((sp) => sp.status === "active");
+    el.innerHTML = specsCache.length ? specsCache.map(specCard).join("") : `<div class="empty-state">ยังไม่มีสเปก</div>`;
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดคลังสเปกไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function openSpecForm(sp) {
+  const v = sp || {};
+  const set = (id, val) => { document.getElementById(id).value = val == null ? "" : val; };
+  set("specFormId", v.spec_id || "");
+  set("specCode", v.spec_code); set("specName", v.name); set("specCategory", v.category || "input_product");
+  set("specUnit", v.unit || "ตัน"); set("specPack", v.pack_size); set("specStd", v.standard_reference); set("specDesc", v.description);
+  document.getElementById("specCode").disabled = !!v.spec_id;
+  document.getElementById("specParams").innerHTML = (v.parameters && v.parameters.length ? v.parameters : [null]).map(specParamRow).join("");
+  document.getElementById("specSubmitBtn").textContent = v.spec_id ? `บันทึกฉบับร่าง v${v.version}` : "สร้างฉบับร่าง";
+  const form = document.getElementById("specForm");
+  form.hidden = false;
+  form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("specNewBtn").addEventListener("click", () => openSpecForm(null));
+document.getElementById("specCancelBtn").addEventListener("click", () => { document.getElementById("specForm").hidden = true; });
+document.getElementById("specAddParam").addEventListener("click", () => {
+  document.getElementById("specParams").insertAdjacentHTML("beforeend", specParamRow(null));
+});
+document.getElementById("specParams").addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-spec-param-remove]");
+  if (rm) rm.closest("[data-spec-param]").remove();
+});
+document.getElementById("specForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const val = (id) => document.getElementById(id).value.trim();
+  const parameters = Array.from(document.querySelectorAll("#specParams [data-spec-param]")).map((row) => {
+    const f = (k) => row.querySelector(`[data-sp="${k}"]`);
+    const n = (k) => (f(k).value.trim() === "" ? null : Number(f(k).value));
+    return { key: f("key").value.trim(), name: f("name").value.trim(), unit: f("unit").value.trim(), min: n("min"), max: n("max"), required: f("required").checked };
+  }).filter((p) => p.key || p.name);
+  const body = {
+    spec_code: val("specCode"), name: val("specName"), category: val("specCategory"), unit: val("specUnit"),
+    pack_size: val("specPack") || null, standard_reference: val("specStd") || null, description: val("specDesc") || null, parameters,
+  };
+  const id = val("specFormId");
+  const btn = document.getElementById("specSubmitBtn");
+  btn.disabled = true;
+  try {
+    if (id) await AgroLinkAdminAPI.put(`/admin/product-specs/${id}`, body);
+    else await AgroLinkAdminAPI.post("/admin/product-specs", body);
+    toast("บันทึกฉบับร่างแล้ว");
+    document.getElementById("specForm").hidden = true;
+    await loadProductSpecs();
+  } catch (err) {
+    toast("บันทึกไม่สำเร็จ: " + specErr(err), true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("specListSection").addEventListener("click", async (e) => {
+  const edit = e.target.closest("[data-spec-edit]");
+  const act = e.target.closest("[data-spec-activate]");
+  const nv = e.target.closest("[data-spec-new-version]");
+  const ret = e.target.closest("[data-spec-retire]");
+  if (edit) { openSpecForm(specsCache.find((sp) => sp.spec_id === edit.dataset.specEdit)); return; }
+  const run = async (btn, path, question, ok) => {
+    if (question && !confirm(question)) return null;
+    btn.disabled = true;
+    try {
+      const r = await AgroLinkAdminAPI.post(path, {});
+      toast(ok);
+      await loadProductSpecs();
+      return r;
+    } catch (err) {
+      toast("ไม่สำเร็จ: " + specErr(err), true);
+      btn.disabled = false;
+      return null;
+    }
+  };
+  if (act) {
+    const sp = specsCache.find((x) => x.spec_id === act.dataset.specActivate);
+    await run(act, `/admin/product-specs/${act.dataset.specActivate}/activate`,
+      `เปิดใช้ ${sp ? `${sp.spec_code} v${sp.version}` : "สเปกนี้"}?\nตรวจเกณฑ์กับมาตรฐานทางการแล้ว · เปิดใช้แล้วแก้ไม่ได้ · เวอร์ชันที่เปิดใช้อยู่ของรหัสเดียวกันจะถูกเลิกใช้`,
+      "เปิดใช้สเปกแล้ว");
+  } else if (nv) {
+    const r = await run(nv, `/admin/product-specs/${nv.dataset.specNewVersion}/new-version`, null, "สร้างฉบับร่างเวอร์ชันใหม่แล้ว");
+    if (r) openSpecForm(r);
+  } else if (ret) {
+    await run(ret, `/admin/product-specs/${ret.dataset.specRetire}/retire`,
+      "เลิกใช้สเปกนี้? รอบที่อ้างอิงอยู่ยังใช้ต่อได้ แต่เปิดรอบใหม่ด้วยสเปกนี้ไม่ได้", "เลิกใช้สเปกแล้ว");
+  }
+});
 
 // ============================================================
 // ระบบเติมทุนหมุนเวียนสหกรณ์ (เดิมอยู่ที่ capital-topup.html/
@@ -3261,6 +3434,7 @@ initSatelliteObservations();
 initAgrimap();
 initFeaturedListings();
 initGroupBuys();
+loadProductSpecs();
 initCapitalTopup();
 initSupport();
 initProductiveAlliance();
