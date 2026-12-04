@@ -122,6 +122,7 @@ router.use(requireLogisticsOrg);
 
 const EXCEPTION_TYPES = ['Damage', 'Shortage', 'Delay', 'Rejected', 'Temperature', 'Other']; // Temperature: grant_logistics_tracking.sql
 const VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup', 'Other'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY_LEG_STATUSES = ['Open', 'Booked', 'Cancelled', 'Expired'];
 
 /**
@@ -423,8 +424,7 @@ router.get('/vehicles', async (req, res, next) => {
   try {
     const rows = await withSessionContext('organization', subjectId, async (client) => {
       const result = await client.query(
-        `SELECT carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at
-           FROM logistics.carrier_vehicle WHERE org_id = $1 ORDER BY created_at DESC`,
+        `SELECT ${VEHICLE_COLUMNS} FROM logistics.carrier_vehicle WHERE org_id = $1 ORDER BY created_at DESC`,
         [subjectId],
       );
       return result.rows;
@@ -436,36 +436,85 @@ router.get('/vehicles', async (req, res, next) => {
 });
 
 /**
+ * ข้อมูลรถ (POST/PUT /logistics/vehicles) — ฟิลด์เพิ่มของ grant_group_buy_shipment.sql ใช้ตรวจกับจุดรับของ
+ * ตอนวางแผนเที่ยวรถประมูลรวมออเดอร์: wheel_class (pickup|6w|10w|trailer), gvw_tons (น้ำหนักรวมตามทะเบียน),
+ * plate_province, insurance_expires_on (YYYY-MM-DD) — ไม่บังคับทั้งหมด
+ * คืน { value } หรือ { error }
+ */
+const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
+const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,
+  wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on`;
+const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function readVehicle(body) {
+  const b = body || {};
+  const vehicleType = b.vehicle_type;
+  const licensePlate = String(b.license_plate || '').trim();
+  if (!vehicleType || !licensePlate) return { error: 'missing_required_fields', required: ['vehicle_type', 'license_plate'] };
+  if (!VEHICLE_TYPES.includes(vehicleType)) return { error: 'invalid_vehicle_type', valid: VEHICLE_TYPES };
+  if (licensePlate.length > 40) return { error: 'invalid_license_plate' };
+  const capacityTon = optNum(b.capacity_ton);
+  if (capacityTon !== null && (!Number.isFinite(capacityTon) || capacityTon <= 0)) return { error: 'invalid_capacity_ton' };
+  const gvw = optNum(b.gvw_tons);
+  if (gvw !== null && (!Number.isFinite(gvw) || gvw <= 0 || gvw > 999)) return { error: 'invalid_gvw_tons' };
+  const wheelClass = b.wheel_class ? String(b.wheel_class) : null;
+  if (wheelClass && !WHEEL_CLASSES.includes(wheelClass)) return { error: 'invalid_wheel_class', valid: WHEEL_CLASSES };
+  const province = b.plate_province ? String(b.plate_province).trim() : null;
+  if (province && province.length > 100) return { error: 'invalid_plate_province' };
+  const insurance = b.insurance_expires_on ? String(b.insurance_expires_on) : null;
+  if (insurance && !DATE_RE.test(insurance)) return { error: 'invalid_insurance_expires_on' };
+  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance] };
+}
+
+/**
  * POST /logistics/vehicles — add one vehicle to this org's fleet.
- * Body: { vehicle_type: Truck|Trailer|Pickup|Other, license_plate, capacity_ton? }
+ * Body: { vehicle_type: Truck|Trailer|Pickup|Other, license_plate, capacity_ton?, wheel_class?, gvw_tons?,
+ *         plate_province?, insurance_expires_on? }
  */
 router.post('/vehicles', async (req, res, next) => {
   const { subjectId } = req.subject;
-  const { vehicle_type: vehicleType, license_plate: licensePlate, capacity_ton: capacityTon } = req.body || {};
-
-  if (!vehicleType || !licensePlate) {
-    return res.status(400).json({ error: 'missing_required_fields', required: ['vehicle_type', 'license_plate'] });
-  }
-  if (!VEHICLE_TYPES.includes(vehicleType)) {
-    return res.status(400).json({ error: 'invalid_vehicle_type', valid: VEHICLE_TYPES });
-  }
-  if (capacityTon !== undefined && capacityTon !== null
-    && (!Number.isFinite(Number(capacityTon)) || Number(capacityTon) <= 0)) {
-    return res.status(400).json({ error: 'invalid_capacity_ton' });
-  }
+  const v = readVehicle(req.body);
+  if (v.error) return res.status(400).json(v);
 
   try {
     const row = await withSessionContext('organization', subjectId, async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO logistics.carrier_vehicle (org_id, vehicle_type, license_plate, capacity_ton)
-         VALUES ($1, $2, $3, $4)
-         RETURNING carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at`,
-        [subjectId, vehicleType, licensePlate.trim(), capacityTon || null],
+        `INSERT INTO logistics.carrier_vehicle
+           (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING ${VEHICLE_COLUMNS}`,
+        [subjectId, ...v.value],
       );
       await logAccess(client, 'write', 'logistics.carrier_vehicle', rows[0].carrier_vehicle_id);
       return rows[0];
     });
     return res.status(201).json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/** PUT /logistics/vehicles/:id — แก้ข้อมูลรถ (body เหมือน POST) · เที่ยวรถที่วางแผนแล้วใช้สำเนาเดิม */
+router.put('/vehicles/:id', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'vehicle_not_found' });
+  const v = readVehicle(req.body);
+  if (v.error) return res.status(400).json(v);
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE logistics.carrier_vehicle
+            SET vehicle_type = $3, license_plate = $4, capacity_ton = $5, wheel_class = $6, gvw_tons = $7,
+                plate_province = $8, insurance_expires_on = $9, updated_at = now()
+          WHERE carrier_vehicle_id = $1 AND org_id = $2
+          RETURNING ${VEHICLE_COLUMNS}`,
+        [req.params.id, subjectId, ...v.value],
+      );
+      if (rows[0]) await logAccess(client, 'write', 'logistics.carrier_vehicle', req.params.id);
+      return rows[0] || null;
+    });
+    if (!row) return res.status(404).json({ error: 'vehicle_not_found' });
+    return res.json(row);
   } catch (err) {
     return next(err);
   }
@@ -491,12 +540,107 @@ router.post('/vehicles/:id/status', async (req, res, next) => {
       const { rows } = await client.query(
         `UPDATE logistics.carrier_vehicle SET status = $3, updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
-          RETURNING carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at`,
+          RETURNING ${VEHICLE_COLUMNS}`,
         [id, subjectId, status],
       );
       return rows[0] || null;
     });
     if (!row) return res.status(404).json({ error: 'vehicle_not_found' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// =============================================================================
+// ทะเบียนคนขับ — logistics.carrier_driver (grant_group_buy_shipment.sql) ใช้วางแผนเที่ยวรถประมูลรวมออเดอร์
+//   GET  /logistics/drivers            ทุกสถานะ
+//   POST /logistics/drivers            { full_name, phone, license_no, license_class?, license_expires_on }
+//   PUT  /logistics/drivers/:id        (body เดียวกัน)
+//   POST /logistics/drivers/:id/status { status: active|inactive }
+// เลขใบขับขี่เห็นเฉพาะผู้ขนส่งเอง — ผู้ขาย/ผู้ซื้อเห็นชื่อ เบอร์โทร และประเภทใบขับขี่ในเที่ยวรถเท่านั้น
+// =============================================================================
+const DRIVER_COLUMNS = `driver_id, full_name, phone, license_no, license_class,
+  to_char(license_expires_on, 'YYYY-MM-DD') AS license_expires_on, status, created_at, updated_at`;
+function readDriver(body) {
+  const b = body || {};
+  const fullName = String(b.full_name || '').trim();
+  const phone = String(b.phone || '').replace(/[\s-]/g, '');
+  const licenseNo = String(b.license_no || '').replace(/\s/g, '');
+  const licenseClass = b.license_class ? String(b.license_class).trim() : null;
+  const expires = String(b.license_expires_on || '');
+  if (fullName.length < 2 || fullName.length > 120) return { error: 'invalid_full_name' };
+  if (!/^\+?\d{9,12}$/.test(phone)) return { error: 'invalid_phone' };
+  if (licenseNo.length < 4 || licenseNo.length > 30) return { error: 'invalid_license_no' };
+  if (licenseClass && licenseClass.length > 20) return { error: 'invalid_license_class' };
+  if (!DATE_RE.test(expires)) return { error: 'invalid_license_expires_on' };
+  return { value: [fullName, phone, licenseNo, licenseClass, expires] };
+}
+
+router.get('/drivers', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  try {
+    const rows = await withSessionContext('organization', subjectId, async (client) => (await client.query(
+      `SELECT ${DRIVER_COLUMNS} FROM logistics.carrier_driver WHERE org_id = $1 ORDER BY status, full_name`, [subjectId],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/drivers', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const d = readDriver(req.body);
+  if (d.error) return res.status(400).json(d);
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const { rows } = await client.query(
+        `INSERT INTO logistics.carrier_driver (org_id, full_name, phone, license_no, license_class, license_expires_on)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${DRIVER_COLUMNS}`, [subjectId, ...d.value],
+      );
+      await logAccess(client, 'write', 'logistics.carrier_driver', rows[0].driver_id);
+      return rows[0];
+    });
+    return res.status(201).json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/drivers/:id', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'driver_not_found' });
+  const d = readDriver(req.body);
+  if (d.error) return res.status(400).json(d);
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE logistics.carrier_driver
+            SET full_name = $3, phone = $4, license_no = $5, license_class = $6, license_expires_on = $7, updated_at = now()
+          WHERE driver_id = $1 AND org_id = $2 RETURNING ${DRIVER_COLUMNS}`, [req.params.id, subjectId, ...d.value],
+      );
+      if (rows[0]) await logAccess(client, 'write', 'logistics.carrier_driver', req.params.id);
+      return rows[0] || null;
+    });
+    if (!row) return res.status(404).json({ error: 'driver_not_found' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/drivers/:id/status', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const { status } = req.body || {};
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'driver_not_found' });
+  if (!['active', 'inactive'].includes(status)) return res.status(400).json({ error: 'invalid_status', valid: ['active', 'inactive'] });
+  try {
+    const row = await withSessionContext('organization', subjectId, async (client) => (await client.query(
+      `UPDATE logistics.carrier_driver SET status = $3, updated_at = now()
+        WHERE driver_id = $1 AND org_id = $2 RETURNING ${DRIVER_COLUMNS}`, [req.params.id, subjectId, status],
+    )).rows[0] || null);
+    if (!row) return res.status(404).json({ error: 'driver_not_found' });
     return res.json(row);
   } catch (err) {
     return next(err);

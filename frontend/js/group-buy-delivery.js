@@ -8,6 +8,7 @@
  *   AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list) / carrierBookingsHtml(list)
  *   AgroLinkGroupBuyUI.bind(container, { api, toast, reload })   ผูกปุ่มทั้งหมด
  *   AgroLinkGroupBuyUI.receivingText(snapshot) / specHtml(spec)   เงื่อนไขจุดรับของ / สเปกกลาง (grant_collective_master_data.sql)
+ *   AgroLinkGroupBuyUI.trackingHtml(note)                         สถานะการจัดส่ง (เที่ยวรถ/รถ/คนขับ/เวลาถึง) — grant_group_buy_shipment.sql
  */
 window.AgroLinkGroupBuyUI = (() => {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -87,6 +88,9 @@ window.AgroLinkGroupBuyUI = (() => {
     delivery_note_already_booked: "ใบส่งสินค้านี้เรียกใช้ผู้ขนส่งไปแล้ว",
     delivery_note_already_dispatched: "ใบส่งสินค้านี้ส่งออกไปแล้ว",
     delivery_note_booked_with_carrier: "ใบนี้อยู่ในงานของผู้ขนส่งแล้ว — ผู้ขนส่งเป็นผู้บันทึกออกเดินทาง",
+    invalid_driver_phone: "เบอร์โทรคนขับไม่ถูกต้อง (9–12 หลัก)",
+    invalid_eta: "เวลาถึงโดยประมาณไม่ถูกต้อง",
+    booking_managed_by_trips: "งานนี้มีแผนเที่ยวรถแล้ว — บันทึกออกเดินทาง/ส่งมอบที่เที่ยวรถแต่ละเที่ยว",
     nothing_to_book: "ไม่มีใบส่งสินค้าที่รอเรียกใช้ผู้ขนส่ง",
   };
   const errText = (err) => {
@@ -121,6 +125,31 @@ window.AgroLinkGroupBuyUI = (() => {
         <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200); vertical-align:top;">${c}</td>`).join("")}</tr>`).join("")}</tbody>
       </table>
     </div>`;
+
+  // ------------------------------------------------------------ สถานะการจัดส่ง (ผู้ขาย/ผู้ซื้อ)
+  const STOP_TH = { pending: "รอส่ง", arrived: "รถถึงแล้ว", delivered: "ส่งมอบแล้ว", failed: "ส่งไม่สำเร็จ" };
+  const TRIP_TH = { planned: "วางแผนแล้ว", loading: "กำลังขึ้นของ", in_transit: "กำลังเดินทาง", completed: "จบเที่ยว" };
+  const WHEEL_TH = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง" };
+  /** เที่ยวรถของใบส่งสินค้า (แผนของผู้ขนส่ง) หรือข้อมูลรถที่ผู้ขายบันทึกตอนส่งเอง — คืน HTML */
+  function trackingHtml(n) {
+    if (!n) return "";
+    const lines = (n.shipments || []).map((x) => {
+      const v = x.vehicle_snapshot || {};
+      const d = x.driver_snapshot || {};
+      const state = x.stop_status === "pending" ? (TRIP_TH[x.trip_status] || x.trip_status) : STOP_TH[x.stop_status];
+      const when = x.stop_status === "delivered" ? `ส่งมอบ ${dt(x.delivered_at)}${x.received_by ? ` · ผู้รับ ${esc(x.received_by)}` : ""}${Number(x.delivered_qty) !== Number(x.quantity) ? ` · ส่งจริง ${qty(x.delivered_qty)}` : ""}`
+        : x.stop_status === "failed" ? esc(x.note || "")
+          : x.stop_status === "arrived" ? `ถึง ${dt(x.arrived_at)}` : `ถึงโดยประมาณ ${dt(x.planned_arrival_at)}`;
+      return `<div class="detail-line">🚛 ${esc(x.trip_no)} · <strong>${esc(state)}</strong> · ${qty(x.quantity)} ${esc(n.quantity_unit || "")} · ${when}
+        <br><span class="muted">รถ ${esc(v.license_plate || "")} ${esc(v.plate_province || "")}${v.wheel_class ? ` (${esc(WHEEL_TH[v.wheel_class] || v.wheel_class)})` : ""} · คนขับ ${esc(d.full_name || "")} โทร ${esc(d.phone || "")} · ${esc(x.carrier_name || "")}</span></div>`;
+    });
+    if (n.dispatch_vehicle_plate || n.dispatch_driver_name || n.dispatch_eta) {
+      lines.push(`<div class="detail-line">🚚 ผู้ขายส่งเอง${n.dispatch_eta ? ` · ถึงโดยประมาณ ${dt(n.dispatch_eta)}` : ""}
+        <br><span class="muted">${n.dispatch_vehicle_plate ? `รถ ${esc(n.dispatch_vehicle_plate)}` : ""}${n.dispatch_driver_name ? ` · คนขับ ${esc(n.dispatch_driver_name)}` : ""}${n.dispatch_driver_phone ? ` โทร ${esc(n.dispatch_driver_phone)}` : ""}</span></div>`);
+    }
+    return lines.join("");
+  }
+  const noteById = (id) => cache.notes.find((x) => x.delivery_note_id === id) || null;
 
   // ------------------------------------------------------------ ประกาศ (ผู้ขาย)
   function announcementHtml(a) {
@@ -333,10 +362,23 @@ window.AgroLinkGroupBuyUI = (() => {
           ${n.booking_id && ACTIVE.includes(n.booking_status) && n.transport_price ? `<div class="detail-line muted">🚚 ${esc(n.carrier_name || "")} ${badge(BK_STATUS, n.booking_status)} · ค่าขนส่งปลายทางนี้ ${money(n.transport_price)} บาท</div>` : ""}
           ${!ACTIVE.includes(n.booking_status) && n.transport_price && n.status === "issued" ? `<div class="detail-line muted">ค่าขนส่งตามข้อเสนอที่ตกลงไว้ ${money(n.transport_price)} บาท</div>` : ""}
           ${n.transport_note ? `<div class="detail-line muted">ขนส่งโดย: ${esc(n.transport_note)}</div>` : ""}
+          ${trackingHtml(n)}
           <div class="action-row">
             <button type="button" class="btn btn-ghost btn-sm" data-gb-print-dn="${esc(n.delivery_note_id)}">พิมพ์ใบส่งสินค้า</button>
             ${isSeller && bookable.includes(n) && selfShipAllowed ? `<button type="button" class="btn btn-primary btn-sm" data-gb-dispatch="${esc(n.delivery_note_id)}">ส่งเอง/รถเที่ยวเปล่า — บันทึกส่งของออกแล้ว</button>` : ""}
           </div>
+          ${isSeller && bookable.includes(n) && selfShipAllowed ? `
+          <div data-gb-dispatch-form="${esc(n.delivery_note_id)}" style="display:none; margin-top:6px;">
+            <div class="form-grid">
+              <div class="field"><label>ขนส่งโดย</label><input type="text" maxlength="500" data-df="note" value="รถเที่ยวเปล่า " placeholder="เช่น รถเที่ยวเปล่า บริษัท… / รถของบริษัทเอง"></div>
+              <div class="field"><label>ทะเบียนรถ</label><input type="text" maxlength="40" data-df="plate" placeholder="เช่น 70-1234 ขอนแก่น"></div>
+              <div class="field"><label>คนขับ</label><input type="text" maxlength="120" data-df="driver"></div>
+              <div class="field"><label>เบอร์โทรคนขับ</label><input type="tel" maxlength="20" data-df="phone"></div>
+              <div class="field"><label>ถึงผู้ซื้อโดยประมาณ</label><input type="datetime-local" data-df="eta"></div>
+            </div>
+            <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-dispatch-submit="${esc(n.delivery_note_id)}">ยืนยันส่งของออกแล้ว</button></div>
+            <p style="font-size:12px; color:var(--gray-500); margin:2px 0 0;">ผู้ซื้อจะเห็นทะเบียนรถ คนขับ และเวลาถึงโดยประมาณ เพื่อเตรียมรับของ</p>
+          </div>` : ""}
         </div>`).join("");
       return `
         <div class="item-card" style="grid-column:1/-1;">
@@ -386,6 +428,8 @@ window.AgroLinkGroupBuyUI = (() => {
           <tbody>${n.spec_parameters.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(range(p))}</td><td>☐ ผ่าน ☐ ไม่ผ่าน</td></tr>`).join("")}</tbody></table>
         ${n.spec_standard_reference ? `<p class="muted">อ้างอิง: ${esc(n.spec_standard_reference)}</p>` : ""}` : ""}
       <p class="muted">ราคาเป็นราคาส่งถึงสถานที่ส่งมอบของผู้ซื้อ (รวมค่าขนส่ง) ตามผลการประมูลรวมออเดอร์ในระบบ AgroLink${n.carrier_name ? ` · ผู้ขนส่ง: ${esc(n.carrier_name)}` : ""}</p>
+      ${(n.shipments || []).filter((x) => x.stop_status !== "failed").map((x) => `<p class="muted">เที่ยวรถ ${esc(x.trip_no)} · รถ ${esc((x.vehicle_snapshot || {}).license_plate || "")} ${esc((x.vehicle_snapshot || {}).plate_province || "")} · คนขับ ${esc((x.driver_snapshot || {}).full_name || "")} โทร ${esc((x.driver_snapshot || {}).phone || "")} · ${qty(x.quantity)} ${esc(n.quantity_unit || "")}</p>`).join("")}
+      ${n.dispatch_vehicle_plate || n.dispatch_driver_name ? `<p class="muted">รถ ${esc(n.dispatch_vehicle_plate || "-")} · คนขับ ${esc(n.dispatch_driver_name || "-")} ${n.dispatch_driver_phone ? `โทร ${esc(n.dispatch_driver_phone)}` : ""}</p>` : ""}
       <div class="sign"><div>______________________<br>ผู้ส่งสินค้า</div><div>______________________<br>ผู้ขนส่ง</div><div>______________________<br>ผู้รับสินค้า / วันที่</div></div>
       </body></html>`);
     w.document.close();
@@ -434,6 +478,10 @@ window.AgroLinkGroupBuyUI = (() => {
     accepted: [["in_transit", "ออกเดินทางแล้ว", "btn-primary"]],
     in_transit: [["delivered", "ส่งครบทุกปลายทางแล้ว", "btn-approve"]],
   };
+  // มีแผนเที่ยวรถแล้ว → ออกเดินทาง/ส่งถึง บันทึกที่เที่ยวรถ (ปุ่มระดับงานเหลือเฉพาะรับงาน/ปฏิเสธ)
+  const bookingActions = (b) => ((b.trips || []).some((x) => x.status !== "cancelled")
+    ? (CARRIER_ACTIONS[b.status] || []).filter(([st]) => !["in_transit", "delivered"].includes(st))
+    : (CARRIER_ACTIONS[b.status] || []));
   function carrierBookingsHtml(list) {
     if (!list.length) return `<div class="empty-state">ยังไม่มีงานที่ถูกเรียกใช้</div>`;
     return list.map((b) => `
@@ -448,7 +496,8 @@ window.AgroLinkGroupBuyUI = (() => {
           `${esc(s.delivery_address)} จ.${esc(s.delivery_province)}${s.receiving_snapshot ? `<br><span class="muted">${esc(receivingText(s.receiving_snapshot))}</span>` : ""}`,
           `${esc(s.contact_name || "-")}<br>${esc(s.contact_phone || "")}`, `${qty(s.quantity)} ${esc(s.quantity_unit || "")}`, money(s.transport_price),
         ]))}
-        ${(CARRIER_ACTIONS[b.status] || []).length ? `<div class="action-row">${CARRIER_ACTIONS[b.status].map(([st, label, cls]) => `<button type="button" class="btn ${cls} btn-sm" data-gb-booking-status="${esc(b.booking_id)}" data-status="${st}">${label}</button>`).join("")}</div>` : ""}
+        ${bookingActions(b).length ? `<div class="action-row">${bookingActions(b).map(([st, label, cls]) => `<button type="button" class="btn ${cls} btn-sm" data-gb-booking-status="${esc(b.booking_id)}" data-status="${st}">${label}</button>`).join("")}</div>` : ""}
+        ${window.AgroLinkShipmentUI ? AgroLinkShipmentUI.bookingTripsHtml(b) : ""}
       </div>`).join("");
   }
 
@@ -482,9 +531,16 @@ window.AgroLinkGroupBuyUI = (() => {
         const n = cache.notes.find((x) => x.delivery_note_id === b.dataset.gbPrintDn);
         if (n) printDeliveryNote(n);
       } else if ((b = t("[data-gb-dispatch]"))) {
-        const tn = prompt("ขนส่งโดย (เช่น รถเที่ยวเปล่า บริษัท/ทะเบียนรถ หรือ รถของบริษัทเอง)", "รถเที่ยวเปล่า ");
-        if (tn === null) return;
-        await run(b, () => api.post(`/procurement/delivery-notes/${b.dataset.gbDispatch}/dispatch`, { transport_note: tn.trim() || undefined }), "บันทึกส่งของออกแล้ว");
+        const f = container.querySelector(`[data-gb-dispatch-form="${CSS.escape(b.dataset.gbDispatch)}"]`);
+        if (f) f.style.display = f.style.display === "none" ? "" : "none";
+      } else if ((b = t("[data-gb-dispatch-submit]"))) {
+        const f = container.querySelector(`[data-gb-dispatch-form="${CSS.escape(b.dataset.gbDispatchSubmit)}"]`);
+        const v = (k) => f.querySelector(`[data-df="${k}"]`).value.trim();
+        const body = {
+          transport_note: v("note") || undefined, vehicle_plate: v("plate") || undefined, driver_name: v("driver") || undefined,
+          driver_phone: v("phone") || undefined, eta: v("eta") ? new Date(v("eta")).toISOString() : undefined,
+        };
+        await run(b, () => api.post(`/procurement/delivery-notes/${b.dataset.gbDispatchSubmit}/dispatch`, body), "บันทึกส่งของออกแล้ว");
       } else if ((b = t("[data-gb-book]"))) {
         const note = prompt("นัดรับสินค้า (สถานที่/วันเวลา) สำหรับผู้ขนส่ง — เว้นว่างได้", "");
         if (note === null) return;
@@ -553,6 +609,6 @@ window.AgroLinkGroupBuyUI = (() => {
 
   return {
     awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml,
-    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH,
+    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH, trackingHtml, noteById,
   };
 })();

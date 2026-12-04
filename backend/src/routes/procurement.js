@@ -778,21 +778,41 @@ async function closeAndAwardAuction(client, auction) {
 async function settleExpiredGroupBuyAuctions(client, groupBuyIds = null) {
   if (Array.isArray(groupBuyIds) && !groupBuyIds.length) return 0;
   const { rows } = await client.query(
-    `SELECT a.auction_id, a.rfq_id, a.status, a.closes_at
+    `SELECT a.auction_id
        FROM procurement.auction a
        JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
       WHERE a.status = 'open' AND a.closes_at <= now() AND a.auction_mode = 'reverse'
         AND ($1::uuid[] IS NULL OR gb.group_buy_id = ANY($1::uuid[]))
       ORDER BY a.closes_at
-      LIMIT 20
-      FOR UPDATE OF a SKIP LOCKED`,
+      LIMIT 20`,
     [groupBuyIds],
   );
-  for (const row of rows) {
+  let closed = 0;
+  // ทีละรอบในธุรกรรมของตัวเอง: ล็อกแถวประมูล (SKIP LOCKED) แล้วตรวจสถานะซ้ำ — งานตั้งเวลาและคำขอที่เปิดหน้า
+  // พร้อมกันจะไม่ตัดสินผู้ชนะซ้อน · ผู้เรียกต้องอยู่ในโหมด autocommit (ไม่อยู่ใน BEGIN ของตัวเอง)
+  for (const { auction_id: id } of rows) {
     // eslint-disable-next-line no-await-in-loop
-    await closeAndAwardAuction(client, row);
+    await client.query('BEGIN');
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const locked = (await client.query(
+        `SELECT auction_id, rfq_id, status FROM procurement.auction
+          WHERE auction_id = $1 AND status = 'open' AND closes_at <= now() FOR UPDATE SKIP LOCKED`, [id],
+      )).rows[0];
+      if (locked) {
+        // eslint-disable-next-line no-await-in-loop
+        await closeAndAwardAuction(client, locked);
+        closed += 1;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await client.query('COMMIT');
+    } catch (err) {
+      // eslint-disable-next-line no-await-in-loop
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    }
   }
-  return rows.length;
+  return closed;
 }
 
 /** Lazy-expiry check — see closeAndAwardAuction's doc comment. */

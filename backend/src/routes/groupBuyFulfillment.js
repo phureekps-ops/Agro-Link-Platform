@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { SPEC_COLUMNS } = require('../lib/collectiveMasterData');
+const { loadTripsByBooking, loadShipmentsByNote } = require('../lib/groupBuyShipment');
 // ประมูลรวมออเดอร์ปิดตามเวลาเท่านั้น → ปิด/ตัดสินผู้ชนะของรอบที่หมดเวลาเมื่อมีผู้เปิดดู (ไม่มี cron)
 const { settleExpiredGroupBuyAuctions } = require('./procurement');
 
@@ -434,6 +435,16 @@ router.post('/transport-bookings/:id/cancel', wrap(async (req, res) => {
       [req.params.id, me],
     )).rows[0];
     if (!bk) fail(409, 'transport_booking_not_cancellable');
+    // เที่ยวรถที่ผู้ขนส่งวางแผนไว้ (ยังไม่ออกเดินทาง) ยกเลิกตาม
+    await client.query(
+      `UPDATE procurement.shipment_stop SET status = 'cancelled'
+        WHERE trip_id IN (SELECT trip_id FROM procurement.shipment_trip WHERE booking_id = $1 AND status IN ('planned', 'loading'))`,
+      [bk.booking_id],
+    ).catch((e) => { if (e.code !== '42P01') throw e; });
+    await client.query(
+      `UPDATE procurement.shipment_trip SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'ผู้ขายยกเลิกการเรียกใช้', updated_at = now()
+        WHERE booking_id = $1 AND status IN ('planned', 'loading')`, [bk.booking_id],
+    ).catch((e) => { if (e.code !== '42P01') throw e; });
     // ใบส่งสินค้ากลับมาเรียกใช้ผู้ขนส่ง/ส่งเองได้ใหม่
     await client.query('UPDATE procurement.group_buy_delivery_note SET booking_id = NULL WHERE booking_id = $1', [bk.booking_id]);
     await logAccess(client, 'write', 'procurement.transport_booking', bk.booking_id);
@@ -465,11 +476,16 @@ router.get('/transport/bookings', wrap(async (req, res) => {
       bk.stops = (await client.query(
         `SELECT dn.delivery_note_no, o.org_name AS buyer_name, dn.delivery_address, dn.delivery_province,
                 dn.contact_name, dn.contact_phone, dn.quantity, dn.quantity_unit, dn.transport_price, dn.status,
-                dn.receiving_snapshot
+                dn.receiving_snapshot, dn.delivery_note_id,
+                COALESCE((SELECT SUM(s.quantity) FROM procurement.shipment_stop s
+                           WHERE s.delivery_note_id = dn.delivery_note_id AND s.status NOT IN ('cancelled', 'failed')), 0) AS planned_qty
            FROM procurement.group_buy_delivery_note dn JOIN identity.organization o ON o.org_id = dn.buyer_org_id
           WHERE dn.booking_id = $1 ORDER BY dn.quantity DESC`, [bk.booking_id],
       )).rows;
     }
+    // แผนเที่ยวรถ (grant_group_buy_shipment.sql)
+    const trips = await loadTripsByBooking(client, bookings.map((bk) => bk.booking_id));
+    bookings.forEach((bk) => { bk.trips = trips.get(bk.booking_id) || []; });
     return bookings;
   });
   res.json(out);
@@ -488,6 +504,13 @@ router.post('/transport/bookings/:id/status', wrap(async (req, res) => {
     )).rows[0];
     if (!bk) fail(404, 'transport_booking_not_found');
     if (!(CARRIER_NEXT[bk.status] || []).includes(next)) fail(409, 'invalid_status_transition', { current_status: bk.status });
+    // มีแผนเที่ยวรถแล้ว → ออกเดินทาง/ส่งถึง บันทึกที่เที่ยวรถแต่ละเที่ยว (งานขนส่งเปลี่ยนสถานะตามเอง)
+    if (['in_transit', 'delivered'].includes(next)) {
+      const hasTrips = (await client.query(
+        `SELECT 1 FROM procurement.shipment_trip WHERE booking_id = $1 AND status <> 'cancelled' LIMIT 1`, [bk.booking_id],
+      )).rows.length > 0;
+      if (hasTrips) fail(409, 'booking_managed_by_trips');
+    }
     await client.query(
       'UPDATE procurement.transport_booking SET status = $2, status_note = COALESCE($3, status_note), updated_at = now() WHERE booking_id = $1',
       [bk.booking_id, next, note],
@@ -512,10 +535,12 @@ router.post('/transport/bookings/:id/status', wrap(async (req, res) => {
 
 router.get('/delivery-notes/mine', wrap(async (req, res) => {
   const me = req.subject.subjectId;
-  const rows = await db(req, async (client) => (await client.query(
+  const rows = await db(req, async (client) => {
+    const list = (await client.query(
     `SELECT dn.delivery_note_id, dn.delivery_note_no, dn.group_buy_id, dn.product_description, dn.quantity, dn.quantity_unit,
             dn.unit_price, dn.amount, dn.delivery_address, dn.delivery_province, dn.contact_name, dn.contact_phone,
             dn.status, dn.issued_at, dn.dispatched_at, dn.delivered_at, dn.transport_price, dn.transport_note,
+            dn.dispatch_vehicle_plate, dn.dispatch_driver_name, dn.dispatch_driver_phone, dn.dispatch_eta,
             bk.offer_id AS booking_offer_id, bk.platform_fee_percent, gbx.committed_offer_id, gbx.transport_min_share_percent,
             cc.org_name AS committed_carrier_name,
             EXISTS (SELECT 1 FROM procurement.transport_booking xb WHERE xb.group_buy_id = dn.group_buy_id
@@ -538,19 +563,35 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
       WHERE dn.seller_org_id = $1 OR dn.buyer_org_id = $1
       ORDER BY dn.issued_at DESC, dn.quantity DESC
       LIMIT 500`, [me],
-  )).rows);
+    )).rows;
+    // การจัดส่งตามแผนเที่ยวรถของผู้ขนส่ง (สถานะ เวลาถึงโดยประมาณ ทะเบียนรถ คนขับ) — grant_group_buy_shipment.sql
+    const ships = await loadShipmentsByNote(client, list.map((n) => n.delivery_note_id));
+    list.forEach((n) => { n.shipments = ships.get(n.delivery_note_id) || []; });
+    return list;
+  });
   res.json(rows);
 }));
 
 /**
- * POST /procurement/delivery-notes/:id/dispatch { transport_note? } — ผู้ขายส่งของออกเอง
+ * POST /procurement/delivery-notes/:id/dispatch { transport_note?, vehicle_plate?, driver_name?, driver_phone?, eta? }
+ * — ผู้ขายส่งของออกเอง
  * (รถเที่ยวเปล่า/รถของตนเอง) สำหรับใบที่ไม่ได้เรียกใช้ผู้ขนส่งผ่านระบบ — ทำได้เมื่อเรียกใช้ผู้ขนส่ง
  * ที่ตกลงไว้ครบ 80% ของปริมาณแล้ว (หรือไม่มีผู้ขนส่งที่ตกลงไว้ / ผู้ขนส่งปฏิเสธงาน)
  */
 router.post('/delivery-notes/:id/dispatch', wrap(async (req, res) => {
   needUuid(req.params.id, 'delivery_note_not_found');
   const me = req.subject.subjectId;
-  const note = req.body && req.body.transport_note ? String(req.body.transport_note).trim().slice(0, 500) : null;
+  const b = req.body || {};
+  const note = b.transport_note ? String(b.transport_note).trim().slice(0, 500) : null;
+  // รถ/คนขับ/เวลาถึงโดยประมาณ (grant_group_buy_shipment.sql) — ผู้ซื้อเห็นในใบส่งสินค้าเพื่อเตรียมรับของ
+  const plate = b.vehicle_plate ? String(b.vehicle_plate).trim() : null;
+  const driverName = b.driver_name ? String(b.driver_name).trim() : null;
+  const driverPhone = b.driver_phone ? String(b.driver_phone).replace(/[\s-]/g, '') : null;
+  const eta = b.eta ? new Date(b.eta) : null;
+  if (plate && plate.length > 40) fail(400, 'invalid_vehicle_plate');
+  if (driverName && driverName.length > 120) fail(400, 'invalid_driver_name');
+  if (driverPhone && !/^\+?\d{9,12}$/.test(driverPhone)) fail(400, 'invalid_driver_phone');
+  if (eta && (Number.isNaN(eta.getTime()) || eta.getTime() > Date.now() + 30 * 864e5)) fail(400, 'invalid_eta');
   await db(req, async (client) => {
     const dn = (await client.query(
       `SELECT dn.delivery_note_id, dn.group_buy_id, dn.status, (bk.booking_id IS NOT NULL AND bk.status = ANY($3)) AS booked
@@ -566,8 +607,9 @@ router.post('/delivery-notes/:id/dispatch', wrap(async (req, res) => {
       fail(409, 'transport_commitment_not_met', { required_qty: cs.minQty, committed_qty: cs.committedQty, total_qty: cs.totalQty });
     }
     await client.query(
-      `UPDATE procurement.group_buy_delivery_note SET status = 'dispatched', dispatched_at = now(), transport_note = $2
-        WHERE delivery_note_id = $1`, [dn.delivery_note_id, note],
+      `UPDATE procurement.group_buy_delivery_note SET status = 'dispatched', dispatched_at = now(), transport_note = $2,
+              dispatch_vehicle_plate = $3, dispatch_driver_name = $4, dispatch_driver_phone = $5, dispatch_eta = $6
+        WHERE delivery_note_id = $1`, [dn.delivery_note_id, note, plate, driverName, driverPhone, eta ? eta.toISOString() : null],
     );
     await logAccess(client, 'write', 'procurement.group_buy_delivery_note', dn.delivery_note_id);
   });

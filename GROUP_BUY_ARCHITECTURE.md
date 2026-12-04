@@ -219,3 +219,23 @@ API: สหกรณ์ `GET/POST /procurement/receiving-points`, `PUT …/:id`,
 `GET /procurement/group-buy-awards/mine` (ผู้ขายที่เสนอราคา), ใบแจ้งต้นทุน และประกาศ — นอกเหนือจากการ settle เดิมใน `/procurement/auctions*`
 · ช่วงอนุมัติของผู้ซื้อเริ่มนับเมื่อระบบปิดตลาด (คือเมื่อมีผู้เปิดหน้าครั้งแรกหลังหมดเวลา)
 
+## 13. งานตั้งเวลา + รถ/คนขับ + แผนเที่ยวรถ + สถานะการส่งมอบ (ระยะ 1 ส่วน C, 2026-12-04)
+
+**งานตั้งเวลา** `src/lib/groupBuyJobs.js` (`group-buy-auction-close`, ทุก 60 วินาที ผ่าน `src/lib/jobs.js` + advisory lock, บริบท 'platform'):
+`settleExpiredGroupBuyAuctions(client, null)` ปิดตลาดที่หมดเวลา (ทีละรอบในธุรกรรมของตัวเอง `FOR UPDATE SKIP LOCKED` — ไม่ตัดสินซ้อนกับการปิดแบบ lazy)
++ `refresh_group_buy_award()` ของใบแจ้งต้นทุนที่เลย `approval_deadline`
+
+`backend/db/grant_group_buy_shipment.sql` — `logistics.carrier_vehicle` เพิ่ม `wheel_class` (pickup/6w/10w/trailer), `gvw_tons`, `plate_province`,
+`insurance_expires_on` · `logistics.carrier_driver` · `procurement.shipment_trip` (ภายใต้ `transport_booking`; สำเนารถ/คนขับ ณ วันวางแผน; `warnings`)
+· `procurement.shipment_stop` (ใบส่งสินค้า ปริมาณ เวลาถึง สถานะ ผู้รับ ปริมาณส่งจริง) · ใบส่งสินค้าเพิ่ม `dispatch_vehicle_plate/driver_name/driver_phone/eta`
+
+API: `/logistics/vehicles` (+PUT) และ `/logistics/drivers` (logistics.js) · `routes/groupBuyShipment.js`:
+`POST /procurement/transport/bookings/:id/trips` (`dry_run` = ตรวจอย่างเดียว), `POST /procurement/shipment-trips/:id/status`
+(planned → loading → in_transit | cancelled), `POST /procurement/shipment-stops/:id/status` (arrived | delivered | failed)
+· ตรวจใน `lib/groupBuyShipment.js checkTrip()` เทียบ `receiving_snapshot` ของใบส่งสินค้า (เวลาไทย UTC+7)
+· ออกเดินทาง → ใบส่งสินค้า dispatched + งานขนส่ง in_transit · ทุกจุดจบ → เที่ยว completed · ส่งมอบครบทุกใบ → งานขนส่ง delivered
+· `GET /procurement/transport/bookings` แนบ `trips` · `GET /procurement/delivery-notes/mine` แนบ `shipments`
+· งานที่มีเที่ยวรถแล้วเปลี่ยนสถานะ in_transit/delivered ที่ระดับงานไม่ได้ (`booking_managed_by_trips`)
+
+ยังไม่ทำ: ผูก GPS/ตำแหน่งรถ (`logistics.position` ของระบบติดตามเดิม) กับเที่ยวรถประมูลรวมออเดอร์ · แจ้งเตือน LINE/อีเมลเมื่อรถออก/ถึง
+

@@ -443,7 +443,16 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     assert.equal((await call(S2.tok, 'POST', `/procurement/group-buys/${gb}/transport-booking`, { delivery_note_ids: [nA.delivery_note_id] }, 409)).error, 'delivery_note_already_booked');
     await call(S2.tok, 'POST', `/procurement/delivery-notes/${nA.delivery_note_id}/dispatch`, {}, 409);
     // ส่วนที่เหลือ (สหกรณ์ C 6 ตัน = 20%) ส่งด้วยรถเที่ยวเปล่า
-    await call(S2.tok, 'POST', `/procurement/delivery-notes/${nC.delivery_note_id}/dispatch`, { transport_note: 'รถเที่ยวเปล่า ขอนแก่น-ระยอง ทะเบียน 70-1234' });
+    assert.equal((await call(S2.tok, 'POST', `/procurement/delivery-notes/${nC.delivery_note_id}/dispatch`, { driver_phone: '12' }, 400)).error, 'invalid_driver_phone');
+    const eta = new Date(Date.now() + 864e5).toISOString();
+    await call(S2.tok, 'POST', `/procurement/delivery-notes/${nC.delivery_note_id}/dispatch`, {
+      transport_note: 'รถเที่ยวเปล่า ขอนแก่น-ระยอง', vehicle_plate: '70-1234 ขอนแก่น', driver_name: 'นายขับ ดี', driver_phone: '089-000-1111', eta,
+    });
+    const cNote = (await call(C.tok, 'GET', '/procurement/delivery-notes/mine')).find((x) => x.delivery_note_id === nC.delivery_note_id);
+    assert.equal(cNote.dispatch_vehicle_plate, '70-1234 ขอนแก่น');
+    assert.equal(cNote.dispatch_driver_phone, '0890001111');
+    assert.equal(new Date(cNote.dispatch_eta).toISOString(), eta);
+    assert.deepEqual(cNote.shipments, []);
     const jobs = (await call(L1.tok, 'GET', '/procurement/transport/bookings')).filter((x) => x.group_buy_id === gb);
     assert.equal(jobs.length, 1);
     assert.equal(jobs[0].stops.length, 2);

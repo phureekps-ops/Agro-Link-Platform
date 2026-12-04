@@ -5188,6 +5188,7 @@ function groupBuyMineCard(gb) {
     deliveryBlock += `
       <div class="detail-line">🚚 ใบส่งสินค้า ${escapeHtml(gb.my_delivery_note_no)} — ${escapeHtml(DN_TH[gb.my_delivery_note_status] || gb.my_delivery_note_status)}
         <button type="button" class="btn btn-ghost btn-sm" data-gb-print-dn="${gb.my_delivery_note_id}">พิมพ์</button></div>
+      ${window.AgroLinkGroupBuyUI ? AgroLinkGroupBuyUI.trackingHtml(AgroLinkGroupBuyUI.noteById(gb.my_delivery_note_id)) : ""}
       <div class="detail-line muted">ใบสั่งซื้อและใบแจ้งหนี้ของสหกรณ์ท่านอยู่ในส่วน "ใบสั่งซื้อ" — บันทึกรับของ (GRN) เมื่อสินค้าถึง แล้วชำระผู้ขายโดยตรง</div>`;
   }
 

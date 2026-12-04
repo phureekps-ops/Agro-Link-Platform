@@ -64,6 +64,8 @@ const offlinePaymentRouter = require('./routes/offlinePayment');
 // groupBuyFulfillment.js — ประกาศประมูลรวมออเดอร์ (ผู้ซื้อทุกราย), ผู้ขนส่งเสนอค่าขนส่ง, ใบส่งสินค้ารายผู้ซื้อ
 // ใช้โดยผู้ขาย/ผู้ขนส่งด้วย จึงต้อง mount ก่อน groupBuyRouter (ซึ่งรับเฉพาะสหกรณ์)
 const groupBuyFulfillmentRouter = require('./routes/groupBuyFulfillment');
+// แผนเที่ยวรถ/รถ/คนขับ/สถานะการส่งมอบ ของงานขนส่งประมูลรวมออเดอร์ (grant_group_buy_shipment.sql) — ผู้ขนส่งใช้ จึง mount ก่อน groupBuyRouter
+const groupBuyShipmentRouter = require('./routes/groupBuyShipment');
 // farmer360.js — Farmer 360° View (see FARMER_360_ARCHITECTURE.md).
 // Generic across ANY verified organization (same "own prefix, not
 // portal-scoped" reasoning as procurement.js above) — used by the
@@ -277,6 +279,7 @@ app.use('/storage', storageRouter);
 app.use('/procurement', procurementRouter);
 app.use('/procurement', offlinePaymentRouter);
 app.use('/procurement', groupBuyFulfillmentRouter);
+app.use('/procurement', groupBuyShipmentRouter);
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);
@@ -334,6 +337,8 @@ require('./lib/dairySurplus').start();
 // Dairy gateway offline alerts every 60 s (grant_dairy_iot_gateway.sql; skipped in NODE_ENV=test).
 require('./lib/dairyIot').start();
 require('./lib/coopLending').start();
+// ประมูลรวมออเดอร์: ปิดตลาดตรงเวลา + ปิดช่วงอนุมัติที่หมดเวลา ทุก 1 นาที (src/lib/groupBuyJobs.js; skipped in NODE_ENV=test)
+require('./lib/groupBuyJobs').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)

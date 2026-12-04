@@ -308,6 +308,15 @@ document.getElementById("shipmentsSection").addEventListener("click", async (e) 
 // section above).
 // =============================================================================
 const VEHICLE_TYPE_LABEL_TH = { Truck: "รถบรรทุก", Trailer: "รถพ่วง", Pickup: "รถกระบะ", Other: "อื่นๆ" };
+const WHEEL_CLASS_LABEL_TH = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์" };
+const todayYmd = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const thaiDateOnly = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+const FLEET_ERR_TH = {
+  invalid_wheel_class: "ขนาดรถไม่ถูกต้อง", invalid_gvw_tons: "น้ำหนักรวมไม่ถูกต้อง", invalid_capacity_ton: "น้ำหนักบรรทุกไม่ถูกต้อง",
+  invalid_full_name: "กรอกชื่อ-นามสกุลคนขับ", invalid_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)", invalid_license_no: "เลขใบขับขี่ไม่ถูกต้อง",
+  invalid_license_expires_on: "เลือกวันหมดอายุใบขับขี่", missing_required_fields: "กรอกประเภทรถและทะเบียนรถ",
+};
+const fleetErr = (err) => { const c = (err.body && err.body.error) || err.message; return FLEET_ERR_TH[c] || c; };
 
 let vehicleCache = [];
 
@@ -320,7 +329,9 @@ function vehicleCard(v) {
         <span class="badge ${isActive ? "status-active" : "status-declined"}">${isActive ? "ใช้งานอยู่" : "ปิดใช้งาน"}</span>
       </div>
       ${v.capacity_ton ? `<div class="detail-line">น้ำหนักบรรทุก ${Number(v.capacity_ton).toLocaleString("th-TH")} ตัน</div>` : ""}
+      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
       <div class="action-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-vehicle-edit="${v.carrier_vehicle_id}">แก้ไข</button>
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-toggle-status="${v.carrier_vehicle_id}" data-current-status="${v.status}">
           ${isActive ? "ปิดใช้งานรถคันนี้" : "เปิดใช้งานอีกครั้ง"}
         </button>
@@ -351,33 +362,59 @@ async function loadVehicles() {
   }
 }
 
+function setVehicleForm(v) {
+  const x = v || {};
+  const set = (id, val) => { document.getElementById(id).value = val == null ? "" : val; };
+  set("vehicleEditId", x.carrier_vehicle_id || "");
+  set("vehicleTypeSelect", x.vehicle_type || "Truck");
+  set("vehiclePlateInput", x.license_plate); set("vehicleCapacityInput", x.capacity_ton == null ? "" : Number(x.capacity_ton));
+  set("vehicleWheelSelect", x.wheel_class || ""); set("vehicleGvwInput", x.gvw_tons == null ? "" : Number(x.gvw_tons));
+  set("vehicleProvinceInput", x.plate_province); set("vehicleInsuranceInput", x.insurance_expires_on);
+  document.getElementById("vehicleAddBtn").textContent = x.carrier_vehicle_id ? "บันทึกการแก้ไขรถ" : "เพิ่มรถ";
+  document.getElementById("vehicleCancelEditBtn").style.display = x.carrier_vehicle_id ? "" : "none"; // .btn ตั้ง display เอง ใช้ hidden ไม่ได้
+}
+document.getElementById("vehicleCancelEditBtn").addEventListener("click", () => setVehicleForm(null));
+
 document.getElementById("vehicleAddBtn").addEventListener("click", async () => {
   const plate = document.getElementById("vehiclePlateInput").value.trim();
   if (!plate) {
     toast("กรุณากรอกทะเบียนรถ", true);
     return;
   }
-  const capacityRaw = document.getElementById("vehicleCapacityInput").value;
+  const num = (id) => { const v = document.getElementById(id).value; return v ? Number(v) : null; };
+  const editId = document.getElementById("vehicleEditId").value;
+  const body = {
+    vehicle_type: document.getElementById("vehicleTypeSelect").value,
+    license_plate: plate,
+    capacity_ton: num("vehicleCapacityInput"),
+    wheel_class: document.getElementById("vehicleWheelSelect").value || null,
+    gvw_tons: num("vehicleGvwInput"),
+    plate_province: document.getElementById("vehicleProvinceInput").value.trim() || null,
+    insurance_expires_on: document.getElementById("vehicleInsuranceInput").value || null,
+  };
   const btn = document.getElementById("vehicleAddBtn");
   btn.disabled = true;
   try {
-    await AgroLinkLogisticsAPI.post("/logistics/vehicles", {
-      vehicle_type: document.getElementById("vehicleTypeSelect").value,
-      license_plate: plate,
-      capacity_ton: capacityRaw ? Number(capacityRaw) : null,
-    });
-    toast("เพิ่มรถในทะเบียนเรียบร้อยแล้ว");
-    document.getElementById("vehiclePlateInput").value = "";
-    document.getElementById("vehicleCapacityInput").value = "";
-    await Promise.all([loadVehicles(), refreshLogisticsSummary()]);
+    if (editId) await AgroLinkLogisticsAPI.put(`/logistics/vehicles/${editId}`, body);
+    else await AgroLinkLogisticsAPI.post("/logistics/vehicles", body);
+    toast(editId ? "บันทึกข้อมูลรถแล้ว" : "เพิ่มรถในทะเบียนเรียบร้อยแล้ว");
+    setVehicleForm(null);
+    // ฟอร์มวางแผนเที่ยวรถของงานประมูลรวมออเดอร์ใช้ทะเบียนรถนี้
+    await Promise.all([loadVehicles(), refreshLogisticsSummary(), loadGroupBuyTransport()]);
   } catch (err) {
-    toast("เพิ่มรถไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+    toast("บันทึกรถไม่สำเร็จ: " + fleetErr(err), true);
   } finally {
     btn.disabled = false;
   }
 });
 
 document.getElementById("vehicleListSection").addEventListener("click", async (e) => {
+  const edit = e.target.closest("[data-vehicle-edit]");
+  if (edit) {
+    setVehicleForm(vehicleCache.find((v) => v.carrier_vehicle_id === edit.dataset.vehicleEdit));
+    document.getElementById("vehicleForm").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   const btn = e.target.closest("[data-vehicle-toggle-status]");
   if (!btn) return;
   const vehicleId = btn.dataset.vehicleToggleStatus;
@@ -390,6 +427,77 @@ document.getElementById("vehicleListSection").addEventListener("click", async (e
   } catch (err) {
     toast("อัปเดตสถานะไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
     btn.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------- ทะเบียนคนขับ (/logistics/drivers)
+let driverCache = [];
+function driverCard(d) {
+  const active = d.status === "active";
+  const expired = d.license_expires_on < todayYmd();
+  return `
+    <div class="item-card">
+      <div class="row"><span class="title">${escapeHtml(d.full_name)}</span>
+        <span class="badge ${active ? "status-active" : "status-declined"}">${active ? "ใช้งานอยู่" : "ปิดใช้งาน"}</span></div>
+      <div class="detail-line">โทร ${escapeHtml(d.phone)} · ใบขับขี่ ${escapeHtml(d.license_no)}${d.license_class ? ` (${escapeHtml(d.license_class)})` : ""}</div>
+      <div class="detail-line ${expired ? "" : "muted"}">หมดอายุ ${thaiDateOnly(d.license_expires_on)}${expired ? ' <strong style="color:#b42318;">— หมดอายุแล้ว วางแผนเที่ยวรถไม่ได้</strong>' : ""}</div>
+      <div class="action-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-driver-edit="${d.driver_id}">แก้ไข</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-driver-toggle="${d.driver_id}" data-current-status="${d.status}">${active ? "ปิดใช้งาน" : "เปิดใช้งานอีกครั้ง"}</button>
+      </div>
+    </div>`;
+}
+async function loadDrivers() {
+  const el = document.getElementById("driverListSection");
+  try {
+    driverCache = await AgroLinkLogisticsAPI.get("/logistics/drivers");
+    el.innerHTML = driverCache.length ? driverCache.map(driverCard).join("") : `<div class="empty-state">ยังไม่มีคนขับในทะเบียน</div>`;
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดทะเบียนคนขับไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+function setDriverForm(d) {
+  const x = d || {};
+  const set = (id, val) => { document.getElementById(id).value = val == null ? "" : val; };
+  set("driverEditId", x.driver_id || ""); set("driverNameInput", x.full_name); set("driverPhoneInput", x.phone);
+  set("driverLicenseInput", x.license_no); set("driverLicenseClassInput", x.license_class); set("driverLicenseExpiryInput", x.license_expires_on);
+  document.getElementById("driverSaveBtn").textContent = x.driver_id ? "บันทึกการแก้ไขคนขับ" : "เพิ่มคนขับ";
+  document.getElementById("driverCancelEditBtn").style.display = x.driver_id ? "" : "none";
+}
+document.getElementById("driverCancelEditBtn").addEventListener("click", () => setDriverForm(null));
+document.getElementById("driverSaveBtn").addEventListener("click", async () => {
+  const val = (id) => document.getElementById(id).value.trim();
+  const editId = val("driverEditId");
+  const body = {
+    full_name: val("driverNameInput"), phone: val("driverPhoneInput"), license_no: val("driverLicenseInput"),
+    license_class: val("driverLicenseClassInput") || null, license_expires_on: val("driverLicenseExpiryInput"),
+  };
+  const btn = document.getElementById("driverSaveBtn");
+  btn.disabled = true;
+  try {
+    if (editId) await AgroLinkLogisticsAPI.put(`/logistics/drivers/${editId}`, body);
+    else await AgroLinkLogisticsAPI.post("/logistics/drivers", body);
+    toast(editId ? "บันทึกข้อมูลคนขับแล้ว" : "เพิ่มคนขับแล้ว");
+    setDriverForm(null);
+    await Promise.all([loadDrivers(), loadGroupBuyTransport()]);
+  } catch (err) {
+    toast("บันทึกคนขับไม่สำเร็จ: " + fleetErr(err), true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("driverListSection").addEventListener("click", async (e) => {
+  const edit = e.target.closest("[data-driver-edit]");
+  const tog = e.target.closest("[data-driver-toggle]");
+  if (edit) { setDriverForm(driverCache.find((d) => d.driver_id === edit.dataset.driverEdit)); return; }
+  if (!tog) return;
+  tog.disabled = true;
+  try {
+    await AgroLinkLogisticsAPI.post(`/logistics/drivers/${tog.dataset.driverToggle}/status`, { status: tog.dataset.currentStatus === "active" ? "inactive" : "active" });
+    await Promise.all([loadDrivers(), loadGroupBuyTransport()]);
+  } catch (err) {
+    toast("ไม่สำเร็จ: " + fleetErr(err), true);
+    tog.disabled = false;
   }
 });
 
@@ -923,6 +1031,7 @@ async function init() {
 
   loadShipments();
   loadVehicles();
+  loadDrivers();
   loadServiceRegions();
   loadRfqMine();
   loadRfqBrowse();
@@ -938,10 +1047,14 @@ async function loadGroupBuyTransport() {
   const bkEl = document.getElementById("gbTransportBookingsSection");
   const badge = document.getElementById("gbTransportBadge");
   try {
-    const [list, bookings] = await Promise.all([
+    const [list, bookings, vehicles, drivers] = await Promise.all([
       AgroLinkLogisticsAPI.get("/procurement/transport/announcements"),
       AgroLinkLogisticsAPI.get("/procurement/transport/bookings"),
+      AgroLinkLogisticsAPI.get("/logistics/vehicles").catch(() => []),
+      AgroLinkLogisticsAPI.get("/logistics/drivers").catch(() => []),
     ]);
+    // แผนเที่ยวรถใช้ทะเบียนรถ/คนขับ (../js/group-buy-shipment.js)
+    if (window.AgroLinkShipmentUI) AgroLinkShipmentUI.setFleet(vehicles, drivers);
     annEl.innerHTML = AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list);
     bkEl.innerHTML = AgroLinkGroupBuyUI.carrierBookingsHtml(bookings);
     const pending = list.filter((a) => !a.my_offer || a.my_offer.status !== "active").length
@@ -959,5 +1072,10 @@ async function loadGroupBuyTransport() {
 AgroLinkGroupBuyUI.bind(document.querySelector('[data-page-content="gb-transport"]'), {
   api: AgroLinkLogisticsAPI, toast, reload: loadGroupBuyTransport,
 });
+if (window.AgroLinkShipmentUI) {
+  AgroLinkShipmentUI.bind(document.getElementById("gbTransportBookingsSection"), {
+    api: AgroLinkLogisticsAPI, toast, reload: loadGroupBuyTransport,
+  });
+}
 
 init();

@@ -153,10 +153,57 @@
         <label for="vehicleCapacityInput">น้ำหนักบรรทุก (ตัน, ถ้าทราบ)</label>
         <input type="number" id="vehicleCapacityInput" min="0.01" step="0.01" placeholder="เช่น 10" />
       </div>
+      <div class="field">
+        <label for="vehicleWheelSelect">ขนาดรถ (ใช้เทียบกับจุดรับของของผู้ซื้อ)</label>
+        <select id="vehicleWheelSelect">
+          <option value="">ไม่ระบุ</option>
+          <option value="pickup">รถกระบะ</option>
+          <option value="6w">รถ 6 ล้อ</option>
+          <option value="10w">รถ 10 ล้อ</option>
+          <option value="trailer">รถพ่วง/เทรลเลอร์</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="vehicleGvwInput">น้ำหนักรวมสูงสุดตามทะเบียน (ตัน)</label>
+        <input type="number" id="vehicleGvwInput" min="0.1" step="0.1" placeholder="เช่น 25" />
+      </div>
+      <div class="field">
+        <label for="vehicleProvinceInput">จังหวัดของทะเบียน</label>
+        <input type="text" id="vehicleProvinceInput" maxlength="100" placeholder="เช่น ขอนแก่น" />
+      </div>
+      <div class="field">
+        <label for="vehicleInsuranceInput">ประกันภัยรถหมดอายุ</label>
+        <input type="date" id="vehicleInsuranceInput" />
+      </div>
+      <input type="hidden" id="vehicleEditId" />
     </form>
-    <button type="button" class="btn btn-primary btn-sm" id="vehicleAddBtn" style="max-width:180px; margin-bottom:14px;">เพิ่มรถ</button>
+    <div class="action-row" style="margin-bottom:14px;">
+      <button type="button" class="btn btn-primary btn-sm" id="vehicleAddBtn" style="max-width:220px;">เพิ่มรถ</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vehicleCancelEditBtn" style="display:none;">ยกเลิกการแก้ไข</button>
+    </div>
     <div id="vehicleListSection" class="card-list">
       <div class="loading-line">กำลังโหลดทะเบียนรถ…</div>
+    </div>
+
+    <div class="section-title" style="margin-top:22px;">🧑‍✈️ ทะเบียนคนขับ</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
+      ใช้วางแผนเที่ยวรถของงานประมูลรวมออเดอร์ — ผู้ขายและผู้ซื้อเห็นชื่อ เบอร์โทร และประเภทใบขับขี่ของคนขับในเที่ยวนั้น (ไม่เห็นเลขใบขับขี่)
+      · ระบบไม่ให้วางแผนกับคนขับที่ใบขับขี่หมดอายุ
+    </p>
+    <form id="driverForm" class="form-grid" style="margin-bottom:10px;">
+      <input type="hidden" id="driverEditId" />
+      <div class="field"><label for="driverNameInput">ชื่อ-นามสกุล</label><input type="text" id="driverNameInput" maxlength="120" required /></div>
+      <div class="field"><label for="driverPhoneInput">เบอร์โทร</label><input type="tel" id="driverPhoneInput" maxlength="20" required /></div>
+      <div class="field"><label for="driverLicenseInput">เลขใบขับขี่</label><input type="text" id="driverLicenseInput" maxlength="30" required /></div>
+      <div class="field"><label for="driverLicenseClassInput">ประเภทใบขับขี่</label><input type="text" id="driverLicenseClassInput" maxlength="20" placeholder="เช่น ท.2" /></div>
+      <div class="field"><label for="driverLicenseExpiryInput">ใบขับขี่หมดอายุ</label><input type="date" id="driverLicenseExpiryInput" required /></div>
+    </form>
+    <div class="action-row" style="margin-bottom:14px;">
+      <button type="button" class="btn btn-primary btn-sm" id="driverSaveBtn" style="max-width:220px;">เพิ่มคนขับ</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="driverCancelEditBtn" style="display:none;">ยกเลิกการแก้ไข</button>
+    </div>
+    <div id="driverListSection" class="card-list">
+      <div class="loading-line">กำลังโหลดทะเบียนคนขับ…</div>
     </div>
       </div>
 
@@ -323,6 +370,7 @@
   <script src="../js/districts.js"></script>
   <script src="js/api.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
+  <script src="../js/group-buy-shipment.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>
