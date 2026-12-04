@@ -81,6 +81,11 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     delivery_address: `${n} หมู่ 3 ถนนมิตรภาพ ตำบลในเมือง อำเภอเมือง`, delivery_province: 'ขอนแก่น',
     contact_name: `ผู้จัดการ ${n}`, contact_phone: '081-234-5678',
   });
+  // ประมูลรวมออเดอร์ปิดตามเวลาเท่านั้น (หัวขบวนปิดก่อนเวลาไม่ได้) → จำลองเวลาหมดแล้วจึงปิด
+  const expire = (auctionId) => db.query(
+    `UPDATE procurement.auction SET starts_at = LEAST(starts_at, now() - interval '2 minutes'), closes_at = now() - interval '1 minute'
+      WHERE auction_id = $1`, [auctionId],
+  );
   const account = async (id) => (await db.query(`SELECT account_id FROM ledger.account WHERE owner_id = $1 AND account_type = 'vendor_settlement'`, [id])).rows[0].account_id;
 
   /**
@@ -107,6 +112,7 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     // ประมูลแบบปิด: ระหว่างประมูลทั้งผู้ขายและหัวขบวนไม่เห็นราคาต่ำสุด
     assert.equal((await call(S1.tok, 'GET', `/procurement/auctions/${auctionId}`)).current_lowest_bid, undefined);
     assert.equal((await call(A.tok, 'GET', `/procurement/auctions/${auctionId}`)).current_lowest_bid, undefined);
+    await expire(auctionId);
     await call(A.tok, 'POST', `/procurement/auctions/${auctionId}/close`, {});
     const rfqId = conv.rfqId;
     const contract = (await call(S2.tok, 'GET', '/procurement/contracts/mine')).find((c) => c.rfq_id === rfqId);
@@ -360,6 +366,12 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     const dest = [{ participant_id: pid('หัวขบวน A'), delivered_unit_price: 15400 }, { participant_id: pid('สหกรณ์ B'), delivered_unit_price: 15500 }, { participant_id: pid('สหกรณ์ C'), delivered_unit_price: 15700 }];
     assert.equal((await call(S2.tok, 'POST', `/procurement/auctions/${aid}/bids`, { destination_prices: dest.slice(0, 2) }, 400)).error, 'price_required_for_every_buyer');
     await call(S2.tok, 'POST', `/procurement/auctions/${aid}/bids`, { destination_prices: dest }, 201);
+    // หัวขบวนปิดก่อนเวลาที่ทีมงานตั้งไม่ได้
+    const earlyClose = await call(A.tok, 'POST', `/procurement/auctions/${aid}/close`, {}, 409);
+    assert.equal(earlyClose.error, 'group_buy_auction_closes_on_schedule');
+    assert.ok(earlyClose.closes_at);
+    assert.equal((await call(A.tok, 'GET', '/procurement/auctions/mine')).find((x) => x.auction_id === aid).group_buy_id, gb);
+    await expire(aid);
     await call(A.tok, 'POST', `/procurement/auctions/${aid}/close`, {});
 
     // ยังไม่ออกเอกสารจนกว่าผู้ซื้ออนุมัติต้นทุนของตนและหัวขบวนยืนยันแผนกลุ่ม
@@ -474,7 +486,11 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
       await call(C.tok, 'POST', `/procurement/group-buys/${g}/join`, { requested_qty: 2, ...addr('C') }, 201);
       const { auction } = await call(ADMIN, 'POST', `/admin/group-buys/${g}/convert`, { lead_org_id: A.id, duration_minutes: 60, approval_hours: 24, bid_visibility: 'sealed' }, 201);
       await call(S2.tok, 'POST', `/procurement/auctions/${auction.auction_id}/bids`, { bid_price: 15000 }, 201);
-      await call(A.tok, 'POST', `/procurement/auctions/${auction.auction_id}/close`, {});
+      // หมดเวลาแล้ว: ปิด/ตัดสินผู้ชนะอัตโนมัติเมื่อผู้ร่วมรอบเปิดหน้า "รอบของฉัน" (ไม่ต้องให้หัวขบวนกดปิด)
+      await expire(auction.auction_id);
+      const mine = (await call(C.tok, 'GET', '/procurement/group-buys/mine')).find((x) => x.group_buy_id === g);
+      assert.equal(mine.auction_status, 'awarded');
+      assert.equal(mine.award_status, 'pending_approval');
       return g;
     }
     const g1 = await round('ไม่อนุมัติบางราย');

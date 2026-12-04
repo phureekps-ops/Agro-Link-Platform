@@ -3,6 +3,8 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { SPEC_COLUMNS } = require('../lib/collectiveMasterData');
+// ประมูลรวมออเดอร์ปิดตามเวลาเท่านั้น → ปิด/ตัดสินผู้ชนะของรอบที่หมดเวลาเมื่อมีผู้เปิดดู (ไม่มี cron)
+const { settleExpiredGroupBuyAuctions } = require('./procurement');
 
 const router = express.Router();
 
@@ -75,6 +77,11 @@ async function requireCarrier(client, orgId) {
 
 /** ประกาศประมูลรวมออเดอร์ + ผู้ซื้อทุกราย */
 async function loadAnnouncement(client, auctionId) {
+  const gbOf = (await client.query(
+    `SELECT gb.group_buy_id FROM procurement.auction a JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
+      WHERE a.auction_id = $1`, [auctionId],
+  )).rows[0];
+  if (gbOf) await settleExpiredGroupBuyAuctions(client, [gbOf.group_buy_id]);
   const a = (await client.query(
     `SELECT a.auction_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id,
             gb.group_buy_id, gb.product_description, gb.target_unit, gb.category, gb.award_mode,
@@ -585,6 +592,7 @@ const AWARD_SELECT = `
     LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id`;
 
 async function loadAward(client, groupBuyId, me) {
+  await settleExpiredGroupBuyAuctions(client, [groupBuyId]);
   await client.query('SELECT procurement.refresh_group_buy_award($1)', [groupBuyId]);
   const aw = (await client.query(`${AWARD_SELECT} WHERE aw.group_buy_id = $1`, [groupBuyId])).rows[0];
   if (!aw) fail(404, 'award_not_found');
@@ -689,6 +697,14 @@ router.post('/group-buys/:id/award/confirm', wrap(async (req, res) => {
 router.get('/group-buy-awards/mine', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const out = await db(req, async (client) => {
+    // รอบที่ตนเสนอราคาไว้และหมดเวลาแล้ว → ปิด/ตัดสินก่อน เพื่อให้ผู้ชนะเห็นผลทันที
+    const bidRounds = (await client.query(
+      `SELECT DISTINCT gb.group_buy_id FROM procurement.auction_bid b
+         JOIN procurement.auction a ON a.auction_id = b.auction_id
+         JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
+        WHERE b.bidder_org_id = $1 AND a.status = 'open' AND a.closes_at <= now()`, [me],
+    )).rows.map((r) => r.group_buy_id);
+    await settleExpiredGroupBuyAuctions(client, bidRounds);
     const ids = (await client.query(
       `SELECT group_buy_id FROM procurement.group_buy_award WHERE seller_org_id = $1 ORDER BY created_at DESC LIMIT 50`, [me],
     )).rows;

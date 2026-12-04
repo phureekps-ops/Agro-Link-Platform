@@ -210,3 +210,12 @@ API: สหกรณ์ `GET/POST /procurement/receiving-points`, `PUT …/:id`,
 ประกาศ/ใบส่งสินค้า/งานขนส่ง ส่ง `spec` และ `receiving_snapshot` ไปแสดง
 
 ยังไม่ทำ (ส่วน C): ตรวจประเภทรถของผู้ขนส่งกับข้อจำกัดจุดรับของอัตโนมัติ (ตอนนี้แสดงให้เห็นเท่านั้น) · ทะเบียนรถ/คนขับ · แผนการส่ง
+
+### 12.1 ปิดตลาดตามเวลาเท่านั้น (2026-12-04)
+
+สหกรณ์หัวขบวนกด `POST /procurement/auctions/:id/close` ก่อน `closes_at` ไม่ได้ → 409 `group_buy_auction_closes_on_schedule`
+(ผู้ขายทุกรายต้องได้เวลาเสนอราคาเท่ากันตามที่ประกาศ) · หมดเวลาแล้วระบบปิดและตัดสินผู้ชนะเอง (lazy, ไม่มี cron) ผ่าน
+`settleExpiredGroupBuyAuctions()` ใน `routes/procurement.js` ซึ่งเรียกเมื่อผู้เกี่ยวข้องเปิด `GET /procurement/group-buys/mine` (สหกรณ์),
+`GET /procurement/group-buy-awards/mine` (ผู้ขายที่เสนอราคา), ใบแจ้งต้นทุน และประกาศ — นอกเหนือจากการ settle เดิมใน `/procurement/auctions*`
+· ช่วงอนุมัติของผู้ซื้อเริ่มนับเมื่อระบบปิดตลาด (คือเมื่อมีผู้เปิดหน้าครั้งแรกหลังหมดเวลา)
+

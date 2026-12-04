@@ -3988,7 +3988,8 @@ function auctionMineCard(a) {
       <div class="detail-line muted">${a.status === "open" ? "ปิดรับราคาภายใน" : "ปิดเมื่อ"} ${thaiDate(a.status === "open" ? a.closes_at : a.closed_at)}</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-auction-toggle-bids="${a.auction_id}">ดูผู้เสนอราคาทั้งหมด</button>
-        ${a.status === "open" ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
+        ${a.status === "open" && !a.group_buy_id ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
+        ${a.status === "open" && a.group_buy_id ? `<span class="muted" style="font-size:12px;">ประมูลรวมออเดอร์ปิดอัตโนมัติตามเวลาที่ประกาศ (${thaiDate(a.closes_at)}) — ปิดก่อนเวลาไม่ได้</span>` : ""}
       </div>
       <div data-auction-bids-container="${a.auction_id}" style="display:none;"></div>
     </div>
@@ -4050,7 +4051,8 @@ document.getElementById("auctionMineSection").addEventListener("click", async (e
       await loadRfqMine();
       await loadContractsMine();
     } catch (err) {
-      toast("ปิดประมูลไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      const code = (err.body && err.body.error) || err.message;
+      toast("ปิดประมูลไม่สำเร็จ: " + (code === "group_buy_auction_closes_on_schedule" ? "ประมูลรวมออเดอร์ปิดตามเวลาที่ประกาศเท่านั้น" : code), true);
       closeBtn.disabled = false;
     }
   }

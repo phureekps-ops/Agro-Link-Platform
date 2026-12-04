@@ -3,6 +3,8 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterData');
+// ประมูลรวมออเดอร์ปิดตามเวลาเท่านั้น → ปิด/ตัดสินผู้ชนะของรอบที่หมดเวลาเมื่อสหกรณ์เปิดหน้า (ไม่มี cron)
+const { settleExpiredGroupBuyAuctions } = require('./procurement');
 
 const router = express.Router();
 
@@ -343,6 +345,13 @@ router.get('/group-buys/mine', async (req, res, next) => {
 
   try {
     const rows = await withSessionContext('organization', subjectId, async (client) => {
+      const myRounds = (await client.query(
+        `SELECT DISTINCT gb.group_buy_id FROM procurement.group_buy gb
+           LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id AND p.org_id = $1
+          WHERE gb.status = 'converted' AND (gb.initiator_org_id = $1 OR gb.lead_org_id = $1 OR p.participant_id IS NOT NULL)`,
+        [subjectId],
+      )).rows.map((r) => r.group_buy_id);
+      await settleExpiredGroupBuyAuctions(client, myRounds);
       const { rows: gbRows } = await client.query(
         `SELECT gb.group_buy_id, gb.category, gb.product_description, gb.target_unit, gb.min_total_qty,
                 gb.opens_at, gb.closes_at, gb.status, gb.lead_org_id, gb.converted_rfq_id, gb.created_at,

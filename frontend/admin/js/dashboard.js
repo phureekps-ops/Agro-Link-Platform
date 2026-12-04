@@ -2251,7 +2251,7 @@ function convertFormHtml(groupBuyId, participants, detail) {
       ${buyersTable}
       <div class="form-grid" style="margin-bottom:12px;">
         <div class="field full">
-          <label for="leadOrgSelect-${groupBuyId}">สหกรณ์หัวขบวน (ผู้ประสานงาน/ปิดประมูล — ทุกสหกรณ์ได้ใบสั่งซื้อ ใบส่งสินค้า และใบแจ้งหนี้ของตนเอง)</label>
+          <label for="leadOrgSelect-${groupBuyId}">สหกรณ์หัวขบวน (ผู้ประสานงาน/ยืนยันแผนกลุ่มหลังประมูล — ตลาดปิดอัตโนมัติตามเวลาที่ตั้ง หัวขบวนปิดก่อนไม่ได้ · ทุกสหกรณ์ได้ใบสั่งซื้อ ใบส่งสินค้า และใบแจ้งหนี้ของตนเอง)</label>
           <select id="leadOrgSelect-${groupBuyId}">${options}</select>
         </div>
         <div class="field full">

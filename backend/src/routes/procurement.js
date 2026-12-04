@@ -769,6 +769,32 @@ async function closeAndAwardAuction(client, auction) {
   return { auction: rows[0], awarded: true, rfq: award.rfq, contractId: award.contractId };
 }
 
+/**
+ * ประมูลรวมออเดอร์ปิดตามเวลาที่ทีมงานตั้งเท่านั้น (สหกรณ์หัวขบวนกดปิดก่อนเวลาไม่ได้ — ตัดสินใจ 2026-12-04)
+ * ไม่มี cron → ปิดและตัดสินผู้ชนะแบบ lazy เมื่อผู้เกี่ยวข้องเปิดหน้าที่เกี่ยวกับรอบนั้น (groupbuy.js /
+ * groupBuyFulfillment.js เรียกฟังก์ชันนี้) · FOR UPDATE SKIP LOCKED + ตรวจสถานะซ้ำ กันปิดซ้อนสองคำขอพร้อมกัน
+ * groupBuyIds = จำกัดเฉพาะรอบเหล่านี้ (null = ทุกรอบที่หมดเวลา) · คืนจำนวนที่ปิด
+ */
+async function settleExpiredGroupBuyAuctions(client, groupBuyIds = null) {
+  if (Array.isArray(groupBuyIds) && !groupBuyIds.length) return 0;
+  const { rows } = await client.query(
+    `SELECT a.auction_id, a.rfq_id, a.status, a.closes_at
+       FROM procurement.auction a
+       JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
+      WHERE a.status = 'open' AND a.closes_at <= now() AND a.auction_mode = 'reverse'
+        AND ($1::uuid[] IS NULL OR gb.group_buy_id = ANY($1::uuid[]))
+      ORDER BY a.closes_at
+      LIMIT 20
+      FOR UPDATE OF a SKIP LOCKED`,
+    [groupBuyIds],
+  );
+  for (const row of rows) {
+    // eslint-disable-next-line no-await-in-loop
+    await closeAndAwardAuction(client, row);
+  }
+  return rows.length;
+}
+
 /** Lazy-expiry check — see closeAndAwardAuction's doc comment. */
 async function ensureAuctionSettled(client, auctionRow) {
   if (auctionRow.status === 'open' && new Date(auctionRow.closes_at).getTime() <= Date.now()) {
@@ -950,7 +976,8 @@ router.get('/auctions/mine', async (req, res, next) => {
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
                 r.title, r.category,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
-                (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count
+                (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count,
+                (SELECT gb.group_buy_id FROM procurement.group_buy gb WHERE gb.converted_rfq_id = a.rfq_id) AS group_buy_id
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
           WHERE r.requester_subject_type = $1 AND r.requester_subject_id = $2
@@ -1287,9 +1314,12 @@ router.post('/auctions/:id/close', async (req, res, next) => {
   try {
     const result = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const auctionRes = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode, a.starts_at FROM procurement.auction a
+        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode, a.starts_at, a.closes_at,
+                EXISTS (SELECT 1 FROM procurement.group_buy gb WHERE gb.converted_rfq_id = a.rfq_id) AS is_group_buy
+           FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
-          WHERE a.auction_id = $1 AND r.requester_subject_type = $2 AND r.requester_subject_id = $3`,
+          WHERE a.auction_id = $1 AND r.requester_subject_type = $2 AND r.requester_subject_id = $3
+          FOR UPDATE OF a`,
         [id, subject.subjectType, subject.subjectId],
       );
       if (auctionRes.rows.length === 0) return { notFound: true };
@@ -1301,6 +1331,8 @@ router.post('/auctions/:id/close', async (req, res, next) => {
       if (auction.auction_mode === 'forward') return { wrongMode: true };
       if (auction.status !== 'open') return { wrongStatus: auction.status };
       if (auction.starts_at && new Date(auction.starts_at).getTime() > Date.now()) return { notStarted: auction.starts_at };
+      // ประมูลรวมออเดอร์: ปิดตามเวลาที่ทีมงานตั้งเท่านั้น — ผู้ขายทุกรายต้องได้เวลาเสนอราคาเท่ากันตามที่ประกาศ
+      if (auction.is_group_buy && new Date(auction.closes_at).getTime() > Date.now()) return { noEarlyClose: auction.closes_at };
 
       const closeResult = await closeAndAwardAuction(client, auction);
       return { closeResult };
@@ -1310,6 +1342,9 @@ router.post('/auctions/:id/close', async (req, res, next) => {
     if (result.wrongMode) return res.status(409).json({ error: 'forward_auction_use_aquaculture_close_endpoint' });
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
     if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
+    if (result.noEarlyClose) {
+      return res.status(409).json({ error: 'group_buy_auction_closes_on_schedule', closes_at: result.noEarlyClose });
+    }
     // Include contract_id when the close produced an award — mirrors POST
     // /rfqs/:id/quotes/:quoteId/accept's response shape (which returns the
     // RFQ row, contract_id included) so a caller never has to make a
@@ -2046,3 +2081,4 @@ router.post('/revenue-share-plans/:id/distribute', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.settleExpiredGroupBuyAuctions = settleExpiredGroupBuyAuctions;

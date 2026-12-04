@@ -186,7 +186,12 @@ test('Collective Procurement ส่วน B: คลังสเปกกลา�
     assert.equal(ann.buyers.find((b) => Number(b.quantity) === 4).receiving_snapshot, null);
 
     await call(S.tok, 'POST', `/procurement/auctions/${auction.auction_id}/bids`, { bid_price: 16000 }, 201);
-    await call(A.tok, 'POST', `/procurement/auctions/${auction.auction_id}/close`, {});
+    // ปิดตามเวลาเท่านั้น → จำลองหมดเวลา แล้วผู้ขายเปิดหน้าผลประมูล = ปิด/ตัดสินผู้ชนะอัตโนมัติ
+    await db.query(
+      `UPDATE procurement.auction SET starts_at = now() - interval '2 minutes', closes_at = now() - interval '1 minute' WHERE auction_id = $1`,
+      [auction.auction_id],
+    );
+    assert.ok((await call(S.tok, 'GET', '/procurement/group-buy-awards/mine')).some((aw) => aw.group_buy_id === gb));
     const u = `/procurement/group-buys/${gb}/award`;
     await call(A.tok, 'POST', `${u}/decision`, { decision: 'approve' });
     await call(B.tok, 'POST', `${u}/decision`, { decision: 'approve' });
