@@ -5106,6 +5106,7 @@ function readGroupBuyDelivery(key) {
   };
 }
 const GROUP_BUY_DELIVERY_ERR_TH = {
+  invalid_baseline_unit_price: "ราคาที่เคยซื้อเองต้องมากกว่า 0",
   invalid_delivery_address: "กรอกที่อยู่จัดส่งอย่างน้อย 10 ตัวอักษร",
   invalid_delivery_province: "กรอกจังหวัดที่จัดส่ง",
   invalid_contact_name: "กรอกชื่อผู้ติดต่อรับของ",
@@ -5136,6 +5137,7 @@ function groupBuyBrowseCard(gb) {
       <div class="detail-line muted">ปิดรับสมัครเข้าร่วมภายใน ${thaiDate(gb.closes_at)} · ${gb.participant_count || 0} สหกรณ์เข้าร่วมแล้ว</div>
       <div class="action-row" style="display:flex; gap:8px; align-items:center;">
         <input type="number" min="0.01" step="0.01" placeholder="ปริมาณที่ต้องการ" data-group-buy-qty-input="${gb.group_buy_id}" style="max-width:160px;" />
+        <input type="number" min="0.01" step="0.01" placeholder="ราคาที่เคยซื้อเองถึงสหกรณ์ (บาท/${escapeHtml(gb.target_unit || "หน่วย")}) ไม่บังคับ" data-group-buy-baseline-input="${gb.group_buy_id}" style="max-width:300px;" title="ใช้คำนวณว่าสหกรณ์ประหยัดได้เท่าไร — เห็นเฉพาะสหกรณ์ของท่านและทีมงาน AgroLink" />
         <button type="button" class="btn btn-primary btn-sm" data-group-buy-join="${gb.group_buy_id}">เข้าร่วม</button>
       </div>
       ${groupBuyDeliveryFieldsHtml(`${gb.group_buy_id}:join`, groupBuyLastDelivery)}
@@ -5181,7 +5183,7 @@ function groupBuyMineCard(gb) {
         </div>` : ""}`;
   }
   if (gb.status === "converted" && gb.auction_id) {
-    deliveryBlock += `<div class="detail-line muted">🏆 ประมูล${scheduled ? "ประกาศล่วงหน้า เริ่ม" : "เริ่ม"} ${thaiDate(gb.auction_starts_at)} · ปิด ${thaiDate(gb.auction_closes_at)}${gb.award_mode === "per_buyer" ? (gb.pricing_mode === "split" ? " · ราคาสินค้ากลาง + ค่าขนส่งแยกตามที่อยู่ของแต่ละสหกรณ์" : " · ราคาส่งถึงที่อยู่ของแต่ละสหกรณ์") : ""}</div>`;
+    deliveryBlock += `<div class="detail-line muted">🏆 ประมูล${scheduled ? "ประกาศล่วงหน้า เริ่ม" : "เริ่ม"} ${thaiDate(gb.auction_starts_at)} · ปิด ${thaiDate(gb.auction_closes_at)}${gb.award_mode === "per_buyer" ? (gb.pricing_mode === "split" ? " · ราคาสินค้ากลาง + ค่าขนส่งแยกตามที่อยู่ของแต่ละสหกรณ์" : " · ราคาส่งถึงที่อยู่ของแต่ละสหกรณ์") : ""}${gb.award_strategy === "multi" ? " · ผู้ขายหลายราย (ระบบคำนวณแผนต้นทุนรวมต่ำสุด)" : ""}</div>`;
   }
   if (gb.my_delivery_note_id) {
     const DN_TH = { issued: "รอผู้ขายส่งของ", dispatched: "กำลังจัดส่ง", delivered: "รับของแล้ว", cancelled: "ยกเลิก" };
@@ -5206,7 +5208,7 @@ function groupBuyMineCard(gb) {
       <div class="detail-line">${escapeHtml(RFQ_CATEGORY_LABEL_TH[gb.category] || gb.category)}${roleTags ? " · " + escapeHtml(roleTags) : ""}</div>
       ${groupBuySpecLine(gb)}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${groupBuyProgressLine(gb)}</div>
-      ${gb.my_requested_qty ? `<div class="detail-line muted">ปริมาณที่ฉันแจ้งไว้: ${Number(gb.my_requested_qty).toLocaleString("th-TH")} ${escapeHtml(gb.target_unit || "")}</div>` : ""}
+      ${gb.my_requested_qty ? `<div class="detail-line muted">ปริมาณที่ฉันแจ้งไว้: ${Number(gb.my_requested_qty).toLocaleString("th-TH")} ${escapeHtml(gb.target_unit || "")}${gb.my_baseline_unit_price ? ` · ราคาที่เคยซื้อเอง ${Number(gb.my_baseline_unit_price).toLocaleString("th-TH")} บาท/หน่วย` : ""}</div>` : ""}
       ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}</div>` : ""}
       <div class="detail-line muted">${gb.status === "collecting" ? "ปิดรับสมัครภายใน" : "เปิดเมื่อ"} ${thaiDate(gb.status === "collecting" ? gb.closes_at : gb.created_at)}</div>
       ${deliveryBlock}
@@ -5338,7 +5340,9 @@ document.getElementById("groupBuyBrowseSection").addEventListener("click", async
   }
   joinBtn.disabled = true;
   try {
-    await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/join`, { requested_qty: qty, ...readGroupBuyDelivery(`${groupBuyId}:join`) });
+    const baseInput = document.querySelector(`[data-group-buy-baseline-input="${groupBuyId}"]`);
+    const baseline = baseInput && baseInput.value.trim() ? Number(baseInput.value) : null;
+    await AgroLinkCoopAPI.post(`/procurement/group-buys/${groupBuyId}/join`, { requested_qty: qty, baseline_unit_price: baseline, ...readGroupBuyDelivery(`${groupBuyId}:join`) });
     toast("เข้าร่วมรอบเรียบร้อยแล้ว");
     await refreshGroupBuys();
   } catch (err) {

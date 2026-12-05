@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { perBuyerGroupBuy, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
+const groupBuyMulti = require('../lib/groupBuyMulti');
 
 const router = express.Router();
 
@@ -705,6 +706,13 @@ router.post('/quotes/:quoteId/withdraw', async (req, res, next) => {
  * caller must have already verified status === 'open'.
  */
 async function closeAndAwardAuction(client, auction) {
+  // ประมูลรวมออเดอร์แบบผู้ขายหลายราย (grant_group_buy_multi_seller.sql) → ตัวคำนวณแผนจัดซื้อแทนผู้ชนะรายเดียว
+  const multi = await groupBuyMulti.multiRoundOfRfq(client, auction.rfq_id);
+  if (multi) {
+    const out = await groupBuyMulti.closeMultiSellerAuction(client, auction, multi);
+    await logAccess(client, 'write', 'procurement.auction', auction.auction_id);
+    return out;
+  }
   const winnerRes = await client.query(
     `SELECT bid_id, bidder_org_id, bid_price, bid_quantity, message, lot_id
        FROM procurement.auction_bid
@@ -1189,6 +1197,8 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
         auction = { ...auction, status: fresh.status };
       }
       if (auction.status !== 'open') return { wrongStatus: auction.status };
+      // ผู้ขายหลายราย: เสนอเป็นข้อเสนอรายคลังแทน (PUT /procurement/group-buy-auctions/:id/supply-offers)
+      if (auction.is_group_buy && await groupBuyMulti.multiRoundOfRfq(client, auction.rfq_id)) return { useSupplyOffers: true };
       // ประกาศล่วงหน้า: ยังไม่ถึงเวลาเริ่มรับราคา
       if (auction.starts_at && new Date(auction.starts_at).getTime() > Date.now()) {
         return { notStarted: auction.starts_at };
@@ -1269,6 +1279,7 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
     if (result.wrongMode) return res.status(409).json({ error: 'forward_auction_use_aquaculture_bids_endpoint' });
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
     if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
+    if (result.useSupplyOffers) return res.status(409).json({ error: 'multi_seller_round_use_supply_offers' });
     if (result.partialQty) return res.status(409).json({ error: 'group_buy_requires_full_quantity', quantity: result.partialQty });
     if (result.destNotAllowed) return res.status(400).json({ error: 'destination_prices_only_for_group_buy' });
     if (result.destError) return res.status(400).json({ error: result.destError.error, missing: result.destError.detail });

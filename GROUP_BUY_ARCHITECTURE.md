@@ -361,3 +361,27 @@ API `routes/groupBuyDispute.js` (ธุรกรรมเดียวต่อ�
 · แอดมิน `GET /admin/carrier-membership`, `PUT …/config { required, grace_days, payment_instructions, rates }`, `PUT …/orgs/:orgId { waived, status, note }`,
 `PUT …/vehicles/:vehicleId { paid_until }`, `POST …/payments/:id/confirm | reject`
 · ทดสอบ `test/groupBuyPricingMode.db.test.js`, `test/platformFeeAuto.db.test.js`, `test/carrierMembership.db.test.js`
+
+## 19. ระยะ 3 ส่วน A — ผู้ขายหลายราย หลายคลัง + ตัวคำนวณแผนจัดซื้อ (2026-12-05)
+
+ข้อตัดสินใจ (5 ธ.ค. 2569): ผู้ซื้อจ่ายตามราคาผู้ขายที่ได้รับจัดสรร (ไม่มีกองกลางปรับราคา — Price Pool แสดงเป็นราคาเฉลี่ยอ้างอิง) ·
+แบ่งปริมาณของผู้ซื้อให้หลายผู้ขายได้แต่ให้น้อยที่สุด (แบ่งเมื่อกำลังจัดส่งไม่พอ) · ตัวคำนวณอยู่ใน backend เดิม (ย้ายเป็น service Python ได้ภายหลังด้วย input/output เดิม)
+
+`src/lib/groupBuyOptimizer.js` (ฟังก์ชันล้วน) — `optimize({ destinations, offers })`: Branch & Bound (เริ่มจาก regret-greedy, จำกัด 250,000 โหนด)
+มอบปลายทางทั้งก้อนให้ข้อเสนอ (ผู้ขาย × คลัง) เดียวให้ต้นทุนรวมถึงปลายทางต่ำสุดภายใต้กำลังจัดส่ง → ปลายทางที่รับทั้งก้อนไม่ได้ใช้ `fewestPieces()`
+(จำนวนชิ้นน้อยที่สุดก่อน แล้วถูกที่สุด) → ได้ต่ำกว่าขั้นต่ำของคลัง = ตัดคลังนั้นแล้วคำนวณใหม่ · `comparePlans()` เทียบผู้ขายรายเดียวที่ดีที่สุด + ผลประหยัดเทียบราคาฐาน
+
+`backend/db/grant_group_buy_multi_seller.sql` — `group_buy.award_strategy` single | multi (ล็อก) · `group_buy_participant.baseline_unit_price`
+· `group_buy_supply_offer(_line)` ข้อเสนอรายคลัง · `group_buy_award.strategy/plan` (seller_org_id/winning_bid_id ว่างได้สำหรับ multi)
+· `group_buy_award_line.line_id/seller_org_id/supply_offer_id/warehouse/split` (PK ใหม่ line_id; decision เพิ่ม seller_declined)
+· `group_buy_award_seller` (ปริมาณที่ได้/อนุมัติ, awaiting → pending | accepted | declined | dropped, ผู้ขนส่งที่ตกลงไว้ของผู้ขายรายนั้น)
+· ใบส่งสินค้า unique (group_buy, participant, seller) · `refresh/seller_decide/confirm_group_buy_award_multi()` และตัวเดิมส่งต่อตาม strategy
+
+`src/lib/groupBuyMulti.js` — `readSupplyOffer()`, `closeMultiSellerAuction()` (เรียกจาก `closeAndAwardAuction()`; ไม่มีข้อเสนอ = ปิดไม่มีผล)
+· API `PUT /procurement/group-buy-auctions/:auctionId/supply-offers` (offer_id = แก้), `POST …/supply-offers/:offerId/withdraw`
+· `POST /procurement/auctions/:id/bids` ในรอบ multi → 409 ให้ใช้ข้อเสนอรายคลัง · `GET /group-buys/:id/award` แนบ plan, sellers, my_lines
+· แอดมิน `POST /admin/group-buys/:id/convert { award_strategy }` (multi ต้อง sealed) · สหกรณ์เข้าร่วม `{ baseline_unit_price }`
+· ทดสอบ `test/groupBuyOptimizer.test.js` (เทียบ brute force), `test/groupBuyMultiSeller.db.test.js`
+
+ส่วนถัดไปของระยะ 3: แบ่งต้นทุนร่วม (ค่าขนส่งรวมเที่ยว/จุดแวะ) · เทียบแผนหลายทางเลือกให้ผู้ซื้อเลือก · รายงานผลประหยัดรายรอบ/ผู้ขาย/ผู้ขนส่ง
+

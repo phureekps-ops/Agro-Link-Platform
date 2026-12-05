@@ -363,7 +363,7 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 mp.status AS my_participation_status,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
                 sp.plan_id AS settlement_plan_id, sp.status AS settlement_status, sp.settlement_mode,
-                gb.award_mode, gb.pricing_mode, au.auction_id, au.starts_at AS auction_starts_at, au.closes_at AS auction_closes_at,
+                gb.award_mode, gb.pricing_mode, gb.award_strategy, mp.baseline_unit_price AS my_baseline_unit_price, au.auction_id, au.starts_at AS auction_starts_at, au.closes_at AS auction_closes_at,
                 au.status AS auction_status,
                 mp.delivery_address AS my_delivery_address, mp.delivery_province AS my_delivery_province,
                 mp.contact_name AS my_contact_name, mp.contact_phone AS my_contact_phone,
@@ -379,15 +379,17 @@ router.get('/group-buys/mine', async (req, res, next) => {
            LEFT JOIN procurement.group_buy_participant p ON p.group_buy_id = gb.group_buy_id
            LEFT JOIN procurement.group_buy_settlement_plan sp ON sp.group_buy_id = gb.group_buy_id
            LEFT JOIN procurement.auction au ON au.rfq_id = gb.converted_rfq_id
-           LEFT JOIN procurement.group_buy_delivery_note dn ON dn.group_buy_id = gb.group_buy_id AND dn.buyer_org_id = $1
+           LEFT JOIN LATERAL (SELECT x.* FROM procurement.group_buy_delivery_note x
+                               WHERE x.group_buy_id = gb.group_buy_id AND x.buyer_org_id = $1 ORDER BY x.quantity DESC LIMIT 1) dn ON true
            LEFT JOIN procurement.group_buy_award aw ON aw.group_buy_id = gb.group_buy_id
-           LEFT JOIN procurement.group_buy_award_line al ON al.group_buy_id = gb.group_buy_id AND al.buyer_org_id = $1
+           LEFT JOIN LATERAL (SELECT y.* FROM procurement.group_buy_award_line y
+                               WHERE y.group_buy_id = gb.group_buy_id AND y.buyer_org_id = $1 ORDER BY y.quantity DESC LIMIT 1) al ON true
            LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
           WHERE gb.initiator_org_id = $1 OR mp.participant_id IS NOT NULL
           GROUP BY gb.group_buy_id, io.org_name, lo.org_name, mp.requested_qty, mp.status,
                    mp.delivery_address, mp.delivery_province, mp.contact_name, mp.contact_phone,
                    sp.plan_id, sp.status, sp.settlement_mode, au.auction_id, dn.delivery_note_id,
-                   aw.group_buy_id, al.group_buy_id, al.participant_id, mp.participant_id, ps.spec_id
+                   aw.group_buy_id, al.line_id, al.decision, dn.delivery_note_no, dn.status, mp.participant_id, ps.spec_id
           ORDER BY gb.created_at DESC`,
         [subjectId],
       );
@@ -468,10 +470,17 @@ router.get('/group-buys/:id', async (req, res, next) => {
 router.post('/group-buys/:id/join', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
-  const { requested_qty: requestedQty } = req.body || {};
+  const { requested_qty: requestedQty, baseline_unit_price: baselineRaw } = req.body || {};
 
   if (!Number.isFinite(Number(requestedQty)) || Number(requestedQty) <= 0) {
     return res.status(400).json({ error: 'invalid_requested_qty' });
+  }
+  // ราคาที่สหกรณ์เคยซื้อเองถึงปลายทาง (ไม่บังคับ) — ใช้คำนวณผลประหยัด (grant_group_buy_multi_seller.sql)
+  let baseline = null;
+  if (baselineRaw !== undefined && baselineRaw !== null && baselineRaw !== '') {
+    baseline = Number(baselineRaw);
+    if (!Number.isFinite(baseline) || baseline <= 0 || baseline > 1e9) return res.status(400).json({ error: 'invalid_baseline_unit_price' });
+    baseline = Math.round(baseline * 100) / 100;
   }
   const delivery = readDeliveryOrPoint(req.body);
   if (delivery.error) return res.status(400).json({ error: delivery.error });
@@ -491,10 +500,11 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
       const { rows } = await client.query(
         `INSERT INTO procurement.group_buy_participant
            (group_buy_id, org_id, requested_qty, delivery_address, delivery_province, contact_name, contact_phone,
-            receiving_point_id, receiving_snapshot)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, procurement.receiving_point_snapshot($8::uuid))
+            receiving_point_id, receiving_snapshot, baseline_unit_price)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, procurement.receiving_point_snapshot($8::uuid), $9)
          ON CONFLICT (group_buy_id, org_id) DO UPDATE SET
            requested_qty = EXCLUDED.requested_qty,
+           baseline_unit_price = EXCLUDED.baseline_unit_price,
            delivery_address = EXCLUDED.delivery_address,
            delivery_province = EXCLUDED.delivery_province,
            contact_name = EXCLUDED.contact_name,
@@ -505,8 +515,8 @@ router.post('/group-buys/:id/join', async (req, res, next) => {
            joined_at = now(),
            withdrawn_at = NULL,
            updated_at = now()
-         RETURNING participant_id, group_buy_id, org_id, requested_qty, status, joined_at`,
-        [id, subjectId, Number(requestedQty), d.address, d.province, d.contactName, d.phone, d.pointId || null],
+         RETURNING participant_id, group_buy_id, org_id, requested_qty, status, joined_at, baseline_unit_price`,
+        [id, subjectId, Number(requestedQty), d.address, d.province, d.contactName, d.phone, d.pointId || null, baseline],
       );
       await logAccess(client, 'write', 'procurement.group_buy_participant', rows[0].participant_id);
       return { participant: rows[0] };

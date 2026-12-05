@@ -94,7 +94,7 @@ async function loadAnnouncement(client, auctionId) {
   const a = (await client.query(
     `SELECT a.auction_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id,
             gb.group_buy_id, gb.product_description, gb.target_unit, gb.category, gb.award_mode,
-            gb.transport_min_share_percent, gb.spec_id, gb.pricing_mode,
+            gb.transport_min_share_percent, gb.spec_id, gb.pricing_mode, gb.award_strategy,
             r.quantity AS total_quantity, lo.org_name AS lead_org_name
        FROM procurement.auction a
        JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
@@ -110,6 +110,9 @@ async function loadAnnouncement(client, auctionId) {
     ? 'ราคากลาง + ค่าขนส่งแยก (Mode A): ราคาสินค้าราคาเดียวทุกผู้ซื้อ + ค่าขนส่งต่อหน่วยแยกรายปลายทาง · จัดอันดับจากต้นทุนรวมถึงปลายทาง'
     : 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
   a.platform_fee_percent = TRANSPORT_FEE_PERCENT;
+  if (a.award_strategy === 'multi') {
+    a.price_terms += ' · ผู้ขายหลายราย: เสนอเป็นรายคลัง (กำลังจัดส่ง + ราคาเฉพาะปลายทางที่ส่งได้) ระบบคำนวณแผนต้นทุนรวมต่ำสุด ปกติผู้ขายรายเดียวต่อปลายทาง (แบ่งเมื่อกำลังจัดส่งไม่พอ ให้น้อยที่สุด)';
+  }
   a.spec = a.spec_id ? (await client.query(
     `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec WHERE spec_id = $1`, [a.spec_id],
   )).rows[0] || null : null;
@@ -204,10 +207,117 @@ router.get('/group-buy-auctions/:auctionId', wrap(async (req, res) => {
       'SELECT seller_fee_percent FROM procurement.group_buy WHERE group_buy_id = $1', [ann.group_buy_id],
     )).rows[0].seller_fee_percent;
     const annF = isBuyer ? ann : await withBuyerFairness(client, ann);
+    const mySupply = ann.award_strategy === 'multi' && !isBuyer ? await loadSupplyOffers(client, ann.auction_id, me) : undefined;
     return {
       ...annF, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier,
+      ...(mySupply ? { my_supply_offers: mySupply } : {}),
       ...(isBuyer ? {} : { seller_fee_percent: fee === null ? null : Number(fee) }),
     };
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ข้อเสนอรายคลัง (ผู้ขายหลายราย — grant_group_buy_multi_seller.sql)
+
+async function loadSupplyOffers(client, auctionId, sellerId) {
+  return (await client.query(
+    `SELECT so.offer_id, so.warehouse_name, so.warehouse_province, so.capacity_qty, so.min_qty, so.product_unit_price, so.note,
+            so.status, so.updated_at,
+            COALESCE(json_agg(json_build_object('participant_id', l.participant_id, 'delivered_unit_price', l.delivered_unit_price,
+                     'transport_unit_price', l.transport_unit_price)) FILTER (WHERE l.participant_id IS NOT NULL), '[]') AS lines
+       FROM procurement.group_buy_supply_offer so
+       LEFT JOIN procurement.group_buy_supply_offer_line l ON l.offer_id = so.offer_id
+      WHERE so.auction_id = $1 AND so.seller_org_id = $2 AND so.status = 'active'
+      GROUP BY so.offer_id ORDER BY so.created_at`, [auctionId, sellerId],
+  )).rows;
+}
+
+/**
+ * PUT /procurement/group-buy-auctions/:auctionId/supply-offers — ผู้ขายเพิ่ม/แก้ข้อเสนอรายคลัง (ส่ง offer_id = แก้)
+ * { offer_id?, warehouse_name, warehouse_province, capacity_qty, min_qty?, product_unit_price? (Mode A), note?,
+ *   lines: [{ participant_id, delivered_unit_price }] หรือ Mode A [{ participant_id, transport_unit_price }] }
+ * ประมูลแบบปิด: ผู้ขายรายอื่นไม่เห็นจนปิดตลาด · แก้/ถอนได้จนหมดเวลา
+ */
+router.put('/group-buy-auctions/:auctionId/supply-offers', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await verifiedOrg(client, me);
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    if (ann.award_strategy !== 'multi') fail(409, 'not_a_multi_seller_round');
+    if (!ann.accepting_offers) fail(409, 'auction_closed');
+    if (ann.is_scheduled) fail(409, 'auction_not_started', { starts_at: ann.starts_at });
+    const isBuyer = (await client.query(
+      `SELECT 1 FROM procurement.group_buy_participant WHERE group_buy_id = $1 AND org_id = $2 AND status = 'joined'
+        UNION SELECT 1 FROM procurement.group_buy WHERE group_buy_id = $1 AND lead_org_id = $2`, [ann.group_buy_id, me],
+    )).rows.length > 0;
+    if (isBuyer) fail(403, 'buyer_cannot_offer');
+    // eslint-disable-next-line global-require
+    const parsed = require('../lib/groupBuyMulti').readSupplyOffer(req.body, ann.pricing_mode === 'split');
+    if (parsed.error) fail(400, parsed.error);
+    const v = parsed.value;
+    const known = new Set(ann.buyers.map((x) => x.participant_id));
+    if (v.lines.some((l) => !known.has(l.participantId))) fail(400, 'invalid_destination_price');
+    const offerId = req.body && req.body.offer_id;
+    await client.query('BEGIN');
+    try {
+      let id;
+      if (offerId) {
+        needUuid(offerId, 'supply_offer_not_found');
+        const cur = (await client.query(
+          `SELECT offer_id FROM procurement.group_buy_supply_offer WHERE offer_id = $1 AND auction_id = $2 AND seller_org_id = $3 AND status = 'active' FOR UPDATE`,
+          [offerId, ann.auction_id, me],
+        )).rows[0];
+        if (!cur) fail(404, 'supply_offer_not_found');
+        await client.query(
+          `UPDATE procurement.group_buy_supply_offer
+              SET warehouse_name = $2, warehouse_province = $3, capacity_qty = $4, min_qty = $5, product_unit_price = $6, note = $7, updated_at = now()
+            WHERE offer_id = $1`, [offerId, v.name, v.province, v.capacity, v.minQty, v.product, v.note],
+        );
+        await client.query('DELETE FROM procurement.group_buy_supply_offer_line WHERE offer_id = $1', [offerId]);
+        id = offerId;
+      } else {
+        id = (await client.query(
+          `INSERT INTO procurement.group_buy_supply_offer
+             (group_buy_id, auction_id, seller_org_id, warehouse_name, warehouse_province, capacity_qty, min_qty, product_unit_price, note)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING offer_id`,
+          [ann.group_buy_id, ann.auction_id, me, v.name, v.province, v.capacity, v.minQty, v.product, v.note],
+        )).rows[0].offer_id;
+      }
+      for (const l of v.lines) {
+        // eslint-disable-next-line no-await-in-loop
+        await client.query(
+          `INSERT INTO procurement.group_buy_supply_offer_line (offer_id, participant_id, delivered_unit_price, transport_unit_price)
+           VALUES ($1, $2, $3, $4)`, [id, l.participantId, l.delivered, l.transport],
+        );
+      }
+      await client.query('COMMIT');
+      await logAccess(client, 'write', 'procurement.group_buy_supply_offer', id);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (err.code === '23505') fail(409, 'warehouse_already_offered');
+      throw err;
+    }
+    return { my_supply_offers: await loadSupplyOffers(client, ann.auction_id, me) };
+  });
+  res.json(out);
+}));
+
+router.post('/group-buy-auctions/:auctionId/supply-offers/:offerId/withdraw', wrap(async (req, res) => {
+  needUuid(req.params.auctionId, 'group_buy_auction_not_found');
+  needUuid(req.params.offerId, 'supply_offer_not_found');
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    const ann = await loadAnnouncement(client, req.params.auctionId);
+    if (!ann.accepting_offers) fail(409, 'auction_closed');
+    const r = await client.query(
+      `UPDATE procurement.group_buy_supply_offer SET status = 'withdrawn', updated_at = now()
+        WHERE offer_id = $1 AND auction_id = $2 AND seller_org_id = $3 AND status = 'active'`,
+      [req.params.offerId, ann.auction_id, me],
+    );
+    if (!r.rowCount) fail(404, 'supply_offer_not_found');
+    await logAccess(client, 'write', 'procurement.group_buy_supply_offer', req.params.offerId);
+    return { my_supply_offers: await loadSupplyOffers(client, ann.auction_id, me) };
   });
   res.json(out);
 }));
@@ -348,8 +458,13 @@ router.post('/transport/announcements/:auctionId/offer/withdraw', wrap(async (re
  * คืน { active, committedOfferId, minQty, committedQty, totalQty }
  */
 async function commitmentState(client, groupBuyId, sellerId) {
+  // ผู้ขายหลายราย: ผู้ขนส่งที่ตกลงไว้เป็นของผู้ขายแต่ละราย (group_buy_award_seller)
   const gb = (await client.query(
-    'SELECT committed_offer_id, transport_min_share_percent FROM procurement.group_buy WHERE group_buy_id = $1', [groupBuyId],
+    `SELECT COALESCE(s.committed_offer_id, CASE WHEN s.seller_org_id IS NULL THEN g.committed_offer_id END) AS committed_offer_id,
+            g.transport_min_share_percent
+       FROM procurement.group_buy g
+       LEFT JOIN procurement.group_buy_award_seller s ON s.group_buy_id = g.group_buy_id AND s.seller_org_id = $2
+      WHERE g.group_buy_id = $1`, [groupBuyId, sellerId],
   )).rows[0];
   const totalQty = Number((await client.query(
     `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.group_buy_delivery_note
@@ -585,10 +700,13 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
             dn.status, dn.issued_at, dn.dispatched_at, dn.delivered_at, dn.transport_price, dn.transport_note,
             dn.pricing_mode, dn.transport_unit_charge, dn.transport_charge,
             dn.dispatch_vehicle_plate, dn.dispatch_driver_name, dn.dispatch_driver_phone, dn.dispatch_eta,
-            bk.offer_id AS booking_offer_id, bk.platform_fee_percent, gbx.committed_offer_id, gbx.transport_min_share_percent,
+            bk.offer_id AS booking_offer_id, bk.platform_fee_percent,
+            COALESCE(aws.committed_offer_id, CASE WHEN aws.seller_org_id IS NULL THEN gbx.committed_offer_id END) AS committed_offer_id,
+            gbx.transport_min_share_percent,
             cc.org_name AS committed_carrier_name,
             EXISTS (SELECT 1 FROM procurement.transport_booking xb WHERE xb.group_buy_id = dn.group_buy_id
-                     AND xb.offer_id = gbx.committed_offer_id AND xb.status = 'declined') AS commitment_void,
+                     AND xb.offer_id = COALESCE(aws.committed_offer_id, CASE WHEN aws.seller_org_id IS NULL THEN gbx.committed_offer_id END)
+                     AND xb.status = 'declined') AS commitment_void,
             po.po_number, po.po_id, b.name AS buyer_name, b.tax_id AS buyer_tax_id, s.org_name AS seller_name, s.tax_id AS seller_tax_id,
             bk.booking_id, bk.status AS booking_status, c.org_name AS carrier_name,
             bk.total_price AS booking_total_price, bk.paid_at AS booking_paid_at, bk.payment_method AS booking_payment_method,
@@ -604,7 +722,9 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
        LEFT JOIN procurement.transport_booking bk ON bk.booking_id = dn.booking_id
        LEFT JOIN identity.organization c ON c.org_id = bk.carrier_org_id
        JOIN procurement.group_buy gbx ON gbx.group_buy_id = dn.group_buy_id
-       LEFT JOIN procurement.transport_offer co ON co.offer_id = gbx.committed_offer_id
+       LEFT JOIN procurement.group_buy_award_seller aws ON aws.group_buy_id = dn.group_buy_id AND aws.seller_org_id = dn.seller_org_id
+       LEFT JOIN procurement.transport_offer co
+              ON co.offer_id = COALESCE(aws.committed_offer_id, CASE WHEN aws.seller_org_id IS NULL THEN gbx.committed_offer_id END)
        LEFT JOIN identity.organization cc ON cc.org_id = co.carrier_org_id
        LEFT JOIN procurement.product_spec ps ON ps.spec_id = gbx.spec_id
       WHERE dn.seller_org_id = $1 OR dn.buyer_org_id = $1
@@ -671,12 +791,13 @@ const AWARD_SELECT = `
   SELECT aw.group_buy_id, aw.status, aw.approval_deadline, aw.seller_decision, aw.seller_decided_at, aw.seller_note,
          aw.confirmed_at, aw.cancelled_reason, aw.created_at, aw.seller_org_id,
          s.org_name AS seller_name, gb.product_description, gb.target_unit, gb.lead_org_id, lo.org_name AS lead_org_name, gb.pricing_mode,
+         aw.strategy, aw.plan,
          b.bid_price AS average_delivered_price, co.org_name AS committed_carrier_name
     FROM procurement.group_buy_award aw
     JOIN procurement.group_buy gb ON gb.group_buy_id = aw.group_buy_id
-    JOIN identity.organization s ON s.org_id = aw.seller_org_id
+    LEFT JOIN identity.organization s ON s.org_id = aw.seller_org_id
     LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
-    JOIN procurement.auction_bid b ON b.bid_id = aw.winning_bid_id
+    LEFT JOIN procurement.auction_bid b ON b.bid_id = aw.winning_bid_id
     LEFT JOIN procurement.transport_offer t ON t.offer_id = aw.committed_offer_id
     LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id`;
 
@@ -689,15 +810,29 @@ async function loadAward(client, groupBuyId, me) {
     `SELECT al.participant_id, al.buyer_org_id, o.org_name AS buyer_name, al.quantity, al.quantity_unit,
             al.delivered_unit_price, al.amount, al.decision, al.decided_at, al.decision_note,
             al.product_unit_price, al.transport_unit_price, al.transport_amount,
-            p.delivery_address, p.delivery_province
+            p.delivery_address, p.delivery_province,
+            al.line_id, al.seller_org_id AS line_seller_org_id, so.org_name AS line_seller_name, al.warehouse_name, al.warehouse_province, al.split
        FROM procurement.group_buy_award_line al
        JOIN identity.organization o ON o.org_id = al.buyer_org_id
+       LEFT JOIN identity.organization so ON so.org_id = al.seller_org_id
        JOIN procurement.group_buy_participant p ON p.participant_id = al.participant_id
       WHERE al.group_buy_id = $1 ORDER BY al.quantity DESC`, [groupBuyId],
   )).rows;
-  const isSeller = aw.seller_org_id === me;
+  const multi = aw.strategy === 'multi';
+  // ผู้ขายหลายราย: ผู้ขายแต่ละรายเห็นเฉพาะส่วนของตน · หัวขบวนเห็นทั้งแผน (grant_group_buy_multi_seller.sql)
+  const sellerRows = multi ? (await client.query(
+    `SELECT s.seller_org_id, o.org_name AS seller_name, s.allocated_qty, s.allocated_amount, s.approved_qty, s.status,
+            s.decided_at, s.note, c.org_name AS committed_carrier_name
+       FROM procurement.group_buy_award_seller s JOIN identity.organization o ON o.org_id = s.seller_org_id
+       LEFT JOIN procurement.transport_offer t ON t.offer_id = s.committed_offer_id
+       LEFT JOIN identity.organization c ON c.org_id = t.carrier_org_id
+      WHERE s.group_buy_id = $1 ORDER BY s.allocated_qty DESC`, [groupBuyId],
+  )).rows : [];
+  const mySeller = sellerRows.find((s) => s.seller_org_id === me) || null;
+  const isSeller = multi ? !!mySeller : aw.seller_org_id === me;
   const isLead = aw.lead_org_id === me;
-  const mine = lines.find((l) => l.buyer_org_id === me) || null;
+  const myLines = lines.filter((l) => l.buyer_org_id === me);
+  const mine = myLines[0] || null;
   if (!isSeller && !isLead && !mine) fail(404, 'award_not_found');
   const summary = {
     buyers: lines.length,
@@ -716,12 +851,38 @@ async function loadAward(client, groupBuyId, me) {
     // eslint-disable-next-line global-require
     sellerFairness = (await require('../lib/groupBuyDispute').fairness(client, [aw.seller_org_id]))[aw.seller_org_id].seller;
   } catch (e) { sellerFairness = null; }
+  if (multi) {
+    const plan = aw.plan || {};
+    // ผู้ซื้อเห็นราคาเฉลี่ยของรอบ (ความโปร่งใส) · หัวขบวนเห็นแผนเทียบทางเลือก (ไม่มีราคาฐานรายสหกรณ์) · ผู้ขายไม่เห็นแผนของผู้อื่น
+    const publicPlan = { avg_landed_price: plan.avg_landed_price, avg_product_price: plan.avg_product_price, sellers_count: plan.sellers_count };
+    let visibleLines = myLines;
+    if (isLead) visibleLines = lines;
+    else if (isSeller) visibleLines = [...lines.filter((l) => l.line_seller_org_id === me), ...myLines.filter((l) => l.line_seller_org_id !== me)];
+    let fairMap = {};
+    try {
+      // eslint-disable-next-line global-require
+      fairMap = await require('../lib/groupBuyDispute').fairness(client, sellerRows.map((s) => s.seller_org_id));
+    } catch (e) { fairMap = {}; }
+    return {
+      ...aw, plan: isLead ? plan : (isSeller ? null : publicPlan), public_plan: publicPlan,
+      seller_name: isSeller ? mySeller.seller_name : null,
+      is_seller: isSeller, is_lead: isLead, summary,
+      sellers: (isLead ? sellerRows : (mySeller ? [mySeller] : sellerRows.filter((s) => myLines.some((l) => l.line_seller_org_id === s.seller_org_id))))
+        .map((s) => ({ ...s, fairness: fairMap[s.seller_org_id] ? fairMap[s.seller_org_id].seller : null })),
+      my_seller: mySeller,
+      ...(isSeller ? { seller_fee_percent: fee === null ? null : Number(fee) } : {}),
+      lines: visibleLines,
+      my_line: mine,
+      my_lines: myLines,
+    };
+  }
   return {
     ...aw, is_seller: isSeller, is_lead: isLead, summary, seller_fairness: sellerFairness,
     ...(isSeller ? { seller_fee_percent: fee === null ? null : Number(fee) } : {}),
     // ผู้ซื้อทั่วไปเห็นเฉพาะต้นทุนของตน · หัวขบวนและผู้ขายเห็นทุกราย
     lines: isSeller || isLead ? lines : [mine],
     my_line: mine,
+    my_lines: myLines,
   };
 }
 
@@ -802,11 +963,18 @@ router.get('/group-buy-awards/mine', wrap(async (req, res) => {
       `SELECT DISTINCT gb.group_buy_id FROM procurement.auction_bid b
          JOIN procurement.auction a ON a.auction_id = b.auction_id
          JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
-        WHERE b.bidder_org_id = $1 AND a.status = 'open' AND a.closes_at <= now()`, [me],
+        WHERE b.bidder_org_id = $1 AND a.status = 'open' AND a.closes_at <= now()
+        UNION
+       SELECT DISTINCT so.group_buy_id FROM procurement.group_buy_supply_offer so
+         JOIN procurement.auction a ON a.auction_id = so.auction_id
+        WHERE so.seller_org_id = $1 AND a.status = 'open' AND a.closes_at <= now()`, [me],
     )).rows.map((r) => r.group_buy_id);
     await settleExpiredGroupBuyAuctions(client, bidRounds);
     const ids = (await client.query(
-      `SELECT group_buy_id FROM procurement.group_buy_award WHERE seller_org_id = $1 ORDER BY created_at DESC LIMIT 50`, [me],
+      `SELECT aw.group_buy_id FROM procurement.group_buy_award aw
+        WHERE aw.seller_org_id = $1
+           OR EXISTS (SELECT 1 FROM procurement.group_buy_award_seller s WHERE s.group_buy_id = aw.group_buy_id AND s.seller_org_id = $1)
+        ORDER BY aw.created_at DESC LIMIT 50`, [me],
     )).rows;
     const list = [];
     for (const { group_buy_id: id } of ids) {

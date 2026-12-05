@@ -80,6 +80,9 @@ window.AgroLinkGroupBuyUI = (() => {
   }
 
   const ERR = {
+    invalid_warehouse_name: "ใส่ชื่อคลัง", invalid_warehouse_province: "ใส่จังหวัดของคลัง", invalid_capacity_qty: "ใส่ปริมาณที่ส่งได้สูงสุด",
+    invalid_min_qty: "ขั้นต่ำต้องไม่เกินปริมาณที่ส่งได้", warehouse_already_offered: "มีข้อเสนอของคลังชื่อนี้แล้ว — กด \"แก้\" ที่คลังนั้น",
+    buyer_cannot_offer: "ผู้ซื้อในรอบเสนอขายไม่ได้", multi_seller_round_use_supply_offers: "รอบนี้เป็นผู้ขายหลายราย — เสนอเป็นรายคลัง",
     membership_payment_pending: "มีรายการแจ้งโอนค่าสมาชิกรอตรวจอยู่แล้ว", membership_fee_not_set: "แผนนี้ยังไม่มีอัตราสำหรับประเภทรถที่เลือก",
     vehicle_class_required: "รถบางคันยังไม่ระบุประเภท (ปิกอัพ/6 ล้อ/10 ล้อ/รถพ่วง) — แก้ที่ทะเบียนรถก่อน", vehicles_required: "เลือกรถอย่างน้อย 1 คัน",
     invalid_periods: "จำนวนงวด 1–12", invalid_plan: "เลือกแผนค่าสมาชิก",
@@ -235,7 +238,49 @@ window.AgroLinkGroupBuyUI = (() => {
         <div class="detail-line muted">เลือกผู้ขนส่งไว้ล่วงหน้าเพื่อใช้คิดราคาส่งถึง — ถ้าท่านชนะการประมูล ผู้ขนส่งที่เลือกไว้ตอนปิดประมูลถือเป็นผู้ขนส่งที่ตกลงกันไว้:
           ท่านรับประกันเรียกใช้ไม่น้อยกว่า ${qty(a.transport_min_share_percent || 80)}% ของปริมาณที่ประมูลได้ ส่วนที่เหลือหารถเที่ยวเปล่าหรือขนส่งเองได้</div>
         ${offers}
-        ${!a.is_carrier && a.accepting_offers && !a.is_scheduled ? bidFormHtml(a) : ""}
+        ${!a.is_carrier && a.accepting_offers && !a.is_scheduled
+          ? (a.award_strategy === "multi" ? (a.my_supply_offers ? supplyOffersHtml(a) : "") : bidFormHtml(a)) : ""}
+      </div>`;
+  }
+
+  /**
+   * ผู้ขายหลายราย หลายคลัง (grant_group_buy_multi_seller.sql): ข้อเสนอรายคลัง — กำลังจัดส่ง ขั้นต่ำ
+   * และราคาเฉพาะปลายทางที่ส่งได้ (เว้นว่าง = ไม่ส่งปลายทางนั้น) · Mode A = ราคาสินค้าของคลัง + ค่าขนส่งต่อหน่วย
+   */
+  function supplyOffersHtml(a) {
+    const unit = esc(a.target_unit || "หน่วย");
+    const key = esc(a.auction_id);
+    const split = a.pricing_mode === "split";
+    const names = new Map(a.buyers.map((b) => [b.participant_id, `${b.org_name} (จ.${b.delivery_province})`]));
+    const mine = a.my_supply_offers || [];
+    const list = mine.length ? mine.map((o) => `
+      <div class="detail-line" style="margin-top:4px;">🏭 <strong>${esc(o.warehouse_name)}</strong> จ.${esc(o.warehouse_province)} · ส่งได้สูงสุด ${qty(o.capacity_qty)} ${unit}${o.min_qty ? ` · ขั้นต่ำ ${qty(o.min_qty)}` : ""}${split ? ` · ราคาสินค้า ${money(o.product_unit_price)}` : ""}
+        <button type="button" class="btn btn-ghost btn-sm" data-gb-supply-edit="${key}" data-offer="${esc(o.offer_id)}">แก้</button>
+        <button type="button" class="btn btn-decline btn-sm" data-gb-supply-withdraw="${key}" data-offer="${esc(o.offer_id)}">ถอน</button></div>
+      <div class="detail-line muted">${o.lines.map((l) => `${esc(names.get(l.participant_id) || "-")}: ${split ? `ขนส่ง ${money(l.transport_unit_price)} → ` : ""}${money(l.delivered_unit_price)}`).join(" · ")}</div>`).join("")
+      : '<div class="detail-line muted">ยังไม่มีข้อเสนอ — เพิ่มได้หลายคลัง</div>';
+    return `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--gray-200);" data-gb-supply-box="${key}">
+        <div class="detail-line" style="font-weight:700;">🏭 ข้อเสนอรายคลังของท่าน (ผู้ขายหลายราย)</div>
+        <div class="detail-line muted">ระบบรวมข้อเสนอทุกคลังของผู้ขายทุกราย แล้วคำนวณแผนต้นทุนรวมถึงปลายทางต่ำสุด — ผู้ขายรายเดียวต่อปลายทาง
+          (แบ่งเฉพาะเมื่อกำลังจัดส่งไม่พอ และแบ่งให้น้อยที่สุด) · ได้รับจัดสรรต่ำกว่าขั้นต่ำของคลัง = ไม่ใช้คลังนั้น · ประมูลแบบปิด แก้/ถอนได้จนหมดเวลา</div>
+        ${list}
+        <input type="hidden" data-gb-supply-offer-id="${key}" value="">
+        <div class="form-grid" style="margin-top:8px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+          <div class="field"><label>ชื่อคลัง</label><input type="text" maxlength="120" data-gb-supply="name" data-key="${key}"></div>
+          <div class="field"><label>จังหวัดของคลัง</label><input type="text" maxlength="100" data-gb-supply="province" data-key="${key}"></div>
+          <div class="field"><label>ส่งได้สูงสุด (${unit})</label><input type="number" min="0.01" step="0.01" data-gb-supply="capacity" data-key="${key}"></div>
+          <div class="field"><label>ขั้นต่ำที่รับ (${unit}, ไม่บังคับ)</label><input type="number" min="0" step="0.01" data-gb-supply="min" data-key="${key}"></div>
+          ${split ? `<div class="field"><label>ราคาสินค้าของคลังนี้ (บาท/${unit})</label><input type="number" min="0.01" step="0.01" data-gb-supply="product" data-key="${key}"></div>` : ""}
+        </div>
+        ${table(["ผู้ซื้อ", "จังหวัด", "ปริมาณ", split ? `ค่าขนส่ง (บาท/${unit}) — ว่าง = ไม่ส่ง` : `ราคาส่งถึง (บาท/${unit}) — ว่าง = ไม่ส่ง`], a.buyers.map((b) => [
+          esc(b.org_name), esc(b.delivery_province), `${qty(b.quantity)} ${unit}`,
+          `<input type="number" min="0" step="0.01" style="max-width:140px;" data-gb-supply-price="${key}" data-participant="${esc(b.participant_id)}">`,
+        ]))}
+        <div class="action-row">
+          <button type="button" class="btn btn-primary btn-sm" data-gb-supply-submit="${key}">บันทึกข้อเสนอคลังนี้</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-gb-supply-reset="${key}">ล้างฟอร์ม (เพิ่มคลังใหม่)</button>
+        </div>
       </div>`;
   }
 
@@ -363,8 +408,84 @@ window.AgroLinkGroupBuyUI = (() => {
   };
   const cacheAwards = {};
 
+  const SELLER_STATUS = {
+    awaiting: ["รอผู้ซื้ออนุมัติ", "status-pending"], pending: ["รอผู้ขายยืนยันปริมาณที่เหลือ", "status-pending"],
+    accepted: ["ยืนยันแล้ว", "status-approved"], declined: ["ไม่ยืนยัน", "status-declined"], dropped: ["ไม่มีผู้ซื้ออนุมัติ", "status-declined"],
+  };
+  const LINE_DECISION_X = { ...LINE_DECISION, seller_declined: ["ผู้ขายไม่ยืนยัน", "status-declined"] };
+
+  /** ผลจัดสรรผู้ขายหลายราย — ผู้ซื้อเห็นของตน + ราคาเฉลี่ย · ผู้ขายเห็นส่วนของตน · หัวขบวนเห็นแผนเทียบทางเลือก */
+  function awardMultiHtml(aw) {
+    const unit = esc(aw.target_unit || "หน่วย");
+    const id = esc(aw.group_buy_id);
+    const fairOf = new Map((aw.sellers || []).map((s) => [s.seller_org_id, s.fairness]));
+    const where = (l) => `${esc(l.line_seller_name || "-")} · ${esc(l.warehouse_name || "")} จ.${esc(l.warehouse_province || "")}${l.split ? " (แบ่งส่ง)" : ""}`;
+    const pp = aw.public_plan || {};
+    const parts = [`
+      <div class="detail-line" style="font-weight:700; margin-top:6px;">🧾 ผลจัดสรร — ผู้ขายหลายราย ${badge(AWARD_STATUS, aw.status)}</div>
+      ${aw.status === "pending_approval" ? `<div class="detail-line muted">อนุมัติได้ถึง ${dt(aw.approval_deadline)} · ไม่ตอบภายในเวลาถือว่าไม่อนุมัติ</div>` : ""}
+      ${aw.cancelled_reason ? `<div class="detail-line muted">เหตุผล: ${esc(aw.cancelled_reason)}</div>` : ""}
+      ${pp.avg_landed_price ? `<div class="detail-line muted">ราคาเฉลี่ยของรอบ (ถึงปลายทาง) ${money(pp.avg_landed_price)} บาท/${unit}${pp.avg_product_price ? ` · ราคาสินค้าเฉลี่ย ${money(pp.avg_product_price)}` : ""} · ผู้ขาย ${esc(pp.sellers_count || "-")} ราย</div>` : ""}`];
+    const mine = aw.my_lines || [];
+    if (mine.length) {
+      parts.push(mine.map((l) => `
+        <div class="detail-line">ต้นทุนของท่าน: ${costText(l, unit)} ${badge(LINE_DECISION_X, l.decision)}</div>
+        <div class="detail-line muted">ผู้ขาย: ${where(l)}${fairOf.get(l.line_seller_org_id) ? ` · ${fairText(fairOf.get(l.line_seller_org_id), "")}` : ""}</div>`).join(""));
+      parts.push(`
+        <div class="action-row">
+          <button type="button" class="btn btn-ghost btn-sm" data-gb-print-statement="${id}">พิมพ์ใบแจ้งต้นทุน</button>
+          ${aw.status === "pending_approval" && mine.some((l) => l.decision === "pending") ? `
+            <button type="button" class="btn btn-approve btn-sm" data-gb-award-approve="${id}">อนุมัติต้นทุนนี้</button>
+            <button type="button" class="btn btn-decline btn-sm" data-gb-award-decline="${id}">ไม่อนุมัติ</button>` : ""}
+        </div>`);
+    }
+    const ms = aw.my_seller;
+    if (aw.is_seller && ms) {
+      parts.push(`
+        <div class="detail-line">ส่วนของท่าน (${esc(ms.seller_name)}): จัดสรร ${qty(ms.allocated_qty)} ${unit} = ${money(ms.allocated_amount)} บาท · ผู้ซื้ออนุมัติ ${qty(ms.approved_qty)} ${unit} ${badge(SELLER_STATUS, ms.status)}${ms.committed_carrier_name ? ` · ผู้ขนส่งที่ตกลงไว้: ${esc(ms.committed_carrier_name)}` : ""}</div>
+        ${aw.seller_fee_percent ? `<div class="detail-line muted">💳 ค่าธรรมเนียมการขาย ${qty(aw.seller_fee_percent)}% ของยอดที่ได้รับเงิน</div>` : ""}
+        ${table(["ผู้ซื้อ", "คลัง", "ปริมาณ", "ราคา", "ยอด (บาท)", "สถานะ"], aw.lines.filter((l) => l.line_seller_org_id === ms.seller_org_id).map((l) => [
+          `${esc(l.buyer_name)}<br><span class="muted">จ.${esc(l.delivery_province)}</span>`, esc(l.warehouse_name || "-"), `${qty(l.quantity)} ${unit}`,
+          l.product_unit_price != null ? `${money(l.product_unit_price)} + ${money(l.transport_unit_price)}` : money(l.delivered_unit_price),
+          money(l.amount), badge(LINE_DECISION_X, l.decision),
+        ]))}
+        ${aw.status === "seller_reconfirm" && ms.status === "pending" ? `
+          <div class="detail-line">ผู้ซื้อบางรายไม่อนุมัติ — ปริมาณของท่านเหลือ ${qty(ms.approved_qty)} ${unit} ยังขายตามราคาเดิมหรือไม่?</div>
+          <div class="action-row">
+            <button type="button" class="btn btn-approve btn-sm" data-gb-seller-accept="${id}">ยืนยันขายตามปริมาณที่เหลือ</button>
+            <button type="button" class="btn btn-decline btn-sm" data-gb-seller-decline="${id}">ไม่ขาย (เฉพาะส่วนของท่าน)</button>
+          </div>` : ""}`);
+    }
+    if (aw.is_lead && aw.plan) {
+      const p = aw.plan;
+      const alt = p.alternatives && p.alternatives.best_single_seller;
+      parts.push(`
+        <div class="sub-panel" style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
+          <div class="detail-line" style="font-weight:700;">📊 แผนจัดซื้อที่ระบบคำนวณ — ต้นทุนรวมถึงปลายทาง ${money(p.total_cost)} บาท (${qty(p.total_qty)} ${unit} · เฉลี่ย ${money(p.avg_landed_price)})</div>
+          <div class="detail-line muted">ข้อเสนอ ${esc(p.offers_count)} คลัง · ใช้ผู้ขาย ${esc(p.sellers_count)} ราย${p.split_destinations ? ` · แบ่งส่ง ${esc(p.split_destinations)} ปลายทาง` : ""}</div>
+          <div class="detail-line">${alt ? `เทียบผู้ขายรายเดียวที่ดีที่สุด (${esc(alt.seller_name)}): ${money(alt.total_cost)} บาท${alt.extra_cost != null ? ` — แผนนี้ประหยัดกว่า <strong>${money(alt.extra_cost)} บาท</strong>` : ""}` : "ไม่มีผู้ขายรายเดียวที่ส่งได้ครบทุกปลายทาง"}</div>
+          ${p.baseline ? `<div class="detail-line">เทียบราคาที่สหกรณ์เคยซื้อเอง (${qty(p.baseline.covered_qty)} ${unit} ที่แจ้งราคาเดิม): ${money(p.baseline.baseline_cost)} → ${money(p.baseline.plan_cost)} บาท ประหยัด <strong>${money(p.baseline.savings)} บาท (${qty(p.baseline.savings_percent)}%)</strong></div>` : '<div class="detail-line muted">ยังไม่มีสหกรณ์แจ้งราคาที่เคยซื้อเอง — แจ้งตอนเข้าร่วมรอบเพื่อวัดผลประหยัด</div>'}
+          ${(p.shortfall || []).length ? `<div class="detail-line" style="color:#b42318;">⚠️ ปริมาณที่ไม่มีผู้ขายรับ: ${p.shortfall.map((x) => `${esc(x.buyer_name)} ${qty(x.qty)} ${unit}`).join(" · ")}</div>` : ""}
+          ${(p.excluded_offers || []).length ? `<div class="detail-line muted">ไม่ใช้คลัง (ได้ต่ำกว่าขั้นต่ำ): ${p.excluded_offers.map((x) => `${esc(x.seller_name)} ${esc(x.warehouse_name)}`).join(" · ")}</div>` : ""}
+        </div>
+        ${table(["ผู้ขาย", "จัดสรร", "ผู้ซื้ออนุมัติ", "สถานะ", "ผู้ขนส่งที่ตกลงไว้"], (aw.sellers || []).map((s) => [
+          `${esc(s.seller_name)}${s.fairness ? `<br><span class="muted">${fairText(s.fairness, "")}</span>` : ""}`, `${qty(s.allocated_qty)} ${unit}<br><span class="muted">${money(s.allocated_amount)} บาท</span>`,
+          `${qty(s.approved_qty)} ${unit}`, badge(SELLER_STATUS, s.status), esc(s.committed_carrier_name || "-"),
+        ]))}
+        ${table(["ผู้ซื้อ", "ผู้ขาย / คลัง", "ปริมาณ", "ราคา", "ยอด (บาท)", "สถานะ"], aw.lines.map((l) => [
+          `${esc(l.buyer_name)}<br><span class="muted">จ.${esc(l.delivery_province)}</span>`, where(l), `${qty(l.quantity)} ${unit}`,
+          l.product_unit_price != null ? `${money(l.product_unit_price)} + ${money(l.transport_unit_price)}` : money(l.delivered_unit_price),
+          money(l.amount), `${badge(LINE_DECISION_X, l.decision)}${l.decision_note ? `<br><span class="muted">${esc(l.decision_note)}</span>` : ""}`,
+        ]))}
+        ${aw.status === "ready" ? `
+          <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-award-confirm="${id}">ยืนยันแผนกลุ่ม — ออกใบสั่งซื้อและใบส่งสินค้ารายคู่ผู้ซื้อ-ผู้ขาย</button></div>` : ""}`);
+    }
+    return parts.join("");
+  }
+
   function awardHtml(aw) {
     cacheAwards[aw.group_buy_id] = aw;
+    if (aw.strategy === "multi") return awardMultiHtml(aw);
     const unit = esc(aw.target_unit || "หน่วย");
     const id = esc(aw.group_buy_id);
     const mine = aw.my_line;
@@ -538,7 +659,32 @@ window.AgroLinkGroupBuyUI = (() => {
     }).join("");
   }
 
+  function printStatementMulti(aw) {
+    const ls = aw.my_lines;
+    const w = window.open("", "_blank");
+    if (!w) return;
+    const total = ls.reduce((t, l) => t + Number(l.amount), 0);
+    w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบแจ้งต้นทุน</title>
+      <style>body{font-family:Sarabun,Tahoma,sans-serif;margin:32px;color:#222}h1{font-size:22px;margin:0 0 4px}
+      table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #999;padding:8px;text-align:left}.muted{color:#666;font-size:13px}
+      @media print{button{display:none}}</style></head><body>
+      <button onclick="window.print()" style="float:right">พิมพ์</button>
+      <h1>ใบแจ้งต้นทุน — ประมูลรวมออเดอร์ (ผู้ขายหลายราย)</h1>
+      <div>ผู้ซื้อ <strong>${esc(ls[0].buyer_name)}</strong> · สหกรณ์หัวขบวน ${esc(aw.lead_org_name || "-")}</div>
+      <div class="muted">สถานที่ส่งมอบ ${esc(ls[0].delivery_address)} จ.${esc(ls[0].delivery_province)}</div>
+      <table><thead><tr><th>ผู้ขาย / คลัง</th><th>ปริมาณ</th><th>บาท/หน่วย</th><th>จำนวนเงิน (บาท)</th></tr></thead><tbody>
+      ${ls.map((l) => `<tr><td>${esc(l.line_seller_name)}<br><span class="muted">${esc(l.warehouse_name || "")} จ.${esc(l.warehouse_province || "")}</span></td>
+        <td>${qty(l.quantity)} ${esc(l.quantity_unit || "")}</td>
+        <td>${l.product_unit_price != null ? `สินค้า ${money(l.product_unit_price)} + ขนส่ง ${money(l.transport_unit_price)}` : `ส่งถึง ${money(l.delivered_unit_price)}`}</td>
+        <td>${money(l.amount)}</td></tr>`).join("")}
+      <tr><th colspan="3">รวม</th><th>${money(total)}</th></tr></tbody></table>
+      <p class="muted">จ่ายตามราคาของผู้ขายแต่ละราย · ราคาเฉลี่ยของรอบ ${money((aw.public_plan || {}).avg_landed_price)} บาท/หน่วย${aw.status === "pending_approval" ? ` · อนุมัติได้ถึง ${dt(aw.approval_deadline)}` : ""}</p>
+      </body></html>`);
+    w.document.close();
+  }
+
   function printStatement(aw) {
+    if (aw.strategy === "multi" && (aw.my_lines || []).length) { printStatementMulti(aw); return; }
     const l = aw.my_line;
     if (!l) return;
     const w = window.open("", "_blank");
@@ -1071,6 +1217,41 @@ window.AgroLinkGroupBuyUI = (() => {
           say(r.is_leading === undefined ? "ส่งราคาเสนอแล้ว" : (r.is_leading ? "ส่งราคาแล้ว — ขณะนี้ท่านเสนอต้นทุนรวมต่ำสุด" : "ส่งราคาแล้ว — ยังมีผู้เสนอต้นทุนรวมต่ำกว่า"));
           if (reload) await reload();
         } catch (err) { say(errText(err), true); b.disabled = false; }
+      } else if ((b = t("[data-gb-supply-submit]"))) {
+        const key = b.dataset.gbSupplySubmit;
+        const a = cache.announcements[key] || {};
+        const split = a.pricing_mode === "split";
+        const f = (k) => (container.querySelector(`[data-gb-supply="${k}"][data-key="${CSS.escape(key)}"]`) || {}).value;
+        const lines = Array.from(container.querySelectorAll(`[data-gb-supply-price="${CSS.escape(key)}"]`))
+          .filter((i) => i.value !== "")
+          .map((i) => (split ? { participant_id: i.dataset.participant, transport_unit_price: Number(i.value) }
+            : { participant_id: i.dataset.participant, delivered_unit_price: Number(i.value) }));
+        if (!lines.length) { say("ใส่ราคาอย่างน้อย 1 ปลายทางที่คลังนี้ส่งได้", true); return; }
+        const offerId = (container.querySelector(`[data-gb-supply-offer-id="${CSS.escape(key)}"]`) || {}).value || undefined;
+        await run(b, () => api.put(`/procurement/group-buy-auctions/${key}/supply-offers`, {
+          offer_id: offerId, warehouse_name: (f("name") || "").trim(), warehouse_province: (f("province") || "").trim(),
+          capacity_qty: Number(f("capacity")), min_qty: f("min") ? Number(f("min")) : null,
+          product_unit_price: split ? Number(f("product")) : undefined, lines,
+        }), offerId ? "แก้ข้อเสนอคลังแล้ว" : "บันทึกข้อเสนอคลังแล้ว — เพิ่มคลังอื่นได้");
+      } else if ((b = t("[data-gb-supply-edit]"))) {
+        const key = b.dataset.gbSupplyEdit;
+        const o = ((cache.announcements[key] || {}).my_supply_offers || []).find((x) => x.offer_id === b.dataset.offer);
+        if (!o) return;
+        const set = (k, v) => { const el = container.querySelector(`[data-gb-supply="${k}"][data-key="${CSS.escape(key)}"]`); if (el) el.value = v ?? ""; };
+        set("name", o.warehouse_name); set("province", o.warehouse_province); set("capacity", o.capacity_qty); set("min", o.min_qty); set("product", o.product_unit_price);
+        const byP = new Map(o.lines.map((l) => [l.participant_id, l]));
+        container.querySelectorAll(`[data-gb-supply-price="${CSS.escape(key)}"]`).forEach((i) => {
+          const l = byP.get(i.dataset.participant);
+          i.value = l ? (o.product_unit_price != null ? l.transport_unit_price : l.delivered_unit_price) : "";
+        });
+        container.querySelector(`[data-gb-supply-offer-id="${CSS.escape(key)}"]`).value = o.offer_id;
+        say(`กำลังแก้ ${o.warehouse_name} — กด "บันทึกข้อเสนอคลังนี้"`);
+      } else if ((b = t("[data-gb-supply-reset]"))) {
+        const box = container.querySelector(`[data-gb-supply-box="${CSS.escape(b.dataset.gbSupplyReset)}"]`);
+        box.querySelectorAll("input").forEach((i) => { i.value = ""; });
+      } else if ((b = t("[data-gb-supply-withdraw]"))) {
+        if (!confirm("ถอนข้อเสนอคลังนี้?")) return;
+        await run(b, () => api.post(`/procurement/group-buy-auctions/${b.dataset.gbSupplyWithdraw}/supply-offers/${b.dataset.offer}/withdraw`, {}), "ถอนข้อเสนอแล้ว");
       } else if ((b = t("[data-gb-fill-quote]"))) {
         const key = b.dataset.gbFillQuote;
         container.querySelectorAll(`[data-gb-bid-transport="${CSS.escape(key)}"]`).forEach((i) => { if (i.dataset.quote) i.value = i.dataset.quote; });

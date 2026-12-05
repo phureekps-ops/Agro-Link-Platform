@@ -2465,7 +2465,7 @@ router.get('/group-buys', async (req, res, next) => {
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
                 COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count,
                 gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
-                gb.pricing_mode, gb.seller_fee_percent, gb.seller_fee_source
+                gb.pricing_mode, gb.seller_fee_percent, gb.seller_fee_source, gb.award_strategy
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
@@ -2548,8 +2548,12 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
     duration_minutes: durationRaw, approval_hours: approvalHoursRaw, spec_id: specIdRaw,
-    seller_fee_percent: sellerFeeRaw, pricing_mode: pricingModeRaw,
+    seller_fee_percent: sellerFeeRaw, pricing_mode: pricingModeRaw, award_strategy: strategyRaw,
   } = req.body || {};
+  // การจัดสรร (grant_group_buy_multi_seller.sql): single = ผู้ชนะรายเดียว (ค่าเริ่มต้น) · multi = ผู้ขายหลายราย หลายคลัง
+  // ผ่านตัวคำนวณแผนจัดซื้อ (ต้องเป็นประมูลแบบปิด) · ล็อกกับรอบตอนแปลง
+  const awardStrategy = strategyRaw === undefined || strategyRaw === null || strategyRaw === '' ? 'single' : strategyRaw;
+  if (!['single', 'multi'].includes(awardStrategy)) return res.status(400).json({ error: 'invalid_award_strategy', valid: ['single', 'multi'] });
   // รูปแบบราคา (grant_group_buy_pricing_mode.sql): delivered = Mode B ราคาส่งถึงรายปลายทาง (ค่าเริ่มต้น)
   // split = Mode A ราคาสินค้ากลาง + ค่าขนส่งแยกรายปลายทาง · ล็อกกับรอบตอนแปลง
   const pricingMode = pricingModeRaw === undefined || pricingModeRaw === null || pricingModeRaw === '' ? 'delivered' : pricingModeRaw;
@@ -2615,6 +2619,7 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   if (!['live', 'sealed'].includes(bidVisibility)) {
     return res.status(400).json({ error: 'invalid_bid_visibility', valid: ['live', 'sealed'] });
   }
+  if (awardStrategy === 'multi' && bidVisibility !== 'sealed') return res.status(400).json({ error: 'multi_seller_requires_sealed' });
 
   try {
     const result = await withSessionContext('platform', subjectId, async (client) => {
@@ -2693,15 +2698,15 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
                 converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, spec_id = $6,
                 seller_fee_percent = $7, seller_fee_source = $8, seller_fee_locked_at = now(),
-                pricing_mode = $9, updated_at = now()
+                pricing_mode = $9, award_strategy = $10, updated_at = now()
           WHERE group_buy_id = $1`,
-        [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source, pricingMode],
+        [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source, pricingMode, awardStrategy],
       );
 
       await logAccess(client, 'write', 'procurement.group_buy', id);
       await logAccess(client, 'write', 'procurement.rfq', rfqId);
       return {
-        rfqId, auction: auctionRes.rows[0], pricing_mode: pricingMode, seller_fee: { percent: Number(fee.fee_percent), source: fee.source },
+        rfqId, auction: auctionRes.rows[0], pricing_mode: pricingMode, award_strategy: awardStrategy, seller_fee: { percent: Number(fee.fee_percent), source: fee.source },
       };
     });
 

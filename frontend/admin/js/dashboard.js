@@ -2201,7 +2201,7 @@ function groupBuyCard(gb) {
       <div class="detail-line" style="font-weight:700;">${groupBuyProgressLine(gb)}</div>
       ${gb.spec_code ? `<div class="detail-line">📐 สเปก ${escapeHtml(gb.spec_code)} v${gb.spec_version} — ${escapeHtml(gb.spec_name || "")}</div>` : ""}
       <div class="detail-line muted">ปิดรับสมัครภายใน ${thaiDateTime(gb.closes_at)}${readyToConvert ? " — พร้อมแปลงเป็นประมูลแล้ว" : ""}</div>
-      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}${gb.pricing_mode ? ` · ${gb.pricing_mode === "split" ? "ราคากลาง + ค่าขนส่งแยก (Mode A)" : "ราคาส่งถึงรายปลายทาง (Mode B)"}` : ""}${gb.seller_fee_percent != null ? ` · ค่าธรรมเนียมการขาย ${Number(gb.seller_fee_percent)}% (ล็อกแล้ว · ${escapeHtml({ round: "รายรอบ", category: "รายหมวด", default: "ค่าเริ่มต้น" }[gb.seller_fee_source] || "")})` : ""}</div>` : ""}
+      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}${gb.pricing_mode ? ` · ${gb.pricing_mode === "split" ? "ราคากลาง + ค่าขนส่งแยก (Mode A)" : "ราคาส่งถึงรายปลายทาง (Mode B)"}` : ""}${gb.award_strategy === "multi" ? " · ผู้ขายหลายราย" : ""}${gb.seller_fee_percent != null ? ` · ค่าธรรมเนียมการขาย ${Number(gb.seller_fee_percent)}% (ล็อกแล้ว · ${escapeHtml({ round: "รายรอบ", category: "รายหมวด", default: "ค่าเริ่มต้น" }[gb.seller_fee_source] || "")})` : ""}</div>` : ""}
       ${gb.status === "collecting" ? `
         <div class="action-row">
           <button type="button" class="btn btn-approve btn-sm" data-toggle-convert-form="${gb.group_buy_id}">แปลงเป็นประมูล (เลือกสหกรณ์หัวขบวน)</button>
@@ -2298,6 +2298,13 @@ function convertFormHtml(groupBuyId, participants, detail) {
             <option value="48" selected>48 ชั่วโมง</option>
             <option value="72">72 ชั่วโมง</option>
             <option value="168">7 วัน</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="convertAwardStrategy-${groupBuyId}">การจัดสรรผู้ขาย</label>
+          <select id="convertAwardStrategy-${groupBuyId}">
+            <option value="single" selected>ผู้ชนะรายเดียว (ต้นทุนรวมต่ำสุด รับทุกปลายทาง)</option>
+            <option value="multi">ผู้ขายหลายราย หลายคลัง — ระบบคำนวณแผนต้นทุนรวมต่ำสุด (ต้องประมูลแบบปิด)</option>
           </select>
         </div>
         <div class="field">
@@ -2444,6 +2451,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         spec_id: document.getElementById(`convertSpec-${groupBuyId}`).value || null,
         seller_fee_percent: document.getElementById(`convertSellerFee-${groupBuyId}`).value.trim() || null,
         pricing_mode: document.getElementById(`convertPricingMode-${groupBuyId}`).value,
+        award_strategy: document.getElementById(`convertAwardStrategy-${groupBuyId}`).value,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
@@ -2456,6 +2464,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         invalid_duration_minutes: "ระยะเวลาเปิดรับราคาต้องอยู่ระหว่าง 5 นาที ถึง 30 วัน",
         spec_not_active: "สเปกที่เลือกยังไม่เปิดใช้",
         invalid_seller_fee_percent: "ค่าธรรมเนียมการขายต้องอยู่ระหว่าง 0–20%",
+        multi_seller_requires_sealed: "ผู้ขายหลายรายต้องเลือกรูปแบบประมูลแบบปิด",
       };
       toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;
