@@ -78,11 +78,15 @@ test('membership claims: register → organizations confirm / reject → farmer 
     assert.deepEqual(await call(null, 'GET', '/auth/member-organizations'), []);
     assert.deepEqual(await call(null, 'GET', '/auth/member-organizations?q=a'), []);
     // the registration form sends the farmer's ISO province code + its Thai name → both code systems match
-    const byProv = await call(null, 'GET', `/auth/member-organizations?province=TH-30&province_name=${encodeURIComponent('นครราชสีมา')}`);
+    // จับคู่จังหวัดได้ทั้งรหัส ISO และชื่อไทย — ค้นร่วมกับ tag ของรอบนี้ ไม่ให้ข้อมูลทดสอบสะสมใน DB มาบังผล
+    const byProv = await call(null, 'GET', `/auth/member-organizations?q=${encodeURIComponent(tag)}&province=TH-30&province_name=${encodeURIComponent('นครราชสีมา')}`);
     assert.ok(byProv.some((o) => o.org_id === fund.id), 'ISO region_code');
     assert.ok(byProv.some((o) => o.org_id === coop.id), 'cooperative_profile by Thai name');
     assert.ok(!(await call(null, 'GET', '/auth/member-organizations?province=TH-10')).some((o) => o.org_id === fund.id));
     assert.deepEqual(await call(null, 'GET', '/auth/member-organizations?q=%25%25'), []); // LIKE wildcards are literal
+    // ส่วนหัว X-Has-More: ผลน้อย → 0 · หน้าเว็บอ่านได้ (CORS expose)
+    const few = await fetch(`${base}/auth/member-organizations?q=${encodeURIComponent(tag)}`);
+    assert.equal(few.headers.get('x-has-more'), '0');
   });
 
   let F; let farmerId;

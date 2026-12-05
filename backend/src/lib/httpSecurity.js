@@ -67,6 +67,8 @@ function corsOptions() {
     },
     credentials: true,
     maxAge: 600,
+    // ให้หน้าเว็บอ่านได้ว่ายังมีผลค้นหาเกินที่ส่งกลับ (GET /auth/member-organizations)
+    exposedHeaders: ['X-Has-More'],
   };
 }
 

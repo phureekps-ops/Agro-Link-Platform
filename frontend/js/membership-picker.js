@@ -82,12 +82,17 @@ const MembershipPicker = (() => {
       try {
         const res = await fetch(`${API_BASE}/auth/member-organizations?${params}`);
         const rows = res.ok ? await res.json() : [];
+        const more = res.ok && res.headers.get("X-Has-More") === "1";
         if (my !== seq) return;
         const skip = new Set([...chosen.map((c) => c.org_id), ...exclude()]);
         const list = rows.filter((r) => !skip.has(r.org_id));
         hits.innerHTML = list.length
           ? list.map((r) => `<button type="button" class="mp-hit" data-org='${esc(JSON.stringify(r))}'>${esc(r.org_name)} <small>· ${esc(TYPE_TH[r.org_type] || r.org_type)}${r.province_name_th || provName(r.region_code) ? ` · ${esc(r.province_name_th || provName(r.region_code))}` : ""}</small></button>`).join("")
           : `<div class="mp-hit" style="cursor:default"><small>ไม่พบหน่วยงาน${text.length < 2 ? "ในจังหวัดนี้ — ลองพิมพ์ชื่อ" : ""}</small></div>`;
+        // ผลมีมากกว่าที่แสดง — ไม่ให้เข้าใจผิดว่าไม่มีหน่วยงานของตน
+        if (more) {
+          hits.insertAdjacentHTML("beforeend", `<div class="mp-hit" style="cursor:default"><small>พบมากกว่า ${rows.length} แห่ง — ${text.length < 2 ? "พิมพ์ชื่อหน่วยงานหรือเลือกประเภท" : "พิมพ์ชื่อให้ละเอียดขึ้น"}เพื่อค้นหาให้ตรง</small></div>`);
+        }
       } catch (e) {
         hits.innerHTML = `<div class="mp-hit" style="cursor:default"><small>ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง</small></div>`;
       }

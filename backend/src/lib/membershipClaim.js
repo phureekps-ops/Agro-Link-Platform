@@ -35,6 +35,9 @@ const ORG_WHERE = `o.org_type = ANY($1) AND o.kyb_status = 'Verified'`;
  * และรหัส ISO (เช่น TH-30 ใช้ใน identity.organization.region_code / farmer.region_code) —
  * รับได้ทั้งรหัส (province) และชื่อจังหวัดภาษาไทย (province_name) แล้วจับคู่ทั้งสองแบบ
  */
+// จังหวัดทั่วไปมีสหกรณ์ 30–40 แห่ง จังหวัดใหญ่เป็นร้อย → เลือกดูทั้งจังหวัดแสดงได้ถึง 200 (สหกรณ์ก่อน)
+// ค้นด้วยชื่อแสดง 50 · เกินกว่านั้นตอบ hasMore ให้หน้าเว็บบอกให้พิมพ์ชื่อ/เลือกประเภทเพื่อค้นหาให้แคบลง
+const SEARCH_LIMIT = { text: 50, browse: 200 };
 async function searchOrganizations(c, { q, province, provinceName, type }) {
   const types = type && MEMBERSHIP_ORG_TYPES.includes(type) ? [type] : MEMBERSHIP_ORG_TYPES;
   const params = [types];
@@ -46,14 +49,19 @@ async function searchOrganizations(c, { q, province, provinceName, type }) {
   if (provinceName) { params.push(String(provinceName).trim().slice(0, 60)); prov.push(`pv.province_name_th = $${params.length}`); }
   if (prov.length) where.push(`(${prov.join(' OR ')})`);
   if (params.length === 1) return [];
-  return (await c.query(
+  const limit = text.length >= 2 ? SEARCH_LIMIT.text : SEARCH_LIMIT.browse;
+  // ดึงเกิน 1 รายการเพื่อรู้ว่ายังมีผลอีก — ผู้เรียกดู rows.hasMore
+  const rows = (await c.query(
     `SELECT o.org_id, o.org_name, o.org_type, pv.province_name_th, o.region_code
        FROM identity.organization o
        LEFT JOIN registry.cooperative_profile cp ON cp.org_id = o.org_id
        LEFT JOIN registry.province pv ON pv.province_code = cp.province_code
       WHERE ${where.join(' AND ')}
-      ORDER BY (o.org_type = 'Cooperative') DESC, o.org_name LIMIT 30`, params,
+      ORDER BY (o.org_type = 'Cooperative') DESC, o.org_name LIMIT ${limit + 1}`, params,
   )).rows;
+  const out = rows.slice(0, limit);
+  out.hasMore = rows.length > limit;
+  return out;
 }
 
 async function orgOrThrow(c, orgId) {

@@ -234,6 +234,8 @@ router.get('/member-organizations', async (req, res, next) => {
     const rows = await withServiceRole((client) => membership.searchOrganizations(client, {
       q: req.query.q, province: req.query.province, provinceName: req.query.province_name, type: req.query.type,
     }));
+    // ผลเกินที่แสดง (ชื่อ 50 / ทั้งจังหวัด 200) → หน้าเว็บบอกให้พิมพ์ชื่อเพื่อค้นหาให้แคบลง (ไม่ตัดรายการเงียบ ๆ)
+    res.set('X-Has-More', rows.hasMore ? '1' : '0');
     return res.json(rows);
   } catch (err) {
     return next(err);
