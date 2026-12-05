@@ -3013,6 +3013,156 @@ router.post('/seller-fees/charges/:id/reject', (req, res, next) => decideSellerF
 router.post('/seller-fees/charges/:id/waive', (req, res, next) => decideSellerFee(req, res, next, 'waive'));
 
 // ============================================================================
+// ข้อโต้แย้งการตรวจรับ + เคลม + คะแนนความเป็นธรรม (grant_group_buy_dispute.sql, ระยะ 2 ส่วน B)
+//   GET  /admin/quality-disputes?status=          ข้อพิพาท (ค่าเริ่มต้น: escalated ก่อน)
+//   POST /admin/quality-disputes/:id/decide       ชี้ขาด { unit_price, quantity, return_quantity?, note } → ผลการตรวจรับสิ้นสุด
+//   GET  /admin/quality-claims?status=            เคลม
+//   POST /admin/quality-claims/:id/decide         ชี้ขาด { amount (0 = ไม่มีมูล), note }
+//   GET  /admin/fairness                          คะแนนความเป็นธรรมของผู้ขาย/ผู้ซื้อที่มีการตรวจรับแล้ว
+// ============================================================================
+const QD = require('../lib/groupBuyDispute');
+
+router.get('/quality-disputes', async (req, res, next) => {
+  const status = req.query.status ? String(req.query.status) : null;
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const list = (await client.query(
+        `SELECT d.*, dn.delivery_note_no, dn.product_description, dn.quantity_unit, b.org_name AS buyer_name, s.org_name AS seller_name,
+                qs.status AS settlement_status, qs.quality_class, qs.unit_price, qs.ordered_quantity, qs.payable_quantity,
+                qs.adjusted_unit_price, qs.adjusted_amount, qs.deduction_percent
+           FROM procurement.quality_dispute d
+           JOIN procurement.group_buy_delivery_note dn ON dn.delivery_note_id = d.delivery_note_id
+           JOIN identity.organization b ON b.org_id = dn.buyer_org_id
+           JOIN identity.organization s ON s.org_id = dn.seller_org_id
+           LEFT JOIN procurement.quality_settlement qs ON qs.delivery_note_id = d.delivery_note_id
+          WHERE ($1::text IS NULL OR d.status = $1)
+          ORDER BY CASE d.status WHEN 'escalated' THEN 0 WHEN 'open' THEN 1 WHEN 'lab_pending' THEN 2 ELSE 3 END, d.due_at
+          LIMIT 300`, [status],
+      )).rows;
+      for (const d of list) {
+        // eslint-disable-next-line no-await-in-loop
+        d.events = (await QD.disputeView(client, d.delivery_note_id)).events;
+      }
+      return list;
+    });
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/quality-disputes/:id/decide', async (req, res, next) => {
+  const { id } = req.params;
+  const b = req.body || {};
+  const note = b.note ? String(b.note).trim().slice(0, 1000) : '';
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ error: 'dispute_not_found' });
+  if (note.length < 5) return res.status(400).json({ error: 'note_required' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      await client.query('BEGIN');
+      try {
+        const r0 = await decideDispute(client);
+        if (r0.notFound || r0.error) await client.query('ROLLBACK'); else await client.query('COMMIT');
+        return r0;
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+      }
+    });
+    if (out.notFound) return res.status(404).json({ error: 'dispute_not_found' });
+    if (out.error) return res.status(out.status || 409).json(out.body || { error: out.error });
+    return res.json(out.settlement);
+  } catch (err) {
+    return next(err);
+  }
+
+  async function decideDispute(client) {
+      const d = (await client.query('SELECT * FROM procurement.quality_dispute WHERE dispute_id = $1 FOR UPDATE', [id])).rows[0];
+      if (!d) return { notFound: true };
+      if (d.status === 'resolved') return { error: 'dispute_resolved' };
+      await client.query('UPDATE procurement.quality_dispute SET admin_note = $2 WHERE dispute_id = $1', [id, note]);
+      await client.query(
+        `INSERT INTO procurement.quality_dispute_event (dispute_id, side, kind, message, unit_price, quantity, return_quantity)
+         VALUES ($1, 'admin', 'admin_decision', $2, $3, $4, $5)`,
+        [id, note, Number(b.unit_price), Number(b.quantity), Number(b.return_quantity || 0)],
+      );
+      const r = await QD.applyOutcome(client, d.delivery_note_id, {
+        unitPrice: b.unit_price, quantity: b.quantity, returnQuantity: b.return_quantity || 0, how: 'admin_decision',
+        resolution: 'admin_decision', side: 'admin', message: `ทีมงาน AgroLink ชี้ขาด: ${note}`,
+      });
+      if (r.error) return { error: r.error, status: 400, body: r };
+      await logAccess(client, 'write', 'procurement.quality_dispute', id);
+      return { settlement: r.settlement };
+  }
+});
+
+router.get('/quality-claims', async (req, res, next) => {
+  const status = req.query.status ? String(req.query.status) : null;
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT ${QD.CLAIM_COLS}, dn.delivery_note_no, dn.product_description, b.org_name AS buyer_name, s.org_name AS seller_name,
+              qs.adjusted_amount AS settled_amount
+         FROM procurement.quality_claim c
+         JOIN procurement.group_buy_delivery_note dn ON dn.delivery_note_id = c.delivery_note_id
+         JOIN identity.organization b ON b.org_id = c.buyer_org_id
+         JOIN identity.organization s ON s.org_id = c.seller_org_id
+         LEFT JOIN procurement.quality_settlement qs ON qs.delivery_note_id = c.delivery_note_id
+        WHERE ($1::text IS NULL OR c.status = $1)
+        ORDER BY CASE c.status WHEN 'escalated' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, c.created_at DESC LIMIT 300`, [status],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/quality-claims/:id/decide', async (req, res, next) => {
+  const { id } = req.params;
+  const amount = Number(req.body && req.body.amount);
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 1000) : '';
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ error: 'claim_not_found' });
+  if (note.length < 5) return res.status(400).json({ error: 'note_required' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const c = (await client.query('SELECT * FROM procurement.quality_claim WHERE claim_id = $1 FOR UPDATE', [id])).rows[0];
+      if (!c) return { notFound: true };
+      if (!['open', 'escalated', 'rejected', 'partially_accepted'].includes(c.status)) return { conflict: c.status };
+      if (!(amount >= 0) || amount > Number(c.amount_requested)) return { badAmount: Number(c.amount_requested) };
+      const r = (await client.query(
+        `UPDATE procurement.quality_claim SET status = 'decided', amount_agreed = $2, admin_note = $3, decided_at = now()
+          WHERE claim_id = $1 RETURNING *`, [id, QD.r2(amount), note],
+      )).rows[0];
+      await logAccess(client, 'write', 'procurement.quality_claim', id);
+      return r;
+    });
+    if (out.notFound) return res.status(404).json({ error: 'claim_not_found' });
+    if (out.conflict) return res.status(409).json({ error: 'claim_status_conflict', current_status: out.conflict });
+    if (out.badAmount !== undefined) return res.status(400).json({ error: 'invalid_claim_amount', max: out.badAmount });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/fairness', async (req, res, next) => {
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const orgs = (await client.query(
+        `SELECT DISTINCT o.org_id, o.org_name FROM procurement.quality_settlement qs
+           JOIN procurement.group_buy_delivery_note dn ON dn.delivery_note_id = qs.delivery_note_id
+           JOIN identity.organization o ON o.org_id IN (dn.buyer_org_id, dn.seller_org_id)
+          WHERE qs.status = 'accepted' ORDER BY o.org_name LIMIT 500`,
+      )).rows;
+      const f = await QD.fairness(client, orgs.map((o) => o.org_id));
+      return orgs.map((o) => ({ ...o, ...f[o.org_id] }));
+    });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// ============================================================================
 // หยงดิจิทัล (grant_rice_sourcing.sql, routes/ricetrade.js) — ค่าสมาชิกหยง + ภาพรวมรอบจัดหา
 //   GET /admin/rice-brokers                         หยงที่ผ่าน KYB + สมาชิกภาพ
 //   PUT /admin/rice-brokers/:orgId/membership       { monthly_fee, paid_until (YYYY-MM-DD), status, note } บันทึกหลังรับชำระนอกระบบ

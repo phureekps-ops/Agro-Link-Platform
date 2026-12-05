@@ -102,6 +102,7 @@
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียมการขาย</button>
+          <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ตลาดข้าวสารส่งออก (หยง)</button>
         </div>
         <div class="admin-nav-group">
@@ -988,6 +989,22 @@
     <div id="groupBuyListSection" class="card-list">
       <div class="loading-line">กำลังโหลด…</div>
     </div>
+      </div>
+
+      <div class="admin-page" data-page-content="quality-disputes" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
+      ข้อพิพาทการตรวจรับคุณภาพ (ประมูลรวมออเดอร์) เปิดเองเมื่อผู้ขายขอเจรจาหรือผลเป็น Class D — ทั้งสองฝ่ายเจรจา เสนอราคา/คืนสินค้า หรือตกลงแล็บอิสระในห้องเจรจา
+      · <strong>ส่งมาที่นี่เมื่อฝ่ายใดฝ่ายหนึ่งขอ หรือเกิน 30 วัน</strong> · การชี้ขาดทำให้ผลการตรวจรับสิ้นสุด (ผู้ขายวางบิลตามยอดนั้น) · เคลมหลังตรวจรับ: ผู้ขายไม่ตอบใน 7 วัน หรือผู้ซื้อไม่รับคำตอบ = ส่งมาที่นี่
+    </p>
+    <div class="section-title">⚖️ ข้อพิพาทการตรวจรับ</div>
+    <div class="action-row" style="margin-bottom:10px;"><select id="qdFilter" style="max-width:220px;"><option value="escalated" selected>รอทีมงานชี้ขาด</option><option value="open">กำลังเจรจา</option><option value="lab_pending">รอผลแล็บ</option><option value="resolved">ยุติแล้ว</option><option value="">ทั้งหมด</option></select></div>
+    <div id="qdList"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🧾 เคลมหลังตรวจรับ</div>
+    <div class="action-row" style="margin-bottom:10px;"><select id="qcFilter" style="max-width:220px;"><option value="escalated" selected>รอทีมงานชี้ขาด</option><option value="open">รอผู้ขายตอบ</option><option value="">ทั้งหมด</option></select></div>
+    <div id="qcList"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">📊 คะแนนความเป็นธรรม</div>
+    <p style="font-size:12px; color:var(--gray-500); margin:0 0 8px;">ผู้ขาย: ตามสเปก 40 · ไม่ถูกเปิดข้อพิพาท 20 · ไม่ถูกเคลมสำเร็จ 20 · ตอบผลหักราคาทันเวลา 20 · ผู้ซื้อ: ไม่เคลมโดยไม่มีมูล 40 · จ่ายตรงกำหนด 60 — ผู้ขายเห็นคะแนนผู้ซื้อในประกาศ ผู้ซื้อเห็นคะแนนผู้ขายในใบแจ้งต้นทุน</p>
+    <div id="fairList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="seller-fees" style="display:none;">

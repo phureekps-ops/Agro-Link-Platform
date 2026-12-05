@@ -78,6 +78,12 @@ window.AgroLinkGroupBuyUI = (() => {
   }
 
   const ERR = {
+    no_dispute: "ยังไม่มีห้องเจรจา", dispute_resolved: "ข้อพิพาทยุติแล้ว", dispute_escalated: "ส่งทีมงานชี้ขาดแล้ว — เสนอข้อตกลงใหม่ไม่ได้",
+    invalid_unit_price: "ราคาไม่ถูกต้อง (ไม่เกินราคาในใบสั่งซื้อ)", invalid_quantity: "ปริมาณไม่ถูกต้อง", invalid_return_quantity: "ปริมาณคืนไม่ถูกต้อง",
+    lab_already_agreed: "ตกลงแล็บแล้ว", proposal_not_open: "ข้อเสนอนี้ปิดแล้ว", cannot_respond_own_proposal: "ตอบข้อเสนอของตนเองไม่ได้",
+    message_required: "พิมพ์ข้อความ", no_agreed_lab: "ยังไม่ได้ตกลงแล็บอิสระ", claim_window_closed: "เลย 30 วันหลังตรวจรับแล้ว",
+    invalid_claim_amount: "จำนวนเงินเคลมไม่ถูกต้อง", claim_already_open: "มีเคลมที่ยังไม่ปิดอยู่แล้ว", claim_not_open: "เคลมนี้ตอบแล้ว",
+    claim_not_escalatable: "ส่งทีมงานได้เมื่อผู้ขายปฏิเสธหรือยอมรับบางส่วน", claim_not_closable: "ยังปิดเคลมนี้ไม่ได้",
     origin_weighing_by_seller: "น้ำหนักต้นทางบันทึกโดยผู้ขาย", destination_weighing_by_buyer: "น้ำหนักปลายทางบันทึกโดยผู้ซื้อ",
     origin_sample_by_seller: "ตัวอย่างต้นทางเก็บโดยผู้ขาย", destination_sample_by_buyer: "ตัวอย่างปลายทางเก็บโดยผู้ซื้อ",
     invalid_net_quantity: "ปริมาณไม่ถูกต้อง", invalid_seal_no: "กรอกเลขซีล (2–60 ตัวอักษร)", seal_no_exists: "เลขซีลนี้บันทึกแล้ว",
@@ -180,10 +186,12 @@ window.AgroLinkGroupBuyUI = (() => {
   // ------------------------------------------------------------ ประกาศ (ผู้ขาย)
   function announcementHtml(a) {
     const unit = esc(a.target_unit || "หน่วย");
-    const buyers = table(["ผู้ซื้อ", "ที่อยู่จัดส่ง", "จังหวัด", "ปริมาณ", "เงื่อนไขการรับของ"], a.buyers.map((b) => [
+    const showFair = a.buyers.some((b) => b.fairness !== undefined);
+    const fairCell = (f) => (!f || !f.n ? '<span class="muted">ยังไม่มีข้อมูล</span>' : `<span class="badge ${f.score >= 80 ? "status-approved" : (f.score >= 60 ? "status-pending" : "status-declined")}">${esc(f.score)}</span> <span class="muted">(${esc(f.n)})</span>`);
+    const buyers = table(["ผู้ซื้อ", "ที่อยู่จัดส่ง", "จังหวัด", "ปริมาณ", "เงื่อนไขการรับของ"].concat(showFair ? ["คะแนนความเป็นธรรม"] : []), a.buyers.map((b) => [
       esc(b.org_name), esc(b.delivery_address), esc(b.delivery_province), `${qty(b.quantity)} ${unit}`,
       b.receiving_snapshot ? `<span class="muted">${esc(receivingText(b.receiving_snapshot))}</span>` : '<span class="muted">-</span>',
-    ]));
+    ].concat(showFair ? [fairCell(b.fairness)] : [])));
     const canSelect = !a.is_carrier && a.accepting_offers;
     const offers = a.transport_offers.length === 0
       ? `<div class="detail-line muted">ยังไม่มีผู้ให้บริการขนส่งเสนอราคา</div>`
@@ -285,6 +293,7 @@ window.AgroLinkGroupBuyUI = (() => {
       <div class="detail-line" style="font-weight:700; margin-top:6px;">🧾 ผลประมูล — ผู้ขาย ${esc(aw.seller_name)} ${badge(AWARD_STATUS, aw.status)}</div>
       ${aw.status === "pending_approval" ? `<div class="detail-line muted">อนุมัติได้ถึง ${dt(aw.approval_deadline)} · ไม่ตอบภายในเวลาถือว่าไม่อนุมัติ</div>` : ""}
       ${aw.cancelled_reason ? `<div class="detail-line muted">เหตุผล: ${esc(aw.cancelled_reason)}</div>` : ""}
+      ${!aw.is_seller && aw.seller_fairness ? `<div class="detail-line">${fairText(aw.seller_fairness, "ของผู้ขาย")}</div>` : ""}
       ${aw.is_seller && aw.seller_fee_percent ? `<div class="detail-line muted">💳 ค่าธรรมเนียมการขาย ${qty(aw.seller_fee_percent)}% ของยอดที่ได้รับเงิน — ระบบแจ้งยอดเมื่อผู้ซื้อแต่ละรายชำระ</div>` : ""}`];
     if (mine) {
       parts.push(`
@@ -552,18 +561,136 @@ window.AgroLinkGroupBuyUI = (() => {
           <div class="field"><label>ชื่อแล็บ (ถ้าแล็บตรวจ)</label><input type="text" maxlength="200" data-qr-lab data-note="${k}"></div>
           <div class="field"><label>ตัวอย่าง (เลขซีล)</label><select data-qr-sample data-note="${k}"><option value="">—</option>${v.samples.map((sm) => `<option value="${esc(sm.sample_id)}">${esc(sm.seal_no)}</option>`).join("")}</select></div>
           <div class="field"><label>ลิงก์รายงานผล (https://)</label><input type="url" data-qr-url data-note="${k}"></div>
+          ${v.dispute && v.dispute.status === "lab_pending" ? `<div class="field"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-qr-agreed data-note="${k}" style="width:auto;" checked> ผลจากแล็บอิสระที่ตกลงกัน (${esc(v.dispute.lab_name)}) — ผูกพัน</label></div>` : ""}
         </div>
         <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-q-result data-note="${k}">บันทึกผลตรวจ</button></div>` : ""}
       </div>` : "";
     return `
       <div style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
+        <div class="detail-line">${fairText(v.counterpart_fairness, side === "buyer" ? "ของผู้ขาย" : "ของผู้ซื้อ")}</div>
         ${rulesLine}
         <div class="detail-line" style="font-weight:700; margin-top:6px;">⚖️ น้ำหนัก/ปริมาณ</div>${weighRows}
         <div class="detail-line" style="font-weight:700; margin-top:6px;">🔒 ตัวอย่าง</div>${sampleRows}
         <div class="detail-line" style="font-weight:700; margin-top:6px;">🧪 ผลตรวจ</div>${resultRows}
         ${settle}
+        ${disputeHtml(v)}
+        ${claimsHtml(v)}
         ${forms}
       </div>`;
+  }
+
+  // ------------------------------------------------------------ ห้องเจรจา · แล็บอิสระ · คืนสินค้า · เคลม · คะแนน (grant_group_buy_dispute.sql)
+  const DP_STATUS = {
+    open: ["กำลังเจรจา", "status-pending"], lab_pending: ["รอผลแล็บอิสระ", "status-active"],
+    escalated: ["ส่งทีมงาน AgroLink ชี้ขาด", "status-pending"], resolved: ["ยุติแล้ว", "status-approved"],
+  };
+  const DP_RESOLUTION = {
+    negotiated: "ตกลงกันได้", lab: "ตามผลแล็บอิสระ", returned: "คืนสินค้า", seller_accepted: "ผู้ขายยอมรับ",
+    buyer_waived: "ผู้ซื้อยกเว้นการหัก", admin_decision: "ทีมงาน AgroLink ชี้ขาด",
+  };
+  const SIDE_TH = { buyer: "ผู้ซื้อ", seller: "ผู้ขาย", admin: "ทีมงาน AgroLink", system: "ระบบ" };
+  const CLAIM_STATUS = {
+    open: ["รอผู้ขายตอบ", "status-pending"], accepted: ["ผู้ขายยอมรับ", "status-approved"], partially_accepted: ["ยอมรับบางส่วน", "status-pending"],
+    rejected: ["ผู้ขายปฏิเสธ", "status-declined"], escalated: ["ส่งทีมงานชี้ขาด", "status-pending"], decided: ["ทีมงานชี้ขาดแล้ว", "status-approved"],
+    closed: ["ปิดแล้ว", "status-approved"],
+  };
+  const CLAIM_TYPE = { hidden_defect: "ตำหนิที่พบภายหลัง", shortage: "ปริมาณขาด", damage: "เสียหาย", other: "อื่น ๆ" };
+
+  /** คะแนนความเป็นธรรม (0–100) ของคู่ค้า */
+  function fairText(f, role) {
+    if (!f || !f.n) return `<span class="muted">คะแนนความเป็นธรรม${role}: ยังไม่มีข้อมูล</span>`;
+    const tone = f.score >= 80 ? "status-approved" : (f.score >= 60 ? "status-pending" : "status-declined");
+    return `คะแนนความเป็นธรรม${role} <span class="badge ${tone}">${esc(f.score)}/100</span> <span class="muted">จาก ${esc(f.n)} รายการ</span>`;
+  }
+
+  function eventLine(e, v) {
+    const who = `<strong>${esc(SIDE_TH[e.side] || e.side)}</strong>${e.org_name ? ` <span class="muted">${esc(e.org_name)}</span>` : ""}`;
+    const unit = esc(v.quantity_unit || "");
+    let body = esc(e.message || "");
+    if (e.kind === "price_proposal") body = `เสนอ <strong>${qty(e.quantity)} ${unit} × ${money(e.unit_price)} บาท = ${money(Number(e.quantity) * Number(e.unit_price))} บาท</strong>${e.message ? ` — ${esc(e.message)}` : ""}`;
+    if (e.kind === "return_proposal") body = `เสนอคืนสินค้า <strong>${qty(e.return_quantity)} ${unit}</strong> ที่เหลือ ${qty(e.quantity)} × ${money(e.unit_price)} บาท${e.message ? ` — ${esc(e.message)}` : ""}`;
+    if (e.kind === "lab_proposal") body = `เสนอแล็บอิสระ <strong>${esc(e.lab_name)}</strong>${e.lab_contact ? ` (${esc(e.lab_contact)})` : ""}${e.message ? ` — ${esc(e.message)}` : ""}`;
+    if (e.kind === "escalate") body = `ส่งทีมงานชี้ขาด — ${esc(e.message || "")}`;
+    if (e.kind === "admin_decision") body = `ชี้ขาด ${qty(e.quantity)} ${unit} × ${money(e.unit_price)} บาท — ${esc(e.message || "")}`;
+    const PS = { open: ["รอตอบ", "status-pending"], accepted: ["ยอมรับ", "status-approved"], rejected: ["ไม่ยอมรับ", "status-declined"], superseded: ["มีข้อเสนอใหม่แทน", "status-pending"] };
+    const canAnswer = e.proposal_status === "open" && e.side !== v.my_side && ["buyer", "seller"].includes(e.side) && v.dispute.status !== "escalated";
+    return `<div class="detail-line" style="padding:4px 0; border-bottom:1px dotted var(--gray-200);"><span class="muted">${dt(e.created_at)}</span> · ${who}: ${body}
+      ${e.proposal_status ? badge(PS, e.proposal_status) : ""}
+      ${canAnswer ? `<button type="button" class="btn btn-approve btn-sm" data-gb-dp-respond="${esc(e.event_id)}" data-accept="1" data-note="${esc(v.delivery_note_id)}">ยอมรับ</button>
+        <button type="button" class="btn btn-decline btn-sm" data-gb-dp-respond="${esc(e.event_id)}" data-note="${esc(v.delivery_note_id)}">ไม่ยอมรับ</button>` : ""}</div>`;
+  }
+
+  function disputeHtml(v) {
+    const d = v.dispute;
+    if (!d) return "";
+    const k = esc(v.delivery_note_id);
+    const s = v.settlement || {};
+    const live = d.status === "open" || d.status === "lab_pending";
+    const unit = esc(v.quantity_unit || "หน่วย");
+    return `
+      <div style="margin-top:10px; padding:10px; border:1px solid var(--gray-300); border-radius:8px; background:var(--gray-50, #fafafa);">
+        <div class="detail-line" style="font-weight:700;">💬 ห้องเจรจา ${badge(DP_STATUS, d.status)}${d.resolution ? ` · ${esc(DP_RESOLUTION[d.resolution] || d.resolution)}` : ""}</div>
+        ${live ? `<div class="detail-line muted">ต้องยุติภายใน ${dt(d.due_at)} — เลยกำหนดระบบส่งทีมงาน AgroLink ชี้ขาด · ข้อเสนอใหม่แทนข้อเสนอที่ค้างอยู่ · ยอมรับแล้วผลการตรวจรับสิ้นสุดทันที</div>` : ""}
+        ${d.status === "lab_pending" ? `<div class="detail-line" style="color:#1d4ed8;">🔬 ตกลงใช้แล็บอิสระ <strong>${esc(d.lab_name)}</strong>${d.lab_contact ? ` (${esc(d.lab_contact)})` : ""} — ส่งตัวอย่างซีลเดิม แล้วบันทึกผลโดยติ๊ก "ผลจากแล็บอิสระที่ตกลงกัน" ในฟอร์มผลตรวจด้านล่าง (ใครบันทึกก็ได้ ผลผูกพันตามสูตร)</div>` : ""}
+        ${d.status === "escalated" ? `<div class="detail-line" style="color:#b54708;">ทีมงาน AgroLink กำลังพิจารณา — ส่งข้อความ/หลักฐานเพิ่มได้ แต่เสนอข้อตกลงใหม่ไม่ได้</div>` : ""}
+        ${d.admin_note ? `<div class="detail-line">ทีมงาน: ${esc(d.admin_note)}</div>` : ""}
+        <div style="margin-top:6px;">${(d.events || []).map((e) => eventLine(e, v)).join("")}</div>
+        ${d.status !== "resolved" ? `
+        <div class="form-grid" style="margin-top:8px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field" style="grid-column:1/-1;"><label>ข้อความ / เหตุผลประกอบข้อเสนอ</label><input type="text" maxlength="1000" data-dp="msg" data-note="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-gb-dp-send="message" data-note="${k}">ส่งข้อความ</button></div>
+        ${live ? `
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>เสนอราคา (บาท/${unit}) ไม่เกิน ${money(s.unit_price)}</label><input type="number" min="0" step="0.01" data-dp="price" data-note="${k}" value="${esc(s.adjusted_unit_price || "")}"></div>
+          <div class="field"><label>ปริมาณที่จ่าย (${unit})</label><input type="number" min="0" step="0.001" data-dp="qty" data-note="${k}" value="${esc(s.payable_quantity || "")}"></div>
+          <div class="field"><label>หรือ คืนสินค้า (${unit})</label><input type="number" min="0" step="0.001" data-dp="ret" data-note="${k}"></div>
+        </div>
+        <div class="action-row">
+          <button type="button" class="btn btn-primary btn-sm" data-gb-dp-send="price_proposal" data-note="${k}">เสนอราคา + ปริมาณ</button>
+          <button type="button" class="btn btn-primary btn-sm" data-gb-dp-send="return_proposal" data-note="${k}">เสนอคืนสินค้า (ที่เหลือจ่ายราคาที่กรอก)</button>
+        </div>
+        ${d.status === "open" ? `
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>แล็บอิสระที่เสนอ</label><input type="text" maxlength="200" data-dp="lab" data-note="${k}" placeholder="เช่น ศูนย์วิเคราะห์ของรัฐ/เอกชน"></div>
+          <div class="field"><label>ติดต่อแล็บ</label><input type="text" maxlength="300" data-dp="labc" data-note="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-gb-dp-send="lab_proposal" data-note="${k}">เสนอใช้แล็บอิสระ (อีกฝ่ายต้องยอมรับ)</button></div>` : ""}
+        <div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-gb-dp-escalate="${k}">ส่งทีมงาน AgroLink ชี้ขาด</button></div>` : ""}` : ""}
+      </div>`;
+  }
+
+  function claimsHtml(v) {
+    const s = v.settlement;
+    if (!s || s.status !== "accepted") return "";
+    const k = esc(v.delivery_note_id);
+    const openClaim = (v.claims || []).some((c) => ["open", "escalated"].includes(c.status));
+    const within = Date.now() - Date.parse(s.accepted_at) <= 30 * 864e5;
+    const rows = (v.claims || []).map((c) => {
+      const ck = esc(c.claim_id);
+      return `<div class="detail-line" style="padding:6px 0; border-bottom:1px dotted var(--gray-200);">
+        <strong>${esc(c.claim_no)}</strong> ${badge(CLAIM_STATUS, c.status)} · ${esc(CLAIM_TYPE[c.claim_type] || c.claim_type)} · ขอ ${money(c.amount_requested)} บาท${c.amount_agreed != null ? ` · ตกลง/ชี้ขาด <strong>${money(c.amount_agreed)} บาท</strong>` : ""}
+        <br><span class="muted">${esc(c.reason)}${c.evidence_url ? ` · <a href="${esc(c.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}${c.seller_note ? ` · ผู้ขาย: ${esc(c.seller_note)}` : ""}${c.admin_note ? ` · ทีมงาน: ${esc(c.admin_note)}` : ""}${c.status === "open" ? ` · ผู้ขายตอบภายใน ${dt(c.respond_due_at)}` : ""}</span>
+        ${v.my_side === "seller" && c.status === "open" ? `<div class="action-row">
+          <button type="button" class="btn btn-approve btn-sm" data-gb-claim-act="accept" data-claim="${ck}" data-note="${k}">ยอมรับเต็มจำนวน</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-gb-claim-act="partial" data-claim="${ck}" data-note="${k}">ยอมรับบางส่วน</button>
+          <button type="button" class="btn btn-decline btn-sm" data-gb-claim-act="reject" data-claim="${ck}" data-note="${k}">ปฏิเสธ</button></div>` : ""}
+        ${v.my_side === "buyer" && ["rejected", "partially_accepted"].includes(c.status) ? `<button type="button" class="btn btn-ghost btn-sm" data-gb-claim-act="escalate" data-claim="${ck}" data-note="${k}">ส่งทีมงานชี้ขาด</button>` : ""}
+        ${v.my_side === "buyer" && ["accepted", "partially_accepted", "decided", "rejected"].includes(c.status) ? `<button type="button" class="btn btn-ghost btn-sm" data-gb-claim-act="close" data-claim="${ck}" data-note="${k}">ปิดเคลม (ได้รับเงินคืน/ลดหนี้แล้ว หรือไม่ดำเนินการต่อ)</button>` : ""}
+      </div>`;
+    }).join("");
+    const form = v.my_side === "buyer" && !openClaim && within ? `
+      <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+        <div class="field"><label>ประเภท</label><select data-cl="type" data-note="${k}">${Object.entries(CLAIM_TYPE).map(([x, l]) => `<option value="${x}">${l}</option>`).join("")}</select></div>
+        <div class="field"><label>จำนวนเงินที่ขอ (บาท)</label><input type="number" min="1" step="0.01" data-cl="amount" data-note="${k}"></div>
+        <div class="field"><label>ลิงก์หลักฐาน (https://)</label><input type="url" data-cl="url" data-note="${k}"></div>
+        <div class="field" style="grid-column:1/-1;"><label>รายละเอียด</label><input type="text" maxlength="1000" data-cl="reason" data-note="${k}"></div>
+      </div>
+      <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-claim-new="${k}">ยื่นเคลม</button></div>
+      <p style="font-size:12px; color:var(--gray-500); margin:0;">เคลมได้ภายใน 30 วันหลังตรวจรับ · ผู้ขายตอบภายใน 7 วัน (ไม่ตอบ = ส่งทีมงานชี้ขาด) · ชำระคืน/ลดหนี้นอกระบบ</p>` : "";
+    if (!rows && !form) return "";
+    return `<div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--gray-300);">
+      <div class="detail-line" style="font-weight:700;">🧾 เคลมหลังตรวจรับ</div>${rows}${form}</div>`;
   }
 
   async function renderQuality(container, api, noteId) {
@@ -796,9 +923,10 @@ window.AgroLinkGroupBuyUI = (() => {
         } else if (b.hasAttribute("data-gb-q-result")) {
           const values = {};
           container.querySelectorAll(`[data-qr][data-note="${CSS.escape(id)}"]`).forEach((i) => { if (i.value.trim() !== "") values[i.dataset.qr] = Number(i.value); });
+          const agreed = !!(q("[data-qr-agreed]") && q("[data-qr-agreed]").checked);
           call = () => api.post(`/procurement/delivery-notes/${id}/quality-results`, {
-            values, tested_by: val("[data-qr-by]"), lab_name: val("[data-qr-lab]") || null, sample_id: val("[data-qr-sample]") || null,
-            report_url: val("[data-qr-url]") || null,
+            values, tested_by: agreed ? "lab" : val("[data-qr-by]"), lab_name: val("[data-qr-lab]") || null, sample_id: val("[data-qr-sample]") || null,
+            report_url: val("[data-qr-url]") || null, agreed_lab: agreed,
           });
           ok = "บันทึกผลตรวจแล้ว";
         } else if (b.dataset.gbSealAck) {
@@ -812,6 +940,62 @@ window.AgroLinkGroupBuyUI = (() => {
           if (action === "waive") { if (!confirm("ยอมรับสินค้าโดยไม่หักราคาคุณภาพ? (ปริมาณที่จ่ายยังเป็นไปตามน้ำหนัก) แก้ไม่ได้")) return; note = prompt("หมายเหตุ (ถ้ามี)") || null; }
           call = () => api.post(`/procurement/delivery-notes/${id}/quality-decision`, { action, note });
           ok = { accept: "ยอมรับผลการตรวจรับแล้ว", dispute: "ส่งคำขอเจรจาแล้ว", waive: "ยอมรับโดยไม่หักราคาคุณภาพแล้ว" }[action];
+        }
+        b.disabled = true;
+        try { await call(); say(ok); await renderQuality(container, api, id); } catch (err) { say(errText(err), true); b.disabled = false; }
+      } else if ((b = t("[data-gb-dp-send]")) || (b = t("[data-gb-dp-respond]")) || (b = t("[data-gb-dp-escalate]"))
+        || (b = t("[data-gb-claim-new]")) || (b = t("[data-gb-claim-act]"))) {
+        const id = b.dataset.note || b.dataset.gbDpEscalate || b.dataset.gbClaimNew;
+        const q = (sel) => container.querySelector(`${sel}[data-note="${CSS.escape(id)}"]`);
+        const val = (sel) => { const el = q(sel); return el ? el.value.trim() : ""; };
+        let call; let ok;
+        if (b.dataset.gbDpSend) {
+          const kind = b.dataset.gbDpSend;
+          const body = { kind, message: val('[data-dp="msg"]') || null };
+          if (kind === "message" && !body.message) { say("พิมพ์ข้อความก่อน", true); return; }
+          if (kind === "price_proposal") { body.unit_price = Number(val('[data-dp="price"]')); body.quantity = Number(val('[data-dp="qty"]')); }
+          if (kind === "return_proposal") {
+            if (!val('[data-dp="ret"]')) { say("กรอกปริมาณที่จะคืน", true); return; }
+            body.return_quantity = Number(val('[data-dp="ret"]'));
+            if (val('[data-dp="price"]')) body.unit_price = Number(val('[data-dp="price"]'));
+          }
+          if (kind === "lab_proposal") { body.lab_name = val('[data-dp="lab"]'); body.lab_contact = val('[data-dp="labc"]') || null; }
+          call = () => api.post(`/procurement/delivery-notes/${id}/dispute/events`, body);
+          ok = kind === "message" ? "ส่งข้อความแล้ว" : "ส่งข้อเสนอแล้ว — รออีกฝ่ายตอบ";
+        } else if (b.dataset.gbDpRespond) {
+          const accept = b.dataset.accept === "1";
+          let note = null;
+          if (accept) { if (!confirm("ยอมรับข้อเสนอนี้? ถ้าเป็นราคา/คืนสินค้า ผลการตรวจรับจะสิ้นสุดทันทีและแก้ไม่ได้")) return; } else {
+            note = prompt("เหตุผลที่ไม่ยอมรับ (อีกฝ่ายจะเห็น)"); if (!note || !note.trim()) return;
+          }
+          call = () => api.post(`/procurement/dispute-events/${b.dataset.gbDpRespond}/respond`, { accept, note });
+          ok = accept ? "ยอมรับข้อเสนอแล้ว" : "ตอบไม่ยอมรับแล้ว";
+        } else if (b.dataset.gbDpEscalate) {
+          const note = prompt("เหตุผลที่ส่งทีมงาน AgroLink ชี้ขาด (อย่างน้อย 5 ตัวอักษร)");
+          if (!note || note.trim().length < 5) return;
+          call = () => api.post(`/procurement/delivery-notes/${id}/dispute/escalate`, { note });
+          ok = "ส่งทีมงานชี้ขาดแล้ว";
+        } else if (b.dataset.gbClaimNew) {
+          call = () => api.post(`/procurement/delivery-notes/${id}/claims`, {
+            claim_type: val('[data-cl="type"]'), amount: Number(val('[data-cl="amount"]')), evidence_url: val('[data-cl="url"]') || null, reason: val('[data-cl="reason"]'),
+          });
+          ok = "ยื่นเคลมแล้ว — ผู้ขายตอบภายใน 7 วัน";
+        } else {
+          const act = b.dataset.gbClaimAct;
+          const cid = b.dataset.claim;
+          if (act === "escalate") {
+            const note = prompt("เหตุผลที่ส่งทีมงานชี้ขาด"); if (!note || note.trim().length < 5) return;
+            call = () => api.post(`/procurement/quality-claims/${cid}/escalate`, { note });
+          } else if (act === "close") {
+            if (!confirm("ปิดเคลมนี้?")) return;
+            call = () => api.post(`/procurement/quality-claims/${cid}/close`, {});
+          } else {
+            let amount; let note = null;
+            if (act === "partial") { amount = Number(prompt("จำนวนเงินที่ยอมรับ (บาท)")); if (!(amount > 0)) return; }
+            if (act !== "accept") { note = prompt("เหตุผล (ผู้ซื้อจะเห็น)"); if (!note || !note.trim()) return; }
+            call = () => api.post(`/procurement/quality-claims/${cid}/respond`, { action: act, amount, note });
+          }
+          ok = { accept: "ยอมรับเคลมแล้ว", partial: "ยอมรับบางส่วนแล้ว", reject: "ปฏิเสธเคลมแล้ว", escalate: "ส่งทีมงานชี้ขาดแล้ว", close: "ปิดเคลมแล้ว" }[act];
         }
         b.disabled = true;
         try { await call(); say(ok); await renderQuality(container, api, id); } catch (err) { say(errText(err), true); b.disabled = false; }

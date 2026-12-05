@@ -117,6 +117,21 @@ async function loadAnnouncement(client, auctionId) {
   return { ...a, buyers };
 }
 
+/** คะแนนความเป็นธรรมของผู้ซื้อแต่ละราย (ให้ผู้ขายเห็นในประกาศ) — grant_group_buy_dispute.sql · ยังไม่ได้รัน migration = ข้าม */
+async function withBuyerFairness(client, ann) {
+  try {
+    const ids = (await client.query(
+      `SELECT participant_id, org_id FROM procurement.group_buy_participant WHERE group_buy_id = $1`, [ann.group_buy_id],
+    )).rows;
+    // eslint-disable-next-line global-require
+    const f = await require('../lib/groupBuyDispute').fairness(client, ids.map((x) => x.org_id));
+    const byP = new Map(ids.map((x) => [x.participant_id, f[x.org_id] ? f[x.org_id].buyer : null]));
+    return { ...ann, buyers: ann.buyers.map((b) => ({ ...b, fairness: byP.get(b.participant_id) || null })) };
+  } catch (e) {
+    return ann;
+  }
+}
+
 async function loadOffers(client, auctionId, onlyCarrierId) {
   const params = [auctionId];
   let filter = "AND o.status = 'active'";
@@ -180,8 +195,9 @@ router.get('/group-buy-auctions/:auctionId', wrap(async (req, res) => {
     const fee = isBuyer ? null : (await client.query(
       'SELECT seller_fee_percent FROM procurement.group_buy WHERE group_buy_id = $1', [ann.group_buy_id],
     )).rows[0].seller_fee_percent;
+    const annF = isBuyer ? ann : await withBuyerFairness(client, ann);
     return {
-      ...ann, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier,
+      ...annF, transport_offers: offers, my_transport_offer_id: sel ? sel.offer_id : null, is_carrier: carrier,
       ...(isBuyer ? {} : { seller_fee_percent: fee === null ? null : Number(fee) }),
     };
   });
@@ -678,8 +694,13 @@ async function loadAward(client, groupBuyId, me) {
   const fee = isSeller ? (await client.query(
     'SELECT seller_fee_percent FROM procurement.group_buy WHERE group_buy_id = $1', [groupBuyId],
   )).rows[0].seller_fee_percent : null;
+  let sellerFairness = null;
+  try {
+    // eslint-disable-next-line global-require
+    sellerFairness = (await require('../lib/groupBuyDispute').fairness(client, [aw.seller_org_id]))[aw.seller_org_id].seller;
+  } catch (e) { sellerFairness = null; }
   return {
-    ...aw, is_seller: isSeller, is_lead: isLead, summary,
+    ...aw, is_seller: isSeller, is_lead: isLead, summary, seller_fairness: sellerFairness,
     ...(isSeller ? { seller_fee_percent: fee === null ? null : Number(fee) } : {}),
     // ผู้ซื้อทั่วไปเห็นเฉพาะต้นทุนของตน · หัวขบวนและผู้ขายเห็นทุกราย
     lines: isSeller || isLead ? lines : [mine],

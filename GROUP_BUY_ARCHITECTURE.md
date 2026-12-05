@@ -310,4 +310,23 @@ API `routes/groupBuyQuality.js` (mount `/procurement`): `GET /delivery-notes/:id
 · `settleDeemed()` ในงาน `group-buy-auction-close` · `POST /procurement/invoices` ใช้ `adjusted_amount` และต้องตรวจรับก่อนถ้าสเปกมีสูตร
 · `/delivery-notes/mine` แนบ quality_status/class/amount · ทดสอบ `test/groupBuyQuality.test.js`, `test/groupBuyQuality.db.test.js`
 
-ส่วนถัดไป (ส่วน B): ห้องเจรจาข้อโต้แย้ง (ข้อเสนอราคา/ปริมาณโต้ตอบ) · แล็บอิสระที่ทั้งสองฝ่ายเลือก · คืนสินค้า (Class D หลังเจรจา) · เคลม · คะแนนความเป็นธรรม
+
+## 17. ระยะ 2 ส่วน B — ข้อโต้แย้ง · แล็บอิสระ · คืนสินค้า · ชี้ขาด · เคลม · คะแนนความเป็นธรรม (2026-12-05)
+
+`backend/db/grant_group_buy_dispute.sql` — `quality_dispute` (1 ต่อใบส่งสินค้า; open → lab_pending | escalated → resolved; due_at = +30 วัน;
+resolution negotiated | lab | returned | seller_accepted | buyer_waived | admin_decision) · `quality_dispute_event` (ไทม์ไลน์: message,
+price_proposal, return_proposal, lab_proposal, response, escalate, lab_result, admin_decision, resolved; proposal_status open → accepted |
+rejected | superseded) · `quality_settlement.return_quantity` + accepted_how เพิ่ม negotiated | lab_binding | returned | admin_decision ·
+`quality_claim` (open → accepted | partially_accepted | rejected → escalated → decided → closed; respond_due_at +7 วัน; 1 รายการที่ยังเปิดต่อใบ)
+
+`src/lib/groupBuyDispute.js` — `ensureDispute` (เรียกเมื่อผลการตรวจรับเป็น negotiation) · `applyOutcome` (ราคา ≤ ราคาใบสั่งซื้อ, ปริมาณ+คืน ≤ ที่สั่ง)
+· `resolveDispute` · `escalateOverdue` (งาน `group-buy-auction-close`) · `fairness()` คำนวณจากข้อมูลจริง ไม่มีตาราง
+
+API `routes/groupBuyDispute.js` (ธุรกรรมเดียวต่อคำขอ): `POST /delivery-notes/:id/dispute/events`, `/dispute-events/:id/respond`,
+`/delivery-notes/:id/dispute/escalate`, `/delivery-notes/:id/claims`, `/quality-claims/:id/respond|escalate|close`, `GET /fairness?org_ids=`
+· `POST /delivery-notes/:id/quality-results` { agreed_lab: true } = ผลแล็บอิสระผูกพัน (ระหว่าง lab_pending ผลของผู้ซื้อเองไม่เปลี่ยนข้อเสนอ)
+· แอดมิน `/admin/quality-disputes` (+`/:id/decide`), `/admin/quality-claims` (+`/:id/decide`), `/admin/fairness`
+· `GET /delivery-notes/:id/quality` แนบ dispute + claims + counterpart_fairness · ประกาศแนบคะแนนผู้ซื้อ (ผู้ขายเห็น) · ใบแจ้งต้นทุนแนบ seller_fairness
+· ทดสอบ `test/groupBuyDispute.db.test.js`
+
+ส่วนถัดไป (ส่วน C): ราคา Mode A (ราคากลาง + ค่าขนส่งแยก) · หักค่าธรรมเนียมอัตโนมัติ · ค่าสมาชิกผู้ขนส่ง

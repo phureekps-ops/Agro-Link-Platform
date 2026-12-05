@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const Q = require('../lib/groupBuyQuality');
+const D = require('../lib/groupBuyDispute');
 
 const router = express.Router();
 
@@ -16,6 +17,7 @@ const router = express.Router();
  *   POST /quality-samples/:id/acknowledge               อีกฝ่ายรับทราบเลขซีล
  *   POST /delivery-notes/:id/quality-results            บันทึกผลตรวจ { sample_id?, values, tested_by: self|lab, lab_name?, report_url? }
  *   POST /delivery-notes/:id/quality-decision           ผู้ขาย: accept | dispute { note } · ผู้ซื้อ: waive (ยอมรับโดยไม่หักราคาคุณภาพ)
+ *   (ส่วน B) ผลการตรวจรับเป็น "เจรจา" → เปิดห้องเจรจาเอง (routes/groupBuyDispute.js) · ผลแล็บอิสระที่ตกลงกัน: { agreed_lab: true } = ผูกพัน
  *
  * ผลการตรวจรับคำนวณจากน้ำหนักปลายทาง (+ ต้นทาง) และผลตรวจล่าสุดที่ผู้ซื้อบันทึก (ของตนเองหรือจากแล็บ)
  * ผลของผู้ขายใช้เทียบเท่านั้น · A ยอมรับอัตโนมัติ · B/C รอผู้ขาย (ไม่ตอบภายในเวลา = ยอมรับ) · D ต้องเจรจา
@@ -37,7 +39,18 @@ const wrap = (fn) => async (req, res, next) => {
   }
   return undefined;
 };
-const db = (req, fn) => withSessionContext('organization', req.subject.subjectId, fn);
+// ทั้งคำขอในธุรกรรมเดียว — เขียนหลายตารางแล้วผิดพลาดกลางทาง = ย้อนทั้งหมด (และ FOR UPDATE มีผลจริง)
+const db = (req, fn) => withSessionContext('organization', req.subject.subjectId, async (client) => {
+  await client.query('BEGIN');
+  try {
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  }
+});
 const needUuid = (v, error) => { if (!UUID_RE.test(String(v || ''))) fail(404, error); };
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
 const optUrl = (v, error) => {
@@ -79,8 +92,11 @@ async function loadNote(client, noteId, me) {
 
 const latest = async (client, sql, params) => (await client.query(sql, params)).rows[0] || null;
 
-/** คำนวณ/ปรับข้อเสนอการตรวจรับใหม่ (ยังไม่ยอมรับเท่านั้น) — ต้องมีปริมาณปลายทาง และผลตรวจถ้าสเปกมีเกณฑ์ */
-async function refreshSettlement(client, n) {
+/**
+ * คำนวณ/ปรับข้อเสนอการตรวจรับใหม่ (ยังไม่ยอมรับเท่านั้น) — ต้องมีปริมาณปลายทาง และผลตรวจถ้าสเปกมีเกณฑ์
+ * opts.result = ผลที่ใช้คำนวณ (ค่าเริ่มต้น: ผลล่าสุดที่ผู้ซื้อบันทึก) · opts.binding = ผลแล็บอิสระที่ตกลงกัน (ไม่ใช่ D = สิ้นสุดทันที)
+ */
+async function refreshSettlement(client, n, opts = {}) {
   const cur = (await client.query('SELECT * FROM procurement.quality_settlement WHERE delivery_note_id = $1 FOR UPDATE', [n.delivery_note_id])).rows[0];
   if (cur && cur.status === 'accepted') return cur;
   const origin = await latest(client, `SELECT net_quantity FROM procurement.delivery_weighing WHERE delivery_note_id = $1 AND stage = 'origin'
@@ -88,7 +104,7 @@ async function refreshSettlement(client, n) {
   const dest = await latest(client, `SELECT net_quantity FROM procurement.delivery_weighing WHERE delivery_note_id = $1 AND stage = 'destination'
     ORDER BY recorded_at DESC LIMIT 1`, [n.delivery_note_id]);
   if (!dest) return cur || null;
-  const result = await latest(client, `SELECT result_id, measured_values FROM procurement.quality_result
+  const result = opts.result || await latest(client, `SELECT result_id, measured_values FROM procurement.quality_result
     WHERE delivery_note_id = $1 AND recorded_by_org_id = $2 ORDER BY recorded_at DESC LIMIT 1`, [n.delivery_note_id, n.buyer_org_id]);
   const has = (v) => v !== null && v !== undefined && v !== '';
   const measured = !!(n.spec && n.spec.parameters.some((p) => has(p.min) || has(p.max)));
@@ -98,10 +114,12 @@ async function refreshSettlement(client, n) {
     origin: origin ? origin.net_quantity : null, destination: dest.net_quantity, values: result ? result.measured_values : {},
   });
   if (p.missing.length) return cur || null;
+  if (opts.binding && p.status !== 'negotiation') p.status = 'accepted';
+  const how = p.status !== 'accepted' ? null : (opts.binding ? 'lab_binding' : 'auto');
   const due = p.status === 'awaiting_seller' ? new Date(Date.now() + p.seller_response_hours * 3600e3).toISOString() : null;
   const vals = [n.delivery_note_id, n.spec_id, result ? result.result_id : null, n.quantity, origin ? origin.net_quantity : null,
     dest.net_quantity, p.payable_quantity, p.quantity_basis, n.unit_price, p.quality_class, p.deduction_percent,
-    p.adjusted_unit_price, p.adjusted_amount, p.status, due, p.status === 'accepted' ? 'auto' : null];
+    p.adjusted_unit_price, p.adjusted_amount, p.status, due, how];
   const row = (await client.query(
     `INSERT INTO procurement.quality_settlement
        (delivery_note_id, spec_id, result_id, ordered_quantity, origin_quantity, destination_quantity, payable_quantity,
@@ -118,6 +136,11 @@ async function refreshSettlement(client, n) {
        dispute_note = NULL, proposed_at = now(), revision = procurement.quality_settlement.revision + 1
      RETURNING *`, vals,
   )).rows[0];
+  if (row.status === 'negotiation') await D.ensureDispute(client, n.delivery_note_id, 'system', null);
+  if (row.status === 'accepted') {
+    await D.resolveDispute(client, n.delivery_note_id, opts.binding ? 'lab' : 'negotiated', 'system',
+      opts.binding ? `ผลแล็บอิสระ Class ${row.quality_class || '-'} — สิ้นสุดตามสูตรที่ล็อกไว้` : 'ผลตรวจใหม่ผ่านเกณฑ์');
+  }
   return row;
 }
 
@@ -144,7 +167,14 @@ async function qualityView(client, n) {
       WHERE r.delivery_note_id = $1 ORDER BY r.recorded_at DESC`, [n.delivery_note_id, n.buyer_org_id],
   )).rows;
   const settlement = (await client.query('SELECT * FROM procurement.quality_settlement WHERE delivery_note_id = $1', [n.delivery_note_id])).rows[0] || null;
+  const dispute = await D.disputeView(client, n.delivery_note_id);
+  const claims = (await client.query(
+    `SELECT ${D.CLAIM_COLS} FROM procurement.quality_claim c WHERE c.delivery_note_id = $1 ORDER BY c.created_at DESC`, [n.delivery_note_id],
+  )).rows;
+  const counterpart = n.side === 'buyer' ? n.seller_org_id : n.buyer_org_id;
+  const fair = (await D.fairness(client, [counterpart]))[counterpart];
   return {
+    dispute, claims, counterpart_fairness: n.side === 'buyer' ? fair.seller : fair.buyer,
     delivery_note_id: n.delivery_note_id, delivery_note_no: n.delivery_note_no, my_side: n.side, status: n.status,
     product_description: n.product_description, quantity: n.quantity, quantity_unit: n.quantity_unit, unit_price: n.unit_price,
     amount: n.amount, buyer_name: n.buyer_name, seller_name: n.seller_name,
@@ -255,7 +285,8 @@ router.post('/delivery-notes/:id/quality-results', wrap(async (req, res) => {
   const testedBy = str(b.tested_by) || 'self';
   if (!['self', 'lab'].includes(testedBy)) fail(400, 'invalid_tested_by');
   const lab = str(b.lab_name) || null;
-  if (testedBy === 'lab' && (!lab || lab.length > 200)) fail(400, 'lab_name_required');
+  // แล็บอิสระที่ตกลงกันในห้องเจรจา (agreed_lab) ใช้ชื่อแล็บจากข้อตกลง
+  if (testedBy === 'lab' && b.agreed_lab !== true && (!lab || lab.length > 200)) fail(400, 'lab_name_required');
   const reportUrl = optUrl(b.report_url, 'invalid_report_url');
   const note = str(b.note) || null;
   if (note && note.length > 500) fail(400, 'invalid_note');
@@ -282,6 +313,13 @@ router.post('/delivery-notes/:id/quality-results', wrap(async (req, res) => {
       if (!s) fail(404, 'sample_not_found');
       sampleId = s.sample_id;
     }
+    const agreedLab = b.agreed_lab === true;
+    let dispute = null;
+    if (agreedLab) {
+      dispute = (await client.query('SELECT * FROM procurement.quality_dispute WHERE delivery_note_id = $1 FOR UPDATE', [n.delivery_note_id])).rows[0];
+      if (!dispute || dispute.status !== 'lab_pending') fail(409, 'no_agreed_lab');
+      if (testedBy !== 'lab') fail(400, 'invalid_tested_by');
+    }
     const ev = Q.evaluate(n.spec, values);
     const r = (await client.query(
       `INSERT INTO procurement.quality_result
@@ -289,11 +327,27 @@ router.post('/delivery-notes/:id/quality-results', wrap(async (req, res) => {
           evaluation, note, recorded_by_org_id)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10, $11)
        RETURNING result_id, quality_class, deduction_percent, recorded_at`,
-      [n.delivery_note_id, sampleId, testedBy === 'lab' ? 'lab' : n.side, testedBy === 'lab' ? lab : null, reportUrl,
+      [n.delivery_note_id, sampleId, testedBy === 'lab' ? 'lab' : n.side, testedBy === 'lab' ? (agreedLab ? dispute.lab_name : lab) : null, reportUrl,
         JSON.stringify(values), ev.missing.length ? null : ev.quality_class, ev.deduction_percent, JSON.stringify(ev.lines), note,
         req.subject.subjectId],
     )).rows[0];
-    const settlement = n.side === 'buyer' ? await refreshSettlement(client, n) : null;
+    let settlement = null;
+    if (agreedLab) {
+      // ผลแล็บอิสระที่ทั้งสองฝ่ายตกลง: ผูกพัน — ใครบันทึกก็ได้
+      await client.query(
+        `INSERT INTO procurement.quality_dispute_event (dispute_id, side, kind, message, org_id)
+         VALUES ($1, $2, 'lab_result', $3, $4)`,
+        [dispute.dispute_id, n.side, `ผล ${dispute.lab_name}: Class ${ev.missing.length ? '-' : ev.quality_class} หัก ${ev.deduction_percent}%`, req.subject.subjectId],
+      );
+      settlement = await refreshSettlement(client, n, { result: { result_id: r.result_id, measured_values: values }, binding: true });
+      if (!settlement || settlement.status !== 'accepted') {
+        await client.query(`UPDATE procurement.quality_dispute SET status = 'open' WHERE dispute_id = $1 AND status = 'lab_pending'`, [dispute.dispute_id]);
+      }
+    } else if (n.side === 'buyer') {
+      const d = (await client.query(`SELECT status FROM procurement.quality_dispute WHERE delivery_note_id = $1`, [n.delivery_note_id])).rows[0];
+      // ระหว่างรอผลแล็บอิสระ ผลของผู้ซื้อเองไม่เปลี่ยนข้อเสนอ
+      if (!d || d.status !== 'lab_pending') settlement = await refreshSettlement(client, n);
+    }
     await logAccess(client, 'write', 'procurement.quality_result', r.result_id);
     return { result: { ...r, missing: ev.missing, lines: ev.lines }, settlement };
   });
@@ -318,6 +372,7 @@ router.post('/delivery-notes/:id/quality-decision', wrap(async (req, res) => {
         `UPDATE procurement.quality_settlement SET status = 'accepted', accepted_how = 'seller', accepted_at = now()
           WHERE delivery_note_id = $1 RETURNING *`, [n.delivery_note_id],
       )).rows[0];
+      await D.resolveDispute(client, n.delivery_note_id, 'seller_accepted', 'seller', note || 'ผู้ขายยอมรับผลการตรวจรับ');
     } else if (action === 'dispute') {
       if (n.side !== 'seller') fail(403, 'seller_only');
       if (s.status !== 'awaiting_seller') fail(409, 'quality_not_awaiting_seller');
@@ -326,6 +381,7 @@ router.post('/delivery-notes/:id/quality-decision', wrap(async (req, res) => {
         `UPDATE procurement.quality_settlement SET status = 'negotiation', dispute_note = $2, seller_response_due = NULL
           WHERE delivery_note_id = $1 RETURNING *`, [n.delivery_note_id, note],
       )).rows[0];
+      await D.ensureDispute(client, n.delivery_note_id, 'seller', note);
     } else {
       // ผู้ซื้อยอมรับโดยไม่หักราคาคุณภาพ (ปริมาณที่จ่ายยังเป็นไปตามน้ำหนัก)
       if (n.side !== 'buyer') fail(403, 'buyer_only');
@@ -335,6 +391,7 @@ router.post('/delivery-notes/:id/quality-decision', wrap(async (req, res) => {
                 adjusted_unit_price = unit_price, adjusted_amount = round(payable_quantity * unit_price, 2), dispute_note = $2
           WHERE delivery_note_id = $1 RETURNING *`, [n.delivery_note_id, note],
       )).rows[0];
+      await D.resolveDispute(client, n.delivery_note_id, 'buyer_waived', 'buyer', note || 'ผู้ซื้อยอมรับโดยไม่หักราคาคุณภาพ');
     }
     await logAccess(client, 'write', 'procurement.quality_settlement', n.delivery_note_id);
     return row;
@@ -344,3 +401,5 @@ router.post('/delivery-notes/:id/quality-decision', wrap(async (req, res) => {
 
 module.exports = router;
 module.exports.settleDeemed = settleDeemed;
+module.exports.loadNote = loadNote;
+module.exports.qualityView = qualityView;

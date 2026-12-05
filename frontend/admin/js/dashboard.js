@@ -27,6 +27,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ตลาดข้าวสารส่งออก (หยง)",
   "seller-fees": "ค่าธรรมเนียมการขาย",
+  "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   support: "ข้อความสนับสนุน",
 };
@@ -2632,6 +2633,130 @@ document.getElementById("specListSection").addEventListener("click", async (e) =
 });
 
 // ============================================================
+// ⚖️ ข้อพิพาทการตรวจรับ + เคลม + คะแนนความเป็นธรรม (backend/src/routes/admin.js /admin/quality-*, /admin/fairness)
+// ============================================================
+const QD_STATUS_TH = { open: "กำลังเจรจา", lab_pending: "รอผลแล็บอิสระ", escalated: "รอทีมงานชี้ขาด", resolved: "ยุติแล้ว" };
+const QD_SIDE_TH = { buyer: "ผู้ซื้อ", seller: "ผู้ขาย", admin: "ทีมงาน", system: "ระบบ" };
+const QC_STATUS_TH = {
+  open: "รอผู้ขายตอบ", accepted: "ผู้ขายยอมรับ", partially_accepted: "ยอมรับบางส่วน", rejected: "ผู้ขายปฏิเสธ",
+  escalated: "รอทีมงานชี้ขาด", decided: "ชี้ขาดแล้ว", closed: "ปิดแล้ว",
+};
+const qMoney = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+async function loadQualityDisputes() {
+  const el = document.getElementById("qdList");
+  if (!el) return;
+  const st = document.getElementById("qdFilter").value;
+  try {
+    const rows = await AgroLinkAdminAPI.get(`/admin/quality-disputes${st ? `?status=${st}` : ""}`);
+    el.innerHTML = rows.length ? rows.map((d) => {
+      const k = escapeHtml(d.dispute_id);
+      const ev = (d.events || []).map((e) => `<div class="detail-line muted">${thaiDateTime(e.created_at)} · <strong>${escapeHtml(QD_SIDE_TH[e.side] || e.side)}</strong>
+        ${escapeHtml(e.kind)}${e.unit_price != null ? ` · ${Number(e.quantity)} × ${qMoney(e.unit_price)}` : ""}${e.return_quantity ? ` · คืน ${Number(e.return_quantity)}` : ""}${e.lab_name ? ` · แล็บ ${escapeHtml(e.lab_name)}` : ""}${e.message ? ` — ${escapeHtml(e.message)}` : ""}${e.proposal_status ? ` [${escapeHtml(e.proposal_status)}]` : ""}</div>`).join("");
+      return `
+      <div class="item-card">
+        <div class="row"><span class="title">${escapeHtml(d.delivery_note_no)} — ${escapeHtml(d.product_description)}</span><span class="badge ${d.status === "escalated" ? "status-pending" : (d.status === "resolved" ? "status-approved" : "status-active")}">${escapeHtml(QD_STATUS_TH[d.status] || d.status)}</span></div>
+        <div class="detail-line">ผู้ขาย ${escapeHtml(d.seller_name)} → ผู้ซื้อ ${escapeHtml(d.buyer_name)} · Class ${escapeHtml(d.quality_class || "-")} · ใบสั่งซื้อ ${Number(d.ordered_quantity)} ${escapeHtml(d.quantity_unit || "")} × ${qMoney(d.unit_price)} · ข้อเสนอปัจจุบัน ${Number(d.payable_quantity)} × ${qMoney(d.adjusted_unit_price)} = ${qMoney(d.adjusted_amount)}</div>
+        <div class="detail-line muted">เปิดโดย ${escapeHtml(QD_SIDE_TH[d.opened_by_side] || d.opened_by_side)} · กำหนดยุติ ${thaiDateTime(d.due_at)}${d.escalated_at ? ` · ส่งชี้ขาด ${thaiDateTime(d.escalated_at)} (${escapeHtml(QD_SIDE_TH[d.escalated_by] || "")})` : ""}${d.resolution ? ` · ยุติ: ${escapeHtml(d.resolution)}` : ""}</div>
+        <details style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px;">ไทม์ไลน์ (${(d.events || []).length})</summary>${ev}</details>
+        ${d.status !== "resolved" ? `
+        <div class="form-grid" style="margin-top:6px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>ราคาต่อหน่วยที่ชี้ขาด (≤ ${qMoney(d.unit_price)})</label><input type="number" min="0" step="0.01" data-qd="price" data-d="${k}" value="${escapeHtml(d.adjusted_unit_price || "")}"></div>
+          <div class="field"><label>ปริมาณที่จ่าย</label><input type="number" min="0" step="0.001" data-qd="qty" data-d="${k}" value="${escapeHtml(d.payable_quantity || "")}"></div>
+          <div class="field"><label>ปริมาณที่คืน</label><input type="number" min="0" step="0.001" data-qd="ret" data-d="${k}" value="0"></div>
+          <div class="field" style="grid-column:1/-1;"><label>เหตุผลการชี้ขาด (ทั้งสองฝ่ายเห็น)</label><input type="text" maxlength="1000" data-qd="note" data-d="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-qd-decide="${k}">ชี้ขาด — ผลการตรวจรับสิ้นสุด</button></div>` : ""}
+      </div>`;
+    }).join("") : '<div class="empty-state">ไม่มีรายการ</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+
+async function loadQualityClaims() {
+  const el = document.getElementById("qcList");
+  if (!el) return;
+  const st = document.getElementById("qcFilter").value;
+  try {
+    const rows = await AgroLinkAdminAPI.get(`/admin/quality-claims${st ? `?status=${st}` : ""}`);
+    el.innerHTML = rows.length ? rows.map((c) => {
+      const k = escapeHtml(c.claim_id);
+      return `
+      <div class="item-card">
+        <div class="row"><span class="title">${escapeHtml(c.claim_no)} — ${escapeHtml(c.delivery_note_no)}</span><span class="badge ${c.status === "escalated" ? "status-pending" : "status-active"}">${escapeHtml(QC_STATUS_TH[c.status] || c.status)}</span></div>
+        <div class="detail-line">ผู้ซื้อ ${escapeHtml(c.buyer_name)} เคลมผู้ขาย ${escapeHtml(c.seller_name)} · ขอ <strong>${qMoney(c.amount_requested)}</strong> จากยอดตรวจรับ ${qMoney(c.settled_amount)}${c.amount_agreed != null ? ` · ตกลง/ชี้ขาด ${qMoney(c.amount_agreed)}` : ""}</div>
+        <div class="detail-line muted">${escapeHtml(c.reason)}${c.evidence_url ? ` · <a href="${escapeHtml(c.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}${c.seller_note ? ` · ผู้ขาย: ${escapeHtml(c.seller_note)}` : ""}${c.admin_note ? ` · ${escapeHtml(c.admin_note)}` : ""}</div>
+        ${["open", "escalated", "rejected", "partially_accepted"].includes(c.status) ? `
+        <div class="form-grid" style="margin-top:6px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>จำนวนที่ชี้ขาด (บาท · 0 = ไม่มีมูล)</label><input type="number" min="0" step="0.01" data-qc="amount" data-c="${k}"></div>
+          <div class="field" style="grid-column:span 2;"><label>เหตุผล</label><input type="text" maxlength="1000" data-qc="note" data-c="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-qc-decide="${k}">ชี้ขาดเคลม</button></div>` : ""}
+      </div>`;
+    }).join("") : '<div class="empty-state">ไม่มีรายการ</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+
+async function loadFairness() {
+  const el = document.getElementById("fairList");
+  if (!el) return;
+  try {
+    const rows = await AgroLinkAdminAPI.get("/admin/fairness");
+    const cell = (f) => (!f || !f.n ? "-" : `<strong>${f.score}</strong> <span style="color:var(--gray-500);">(${f.n})</span>`);
+    el.innerHTML = rows.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead><tr>${["องค์กร", "ในฐานะผู้ขาย", "ตามสเปก/ข้อพิพาท/เคลม/ไม่ตอบ", "ในฐานะผู้ซื้อ", "เคลมไม่มีมูล/จ่ายตรงเวลา"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((o) => `<tr>${[escapeHtml(o.org_name), cell(o.seller),
+        o.seller && o.seller.n ? `${o.seller.ok}/${o.seller.n} · ${o.seller.disputes} · ${o.seller.claims_upheld} · ${o.seller.deemed}` : "-",
+        cell(o.buyer), o.buyer && o.buyer.n ? `${o.buyer.unfounded_claims} · ${o.buyer.paid_on_time}/${o.buyer.invoiced}` : "-",
+      ].map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200);">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : '<div class="empty-state">ยังไม่มีการตรวจรับที่ยุติแล้ว</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("qdFilter")?.addEventListener("change", loadQualityDisputes);
+document.getElementById("qcFilter")?.addEventListener("change", loadQualityClaims);
+document.getElementById("qdList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-qd-decide]");
+  if (!b) return;
+  const id = b.dataset.qdDecide;
+  const f = (k) => document.querySelector(`[data-qd="${k}"][data-d="${CSS.escape(id)}"]`).value.trim();
+  if (f("note").length < 5) { toast("กรอกเหตุผลการชี้ขาด (อย่างน้อย 5 ตัวอักษร)", true); return; }
+  if (!confirm(`ชี้ขาด ${f("qty")} × ${f("price")} บาท (คืน ${f("ret") || 0})? ผลการตรวจรับสิ้นสุดและแก้ไม่ได้`)) return;
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.post(`/admin/quality-disputes/${id}/decide`, {
+      unit_price: Number(f("price")), quantity: Number(f("qty")), return_quantity: Number(f("ret") || 0), note: f("note"),
+    });
+    toast("ชี้ขาดแล้ว");
+    await Promise.all([loadQualityDisputes(), loadFairness()]);
+  } catch (err) {
+    const c = err.body && err.body.error;
+    toast(`ไม่สำเร็จ: ${{ invalid_unit_price: "ราคาเกินราคาในใบสั่งซื้อ", invalid_quantity: "ปริมาณ + ที่คืน เกินที่สั่ง", dispute_resolved: "ยุติไปแล้ว" }[c] || c || err.message}`, true);
+    b.disabled = false;
+  }
+});
+document.getElementById("qcList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-qc-decide]");
+  if (!b) return;
+  const id = b.dataset.qcDecide;
+  const f = (k) => document.querySelector(`[data-qc="${k}"][data-c="${CSS.escape(id)}"]`).value.trim();
+  if (f("amount") === "" || f("note").length < 5) { toast("กรอกจำนวนเงินและเหตุผล", true); return; }
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.post(`/admin/quality-claims/${id}/decide`, { amount: Number(f("amount")), note: f("note") });
+    toast("ชี้ขาดเคลมแล้ว");
+    await Promise.all([loadQualityClaims(), loadFairness()]);
+  } catch (err) {
+    toast(`ไม่สำเร็จ: ${(err.body && err.body.error) || err.message}`, true);
+    b.disabled = false;
+  }
+});
+
+// ============================================================
 // 💳 ค่าธรรมเนียมการขายจากผู้ขาย (backend/src/routes/admin.js /admin/seller-fees/*, ข้อตัดสินใจที่ 7)
 // ============================================================
 const FEE_CATEGORY_TH = {
@@ -3650,6 +3775,9 @@ loadProductSpecs();
 loadRiceTrade();
 loadSellerFeeSettings();
 loadSellerFeeCharges();
+loadQualityDisputes();
+loadQualityClaims();
+loadFairness();
 initCapitalTopup();
 initSupport();
 initProductiveAlliance();
