@@ -2201,7 +2201,7 @@ function groupBuyCard(gb) {
       <div class="detail-line" style="font-weight:700;">${groupBuyProgressLine(gb)}</div>
       ${gb.spec_code ? `<div class="detail-line">📐 สเปก ${escapeHtml(gb.spec_code)} v${gb.spec_version} — ${escapeHtml(gb.spec_name || "")}</div>` : ""}
       <div class="detail-line muted">ปิดรับสมัครภายใน ${thaiDateTime(gb.closes_at)}${readyToConvert ? " — พร้อมแปลงเป็นประมูลแล้ว" : ""}</div>
-      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}${gb.seller_fee_percent != null ? ` · ค่าธรรมเนียมการขาย ${Number(gb.seller_fee_percent)}% (ล็อกแล้ว · ${escapeHtml({ round: "รายรอบ", category: "รายหมวด", default: "ค่าเริ่มต้น" }[gb.seller_fee_source] || "")})` : ""}</div>` : ""}
+      ${gb.status === "converted" ? `<div class="detail-line muted">สหกรณ์หัวขบวน: ${escapeHtml(gb.lead_org_name || "-")}${gb.pricing_mode ? ` · ${gb.pricing_mode === "split" ? "ราคากลาง + ค่าขนส่งแยก (Mode A)" : "ราคาส่งถึงรายปลายทาง (Mode B)"}` : ""}${gb.seller_fee_percent != null ? ` · ค่าธรรมเนียมการขาย ${Number(gb.seller_fee_percent)}% (ล็อกแล้ว · ${escapeHtml({ round: "รายรอบ", category: "รายหมวด", default: "ค่าเริ่มต้น" }[gb.seller_fee_source] || "")})` : ""}</div>` : ""}
       ${gb.status === "collecting" ? `
         <div class="action-row">
           <button type="button" class="btn btn-approve btn-sm" data-toggle-convert-form="${gb.group_buy_id}">แปลงเป็นประมูล (เลือกสหกรณ์หัวขบวน)</button>
@@ -2298,6 +2298,13 @@ function convertFormHtml(groupBuyId, participants, detail) {
             <option value="48" selected>48 ชั่วโมง</option>
             <option value="72">72 ชั่วโมง</option>
             <option value="168">7 วัน</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="convertPricingMode-${groupBuyId}">รูปแบบราคา</label>
+          <select id="convertPricingMode-${groupBuyId}">
+            <option value="delivered" selected>Mode B — ราคาส่งถึงรายปลายทาง (รวมค่าขนส่ง)</option>
+            <option value="split">Mode A — ราคาสินค้ากลาง + ค่าขนส่งแยกรายปลายทาง</option>
           </select>
         </div>
         <div class="field">
@@ -2436,6 +2443,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         bid_visibility: bidVisibility,
         spec_id: document.getElementById(`convertSpec-${groupBuyId}`).value || null,
         seller_fee_percent: document.getElementById(`convertSellerFee-${groupBuyId}`).value.trim() || null,
+        pricing_mode: document.getElementById(`convertPricingMode-${groupBuyId}`).value,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
@@ -2797,34 +2805,44 @@ async function loadSellerFeeSettings() {
     el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
   }
 }
-async function loadSellerFeeCharges() {
-  const el = document.getElementById("sellerFeeCharges");
+// kind: seller = ค่าธรรมเนียมการขาย (ผู้ขาย) · transport = ค่าธรรมเนียมขนส่ง (ผู้ขนส่ง) — grant_platform_fee_auto.sql
+const FEE_KINDS = {
+  seller: { el: "sellerFeeCharges", filter: "sellerFeeFilter", api: "seller-fees", who: "ผู้ขาย" },
+  transport: { el: "transportFeeCharges", filter: "transportFeeFilter", api: "transport-fees", who: "ผู้ขนส่ง" },
+};
+async function loadTransportFeeCharges() { return loadSellerFeeCharges("transport"); }
+async function loadSellerFeeCharges(kind = "seller") {
+  const K = FEE_KINDS[kind];
+  const el = document.getElementById(K.el);
   if (!el) return;
-  const status = document.getElementById("sellerFeeFilter").value;
+  if (kind === "seller") { loadTransportFeeCharges(); loadCarrierMembershipAdmin(); }
+  const status = document.getElementById(K.filter).value;
   try {
-    const rows = await AgroLinkAdminAPI.get(`/admin/seller-fees/charges${status ? `?status=${status}` : ""}`);
+    const rows = await AgroLinkAdminAPI.get(`/admin/${K.api}/charges${status ? `?status=${status}` : ""}`);
     const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     el.innerHTML = rows.length ? rows.map((c) => {
       const [label, cls] = FEE_STATUS_TH[c.status] || [c.status, "status-pending"];
       const k = escapeHtml(c.charge_id);
       return `
       <div class="item-card">
-        <div class="row"><span class="title">${escapeHtml(c.charge_no)} — ${escapeHtml(c.seller_name)}</span><span class="badge ${cls}">${label}</span></div>
-        <div class="detail-line"><strong>${money(c.fee_amount)} บาท</strong> = ${money(c.base_amount)} × ${Number(c.fee_percent)}% · ใบแจ้งหนี้ ${escapeHtml(c.invoice_no)} · ${escapeHtml(c.product_description)}</div>
+        <div class="row"><span class="title">${escapeHtml(c.charge_no)} — ${escapeHtml(kind === "transport" ? c.carrier_name : c.seller_name)}</span><span class="badge ${cls}">${label}</span></div>
+        <div class="detail-line"><strong>${money(c.fee_amount)} บาท</strong> = ${money(c.base_amount)} × ${Number(c.fee_percent)}% · ${kind === "transport" ? `ค่าขนส่งจาก ${escapeHtml(c.seller_name)}${c.booking_payment_method ? ` (${c.booking_payment_method === "ledger" ? "จ่ายผ่านบัญชี AgroLink" : "ผู้ขายบันทึกว่าโอนนอกระบบ"})` : ""}` : `ใบแจ้งหนี้ ${escapeHtml(c.invoice_no)}`} · ${escapeHtml(c.product_description)}</div>
+        ${c.settled_via === "ledger_auto" ? '<div class="detail-line" style="color:var(--green-800);">✅ หักอัตโนมัติจากบัญชี AgroLink</div>' : ""}
         <div class="detail-line muted">ครบกำหนด ${escapeHtml(c.due_date)}${c.status === "due" && c.due_date < bkkToday() ? ' <span style="color:#b42318;">(เลยกำหนด)</span>' : ""}${c.reported_at ? ` · แจ้งโอน ${escapeHtml(c.paid_on || "")} อ้างอิง ${escapeHtml(c.bank_ref || "")}` : ""}${c.evidence_url ? ` · <a href="${escapeHtml(c.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}</div>
-        ${c.report_note ? `<div class="detail-line muted">ผู้ขาย: ${escapeHtml(c.report_note)}</div>` : ""}
+        ${c.report_note ? `<div class="detail-line muted">${K.who}: ${escapeHtml(c.report_note)}</div>` : ""}
         ${c.decision_note ? `<div class="detail-line muted">ทีมงาน: ${escapeHtml(c.decision_note)}</div>` : ""}
         ${["due", "reported"].includes(c.status) ? `<div class="action-row">
-          <button type="button" class="btn btn-approve btn-sm" data-fee-act="confirm" data-charge="${k}">ยืนยันรับเงิน</button>
-          ${c.status === "reported" ? `<button type="button" class="btn btn-decline btn-sm" data-fee-act="reject" data-charge="${k}">ไม่พบยอดโอน</button>` : ""}
-          <button type="button" class="btn btn-ghost btn-sm" data-fee-act="waive" data-charge="${k}">ยกเว้น</button></div>` : ""}
+          <button type="button" class="btn btn-approve btn-sm" data-fee-act="confirm" data-fee-kind="${kind}" data-charge="${k}">ยืนยันรับเงิน</button>
+          ${c.status === "reported" ? `<button type="button" class="btn btn-decline btn-sm" data-fee-act="reject" data-fee-kind="${kind}" data-charge="${k}">ไม่พบยอดโอน</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-fee-act="waive" data-fee-kind="${kind}" data-charge="${k}">ยกเว้น</button></div>` : ""}
       </div>`;
     }).join("") : '<div class="empty-state">ไม่มีรายการ</div>';
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
   }
 }
-document.getElementById("sellerFeeFilter")?.addEventListener("change", loadSellerFeeCharges);
+document.getElementById("sellerFeeFilter")?.addEventListener("change", () => loadSellerFeeCharges("seller"));
+document.getElementById("transportFeeFilter")?.addEventListener("change", loadTransportFeeCharges);
 document.getElementById("sellerFeeRates")?.addEventListener("click", async (e) => {
   const save = e.target.closest("[data-fee-save]");
   const clear = e.target.closest("[data-fee-clear]");
@@ -2857,27 +2875,135 @@ document.getElementById("sellerFeeRates")?.addEventListener("click", async (e) =
     toast(`บันทึกไม่สำเร็จ: ${errTh(err)}`, true);
   }
 });
-document.getElementById("sellerFeeCharges")?.addEventListener("click", async (e) => {
+async function onFeeChargeClick(e) {
   const b = e.target.closest("[data-fee-act]");
   if (!b) return;
+  const kind = b.dataset.feeKind || "seller";
   const act = b.dataset.feeAct;
   let note = null;
   if (act === "confirm") {
     if (!confirm("ยืนยันว่าได้รับค่าธรรมเนียมรายการนี้แล้ว?")) return;
   } else {
-    note = prompt(act === "reject" ? "เหตุผล (ผู้ขายจะเห็น เช่น ยังไม่พบยอดเข้าบัญชี)" : "เหตุผลที่ยกเว้น");
+    note = prompt(act === "reject" ? `เหตุผล (${FEE_KINDS[kind].who}จะเห็น เช่น ยังไม่พบยอดเข้าบัญชี)` : "เหตุผลที่ยกเว้น");
     if (!note || !note.trim()) return;
   }
   b.disabled = true;
   try {
-    await AgroLinkAdminAPI.post(`/admin/seller-fees/charges/${b.dataset.charge}/${act}`, { note });
-    toast({ confirm: "ยืนยันรับเงินแล้ว", reject: "ส่งกลับให้ผู้ขายแจ้งใหม่แล้ว", waive: "ยกเว้นแล้ว" }[act]);
-    await loadSellerFeeCharges();
+    await AgroLinkAdminAPI.post(`/admin/${FEE_KINDS[kind].api}/charges/${b.dataset.charge}/${act}`, { note });
+    toast({ confirm: "ยืนยันรับเงินแล้ว", reject: `ส่งกลับให้${FEE_KINDS[kind].who}แจ้งใหม่แล้ว`, waive: "ยกเว้นแล้ว" }[act]);
+    await loadSellerFeeCharges(kind);
   } catch (err) {
     toast(`ไม่สำเร็จ: ${err.message || ""}`, true);
     b.disabled = false;
   }
+}
+document.getElementById("sellerFeeCharges")?.addEventListener("click", onFeeChargeClick);
+
+// ---------------------------------------------------------------- ค่าสมาชิกผู้ขนส่ง รายคัน (grant_carrier_membership.sql)
+const CM_WHEEL_TH = { pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+const CM_PAY_TH = { reported: ["รอตรวจ", "status-pending"], confirmed: ["ยืนยันแล้ว", "status-approved"], rejected: ["ไม่พบยอด", "status-declined"] };
+async function loadCarrierMembershipAdmin() {
+  const el = document.getElementById("carrierMembershipAdmin");
+  if (!el) return;
+  const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  try {
+    const d = await AgroLinkAdminAPI.get("/admin/carrier-membership");
+    const cfg = d.config || {};
+    const pending = d.payments.filter((p) => p.status === "reported");
+    el.innerHTML = `
+      <div class="panel">
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+          ${d.rates.map((r) => `
+            <div class="field"><label>${escapeHtml(CM_WHEEL_TH[r.wheel_class])} — บาท/คัน/เดือน</label><input type="number" min="0" step="0.01" data-cm-rate="${r.wheel_class}" data-cm-plan="monthly_fee" value="${Number(r.monthly_fee)}"></div>
+            <div class="field"><label>${escapeHtml(CM_WHEEL_TH[r.wheel_class])} — บาท/คัน/ปี</label><input type="number" min="0" step="0.01" data-cm-rate="${r.wheel_class}" data-cm-plan="yearly_fee" value="${Number(r.yearly_fee)}"></div>`).join("")}
+          <div class="field"><label>ผ่อนผันหลังหมดอายุ (วัน)</label><input type="number" min="0" max="60" id="cmGrace" value="${Number(cfg.grace_days ?? 7)}"></div>
+          <div class="field"><label>วิธีชำระที่แสดงให้ผู้ขนส่ง</label><input type="text" maxlength="1000" id="cmInstructions" value="${escapeHtml(cfg.payment_instructions || "")}" placeholder="เว้นว่าง = ใช้วิธีชำระของค่าธรรมเนียม"></div>
+        </div>
+        <label style="display:flex; gap:8px; align-items:center; margin:8px 0;"><input type="checkbox" id="cmRequired" ${cfg.required ? "checked" : ""}> <strong>บังคับเก็บค่าสมาชิก</strong> (ปิด = ช่วงนำร่อง ฟรี)</label>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="cmSave">บันทึกอัตราและการตั้งค่า</button></div>
+      </div>
+      <div class="detail-line" style="font-weight:700; margin-top:12px;">แจ้งโอนรอตรวจ (${pending.length})</div>
+      ${d.payments.slice(0, 30).map((p) => {
+        const [label, cls] = CM_PAY_TH[p.status] || [p.status, ""];
+        return `
+        <div class="item-card">
+          <div class="row"><span class="title">${escapeHtml(p.payment_no)} — ${escapeHtml(p.org_name)}</span><span class="badge ${cls}">${label}</span></div>
+          <div class="detail-line"><strong>${money(p.amount)} บาท</strong> · ${p.plan === "yearly" ? "รายปี" : "รายเดือน"} × ${p.periods} · โอน ${escapeHtml(p.paid_on)} อ้างอิง ${escapeHtml(p.bank_ref)}${p.evidence_url ? ` · <a href="${escapeHtml(p.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}</div>
+          <div class="detail-line muted">${p.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || v.wheel_class)}) ${money(v.amount)}${v.period_to ? ` → ถึง ${escapeHtml(v.period_to)}` : ""}`).join(" · ")}</div>
+          ${p.decision_note ? `<div class="detail-line muted">ทีมงาน: ${escapeHtml(p.decision_note)}</div>` : ""}
+          ${p.status === "reported" ? `<div class="action-row">
+            <button type="button" class="btn btn-approve btn-sm" data-cm-pay="confirm" data-id="${escapeHtml(p.payment_id)}">ยืนยันรับเงิน (ต่ออายุรถ)</button>
+            <button type="button" class="btn btn-decline btn-sm" data-cm-pay="reject" data-id="${escapeHtml(p.payment_id)}">ไม่พบยอดโอน</button></div>` : ""}
+        </div>`;
+      }).join("") || '<div class="empty-state">ยังไม่มีการแจ้งโอน</div>'}
+      <div class="detail-line" style="font-weight:700; margin-top:12px;">ผู้ให้บริการขนส่ง (${d.carriers.length})</div>
+      ${d.carriers.map((c) => `
+        <div class="item-card">
+          <div class="row"><span class="title">${escapeHtml(c.org_name)}</span>
+            <span class="badge ${c.member_status === "member" ? "status-approved" : "status-declined"}">${c.member_status === "member" ? "สมาชิก" : "ยังไม่ใช่สมาชิก"}</span></div>
+          <div class="detail-line muted">${c.status === "suspended" ? `ถูกระงับ: ${escapeHtml(c.note || "")} · ` : ""}${c.waived ? `ยกเว้นค่าสมาชิก${c.note ? `: ${escapeHtml(c.note)}` : ""} · ` : ""}รถ ${c.vehicles.length} คัน · ใช้รับงานได้ ${c.vehicles.filter((v) => v.covered).length} คัน</div>
+          ${c.vehicles.length ? `<div class="detail-line">${c.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || "ไม่ระบุประเภท")}) ${v.paid_until ? `ถึง ${escapeHtml(v.paid_until)}` : ""} ${v.covered ? "✅" : "⛔"}
+            <button type="button" class="btn btn-ghost btn-sm" data-cm-vehicle="${escapeHtml(v.carrier_vehicle_id)}" data-current="${escapeHtml(v.paid_until || "")}">ตั้งวันหมดอายุ</button>`).join("<br>")}</div>` : ""}
+          <div class="action-row">
+            ${c.status === "suspended"
+              ? `<button type="button" class="btn btn-approve btn-sm" data-cm-org="${escapeHtml(c.org_id)}" data-act="activate">เปิดใช้คืน</button>`
+              : `<button type="button" class="btn btn-decline btn-sm" data-cm-org="${escapeHtml(c.org_id)}" data-act="suspend">ระงับ</button>`}
+            <button type="button" class="btn btn-ghost btn-sm" data-cm-org="${escapeHtml(c.org_id)}" data-act="${c.waived ? "unwaive" : "waive"}">${c.waived ? "ยกเลิกการยกเว้น" : "ยกเว้นค่าสมาชิก"}</button>
+          </div>
+        </div>`).join("") || '<div class="empty-state">ยังไม่มีผู้ให้บริการขนส่งที่ยืนยันแล้ว</div>'}`;
+  } catch (err) {
+    el.innerHTML = err.message === "not_found" ? "" : `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("carrierMembershipAdmin")?.addEventListener("click", async (e) => {
+  const errTh = (err) => ({
+    membership_fee_required: "เปิดบังคับต้องตั้งอัตราอย่างน้อย 1 ประเภทรถ", invalid_fee: "อัตราไม่ถูกต้อง", invalid_grace_days: "วันผ่อนผัน 0–60",
+    note_required: "ต้องระบุเหตุผล", invalid_paid_until: "วันที่ไม่ถูกต้อง (YYYY-MM-DD)", payment_status_conflict: "รายการนี้ตรวจไปแล้ว",
+  }[err.body && err.body.error] || err.message);
+  const b = e.target.closest("#cmSave, [data-cm-pay], [data-cm-org], [data-cm-vehicle]");
+  if (!b) return;
+  try {
+    if (b.id === "cmSave") {
+      const rates = {};
+      document.querySelectorAll("[data-cm-rate]").forEach((i) => {
+        rates[i.dataset.cmRate] = rates[i.dataset.cmRate] || {};
+        rates[i.dataset.cmRate][i.dataset.cmPlan] = Number(i.value || 0);
+      });
+      const required = document.getElementById("cmRequired").checked;
+      if (required && !confirm("เปิดบังคับเก็บค่าสมาชิก? ผู้ขนส่งที่ยังไม่มีรถที่ชำระแล้วจะเห็นประกาศ/เสนอค่าขนส่งงานใหม่ไม่ได้ (งานที่ได้รับแล้วทำต่อได้)")) return;
+      await AgroLinkAdminAPI.put("/admin/carrier-membership/config", {
+        required, rates, grace_days: Number(document.getElementById("cmGrace").value),
+        payment_instructions: document.getElementById("cmInstructions").value.trim() || null,
+      });
+      toast("บันทึกค่าสมาชิกแล้ว");
+    } else if (b.dataset.cmPay) {
+      let note = null;
+      if (b.dataset.cmPay === "reject") { note = prompt("เหตุผล (ผู้ขนส่งจะเห็น)"); if (!note || !note.trim()) return; }
+      else if (!confirm("ยืนยันรับเงินและต่ออายุรถในรายการนี้?")) return;
+      await AgroLinkAdminAPI.post(`/admin/carrier-membership/payments/${b.dataset.id}/${b.dataset.cmPay}`, { note });
+      toast(b.dataset.cmPay === "confirm" ? "ยืนยันแล้ว — ต่ออายุรถแล้ว" : "ส่งกลับให้ผู้ขนส่งแจ้งใหม่แล้ว");
+    } else if (b.dataset.cmOrg) {
+      const act = b.dataset.act;
+      let body;
+      if (act === "suspend" || act === "waive") {
+        const note = prompt(act === "suspend" ? "เหตุผลที่ระงับ (ผู้ขนส่งจะเห็น)" : "เหตุผลที่ยกเว้นค่าสมาชิก");
+        if (!note || !note.trim()) return;
+        body = act === "suspend" ? { status: "suspended", note: note.trim() } : { waived: true, note: note.trim() };
+      } else body = act === "activate" ? { status: "active" } : { waived: false };
+      await AgroLinkAdminAPI.put(`/admin/carrier-membership/orgs/${b.dataset.cmOrg}`, body);
+      toast("บันทึกแล้ว");
+    } else if (b.dataset.cmVehicle) {
+      const v = prompt("ชำระถึงวันที่ (YYYY-MM-DD) — เว้นว่าง = ล้างวันหมดอายุ", b.dataset.current || "");
+      if (v === null) return;
+      await AgroLinkAdminAPI.put(`/admin/carrier-membership/vehicles/${b.dataset.cmVehicle}`, { paid_until: v.trim() || null });
+      toast("ตั้งวันหมดอายุแล้ว");
+    }
+    await loadCarrierMembershipAdmin();
+  } catch (err) {
+    toast(`ไม่สำเร็จ: ${errTh(err)}`, true);
+  }
 });
+document.getElementById("transportFeeCharges")?.addEventListener("click", onFeeChargeClick);
 
 // ============================================================
 // 🌾 ตลาดข้าวสารส่งออก (หยงดิจิทัล) — backend/src/routes/admin.js /admin/rice-*

@@ -33,6 +33,7 @@ window.AgroLinkShipmentUI = (() => {
     outside_receiving_hours: (w) => `ถึงนอกวัน-เวลารับของ (${w.window})${who(w)}`,
     over_unload_capacity: (w) => `ปริมาณเกินที่ลงของได้ต่อวัน ${qty(w.unload_tons_per_day)} ตัน${who(w)}`,
     vehicle_insurance_expired: (w) => `ประกันภัยรถหมดอายุ ${w.insurance_expires_on}`,
+    vehicle_membership_unpaid: () => "รถคันนี้ยังไม่ได้ชำระค่าสมาชิกรายคัน (หรือหมดอายุ) — งานนี้ทำต่อได้ แต่ควรชำระก่อนรับงานใหม่",
     vehicle_class_unknown: () => "ยังไม่ได้ระบุขนาดรถ — ระบบตรวจกับข้อจำกัดของจุดรับของไม่ได้ (แก้ที่ทะเบียนรถ)",
     vehicle_gvw_unknown: () => "ยังไม่ได้ระบุน้ำหนักรวมของรถ — ระบบตรวจกับน้ำหนักที่จุดรับของรับได้ไม่ได้",
     vehicle_has_other_trip: () => "รถคันนี้มีเที่ยวอื่นในวันเดียวกัน", driver_has_other_trip: () => "คนขับคนนี้มีเที่ยวอื่นในวันเดียวกัน",

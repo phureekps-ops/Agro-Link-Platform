@@ -40,8 +40,9 @@ const db = (req, fn) => withSessionContext('organization', req.subject.subjectId
 const needUuid = (v, error) => { if (!UUID_RE.test(String(v || ''))) fail(404, error); };
 const toDate = (v) => { const d = new Date(v); return v && !Number.isNaN(d.getTime()) ? d : null; };
 
+// งานที่ได้รับแล้ว → ตรวจแค่เป็นผู้ให้บริการขนส่ง (สมาชิกภาพหมดอายุไม่ตัดงานที่กำลังทำ — grant_carrier_membership.sql)
 async function requireCarrier(client, orgId) {
-  const ok = (await client.query('SELECT procurement.is_transport_member($1) AS ok', [orgId])).rows[0].ok;
+  const ok = (await client.query('SELECT procurement.is_transport_provider($1) AS ok', [orgId])).rows[0].ok;
   if (!ok) fail(403, 'not_transport_member');
 }
 
@@ -122,6 +123,10 @@ router.post('/transport/bookings/:id/trips', wrap(async (req, res) => {
     const check = S.checkTrip({
       vehicle, driver, departure: t.departure, stops, busy: { vehicle: !!busy.vehicle, driver: !!busy.driver },
     });
+    // ค่าสมาชิกรายคัน (grant_carrier_membership.sql): รถยังไม่ชำระ → เตือน ไม่บล็อกงานที่ได้รับแล้ว
+    if (!(await client.query('SELECT procurement.vehicle_membership_ok($1) AS ok', [vehicle.carrier_vehicle_id])).rows[0].ok) {
+      check.warnings.push({ code: 'vehicle_membership_unpaid' });
+    }
     if (check.errors.length) fail(409, 'trip_check_failed', check);
     if (t.dryRun) return { dry_run: true, ...check };
 

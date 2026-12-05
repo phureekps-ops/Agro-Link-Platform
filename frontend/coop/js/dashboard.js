@@ -5181,7 +5181,7 @@ function groupBuyMineCard(gb) {
         </div>` : ""}`;
   }
   if (gb.status === "converted" && gb.auction_id) {
-    deliveryBlock += `<div class="detail-line muted">🏆 ประมูล${scheduled ? "ประกาศล่วงหน้า เริ่ม" : "เริ่ม"} ${thaiDate(gb.auction_starts_at)} · ปิด ${thaiDate(gb.auction_closes_at)}${gb.award_mode === "per_buyer" ? " · ราคาส่งถึงที่อยู่ของแต่ละสหกรณ์" : ""}</div>`;
+    deliveryBlock += `<div class="detail-line muted">🏆 ประมูล${scheduled ? "ประกาศล่วงหน้า เริ่ม" : "เริ่ม"} ${thaiDate(gb.auction_starts_at)} · ปิด ${thaiDate(gb.auction_closes_at)}${gb.award_mode === "per_buyer" ? (gb.pricing_mode === "split" ? " · ราคาสินค้ากลาง + ค่าขนส่งแยกตามที่อยู่ของแต่ละสหกรณ์" : " · ราคาส่งถึงที่อยู่ของแต่ละสหกรณ์") : ""}</div>`;
   }
   if (gb.my_delivery_note_id) {
     const DN_TH = { issued: "รอผู้ขายส่งของ", dispatched: "กำลังจัดส่ง", delivered: "รับของแล้ว", cancelled: "ยกเลิก" };

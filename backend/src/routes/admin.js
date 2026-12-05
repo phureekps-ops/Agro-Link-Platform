@@ -2464,7 +2464,8 @@ router.get('/group-buys', async (req, res, next) => {
                 lo.org_name AS lead_org_name,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
                 COUNT(*) FILTER (WHERE p.status = 'joined')::int AS participant_count,
-                gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name
+                gb.spec_id, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
+                gb.pricing_mode, gb.seller_fee_percent, gb.seller_fee_source
            FROM procurement.group_buy gb
            JOIN identity.organization io ON io.org_id = gb.initiator_org_id
            LEFT JOIN identity.organization lo ON lo.org_id = gb.lead_org_id
@@ -2547,8 +2548,14 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   const {
     lead_org_id: leadOrgId, closes_at: closesAt, starts_at: startsAt, bid_visibility: bidVisibilityRaw,
     duration_minutes: durationRaw, approval_hours: approvalHoursRaw, spec_id: specIdRaw,
-    seller_fee_percent: sellerFeeRaw,
+    seller_fee_percent: sellerFeeRaw, pricing_mode: pricingModeRaw,
   } = req.body || {};
+  // รูปแบบราคา (grant_group_buy_pricing_mode.sql): delivered = Mode B ราคาส่งถึงรายปลายทาง (ค่าเริ่มต้น)
+  // split = Mode A ราคาสินค้ากลาง + ค่าขนส่งแยกรายปลายทาง · ล็อกกับรอบตอนแปลง
+  const pricingMode = pricingModeRaw === undefined || pricingModeRaw === null || pricingModeRaw === '' ? 'delivered' : pricingModeRaw;
+  if (!['delivered', 'split'].includes(pricingMode)) {
+    return res.status(400).json({ error: 'invalid_pricing_mode', valid: ['delivered', 'split'] });
+  }
   // ค่าธรรมเนียมการขายรายรอบ (grant_seller_fee.sql) — เว้นว่าง = ใช้อัตรารายหมวด/ค่าเริ่มต้น · ล็อกกับรอบตอนแปลง
   let roundFee = null;
   if (sellerFeeRaw !== undefined && sellerFeeRaw !== null && sellerFeeRaw !== '') {
@@ -2686,14 +2693,16 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
             SET status = 'converted', lead_org_id = $2, converted_rfq_id = $3,
                 converted_by_subject_id = $4, award_mode = 'per_buyer', approval_hours = $5, spec_id = $6,
                 seller_fee_percent = $7, seller_fee_source = $8, seller_fee_locked_at = now(),
-                updated_at = now()
+                pricing_mode = $9, updated_at = now()
           WHERE group_buy_id = $1`,
-        [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source],
+        [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source, pricingMode],
       );
 
       await logAccess(client, 'write', 'procurement.group_buy', id);
       await logAccess(client, 'write', 'procurement.rfq', rfqId);
-      return { rfqId, auction: auctionRes.rows[0], seller_fee: { percent: Number(fee.fee_percent), source: fee.source } };
+      return {
+        rfqId, auction: auctionRes.rows[0], pricing_mode: pricingMode, seller_fee: { percent: Number(fee.fee_percent), source: fee.source },
+      };
     });
 
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
@@ -2964,7 +2973,7 @@ router.get('/seller-fees/charges', async (req, res, next) => {
   try {
     const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
       `SELECT c.charge_id, c.charge_no, c.group_buy_id, gb.product_description, c.invoice_id, inv.invoice_no,
-              c.seller_org_id, o.org_name AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
+              c.seller_org_id, o.org_name AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status, c.settled_via,
               to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref,
               c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at
          FROM procurement.seller_fee_charge c
@@ -2981,7 +2990,7 @@ router.get('/seller-fees/charges', async (req, res, next) => {
   }
 });
 
-async function decideSellerFee(req, res, next, action) {
+async function decideSellerFee(req, res, next, action, table = 'seller_fee_charge') {
   const { id } = req.params;
   const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 500) : null;
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ error: 'charge_not_found' });
@@ -2990,15 +2999,16 @@ async function decideSellerFee(req, res, next, action) {
   const to = { confirm: 'paid', reject: 'due', waive: 'waived' }[action];
   try {
     const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
-      const c = (await client.query('SELECT status FROM procurement.seller_fee_charge WHERE charge_id = $1 FOR UPDATE', [id])).rows[0];
+      const c = (await client.query(`SELECT status FROM procurement.${table} WHERE charge_id = $1 FOR UPDATE`, [id])).rows[0];
       if (!c) return { notFound: true };
       if (!from.includes(c.status)) return { wrong: c.status };
       const r = (await client.query(
-        `UPDATE procurement.seller_fee_charge
-            SET status = $2, decided_at = now(), decided_by_subject_id = $3, decision_note = $4
+        `UPDATE procurement.${table}
+            SET status = $2, decided_at = now(), decided_by_subject_id = $3, decision_note = $4,
+                settled_via = CASE WHEN $2 = 'paid' THEN 'transfer' ELSE settled_via END
           WHERE charge_id = $1 RETURNING charge_id, charge_no, status`, [id, to, req.subject.subjectId || null, note],
       )).rows[0];
-      await logAccess(client, 'write', 'procurement.seller_fee_charge', id);
+      await logAccess(client, 'write', `procurement.${table}`, id);
       return r;
     });
     if (out.notFound) return res.status(404).json({ error: 'charge_not_found' });
@@ -3011,6 +3021,240 @@ async function decideSellerFee(req, res, next, action) {
 router.post('/seller-fees/charges/:id/confirm', (req, res, next) => decideSellerFee(req, res, next, 'confirm'));
 router.post('/seller-fees/charges/:id/reject', (req, res, next) => decideSellerFee(req, res, next, 'reject'));
 router.post('/seller-fees/charges/:id/waive', (req, res, next) => decideSellerFee(req, res, next, 'waive'));
+
+// ค่าธรรมเนียมขนส่งจากผู้ขนส่ง (grant_platform_fee_auto.sql) — หักอัตโนมัติเมื่อผู้ขายจ่ายค่าขนส่งผ่าน ledger
+//   GET  /admin/transport-fees/charges?status=   · POST …/:id/confirm | reject { note } | waive { note }
+router.get('/transport-fees/charges', async (req, res, next) => {
+  const status = req.query.status ? String(req.query.status) : null;
+  if (status && !['due', 'reported', 'paid', 'waived'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, gb.product_description, c.carrier_org_id,
+              o.org_name AS carrier_name, s.org_name AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
+              c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on,
+              c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at,
+              bk.payment_method AS booking_payment_method
+         FROM procurement.transport_fee_charge c
+         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
+         JOIN identity.organization o ON o.org_id = c.carrier_org_id
+         JOIN identity.organization s ON s.org_id = bk.seller_org_id
+        WHERE ($1::text IS NULL OR c.status = $1)
+        ORDER BY CASE c.status WHEN 'reported' THEN 0 WHEN 'due' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
+        LIMIT 500`, [status],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+router.post('/transport-fees/charges/:id/confirm', (req, res, next) => decideSellerFee(req, res, next, 'confirm', 'transport_fee_charge'));
+router.post('/transport-fees/charges/:id/reject', (req, res, next) => decideSellerFee(req, res, next, 'reject', 'transport_fee_charge'));
+router.post('/transport-fees/charges/:id/waive', (req, res, next) => decideSellerFee(req, res, next, 'waive', 'transport_fee_charge'));
+
+// ค่าสมาชิกผู้ขนส่ง รายคัน แยกประเภทรถ (grant_carrier_membership.sql) — ปิดไว้ช่วงนำร่อง (required = false)
+//   GET  /admin/carrier-membership                        ตั้งค่า + อัตรารายคัน + ผู้ให้บริการขนส่ง (รถ/ชำระแล้ว) + แจ้งโอน
+//   PUT  /admin/carrier-membership/config                 { required, grace_days, payment_instructions,
+//                                                           rates: { pickup|6w|10w|trailer: { monthly_fee, yearly_fee } } }
+//   PUT  /admin/carrier-membership/orgs/:orgId            { waived?, status? (active|suspended), note? }
+//   PUT  /admin/carrier-membership/vehicles/:vehicleId    { paid_until (YYYY-MM-DD | null), plan? } ตั้งวันหมดอายุเอง
+//   POST /admin/carrier-membership/payments/:id/confirm   ยืนยันรับเงิน → ต่ออายุรถแต่ละคัน · /reject { note }
+const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
+router.get('/carrier-membership', async (req, res, next) => {
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const config = (await client.query('SELECT * FROM procurement.carrier_membership_config WHERE id')).rows[0];
+      const rates = (await client.query(
+        `SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate
+          ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`,
+      )).rows;
+      const carriers = (await client.query(
+        `SELECT o.org_id, o.org_name, o.kyb_status, COALESCE(m.waived, false) AS waived, COALESCE(m.status, 'active') AS status, m.note,
+                procurement.transport_member_status(o.org_id) AS member_status,
+                COALESCE((SELECT json_agg(json_build_object('carrier_vehicle_id', v.carrier_vehicle_id, 'license_plate', v.license_plate,
+                          'wheel_class', v.wheel_class, 'paid_until', to_char(vm.paid_until, 'YYYY-MM-DD'),
+                          'covered', procurement.vehicle_membership_ok(v.carrier_vehicle_id)) ORDER BY v.license_plate)
+                    FROM logistics.carrier_vehicle v
+                    LEFT JOIN procurement.carrier_vehicle_membership vm ON vm.carrier_vehicle_id = v.carrier_vehicle_id
+                   WHERE v.org_id = o.org_id AND v.status = 'active'), '[]') AS vehicles
+           FROM identity.organization o
+           JOIN identity.organization_role r ON r.org_id = o.org_id AND r.role_type = 'Logistics' AND r.status = 'Verified'
+           LEFT JOIN procurement.carrier_membership m ON m.org_id = o.org_id
+          ORDER BY o.org_name LIMIT 500`,
+      )).rows;
+      const payments = (await client.query(
+        `SELECT p.payment_id, p.payment_no, p.org_id, o.org_name, p.plan, p.periods, p.amount, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on,
+                p.bank_ref, p.evidence_url, p.note, p.status, p.decision_note, p.created_at,
+                COALESCE((SELECT json_agg(json_build_object('license_plate', pv.license_plate, 'wheel_class', pv.wheel_class,
+                          'unit_fee', pv.unit_fee, 'amount', pv.amount, 'period_to', to_char(pv.period_to, 'YYYY-MM-DD')) ORDER BY pv.license_plate)
+                    FROM procurement.carrier_membership_payment_vehicle pv WHERE pv.payment_id = p.payment_id), '[]') AS vehicles
+           FROM procurement.carrier_membership_payment p JOIN identity.organization o ON o.org_id = p.org_id
+          ORDER BY CASE p.status WHEN 'reported' THEN 0 ELSE 1 END, p.created_at DESC LIMIT 200`,
+      )).rows;
+      return { config, rates, carriers, payments };
+    });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/carrier-membership/config', async (req, res, next) => {
+  const b = req.body || {};
+  const grace = b.grace_days === undefined || b.grace_days === null || b.grace_days === '' ? 7 : Number(b.grace_days);
+  const required = b.required === true;
+  const instructions = b.payment_instructions ? String(b.payment_instructions).trim().slice(0, 1000) : null;
+  if (!Number.isInteger(grace) || grace < 0 || grace > 60) return res.status(400).json({ error: 'invalid_grace_days', min: 0, max: 60 });
+  const rates = b.rates && typeof b.rates === 'object' ? b.rates : null;
+  const fee = (v) => (v === undefined || v === null || v === '' ? 0 : Number(v));
+  if (rates) {
+    for (const [k, r] of Object.entries(rates)) {
+      if (!WHEEL_CLASSES.includes(k)) return res.status(400).json({ error: 'invalid_wheel_class', valid: WHEEL_CLASSES });
+      if (![fee(r && r.monthly_fee), fee(r && r.yearly_fee)].every((v) => Number.isFinite(v) && v >= 0 && v <= 1e7)) {
+        return res.status(400).json({ error: 'invalid_fee', wheel_class: k });
+      }
+    }
+  }
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      await client.query('BEGIN');
+      try {
+        if (rates) {
+          for (const [k, r] of Object.entries(rates)) {
+            // eslint-disable-next-line no-await-in-loop
+            await client.query(
+              'UPDATE procurement.carrier_membership_rate SET monthly_fee = $2, yearly_fee = $3, updated_at = now() WHERE wheel_class = $1',
+              [k, fee(r.monthly_fee), fee(r.yearly_fee)],
+            );
+          }
+        }
+        // เปิดบังคับต้องตั้งอัตราอย่างน้อย 1 ประเภท (ประเภทที่เป็น 0 ทั้งสองแผน = ฟรี)
+        const anyFee = (await client.query('SELECT bool_or(monthly_fee > 0 OR yearly_fee > 0) AS ok FROM procurement.carrier_membership_rate')).rows[0].ok;
+        if (required && !anyFee) { await client.query('ROLLBACK'); return { noFee: true }; }
+        const cfg = (await client.query(
+          `UPDATE procurement.carrier_membership_config SET required = $1, grace_days = $2, payment_instructions = $3, updated_at = now()
+            WHERE id RETURNING *`, [required, grace, instructions],
+        )).rows[0];
+        await client.query('COMMIT');
+        await logAccess(client, 'write', 'procurement.carrier_membership_config', null);
+        const list = (await client.query(
+          `SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate
+            ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`,
+        )).rows;
+        return { ...cfg, rates: list };
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      }
+    });
+    if (out.noFee) return res.status(400).json({ error: 'membership_fee_required' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/carrier-membership/orgs/:orgId', async (req, res, next) => {
+  const { orgId } = req.params;
+  const b = req.body || {};
+  if (!/^[0-9a-f-]{36}$/i.test(String(orgId))) return res.status(404).json({ error: 'carrier_not_found' });
+  if (b.status !== undefined && !['active', 'suspended'].includes(b.status)) return res.status(400).json({ error: 'invalid_status' });
+  if (b.waived !== undefined && typeof b.waived !== 'boolean') return res.status(400).json({ error: 'invalid_waived' });
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if ((b.status === 'suspended' || b.waived === true) && !note) return res.status(400).json({ error: 'note_required' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const ok = (await client.query('SELECT procurement.is_transport_provider($1) AS ok', [orgId])).rows[0].ok;
+      if (!ok) return { notFound: true };
+      const r = (await client.query(
+        `INSERT INTO procurement.carrier_membership (org_id, waived, status, note)
+         VALUES ($1, COALESCE($2, false), COALESCE($3, 'active'), $4)
+         ON CONFLICT (org_id) DO UPDATE
+           SET waived = COALESCE($2, procurement.carrier_membership.waived),
+               status = COALESCE($3, procurement.carrier_membership.status),
+               note = COALESCE($4, procurement.carrier_membership.note), updated_at = now()
+         RETURNING org_id, waived, status, note`,
+        [orgId, b.waived === undefined ? null : b.waived, b.status || null, note],
+      )).rows[0];
+      r.member_status = (await client.query('SELECT procurement.transport_member_status($1) AS s', [orgId])).rows[0].s;
+      await logAccess(client, 'write', 'procurement.carrier_membership', orgId);
+      return r;
+    });
+    if (out.notFound) return res.status(404).json({ error: 'carrier_not_found' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/carrier-membership/vehicles/:vehicleId', async (req, res, next) => {
+  const { vehicleId } = req.params;
+  const b = req.body || {};
+  if (!/^[0-9a-f-]{36}$/i.test(String(vehicleId))) return res.status(404).json({ error: 'vehicle_not_found' });
+  if (b.paid_until !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.paid_until || ''))) return res.status(400).json({ error: 'invalid_paid_until' });
+  if (b.plan !== undefined && !['monthly', 'yearly'].includes(b.plan)) return res.status(400).json({ error: 'invalid_plan' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const v = (await client.query('SELECT org_id FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [vehicleId])).rows[0];
+      if (!v) return { notFound: true };
+      const r = (await client.query(
+        `INSERT INTO procurement.carrier_vehicle_membership (carrier_vehicle_id, org_id, plan, paid_until)
+         VALUES ($1, $2, COALESCE($3, 'monthly'), $4::date)
+         ON CONFLICT (carrier_vehicle_id) DO UPDATE
+           SET paid_until = $4::date, plan = COALESCE($3, procurement.carrier_vehicle_membership.plan), updated_at = now()
+         RETURNING carrier_vehicle_id, plan, to_char(paid_until, 'YYYY-MM-DD') AS paid_until`,
+        [vehicleId, v.org_id, b.plan || null, b.paid_until],
+      )).rows[0];
+      r.covered = (await client.query('SELECT procurement.vehicle_membership_ok($1) AS ok', [vehicleId])).rows[0].ok;
+      await logAccess(client, 'write', 'procurement.carrier_vehicle_membership', vehicleId);
+      return r;
+    });
+    if (out.notFound) return res.status(404).json({ error: 'vehicle_not_found' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+async function decideMembershipPayment(req, res, next, action) {
+  const { id } = req.params;
+  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 500) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ error: 'payment_not_found' });
+  if (action === 'reject' && !note) return res.status(400).json({ error: 'note_required' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      if (action === 'confirm') {
+        try {
+          const r = (await client.query('SELECT procurement.confirm_carrier_membership_payment($1, $2, $3) AS r', [id, req.subject.subjectId || null, note])).rows[0].r;
+          await logAccess(client, 'write', 'procurement.carrier_membership_payment', id);
+          return r;
+        } catch (err) {
+          if (/payment_not_found/.test(err.message)) return { notFound: true };
+          if (/payment_status_conflict/.test(err.message)) return { conflict: true };
+          throw err;
+        }
+      }
+      const r = (await client.query(
+        `UPDATE procurement.carrier_membership_payment
+            SET status = 'rejected', decided_at = now(), decided_by_subject_id = $2, decision_note = $3
+          WHERE payment_id = $1 AND status = 'reported' RETURNING payment_id, status`, [id, req.subject.subjectId || null, note],
+      )).rows[0];
+      if (!r) {
+        const exists = (await client.query('SELECT 1 FROM procurement.carrier_membership_payment WHERE payment_id = $1', [id])).rows.length;
+        return exists ? { conflict: true } : { notFound: true };
+      }
+      await logAccess(client, 'write', 'procurement.carrier_membership_payment', id);
+      return r;
+    });
+    if (out.notFound) return res.status(404).json({ error: 'payment_not_found' });
+    if (out.conflict) return res.status(409).json({ error: 'payment_status_conflict' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+}
+router.post('/carrier-membership/payments/:id/confirm', (req, res, next) => decideMembershipPayment(req, res, next, 'confirm'));
+router.post('/carrier-membership/payments/:id/reject', (req, res, next) => decideMembershipPayment(req, res, next, 'reject'));
 
 // ============================================================================
 // ข้อโต้แย้งการตรวจรับ + เคลม + คะแนนความเป็นธรรม (grant_group_buy_dispute.sql, ระยะ 2 ส่วน B)

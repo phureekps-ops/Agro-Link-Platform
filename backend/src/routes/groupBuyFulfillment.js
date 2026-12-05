@@ -74,8 +74,14 @@ async function verifiedOrg(client, orgId) {
 async function isCarrier(client, orgId) {
   return (await client.query('SELECT procurement.is_transport_member($1) AS ok', [orgId])).rows[0].ok;
 }
-async function requireCarrier(client, orgId) {
-  if (!(await isCarrier(client, orgId))) fail(403, 'not_transport_member');
+/**
+ * งานใหม่ (ประกาศ/เสนอค่าขนส่ง) ต้องเป็นสมาชิก · งานที่ได้รับแล้ว (provider: true) แค่เป็นผู้ให้บริการขนส่ง
+ * — เปิดเก็บค่าสมาชิกแล้วสมาชิกภาพหมดอายุ ไม่ตัดงานที่กำลังทำ (grant_carrier_membership.sql)
+ */
+async function requireCarrier(client, orgId, { provider = false } = {}) {
+  const st = (await client.query('SELECT procurement.transport_member_status($1) AS s', [orgId])).rows[0].s;
+  if (st === 'not_provider') fail(403, 'not_transport_member');
+  if (!provider && st !== 'member') fail(403, 'transport_membership_required');
 }
 
 /** ประกาศประมูลรวมออเดอร์ + ผู้ซื้อทุกราย */
@@ -88,7 +94,7 @@ async function loadAnnouncement(client, auctionId) {
   const a = (await client.query(
     `SELECT a.auction_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id,
             gb.group_buy_id, gb.product_description, gb.target_unit, gb.category, gb.award_mode,
-            gb.transport_min_share_percent, gb.spec_id,
+            gb.transport_min_share_percent, gb.spec_id, gb.pricing_mode,
             r.quantity AS total_quantity, lo.org_name AS lead_org_name
        FROM procurement.auction a
        JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
@@ -100,7 +106,9 @@ async function loadAnnouncement(client, auctionId) {
   const now = Date.now();
   a.is_scheduled = a.status === 'open' && new Date(a.starts_at).getTime() > now;
   a.accepting_offers = a.status === 'open' && new Date(a.closes_at).getTime() > now;
-  a.price_terms = 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
+  a.price_terms = a.pricing_mode === 'split'
+    ? 'ราคากลาง + ค่าขนส่งแยก (Mode A): ราคาสินค้าราคาเดียวทุกผู้ซื้อ + ค่าขนส่งต่อหน่วยแยกรายปลายทาง · จัดอันดับจากต้นทุนรวมถึงปลายทาง'
+    : 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
   a.platform_fee_percent = TRANSPORT_FEE_PERCENT;
   a.spec = a.spec_id ? (await client.query(
     `SELECT ${SPEC_COLUMNS} FROM procurement.product_spec WHERE spec_id = $1`, [a.spec_id],
@@ -318,7 +326,7 @@ router.post('/transport/announcements/:auctionId/offer/withdraw', wrap(async (re
   needUuid(req.params.auctionId, 'group_buy_auction_not_found');
   const me = req.subject.subjectId;
   await db(req, async (client) => {
-    await requireCarrier(client, me);
+    await requireCarrier(client, me, { provider: true });
     const ann = await loadAnnouncement(client, req.params.auctionId);
     if (!ann.accepting_offers) fail(409, 'auction_closed');
     const o = (await client.query(
@@ -415,7 +423,10 @@ router.post('/group-buys/:id/transport-booking', wrap(async (req, res) => {
     )).rows[0];
     // ข้อเสนอที่ตกลงไว้ตอนปิดประมูลยังใช้ได้แม้ผู้ขนส่งจะถอนประกาศภายหลัง · รายอื่นต้องยังเปิดอยู่
     if (!offer || (offer.status !== 'active' && offerId !== cs.committedOfferId)) fail(404, 'transport_offer_not_found');
-    if (!(await isCarrier(client, offer.carrier_org_id))) fail(409, 'carrier_no_longer_member');
+    // ผู้ขนส่งที่ชนะไว้แล้ว: ตรวจแค่ยังเป็นผู้ให้บริการ (สมาชิกภาพหมดอายุหลังเสนอราคาไม่ตัดสิทธิ์งานที่ผู้ขายเลือกไว้)
+    if (!(await client.query('SELECT procurement.is_transport_provider($1) AS ok', [offer.carrier_org_id])).rows[0].ok) {
+      fail(409, 'carrier_no_longer_member');
+    }
 
     // เงื่อนไข ≥ 80% กับผู้ขนส่งที่ตกลงไว้
     const thisQty = chosen.reduce((s2, n) => s2 + Number(n.quantity), 0);
@@ -486,16 +497,19 @@ const CARRIER_NEXT = { requested: ['accepted', 'declined'], accepted: ['in_trans
 router.get('/transport/bookings', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const out = await db(req, async (client) => {
-    await requireCarrier(client, me);
+    await requireCarrier(client, me, { provider: true });
     const bookings = (await client.query(
       `SELECT b.booking_id, b.group_buy_id, b.status, b.total_price, b.pickup_note, b.status_note, b.requested_at, b.updated_at,
               b.quantity, b.platform_fee_percent, b.platform_fee_amount,
               (b.total_price - COALESCE(b.platform_fee_amount, 0)) AS carrier_net_amount,
+              b.paid_at, b.payment_method, to_char(b.paid_on, 'YYYY-MM-DD') AS paid_on, b.payment_ref,
+              tf.charge_id AS fee_charge_id, tf.status AS fee_status, tf.settled_via AS fee_settled_via,
               s.org_name AS seller_name, gb.product_description, gb.target_unit, o.origin_province
          FROM procurement.transport_booking b
          JOIN identity.organization s ON s.org_id = b.seller_org_id
          JOIN procurement.group_buy gb ON gb.group_buy_id = b.group_buy_id
          JOIN procurement.transport_offer o ON o.offer_id = b.offer_id
+         LEFT JOIN procurement.transport_fee_charge tf ON tf.booking_id = b.booking_id
         WHERE b.carrier_org_id = $1
         ORDER BY b.requested_at DESC LIMIT 200`, [me],
     )).rows;
@@ -526,7 +540,7 @@ router.post('/transport/bookings/:id/status', wrap(async (req, res) => {
   const next = String((req.body && req.body.status) || '');
   const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 1000) : null;
   const out = await db(req, async (client) => {
-    await requireCarrier(client, me);
+    await requireCarrier(client, me, { provider: true });
     const bk = (await client.query(
       'SELECT booking_id, status FROM procurement.transport_booking WHERE booking_id = $1 AND carrier_org_id = $2 FOR UPDATE',
       [req.params.id, me],
@@ -569,6 +583,7 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
     `SELECT dn.delivery_note_id, dn.delivery_note_no, dn.group_buy_id, dn.product_description, dn.quantity, dn.quantity_unit,
             dn.unit_price, dn.amount, dn.delivery_address, dn.delivery_province, dn.contact_name, dn.contact_phone,
             dn.status, dn.issued_at, dn.dispatched_at, dn.delivered_at, dn.transport_price, dn.transport_note,
+            dn.pricing_mode, dn.transport_unit_charge, dn.transport_charge,
             dn.dispatch_vehicle_plate, dn.dispatch_driver_name, dn.dispatch_driver_phone, dn.dispatch_eta,
             bk.offer_id AS booking_offer_id, bk.platform_fee_percent, gbx.committed_offer_id, gbx.transport_min_share_percent,
             cc.org_name AS committed_carrier_name,
@@ -576,6 +591,7 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
                      AND xb.offer_id = gbx.committed_offer_id AND xb.status = 'declined') AS commitment_void,
             po.po_number, po.po_id, b.name AS buyer_name, b.tax_id AS buyer_tax_id, s.org_name AS seller_name, s.tax_id AS seller_tax_id,
             bk.booking_id, bk.status AS booking_status, c.org_name AS carrier_name,
+            bk.total_price AS booking_total_price, bk.paid_at AS booking_paid_at, bk.payment_method AS booking_payment_method,
             (dn.seller_org_id = $1) AS is_seller, (dn.buyer_org_id = $1) AS is_buyer,
             dn.receiving_snapshot, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
             ps.parameters AS spec_parameters, ps.standard_reference AS spec_standard_reference,
@@ -654,7 +670,7 @@ router.post('/delivery-notes/:id/dispatch', wrap(async (req, res) => {
 const AWARD_SELECT = `
   SELECT aw.group_buy_id, aw.status, aw.approval_deadline, aw.seller_decision, aw.seller_decided_at, aw.seller_note,
          aw.confirmed_at, aw.cancelled_reason, aw.created_at, aw.seller_org_id,
-         s.org_name AS seller_name, gb.product_description, gb.target_unit, gb.lead_org_id, lo.org_name AS lead_org_name,
+         s.org_name AS seller_name, gb.product_description, gb.target_unit, gb.lead_org_id, lo.org_name AS lead_org_name, gb.pricing_mode,
          b.bid_price AS average_delivered_price, co.org_name AS committed_carrier_name
     FROM procurement.group_buy_award aw
     JOIN procurement.group_buy gb ON gb.group_buy_id = aw.group_buy_id
@@ -672,6 +688,7 @@ async function loadAward(client, groupBuyId, me) {
   const lines = (await client.query(
     `SELECT al.participant_id, al.buyer_org_id, o.org_name AS buyer_name, al.quantity, al.quantity_unit,
             al.delivered_unit_price, al.amount, al.decision, al.decided_at, al.decision_note,
+            al.product_unit_price, al.transport_unit_price, al.transport_amount,
             p.delivery_address, p.delivery_province
        FROM procurement.group_buy_award_line al
        JOIN identity.organization o ON o.org_id = al.buyer_org_id
@@ -803,7 +820,7 @@ router.get('/group-buy-awards/mine', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------- ค่าธรรมเนียมการขาย (ผู้ขาย)
 
-const FEE_COLS = `c.charge_id, c.charge_no, c.group_buy_id, gb.product_description, inv.invoice_no, c.base_amount,
+const FEE_COLS = `c.charge_id, c.charge_no, c.group_buy_id, gb.product_description, inv.invoice_no, c.base_amount, c.settled_via,
   c.fee_percent, c.fee_amount, c.status, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on,
   c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at`;
 
@@ -852,6 +869,230 @@ router.post('/seller-fees/:id/report', wrap(async (req, res) => {
     return r;
   });
   res.json(out);
+}));
+
+// ---------------------------------------------------------------- ค่าขนส่ง + ค่าธรรมเนียมขนส่ง (grant_platform_fee_auto.sql)
+
+/**
+ * POST /procurement/transport/bookings/:id/pay — ผู้ขายชำระค่าขนส่งของงานที่ส่งถึงแล้ว
+ *   { method: 'ledger' } → โอนผ่านบัญชี AgroLink: ผู้ขนส่งได้เต็มจำนวน แล้วระบบหักค่าธรรมเนียมขนส่งจากผู้ขนส่งอัตโนมัติ
+ *   { method: 'offline', paid_on, bank_ref } → บันทึกว่าโอนนอกระบบแล้ว (ผู้ขนส่งแจ้งโอนค่าธรรมเนียมเอง)
+ */
+const PAY_ERRORS = {
+  transport_booking_not_found: [404, 'transport_booking_not_found'],
+  booking_not_delivered: [409, 'booking_not_delivered'],
+  booking_already_paid: [409, 'booking_already_paid'],
+  settlement_account_missing: [409, 'settlement_account_missing'],
+};
+router.post('/transport/bookings/:id/pay', wrap(async (req, res) => {
+  needUuid(req.params.id, 'transport_booking_not_found');
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const method = String(b.method || '');
+  if (!['ledger', 'offline'].includes(method)) fail(400, 'invalid_payment_method', { valid: ['ledger', 'offline'] });
+  if (method === 'ledger') {
+    try {
+      const out = await db(req, async (client) => {
+        const r = (await client.query('SELECT procurement.pay_transport_booking($1, $2) AS r', [req.params.id, me])).rows[0].r;
+        await logAccess(client, 'write', 'procurement.transport_booking', req.params.id);
+        return r;
+      });
+      return res.json(out);
+    } catch (err) {
+      const msg = String(err.message || '');
+      const hit = Object.keys(PAY_ERRORS).find((k) => msg.includes(k));
+      if (hit) fail(...PAY_ERRORS[hit]);
+      if (/ยอดคงเหลือไม่เพียงพอ/.test(msg)) fail(409, 'insufficient_balance');
+      throw err;
+    }
+  }
+  const ref = String(b.bank_ref || '').trim();
+  const paidOn = String(b.paid_on || '').trim();
+  if (ref.length < 2 || ref.length > 120) fail(400, 'invalid_bank_ref');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || paidOn > new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) fail(400, 'invalid_paid_on');
+  const out = await db(req, async (client) => {
+    const bk = (await client.query(
+      'SELECT booking_id, status, paid_at FROM procurement.transport_booking WHERE booking_id = $1 AND seller_org_id = $2 FOR UPDATE',
+      [req.params.id, me],
+    )).rows[0];
+    if (!bk) fail(404, 'transport_booking_not_found');
+    if (!['accepted', 'in_transit', 'delivered'].includes(bk.status)) fail(409, 'booking_not_payable', { current_status: bk.status });
+    if (bk.paid_at) fail(409, 'booking_already_paid');
+    const r = (await client.query(
+      `UPDATE procurement.transport_booking
+          SET paid_at = now(), payment_method = 'offline', payment_ref = $2, paid_on = $3, updated_at = now()
+        WHERE booking_id = $1 RETURNING booking_id, payment_method, payment_ref, to_char(paid_on, 'YYYY-MM-DD') AS paid_on`,
+      [bk.booking_id, ref, paidOn],
+    )).rows[0];
+    await logAccess(client, 'write', 'procurement.transport_booking', bk.booking_id);
+    return r;
+  });
+  return res.json(out);
+}));
+
+const TFEE_COLS = `c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, gb.product_description, s.org_name AS seller_name,
+  c.base_amount, c.fee_percent, c.fee_amount, c.status, c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
+  to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at,
+  c.decision_note, c.created_at, bk.payment_method AS booking_payment_method, bk.paid_at AS booking_paid_at`;
+
+/** GET /procurement/transport-fees/mine — ผู้ขนส่ง: ค่าธรรมเนียมขนส่งที่ต้องจ่าย AgroLink */
+router.get('/transport-fees/mine', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    const charges = (await client.query(
+      `SELECT ${TFEE_COLS} FROM procurement.transport_fee_charge c
+         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
+         JOIN identity.organization s ON s.org_id = bk.seller_org_id
+        WHERE c.carrier_org_id = $1
+        ORDER BY CASE c.status WHEN 'due' THEN 0 WHEN 'reported' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
+        LIMIT 200`, [me],
+    )).rows;
+    const cfg = (await client.query('SELECT payment_instructions, due_days FROM procurement.seller_fee_config WHERE id')).rows[0] || {};
+    const outstanding = charges.filter((c) => ['due', 'reported'].includes(c.status)).reduce((t, c) => t + Number(c.fee_amount), 0);
+    return { charges, payment_instructions: cfg.payment_instructions || null, due_days: cfg.due_days || 15, outstanding: Math.round(outstanding * 100) / 100 };
+  });
+  res.json(out);
+}));
+
+/** POST /procurement/transport-fees/:id/report — ผู้ขนส่งแจ้งโอนค่าธรรมเนียม { paid_on, bank_ref, evidence_url?, note? } */
+router.post('/transport-fees/:id/report', wrap(async (req, res) => {
+  needUuid(req.params.id, 'charge_not_found');
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const bankRef = String(b.bank_ref || '').trim();
+  const paidOn = String(b.paid_on || '').trim();
+  const url = b.evidence_url ? String(b.evidence_url).trim() : null;
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if (bankRef.length < 2 || bankRef.length > 120) fail(400, 'invalid_bank_ref');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || paidOn > new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) fail(400, 'invalid_paid_on');
+  if (url && !/^https:\/\//i.test(url)) fail(400, 'invalid_evidence_url');
+  const out = await db(req, async (client) => {
+    const c = (await client.query(
+      'SELECT carrier_org_id, status FROM procurement.transport_fee_charge WHERE charge_id = $1 FOR UPDATE', [req.params.id],
+    )).rows[0];
+    if (!c || c.carrier_org_id !== me) fail(404, 'charge_not_found');
+    if (c.status !== 'due') fail(409, 'charge_not_due', { current_status: c.status });
+    const r = (await client.query(
+      `UPDATE procurement.transport_fee_charge
+          SET status = 'reported', paid_on = $2, bank_ref = $3, evidence_url = $4, report_note = $5, reported_at = now(),
+              decision_note = NULL
+        WHERE charge_id = $1 RETURNING charge_id, charge_no, status`, [req.params.id, paidOn, bankRef, url, note],
+    )).rows[0];
+    await logAccess(client, 'write', 'procurement.transport_fee_charge', req.params.id);
+    return r;
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ค่าสมาชิกผู้ขนส่ง รายคัน (grant_carrier_membership.sql)
+
+const bkkToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const MEMBERSHIP_PAY_COLS = `p.payment_id, p.payment_no, p.plan, p.periods, p.amount, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.bank_ref,
+  p.evidence_url, p.note, p.status, p.decided_at, p.decision_note, p.created_at,
+  COALESCE((SELECT json_agg(json_build_object('carrier_vehicle_id', pv.carrier_vehicle_id, 'license_plate', pv.license_plate,
+            'wheel_class', pv.wheel_class, 'unit_fee', pv.unit_fee, 'amount', pv.amount,
+            'period_from', to_char(pv.period_from, 'YYYY-MM-DD'), 'period_to', to_char(pv.period_to, 'YYYY-MM-DD')) ORDER BY pv.license_plate)
+       FROM procurement.carrier_membership_payment_vehicle pv WHERE pv.payment_id = p.payment_id), '[]') AS vehicles`;
+
+async function membershipRates(client) {
+  const rows = (await client.query('SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate')).rows;
+  return Object.fromEntries(rows.map((r) => [r.wheel_class, { monthly: Number(r.monthly_fee), yearly: Number(r.yearly_fee) }]));
+}
+
+/** GET /procurement/carrier-membership/mine — สถานะสมาชิก อัตรารายคัน รถแต่ละคัน (ชำระถึง) วิธีชำระ ประวัติแจ้งโอน */
+router.get('/carrier-membership/mine', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await requireCarrier(client, me, { provider: true });
+    const cfg = (await client.query('SELECT required, grace_days, payment_instructions FROM procurement.carrier_membership_config WHERE id')).rows[0];
+    const org = (await client.query('SELECT waived, status, note FROM procurement.carrier_membership WHERE org_id = $1', [me])).rows[0] || null;
+    const status = (await client.query('SELECT procurement.transport_member_status($1) AS s', [me])).rows[0].s;
+    const fallback = (await client.query('SELECT payment_instructions FROM procurement.seller_fee_config WHERE id')).rows[0] || {};
+    const vehicles = (await client.query(
+      `SELECT v.carrier_vehicle_id, v.license_plate, v.plate_province, v.vehicle_type, v.wheel_class,
+              vm.plan, to_char(vm.paid_until, 'YYYY-MM-DD') AS paid_until, procurement.vehicle_membership_ok(v.carrier_vehicle_id) AS covered
+         FROM logistics.carrier_vehicle v
+         LEFT JOIN procurement.carrier_vehicle_membership vm ON vm.carrier_vehicle_id = v.carrier_vehicle_id
+        WHERE v.org_id = $1 AND v.status = 'active' ORDER BY v.wheel_class NULLS LAST, v.license_plate`, [me],
+    )).rows;
+    const payments = (await client.query(
+      `SELECT ${MEMBERSHIP_PAY_COLS} FROM procurement.carrier_membership_payment p WHERE p.org_id = $1 ORDER BY p.created_at DESC LIMIT 30`, [me],
+    )).rows;
+    return {
+      required: cfg.required, grace_days: cfg.grace_days, rates: await membershipRates(client),
+      payment_instructions: cfg.payment_instructions || fallback.payment_instructions || null,
+      waived: !!(org && org.waived), suspended: !!(org && org.status === 'suspended'), suspend_note: org && org.status === 'suspended' ? org.note : null,
+      is_member: status === 'member', vehicles, payments, today: bkkToday(),
+    };
+  });
+  res.json(out);
+}));
+
+/**
+ * POST /procurement/carrier-membership/payments
+ *   { plan: monthly|yearly, periods 1–12, vehicle_ids: [...], paid_on, bank_ref, evidence_url?, note? }
+ * ยอด = Σ อัตรารายคันตามประเภทรถ × จำนวนงวด (คำนวณที่ระบบ)
+ */
+router.post('/carrier-membership/payments', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const plan = String(b.plan || '');
+  const periods = Number(b.periods);
+  const ids = Array.isArray(b.vehicle_ids) ? [...new Set(b.vehicle_ids.map(String))] : [];
+  const bankRef = String(b.bank_ref || '').trim();
+  const paidOn = String(b.paid_on || '').trim();
+  const url = b.evidence_url ? String(b.evidence_url).trim() : null;
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if (!['monthly', 'yearly'].includes(plan)) fail(400, 'invalid_plan', { valid: ['monthly', 'yearly'] });
+  if (!Number.isInteger(periods) || periods < 1 || periods > 12) fail(400, 'invalid_periods', { min: 1, max: 12 });
+  if (!ids.length || ids.length > 200 || ids.some((x) => !UUID_RE.test(x))) fail(400, 'vehicles_required');
+  if (bankRef.length < 2 || bankRef.length > 120) fail(400, 'invalid_bank_ref');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || paidOn > bkkToday()) fail(400, 'invalid_paid_on');
+  if (url && !/^https:\/\//i.test(url)) fail(400, 'invalid_evidence_url');
+  const out = await db(req, async (client) => {
+    await requireCarrier(client, me, { provider: true });
+    const vehicles = (await client.query(
+      `SELECT carrier_vehicle_id, license_plate, wheel_class FROM logistics.carrier_vehicle
+        WHERE carrier_vehicle_id = ANY($1::uuid[]) AND org_id = $2 AND status = 'active'`, [ids, me],
+    )).rows;
+    if (vehicles.length !== ids.length) fail(404, 'vehicle_not_found');
+    const noClass = vehicles.filter((v) => !v.wheel_class);
+    if (noClass.length) fail(409, 'vehicle_class_required', { plates: noClass.map((v) => v.license_plate) });
+    const rates = await membershipRates(client);
+    const lines = vehicles.map((v) => ({ ...v, unit: (rates[v.wheel_class] || {})[plan] || 0 }));
+    const free = lines.filter((l) => !(l.unit > 0));
+    if (free.length) fail(409, 'membership_fee_not_set', { plan, wheel_classes: [...new Set(free.map((l) => l.wheel_class))] });
+    const amount = Math.round(lines.reduce((t, l) => t + l.unit * periods, 0) * 100) / 100;
+    let row;
+    // แจ้งโอน + รายการรถ ในธุรกรรมเดียว
+    await client.query('BEGIN');
+    try {
+      row = (await client.query(
+        `INSERT INTO procurement.carrier_membership_payment (payment_no, org_id, plan, periods, amount, paid_on, bank_ref, evidence_url, note)
+         VALUES ('CM-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
+                 $1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING payment_id`,
+        [me, plan, periods, amount, paidOn, bankRef, url, note],
+      )).rows[0];
+      for (const l of lines) {
+        // eslint-disable-next-line no-await-in-loop
+        await client.query(
+          `INSERT INTO procurement.carrier_membership_payment_vehicle (payment_id, carrier_vehicle_id, wheel_class, license_plate, unit_fee, amount)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [row.payment_id, l.carrier_vehicle_id, l.wheel_class, l.license_plate, l.unit, Math.round(l.unit * periods * 100) / 100],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      if (err.code === '23505') fail(409, 'membership_payment_pending');
+      throw err;
+    }
+    await logAccess(client, 'write', 'procurement.carrier_membership_payment', row.payment_id);
+    return (await client.query(`SELECT ${MEMBERSHIP_PAY_COLS} FROM procurement.carrier_membership_payment p WHERE p.payment_id = $1`, [row.payment_id])).rows[0];
+  });
+  res.status(201).json(out);
 }));
 
 module.exports = router;

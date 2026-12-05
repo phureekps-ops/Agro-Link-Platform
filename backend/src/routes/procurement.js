@@ -2,7 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const { perBuyerGroupBuyId, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
+const { perBuyerGroupBuy, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
 
 const router = express.Router();
 
@@ -1142,12 +1142,13 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
   const { id } = req.params;
   const {
     bid_price: bidPriceRaw, bid_quantity: bidQuantityRaw, message, lot_id: lotId,
-    destination_prices: destinationPrices,
+    destination_prices: destinationPrices, product_unit_price: productUnitPrice,
   } = req.body || {};
   // ราคาส่งถึงรายปลายทาง (ประมูลรวมออเดอร์, lib/groupBuyBids.js): bid_price คำนวณจากราคารายปลายทาง
   const hasDestinationPrices = Array.isArray(destinationPrices) && destinationPrices.length > 0;
+  const hasProductPrice = productUnitPrice !== undefined && productUnitPrice !== null && productUnitPrice !== '';
   let bidPrice = Number(bidPriceRaw);
-  if (!hasDestinationPrices && (!Number.isFinite(bidPrice) || bidPrice <= 0)) {
+  if (!hasDestinationPrices && !hasProductPrice && (!Number.isFinite(bidPrice) || bidPrice <= 0)) {
     return res.status(400).json({ error: 'invalid_bid_price' });
   }
   if (bidQuantityRaw !== undefined && bidQuantityRaw !== null
@@ -1199,10 +1200,15 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
       }
 
       let destinationLines = null;
-      if (hasDestinationPrices) {
-        const gbId = auction.is_group_buy ? await perBuyerGroupBuyId(client, auction.rfq_id) : null;
+      // Mode A (ราคากลาง + ค่าขนส่งแยก): ต้องส่งราคาสินค้า + ค่าขนส่งทุกปลายทาง · Mode B ห้ามส่งราคาสินค้าแยก
+      const gb = auction.is_group_buy ? await perBuyerGroupBuy(client, auction.rfq_id) : null;
+      const split = !!gb && gb.pricing_mode === 'split';
+      if (split && !hasProductPrice) return { destError: { error: 'split_pricing_requires_product_and_transport' } };
+      if (!split && hasProductPrice) return { destError: { error: 'product_price_only_for_split_pricing' } };
+      if (hasDestinationPrices || split) {
+        const gbId = gb ? gb.group_buy_id : null;
         if (!gbId) return { destNotAllowed: true };
-        const priced = await priceDestinationBid(client, gbId, destinationPrices);
+        const priced = await priceDestinationBid(client, gbId, destinationPrices, { split, productUnitPrice });
         if (priced.error) return { destError: priced };
         bidPrice = priced.bidPrice;
         destinationLines = priced.lines;
@@ -1772,9 +1778,10 @@ router.post('/invoices', async (req, res, next) => {
       if (Number(grn.accepted_quantity) <= 0) return { nothingAccepted: true };
 
       let amount = Number(grn.accepted_quantity) * Number(po.unit_price);
+      let transportAmount = 0;
       // ประมูลรวมออเดอร์: ใช้ยอดหลังตรวจรับคุณภาพ/น้ำหนัก (grant_group_buy_quality.sql) · สเปกมีสูตรปรับราคา = ต้องตรวจรับก่อน
       const dn = (await client.query(
-        `SELECT dn.delivery_note_id, ps.parameters, ps.price_adjustment
+        `SELECT dn.delivery_note_id, ps.parameters, ps.price_adjustment, dn.transport_charge
            FROM procurement.group_buy_delivery_note dn
            JOIN procurement.group_buy gb ON gb.group_buy_id = dn.group_buy_id
            LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
@@ -1792,15 +1799,20 @@ router.post('/invoices', async (req, res, next) => {
         else if (require('../lib/groupBuyQuality').hasPriceRules(dn.parameters ? { parameters: dn.parameters, price_adjustment: dn.price_adjustment } : null)) {
           return { qualityRequired: true };
         }
+        // Mode A: ค่าขนส่งแยก คิดครั้งเดียวต่อใบส่งสินค้า ไม่ถูกหักตามผลตรวจคุณภาพ (grant_group_buy_pricing_mode.sql)
+        if (dn.transport_charge !== null && dn.transport_charge !== undefined) {
+          transportAmount = Math.round(Number(dn.transport_charge) * 100) / 100;
+          amount = Math.round((amount + transportAmount) * 100) / 100;
+        }
       }
       const invoiceNo = generateInvoiceNumber();
 
       const { rows } = await client.query(
         `INSERT INTO procurement.invoice
-           (invoice_no, po_id, grn_id, issued_by_subject_type, issued_by_subject_id, amount, due_date)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING invoice_id, invoice_no, po_id, grn_id, amount, status, due_date, issued_at`,
-        [invoiceNo, poId, grn.grn_id, 'organization', subject.subjectId, amount, dueDate || null],
+           (invoice_no, po_id, grn_id, issued_by_subject_type, issued_by_subject_id, amount, due_date, transport_amount)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING invoice_id, invoice_no, po_id, grn_id, amount, status, due_date, issued_at, transport_amount`,
+        [invoiceNo, poId, grn.grn_id, 'organization', subject.subjectId, amount, dueDate || null, transportAmount],
       );
       await logAccess(client, 'write', 'procurement.invoice', rows[0].invoice_id);
       return { invoice: rows[0] };
@@ -1832,7 +1844,7 @@ router.get('/invoices/mine', async (req, res, next) => {
       const result = await client.query(
         `SELECT DISTINCT inv.invoice_id, inv.invoice_no, inv.po_id, inv.grn_id, inv.amount, inv.status,
                 inv.due_date, inv.dispute_reason, inv.issued_by_subject_type, inv.issued_by_subject_id,
-                inv.issued_at, inv.paid_at, po.po_number
+                inv.issued_at, inv.paid_at, po.po_number, inv.transport_amount
            FROM procurement.invoice inv
            JOIN procurement.purchase_order po ON po.po_id = inv.po_id
            JOIN contract.contract_party cp ON cp.contract_id = po.contract_id

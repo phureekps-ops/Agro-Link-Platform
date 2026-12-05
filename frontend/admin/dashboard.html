@@ -101,7 +101,7 @@
           <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
-          <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียมการขาย</button>
+          <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ตลาดข้าวสารส่งออก (หยง)</button>
         </div>
@@ -1020,6 +1020,21 @@
       <select id="sellerFeeFilter" style="max-width:220px;"><option value="">ทุกสถานะ</option><option value="reported" selected>แจ้งโอนแล้ว รอตรวจ</option><option value="due">รอชำระ</option><option value="paid">ชำระแล้ว</option><option value="waived">ยกเว้น</option></select>
     </div>
     <div id="sellerFeeCharges"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🚚 ยอดค่าธรรมเนียมขนส่งจากผู้ขนส่ง</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 10px;">
+      เกิดเมื่องานขนส่งของประมูลรวมออเดอร์ส่งถึงแล้ว (ตามอัตราในงาน ปัจจุบัน 5% ของค่าขนส่ง) · ผู้ขายจ่ายค่าขนส่งผ่านบัญชี AgroLink = <strong>หักอัตโนมัติ</strong>
+      · จ่ายนอกระบบ = ผู้ขนส่งแจ้งโอนแล้วทีมงานยืนยัน · ค่าธรรมเนียมการขายที่ผู้ซื้อจ่ายผ่านบัญชี AgroLink ก็หักอัตโนมัติเช่นกัน
+    </p>
+    <div class="action-row" style="margin-bottom:10px;">
+      <select id="transportFeeFilter" style="max-width:220px;"><option value="">ทุกสถานะ</option><option value="reported" selected>แจ้งโอนแล้ว รอตรวจ</option><option value="due">รอชำระ</option><option value="paid">ชำระแล้ว</option><option value="waived">ยกเว้น</option></select>
+    </div>
+    <div id="transportFeeCharges"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🪪 ค่าสมาชิกผู้ขนส่ง — รายคัน แยกประเภทรถ</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 10px;">
+      ช่วงนำร่องไม่บังคับ (ผู้ผ่าน KYB เป็นสมาชิกทุกราย) · เปิดบังคับแล้ว ผู้ขนส่งต้องมีรถที่ชำระแล้วอย่างน้อย 1 คันจึงเห็นประกาศ/เสนอค่าขนส่งงานใหม่
+      · งานที่ได้รับแล้วทำต่อได้เสมอ (รถที่ยังไม่ชำระ ระบบเตือนตอนวางแผนเที่ยวรถ) · ประเภทที่อัตราเป็น 0 ทั้งสองแผน = ฟรี
+    </p>
+    <div id="carrierMembershipAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="rice-trade" style="display:none;">

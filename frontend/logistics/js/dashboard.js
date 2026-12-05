@@ -1045,6 +1045,16 @@ async function init() {
 async function loadGroupBuyTransport() {
   const annEl = document.getElementById("gbTransportAnnouncementsSection");
   const bkEl = document.getElementById("gbTransportBookingsSection");
+  const feeEl = document.getElementById("gbTransportFeesSection");
+  const memEl = document.getElementById("gbCarrierMembershipSection");
+  // สถานะสมาชิก/ค่าสมาชิก (grant_carrier_membership.sql) — โหลดแยก เพื่อให้เห็นแม้ยังไม่ใช่สมาชิก
+  AgroLinkLogisticsAPI.get("/procurement/carrier-membership/mine")
+    .then((m) => {
+      if (!memEl) return;
+      memEl.innerHTML = AgroLinkGroupBuyUI.carrierMembershipHtml(m);
+      memEl.querySelectorAll("[data-mp-card]").forEach((c) => AgroLinkGroupBuyUI.refreshMembershipTotal(c));
+    })
+    .catch(() => { if (memEl) memEl.innerHTML = ""; });
   const badge = document.getElementById("gbTransportBadge");
   try {
     const [list, bookings, vehicles, drivers] = await Promise.all([
@@ -1057,6 +1067,10 @@ async function loadGroupBuyTransport() {
     if (window.AgroLinkShipmentUI) AgroLinkShipmentUI.setFleet(vehicles, drivers);
     annEl.innerHTML = AgroLinkGroupBuyUI.carrierAnnouncementsHtml(list);
     bkEl.innerHTML = AgroLinkGroupBuyUI.carrierBookingsHtml(bookings);
+    // ค่าธรรมเนียมขนส่ง (grant_platform_fee_auto.sql) — ยังไม่ได้รัน migration = ซ่อน
+    AgroLinkLogisticsAPI.get("/procurement/transport-fees/mine")
+      .then((fees) => { if (feeEl) feeEl.innerHTML = AgroLinkGroupBuyUI.transportFeesHtml(fees); })
+      .catch(() => { if (feeEl) feeEl.innerHTML = ""; });
     const pending = list.filter((a) => !a.my_offer || a.my_offer.status !== "active").length
       + bookings.filter((b) => b.status === "requested").length;
     badge.textContent = pending ? `${pending} ใหม่` : "";
@@ -1064,9 +1078,12 @@ async function loadGroupBuyTransport() {
   } catch (err) {
     const msg = err.message === "not_transport_member"
       ? "ส่วนนี้สำหรับผู้ให้บริการขนส่งที่เป็นสมาชิก (ผ่าน KYB และได้รับการยืนยันบทบาทผู้ให้บริการขนส่ง) — ติดต่อทีม AgroLink"
-      : `โหลดไม่สำเร็จ: ${escapeHtml(err.message)}`;
+      : err.message === "transport_membership_required"
+        ? "สมาชิกภาพยังไม่เปิดใช้/หมดอายุ — แจ้งโอนค่าสมาชิกด้านบน เพื่อเห็นประกาศและเสนอค่าขนส่งงานใหม่ · งานที่ได้รับแล้วยังทำต่อได้"
+        : `โหลดไม่สำเร็จ: ${escapeHtml(err.message)}`;
     annEl.innerHTML = `<div class="empty-state">${msg}</div>`;
     bkEl.innerHTML = "";
+    if (feeEl) feeEl.innerHTML = "";
   }
 }
 AgroLinkGroupBuyUI.bind(document.querySelector('[data-page-content="gb-transport"]'), {

@@ -329,4 +329,35 @@ API `routes/groupBuyDispute.js` (ธุรกรรมเดียวต่อ�
 · `GET /delivery-notes/:id/quality` แนบ dispute + claims + counterpart_fairness · ประกาศแนบคะแนนผู้ซื้อ (ผู้ขายเห็น) · ใบแจ้งต้นทุนแนบ seller_fairness
 · ทดสอบ `test/groupBuyDispute.db.test.js`
 
-ส่วนถัดไป (ส่วน C): ราคา Mode A (ราคากลาง + ค่าขนส่งแยก) · หักค่าธรรมเนียมอัตโนมัติ · ค่าสมาชิกผู้ขนส่ง
+ส่วนถัดไป (ส่วน C): ราคา Mode A (ราคากลาง + ค่าขนส่งแยก) · หักค่าธรรมเนียมอัตโนมัติ · ค่าสมาชิกผู้ขนส่ง — ทำแล้ว ดูข้อ 18
+
+## 18. ระยะ 2 ส่วน C — ราคา Mode A · หักค่าธรรมเนียมอัตโนมัติ · ค่าสมาชิกผู้ขนส่งรายคัน (2026-12-05)
+
+**ราคา Mode A** `backend/db/grant_group_buy_pricing_mode.sql` — `group_buy.pricing_mode` delivered (Mode B, ค่าเริ่มต้น) | split (Mode A)
+เลือกตอนแปลง (`POST /admin/group-buys/:id/convert { pricing_mode }`) แล้วล็อก (trigger `group_buy_pricing_mode_lock`) ·
+`auction_bid_destination.product_unit_price/transport_unit_price` (delivered = ผลรวม) · `group_buy_award_line.product_unit_price/transport_unit_price/transport_amount` ·
+`group_buy_delivery_note.pricing_mode/transport_unit_charge/transport_charge` (unit_price/amount = สินค้าเท่านั้น; transport_price เดิม = ค่าขนส่งของผู้ขนส่งที่ผู้ขายตกลงไว้)
+· `invoice.transport_amount` · `split_group_buy_award()` / `confirm_group_buy_award()` แยกค่าขนส่ง (สัญญา/PO ราคาต่อหน่วย = ราคาสินค้า, PO ยอดรวมทั้งสอง)
+· เสนอราคา `POST /procurement/auctions/:id/bids { product_unit_price, destination_prices: [{ participant_id, transport_unit_price }] }` (`lib/groupBuyBids.js`)
+— ส่ง delivered_unit_price ปน = invalid_transport_unit_price · Mode B ส่งราคาสินค้า = product_price_only_for_split_pricing
+· ตรวจค่าใช้จ่ายซ้ำ: ใบแจ้งหนี้ = ยอดสินค้า (หลังตรวจรับ) + ค่าขนส่งครั้งเดียว · การหักคุณภาพ/คืนสินค้าคิดจากราคาสินค้า · ค่าธรรมเนียมการขายฐาน = ยอด − ค่าขนส่ง
+
+**หักค่าธรรมเนียมอัตโนมัติ** `backend/db/grant_platform_fee_auto.sql` — บัญชี `fee_revenue` ของแพลตฟอร์ม (`procurement.fee_revenue_account()`)
+· `trg_invoice_paid_seller_fee` จ่ายผ่าน ledger (`paid_entry_id`) → `ledger.transfer_funds(ผู้ขาย → fee_revenue, 'FeeCharge')` → `seller_fee_charge.status = paid, settled_via = ledger_auto`
+(หักไม่สำเร็จ = คงรอชำระ ไม่ทำให้การชำระใบแจ้งหนี้ล้ม) · `transport_fee_charge` (TF-…) เกิดจาก trigger `transport_booking_fee` เมื่องานขนส่ง delivered
+· `procurement.pay_transport_booking(booking, seller)` ผู้ขาย → ผู้ขนส่ง (เต็มจำนวน) แล้วผู้ขนส่ง → fee_revenue (เฉพาะยอดที่ยัง due) ในธุรกรรมเดียว
+· `transport_booking.paid_at/payment_method/paid_entry_id/payment_ref/paid_on`
+· API `POST /procurement/transport/bookings/:id/pay { method: ledger | offline }` · ผู้ขนส่ง `GET /procurement/transport-fees/mine`, `POST /transport-fees/:id/report`
+· แอดมิน `/admin/transport-fees/charges` (+ confirm | reject | waive) · เสริม `settled_via` ในค่าธรรมเนียมการขาย
+
+**ค่าสมาชิกผู้ขนส่งรายคัน** `backend/db/grant_carrier_membership.sql` (ตัดสิน 2026-12-05: คิดรายคัน แยก ปิกอัพ/6 ล้อ/10 ล้อ/รถพ่วง) —
+`carrier_membership_config` (required = false ช่วงนำร่อง, grace_days, วิธีชำระ) · `carrier_membership_rate` (wheel_class × รายเดือน/รายปี; 0 ทั้งคู่ = ฟรี)
+· `carrier_membership` (รายองค์กร: waived, suspended) · `carrier_vehicle_membership` (รายคัน: paid_until) · `carrier_membership_payment(_vehicle)` (CM-…; ยอดคำนวณที่ระบบ; รอตรวจได้ 1 รายการ)
+· `is_transport_provider()` = KYB + Logistics (นิยามเดิม) · `transport_member_status()` / `is_transport_member()` = ผู้ให้บริการ + (ไม่บังคับ | ยกเว้น | มีรถใช้งาน ≥ 1 คันที่
+`vehicle_membership_ok()`) และไม่ถูกระงับ · `confirm_carrier_membership_payment()` ต่ออายุรายคันจากวันหมดอายุเดิม
+· งานใหม่ (ประกาศ/เสนอค่าขนส่ง/ตลาดข้าว) ต้องเป็นสมาชิก (`transport_membership_required`) · งานที่ได้รับแล้ว (รายการงาน/สถานะ/ถอนข้อเสนอ/เรียกใช้ผู้ขนส่งที่ตกลงไว้/เที่ยวรถ)
+ใช้ provider · เที่ยวรถที่ใช้รถยังไม่ชำระ → คำเตือน `vehicle_membership_unpaid`
+· API ผู้ขนส่ง `GET /procurement/carrier-membership/mine`, `POST /procurement/carrier-membership/payments { plan, periods, vehicle_ids, paid_on, bank_ref }`
+· แอดมิน `GET /admin/carrier-membership`, `PUT …/config { required, grace_days, payment_instructions, rates }`, `PUT …/orgs/:orgId { waived, status, note }`,
+`PUT …/vehicles/:vehicleId { paid_until }`, `POST …/payments/:id/confirm | reject`
+· ทดสอบ `test/groupBuyPricingMode.db.test.js`, `test/platformFeeAuto.db.test.js`, `test/carrierMembership.db.test.js`

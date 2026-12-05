@@ -363,7 +363,7 @@ router.get('/group-buys/mine', async (req, res, next) => {
                 mp.status AS my_participation_status,
                 COALESCE(SUM(p.requested_qty) FILTER (WHERE p.status = 'joined'), 0) AS total_requested_qty,
                 sp.plan_id AS settlement_plan_id, sp.status AS settlement_status, sp.settlement_mode,
-                gb.award_mode, au.auction_id, au.starts_at AS auction_starts_at, au.closes_at AS auction_closes_at,
+                gb.award_mode, gb.pricing_mode, au.auction_id, au.starts_at AS auction_starts_at, au.closes_at AS auction_closes_at,
                 au.status AS auction_status,
                 mp.delivery_address AS my_delivery_address, mp.delivery_province AS my_delivery_province,
                 mp.contact_name AS my_contact_name, mp.contact_phone AS my_contact_phone,
