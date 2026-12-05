@@ -66,6 +66,8 @@ const offlinePaymentRouter = require('./routes/offlinePayment');
 const groupBuyFulfillmentRouter = require('./routes/groupBuyFulfillment');
 // แผนเที่ยวรถ/รถ/คนขับ/สถานะการส่งมอบ ของงานขนส่งประมูลรวมออเดอร์ (grant_group_buy_shipment.sql) — ผู้ขนส่งใช้ จึง mount ก่อน groupBuyRouter
 const groupBuyShipmentRouter = require('./routes/groupBuyShipment');
+// ตรวจรับคุณภาพ + ปรับราคาตามสูตร (ระยะ 2 ส่วน A) — grant_group_buy_quality.sql
+const groupBuyQualityRouter = require('./routes/groupBuyQuality');
 // หยงดิจิทัล: รอบจัดหาข้าวสารจากหลายโรงสีส่งผู้ส่งออก (grant_rice_sourcing.sql) — พอร์ทัล frontend/ricetrade/
 const ricetradeRouter = require('./routes/ricetrade');
 // farmer360.js — Farmer 360° View (see FARMER_360_ARCHITECTURE.md).
@@ -282,6 +284,7 @@ app.use('/procurement', procurementRouter);
 app.use('/procurement', offlinePaymentRouter);
 app.use('/procurement', groupBuyFulfillmentRouter);
 app.use('/procurement', groupBuyShipmentRouter);
+app.use('/procurement', groupBuyQualityRouter);
 app.use('/ricetrade', ricetradeRouter);
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);

@@ -2,6 +2,7 @@
  * งานตั้งเวลาของประมูลรวมออเดอร์ (ทุก 1 นาที · src/lib/jobs.js — รันทีละเครื่องด้วย advisory lock)
  *   1. ปิดตลาดที่ถึงเวลาปิดแล้วและตัดสินผู้ชนะ (สร้างใบแจ้งต้นทุนรออนุมัติรายผู้ซื้อ) — ตรงเวลา ไม่ต้องรอมีคนเปิดหน้า
  *   2. ใบแจ้งต้นทุนที่หมดเวลาอนุมัติ → ผู้ที่ยังไม่ตอบถือว่าไม่อนุมัติ แล้วเปลี่ยนสถานะผลประมูลตามกติกา
+ *   3. ผลการตรวจรับที่ผู้ขายไม่ตอบภายในเวลา → ถือว่ายอมรับ (grant_group_buy_quality.sql)
  * การปิดแบบ lazy เมื่อมีคนเปิดหน้า (routes/procurement.js settleExpiredGroupBuyAuctions) ยังทำงานอยู่ เผื่องานนี้หยุด
  * ทำงานในบริบท 'platform' (บันทึก audit ว่าเป็นระบบ) · ข้ามเงียบ ๆ ถ้ายังไม่ได้รัน migration ที่เกี่ยวข้อง
  */
@@ -26,7 +27,10 @@ async function sweep(client) {
     // eslint-disable-next-line no-await-in-loop
     await client.query('SELECT procurement.refresh_group_buy_award($1)', [id]);
   }
-  return { closed, expired: due.length };
+  // eslint-disable-next-line global-require
+  const { settleDeemed } = require('../routes/groupBuyQuality');
+  const deemed = await settleDeemed(client, null);
+  return { closed, expired: due.length, deemed };
 }
 
 const runSweep = () => withSessionContext('platform', null, (client) => sweep(client));

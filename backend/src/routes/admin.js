@@ -2722,7 +2722,8 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
 // เวอร์ชันที่เปิดใช้แล้วแก้เนื้อหาไม่ได้ (trigger product_spec_guard)
 // ============================================================================
 const SPEC_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const specParams = (v) => [v.name, v.category, v.unit, v.packSize, v.standardReference, v.description, JSON.stringify(v.parameters)];
+const specParams = (v) => [v.name, v.category, v.unit, v.packSize, v.standardReference, v.description, JSON.stringify(v.parameters),
+  v.priceAdjustment ? JSON.stringify(v.priceAdjustment) : null];
 
 router.get('/product-specs', async (req, res, next) => {
   const { subjectId } = req.subject;
@@ -2748,8 +2749,9 @@ router.post('/product-specs', async (req, res, next) => {
       if (exists) return { duplicate: true };
       const { rows } = await client.query(
         `INSERT INTO procurement.product_spec
-           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, created_by_subject_id)
-         VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING ${SPEC_COLUMNS}`,
+           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, price_adjustment,
+            created_by_subject_id)
+         VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10) RETURNING ${SPEC_COLUMNS}`,
         [v.value.specCode, ...specParams(v.value), subjectId],
       );
       await logAccess(client, 'write', 'procurement.product_spec', rows[0].spec_id);
@@ -2777,7 +2779,8 @@ router.put('/product-specs/:id', async (req, res, next) => {
       if (v.error) return { invalid: v };
       const { rows } = await client.query(
         `UPDATE procurement.product_spec
-            SET name = $2, category = $3, unit = $4, pack_size = $5, standard_reference = $6, description = $7, parameters = $8::jsonb
+            SET name = $2, category = $3, unit = $4, pack_size = $5, standard_reference = $6, description = $7, parameters = $8::jsonb,
+                price_adjustment = $9::jsonb
           WHERE spec_id = $1 RETURNING ${SPEC_COLUMNS}`,
         [req.params.id, ...specParams(v.value)],
       );
@@ -2807,9 +2810,10 @@ router.post('/product-specs/:id/new-version', async (req, res, next) => {
       if (draft) return { draftExists: draft.spec_id };
       const { rows } = await client.query(
         `INSERT INTO procurement.product_spec
-           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, created_by_subject_id)
+           (spec_code, version, name, category, unit, pack_size, standard_reference, description, parameters, price_adjustment,
+            created_by_subject_id)
          SELECT spec_code, (SELECT max(version) + 1 FROM procurement.product_spec WHERE spec_code = s.spec_code),
-                name, category, unit, pack_size, standard_reference, description, parameters, $2
+                name, category, unit, pack_size, standard_reference, description, parameters, price_adjustment, $2
            FROM procurement.product_spec s WHERE spec_id = $1
          RETURNING ${SPEC_COLUMNS}`, [req.params.id, subjectId],
       );

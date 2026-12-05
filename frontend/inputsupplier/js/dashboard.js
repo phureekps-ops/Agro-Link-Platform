@@ -1614,7 +1614,13 @@ document.getElementById("purchaseOrdersMineSection").addEventListener("click", a
       toast("ออกใบแจ้งหนี้เรียบร้อยแล้ว");
       await loadPurchaseOrdersMine();
     } catch (err) {
-      toast("ออกใบแจ้งหนี้ไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      const code = (err.body && err.body.error) || err.message;
+      const INV_ERR_TH = {
+        quality_not_settled: "ผลการตรวจรับคุณภาพยังไม่เสร็จ — ดูที่ \"🔬 ชั่ง / ตัวอย่าง / ผลตรวจ\" ในใบส่งสินค้า",
+        quality_inspection_required: "รอบนี้ต้องตรวจรับคุณภาพ/น้ำหนักก่อนวางบิล — ผู้ซื้อบันทึกน้ำหนักปลายทางและผลตรวจในใบส่งสินค้า",
+        grn_required_before_invoice: "ผู้ซื้อยังไม่บันทึกรับของ (GRN)",
+      };
+      toast("ออกใบแจ้งหนี้ไม่สำเร็จ: " + (INV_ERR_TH[code] || code), true);
       invoiceIssueBtn.disabled = false;
     }
     return;

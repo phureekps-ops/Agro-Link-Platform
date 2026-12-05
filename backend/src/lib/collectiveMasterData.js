@@ -67,10 +67,37 @@ function readSpecParameters(list) {
     if (name.length < 1 || name.length > 100 || unit.length > 20) return { error: 'invalid_parameter', key };
     if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max))
       || (min !== null && max !== null && min > max)) return { error: 'invalid_parameter_range', key };
+    // สูตรปรับราคา (grant_group_buy_quality.sql): หัก % ต่อ 1 หน่วยที่นอกเกณฑ์ · ส่วนต่างเกินค่านี้ = Class D
+    const deduct = optNum(p && p.deduct_percent);
+    const reject = optNum(p && p.reject_deviation);
+    if (deduct !== null && (!Number.isFinite(deduct) || deduct < 0 || deduct > 100)) return { error: 'invalid_deduct_percent', key };
+    if (reject !== null && (!Number.isFinite(reject) || reject <= 0)) return { error: 'invalid_reject_deviation', key };
     keys.add(key);
-    out.push({ key, name, unit, min, max, required: p.required !== false });
+    const row = { key, name, unit, min, max, required: p.required !== false };
+    if (deduct !== null) row.deduct_percent = deduct;
+    if (reject !== null) row.reject_deviation = reject;
+    out.push(row);
   }
   return { value: out };
+}
+
+const PRICE_RULES = {
+  class_b_max_percent: [0, 100], class_c_max_percent: [0, 100], weight_tolerance_percent: [0, 20], seller_response_hours: [1, 336],
+};
+function readPriceAdjustment(v) {
+  if (v === undefined || v === null || v === '') return { value: null };
+  if (typeof v !== 'object' || Array.isArray(v)) return { error: 'invalid_price_adjustment' };
+  const out = {};
+  for (const [k, [lo, hi]] of Object.entries(PRICE_RULES)) {
+    const n = optNum(v[k]);
+    if (n === null) continue;
+    if (!Number.isFinite(n) || n < lo || n > hi) return { error: 'invalid_price_adjustment', field: k, min: lo, max: hi };
+    out[k] = n;
+  }
+  if (out.class_b_max_percent !== undefined && out.class_c_max_percent !== undefined && out.class_b_max_percent > out.class_c_max_percent) {
+    return { error: 'invalid_price_adjustment', field: 'class_b_max_percent' };
+  }
+  return { value: Object.keys(out).length ? out : null };
 }
 
 function readSpec(body) {
@@ -91,7 +118,9 @@ function readSpec(body) {
   if (description && description.length > 2000) return { error: 'invalid_description' };
   const params = readSpecParameters(b.parameters === undefined ? [] : b.parameters);
   if (params.error) return params;
-  return { value: { specCode, name, category, unit, packSize, standardReference, description, parameters: params.value } };
+  const pa = readPriceAdjustment(b.price_adjustment);
+  if (pa.error) return pa;
+  return { value: { specCode, name, category, unit, packSize, standardReference, description, parameters: params.value, priceAdjustment: pa.value } };
 }
 
 const POINT_COLUMNS = `point_id, org_id, name, address, province, lat, lng, receiving_days,
@@ -100,6 +129,6 @@ const POINT_COLUMNS = `point_id, org_id, name, address, province, lat, lng, rece
   contact_name, contact_phone, notes, is_default, active, created_at, updated_at`;
 
 const SPEC_COLUMNS = `spec_id, spec_code, version, name, category, unit, pack_size, standard_reference, description,
-  parameters, status, created_at, updated_at, activated_at, retired_at`;
+  parameters, price_adjustment, status, created_at, updated_at, activated_at, retired_at`;
 
 module.exports = { readReceivingPoint, readSpec, POINT_COLUMNS, SPEC_COLUMNS, VEHICLES };

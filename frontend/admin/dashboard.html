@@ -1043,6 +1043,16 @@
           <div id="specParams"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="specAddParam">➕ เพิ่มคุณสมบัติ</button>
         </div>
+        <div class="field full"><label>สูตรปรับราคาตอนตรวจรับ (ล็อกกับรอบตั้งแต่ก่อนเสนอราคา · เว้นว่าง = ค่าเริ่มต้น)</label>
+          <p style="font-size:12px; color:var(--gray-500); margin:0 0 6px;">ต่อคุณสมบัติ: "หัก %/หน่วย" = หักราคากี่ % ต่อ 1 หน่วยที่ต่ำกว่าค่าต่ำสุด/สูงกว่าค่าสูงสุด · "ปฏิเสธเมื่อเกิน" = ส่วนต่างเกินค่านี้เป็น Class D
+            · คุณสมบัติที่นอกเกณฑ์แต่ไม่มีสูตร = Class D ต้องเจรจา · ผลรวมที่หัก: 0 = A · ไม่เกินเกณฑ์ B = B · ไม่เกินเกณฑ์ C = C · เกิน = D</p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-size:12px;">หักรวมไม่เกิน (%) = Class B<input type="number" step="any" min="0" max="100" id="specClassB" placeholder="2" /></label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-size:12px;">หักรวมไม่เกิน (%) = Class C<input type="number" step="any" min="0" max="100" id="specClassC" placeholder="5" /></label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-size:12px;">น้ำหนักขาดได้ (%) โดยจ่ายตามต้นทาง<input type="number" step="any" min="0" max="20" id="specWeightTol" placeholder="0.5" /></label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-size:12px;">ผู้ขายตอบผลหักราคาภายใน (ชม.)<input type="number" step="1" min="1" max="336" id="specRespHours" placeholder="48" /></label>
+          </div>
+        </div>
       </div>
       <div class="action-row">
         <button type="submit" class="btn btn-primary btn-sm" id="specSubmitBtn">บันทึกฉบับร่าง</button>

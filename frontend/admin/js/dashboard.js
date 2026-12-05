@@ -2482,6 +2482,8 @@ const SPEC_ERR_TH = {
   spec_version_immutable: "เวอร์ชันที่เปิดใช้แล้วแก้ไม่ได้ — ออกเวอร์ชันใหม่",
   spec_draft_exists: "มีฉบับร่างของรหัสนี้อยู่แล้ว — แก้ฉบับร่างนั้นแทน",
   spec_parameters_required: "ต้องมีคุณสมบัติอย่างน้อย 1 รายการก่อนเปิดใช้",
+  invalid_deduct_percent: "หัก %/หน่วย ต้องอยู่ระหว่าง 0–100", invalid_reject_deviation: "ค่าปฏิเสธต้องมากกว่า 0",
+  invalid_price_adjustment: "สูตรปรับราคาไม่ถูกต้อง (เกณฑ์ B ต้องไม่เกิน C · น้ำหนัก 0–20% · เวลาตอบ 1–336 ชม.)",
   spec_not_draft: "เปิดใช้ได้เฉพาะฉบับร่าง",
   spec_not_active: "เลิกใช้ได้เฉพาะสเปกที่เปิดใช้อยู่",
 };
@@ -2491,12 +2493,14 @@ function specParamRow(p) {
   const v = p || {};
   const cell = "display:flex; flex-direction:column; gap:2px; font-size:12px;";
   return `
-    <div data-spec-param style="display:grid; grid-template-columns:90px minmax(160px,2fr) 70px 100px 100px auto; gap:8px; align-items:end; padding:6px 0; border-bottom:1px dashed #ddd;">
+    <div data-spec-param style="display:grid; grid-template-columns:80px minmax(140px,2fr) 60px 90px 90px 90px 90px auto; gap:8px; align-items:end; padding:6px 0; border-bottom:1px dashed #ddd;">
       <label style="${cell}">รหัส<input type="text" data-sp="key" maxlength="20" value="${escapeHtml(v.key || "")}" placeholder="เช่น N" /></label>
       <label style="${cell}">ชื่อคุณสมบัติ<input type="text" data-sp="name" maxlength="100" value="${escapeHtml(v.name || "")}" /></label>
       <label style="${cell}">หน่วย<input type="text" data-sp="unit" maxlength="20" value="${escapeHtml(v.unit || "")}" placeholder="%" /></label>
       <label style="${cell}">ค่าต่ำสุด<input type="number" step="any" data-sp="min" value="${v.min == null ? "" : v.min}" /></label>
       <label style="${cell}">ค่าสูงสุด<input type="number" step="any" data-sp="max" value="${v.max == null ? "" : v.max}" /></label>
+      <label style="${cell}">หัก %/หน่วย<input type="number" step="any" min="0" max="100" data-sp="deduct_percent" value="${v.deduct_percent == null ? "" : v.deduct_percent}" placeholder="-" /></label>
+      <label style="${cell}">ปฏิเสธเมื่อเกิน<input type="number" step="any" min="0" data-sp="reject_deviation" value="${v.reject_deviation == null ? "" : v.reject_deviation}" placeholder="-" /></label>
       <div style="display:flex; gap:8px; align-items:center; padding-bottom:6px;">
         <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap;"><input type="checkbox" data-sp="required" style="width:auto; margin:0;" ${v.required === false ? "" : "checked"} /> บังคับ</label>
         <button type="button" class="btn btn-ghost btn-sm" data-spec-param-remove>ลบ</button>
@@ -2541,6 +2545,9 @@ function openSpecForm(sp) {
   set("specUnit", v.unit || "ตัน"); set("specPack", v.pack_size); set("specStd", v.standard_reference); set("specDesc", v.description);
   document.getElementById("specCode").disabled = !!v.spec_id;
   document.getElementById("specParams").innerHTML = (v.parameters && v.parameters.length ? v.parameters : [null]).map(specParamRow).join("");
+  const pa = v.price_adjustment || {};
+  set("specClassB", pa.class_b_max_percent); set("specClassC", pa.class_c_max_percent);
+  set("specWeightTol", pa.weight_tolerance_percent); set("specRespHours", pa.seller_response_hours);
   document.getElementById("specSubmitBtn").textContent = v.spec_id ? `บันทึกฉบับร่าง v${v.version}` : "สร้างฉบับร่าง";
   const form = document.getElementById("specForm");
   form.hidden = false;
@@ -2562,11 +2569,18 @@ document.getElementById("specForm").addEventListener("submit", async (e) => {
   const parameters = Array.from(document.querySelectorAll("#specParams [data-spec-param]")).map((row) => {
     const f = (k) => row.querySelector(`[data-sp="${k}"]`);
     const n = (k) => (f(k).value.trim() === "" ? null : Number(f(k).value));
-    return { key: f("key").value.trim(), name: f("name").value.trim(), unit: f("unit").value.trim(), min: n("min"), max: n("max"), required: f("required").checked };
+    return {
+      key: f("key").value.trim(), name: f("name").value.trim(), unit: f("unit").value.trim(), min: n("min"), max: n("max"), required: f("required").checked,
+      deduct_percent: n("deduct_percent"), reject_deviation: n("reject_deviation"),
+    };
   }).filter((p) => p.key || p.name);
   const body = {
     spec_code: val("specCode"), name: val("specName"), category: val("specCategory"), unit: val("specUnit"),
     pack_size: val("specPack") || null, standard_reference: val("specStd") || null, description: val("specDesc") || null, parameters,
+    price_adjustment: {
+      class_b_max_percent: val("specClassB") || null, class_c_max_percent: val("specClassC") || null,
+      weight_tolerance_percent: val("specWeightTol") || null, seller_response_hours: val("specRespHours") || null,
+    },
   };
   const id = val("specFormId");
   const btn = document.getElementById("specSubmitBtn");

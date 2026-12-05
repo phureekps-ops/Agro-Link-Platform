@@ -562,8 +562,10 @@ router.get('/delivery-notes/mine', wrap(async (req, res) => {
             bk.booking_id, bk.status AS booking_status, c.org_name AS carrier_name,
             (dn.seller_org_id = $1) AS is_seller, (dn.buyer_org_id = $1) AS is_buyer,
             dn.receiving_snapshot, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
-            ps.parameters AS spec_parameters, ps.standard_reference AS spec_standard_reference
+            ps.parameters AS spec_parameters, ps.standard_reference AS spec_standard_reference,
+            qs.status AS quality_status, qs.quality_class, qs.adjusted_amount AS quality_amount, qs.payable_quantity AS quality_quantity
        FROM procurement.group_buy_delivery_note dn
+       LEFT JOIN procurement.quality_settlement qs ON qs.delivery_note_id = dn.delivery_note_id
        JOIN procurement.purchase_order po ON po.po_id = dn.po_id
        JOIN LATERAL (SELECT org_name AS name, tax_id FROM identity.organization WHERE org_id = dn.buyer_org_id) b ON true
        JOIN identity.organization s ON s.org_id = dn.seller_org_id

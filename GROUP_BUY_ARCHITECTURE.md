@@ -291,3 +291,23 @@ API: แอดมิน `/admin/seller-fees/settings`, `PUT /admin/seller-fees/r
 ผู้ขาย `GET /procurement/seller-fees/mine`, `POST /procurement/seller-fees/:id/report` · `GET /procurement/group-buy-auctions/:id` แนบ
 `seller_fee_percent` เฉพาะผู้ที่ไม่ใช่ผู้ซื้อ/หัวขบวนของรอบ · `GET /procurement/group-buys/:id/award` แนบเฉพาะผู้ขาย ·
 `GET /procurement/group-buys/:id` (สหกรณ์) ตัดฟิลด์ค่าธรรมเนียมออก · ทดสอบ `test/sellerFee.db.test.js`
+
+## 16. ระยะ 2 ส่วน A — ตรวจรับคุณภาพ + ปรับราคาตามสูตร (2026-12-05)
+
+ไม่กำหนดเวลา (ตัดสินใจ 2026-12-04) — พัฒนาต่อเนื่องทีละส่วน · ส่วน A = ข้อมูลที่ข้อโต้แย้ง/การปรับราคาต้องใช้
+
+`backend/db/grant_group_buy_quality.sql` — `product_spec.price_adjustment` (class_b_max_percent, class_c_max_percent, weight_tolerance_percent,
+seller_response_hours) + `parameters[].deduct_percent / reject_deviation` · guard ห้ามแก้สูตรของสเปกที่เปิดใช้ ·
+`delivery_weighing` (origin = ผู้ขาย, destination = ผู้ซื้อ; แก้ = เพิ่มรายการใหม่ `supersedes_id`) · `quality_sample` (เลขซีลไม่ซ้ำต่อใบ, อีกฝ่ายรับทราบ)
+· `quality_result` (buyer | seller | lab; ประเมิน Class ตอนบันทึก) · `quality_settlement` ต่อใบส่งสินค้า (awaiting_seller | negotiation | accepted;
+accepted_how auto | seller | deemed | buyer_waived; ยอมรับแล้ว trigger ห้ามแก้/ลบ)
+
+`src/lib/groupBuyQuality.js` — `evaluate()` (ต่อคุณสมบัติ: ส่วนต่างนอกเกณฑ์ × หัก %; เกิน reject_deviation หรือไม่มีสูตร = D) ·
+`payableQuantity()` (ขาดไม่เกินเกณฑ์ = ตามต้นทาง, เกิน = ตามปลายทาง, ไม่เกินใบสั่งซื้อ) · `propose()`
+
+API `routes/groupBuyQuality.js` (mount `/procurement`): `GET /delivery-notes/:id/quality` · `POST /delivery-notes/:id/weighings|samples|quality-results|quality-decision`
+(accept | dispute | waive) · `POST /quality-samples/:id/acknowledge` · ข้อเสนอคำนวณใหม่เมื่อผู้ซื้อบันทึกน้ำหนักปลายทาง/ผลตรวจ (ใช้ผลล่าสุดที่ผู้ซื้อบันทึก)
+· `settleDeemed()` ในงาน `group-buy-auction-close` · `POST /procurement/invoices` ใช้ `adjusted_amount` และต้องตรวจรับก่อนถ้าสเปกมีสูตร
+· `/delivery-notes/mine` แนบ quality_status/class/amount · ทดสอบ `test/groupBuyQuality.test.js`, `test/groupBuyQuality.db.test.js`
+
+ส่วนถัดไป (ส่วน B): ห้องเจรจาข้อโต้แย้ง (ข้อเสนอราคา/ปริมาณโต้ตอบ) · แล็บอิสระที่ทั้งสองฝ่ายเลือก · คืนสินค้า (Class D หลังเจรจา) · เคลม · คะแนนความเป็นธรรม

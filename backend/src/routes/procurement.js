@@ -1771,7 +1771,28 @@ router.post('/invoices', async (req, res, next) => {
       const grn = grnRes.rows[0];
       if (Number(grn.accepted_quantity) <= 0) return { nothingAccepted: true };
 
-      const amount = Number(grn.accepted_quantity) * Number(po.unit_price);
+      let amount = Number(grn.accepted_quantity) * Number(po.unit_price);
+      // ประมูลรวมออเดอร์: ใช้ยอดหลังตรวจรับคุณภาพ/น้ำหนัก (grant_group_buy_quality.sql) · สเปกมีสูตรปรับราคา = ต้องตรวจรับก่อน
+      const dn = (await client.query(
+        `SELECT dn.delivery_note_id, ps.parameters, ps.price_adjustment
+           FROM procurement.group_buy_delivery_note dn
+           JOIN procurement.group_buy gb ON gb.group_buy_id = dn.group_buy_id
+           LEFT JOIN procurement.product_spec ps ON ps.spec_id = gb.spec_id
+          WHERE dn.po_id = $1 AND dn.status <> 'cancelled' LIMIT 1`, [poId],
+      )).rows[0];
+      if (dn) {
+        // eslint-disable-next-line global-require
+        await require('./groupBuyQuality').settleDeemed(client, [dn.delivery_note_id]);
+        const qs = (await client.query(
+          'SELECT status, adjusted_amount FROM procurement.quality_settlement WHERE delivery_note_id = $1', [dn.delivery_note_id],
+        )).rows[0];
+        if (qs && qs.status !== 'accepted') return { qualityPending: qs.status };
+        if (qs) amount = Number(qs.adjusted_amount);
+        // eslint-disable-next-line global-require
+        else if (require('../lib/groupBuyQuality').hasPriceRules(dn.parameters ? { parameters: dn.parameters, price_adjustment: dn.price_adjustment } : null)) {
+          return { qualityRequired: true };
+        }
+      }
       const invoiceNo = generateInvoiceNumber();
 
       const { rows } = await client.query(
@@ -1788,6 +1809,8 @@ router.post('/invoices', async (req, res, next) => {
     if (result.poNotFound) return res.status(404).json({ error: 'purchase_order_not_found' });
     if (result.grnMissing) return res.status(409).json({ error: 'grn_required_before_invoice' });
     if (result.nothingAccepted) return res.status(409).json({ error: 'nothing_accepted_on_grn' });
+    if (result.qualityPending) return res.status(409).json({ error: 'quality_not_settled', quality_status: result.qualityPending });
+    if (result.qualityRequired) return res.status(409).json({ error: 'quality_inspection_required' });
     return res.status(201).json(result.invoice);
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION) return res.status(409).json({ error: 'invoice_already_exists' });

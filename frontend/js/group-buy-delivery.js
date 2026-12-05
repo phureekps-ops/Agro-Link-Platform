@@ -9,6 +9,7 @@
  *   AgroLinkGroupBuyUI.bind(container, { api, toast, reload })   ผูกปุ่มทั้งหมด
  *   AgroLinkGroupBuyUI.receivingText(snapshot) / specHtml(spec)   เงื่อนไขจุดรับของ / สเปกกลาง (grant_collective_master_data.sql)
  *   AgroLinkGroupBuyUI.trackingHtml(note)                         สถานะการจัดส่ง (เที่ยวรถ/รถ/คนขับ/เวลาถึง) — grant_group_buy_shipment.sql
+ *   AgroLinkGroupBuyUI.qualityButtonHtml(noteId, note)            ปุ่ม + แผงตรวจรับ (ชั่ง/ซีล/ผลตรวจ/Class A–D) — grant_group_buy_quality.sql
  *   AgroLinkGroupBuyUI.sellerFeesHtml(data)                       ผู้ขาย: ค่าธรรมเนียมการขายที่ต้องจ่าย AgroLink + แจ้งโอน — grant_seller_fee.sql
  */
 window.AgroLinkGroupBuyUI = (() => {
@@ -53,17 +54,39 @@ window.AgroLinkGroupBuyUI = (() => {
     return "ต้องระบุ/แนบหลักฐาน";
   };
   /** สเปกจากคลังสเปกกลาง (ใช้ในประกาศ ใบส่งสินค้า และหน้าสหกรณ์) */
+  /** สูตรปรับราคาของสเปก (grant_group_buy_quality.sql) — null ถ้าไม่มี */
+  function formulaOf(spec) {
+    const ps = (spec && spec.parameters) || [];
+    const pa = (spec && spec.price_adjustment) || {};
+    const has = ps.some((p) => p.deduct_percent != null || p.reject_deviation != null) || Object.keys(pa).length > 0;
+    if (!has) return null;
+    const d = (v, x) => (v == null || v === "" ? x : Number(v));
+    return { b: d(pa.class_b_max_percent, 2), c: d(pa.class_c_max_percent, 5), w: d(pa.weight_tolerance_percent, 0.5) };
+  }
   function specHtml(spec, { compact } = {}) {
     if (!spec) return "";
     const head = `📐 สเปกกลาง <strong>${esc(spec.spec_code)} v${esc(spec.version)}</strong> — ${esc(spec.name)}${spec.pack_size ? ` · บรรจุ ${esc(spec.pack_size)}` : ""}${spec.status === "retired" ? ' <span class="badge status-pending">มีเวอร์ชันใหม่แล้ว</span>' : ""}`;
     if (compact) return `<div class="detail-line">${head}</div>`;
     return `
       <div class="detail-line" style="margin-top:6px;">${head}</div>
-      ${table(["คุณสมบัติ", "เกณฑ์", "บังคับ"], (spec.parameters || []).map((p) => [esc(p.name), esc(range(p)), p.required === false ? "-" : "✓"]))}
+      ${formulaOf(spec) ? table(["คุณสมบัติ", "เกณฑ์", "บังคับ", "หักราคา %/หน่วยที่นอกเกณฑ์", "ปฏิเสธเมื่อเกิน"], (spec.parameters || []).map((p) => [
+        esc(p.name), esc(range(p)), p.required === false ? "-" : "✓", p.deduct_percent == null ? '<span class="muted">เจรจา</span>' : qty(p.deduct_percent),
+        p.reject_deviation == null ? "-" : qty(p.reject_deviation)]))
+        : table(["คุณสมบัติ", "เกณฑ์", "บังคับ"], (spec.parameters || []).map((p) => [esc(p.name), esc(range(p)), p.required === false ? "-" : "✓"]))}
+      ${formulaOf(spec) ? `<div class="detail-line muted">ตรวจรับ: หักรวม 0% = Class A · ≤ ${qty(formulaOf(spec).b)}% = B · ≤ ${qty(formulaOf(spec).c)}% = C · เกิน/เกินเกณฑ์ปฏิเสธ = D (เจรจาก่อน) · น้ำหนักปลายทางขาดไม่เกิน ${qty(formulaOf(spec).w)}% จ่ายตามต้นทาง</div>` : ""}
       ${spec.standard_reference ? `<div class="detail-line muted">อ้างอิง: ${esc(spec.standard_reference)}</div>` : ""}`;
   }
 
   const ERR = {
+    origin_weighing_by_seller: "น้ำหนักต้นทางบันทึกโดยผู้ขาย", destination_weighing_by_buyer: "น้ำหนักปลายทางบันทึกโดยผู้ซื้อ",
+    origin_sample_by_seller: "ตัวอย่างต้นทางเก็บโดยผู้ขาย", destination_sample_by_buyer: "ตัวอย่างปลายทางเก็บโดยผู้ซื้อ",
+    invalid_net_quantity: "ปริมาณไม่ถูกต้อง", invalid_seal_no: "กรอกเลขซีล (2–60 ตัวอักษร)", seal_no_exists: "เลขซีลนี้บันทึกแล้ว",
+    quality_settled: "ตรวจรับแล้ว แก้ไม่ได้", values_required: "กรอกค่าที่วัดอย่างน้อย 1 ค่า", lab_name_required: "กรอกชื่อแล็บ",
+    invalid_report_url: "ลิงก์รายงานต้องขึ้นต้นด้วย https://", round_has_no_spec: "รอบนี้ไม่ผูกสเปก — บันทึกเฉพาะน้ำหนัก",
+    reason_required: "กรุณาระบุเหตุผล", quality_not_proposed: "ยังไม่มีผลการตรวจรับ", seller_only: "เฉพาะผู้ขาย", buyer_only: "เฉพาะผู้ซื้อ",
+    quality_not_awaiting_seller: "อยู่ระหว่างเจรจาแล้ว", cannot_acknowledge_own_sample: "รับทราบตัวอย่างของตนเองไม่ได้",
+    sample_already_acknowledged: "รับทราบแล้ว", quality_not_settled: "ยังตรวจรับไม่เสร็จ — วางบิลหลังผลการตรวจรับเป็น \"ตรวจรับแล้ว\"",
+    quality_inspection_required: "รอบนี้ต้องตรวจรับคุณภาพ/น้ำหนักก่อนวางบิล",
     invalid_bank_ref: "กรอกเลขอ้างอิงการโอน", invalid_paid_on: "วันที่โอนต้องไม่ใช่วันในอนาคต",
     invalid_evidence_url: "ลิงก์หลักฐานต้องขึ้นต้นด้วย https://", charge_not_due: "รายการนี้แจ้งโอนแล้วหรือปิดแล้ว",
     auction_not_started: "ยังไม่ถึงเวลาเริ่มรับราคา",
@@ -402,6 +425,7 @@ window.AgroLinkGroupBuyUI = (() => {
           ${trackingHtml(n)}
           <div class="action-row">
             <button type="button" class="btn btn-ghost btn-sm" data-gb-print-dn="${esc(n.delivery_note_id)}">พิมพ์ใบส่งสินค้า</button>
+            ${n.status !== "cancelled" ? qualityButtonHtml(n.delivery_note_id, n) : ""}
             ${isSeller && bookable.includes(n) && selfShipAllowed ? `<button type="button" class="btn btn-primary btn-sm" data-gb-dispatch="${esc(n.delivery_note_id)}">ส่งเอง/รถเที่ยวเปล่า — บันทึกส่งของออกแล้ว</button>` : ""}
           </div>
           ${isSeller && bookable.includes(n) && selfShipAllowed ? `
@@ -439,6 +463,118 @@ window.AgroLinkGroupBuyUI = (() => {
           ${rows}
         </div>`;
     }).join("");
+  }
+
+  // ------------------------------------------------------------ ตรวจรับคุณภาพ + ปรับราคาตามสูตร (grant_group_buy_quality.sql)
+  const QS_STATUS = {
+    awaiting_seller: ["รอผู้ขายยอมรับผลหักราคา", "status-pending"], negotiation: ["อยู่ระหว่างเจรจา", "status-pending"],
+    accepted: ["ตรวจรับแล้ว", "status-approved"],
+  };
+  const CLASS_TH = { A: "A — ตามสเปก", B: "B — หักราคาเล็กน้อย", C: "C — หักราคา", D: "D — ต้องเจรจา/ปฏิเสธได้" };
+  const LINE_TH = { ok: "ผ่าน", deduct: "หักราคา", reject: "เกินเกณฑ์ปฏิเสธ", negotiate: "นอกสเปก (ไม่มีสูตร)", not_measured: "ไม่ได้วัด" };
+  const HOW_TH = { auto: "ผ่านตามสเปก (อัตโนมัติ)", seller: "ผู้ขายยอมรับ", deemed: "ผู้ขายไม่ตอบในเวลา = ยอมรับ", buyer_waived: "ผู้ซื้อยกเว้นการหักคุณภาพ" };
+
+  /** ปุ่มเปิดแผงตรวจรับของใบส่งสินค้า (ใส่ในการ์ดใบส่งสินค้า) */
+  function qualityButtonHtml(noteId, n) {
+    const st = n && n.quality_status;
+    const tag = st ? ` ${badge(QS_STATUS, st)}${n.quality_class ? ` <span class="badge status-active">Class ${esc(n.quality_class)}</span>` : ""}` : "";
+    return `<button type="button" class="btn btn-ghost btn-sm" data-gb-quality="${esc(noteId)}">🔬 ชั่ง / ตัวอย่าง / ผลตรวจ</button>${tag}
+      <div data-gb-quality-box="${esc(noteId)}"></div>`;
+  }
+
+  function qualityHtml(v) {
+    const k = esc(v.delivery_note_id);
+    const side = v.my_side;
+    const unit = esc(v.quantity_unit || "");
+    const s = v.settlement;
+    const open = !s || s.status !== "accepted";
+    const stage = side === "seller" ? "origin" : "destination";
+    const stageTh = side === "seller" ? "ต้นทาง (ตอนขึ้นของ)" : "ปลายทาง (ตอนรับของ)";
+    const params = (v.spec && v.spec.parameters) || [];
+    const R = (v.spec && v.spec.rules) || null;
+    const rulesLine = v.spec ? `<div class="detail-line muted">สูตรที่ล็อกกับรอบ: หักรวม 0% = A · ≤ ${qty(R.class_b_max_percent)}% = B · ≤ ${qty(R.class_c_max_percent)}% = C · เกิน = D
+      · น้ำหนักขาดไม่เกิน ${qty(R.weight_tolerance_percent)}% จ่ายตามต้นทาง · ผู้ขายตอบผลหักราคาภายใน ${qty(R.seller_response_hours)} ชม.</div>
+      ${table(["คุณสมบัติ", "เกณฑ์", "หัก %/หน่วย", "ปฏิเสธเมื่อเกิน"], params.map((p) => [esc(p.name), esc(range(p)),
+        p.deduct_percent == null ? '<span class="muted">ไม่มีสูตร (เจรจา)</span>' : qty(p.deduct_percent), p.reject_deviation == null ? "-" : qty(p.reject_deviation)]))}` : '<div class="detail-line muted">รอบนี้ไม่ผูกสเปก — ตรวจรับเฉพาะน้ำหนัก/ปริมาณ</div>';
+    const weighRows = v.weighings.length ? table(["จุด", "ปริมาณสุทธิ", "วิธี", "บัตรชั่ง/เครื่องชั่ง", "ผู้บันทึก"], v.weighings.map((w) => [
+      w.stage === "origin" ? "ต้นทาง" : "ปลายทาง", `${qty(w.net_quantity)} ${unit}${w.supersedes_id ? ' <span class="muted">(แก้ไข)</span>' : ""}`,
+      { weighbridge: "เครื่องชั่งรถ", count: "นับ", other: "อื่น ๆ" }[w.method] || esc(w.method),
+      `${esc(w.ticket_no || "-")}${w.weighbridge ? `<br><span class="muted">${esc(w.weighbridge)}</span>` : ""}${w.evidence_url ? ` · <a href="${esc(w.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}`,
+      `${esc(w.recorded_by)}<br><span class="muted">${dt(w.recorded_at)}</span>`])) : '<div class="detail-line muted">ยังไม่มีการชั่ง</div>';
+    const sampleRows = v.samples.length ? table(["เลขซีล", "จุด", "เก็บไว้ที่", "ผู้เก็บ", "อีกฝ่ายรับทราบ"], v.samples.map((sm) => [
+      `<strong>${esc(sm.seal_no)}</strong>`, sm.stage === "origin" ? "ต้นทาง" : "ปลายทาง",
+      { buyer: "ผู้ซื้อ", seller: "ผู้ขาย", carrier: "ผู้ขนส่ง", lab: "แล็บ" }[sm.kept_by] || esc(sm.kept_by),
+      `${esc(sm.taken_by)}${sm.witness_name ? `<br><span class="muted">พยาน ${esc(sm.witness_name)}</span>` : ""}`,
+      sm.acknowledged_at ? `✓ ${dt(sm.acknowledged_at)}` : (sm.mine ? '<span class="muted">รออีกฝ่าย</span>'
+        : `<button type="button" class="btn btn-ghost btn-sm" data-gb-seal-ack="${esc(sm.sample_id)}" data-note="${k}">รับทราบเลขซีล</button>`)])) : '<div class="detail-line muted">ยังไม่มีตัวอย่าง</div>';
+    const resultRows = v.results.length ? table(["ผลตรวจ", "ค่าที่วัด", "Class / หัก", "เวลา"], v.results.map((r) => [
+      `${r.tested_by === "lab" ? `แล็บ: ${esc(r.lab_name)}` : (r.by_buyer ? "ผู้ซื้อ" : "ผู้ขาย (ใช้เทียบ)")}${r.seal_no ? `<br><span class="muted">ซีล ${esc(r.seal_no)}</span>` : ""}${r.report_url ? `<br><a href="${esc(r.report_url)}" target="_blank" rel="noopener noreferrer">รายงานผล</a>` : ""}`,
+      (r.evaluation || []).filter((l) => l.value != null).map((l) => `${esc(l.name)} ${qty(l.value)}${esc(l.unit || "")} <span class="muted">(${esc(LINE_TH[l.status] || l.status)}${l.deduct ? ` −${qty(l.deduct)}%` : ""})</span>`).join("<br>"),
+      r.quality_class ? `<strong>${esc(r.quality_class)}</strong> · หัก ${qty(r.deduction_percent)}%` : '<span class="muted">วัดไม่ครบ</span>',
+      `${esc(r.recorded_by)}<br><span class="muted">${dt(r.recorded_at)}</span>`])) : '<div class="detail-line muted">ยังไม่มีผลตรวจ</div>';
+    const settle = s ? `
+      <div class="detail-line" style="margin-top:8px; font-weight:700;">ผลการตรวจรับ ${badge(QS_STATUS, s.status)}${s.quality_class ? ` <span class="badge status-active">Class ${esc(s.quality_class)}</span>` : ""}</div>
+      <div class="detail-line">จ่ายตามปริมาณ <strong>${qty(s.payable_quantity)} ${unit}</strong> (${{ origin: "ตามน้ำหนักต้นทาง", destination: "ตามน้ำหนักปลายทาง", ordered: "ตามใบสั่งซื้อ" }[s.quantity_basis] || esc(s.quantity_basis)})
+        × ${money(s.adjusted_unit_price)} บาท${Number(s.deduction_percent) ? ` (หักคุณภาพ ${qty(s.deduction_percent)}% จาก ${money(s.unit_price)})` : ""} = <strong>${money(s.adjusted_amount)} บาท</strong>
+        <span class="muted">· ยอดเต็มตามใบสั่งซื้อ ${money(Number(s.ordered_quantity) * Number(s.unit_price))}</span></div>
+      ${s.status === "awaiting_seller" ? `<div class="detail-line" style="color:#b54708;">ผู้ขายตอบภายใน ${dt(s.seller_response_due)} — ไม่ตอบถือว่ายอมรับ</div>` : ""}
+      ${s.status === "negotiation" ? `<div class="detail-line" style="color:#b54708;">${s.quality_class === "D" ? "Class D: ต้องเจรจาก่อน — ห้ามปฏิเสธสินค้าทันที" : "ผู้ขายขอเจรจา"}${s.dispute_note ? ` · ${esc(s.dispute_note)}` : ""} — ส่งตัวอย่างซีลเดิมให้แล็บแล้วบันทึกผลใหม่ หรือตกลงกัน</div>` : ""}
+      ${s.accepted_how ? `<div class="detail-line muted">${esc(HOW_TH[s.accepted_how] || s.accepted_how)} · ${dt(s.accepted_at)} — ผู้ขายวางบิลตามยอดนี้</div>` : ""}
+      ${open && side === "seller" ? `<div class="action-row">
+        <button type="button" class="btn btn-approve btn-sm" data-gb-q-decide="accept" data-note="${k}">ยอมรับผลการตรวจรับ</button>
+        ${s.status === "awaiting_seller" ? `<button type="button" class="btn btn-decline btn-sm" data-gb-q-decide="dispute" data-note="${k}">ขอเจรจา</button>` : ""}</div>` : ""}
+      ${open && side === "buyer" && (Number(s.deduction_percent) > 0 || s.status === "negotiation") ? `<div class="action-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-gb-q-decide="waive" data-note="${k}">ยอมรับโดยไม่หักราคาคุณภาพ</button></div>` : ""}`
+      : `<div class="detail-line muted" style="margin-top:8px;">ผลการตรวจรับจะคำนวณเมื่อผู้ซื้อบันทึกน้ำหนักปลายทาง${params.length ? " และผลตรวจครบทุกค่าที่บังคับ" : ""}${v.spec && v.spec.has_price_rules ? " · รอบนี้ต้องตรวจรับก่อนผู้ขายวางบิล" : ""}</div>`;
+    const forms = open ? `
+      <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--gray-300);">
+        <div class="detail-line" style="font-weight:700;">⚖️ บันทึกน้ำหนัก${stageTh}</div>
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>ปริมาณสุทธิ (${unit || "หน่วย"})</label><input type="number" min="0" step="0.001" data-qw="qty" data-note="${k}"></div>
+          <div class="field"><label>วิธี</label><select data-qw="method" data-note="${k}"><option value="weighbridge">เครื่องชั่งรถ</option><option value="count">นับกระสอบ/หน่วย</option><option value="other">อื่น ๆ</option></select></div>
+          <div class="field"><label>เลขบัตรชั่ง</label><input type="text" maxlength="60" data-qw="ticket" data-note="${k}"></div>
+          <div class="field"><label>เครื่องชั่ง/สถานที่</label><input type="text" maxlength="120" data-qw="bridge" data-note="${k}"></div>
+          <div class="field"><label>ลิงก์รูปบัตรชั่ง (https://)</label><input type="url" data-qw="url" data-note="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-q-weigh="${stage}" data-note="${k}">บันทึกน้ำหนัก</button></div>
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">🔒 เก็บตัวอย่างพร้อมเลขซีล${stageTh}</div>
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          <div class="field"><label>เลขซีล</label><input type="text" maxlength="60" data-qs="seal" data-note="${k}"></div>
+          <div class="field"><label>เก็บตัวอย่างไว้ที่</label><select data-qs="kept" data-note="${k}"><option value="buyer">ผู้ซื้อ</option><option value="seller">ผู้ขาย</option><option value="carrier">ผู้ขนส่ง</option><option value="lab">แล็บ</option></select></div>
+          <div class="field"><label>พยาน (เช่น คนขับรถ)</label><input type="text" maxlength="120" data-qs="witness" data-note="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-q-sample="${stage}" data-note="${k}">บันทึกตัวอย่าง</button></div>
+        ${params.length ? `
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">🧪 บันทึกผลตรวจ${side === "seller" ? " (ของผู้ขาย — ใช้เทียบ ไม่ใช้คำนวณ)" : " (ใช้คำนวณผลการตรวจรับ)"}</div>
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+          ${params.map((p) => `<div class="field"><label>${esc(p.name)} (${esc(range(p))})</label><input type="number" step="any" data-qr="${esc(p.key)}" data-note="${k}"></div>`).join("")}
+          <div class="field"><label>ผู้ตรวจ</label><select data-qr-by data-note="${k}"><option value="self">ตรวจเอง</option><option value="lab">แล็บ</option></select></div>
+          <div class="field"><label>ชื่อแล็บ (ถ้าแล็บตรวจ)</label><input type="text" maxlength="200" data-qr-lab data-note="${k}"></div>
+          <div class="field"><label>ตัวอย่าง (เลขซีล)</label><select data-qr-sample data-note="${k}"><option value="">—</option>${v.samples.map((sm) => `<option value="${esc(sm.sample_id)}">${esc(sm.seal_no)}</option>`).join("")}</select></div>
+          <div class="field"><label>ลิงก์รายงานผล (https://)</label><input type="url" data-qr-url data-note="${k}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-q-result data-note="${k}">บันทึกผลตรวจ</button></div>` : ""}
+      </div>` : "";
+    return `
+      <div style="margin-top:8px; padding:10px; border:1px solid var(--gray-200); border-radius:8px;">
+        ${rulesLine}
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">⚖️ น้ำหนัก/ปริมาณ</div>${weighRows}
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">🔒 ตัวอย่าง</div>${sampleRows}
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">🧪 ผลตรวจ</div>${resultRows}
+        ${settle}
+        ${forms}
+      </div>`;
+  }
+
+  async function renderQuality(container, api, noteId) {
+    const box = container.querySelector(`[data-gb-quality-box="${CSS.escape(noteId)}"]`);
+    if (!box) return;
+    box.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
+    try {
+      box.innerHTML = qualityHtml(await api.get(`/procurement/delivery-notes/${noteId}/quality`));
+    } catch (err) {
+      box.innerHTML = `<div class="detail-line muted">${esc(errText(err))}</div>`;
+    }
   }
 
   function printDeliveryNote(n) {
@@ -634,6 +770,51 @@ window.AgroLinkGroupBuyUI = (() => {
       } else if ((b = t("[data-gb-print-statement]"))) {
         const aw = cacheAwards[b.dataset.gbPrintStatement];
         if (aw) printStatement(aw);
+      } else if ((b = t("[data-gb-quality]"))) {
+        const id = b.dataset.gbQuality;
+        const box = container.querySelector(`[data-gb-quality-box="${CSS.escape(id)}"]`);
+        if (box && box.innerHTML.trim()) { box.innerHTML = ""; return; }
+        await renderQuality(container, api, id);
+      } else if ((b = t("[data-gb-q-weigh]")) || (b = t("[data-gb-q-sample]")) || (b = t("[data-gb-q-result]"))
+        || (b = t("[data-gb-seal-ack]")) || (b = t("[data-gb-q-decide]"))) {
+        const id = b.dataset.note;
+        const q = (sel) => container.querySelector(`${sel}[data-note="${CSS.escape(id)}"]`);
+        const val = (sel) => { const el = q(sel); return el ? el.value.trim() : ""; };
+        let call; let ok;
+        if (b.dataset.gbQWeigh) {
+          if (val('[data-qw="qty"]') === "") { say("กรอกปริมาณสุทธิ", true); return; }
+          call = () => api.post(`/procurement/delivery-notes/${id}/weighings`, {
+            stage: b.dataset.gbQWeigh, net_quantity: Number(val('[data-qw="qty"]')), method: val('[data-qw="method"]'),
+            ticket_no: val('[data-qw="ticket"]') || null, weighbridge: val('[data-qw="bridge"]') || null, evidence_url: val('[data-qw="url"]') || null,
+          });
+          ok = "บันทึกน้ำหนักแล้ว";
+        } else if (b.dataset.gbQSample) {
+          call = () => api.post(`/procurement/delivery-notes/${id}/samples`, {
+            stage: b.dataset.gbQSample, seal_no: val('[data-qs="seal"]'), kept_by: val('[data-qs="kept"]'), witness_name: val('[data-qs="witness"]') || null,
+          });
+          ok = "บันทึกตัวอย่างแล้ว — ให้อีกฝ่ายกดรับทราบเลขซีล";
+        } else if (b.hasAttribute("data-gb-q-result")) {
+          const values = {};
+          container.querySelectorAll(`[data-qr][data-note="${CSS.escape(id)}"]`).forEach((i) => { if (i.value.trim() !== "") values[i.dataset.qr] = Number(i.value); });
+          call = () => api.post(`/procurement/delivery-notes/${id}/quality-results`, {
+            values, tested_by: val("[data-qr-by]"), lab_name: val("[data-qr-lab]") || null, sample_id: val("[data-qr-sample]") || null,
+            report_url: val("[data-qr-url]") || null,
+          });
+          ok = "บันทึกผลตรวจแล้ว";
+        } else if (b.dataset.gbSealAck) {
+          call = () => api.post(`/procurement/quality-samples/${b.dataset.gbSealAck}/acknowledge`, {});
+          ok = "รับทราบเลขซีลแล้ว";
+        } else {
+          const action = b.dataset.gbQDecide;
+          let note = null;
+          if (action === "dispute") { note = prompt("เหตุผลที่ขอเจรจา (ผู้ซื้อจะเห็น เช่น ผลของเราต่างกัน ขอส่งแล็บกลาง)"); if (!note || !note.trim()) return; }
+          if (action === "accept" && !confirm("ยอมรับผลการตรวจรับ? ยอมรับแล้วแก้ไม่ได้ และวางบิลตามยอดนี้")) return;
+          if (action === "waive") { if (!confirm("ยอมรับสินค้าโดยไม่หักราคาคุณภาพ? (ปริมาณที่จ่ายยังเป็นไปตามน้ำหนัก) แก้ไม่ได้")) return; note = prompt("หมายเหตุ (ถ้ามี)") || null; }
+          call = () => api.post(`/procurement/delivery-notes/${id}/quality-decision`, { action, note });
+          ok = { accept: "ยอมรับผลการตรวจรับแล้ว", dispute: "ส่งคำขอเจรจาแล้ว", waive: "ยอมรับโดยไม่หักราคาคุณภาพแล้ว" }[action];
+        }
+        b.disabled = true;
+        try { await call(); say(ok); await renderQuality(container, api, id); } catch (err) { say(errText(err), true); b.disabled = false; }
       } else if ((b = t("[data-gb-fee-report]"))) {
         const id = b.dataset.gbFeeReport;
         const f = (k) => (container.querySelector(`[data-fee-f="${k}"][data-fee="${CSS.escape(id)}"]`).value || "").trim();
@@ -652,6 +833,6 @@ window.AgroLinkGroupBuyUI = (() => {
 
   return {
     awardHtml, awardsSellerHtml, setNotes, fillAnnouncements, announcementHtml, deliveryNotesHtml, carrierAnnouncementsHtml,
-    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH, trackingHtml, noteById, sellerFeesHtml,
+    carrierBookingsHtml, printDeliveryNote, bind, errText, receivingText, specHtml, VEHICLE_TH, trackingHtml, noteById, sellerFeesHtml, qualityButtonHtml,
   };
 })();
