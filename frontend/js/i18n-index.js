@@ -1266,8 +1266,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Target partners"
   },
   "hp_pt_empty": {
-    "th": "รายชื่อพันธมิตรจะเผยแพร่เมื่อได้รับการยืนยันและอนุญาตจากหน่วยงานแล้ว",
-    "en": "Partner names will be published once confirmed and approved by each organisation."
+    "th": "รายชื่อหน่วยงานในกลุ่มที่ยืนยันแล้ว ลงนาม MOU นำร่อง และอยู่ระหว่างหารือ จะเผยแพร่เมื่อได้รับอนุญาตจากหน่วยงานแล้ว",
+    "en": "Names of confirmed, MOU, pilot and in-discussion partners will be published once each organisation gives permission."
   },
   "hp_cta_title": {
     "th": "ร่วมขับเคลื่อนเกษตรไทยไปด้วยกัน",
@@ -1304,5 +1304,25 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "hp_inf_3": {
     "th": "ระบบบริหารจัดการฟาร์ม",
     "en": "Farm management system"
+  },
+  "hp_pt_t1": {
+    "th": "สถาบันการเงิน",
+    "en": "Financial institutions"
+  },
+  "hp_pt_t2": {
+    "th": "หน่วยงานภาครัฐ",
+    "en": "Government agencies"
+  },
+  "hp_pt_t3": {
+    "th": "สหกรณ์และกลุ่มเกษตรกร",
+    "en": "Cooperatives & farmer groups"
+  },
+  "hp_pt_t4": {
+    "th": "ผู้ให้บริการเทคโนโลยี",
+    "en": "Technology providers"
+  },
+  "hp_pt_t5": {
+    "th": "ผู้ซื้อ ผู้แปรรูป และผู้ส่งออก",
+    "en": "Buyers, processors & exporters"
   }
 });

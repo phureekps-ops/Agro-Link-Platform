@@ -190,7 +190,9 @@
   .more-link { margin-top: 20px; }
   .pnames { margin-top: 8px; font-size: 14px; color: #3A4B44; }
   .pnames:empty { display: none; }
+  #partnerGroups { align-items: start; }
   .pnames li + li { margin-top: 4px; }
+  .pnames li::before { content: "• "; color: var(--leaf); }
   .pt-empty { margin-top: 16px; font-size: 14.5px; color: var(--muted); }
   .pt-empty[hidden] { display: none; }
   .cta-box { background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 40px 32px; }
@@ -492,9 +494,9 @@
 <div class="card" data-partner-status="mou"><b data-i18n="hp_ps_2">ลงนาม MOU แล้ว</b><small>Signed MOU</small><ul class="pnames"></ul></div>
 <div class="card" data-partner-status="pilot"><b data-i18n="hp_ps_3">พันธมิตรนำร่อง</b><small>Pilot Partners</small><ul class="pnames"></ul></div>
 <div class="card" data-partner-status="discussion"><b data-i18n="hp_ps_4">อยู่ระหว่างหารือ</b><small>In Discussion</small><ul class="pnames"></ul></div>
-<div class="card" data-partner-status="target"><b data-i18n="hp_ps_5">พันธมิตรเป้าหมาย</b><small>Target Partners</small><ul class="pnames"></ul></div>
+<div class="card" data-partner-status="target"><b data-i18n="hp_ps_5">พันธมิตรเป้าหมาย</b><small>Target Partners</small><ul class="pnames"><li data-i18n="hp_pt_t1">สถาบันการเงิน</li><li data-i18n="hp_pt_t2">หน่วยงานภาครัฐ</li><li data-i18n="hp_pt_t3">สหกรณ์และกลุ่มเกษตรกร</li><li data-i18n="hp_pt_t4">ผู้ให้บริการเทคโนโลยี</li><li data-i18n="hp_pt_t5">ผู้ซื้อ ผู้แปรรูป และผู้ส่งออก</li></ul></div>
 </div>
-<p class="pt-empty" id="partnerEmpty" data-i18n="hp_pt_empty">รายชื่อพันธมิตรจะเผยแพร่เมื่อได้รับการยืนยันและอนุญาตจากหน่วยงานแล้ว</p>
+<p class="pt-empty" id="partnerEmpty" data-i18n="hp_pt_empty">รายชื่อหน่วยงานในกลุ่มที่ยืนยันแล้ว ลงนาม MOU นำร่อง และอยู่ระหว่างหารือ จะเผยแพร่เมื่อได้รับอนุญาตจากหน่วยงานแล้ว</p>
 </div>
 </section>
 
@@ -576,11 +578,12 @@
   // Fill these only with confirmed information. A product without a status shows no badge;
   // partner groups stay hidden until a name is listed with written permission.
   var PRODUCT_STATUS = {
-    // member: 'live', data: 'pilot', farmos: 'live', ai: 'development', iot: 'roadmap',
-    // market: 'live', finance: 'pilot', carbon: 'roadmap'
+    member: 'development', data: 'development', farmos: 'development', ai: 'development',
+    iot: 'development', market: 'development', finance: 'development', carbon: 'development'
   };
   var PARTNERS = {
-    // confirmed: ['ชื่อหน่วยงาน'], mou: [], pilot: [], discussion: [], target: []
+    // Named organisations only after written confirmation, e.g. confirmed: ['ชื่อหน่วยงาน'], mou: [], pilot: [], discussion: []
+    // (target-partner categories are written in the HTML with data-i18n keys hp_pt_t1..5)
   };
   var STATUS_LABEL = { live: 'LIVE', pilot: 'PILOT', development: 'DEVELOPMENT', roadmap: 'ROADMAP' };
   document.querySelectorAll('.status[data-product]').forEach(function (el) {
@@ -588,15 +591,15 @@
     if (s && STATUS_LABEL[s]) { el.textContent = STATUS_LABEL[s]; el.classList.add(s); }
     else { el.textContent = ''; }
   });
-  var anyPartner = false;
+  var allGroupsFilled = true;
   document.querySelectorAll('[data-partner-status]').forEach(function (card) {
     var names = PARTNERS[card.getAttribute('data-partner-status')] || [];
     var ul = card.querySelector('.pnames');
     names.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
-    if (names.length) anyPartner = true;
+    if (!ul.children.length) allGroupsFilled = false;
   });
   var pe = document.getElementById('partnerEmpty');
-  if (pe) pe.hidden = anyPartner;
+  if (pe) pe.hidden = allGroupsFilled;
 
   // reveal on scroll
   if ('IntersectionObserver' in window) {
