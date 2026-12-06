@@ -28,8 +28,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Address"
   },
   "contact_7": {
-    "th": "49/325-326 ม.6 ต.คลองสอง อ.คลองหลวง จ.ปทุมธานี 12120",
-    "en": "49/325-326 Moo 6, Khlong Song Subdistrict, Khlong Luang District, Pathum Thani 12120"
+    "th": "49/325-326 ม.7 ต.คลองสอง อ.คลองหลวง จ.ปทุมธานี 12120",
+    "en": "49/325-326 Moo 7, Khlong Song Subdistrict, Khlong Luang District, Pathum Thani 12120"
   },
   "contact_8": {
     "th": "อีเมล",

@@ -328,8 +328,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Phone: 092-654-9935"
   },
   "privacy-policy_82": {
-    "th": "ที่อยู่: 49/325-326 ม.6 ต.คลองสอง อ.คลองหลวง จ.ปทุมธานี 12120",
-    "en": "Address: 49/325-326 Moo 6, Khlong Song Sub-district, Khlong Luang District, Pathum Thani 12120"
+    "th": "ที่อยู่: 49/325-326 ม.7 ต.คลองสอง อ.คลองหลวง จ.ปทุมธานี 12120",
+    "en": "Address: 49/325-326 Moo 7, Khlong Song Sub-district, Khlong Luang District, Pathum Thani 12120"
   },
   "privacy-policy_83": {
     "th": "มีคำถามเกี่ยวกับข้อมูลส่วนบุคคลของท่าน?",
