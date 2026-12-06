@@ -1553,5 +1553,45 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "hm_demo": {
     "th": "ขอรับการสาธิต",
     "en": "Request a demo"
+  },
+  "hm_hero_alt": {
+    "th": "เกษตรกรใช้แท็บเล็ตในแปลงนา พร้อมแผนที่ประเทศไทยที่เชื่อมโยงสหกรณ์ เกษตรกร การเงิน โลจิสติกส์ และตลาด",
+    "en": "A farmer using a tablet in a rice field, with a map of Thailand linking cooperatives, farmers, finance, logistics and markets"
+  },
+  "hm_node_biz": {
+    "th": "ผู้ประกอบการ",
+    "en": "Businesses"
+  },
+  "hm_tg_tag": {
+    "th": "เป้าหมาย (ยังไม่ใช่ผลการดำเนินงานจริง)",
+    "en": "Targets (not actual results yet)"
+  },
+  "hm_tg_1": {
+    "th": "สหกรณ์",
+    "en": "cooperatives"
+  },
+  "hm_tg_2v": {
+    "th": "1.2 ล้าน",
+    "en": "1.2 million"
+  },
+  "hm_tg_2": {
+    "th": "เกษตรกร",
+    "en": "farmers"
+  },
+  "hm_tg_3v": {
+    "th": "12 ล้านไร่",
+    "en": "12 million rai"
+  },
+  "hm_tg_3": {
+    "th": "พื้นที่เพาะปลูก",
+    "en": "of farmland"
+  },
+  "hm_tg_4v": {
+    "th": "ลดคาร์บอน",
+    "en": "Cut carbon"
+  },
+  "hm_tg_4": {
+    "th": "1.5 ล้านตัน",
+    "en": "by 1.5 million tonnes"
   }
 });

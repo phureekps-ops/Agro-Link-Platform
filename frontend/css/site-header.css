@@ -1,6 +1,6 @@
 /*
  * AgroLink shared site header (all public pages).
- * Markup is generated into each page by the header build script; behaviour lives in js/site-header.js.
+ * Markup is generated into each page by tools/build_header.py; behaviour lives in js/site-header.js.
  * Every selector is prefixed .sh- so it never collides with a page's own CSS.
  */
 .sh-header {
@@ -57,6 +57,25 @@
 .sh-btn-gold:hover { background: #D6B36C; }
 .sh-btn-ghost { border-color: var(--sh-border); color: var(--sh-forest) !important; background: #fff; }
 .sh-btn-ghost:hover { border-color: var(--sh-green); }
+.sh-btn-green { background: var(--sh-green); color: #fff !important; border-radius: 999px; padding: 8px 18px; box-shadow: 0 8px 20px rgba(36, 91, 69, .22); }
+.sh-btn-green:hover { background: var(--sh-forest); }
+
+/* Site search (button in .sh-actions, panel under the header row) */
+.sh-search-btn { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 16px !important; color: var(--sh-forest) !important; }
+.sh-search-btn:hover, .sh-search-btn[aria-expanded="true"] { background: var(--sh-leaf-soft); }
+.sh-search { position: absolute; left: 0; right: 0; top: 100%; background: #fff; border-top: 1px solid var(--sh-border); box-shadow: 0 24px 40px rgba(18, 61, 48, .12); }
+.sh-search[hidden] { display: none; }
+.sh-search-inner { max-width: 880px; padding-top: 18px; padding-bottom: 22px; }
+.sh-search-field { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--sh-border); border-radius: 12px; padding: 0 14px; color: var(--sh-muted); }
+.sh-search-field:focus-within { border-color: var(--sh-green); }
+.sh-search-field input:focus-visible { outline: none; }
+.sh-search-field input { flex: 1; min-width: 0; height: 48px; border: 0; outline: 0; font: inherit; font-size: 16px; color: var(--sh-ink); background: none; }
+.sh-search-results { margin-top: 10px !important; max-height: min(420px, 60vh); overflow-y: auto; display: grid; gap: 2px; }
+.sh-search-results a { display: flex; flex-direction: column; padding: 9px 12px; border-radius: 10px; }
+.sh-search-results a:hover, .sh-search-results a:focus { background: var(--sh-leaf-soft); outline: 0; }
+.sh-search-results b { font-size: 15px; font-weight: 600; color: var(--sh-forest); }
+.sh-search-results small { font-size: 12.5px; color: var(--sh-muted); }
+.sh-search-none { margin: 12px 4px 0; font-size: 14px; color: var(--sh-muted); }
 .sh-toggle { display: none; width: 44px; height: 44px; border-radius: 10px; font-size: 20px !important; color: var(--sh-forest) !important; }
 .sh-toggle:hover { background: var(--sh-leaf-soft); }
 .sh-mobile-cta { display: none; }
@@ -73,7 +92,7 @@
   .sh-has-mega:hover > .sh-mega { opacity: 1; visibility: visible; transform: none; }
   .sh-has-mega:hover > .sh-link { color: var(--sh-green); background: var(--sh-leaf-soft); }
 }
-.sh-mega-inner { display: grid; grid-template-columns: repeat(3, 1fr) 1.1fr; gap: 32px; padding: 30px 24px 34px; max-width: 1240px; }
+.sh-mega-inner { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 32px; padding: 30px 24px 34px; max-width: 1240px; }
 .sh-col h3 { margin: 0 0 12px; font-size: 12px; line-height: 1.4; letter-spacing: .08em; text-transform: uppercase; color: var(--sh-muted); font-weight: 700; }
 .sh-col ul { display: grid; gap: 2px; }
 .sh-col a { display: flex; align-items: flex-start; gap: 12px; padding: 9px 10px; border-radius: 10px; color: var(--sh-ink); }
@@ -104,6 +123,7 @@
 body.sh-nav-open { overflow: hidden; }
 
 @media (max-width: 1365px) { .sh-actions .sh-btn-ghost { display: none; } }
+@media (max-width: 1179px) { .sh-search { position: fixed; top: var(--sh-h); bottom: auto; } }
 @media (max-width: 1279px) {
   .sh-link { padding: 0 9px; font-size: 14px; }
   html[lang="en"] .sh-link { padding: 0 7px; }
@@ -135,7 +155,7 @@ body.sh-nav-open { overflow: hidden; }
   .sh-container { padding: 0 16px; }
   .sh-brand img { height: 46px; }
   .sh-actions { gap: 4px; }
-  .sh-actions .sh-btn-gold { display: none; }
+  .sh-actions .sh-btn-gold, .sh-actions .sh-btn-green { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sh-mega, .sh-link .sh-chev, .sh-btn { transition: none; }

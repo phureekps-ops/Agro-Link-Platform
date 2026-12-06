@@ -1,6 +1,6 @@
 /*
  * AgroLink shared site header behaviour (all public pages).
- * Mega menus (click / hover / keyboard / Escape), mobile accordion menu, current-page highlight,
+ * Mega menus (click / hover / keyboard / Escape), mobile accordion menu, current-page highlight, site search,
  * scroll shadow and skip-link target. Markup + styles: css/site-header.css.
  */
 (function () {
@@ -98,8 +98,59 @@
       if (mobileMq.addEventListener) mobileMq.addEventListener("change", onMq); else mobileMq.addListener(onMq);
     }
 
+    // ---- site search: indexes the header's own links (no server needed) ----
+    var sBtn = document.getElementById("shSearchBtn");
+    var sPanel = document.getElementById("shSearch");
+    var sInput = document.getElementById("shSearchInput");
+    var sList = document.getElementById("shSearchResults");
+    var sNone = document.getElementById("shSearchNone");
+    function norm(t) { return (t || "").toLowerCase().replace(/\s+/g, " ").trim(); }
+    function buildIndex() {
+      var seen = {}, out = [];
+      header.querySelectorAll(".sh-mega a[href], .sh-list > li > a[href]").forEach(function (a) {
+        var href = a.getAttribute("href");
+        var title = a.querySelector("b") ? a.querySelector("b").textContent : a.textContent;
+        var desc = a.querySelector(".sh-d") ? a.querySelector(".sh-d").textContent : "";
+        var col = a.closest(".sh-col"), group = col && col.querySelector("h3") ? col.querySelector("h3").textContent : "";
+        title = title.trim();
+        if (!title || seen[href + "|" + title]) return;
+        seen[href + "|" + title] = 1;
+        out.push({ href: href, title: title, desc: desc.trim() || group.trim(), ext: a.target === "_blank", key: norm(title + " " + desc + " " + group + " " + href) });
+      });
+      return out;
+    }
+    function render() {
+      var q = norm(sInput.value), idx = buildIndex(), shown = 0;
+      sList.innerHTML = "";
+      idx.forEach(function (it) {
+        if (q && it.key.indexOf(q) === -1) return;
+        if (!q && shown >= 12) return;
+        var li = document.createElement("li"), a = document.createElement("a"), b = document.createElement("b"), sm = document.createElement("small");
+        a.href = it.href; if (it.ext) { a.target = "_blank"; a.rel = "noopener"; }
+        b.textContent = it.title; sm.textContent = it.desc;
+        a.appendChild(b); if (it.desc) a.appendChild(sm); li.appendChild(a); sList.appendChild(li); shown++;
+      });
+      sNone.hidden = shown > 0;
+    }
+    function setSearch(open) {
+      if (!sPanel) return;
+      sPanel.hidden = !open;
+      sBtn.setAttribute("aria-expanded", String(open));
+      if (open) { closeAll(); if (nav && nav.classList.contains("sh-open")) setNav(false); render(); sInput.focus(); }
+    }
+    if (sBtn && sPanel && sInput) {
+      sBtn.addEventListener("click", function (e) { e.stopPropagation(); setSearch(sPanel.hidden); });
+      sInput.addEventListener("input", render);
+      sInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { var first = sList.querySelector("a"); if (first) { e.preventDefault(); first.click(); } }
+      });
+      sPanel.addEventListener("click", function (e) { e.stopPropagation(); if (e.target.closest("a")) setSearch(false); });
+      document.addEventListener("click", function () { if (!sPanel.hidden) setSearch(false); });
+    }
+
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
+      if (sPanel && !sPanel.hidden) { setSearch(false); sBtn.focus(); return; }
       var openLi = header.querySelector(".sh-has-mega.sh-open");
       if (openLi) { closeAll(); openLi.querySelector(".sh-trigger").focus(); return; }
       if (nav && nav.classList.contains("sh-open")) { setNav(false); toggle.focus(); }
