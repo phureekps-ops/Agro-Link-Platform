@@ -1,7 +1,7 @@
 /**
  * TH/EN dictionary for frontend/index.html (the public homepage, 2026-11 redesign).
  * Loaded before js/i18n.js - see that file for how data-i18n works.
- * hn_* = homepage content, qc_* = chat assistant (carried over from the previous homepage).
+ * hp_* = homepage content (2026-12, Blueprint 2026), hn_* = earlier homepage keys still used (roadmap, hero alt, demo), qc_* = chat assistant (carried over from the previous homepage).
  */
 window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "hn_menu_close_aria": {
@@ -739,5 +739,570 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "qc_bot_autoreply": {
     "th": "ขอบคุณสำหรับข้อความค่ะ ขณะนี้ระบบแชทเต็มรูปแบบกำลังเปิดให้บริการเร็วๆ นี้ค่ะ",
     "en": "Thanks for your message! The full chat system is launching soon."
+  },
+  // ---- hp_* = homepage 2026-12 (Blueprint 2026: digital infrastructure) ----
+  "hp_hero_h1a": {
+    "th": "โครงสร้างพื้นฐานดิจิทัล",
+    "en": "Digital infrastructure"
+  },
+  "hp_hero_h1b": {
+    "th": "สำหรับเศรษฐกิจเกษตรไทย",
+    "en": "for Thailand's agricultural economy"
+  },
+  "hp_hero_sub": {
+    "th": "เชื่อมโยงข้อมูล การผลิต การเงิน และตลาด สู่โครงสร้างพื้นฐานดิจิทัลของเศรษฐกิจเกษตรไทย",
+    "en": "Connecting data, production, finance and markets into the digital infrastructure of Thai agriculture"
+  },
+  "hp_hero_body": {
+    "th": "AgroLink เชื่อมเกษตรกร สหกรณ์ สถาบันการเงิน ธุรกิจเกษตร และผู้ซื้อ ไว้ในระบบนิเวศดิจิทัลเดียวที่ทำงานร่วมกัน",
+    "en": "AgroLink connects farmers, cooperatives, financial institutions, agribusinesses and buyers in one digital ecosystem that works together."
+  },
+  "hp_explore": {
+    "th": "สำรวจ AgroLink",
+    "en": "Explore AgroLink"
+  },
+  "hp_net_aria": {
+    "th": "เครือข่ายที่ AgroLink เชื่อมโยง",
+    "en": "The network AgroLink connects"
+  },
+  "hp_net_1": {
+    "th": "เกษตรกร",
+    "en": "Farmers"
+  },
+  "hp_net_2": {
+    "th": "สหกรณ์",
+    "en": "Cooperatives"
+  },
+  "hp_net_3": {
+    "th": "สถาบันการเงิน",
+    "en": "Financial institutions"
+  },
+  "hp_net_4": {
+    "th": "โรงงานแปรรูป",
+    "en": "Processors"
+  },
+  "hp_net_hub": {
+    "th": "ข้อมูลกลาง",
+    "en": "Shared data"
+  },
+  "hp_net_6": {
+    "th": "ผู้ซื้อและผู้ส่งออก",
+    "en": "Buyers & exporters"
+  },
+  "hp_net_7": {
+    "th": "ดาวเทียมและ GIS",
+    "en": "Satellite & GIS"
+  },
+  "hp_net_8": {
+    "th": "หน่วยงานรัฐ",
+    "en": "Government agencies"
+  },
+  "hp_net_9": {
+    "th": "ตลาดและโลจิสติกส์",
+    "en": "Markets & logistics"
+  },
+  "hp_eco_title": {
+    "th": "ระบบนิเวศเกษตรที่เชื่อมโยงกันครบวงจร",
+    "en": "A fully connected agricultural ecosystem"
+  },
+  "hp_eco_lead": {
+    "th": "ผู้มีส่วนร่วม 8 กลุ่ม ทำงานบนข้อมูลชุดเดียวกัน ลดงานซ้ำ ลดต้นทุน และเพิ่มความโปร่งใสตลอดห่วงโซ่",
+    "en": "Eight groups of participants working on the same data — less duplicate work, lower costs and more transparency along the chain."
+  },
+  "hp_eco_1": {
+    "th": "เกษตรกร",
+    "en": "Farmers"
+  },
+  "hp_eco_1d": {
+    "th": "ข้อมูลแปลง การผลิต และบริการเกษตรในที่เดียว",
+    "en": "Plot data, production and farm services in one place"
+  },
+  "hp_eco_2": {
+    "th": "สหกรณ์",
+    "en": "Cooperatives"
+  },
+  "hp_eco_2d": {
+    "th": "ศูนย์กลางบริการสมาชิกและธุรกรรมทางการเกษตร",
+    "en": "The hub for member services and agricultural transactions"
+  },
+  "hp_eco_3": {
+    "th": "สถาบันการเงิน",
+    "en": "Financial institutions"
+  },
+  "hp_eco_3d": {
+    "th": "ข้อมูลการผลิตประกอบการพิจารณาและติดตามสินเชื่อ",
+    "en": "Production data to support credit assessment and monitoring"
+  },
+  "hp_eco_4": {
+    "th": "ผู้จำหน่ายปัจจัยการผลิต",
+    "en": "Input suppliers"
+  },
+  "hp_eco_4d": {
+    "th": "รับคำสั่งซื้อรวมจากสหกรณ์และจัดส่งถึงปลายทาง",
+    "en": "Receive pooled orders from cooperatives and deliver to destination"
+  },
+  "hp_eco_5": {
+    "th": "ผู้ให้บริการเครื่องจักรกลและโลจิสติกส์",
+    "en": "Machinery & logistics providers"
+  },
+  "hp_eco_5d": {
+    "th": "รับจองงาน วางแผนเที่ยวรถ และติดตามการส่งมอบ",
+    "en": "Take bookings, plan trips and track deliveries"
+  },
+  "hp_eco_6": {
+    "th": "โรงงานแปรรูปและโรงสี",
+    "en": "Processors & mills"
+  },
+  "hp_eco_6d": {
+    "th": "วางแผนวัตถุดิบและตรวจสอบย้อนกลับถึงแปลง",
+    "en": "Plan raw materials and trace back to the plot"
+  },
+  "hp_eco_7": {
+    "th": "ผู้ซื้อและผู้ส่งออก",
+    "en": "Buyers & exporters"
+  },
+  "hp_eco_7d": {
+    "th": "จัดหาผลผลิตตามสเปกและตรวจรับคุณภาพ",
+    "en": "Source produce to spec and inspect quality"
+  },
+  "hp_eco_8": {
+    "th": "หน่วยงานภาครัฐ",
+    "en": "Government agencies"
+  },
+  "hp_eco_8d": {
+    "th": "ข้อมูลภาพรวมเพื่อวางแผนและติดตามนโยบาย",
+    "en": "Overview data for planning and policy monitoring"
+  },
+  "hp_infra_title": {
+    "th": "โครงสร้างพื้นฐานดิจิทัลหลัก",
+    "en": "Core digital infrastructure"
+  },
+  "hp_infra_lead": {
+    "th": "ระบบหลัก 8 ส่วนที่ทุกบริการของ AgroLink ใช้ร่วมกัน",
+    "en": "Eight core systems shared by every AgroLink service"
+  },
+  "hp_inf_1": {
+    "th": "ระบบสมาชิกและการยืนยันตัวตน",
+    "en": "Membership & identity"
+  },
+  "hp_inf_1d": {
+    "th": "KYC/KYB บทบาท และสิทธิ์การเข้าถึงข้อมูลของสมาชิก",
+    "en": "KYC/KYB, roles and data-access rights for members"
+  },
+  "hp_inf_2": {
+    "th": "แพลตฟอร์มข้อมูลเกษตร",
+    "en": "Agricultural data platform"
+  },
+  "hp_inf_2d": {
+    "th": "ข้อมูลแปลง การผลิต และผลผลิต ในมาตรฐานเดียวกัน",
+    "en": "Plot, production and yield data on one standard"
+  },
+  "hp_inf_3d": {
+    "th": "บันทึกกิจกรรมการผลิตตามรอบปลูกของแต่ละแปลง",
+    "en": "Record production activities by crop cycle for each plot"
+  },
+  "hp_inf_4": {
+    "th": "AI และดาวเทียม",
+    "en": "AI & satellite"
+  },
+  "hp_inf_4d": {
+    "th": "ติดตามสภาพแปลงและคาดการณ์ผลผลิตจากภาพถ่ายดาวเทียม",
+    "en": "Monitor plot conditions and forecast yields from satellite imagery"
+  },
+  "hp_inf_5": {
+    "th": "เชื่อมต่ออุปกรณ์ IoT",
+    "en": "IoT device integration"
+  },
+  "hp_inf_5d": {
+    "th": "รับข้อมูลจากเซนเซอร์ในแปลงและฟาร์มปศุสัตว์",
+    "en": "Receive data from field and livestock-farm sensors"
+  },
+  "hp_inf_6": {
+    "th": "ตลาดดิจิทัล",
+    "en": "Digital marketplace"
+  },
+  "hp_inf_6d": {
+    "th": "รวมซื้อปัจจัยการผลิต ซื้อขายผลผลิต และจองบริการ",
+    "en": "Group purchasing of inputs, produce trading and service booking"
+  },
+  "hp_inf_7": {
+    "th": "เชื่อมต่อระบบการเงิน",
+    "en": "Financial integration"
+  },
+  "hp_inf_7d": {
+    "th": "ส่งข้อมูลประกอบสินเชื่อและรับข้อมูลการชำระเงิน",
+    "en": "Send credit-supporting data and receive payment information"
+  },
+  "hp_inf_8": {
+    "th": "คาร์บอนและ MRV",
+    "en": "Carbon & MRV"
+  },
+  "hp_inf_8d": {
+    "th": "ตรวจวัด รายงาน และทวนสอบการลดก๊าซเรือนกระจก",
+    "en": "Measure, report and verify greenhouse-gas reductions"
+  },
+  "hp_coop_title": {
+    "th": "เสริมพลังสหกรณ์ให้เป็นศูนย์กลางดิจิทัล",
+    "en": "Empowering cooperatives as digital hubs"
+  },
+  "hp_coop_lead": {
+    "th": "สหกรณ์เป็นศูนย์กลางข้อมูล บริการ และธุรกรรมทางการเกษตรของสมาชิก AgroLink ทำหน้าที่เป็นระบบสนับสนุน ไม่ได้เข้ามาแทนที่ระบบเดิมของสหกรณ์",
+    "en": "Cooperatives are the hub for their members' data, services and agricultural transactions. AgroLink is a support system — it does not replace a cooperative's existing systems."
+  },
+  "hp_coop_reg": {
+    "th": "ลงทะเบียนสหกรณ์",
+    "en": "Register a cooperative"
+  },
+  "hp_coop_more": {
+    "th": "ดูระบบสำหรับสหกรณ์",
+    "en": "See the cooperative system"
+  },
+  "hp_ct_1": {
+    "th": "จัดการสมาชิกและข้อมูลฟาร์ม",
+    "en": "Members & farm data"
+  },
+  "hp_ct_1d": {
+    "th": "ทะเบียนสมาชิก แปลง และรอบการผลิต",
+    "en": "Member, plot and crop-cycle registry"
+  },
+  "hp_ct_2": {
+    "th": "รวมซื้อปัจจัยการผลิต",
+    "en": "Group purchasing of inputs"
+  },
+  "hp_ct_2d": {
+    "th": "ประมูลรวมออเดอร์ ราคาส่งถึงปลายทาง",
+    "en": "Pooled-order bidding with delivered prices"
+  },
+  "hp_ct_3": {
+    "th": "บริการเครื่องจักรกลเกษตร",
+    "en": "Farm machinery services"
+  },
+  "hp_ct_3d": {
+    "th": "จัดหาและจองบริการให้สมาชิก",
+    "en": "Source and book services for members"
+  },
+  "hp_ct_4": {
+    "th": "รวบรวมและซื้อขายผลผลิต",
+    "en": "Produce collection & trading"
+  },
+  "hp_ct_4d": {
+    "th": "รับซื้อ จัดล็อต และขายให้ผู้ซื้อ",
+    "en": "Buy in, build lots and sell to buyers"
+  },
+  "hp_ct_5": {
+    "th": "การเงินสหกรณ์",
+    "en": "Cooperative finance"
+  },
+  "hp_ct_5d": {
+    "th": "เชื่อมแหล่งทุนและติดตามสินเชื่อ",
+    "en": "Connect funding sources and track loans"
+  },
+  "hp_ct_6": {
+    "th": "แดชบอร์ดผู้บริหาร",
+    "en": "Executive dashboard"
+  },
+  "hp_ct_6d": {
+    "th": "ภาพรวมธุรกิจสหกรณ์แบบทันเวลา",
+    "en": "A timely overview of the cooperative's business"
+  },
+  "hp_fin_alt": {
+    "th": "เจ้าหน้าที่สหกรณ์ใช้แท็บเล็ตร่วมกับเกษตรกรสมาชิกหน้าอาคารสหกรณ์",
+    "en": "Cooperative staff using a tablet with member farmers in front of the cooperative building"
+  },
+  "hp_fin_h2a": {
+    "th": "สหกรณ์เข้มแข็ง",
+    "en": "Strong cooperatives,"
+  },
+  "hp_fin_h2b": {
+    "th": "เกษตรกรเข้าถึงเงินทุนได้ง่าย",
+    "en": "easier access to finance for farmers"
+  },
+  "hp_fin_sub": {
+    "th": "ด้วยพลังของข้อมูลและเทคโนโลยีจาก AgroLink",
+    "en": "Powered by AgroLink data and technology"
+  },
+  "hp_fin_body": {
+    "th": "AgroLink เปลี่ยนสหกรณ์ให้เป็นศูนย์กลางธุรกิจเกษตรดิจิทัล เชื่อมโยงข้อมูลการผลิตกับสถาบันการเงิน ช่วยให้เกษตรกรเข้าถึงแหล่งทุนได้สะดวกขึ้น โปร่งใส และสอดคล้องกับกิจกรรมการผลิตจริง",
+    "en": "AgroLink turns cooperatives into digital agribusiness hubs, linking production data with financial institutions so farmers can reach funding more easily, transparently and in line with their actual production."
+  },
+  "hp_fp_1": {
+    "th": "สหกรณ์เข้มแข็ง",
+    "en": "Strong cooperatives"
+  },
+  "hp_fp_1d": {
+    "th": "ศูนย์กลางบริหารจัดการและบริการสมาชิก",
+    "en": "A hub for management and member services"
+  },
+  "hp_fp_2": {
+    "th": "เข้าถึงแหล่งทุน",
+    "en": "Access to finance"
+  },
+  "hp_fp_2d": {
+    "th": "เชื่อมโยงสหกรณ์ เกษตรกร และสถาบันการเงิน",
+    "en": "Connecting cooperatives, farmers and financial institutions"
+  },
+  "hp_fp_3": {
+    "th": "ข้อมูลช่วยประเมินสินเชื่อ",
+    "en": "Data to support credit assessment"
+  },
+  "hp_fp_3d": {
+    "th": "ข้อมูลฟาร์ม กิจกรรมการผลิต และภาพถ่ายดาวเทียม",
+    "en": "Farm data, production activity and satellite imagery"
+  },
+  "hp_fp_4": {
+    "th": "รายได้ที่มั่นคง",
+    "en": "More stable income"
+  },
+  "hp_fp_4d": {
+    "th": "เชื่อมโยงตลาด ปัจจัยการผลิต และโลจิสติกส์",
+    "en": "Linking markets, inputs and logistics"
+  },
+  "hp_fs_title": {
+    "th": "ขั้นตอนเข้าถึงแหล่งทุน",
+    "en": "How farmers reach finance"
+  },
+  "hp_fs_1": {
+    "th": "ยื่นความต้องการผ่านสหกรณ์หรือแอป AgroLink",
+    "en": "Submit a request through the cooperative or the AgroLink app"
+  },
+  "hp_fs_2": {
+    "th": "ข้อมูลแปลงและการผลิตช่วยประกอบการประเมิน",
+    "en": "Plot and production data support the assessment"
+  },
+  "hp_fs_3": {
+    "th": "สถาบันการเงินพิจารณาตามเงื่อนไขของแต่ละแห่ง",
+    "en": "Each financial institution decides under its own criteria"
+  },
+  "hp_fs_note": {
+    "th": "AgroLink เป็นผู้ให้บริการโครงสร้างพื้นฐานข้อมูล ไม่ใช่ผู้ให้สินเชื่อ การอนุมัติ วงเงิน และระยะเวลาพิจารณาเป็นอำนาจของสถาบันการเงินแต่ละแห่ง",
+    "en": "AgroLink provides data infrastructure and is not a lender. Approval, credit limits and decision times are entirely up to each financial institution."
+  },
+  "hp_fin_join": {
+    "th": "ร่วมเป็นส่วนหนึ่งของระบบนิเวศ AgroLink",
+    "en": "Join the AgroLink ecosystem"
+  },
+  "hp_fin_fi": {
+    "th": "สำหรับสถาบันการเงิน",
+    "en": "For financial institutions"
+  },
+  "hp_flag_title": {
+    "th": "โซลูชันเรือธง",
+    "en": "Flagship solutions"
+  },
+  "hp_fl_1": {
+    "th": "ระบบนิเวศข้าว",
+    "en": "Rice ecosystem"
+  },
+  "hp_fl_1d": {
+    "th": "ตั้งแต่ข้อมูลแปลง การรวบรวม โรงสี จนถึงการซื้อขายและส่งออก",
+    "en": "From plot data and collection to milling, trading and export"
+  },
+  "hp_fl_2": {
+    "th": "ระบบนิเวศโคนมแห่งชาติ",
+    "en": "National dairy ecosystem"
+  },
+  "hp_fl_2d": {
+    "th": "ข้อมูลฟาร์ม คุณภาพน้ำนม และเครือข่ายผู้รับซื้อทั่วประเทศ",
+    "en": "Farm data, milk quality and a nationwide buyer network"
+  },
+  "hp_fl_3": {
+    "th": "โครงสร้างพื้นฐานการเงินเกษตร",
+    "en": "Agricultural finance infrastructure"
+  },
+  "hp_fl_3d": {
+    "th": "ข้อมูลประกอบสินเชื่อ เบิกจ่ายตามระยะการผลิต และติดตามสินเชื่อ",
+    "en": "Credit-supporting data, stage-based disbursement and loan monitoring"
+  },
+  "hp_fl_4": {
+    "th": "ข้อมูลอัจฉริยะการเกษตรระดับประเทศ",
+    "en": "National agricultural intelligence"
+  },
+  "hp_fl_4d": {
+    "th": "แดชบอร์ดระดับประเทศ ดาวเทียม และการคาดการณ์ผลผลิต",
+    "en": "National dashboards, satellite data and yield forecasting"
+  },
+  "hp_ind_title": {
+    "th": "โซลูชันตามอุตสาหกรรม",
+    "en": "Solutions by industry"
+  },
+  "hp_ind_1": {
+    "th": "ข้าว",
+    "en": "Rice"
+  },
+  "hp_ind_2": {
+    "th": "โคนม",
+    "en": "Dairy"
+  },
+  "hp_ind_3": {
+    "th": "มันสำปะหลัง",
+    "en": "Cassava"
+  },
+  "hp_ind_4": {
+    "th": "ข้าวโพด",
+    "en": "Corn"
+  },
+  "hp_ind_5": {
+    "th": "อ้อย",
+    "en": "Sugarcane"
+  },
+  "hp_ind_6": {
+    "th": "ปาล์มน้ำมัน",
+    "en": "Oil palm"
+  },
+  "hp_ind_7": {
+    "th": "ทุเรียน",
+    "en": "Durian"
+  },
+  "hp_ind_8": {
+    "th": "ปศุสัตว์",
+    "en": "Livestock"
+  },
+  "hp_ind_9": {
+    "th": "ประมงและสัตว์น้ำ",
+    "en": "Fisheries & aquaculture"
+  },
+  "hp_rm_title": {
+    "th": "แผนขยายสินค้าเกษตร",
+    "en": "Crop expansion roadmap"
+  },
+  "hp_tech_title": {
+    "th": "เทคโนโลยีและข้อมูลอัจฉริยะ",
+    "en": "Technology & intelligence"
+  },
+  "hp_tech_lead": {
+    "th": "ข้อมูลจากแปลงจริง ภาพถ่ายดาวเทียม และอุปกรณ์ในฟาร์ม ประมวลผลบนโครงสร้างพื้นฐานเดียว แล้วส่งต่อให้ทุกฝ่ายผ่าน API อย่างปลอดภัย",
+    "en": "Field data, satellite imagery and on-farm devices are processed on one infrastructure and shared securely with every party through APIs."
+  },
+  "hp_tc_1": {
+    "th": "AI ปัญญาประดิษฐ์",
+    "en": "AI"
+  },
+  "hp_tc_2": {
+    "th": "Satellite ภาพถ่ายดาวเทียม",
+    "en": "Satellite imagery"
+  },
+  "hp_tc_3": {
+    "th": "GIS ระบบสารสนเทศภูมิศาสตร์",
+    "en": "GIS"
+  },
+  "hp_tc_4": {
+    "th": "IoT อุปกรณ์เชื่อมต่อ",
+    "en": "IoT devices"
+  },
+  "hp_tc_5": {
+    "th": "Data Analytics การวิเคราะห์ข้อมูล",
+    "en": "Data analytics"
+  },
+  "hp_tc_6": {
+    "th": "API การเชื่อมต่อระบบ",
+    "en": "API integration"
+  },
+  "hp_tech_more": {
+    "th": "AI และดาวเทียมทำงานอย่างไร",
+    "en": "How AI and satellite work"
+  },
+  "hp_tech_alt": {
+    "th": "โดรนสำรวจแปลงเกษตรพร้อมแผงข้อมูลวิเคราะห์",
+    "en": "A drone surveying farmland with an analytics dashboard"
+  },
+  "hp_bm_title": {
+    "th": "รูปแบบธุรกิจ",
+    "en": "Business model"
+  },
+  "hp_bm_1": {
+    "th": "ค่าบริการรายสมาชิก",
+    "en": "Membership subscriptions"
+  },
+  "hp_bm_2": {
+    "th": "ค่าธรรมเนียมธุรกรรม",
+    "en": "Transaction fees"
+  },
+  "hp_bm_3": {
+    "th": "บริการแพลตฟอร์มสำหรับองค์กร",
+    "en": "Enterprise platform services"
+  },
+  "hp_bm_4": {
+    "th": "บริการข้อมูลและการวิเคราะห์",
+    "en": "Data & intelligence services"
+  },
+  "hp_bm_5": {
+    "th": "บริการตลาดดิจิทัล",
+    "en": "Marketplace services"
+  },
+  "hp_bm_6": {
+    "th": "บริการเชื่อมต่อระบบและ API",
+    "en": "Integration & API services"
+  },
+  "hp_bm_more": {
+    "th": "ดูรายละเอียดรูปแบบธุรกิจ",
+    "en": "See the business model in detail"
+  },
+  "hp_pt_title": {
+    "th": "ความร่วมมือเชิงยุทธศาสตร์",
+    "en": "Strategic collaboration"
+  },
+  "hp_pt_lead": {
+    "th": "เราแสดงหน่วยงานและพันธมิตรตามสถานะที่ตรวจสอบได้เท่านั้น และใช้ตราสัญลักษณ์เมื่อได้รับอนุญาตเป็นลายลักษณ์อักษร",
+    "en": "We list organisations and partners only by a status that can be verified, and use their logos only with written permission."
+  },
+  "hp_ps_1": {
+    "th": "พันธมิตรที่ยืนยันแล้ว",
+    "en": "Confirmed partners"
+  },
+  "hp_ps_2": {
+    "th": "ลงนาม MOU แล้ว",
+    "en": "Signed MOU"
+  },
+  "hp_ps_3": {
+    "th": "พันธมิตรนำร่อง",
+    "en": "Pilot partners"
+  },
+  "hp_ps_4": {
+    "th": "อยู่ระหว่างหารือ",
+    "en": "In discussion"
+  },
+  "hp_ps_5": {
+    "th": "พันธมิตรเป้าหมาย",
+    "en": "Target partners"
+  },
+  "hp_pt_empty": {
+    "th": "รายชื่อพันธมิตรจะเผยแพร่เมื่อได้รับการยืนยันและอนุญาตจากหน่วยงานแล้ว",
+    "en": "Partner names will be published once confirmed and approved by each organisation."
+  },
+  "hp_cta_title": {
+    "th": "ร่วมขับเคลื่อนเกษตรไทยไปด้วยกัน",
+    "en": "Let's move Thai agriculture forward together"
+  },
+  "hp_cta_lead": {
+    "th": "เลือกช่องทางที่ตรงกับองค์กรของท่าน ทีมงาน AgroLink จะติดต่อกลับ",
+    "en": "Choose the channel that fits your organisation and the AgroLink team will get back to you."
+  },
+  "hp_cta_1": {
+    "th": "ความร่วมมือกับภาครัฐ",
+    "en": "Government collaboration"
+  },
+  "hp_cta_2": {
+    "th": "พันธมิตรสถาบันการเงิน",
+    "en": "Financial-institution partners"
+  },
+  "hp_cta_3": {
+    "th": "ลงทะเบียนสหกรณ์",
+    "en": "Register a cooperative"
+  },
+  "hp_cta_4": {
+    "th": "พันธมิตรทางธุรกิจ",
+    "en": "Business partners"
+  },
+  "hp_cta_5": {
+    "th": "ติดต่อนักลงทุนสัมพันธ์",
+    "en": "Investor relations"
+  },
+  "hp_cta_6": {
+    "th": "ขอชมการสาธิตผลิตภัณฑ์",
+    "en": "Request a product demo"
+  },
+  "hp_inf_3": {
+    "th": "ระบบบริหารจัดการฟาร์ม",
+    "en": "Farm management system"
   }
 });
