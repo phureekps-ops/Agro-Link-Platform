@@ -1324,5 +1324,234 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "hp_pt_t5": {
     "th": "ผู้ซื้อ ผู้แปรรูป และผู้ส่งออก",
     "en": "Buyers, processors & exporters"
+  },
+  // ---- hm_* = homepage layout from the approved mockup (2026-12) ----
+  "hm_h1_for": {
+    "th": "สำหรับ",
+    "en": "for "
+  },
+  "hm_h1_econ": {
+    "th": "เศรษฐกิจเกษตรไทย",
+    "en": "Thailand's agricultural economy"
+  },
+  "hm_hero_sub": {
+    "th": "เชื่อมโยงข้อมูล การผลิต การเงิน และตลาด สู่อนาคตเกษตรไทยที่ยั่งยืน",
+    "en": "Connecting data, production, finance and markets toward a sustainable future for Thai agriculture"
+  },
+  "hm_video": {
+    "th": "ชมวิดีโอแนะนำ",
+    "en": "Watch the introduction video"
+  },
+  "hm_node_fin": {
+    "th": "การเงิน",
+    "en": "Finance"
+  },
+  "hm_node_log": {
+    "th": "โลจิสติกส์",
+    "en": "Logistics"
+  },
+  "hm_node_sat": {
+    "th": "ดาวเทียม",
+    "en": "Satellite"
+  },
+  "hm_node_mkt": {
+    "th": "ตลาด",
+    "en": "Markets"
+  },
+  "hm_eco_title": {
+    "th": "ระบบนิเวศเกษตรไทย ที่เชื่อมโยงกันอย่างครบวงจร",
+    "en": "Thailand's agricultural ecosystem, fully connected"
+  },
+  "hm_eco_5": {
+    "th": "ผู้ให้บริการเครื่องจักรกล",
+    "en": "Machinery service providers"
+  },
+  "hm_eco_6": {
+    "th": "โรงงานแปรรูป",
+    "en": "Processors"
+  },
+  "hm_eco_7": {
+    "th": "ผู้ให้บริการโลจิสติกส์",
+    "en": "Logistics providers"
+  },
+  "hm_eco_9": {
+    "th": "หน่วยงานรัฐ",
+    "en": "Government agencies"
+  },
+  "hm_plat_t1": {
+    "th": "แพลตฟอร์มดิจิทัลครบวงจร",
+    "en": "An end-to-end digital platform"
+  },
+  "hm_plat_t2": {
+    "th": "เพื่อภาคเกษตรไทย",
+    "en": "for Thai agriculture"
+  },
+  "hm_pc_1": {
+    "th": "ข้อมูลเกษตรกรและพื้นที่เพาะปลูก",
+    "en": "Farmer and cultivation-area data"
+  },
+  "hm_pc_2": {
+    "th": "AI และดาวเทียมเพื่อการเกษตรอัจฉริยะ",
+    "en": "AI and satellite for smart farming"
+  },
+  "hm_pc_3": {
+    "th": "ตลาดกลางออนไลน์",
+    "en": "Online central marketplace"
+  },
+  "hm_pc_4": {
+    "th": "ระบบการเงินและสินเชื่อ",
+    "en": "Finance and credit systems"
+  },
+  "hm_pc_5": {
+    "th": "เชื่อมต่อทุกระบบได้อย่างไร้รอยต่อ",
+    "en": "Seamless integration with every system"
+  },
+  "hm_plat_cta": {
+    "th": "รู้จักแพลตฟอร์มของเรา",
+    "en": "Discover our platform"
+  },
+  "hm_inf_4": {
+    "th": "วิเคราะห์ข้อมูลจากดาวเทียม",
+    "en": "Satellite data analytics"
+  },
+  "hm_inf_6": {
+    "th": "ซื้อขายได้ครบวงจร",
+    "en": "End-to-end trading"
+  },
+  "hm_inf_8": {
+    "th": "คาร์บอนและการทวนสอบ",
+    "en": "Carbon and verification"
+  },
+  "hm_logi_alt": {
+    "th": "รถบรรทุกขนส่งสินค้าเกษตรแบบเทกองของ AgroLink",
+    "en": "An AgroLink bulk-cargo truck transporting agricultural goods"
+  },
+  "hm_logi_title": {
+    "th": "โลจิสติกส์เกษตรอัจฉริยะ",
+    "en": "Smart agricultural logistics"
+  },
+  "hm_logi_sub": {
+    "th": "เชื่อมโยงจากฟาร์ม สู่ตลาด อย่างรวดเร็วและมีประสิทธิภาพ",
+    "en": "From farm to market, fast and efficient"
+  },
+  "hm_lc_1": {
+    "th": "จัดการขนส่งสินค้าเกษตรแบบครบวงจร",
+    "en": "End-to-end agricultural freight management"
+  },
+  "hm_lc_2": {
+    "th": "ติดตามสถานะการขนส่งแบบเรียลไทม์",
+    "en": "Real-time shipment tracking"
+  },
+  "hm_lc_3": {
+    "th": "ลดต้นทุน เพิ่มความมั่นใจในคุณภาพ",
+    "en": "Lower costs, greater confidence in quality"
+  },
+  "hm_logi_cta": {
+    "th": "เรียนรู้เพิ่มเติม",
+    "en": "Learn more"
+  },
+  "hm_logi_tag": {
+    "th": "ขนส่งเชื่อมทุกโอกาส",
+    "en": "Transport that connects every opportunity"
+  },
+  "hm_lf_1": {
+    "th": "ฟาร์ม",
+    "en": "Farm"
+  },
+  "hm_lf_2": {
+    "th": "ศูนย์รวบรวม / สหกรณ์",
+    "en": "Collection centre / cooperative"
+  },
+  "hm_lf_3": {
+    "th": "การขนส่ง",
+    "en": "Transport"
+  },
+  "hm_lf_4": {
+    "th": "โรงงาน / ตลาด",
+    "en": "Factory / market"
+  },
+  "hm_fin_body": {
+    "th": "สหกรณ์เป็นศูนย์กลางข้อมูล บริการ และธุรกรรมของสมาชิก AgroLink เป็นระบบสนับสนุนที่ไม่ได้เข้ามาแทนที่ระบบเดิมของสหกรณ์ และเชื่อมข้อมูลการผลิตกับสถาบันการเงิน ช่วยให้เกษตรกรเข้าถึงแหล่งทุนได้สะดวก โปร่งใส และสอดคล้องกับการผลิตจริง",
+    "en": "Cooperatives are the hub for their members' data, services and transactions. AgroLink is a support system that does not replace a cooperative's existing systems, and it links production data with financial institutions so farmers can reach funding conveniently, transparently and in line with their actual production."
+  },
+  "hm_ind_title": {
+    "th": "โซลูชันเด่น เพื่อเกษตรไทยในแต่ละอุตสาหกรรม",
+    "en": "Featured solutions for each agricultural industry"
+  },
+  "hm_flag": {
+    "th": "เรือธง",
+    "en": "Flagship"
+  },
+  "hm_ind_9": {
+    "th": "ประมง",
+    "en": "Fisheries"
+  },
+  "hm_imp_title": {
+    "th": "ขับเคลื่อนเกษตรไทย สู่ความยั่งยืน",
+    "en": "Driving Thai agriculture toward sustainability"
+  },
+  "hm_imp_body": {
+    "th": "ด้วยเทคโนโลยีและความร่วมมือจากทุกภาคส่วน AgroLink พร้อมสร้างอนาคตที่ดีกว่าให้เกษตรกรไทย",
+    "en": "With technology and collaboration from every sector, AgroLink is building a better future for Thai farmers."
+  },
+  "hm_imp_cta": {
+    "th": "ความยั่งยืนกับ AgroLink",
+    "en": "Sustainability with AgroLink"
+  },
+  "hm_ip_1": {
+    "th": "สหกรณ์เข้มแข็ง",
+    "en": "Strong cooperatives"
+  },
+  "hm_ip_1d": {
+    "th": "ศูนย์กลางดิจิทัลของสมาชิก",
+    "en": "Digital hubs for their members"
+  },
+  "hm_ip_2": {
+    "th": "รายได้มั่นคง",
+    "en": "Stable income"
+  },
+  "hm_ip_2d": {
+    "th": "เข้าถึงตลาดและแหล่งทุน",
+    "en": "Access to markets and finance"
+  },
+  "hm_ip_3": {
+    "th": "ข้อมูลแม่นยำ",
+    "en": "Precise data"
+  },
+  "hm_ip_3d": {
+    "th": "ดาวเทียม AI และข้อมูลแปลงจริง",
+    "en": "Satellite, AI and real plot data"
+  },
+  "hm_ip_4": {
+    "th": "ลดคาร์บอน",
+    "en": "Lower carbon"
+  },
+  "hm_ip_4d": {
+    "th": "ทวนสอบด้วยระบบ MRV",
+    "en": "Verified through MRV"
+  },
+  "hm_ipt_title": {
+    "th": "ร่วมเป็นพันธมิตรกับเรา",
+    "en": "Partner with us"
+  },
+  "hm_ipt_all": {
+    "th": "สถานะความร่วมมือ",
+    "en": "Partnership status"
+  },
+  "hm_cta_title": {
+    "th": "ร่วมเป็นส่วนหนึ่งของการขับเคลื่อนเกษตรไทยไปด้วยกัน",
+    "en": "Be part of moving Thai agriculture forward together"
+  },
+  "hm_cta_sub": {
+    "th": "กับ AgroLink แพลตฟอร์มดิจิทัลเพื่อเกษตรกรไทยอย่างยั่งยืน",
+    "en": "with AgroLink, the digital platform for sustainable Thai farming"
+  },
+  "hm_contact": {
+    "th": "ติดต่อเรา",
+    "en": "Contact us"
+  },
+  "hm_demo": {
+    "th": "ขอรับการสาธิต",
+    "en": "Request a demo"
   }
 });

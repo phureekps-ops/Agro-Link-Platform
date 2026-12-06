@@ -98,83 +98,139 @@
     .btn { transition: none; }
   }
 
-  /* ---------- Hero (Blueprint 2026: Digital Infrastructure) ---------- */
-  .hero { position: relative; min-height: 640px; display: flex; align-items: center; background: var(--forest); color: #fff; overflow: hidden; }
-  .hero-media { position: absolute; inset: 0; }
-  .hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: 70% center; }
-  .hero::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(10, 42, 30, .76); }
-  .hero-grid { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: center; padding-top: 80px; padding-bottom: 88px; }
-  .hero-eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--gold); margin-bottom: 18px; line-height: 1.5; }
-  .hero h1 { font-size: clamp(34px, 4.2vw, 54px); line-height: 1.22; font-weight: 700; }
-  .hero h1 span { display: block; }
-  .hero h1 .gold { color: var(--gold); }
-  .hero-sub { font-size: clamp(18px, 1.8vw, 22px); font-weight: 600; margin-top: 20px; line-height: 1.5; color: #EAF2EC; }
-  .hero-body { font-size: 16.5px; color: #CFE0D4; margin-top: 12px; max-width: 600px; }
-  .hero-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 32px; }
-  .hero-net { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .hero-net li { display: grid; place-items: center; min-height: 76px; padding: 12px; text-align: center; border-radius: 14px; font-weight: 600; font-size: 15px; line-height: 1.35;
-    background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .28); }
-  .hero-net li.hub { background: #fff; color: var(--forest); font-weight: 700; }
-  .hero-net li.hub span { display: block; }
+  /* ---------- Homepage 2026-12 (layout from the approved mockup) ---------- */
+  .btn-leaf { background: var(--leaf); color: #fff; border-radius: 999px; box-shadow: 0 8px 20px rgba(46, 139, 78, .3); }
+  .btn-leaf:hover { background: var(--green); }
+  .btn-light { background: #fff; color: var(--green); border-radius: 999px; }
+  .btn-light:hover { background: var(--leaf-soft); }
+  .btn-white { background: #fff; color: var(--forest); border-radius: 999px; min-height: 54px; padding: 12px 30px; font-size: 16.5px; box-shadow: 0 10px 24px rgba(0, 0, 0, .15); }
+  .btn-sun { background: #F4C430; color: var(--forest); border-radius: 999px; min-height: 54px; padding: 12px 30px; font-size: 16.5px; box-shadow: 0 10px 24px rgba(0, 0, 0, .15); }
+  .btn-sun:hover { background: #F7D158; }
+  .hero .btn-ghost-light, .fin-band .btn-ghost-light { border-radius: 999px; }
+  .fin-band .btn-gold { border-radius: 999px; }
 
-  /* ---------- Cards (ecosystem / infrastructure / flagship / model / partners) ---------- */
-  .kicker.light, .h2.light { color: var(--gold); }
-  .h2.light { color: #fff; }
-  .lead.light { color: #CBD7E4; }
-  .cards { display: grid; gap: 16px; margin-top: 32px; }
-  .cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cards-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .cards-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .card { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; transition: border-color .18s ease, box-shadow .18s ease; }
-  a.card:hover { border-color: var(--leaf); box-shadow: var(--shadow); }
-  .card b { font-size: 17.5px; color: var(--forest); line-height: 1.35; }
-  .card small { font-size: 13px; color: var(--muted); }
-  .card p { font-size: 14.5px; color: #3A4B44; margin-top: 6px; }
-  .flag .card { border-top: 4px solid var(--leaf); }
-  .status { align-self: flex-start; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; padding: 2px 10px; border-radius: 999px; margin-bottom: 4px; }
+  .sec-title { display: flex; align-items: center; gap: 20px; justify-content: center; text-align: center; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.35; font-weight: 700; color: var(--forest); }
+  .sec-title::before, .sec-title::after { content: ""; flex: 1; max-width: 220px; height: 2px; background: linear-gradient(90deg, transparent, var(--leaf)); }
+  .sec-title::after { background: linear-gradient(270deg, transparent, var(--leaf)); }
+  .sec-lead { text-align: center; color: var(--muted); max-width: 720px; margin: 10px auto 0; }
+  .section-sm { padding: 64px 0; }
+  .section-sm.ivory { background: var(--ivory); }
+  .checks li { position: relative; padding-left: 32px; margin-top: 10px; font-size: 16px; }
+  .checks li::before { content: ""; position: absolute; left: 0; top: 3px; width: 21px; height: 21px; border-radius: 50%;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232E8B4E' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; }
+  .checks.dark li::before { background-color: var(--leaf); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+
+  /* Hero */
+  .hero { position: relative; min-height: 600px; display: flex; align-items: center; background: var(--forest); color: #fff; overflow: hidden; }
+  .hero-media { position: absolute; inset: 0; }
+  .hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: 60% center; }
+  .hero::before { content: ""; position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(90deg, rgba(10, 52, 34, .9) 0%, rgba(14, 66, 40, .74) 38%, rgba(14, 66, 40, .18) 62%, rgba(14, 66, 40, 0) 80%); }
+  .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 70px; z-index: 1; background: linear-gradient(0deg, #F3F8F2, rgba(243, 248, 242, 0)); }
+  .hero-inner { position: relative; z-index: 2; width: 100%; padding-top: 64px; padding-bottom: 96px; }
+  .hero-copy { max-width: 660px; }
+  @media (min-width: 768px) { .hero h1 .l2 { white-space: nowrap; } }
+  .hero h1 { font-size: clamp(32px, 3.9vw, 54px); line-height: 1.2; font-weight: 700; text-shadow: 0 2px 16px rgba(0, 0, 0, .25); }
+  .hero h1 > span { display: block; }
+  .hero h1 .hl { color: #9BE36A; }
+  .hero-en { font-size: clamp(18px, 1.9vw, 24px); font-weight: 600; margin-top: 14px; line-height: 1.35; }
+  .hero-sub { font-size: 17.5px; color: #E2F0E4; margin-top: 14px; max-width: 540px; }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+  .hero-nodes li { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .hero-nodes .ic { width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; color: #fff;
+    background: radial-gradient(circle at 35% 30%, #3FB0E8, #136E9E); border: 3px solid rgba(255, 255, 255, .9); box-shadow: 0 0 0 6px rgba(120, 210, 255, .25), 0 10px 24px rgba(0, 0, 0, .25); }
+  .hero-nodes b { font-size: 15px; font-weight: 700; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+  .hero-nodes .n1 { left: 57%; top: 9%; }
+  .hero-nodes .n2 { left: 81%; top: 7%; }
+  .hero-nodes .n3 { left: 51%; top: 36%; }
+  .hero-nodes .n4 { left: 92%; top: 24%; }
+  .hero-nodes .n5 { left: 69%; top: 3%; }
+  .hero-nodes .n6 { left: 53%; top: 62%; }
+
+  /* Ecosystem tiles */
+  .band-eco { background: #F3F8F2; padding: 8px 0 56px; }
+  .eco-tiles { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
+  .eco-tiles a { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; padding: 18px 8px 14px; text-align: center; background: #fff; border: 1px solid var(--border); border-radius: 14px; transition: box-shadow .18s, border-color .18s, transform .18s; }
+  .eco-tiles a:hover { border-color: var(--leaf); box-shadow: var(--shadow); transform: translateY(-2px); }
+  .eco-tiles .ic { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; font-size: 26px; }
+  .eco-tiles b { font-size: 14px; line-height: 1.35; color: var(--forest); font-weight: 600; }
+  .ic.c1 { background: #E6F4E0; color: #3D8B2F; } .ic.c2 { background: #E3F0EA; color: #1F7A4D; } .ic.c3 { background: #E8EEF8; color: #2B5C9E; }
+  .ic.c4 { background: #FBF0DA; color: #B7791F; } .ic.c5 { background: #E9F5DD; color: #4E8A1E; } .ic.c6 { background: #EEF0F2; color: #4A5A68; }
+  .ic.c7 { background: #E2F3EE; color: #13795B; } .ic.c8 { background: #FDEBE3; color: #C05621; } .ic.c9 { background: #EAEFF6; color: #2C4A72; }
+
+  /* Platform band */
+  .band-platform { padding: 0 0 28px; background: #F3F8F2; }
+  .plat-wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: center;
+    background: linear-gradient(100deg, #1E6B3A 0%, #2E8B4E 34%, #DDEFD9 34.2%, #F7FBF5 100%); border-radius: 22px; padding: 36px; box-shadow: var(--shadow); max-width: calc(var(--container) - 48px); }
+  .plat-copy { color: #fff; }
+  .plat-copy h2 { font-size: clamp(22px, 2.1vw, 28px); line-height: 1.3; }
+  .plat-copy h2 small { display: block; font-size: .72em; font-weight: 600; color: #E6F6E3; }
+  .plat-copy .checks { margin: 14px 0 22px; }
+  .plat-devices { position: relative; padding: 10px 30px 18px 0; }
+  .laptop .screen { border: 10px solid #1D2430; border-bottom-width: 14px; border-radius: 14px 14px 0 0; background: #1D2430; overflow: hidden; aspect-ratio: 16 / 10; }
+  .laptop .screen img { width: 100%; height: 100%; object-fit: cover; }
+  .laptop .base { height: 14px; margin: 0 -22px; background: linear-gradient(#CBD2DA, #9AA3AE); border-radius: 0 0 14px 14px; }
+  .phone { position: absolute; right: 0; bottom: 0; width: 26%; aspect-ratio: 9 / 18; border: 6px solid #1D2430; border-radius: 18px; overflow: hidden; background: #1D2430; box-shadow: 0 12px 28px rgba(0, 0, 0, .25); }
+  .phone img { width: 100%; height: 100%; object-fit: cover; }
+  .plat-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(36, 91, 69, .1); }
+  .plat-list li:last-child { border-bottom: 0; }
+  .plat-list .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--leaf); background: #fff; border: 1px solid var(--border); font-size: 17px; }
+  .plat-list b { display: block; font-size: 15px; color: var(--forest); line-height: 1.25; }
+  .plat-list small { display: block; font-size: 13px; color: var(--muted); line-height: 1.35; }
+  .status { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
   .status:empty { display: none; }
   .status.live { background: var(--leaf-soft); color: #1D6B3A; }
   .status.pilot { background: var(--gold-soft); color: #7A5A12; }
   .status.development { background: #E8EEF6; color: #29476B; }
   .status.roadmap { background: #F0F0EE; color: #55605A; }
-  .en-sub { font-size: 17px; font-weight: 500; color: var(--muted); margin-top: 6px; }
-  /* English subtitles under Thai headings repeat the translation in EN mode */
-  html[lang="en"] .card small, html[lang="en"] .en-sub { display: none; }
 
-  /* ---------- Cooperative first ---------- */
+  /* Logistics band */
+  .band-logi { padding: 0 0 56px; background: #F3F8F2; }
+  .logi-wrap { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr) minmax(0, 1.1fr); gap: 28px; align-items: center;
+    background: linear-gradient(180deg, #EAF5FB, #F6FBF4); border-radius: 22px; padding: 26px 32px 26px 0; overflow: hidden; box-shadow: var(--shadow); max-width: calc(var(--container) - 48px); }
+  .logi-media img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 0 18px 18px 0; }
+  .logi-copy h2 { font-size: clamp(22px, 2.2vw, 30px); color: var(--forest); line-height: 1.3; }
+  .logi-sub { font-weight: 600; color: var(--ink); margin-top: 4px; }
+  .logi-copy .checks { margin: 8px 0 18px; }
+  .logi-copy .checks li { font-size: 15px; }
+  .logi-copy .btn { border-radius: 999px; }
+  .logi-badge { justify-self: end; display: inline-flex; flex-direction: column; background: var(--leaf); color: #fff; padding: 8px 18px; border-radius: 14px; text-align: center; margin-left: auto; width: max-content; }
+  .logi-badge b { font-size: 18px; line-height: 1.2; }
+  .logi-badge span { font-size: 12.5px; color: #E6F6E3; }
+  .logi-flow { display: flex; flex-direction: column; gap: 18px; }
+  .logi-flow ol { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .logi-flow li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .logi-flow li + li::before { content: "\2192"; position: absolute; left: -12px; top: 18px; color: var(--leaf); font-weight: 700; font-size: 18px; }
+  .logi-flow .ic { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: var(--green); background: #fff; border: 2px solid #CFE6D3; }
+  .logi-flow b { font-size: 13px; line-height: 1.35; color: var(--forest); font-weight: 600; }
+
+  /* Cooperative + finance band */
+  .fin-band { background: var(--forest); color: #fff; padding: 72px 0; }
   .split2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .tiles li { background: var(--leaf-soft); border-radius: var(--radius-sm); padding: 16px 18px; }
-  .tiles b { display: block; color: var(--forest); font-size: 16px; }
-  .tiles span { display: block; font-size: 14px; color: #3A4B44; margin-top: 2px; }
-
-  /* ---------- Cooperative + finance band ---------- */
-  .fin-band { background: var(--forest); color: #fff; padding: 80px 0; }
-  .fin-media img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
+  .fin-media img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
   .fin-band h2 { font-size: clamp(28px, 3vw, 38px); line-height: 1.3; }
   .fin-band h2 span { display: block; }
   .fin-band h2 .gold { color: var(--gold); }
   .fin-sub { font-size: 18px; color: #DCEBDF; margin-top: 8px; }
-  .fin-body { font-size: 16px; color: #E3EEE6; margin-top: 14px; }
-  .fin-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
+  .fin-body { font-size: 15.5px; color: #E3EEE6; margin-top: 12px; }
+  .fin-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
   .fin-points li { border: 1px solid rgba(255, 255, 255, .26); border-radius: var(--radius-sm); padding: 12px 14px; }
   .fin-points b { display: block; }
   .fin-points span { display: block; font-size: 14px; color: #D3E4D7; margin-top: 2px; }
-  .fin-steps { background: #fff; color: var(--ink); border-radius: var(--radius-sm); padding: 16px 18px; margin-top: 16px; }
-  .fin-steps > b { color: var(--forest); }
-  .fin-steps ol { margin: 6px 0 0 20px; font-size: 15px; }
-  .fin-steps p { font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .fin-note { font-size: 13px; color: #BFD5C9; margin-top: 14px; line-height: 1.55; border-left: 3px solid var(--gold); padding-left: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 
-  /* ---------- Flagship + industries ---------- */
-  .chips-title { font-size: 16px; color: var(--forest); margin: 32px 0 12px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chips a, .chips.dark li { display: inline-flex; align-items: center; min-height: 40px; padding: 7px 16px; border-radius: 999px; font-size: 15px; }
-  .chips a { background: #fff; border: 1px solid var(--border); color: var(--forest); }
-  .chips a:hover { border-color: var(--leaf); }
-  .chips.dark { margin-top: 20px; }
-  .chips.dark li { border: 1px solid #4A6480; color: #fff; font-size: 14px; min-height: 36px; }
-  .roadmap { margin-top: 12px; display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #fff; }
+  /* Industry tiles + roadmap */
+  .band-ind { padding: 64px 0; }
+  .ind-tiles { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
+  .ind-tiles a { position: relative; display: flex; flex-direction: column; height: 100%; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; text-align: center; padding-bottom: 10px; transition: box-shadow .18s, transform .18s; }
+  .ind-tiles a:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
+  .ind-tiles img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: 8px; }
+  .ind-tiles b { font-size: 15px; color: var(--forest); line-height: 1.3; }
+  .ind-tiles small { font-size: 12.5px; color: var(--muted); }
+  .ind-tiles .flag { position: absolute; top: 8px; left: 8px; font-style: normal; font-size: 11px; font-weight: 700; background: var(--gold); color: var(--forest); padding: 1px 8px; border-radius: 999px; }
+  .rm-title { font-size: 16px; color: var(--forest); margin: 32px 0 12px; }
+  .roadmap { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #fff; }
   .rm { padding: 16px 18px; border-right: 1px solid var(--border); }
   .rm:last-child { border-right: 0; }
   .rm small { display: block; font-size: 12px; font-weight: 700; color: var(--gold-strong); letter-spacing: .04em; }
@@ -182,22 +238,54 @@
   .rm span { display: block; font-size: 12.8px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
   .rm.on { background: var(--leaf-soft); }
 
-  /* ---------- Technology band ---------- */
-  .tech-band { background: #13263D; color: #fff; padding: 80px 0; }
-  .tech-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius); }
+  /* Impact band */
+  .band-impact { background: linear-gradient(100deg, #0F4A2E, #17603A); color: #fff; padding: 44px 0; }
+  .impact-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+  .impact-copy h2 { font-size: clamp(20px, 1.9vw, 25px); line-height: 1.35; }
+  .impact-copy p { color: #D6E9DA; font-size: 15px; margin: 8px 0 16px; }
+  .impact-pillars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border-left: 1px solid rgba(255, 255, 255, .2); border-right: 1px solid rgba(255, 255, 255, .2); padding: 0 16px; }
+  .impact-pillars li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .impact-pillars .ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; color: #A8E07D; background: rgba(255, 255, 255, .08); }
+  .impact-pillars b { font-size: 14.5px; line-height: 1.3; }
+  .impact-pillars small { font-size: 12.5px; color: #CFE3D3; line-height: 1.4; }
+  .impact-partners h3 { font-size: 16px; text-align: center; margin-bottom: 10px; }
+  .impact-partners ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .impact-partners a { display: flex; align-items: center; gap: 8px; min-height: 52px; background: #fff; color: var(--forest); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+  .impact-partners a:hover { background: var(--leaf-soft); }
+  .impact-partners i { color: var(--leaf); font-size: 17px; flex: none; }
 
-  /* ---------- Business model / partners / CTA ---------- */
-  .more-link { margin-top: 20px; }
+  /* Partners + business model */
+  .cards { display: grid; gap: 14px; margin-top: 28px; }
+  .cards-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .card { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .card b { font-size: 16.5px; color: var(--forest); line-height: 1.35; }
+  .card small { font-size: 13px; color: var(--muted); }
+  #partnerGroups { align-items: start; }
   .pnames { margin-top: 8px; font-size: 14px; color: #3A4B44; }
   .pnames:empty { display: none; }
-  #partnerGroups { align-items: start; }
   .pnames li + li { margin-top: 4px; }
   .pnames li::before { content: "• "; color: var(--leaf); }
-  .pt-empty { margin-top: 16px; font-size: 14.5px; color: var(--muted); }
+  .pt-empty { margin-top: 14px; font-size: 14px; color: var(--muted); text-align: center; }
   .pt-empty[hidden] { display: none; }
-  .cta-box { background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 40px 32px; }
-  .cta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
-  .cta-grid .btn { white-space: normal; text-align: center; }
+  .bm-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
+  .bm-row li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 10px; }
+  .bm-row i { font-size: 22px; color: var(--leaf); margin-bottom: 4px; }
+  .bm-row b { font-size: 14.5px; color: var(--forest); line-height: 1.35; }
+  .bm-row small { font-size: 12px; color: var(--muted); }
+  .center-link { text-align: center; margin-top: 18px; }
+  /* English subtitles under Thai labels repeat the translation in EN mode */
+  html[lang="en"] .card small, html[lang="en"] .bm-row small, html[lang="en"] .ind-tiles small, html[lang="en"] .hero-en { display: none; }
+
+  /* CTA band */
+  .band-cta { position: relative; color: #fff; padding: 64px 0;
+    background: linear-gradient(90deg, rgba(10, 52, 34, .88), rgba(10, 52, 34, .55)), url("assets/home/vc-rice.jpg") center / cover no-repeat; }
+  .cta-wrap { display: flex; align-items: center; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+  .band-cta h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.35; max-width: 640px; }
+  .band-cta p { color: #E2F0E4; margin-top: 6px; }
+  .cta-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; }
+  .cta-links a { color: #CFE8D3; text-decoration: underline; text-underline-offset: 3px; }
+  .cta-links a:hover { color: #fff; }
+  .cta-btns { display: flex; gap: 14px; flex-wrap: wrap; }
   /* ---------- Chat assistant (floating) ---------- */
   .chat-fab {
     position: fixed; right: 22px; bottom: 22px; z-index: 150; display: inline-flex; align-items: center; gap: 10px;
@@ -239,43 +327,61 @@
 
   /* ---------- Responsive ---------- */
   @media (max-width: 1179px) {
-    .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-    .hero-net { max-width: 560px; }
+    .hero-nodes .n1, .hero-nodes .n3 { display: none; }
+    .eco-tiles, .ind-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .plat-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: linear-gradient(160deg, #1E6B3A 0%, #2E8B4E 46%, #F2F9F0 46.2%); }
+    .plat-list { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+    .logi-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); padding-right: 28px; }
+    .logi-flow { grid-column: 1 / -1; padding: 0 0 4px 28px; }
+    .impact-wrap { grid-template-columns: 1fr 1fr; }
+    .impact-pillars { grid-column: 1 / -1; grid-row: 2; border: 0; padding: 0; }
     .cards-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .split2 { grid-template-columns: 1fr; gap: 36px; }
+    .bm-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .split2 { grid-template-columns: 1fr; gap: 32px; }
     .roadmap { grid-template-columns: repeat(3, 1fr); }
     .rm:nth-child(3) { border-right: 0; }
     .rm:nth-child(-n+3) { border-bottom: 1px solid var(--border); }
-  }
-  @media (max-width: 1023px) {
-    .cards-3, .cta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 767px) {
     .sf-bottom { padding-bottom: 96px; } /* clear the floating chat button */
     :root { --header-h: 66px; }
     .container { padding: 0 16px; }
-    .section, .fin-band, .tech-band { padding: 60px 0; }
-    .hero { min-height: 0; }
-    .hero-grid { padding-top: 56px; padding-bottom: 52px; }
-    .hero-body { font-size: 16px; }
+    .hero { min-height: 0; align-items: flex-end; }
+    .hero::before { background: linear-gradient(180deg, rgba(10, 52, 34, .45) 0%, rgba(10, 52, 34, .82) 45%, rgba(10, 52, 34, .94) 100%); }
+    .hero-inner { padding-top: 120px; padding-bottom: 72px; }
+    .hero-nodes { display: none; }
+    .hero-sub { font-size: 16px; }
     .hero-actions { flex-direction: column; }
-    .hero-actions .btn, .actions .btn { width: 100%; }
-    .hero-net { gap: 8px; }
-    .hero-net li { min-height: 64px; padding: 8px; font-size: 13.5px; border-radius: 12px; }
-    .cards { margin-top: 24px; gap: 12px; }
-    .cards-3, .cards-4, .cards-5, .cta-grid { grid-template-columns: 1fr; }
-    .tiles, .fin-points { grid-template-columns: 1fr; }
-    .cta-box { padding: 28px 18px; }
+    .hero-actions .btn, .actions .btn, .cta-btns .btn { width: 100%; }
+    .sec-title { font-size: 21px; gap: 10px; }
+    .sec-title::before, .sec-title::after { max-width: 28px; }
+    .eco-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .eco-tiles a { padding: 14px 4px 12px; }
+    .eco-tiles .ic { width: 50px; height: 50px; font-size: 22px; }
+    .eco-tiles b { font-size: 12.5px; }
+    .ind-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .ind-tiles b { font-size: 13.5px; }
+    .plat-wrap, .logi-wrap { margin: 0 16px; max-width: none; width: auto; padding: 24px 18px; grid-template-columns: 1fr; }
+    .plat-wrap { background: linear-gradient(180deg, #1E6B3A 0%, #2E8B4E 40%, #F2F9F0 40.2%); }
+    .plat-devices { padding-right: 18px; }
+    .plat-list { grid-template-columns: 1fr; }
+    .logi-media img { border-radius: 14px; }
+    .logi-flow { padding: 0; }
+    .logi-badge { margin: 0 auto; }
+    .logi-flow b { font-size: 12px; }
+    .logi-flow .ic { width: 48px; height: 48px; font-size: 19px; }
+    .impact-wrap { grid-template-columns: 1fr; }
+    .impact-pillars { grid-row: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+    .fin-band, .band-ind { padding: 56px 0; }
+    .fin-points { grid-template-columns: 1fr; }
+    .cards-5 { grid-template-columns: 1fr; }
+    .bm-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .roadmap { grid-template-columns: 1fr; }
     .rm { border-right: 0; border-bottom: 1px solid var(--border); }
     .rm:last-child { border-bottom: 0; }
     .chat-fab { right: 16px; bottom: 16px; padding: 0; width: 56px; justify-content: center; }
     .chat-fab .lbl { display: none; }
     .chat-panel { right: 16px; left: 16px; width: auto; bottom: 82px; }
-  }
-  @media (max-width: 374px) {
-    .hero-net li { font-size: 12.5px; }
   }
 </style>
 </head>
@@ -303,192 +409,175 @@
 <div class="hero-media">
 <img src="assets/home/hero-farmer.jpg" width="2000" height="1086" fetchpriority="high" data-i18n="hn_hero_alt" data-i18n-attr="alt" alt="เกษตรกรไทยใช้แท็บเล็ตในแปลงนาข้าว พร้อมโดรนและชั้นข้อมูลดิจิทัล" />
 </div>
-<div class="container hero-grid">
+<div class="container hero-inner">
 <div class="hero-copy">
-<div class="hero-eyebrow">THE DIGITAL INFRASTRUCTURE FOR THAILAND'S AGRICULTURAL ECONOMY.</div>
-<h1 id="heroTitle"><span data-i18n="hp_hero_h1a">โครงสร้างพื้นฐานดิจิทัล</span> <span class="gold" data-i18n="hp_hero_h1b">สำหรับเศรษฐกิจเกษตรไทย</span></h1>
-<p class="hero-sub" data-i18n="hp_hero_sub">เชื่อมโยงข้อมูล การผลิต การเงิน และตลาด สู่โครงสร้างพื้นฐานดิจิทัลของเศรษฐกิจเกษตรไทย</p>
-<p class="hero-body" data-i18n="hp_hero_body">AgroLink เชื่อมเกษตรกร สหกรณ์ สถาบันการเงิน ธุรกิจเกษตร และผู้ซื้อ ไว้ในระบบนิเวศดิจิทัลเดียวที่ทำงานร่วมกัน</p>
+<h1 id="heroTitle"><span data-i18n="hp_hero_h1a">โครงสร้างพื้นฐานดิจิทัล</span> <span class="l2"><span data-i18n="hm_h1_for">สำหรับ</span><span class="hl" data-i18n="hm_h1_econ">เศรษฐกิจเกษตรไทย</span></span></h1>
+<p class="hero-en">The Digital Infrastructure<br>for Thailand's Agricultural Economy.</p>
+<p class="hero-sub" data-i18n="hm_hero_sub">เชื่อมโยงข้อมูล การผลิต การเงิน และตลาด สู่อนาคตเกษตรไทยที่ยั่งยืน</p>
 <div class="hero-actions">
-<a class="btn btn-gold" href="#ecosystem"><span data-i18n="hp_explore">สำรวจ AgroLink</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+<a class="btn btn-leaf" href="#ecosystem"><span data-i18n="hp_explore">สำรวจ AgroLink</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+<a class="btn btn-ghost-light" href="about-video.html"><i class="fa-regular fa-circle-play" aria-hidden="true"></i> <span data-i18n="hm_video">ชมวิดีโอแนะนำ</span></a>
 <a class="btn btn-ghost-light" href="demo-preview.html"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> <span data-i18n="hn_demo">ขอชม Demo</span></a>
 </div>
 </div>
-<ul class="hero-net" data-i18n="hp_net_aria" data-i18n-attr="aria-label" aria-label="เครือข่ายที่ AgroLink เชื่อมโยง">
-<li data-i18n="hp_net_1">เกษตรกร</li>
-<li data-i18n="hp_net_2">สหกรณ์</li>
-<li data-i18n="hp_net_3">สถาบันการเงิน</li>
-<li data-i18n="hp_net_4">โรงงานแปรรูป</li>
-<li class="hub"><span data-i18n="hp_net_hub">ข้อมูลกลาง</span> AgroLink</li>
-<li data-i18n="hp_net_6">ผู้ซื้อและผู้ส่งออก</li>
-<li data-i18n="hp_net_7">ดาวเทียมและ GIS</li>
-<li data-i18n="hp_net_8">หน่วยงานรัฐ</li>
-<li data-i18n="hp_net_9">ตลาดและโลจิสติกส์</li>
+<ul class="hero-nodes" data-i18n="hp_net_aria" data-i18n-attr="aria-label" aria-label="เครือข่ายที่ AgroLink เชื่อมโยง">
+<li class="n1"><span class="ic"><i class="fa-solid fa-people-group" aria-hidden="true"></i></span><b data-i18n="hp_net_2">สหกรณ์</b></li>
+<li class="n2"><span class="ic"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><b data-i18n="hm_node_fin">การเงิน</b></li>
+<li class="n3"><span class="ic"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span><b data-i18n="hp_net_1">เกษตรกร</b></li>
+<li class="n4"><span class="ic"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i></span><b data-i18n="hm_node_log">โลจิสติกส์</b></li>
+<li class="n5"><span class="ic"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><b data-i18n="hm_node_sat">ดาวเทียม</b></li>
+<li class="n6"><span class="ic"><i class="fa-solid fa-store" aria-hidden="true"></i></span><b data-i18n="hm_node_mkt">ตลาด</b></li>
 </ul>
 </div>
 </section>
 
-<section class="section" id="ecosystem" aria-labelledby="ecoTitle">
+<section class="band-eco" id="ecosystem" aria-labelledby="ecoTitle">
 <div class="container">
-<div class="kicker">The Agricultural Ecosystem</div>
-<h2 class="h2" id="ecoTitle" data-i18n="hp_eco_title">ระบบนิเวศเกษตรที่เชื่อมโยงกันครบวงจร</h2>
-<p class="lead" data-i18n="hp_eco_lead">ผู้มีส่วนร่วม 8 กลุ่ม ทำงานบนข้อมูลชุดเดียวกัน ลดงานซ้ำ ลดต้นทุน และเพิ่มความโปร่งใสตลอดห่วงโซ่</p>
-<div class="cards cards-4 reveal">
-<a class="card" href="for-farmers.html"><b data-i18n="hp_eco_1">เกษตรกร</b><small>Farmers</small><p data-i18n="hp_eco_1d">ข้อมูลแปลง การผลิต และบริการเกษตรในที่เดียว</p></a>
-<a class="card" href="coop-portal.html"><b data-i18n="hp_eco_2">สหกรณ์</b><small>Cooperatives</small><p data-i18n="hp_eco_2d">ศูนย์กลางบริการสมาชิกและธุรกรรมทางการเกษตร</p></a>
-<a class="card" href="finance-partners.html"><b data-i18n="hp_eco_3">สถาบันการเงิน</b><small>Financial Institutions</small><p data-i18n="hp_eco_3d">ข้อมูลการผลิตประกอบการพิจารณาและติดตามสินเชื่อ</p></a>
-<a class="card" href="marketplace-partners.html"><b data-i18n="hp_eco_4">ผู้จำหน่ายปัจจัยการผลิต</b><small>Agricultural Input Suppliers</small><p data-i18n="hp_eco_4d">รับคำสั่งซื้อรวมจากสหกรณ์และจัดส่งถึงปลายทาง</p></a>
-<a class="card" href="logistics-portal.html"><b data-i18n="hp_eco_5">ผู้ให้บริการเครื่องจักรกลและโลจิสติกส์</b><small>Machinery &amp; Service Providers</small><p data-i18n="hp_eco_5d">รับจองงาน วางแผนเที่ยวรถ และติดตามการส่งมอบ</p></a>
-<a class="card" href="integrated-rice-business.html"><b data-i18n="hp_eco_6">โรงงานแปรรูปและโรงสี</b><small>Processors &amp; Mills</small><p data-i18n="hp_eco_6d">วางแผนวัตถุดิบและตรวจสอบย้อนกลับถึงแปลง</p></a>
-<a class="card" href="marketplace-partners.html"><b data-i18n="hp_eco_7">ผู้ซื้อและผู้ส่งออก</b><small>Buyers &amp; Exporters</small><p data-i18n="hp_eco_7d">จัดหาผลผลิตตามสเปกและตรวจรับคุณภาพ</p></a>
-<a class="card" href="contact.html"><b data-i18n="hp_eco_8">หน่วยงานภาครัฐ</b><small>Government Agencies</small><p data-i18n="hp_eco_8d">ข้อมูลภาพรวมเพื่อวางแผนและติดตามนโยบาย</p></a>
-</div>
-</div>
-</section>
-
-<section class="section ivory" id="platforms" aria-labelledby="infraTitle">
-<div class="container">
-<div class="kicker">Core Digital Infrastructure</div>
-<h2 class="h2" id="infraTitle" data-i18n="hp_infra_title">โครงสร้างพื้นฐานดิจิทัลหลัก</h2>
-<p class="lead" data-i18n="hp_infra_lead">ระบบหลัก 8 ส่วนที่ทุกบริการของ AgroLink ใช้ร่วมกัน</p>
-<div class="cards cards-4 reveal">
-<a class="card" href="member-portals.html"><span class="status" data-product="member"></span><b data-i18n="hp_inf_1">ระบบสมาชิกและการยืนยันตัวตน</b><small>Member &amp; Identity Management</small><p data-i18n="hp_inf_1d">KYC/KYB บทบาท และสิทธิ์การเข้าถึงข้อมูลของสมาชิก</p></a>
-<a class="card" href="technology-partners.html"><span class="status" data-product="data"></span><b data-i18n="hp_inf_2">แพลตฟอร์มข้อมูลเกษตร</b><small>Agricultural Data Platform</small><p data-i18n="hp_inf_2d">ข้อมูลแปลง การผลิต และผลผลิต ในมาตรฐานเดียวกัน</p></a>
-<a class="card" href="production-cycle-template.html"><span class="status" data-product="farmos"></span><b>Farm OS</b><small data-i18n="hp_inf_3">ระบบบริหารจัดการฟาร์ม</small><p data-i18n="hp_inf_3d">บันทึกกิจกรรมการผลิตตามรอบปลูกของแต่ละแปลง</p></a>
-<a class="card" href="ai-satellite-guide.html"><span class="status" data-product="ai"></span><b data-i18n="hp_inf_4">AI และดาวเทียม</b><small>AI &amp; Satellite Intelligence</small><p data-i18n="hp_inf_4d">ติดตามสภาพแปลงและคาดการณ์ผลผลิตจากภาพถ่ายดาวเทียม</p></a>
-<a class="card" href="technology-partners.html"><span class="status" data-product="iot"></span><b data-i18n="hp_inf_5">เชื่อมต่ออุปกรณ์ IoT</b><small>IoT Integration</small><p data-i18n="hp_inf_5d">รับข้อมูลจากเซนเซอร์ในแปลงและฟาร์มปศุสัตว์</p></a>
-<a class="card" href="marketplace.html"><span class="status" data-product="market"></span><b data-i18n="hp_inf_6">ตลาดดิจิทัล</b><small>Digital Marketplace</small><p data-i18n="hp_inf_6d">รวมซื้อปัจจัยการผลิต ซื้อขายผลผลิต และจองบริการ</p></a>
-<a class="card" href="finance-partners.html"><span class="status" data-product="finance"></span><b data-i18n="hp_inf_7">เชื่อมต่อระบบการเงิน</b><small>Financial Integration</small><p data-i18n="hp_inf_7d">ส่งข้อมูลประกอบสินเชื่อและรับข้อมูลการชำระเงิน</p></a>
-<a class="card" href="carbon-module-guide.html"><span class="status" data-product="carbon"></span><b data-i18n="hp_inf_8">คาร์บอนและ MRV</b><small>Carbon &amp; MRV</small><p data-i18n="hp_inf_8d">ตรวจวัด รายงาน และทวนสอบการลดก๊าซเรือนกระจก</p></a>
-</div>
-</div>
-</section>
-
-<section class="section" id="cooperative" aria-labelledby="coopTitle">
-<span id="how" aria-hidden="true"></span><span id="farmers" aria-hidden="true"></span>
-<div class="container split2">
-<div class="reveal">
-<div class="kicker">Cooperative First</div>
-<h2 class="h2" id="coopTitle" data-i18n="hp_coop_title">เสริมพลังสหกรณ์ให้เป็นศูนย์กลางดิจิทัล</h2>
-<p class="en-sub">Empowering Cooperatives as Digital Hubs.</p>
-<p class="lead" data-i18n="hp_coop_lead">สหกรณ์เป็นศูนย์กลางข้อมูล บริการ และธุรกรรมทางการเกษตรของสมาชิก AgroLink ทำหน้าที่เป็นระบบสนับสนุน ไม่ได้เข้ามาแทนที่ระบบเดิมของสหกรณ์</p>
-<div class="actions">
-<a class="btn btn-green" href="register-provider.html"><span data-i18n="hp_coop_reg">ลงทะเบียนสหกรณ์</span></a>
-<a class="btn btn-ghost" href="coop-portal.html"><span data-i18n="hp_coop_more">ดูระบบสำหรับสหกรณ์</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-</div>
-</div>
-<ul class="tiles reveal">
-<li><b data-i18n="hp_ct_1">จัดการสมาชิกและข้อมูลฟาร์ม</b><span data-i18n="hp_ct_1d">ทะเบียนสมาชิก แปลง และรอบการผลิต</span></li>
-<li><b data-i18n="hp_ct_2">รวมซื้อปัจจัยการผลิต</b><span data-i18n="hp_ct_2d">ประมูลรวมออเดอร์ ราคาส่งถึงปลายทาง</span></li>
-<li><b data-i18n="hp_ct_3">บริการเครื่องจักรกลเกษตร</b><span data-i18n="hp_ct_3d">จัดหาและจองบริการให้สมาชิก</span></li>
-<li><b data-i18n="hp_ct_4">รวบรวมและซื้อขายผลผลิต</b><span data-i18n="hp_ct_4d">รับซื้อ จัดล็อต และขายให้ผู้ซื้อ</span></li>
-<li><b data-i18n="hp_ct_5">การเงินสหกรณ์</b><span data-i18n="hp_ct_5d">เชื่อมแหล่งทุนและติดตามสินเชื่อ</span></li>
-<li><b data-i18n="hp_ct_6">แดชบอร์ดผู้บริหาร</b><span data-i18n="hp_ct_6d">ภาพรวมธุรกิจสหกรณ์แบบทันเวลา</span></li>
+<h2 class="sec-title" id="ecoTitle"><span data-i18n="hm_eco_title">ระบบนิเวศเกษตรไทย ที่เชื่อมโยงกันอย่างครบวงจร</span></h2>
+<ul class="eco-tiles reveal">
+<li><a href="for-farmers.html"><span class="ic c1"><i class="fa-solid fa-person-digging" aria-hidden="true"></i></span><b data-i18n="hp_eco_1">เกษตรกร</b></a></li>
+<li><a href="coop-portal.html"><span class="ic c2"><i class="fa-solid fa-people-roof" aria-hidden="true"></i></span><b data-i18n="hp_eco_2">สหกรณ์</b></a></li>
+<li><a href="finance-partners.html"><span class="ic c3"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><b data-i18n="hp_eco_3">สถาบันการเงิน</b></a></li>
+<li><a href="marketplace-partners.html"><span class="ic c4"><i class="fa-solid fa-box-open" aria-hidden="true"></i></span><b data-i18n="hp_eco_4">ผู้จำหน่ายปัจจัยการผลิต</b></a></li>
+<li><a href="machinery-portal.html"><span class="ic c5"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><b data-i18n="hm_eco_5">ผู้ให้บริการเครื่องจักรกล</b></a></li>
+<li><a href="marketplace-partners.html"><span class="ic c6"><i class="fa-solid fa-industry" aria-hidden="true"></i></span><b data-i18n="hm_eco_6">โรงงานแปรรูป</b></a></li>
+<li><a href="logistics-portal.html"><span class="ic c7"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><b data-i18n="hm_eco_7">ผู้ให้บริการโลจิสติกส์</b></a></li>
+<li><a href="marketplace.html"><span class="ic c8"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i></span><b data-i18n="hp_eco_7">ผู้ซื้อและผู้ส่งออก</b></a></li>
+<li><a href="contact.html"><span class="ic c9"><i class="fa-solid fa-landmark" aria-hidden="true"></i></span><b data-i18n="hm_eco_9">หน่วยงานรัฐ</b></a></li>
 </ul>
+</div>
+</section>
+
+<section class="band-platform" id="platforms" aria-labelledby="platTitle">
+<span id="ai-satellite" aria-hidden="true"></span><span id="how" aria-hidden="true"></span>
+<div class="container plat-wrap reveal">
+<div class="plat-copy">
+<h2 id="platTitle"><span data-i18n="hm_plat_t1">แพลตฟอร์มดิจิทัลครบวงจร</span> <small data-i18n="hm_plat_t2">เพื่อภาคเกษตรไทย</small></h2>
+<ul class="checks">
+<li data-i18n="hm_pc_1">ข้อมูลเกษตรกรและพื้นที่เพาะปลูก</li>
+<li data-i18n="hm_pc_2">AI และดาวเทียมเพื่อการเกษตรอัจฉริยะ</li>
+<li data-i18n="hm_pc_3">ตลาดกลางออนไลน์</li>
+<li data-i18n="hm_pc_4">ระบบการเงินและสินเชื่อ</li>
+<li data-i18n="hm_pc_5">เชื่อมต่อทุกระบบได้อย่างไร้รอยต่อ</li>
+</ul>
+<a class="btn btn-light" href="member-portals.html"><span data-i18n="hm_plat_cta">รู้จักแพลตฟอร์มของเรา</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+</div>
+<div class="plat-devices" aria-hidden="true">
+<div class="laptop"><div class="screen"><img src="assets/home/ai-dashboard.jpg" width="1800" height="509" loading="lazy" alt="" /></div><div class="base"></div></div>
+<div class="phone"><img src="assets/home/farmer-tablet.jpg" width="740" height="820" loading="lazy" alt="" /></div>
+</div>
+<ul class="plat-list">
+<li><span class="ic"><i class="fa-solid fa-id-card" aria-hidden="true"></i></span><span><b>Member &amp; Identity</b><small data-i18n="hp_inf_1">ระบบสมาชิกและการยืนยันตัวตน</small></span><em class="status" data-product="member"></em></li>
+<li><span class="ic"><i class="fa-solid fa-database" aria-hidden="true"></i></span><span><b>Agricultural Data</b><small data-i18n="hp_inf_2">แพลตฟอร์มข้อมูลเกษตร</small></span><em class="status" data-product="data"></em></li>
+<li><span class="ic"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><span><b>Farm OS</b><small data-i18n="hp_inf_3">ระบบบริหารจัดการฟาร์ม</small></span><em class="status" data-product="farmos"></em></li>
+<li><span class="ic"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><span><b>AI &amp; Satellite</b><small data-i18n="hm_inf_4">วิเคราะห์ข้อมูลจากดาวเทียม</small></span><em class="status" data-product="ai"></em></li>
+<li><span class="ic"><i class="fa-solid fa-microchip" aria-hidden="true"></i></span><span><b>IoT Integration</b><small data-i18n="hp_inf_5">เชื่อมต่ออุปกรณ์ IoT</small></span><em class="status" data-product="iot"></em></li>
+<li><span class="ic"><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i></span><span><b>Digital Marketplace</b><small data-i18n="hm_inf_6">ซื้อขายได้ครบวงจร</small></span><em class="status" data-product="market"></em></li>
+<li><span class="ic"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span><b>Financial Integration</b><small data-i18n="hp_inf_7">เชื่อมต่อระบบการเงิน</small></span><em class="status" data-product="finance"></em></li>
+<li><span class="ic"><i class="fa-solid fa-leaf" aria-hidden="true"></i></span><span><b>Carbon &amp; MRV</b><small data-i18n="hm_inf_8">คาร์บอนและการทวนสอบ</small></span><em class="status" data-product="carbon"></em></li>
+</ul>
+</div>
+</section>
+
+<section class="band-logi" id="logistics" aria-labelledby="logiTitle">
+<div class="container logi-wrap reveal">
+<div class="logi-media"><img src="assets/home/logistics-truck.jpg" width="471" height="220" loading="lazy" data-i18n="hm_logi_alt" data-i18n-attr="alt" alt="รถบรรทุกขนส่งสินค้าเกษตรแบบเทกองของ AgroLink" /></div>
+<div class="logi-copy">
+<h2 id="logiTitle" data-i18n="hm_logi_title">โลจิสติกส์เกษตรอัจฉริยะ</h2>
+<p class="logi-sub" data-i18n="hm_logi_sub">เชื่อมโยงจากฟาร์ม สู่ตลาด อย่างรวดเร็วและมีประสิทธิภาพ</p>
+<ul class="checks dark">
+<li data-i18n="hm_lc_1">จัดการขนส่งสินค้าเกษตรแบบครบวงจร</li>
+<li data-i18n="hm_lc_2">ติดตามสถานะการขนส่งแบบเรียลไทม์</li>
+<li data-i18n="hm_lc_3">ลดต้นทุน เพิ่มความมั่นใจในคุณภาพ</li>
+</ul>
+<a class="btn btn-green btn-sm" href="logistics-portal.html"><span data-i18n="hm_logi_cta">เรียนรู้เพิ่มเติม</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+</div>
+<div class="logi-flow">
+<div class="logi-badge"><b>AgroLogistics</b><span data-i18n="hm_logi_tag">ขนส่งเชื่อมทุกโอกาส</span></div>
+<ol>
+<li><span class="ic"><i class="fa-solid fa-wheat-awn" aria-hidden="true"></i></span><b data-i18n="hm_lf_1">ฟาร์ม</b></li>
+<li><span class="ic"><i class="fa-solid fa-warehouse" aria-hidden="true"></i></span><b data-i18n="hm_lf_2">ศูนย์รวบรวม / สหกรณ์</b></li>
+<li><span class="ic"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i></span><b data-i18n="hm_lf_3">การขนส่ง</b></li>
+<li><span class="ic"><i class="fa-solid fa-industry" aria-hidden="true"></i></span><b data-i18n="hm_lf_4">โรงงาน / ตลาด</b></li>
+</ol>
+</div>
 </div>
 </section>
 
 <section class="fin-band" id="finance" aria-labelledby="finTitle">
+<span id="cooperative" aria-hidden="true"></span><span id="farmers" aria-hidden="true"></span>
 <div class="container split2">
 <div class="fin-media reveal"><img src="assets/home/coop-people.jpg" width="960" height="395" loading="lazy" data-i18n="hp_fin_alt" data-i18n-attr="alt" alt="เจ้าหน้าที่สหกรณ์ใช้แท็บเล็ตร่วมกับเกษตรกรสมาชิกหน้าอาคารสหกรณ์" /></div>
 <div class="reveal">
 <h2 id="finTitle"><span data-i18n="hp_fin_h2a">สหกรณ์เข้มแข็ง</span> <span class="gold" data-i18n="hp_fin_h2b">เกษตรกรเข้าถึงเงินทุนได้ง่าย</span></h2>
 <p class="fin-sub" data-i18n="hp_fin_sub">ด้วยพลังของข้อมูลและเทคโนโลยีจาก AgroLink</p>
-<p class="fin-body" data-i18n="hp_fin_body">AgroLink เปลี่ยนสหกรณ์ให้เป็นศูนย์กลางธุรกิจเกษตรดิจิทัล เชื่อมโยงข้อมูลการผลิตกับสถาบันการเงิน ช่วยให้เกษตรกรเข้าถึงแหล่งทุนได้สะดวกขึ้น โปร่งใส และสอดคล้องกับกิจกรรมการผลิตจริง</p>
+<p class="fin-body" data-i18n="hm_fin_body">สหกรณ์เป็นศูนย์กลางข้อมูล บริการ และธุรกรรมของสมาชิก AgroLink เป็นระบบสนับสนุนที่ไม่ได้เข้ามาแทนที่ระบบเดิมของสหกรณ์ และเชื่อมข้อมูลการผลิตกับสถาบันการเงิน ช่วยให้เกษตรกรเข้าถึงแหล่งทุนได้สะดวก โปร่งใส และสอดคล้องกับการผลิตจริง</p>
 <ul class="fin-points">
 <li><b data-i18n="hp_fp_1">สหกรณ์เข้มแข็ง</b><span data-i18n="hp_fp_1d">ศูนย์กลางบริหารจัดการและบริการสมาชิก</span></li>
 <li><b data-i18n="hp_fp_2">เข้าถึงแหล่งทุน</b><span data-i18n="hp_fp_2d">เชื่อมโยงสหกรณ์ เกษตรกร และสถาบันการเงิน</span></li>
 <li><b data-i18n="hp_fp_3">ข้อมูลช่วยประเมินสินเชื่อ</b><span data-i18n="hp_fp_3d">ข้อมูลฟาร์ม กิจกรรมการผลิต และภาพถ่ายดาวเทียม</span></li>
 <li><b data-i18n="hp_fp_4">รายได้ที่มั่นคง</b><span data-i18n="hp_fp_4d">เชื่อมโยงตลาด ปัจจัยการผลิต และโลจิสติกส์</span></li>
 </ul>
-<div class="fin-steps">
-<b data-i18n="hp_fs_title">ขั้นตอนเข้าถึงแหล่งทุน</b>
-<ol>
-<li data-i18n="hp_fs_1">ยื่นความต้องการผ่านสหกรณ์หรือแอป AgroLink</li>
-<li data-i18n="hp_fs_2">ข้อมูลแปลงและการผลิตช่วยประกอบการประเมิน</li>
-<li data-i18n="hp_fs_3">สถาบันการเงินพิจารณาตามเงื่อนไขของแต่ละแห่ง</li>
-</ol>
-<p data-i18n="hp_fs_note">AgroLink เป็นผู้ให้บริการโครงสร้างพื้นฐานข้อมูล ไม่ใช่ผู้ให้สินเชื่อ การอนุมัติ วงเงิน และระยะเวลาพิจารณาเป็นอำนาจของสถาบันการเงินแต่ละแห่ง</p>
-</div>
+<p class="fin-note" data-i18n="hp_fs_note">AgroLink เป็นผู้ให้บริการโครงสร้างพื้นฐานข้อมูล ไม่ใช่ผู้ให้สินเชื่อ การอนุมัติ วงเงิน และระยะเวลาพิจารณาเป็นอำนาจของสถาบันการเงินแต่ละแห่ง</p>
 <div class="actions">
-<a class="btn btn-gold" href="register.html"><span data-i18n="hp_fin_join">ร่วมเป็นส่วนหนึ่งของระบบนิเวศ AgroLink</span></a>
+<a class="btn btn-gold" href="register-provider.html"><span data-i18n="hp_coop_reg">ลงทะเบียนสหกรณ์</span></a>
+<a class="btn btn-ghost-light" href="coop-portal.html"><span data-i18n="hp_coop_more">ดูระบบสำหรับสหกรณ์</span></a>
 <a class="btn btn-ghost-light" href="finance-partners.html"><span data-i18n="hp_fin_fi">สำหรับสถาบันการเงิน</span></a>
 </div>
 </div>
 </div>
 </section>
 
-<section class="section" id="value-chains" aria-labelledby="flagTitle">
+<section class="band-ind" id="value-chains" aria-labelledby="indTitle">
 <span id="roadmap" aria-hidden="true"></span>
 <div class="container">
-<div class="kicker">Flagship Solutions</div>
-<h2 class="h2" id="flagTitle" data-i18n="hp_flag_title">โซลูชันเรือธง</h2>
-<div class="cards cards-4 flag reveal">
-<a class="card" href="integrated-rice-business.html"><b data-i18n="hp_fl_1">ระบบนิเวศข้าว</b><small>Rice Ecosystem</small><p data-i18n="hp_fl_1d">ตั้งแต่ข้อมูลแปลง การรวบรวม โรงสี จนถึงการซื้อขายและส่งออก</p></a>
-<a class="card" href="integrated-dairy-business.html"><b data-i18n="hp_fl_2">ระบบนิเวศโคนมแห่งชาติ</b><small>National Dairy Ecosystem</small><p data-i18n="hp_fl_2d">ข้อมูลฟาร์ม คุณภาพน้ำนม และเครือข่ายผู้รับซื้อทั่วประเทศ</p></a>
-<a class="card" href="finance-partners.html"><b data-i18n="hp_fl_3">โครงสร้างพื้นฐานการเงินเกษตร</b><small>Agricultural Finance Infrastructure</small><p data-i18n="hp_fl_3d">ข้อมูลประกอบสินเชื่อ เบิกจ่ายตามระยะการผลิต และติดตามสินเชื่อ</p></a>
-<a class="card" href="ai-satellite-guide.html"><b data-i18n="hp_fl_4">ข้อมูลอัจฉริยะการเกษตรระดับประเทศ</b><small>National Agricultural Intelligence</small><p data-i18n="hp_fl_4d">แดชบอร์ดระดับประเทศ ดาวเทียม และการคาดการณ์ผลผลิต</p></a>
-</div>
-<h3 class="chips-title" data-i18n="hp_ind_title">โซลูชันตามอุตสาหกรรม</h3>
-<ul class="chips">
-<li><a href="integrated-rice-business.html" data-i18n="hp_ind_1">ข้าว</a></li>
-<li><a href="integrated-dairy-business.html" data-i18n="hp_ind_2">โคนม</a></li>
-<li><a href="integrated-cassava-business.html" data-i18n="hp_ind_3">มันสำปะหลัง</a></li>
-<li><a href="integrated-corn-business.html" data-i18n="hp_ind_4">ข้าวโพด</a></li>
-<li><a href="integrated-sugarcane-business.html" data-i18n="hp_ind_5">อ้อย</a></li>
-<li><a href="integrated-palmoil-business.html" data-i18n="hp_ind_6">ปาล์มน้ำมัน</a></li>
-<li><a href="integrated-durian-business.html" data-i18n="hp_ind_7">ทุเรียน</a></li>
-<li><a href="for-farmers-livestock.html" data-i18n="hp_ind_8">ปศุสัตว์</a></li>
-<li><a href="for-farmers-aquaculture.html" data-i18n="hp_ind_9">ประมงและสัตว์น้ำ</a></li>
+<h2 class="sec-title" id="indTitle"><span data-i18n="hm_ind_title">โซลูชันเด่น เพื่อเกษตรไทยในแต่ละอุตสาหกรรม</span></h2>
+<ul class="ind-tiles reveal">
+<li><a href="integrated-rice-business.html"><img src="assets/home/vc-rice.jpg" width="612" height="336" loading="lazy" alt="" /><em class="flag" data-i18n="hm_flag">เรือธง</em><b data-i18n="hp_ind_1">ข้าว</b><small>(Rice)</small></a></li>
+<li><a href="integrated-dairy-business.html"><img src="assets/home/ind-dairy.jpg" width="222" height="116" loading="lazy" alt="" /><em class="flag" data-i18n="hm_flag">เรือธง</em><b data-i18n="hp_ind_2">โคนม</b><small>(Dairy)</small></a></li>
+<li><a href="integrated-cassava-business.html"><img src="assets/home/vc-cassava.jpg" width="612" height="336" loading="lazy" alt="" /><b data-i18n="hp_ind_3">มันสำปะหลัง</b><small>(Cassava)</small></a></li>
+<li><a href="integrated-corn-business.html"><img src="assets/home/ind-corn.jpg" width="190" height="119" loading="lazy" alt="" /><b data-i18n="hp_ind_4">ข้าวโพด</b><small>(Corn)</small></a></li>
+<li><a href="integrated-sugarcane-business.html"><img src="assets/home/ind-sugarcane.jpg" width="259" height="143" loading="lazy" alt="" /><b data-i18n="hp_ind_5">อ้อย</b><small>(Sugarcane)</small></a></li>
+<li><a href="integrated-palmoil-business.html"><img src="assets/home/ind-palm.jpg" width="263" height="147" loading="lazy" alt="" /><b data-i18n="hp_ind_6">ปาล์มน้ำมัน</b><small>(Palm Oil)</small></a></li>
+<li><a href="integrated-durian-business.html"><img src="assets/home/vc-durian.jpg" width="612" height="336" loading="lazy" alt="" /><b data-i18n="hp_ind_7">ทุเรียน</b><small>(Durian)</small></a></li>
+<li><a href="for-farmers-livestock.html"><img src="assets/home/ind-livestock.jpg" width="212" height="157" loading="lazy" alt="" /><b data-i18n="hp_ind_8">ปศุสัตว์</b><small>(Livestock)</small></a></li>
+<li><a href="for-farmers-aquaculture.html"><img src="assets/home/vc-fishery.jpg" width="612" height="336" loading="lazy" alt="" /><b data-i18n="hm_ind_9">ประมง</b><small>(Fisheries)</small></a></li>
 </ul>
-<h3 class="chips-title" data-i18n="hp_rm_title">แผนขยายสินค้าเกษตร</h3>
+<h3 class="rm-title" data-i18n="hp_rm_title">แผนขยายสินค้าเกษตร</h3>
 <div class="roadmap reveal" data-i18n="hn_rm_aria" data-i18n-attr="aria-label" aria-label="แผนขยายสินค้าเกษตร"><div class="rm on"><small data-i18n="hn_rm1">ระยะที่ 1 — เรือธง</small><b data-i18n="hn_rm1b">ข้าว</b><span data-i18n="hn_rm1d">พิสูจน์แม่แบบครั้งแรก เริ่มภาคกลางตอนล่าง</span></div><div class="rm"><small data-i18n="hn_rm2">ระยะที่ 1 ต่อเนื่อง</small><b data-i18n="hn_rm2b">มันสำปะหลัง / ข้าวโพด</b><span data-i18n="hn_rm2d">โครงสร้างเดียวกับข้าว ปรับปฏิทินเพาะปลูก</span></div><div class="rm"><small data-i18n="hn_rm3">ระยะที่ 2</small><b data-i18n="hn_rm3b">ปศุสัตว์</b><span data-i18n="hn_rm3d">ยืนยันด้วยน้ำหนักสัตว์และบันทึกวัคซีน</span></div><div class="rm"><small data-i18n="hn_rm4">ระยะที่ 3</small><b data-i18n="hn_rm4b">ยาง / ปาล์ม / ผลไม้ส่งออก</b><span data-i18n="hn_rm4d">Traceability มาตรฐานส่งออก</span></div><div class="rm"><small data-i18n="hn_rm5">ระยะที่ 4</small><b data-i18n="hn_rm5b">ประมง</b><span data-i18n="hn_rm5d">เชื่อมเซนเซอร์ IoT บ่อและข้อมูลเตือนภัย</span></div></div>
 </div>
 </section>
 
-<section class="tech-band" id="ai-satellite" aria-labelledby="techTitle">
+<section class="band-impact" id="impact" aria-labelledby="impactTitle">
 <span id="green" aria-hidden="true"></span>
-<div class="container split2">
-<div class="reveal">
-<div class="kicker light">Technology &amp; Intelligence</div>
-<h2 class="h2 light" id="techTitle" data-i18n="hp_tech_title">เทคโนโลยีและข้อมูลอัจฉริยะ</h2>
-<p class="lead light" data-i18n="hp_tech_lead">ข้อมูลจากแปลงจริง ภาพถ่ายดาวเทียม และอุปกรณ์ในฟาร์ม ประมวลผลบนโครงสร้างพื้นฐานเดียว แล้วส่งต่อให้ทุกฝ่ายผ่าน API อย่างปลอดภัย</p>
-<ul class="chips dark">
-<li data-i18n="hp_tc_1">AI ปัญญาประดิษฐ์</li>
-<li data-i18n="hp_tc_2">Satellite ภาพถ่ายดาวเทียม</li>
-<li data-i18n="hp_tc_3">GIS ระบบสารสนเทศภูมิศาสตร์</li>
-<li data-i18n="hp_tc_4">IoT อุปกรณ์เชื่อมต่อ</li>
-<li data-i18n="hp_tc_5">Data Analytics การวิเคราะห์ข้อมูล</li>
-<li data-i18n="hp_tc_6">API การเชื่อมต่อระบบ</li>
-<li>Cloud Infrastructure</li>
+<div class="container impact-wrap reveal">
+<div class="impact-copy">
+<h2 id="impactTitle" data-i18n="hm_imp_title">ขับเคลื่อนเกษตรไทย สู่ความยั่งยืน</h2>
+<p data-i18n="hm_imp_body">ด้วยเทคโนโลยีและความร่วมมือจากทุกภาคส่วน AgroLink พร้อมสร้างอนาคตที่ดีกว่าให้เกษตรกรไทย</p>
+<a class="btn btn-leaf btn-sm" href="carbon-credit-article.html"><span data-i18n="hm_imp_cta">ความยั่งยืนกับ AgroLink</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+</div>
+<ul class="impact-pillars">
+<li><span class="ic"><i class="fa-solid fa-people-roof" aria-hidden="true"></i></span><b data-i18n="hm_ip_1">สหกรณ์เข้มแข็ง</b><small data-i18n="hm_ip_1d">ศูนย์กลางดิจิทัลของสมาชิก</small></li>
+<li><span class="ic"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i></span><b data-i18n="hm_ip_2">รายได้มั่นคง</b><small data-i18n="hm_ip_2d">เข้าถึงตลาดและแหล่งทุน</small></li>
+<li><span class="ic"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></span><b data-i18n="hm_ip_3">ข้อมูลแม่นยำ</b><small data-i18n="hm_ip_3d">ดาวเทียม AI และข้อมูลแปลงจริง</small></li>
+<li><span class="ic"><i class="fa-solid fa-cloud" aria-hidden="true"></i></span><b data-i18n="hm_ip_4">ลดคาร์บอน</b><small data-i18n="hm_ip_4d">ทวนสอบด้วยระบบ MRV</small></li>
 </ul>
-<div class="actions"><a class="btn btn-ghost-light" href="ai-satellite-guide.html"><span data-i18n="hp_tech_more">AI และดาวเทียมทำงานอย่างไร</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
+<div class="impact-partners">
+<h3 data-i18n="hm_ipt_title">ร่วมเป็นพันธมิตรกับเรา</h3>
+<ul>
+<li><a href="finance-partners.html"><i class="fa-solid fa-building-columns" aria-hidden="true"></i><span data-i18n="hp_pt_t1">สถาบันการเงิน</span></a></li>
+<li><a href="contact.html"><i class="fa-solid fa-landmark" aria-hidden="true"></i><span data-i18n="hp_pt_t2">หน่วยงานภาครัฐ</span></a></li>
+<li><a href="technology-partners.html"><i class="fa-solid fa-microchip" aria-hidden="true"></i><span data-i18n="hp_pt_t4">ผู้ให้บริการเทคโนโลยี</span></a></li>
+<li><a href="#partners"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span data-i18n="hm_ipt_all">สถานะความร่วมมือ</span></a></li>
+</ul>
 </div>
-<div class="tech-media reveal"><img src="assets/home/ai-dashboard.jpg" width="1800" height="509" loading="lazy" data-i18n="hp_tech_alt" data-i18n-attr="alt" alt="โดรนสำรวจแปลงเกษตรพร้อมแผงข้อมูลวิเคราะห์" /></div>
-</div>
-</section>
-
-<section class="section ivory" id="business-model" aria-labelledby="bmTitle">
-<div class="container">
-<div class="kicker">Business Model</div>
-<h2 class="h2" id="bmTitle" data-i18n="hp_bm_title">รูปแบบธุรกิจ</h2>
-<div class="cards cards-3 reveal">
-<div class="card"><b data-i18n="hp_bm_1">ค่าบริการรายสมาชิก</b><small>SaaS Subscription</small></div>
-<div class="card"><b data-i18n="hp_bm_2">ค่าธรรมเนียมธุรกรรม</b><small>Transaction Fees</small></div>
-<div class="card"><b data-i18n="hp_bm_3">บริการแพลตฟอร์มสำหรับองค์กร</b><small>Enterprise Platform Services</small></div>
-<div class="card"><b data-i18n="hp_bm_4">บริการข้อมูลและการวิเคราะห์</b><small>Data &amp; Intelligence Services</small></div>
-<div class="card"><b data-i18n="hp_bm_5">บริการตลาดดิจิทัล</b><small>Marketplace Services</small></div>
-<div class="card"><b data-i18n="hp_bm_6">บริการเชื่อมต่อระบบและ API</b><small>Integration &amp; API Services</small></div>
-</div>
-<p class="more-link"><a class="text-link" href="business-model.html"><span data-i18n="hp_bm_more">ดูรายละเอียดรูปแบบธุรกิจ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></p>
 </div>
 </section>
 
-<section class="section" id="partners" aria-labelledby="partnerTitle">
+<section class="section-sm" id="partners" aria-labelledby="partnerTitle">
 <div class="container">
-<div class="kicker">Strategic Collaboration</div>
-<h2 class="h2" id="partnerTitle" data-i18n="hp_pt_title">ความร่วมมือเชิงยุทธศาสตร์</h2>
-<p class="lead" data-i18n="hp_pt_lead">เราแสดงหน่วยงานและพันธมิตรตามสถานะที่ตรวจสอบได้เท่านั้น และใช้ตราสัญลักษณ์เมื่อได้รับอนุญาตเป็นลายลักษณ์อักษร</p>
+<h2 class="sec-title" id="partnerTitle"><span data-i18n="hp_pt_title">ความร่วมมือเชิงยุทธศาสตร์</span></h2>
+<p class="sec-lead" data-i18n="hp_pt_lead">เราแสดงหน่วยงานและพันธมิตรตามสถานะที่ตรวจสอบได้เท่านั้น และใช้ตราสัญลักษณ์เมื่อได้รับอนุญาตเป็นลายลักษณ์อักษร</p>
 <div class="cards cards-5 reveal" id="partnerGroups">
 <div class="card" data-partner-status="confirmed"><b data-i18n="hp_ps_1">พันธมิตรที่ยืนยันแล้ว</b><small>Confirmed Partners</small><ul class="pnames"></ul></div>
 <div class="card" data-partner-status="mou"><b data-i18n="hp_ps_2">ลงนาม MOU แล้ว</b><small>Signed MOU</small><ul class="pnames"></ul></div>
@@ -500,20 +589,38 @@
 </div>
 </section>
 
-<section class="section ivory" id="demo" aria-labelledby="ctaTitle">
-<span id="concept" aria-hidden="true"></span>
+<section class="section-sm ivory" id="business-model" aria-labelledby="bmTitle">
 <div class="container">
-<div class="cta-box reveal">
-<h2 class="h2" id="ctaTitle" data-i18n="hp_cta_title">ร่วมขับเคลื่อนเกษตรไทยไปด้วยกัน</h2>
-<p class="lead" data-i18n="hp_cta_lead">เลือกช่องทางที่ตรงกับองค์กรของท่าน ทีมงาน AgroLink จะติดต่อกลับ</p>
-<div class="cta-grid">
-<a class="btn btn-ghost" href="contact.html"><span data-i18n="hp_cta_1">ความร่วมมือกับภาครัฐ</span></a>
-<a class="btn btn-ghost" href="finance-partners.html"><span data-i18n="hp_cta_2">พันธมิตรสถาบันการเงิน</span></a>
-<a class="btn btn-ghost" href="register-provider.html"><span data-i18n="hp_cta_3">ลงทะเบียนสหกรณ์</span></a>
-<a class="btn btn-ghost" href="marketplace-partners.html"><span data-i18n="hp_cta_4">พันธมิตรทางธุรกิจ</span></a>
-<a class="btn btn-ghost" href="contact.html"><span data-i18n="hp_cta_5">ติดต่อนักลงทุนสัมพันธ์</span></a>
-<a class="btn btn-gold" href="demo-preview.html"><span data-i18n="hp_cta_6">ขอชมการสาธิตผลิตภัณฑ์</span></a>
+<h2 class="sec-title" id="bmTitle"><span data-i18n="hp_bm_title">รูปแบบธุรกิจ</span></h2>
+<ul class="bm-row reveal">
+<li><i class="fa-solid fa-id-badge" aria-hidden="true"></i><b data-i18n="hp_bm_1">ค่าบริการรายสมาชิก</b><small>SaaS Subscription</small></li>
+<li><i class="fa-solid fa-right-left" aria-hidden="true"></i><b data-i18n="hp_bm_2">ค่าธรรมเนียมธุรกรรม</b><small>Transaction Fees</small></li>
+<li><i class="fa-solid fa-building" aria-hidden="true"></i><b data-i18n="hp_bm_3">บริการแพลตฟอร์มสำหรับองค์กร</b><small>Enterprise Platform Services</small></li>
+<li><i class="fa-solid fa-chart-pie" aria-hidden="true"></i><b data-i18n="hp_bm_4">บริการข้อมูลและการวิเคราะห์</b><small>Data &amp; Intelligence Services</small></li>
+<li><i class="fa-solid fa-store" aria-hidden="true"></i><b data-i18n="hp_bm_5">บริการตลาดดิจิทัล</b><small>Marketplace Services</small></li>
+<li><i class="fa-solid fa-plug" aria-hidden="true"></i><b data-i18n="hp_bm_6">บริการเชื่อมต่อระบบและ API</b><small>Integration &amp; API Services</small></li>
+</ul>
+<p class="center-link"><a class="text-link" href="business-model.html"><span data-i18n="hp_bm_more">ดูรายละเอียดรูปแบบธุรกิจ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></p>
 </div>
+</section>
+
+<section class="band-cta" id="demo" aria-labelledby="ctaTitle">
+<span id="concept" aria-hidden="true"></span>
+<div class="container cta-wrap">
+<div>
+<h2 id="ctaTitle" data-i18n="hm_cta_title">ร่วมเป็นส่วนหนึ่งของการขับเคลื่อนเกษตรไทยไปด้วยกัน</h2>
+<p data-i18n="hm_cta_sub">กับ AgroLink แพลตฟอร์มดิจิทัลเพื่อเกษตรกรไทยอย่างยั่งยืน</p>
+<ul class="cta-links">
+<li><a href="contact.html" data-i18n="hp_cta_1">ความร่วมมือกับภาครัฐ</a></li>
+<li><a href="finance-partners.html" data-i18n="hp_cta_2">พันธมิตรสถาบันการเงิน</a></li>
+<li><a href="register-provider.html" data-i18n="hp_cta_3">ลงทะเบียนสหกรณ์</a></li>
+<li><a href="marketplace-partners.html" data-i18n="hp_cta_4">พันธมิตรทางธุรกิจ</a></li>
+<li><a href="business-model.html" data-i18n="hp_cta_5">ติดต่อนักลงทุนสัมพันธ์</a></li>
+</ul>
+</div>
+<div class="cta-btns">
+<a class="btn btn-white" href="contact.html"><span data-i18n="hm_contact">ติดต่อเรา</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+<a class="btn btn-sun" href="demo-preview.html"><span data-i18n="hm_demo">ขอรับการสาธิต</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 </section>
