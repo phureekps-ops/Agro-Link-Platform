@@ -1593,5 +1593,25 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "hm_tg_4": {
     "th": "1.5 ล้านตัน",
     "en": "by 1.5 million tonnes"
+  },
+  "hm_pl_1": {
+    "th": "บริหารจัดการฟาร์ม",
+    "en": "Farm management"
+  },
+  "hm_pl_2": {
+    "th": "ข้อมูลเกษตรเชิงลึก",
+    "en": "In-depth agricultural data"
+  },
+  "hm_pl_5": {
+    "th": "บริหารการขนส่งสินค้าเกษตร",
+    "en": "Agricultural freight management"
+  },
+  "hm_imp_cta2": {
+    "th": "ดูผลกระทบของเรา",
+    "en": "See our impact"
+  },
+  "hm_slides_aria": {
+    "th": "เลือกภาพสไลด์",
+    "en": "Choose a slide"
   }
 });
