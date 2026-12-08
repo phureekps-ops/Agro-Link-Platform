@@ -119,7 +119,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -130,6 +130,7 @@ async function loadMe() {
   document.getElementById("orgName").textContent = ME.org.org_name;
   ME.roles.billing = !!(ME.roles.supplier || ME.roles.carrier || ME.roles.exporter || ME.roles.lender);
   ME.roles.framework = !!(ME.roles.supplier || ME.roles.exporter); // P3: สัญญาระยะยาว (rice-fa.js)
+  ME.roles.prices = !!ME.kyb_verified; // F4: ราคาตลาด (rice-prices.js) — สมาชิกที่ผ่าน KYB
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
   const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);

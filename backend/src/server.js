@@ -300,6 +300,9 @@ app.use('/ricetrade', require('./routes/ricecompliance'));
 app.use('/admin', require('./routes/adminCompliance'));
 // P3: สัญญาระยะยาว + สั่งซื้อเป็นงวด (grant_framework_agreement_p3.sql)
 app.use('/ricetrade', require('./routes/ricefa'));
+// F4: ข้อมูลราคาตลาด (สมาชิก KYB · ค่าสรุปจากแหล่ง ≥ 3) + ราคาอ้างอิง/Control Tower รายสินค้าสำหรับทีมงาน (grant_price_intelligence_f4.sql)
+app.use('/ricetrade', require('./routes/riceprices'));
+app.use('/admin', require('./routes/adminPrices'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

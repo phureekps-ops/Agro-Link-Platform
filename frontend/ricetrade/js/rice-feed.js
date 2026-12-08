@@ -109,6 +109,7 @@ function reqCommodityChanged() {
   const inv = document.querySelector('[data-pf-invite="rq"]');
   inv.dataset.commodity = com ? com.commodity_id : "";
   document.querySelectorAll("#reqForm [data-sup]").forEach((c) => { c.checked = defaultSupTypes(com).includes(c.dataset.sup); });
+  if (typeof priceHint === "function") priceHint(com && com.commodity_id, "rqPriceHint"); // F4: ราคาตลาด 90 วัน
 }
 async function initReqFeed() {
   await loadCommodities();

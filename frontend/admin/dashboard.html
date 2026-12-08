@@ -104,7 +104,7 @@
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
-          <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower ข้าว</button>
+          <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
           <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
         </div>
         <div class="admin-nav-group">
@@ -1079,6 +1079,30 @@
     <div class="action-row" style="margin-bottom:8px;"><input type="text" id="lotQ" maxlength="80" placeholder="เลขล็อตขึ้นต้นด้วย…" style="max-width:260px;" />
       <button type="button" class="btn btn-primary btn-sm" id="lotSearch">ค้นหา</button></div>
     <div id="lotResult"></div>
+    <div class="section-title" style="margin-top:20px;">📈 ราคาตลาด (มุมทีมงาน — เห็นจำนวนแหล่งและค่าที่ยังไม่ถึงเกณฑ์เปิดเผย)</div>
+    <div class="action-row" style="margin-bottom:8px;"><select id="apCommodity" style="max-width:280px;"></select>
+      <select id="apDays" style="max-width:130px;"><option value="30">30 วัน</option><option value="90" selected>90 วัน</option><option value="365">1 ปี</option></select></div>
+    <div id="apResult"></div>
+    <div class="section-title" style="margin-top:20px;">🔖 ราคาอ้างอิงจากแหล่งภายนอก</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 10px;">ราคานำเข้า ราคาตลาด ราคาหน้าแหล่งผลิต ฯลฯ — สมาชิกเห็นพร้อมแหล่งที่มา · กรอกเป็นบาท/ตัน (ระบุราคา/สกุลเงินต้นทางได้)</p>
+    <form id="prForm" class="panel">
+      <div class="form-grid">
+        <div class="field"><label for="prCommodity">สินค้า</label><select id="prCommodity"></select></div>
+        <div class="field"><label for="prType">ชนิดราคา</label><select id="prType"><option value="import">ราคานำเข้า</option><option value="market">ราคาตลาด</option><option value="farm_gate">ราคาหน้าแหล่งผลิต</option><option value="factory">ราคาหน้าโรงงาน</option><option value="export">ราคาส่งออก</option><option value="other">อื่น ๆ</option></select></div>
+        <div class="field"><label for="prTerms">เงื่อนไขส่งมอบ</label><select id="prTerms"><option value="delivered">ส่งถึง</option><option value="ex_source">หน้าแหล่ง</option><option value="cif">CIF</option><option value="fob">FOB</option></select></div>
+        <div class="field"><label for="prPrice">ราคา (บาท/ตัน)</label><input type="number" id="prPrice" min="1" step="0.01" required /></div>
+        <div class="field"><label for="prDate">วันที่ของราคา</label><input type="date" id="prDate" required /></div>
+        <div class="field"><label for="prSource">แหล่งที่มา</label><input type="text" id="prSource" maxlength="300" required /></div>
+        <div class="field"><label for="prGrade">เกรด</label><input type="text" id="prGrade" maxlength="80" /></div>
+        <div class="field"><label for="prProvince">จังหวัด (ว่าง = ทั่วประเทศ)</label><input type="text" id="prProvince" maxlength="100" /></div>
+        <div class="field"><label for="prCur">สกุลเงินต้นทาง</label><input type="text" id="prCur" maxlength="3" placeholder="USD" /></div>
+        <div class="field"><label for="prOrig">ราคาต้นทาง</label><input type="number" id="prOrig" min="0" step="any" /></div>
+        <div class="field"><label for="prOrigUnit">หน่วยต้นทาง</label><input type="text" id="prOrigUnit" maxlength="40" placeholder="USD/ตัน" /></div>
+        <div class="field"><label for="prNote">หมายเหตุ</label><input type="text" id="prNote" maxlength="500" /></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">บันทึกราคาอ้างอิง</button>
+    </form>
+    <div id="prList" style="margin-top:10px;"></div>
       </div>
 
       <div class="admin-page" data-page-content="rice-control" style="display:none;">
@@ -1088,6 +1112,9 @@
       <button type="button" class="btn btn-ghost btn-sm" id="rctRefresh" style="margin-left:8px;">โหลดใหม่</button>
     </p>
     <div id="riceControlTower"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:22px;">🌐 Control Tower รายสินค้า (ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย)
+      <select id="ctDays" style="max-width:130px; margin-left:8px;"><option value="30">30 วัน</option><option value="90" selected>90 วัน</option><option value="365">1 ปี</option></select></div>
+    <div id="commodityTower"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="rice-trade" style="display:none;">
@@ -1274,5 +1301,6 @@
   <script src="js/rice-control-tower.js"></script>
   <script src="js/commodity-master.js"></script>
   <script src="js/supplier-compliance.js"></script>
+  <script src="js/price-admin.js"></script>
 </body>
 </html>

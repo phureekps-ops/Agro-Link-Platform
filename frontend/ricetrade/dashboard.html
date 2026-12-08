@@ -52,6 +52,7 @@
         <button type="button" class="rt-nav-item" data-page="forecast" data-role="exporter" hidden>📅 พยากรณ์ความต้องการรายเดือน</button>
         <button type="button" class="rt-nav-item" data-page="sources" data-role="exporter" hidden>🔎 แหล่งสินค้าพร้อมขาย</button>
         <button type="button" class="rt-nav-item" data-page="frameworks" data-role="framework" hidden>📜 สัญญาระยะยาว / สั่งเป็นงวด</button>
+        <button type="button" class="rt-nav-item" data-page="prices" data-role="prices" hidden>📈 ราคาตลาด</button>
         <button type="button" class="rt-nav-item" data-page="supply" data-role="supplier" hidden>🌽 สินค้าพร้อมขาย / กำลังผลิต</button>
         <button type="button" class="rt-nav-item" data-page="compliance" data-role="supplier" hidden>📑 ทะเบียน / ใบอนุญาต</button>
         <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
@@ -138,7 +139,7 @@
               <div class="field"><label for="rqQty" id="rqQtyLabel">ปริมาณ (ตัน)</label><input type="number" id="rqQty" min="0.001" step="0.001" required /></div>
               <div class="field"><label for="rqFrom">ส่งมอบตั้งแต่</label><input type="date" id="rqFrom" required /></div>
               <div class="field"><label for="rqTo">ส่งมอบถึง</label><input type="date" id="rqTo" required /></div>
-              <div class="field"><label for="rqTarget">ราคาเป้าหมาย บาท/ตัน (ผู้ขายไม่เห็น)</label><input type="number" id="rqTarget" min="1" step="0.01" /></div>
+              <div class="field"><label for="rqTarget">ราคาเป้าหมาย บาท/ตัน (ผู้ขายไม่เห็น)</label><input type="number" id="rqTarget" min="1" step="0.01" /><div id="rqPriceHint" class="muted" style="font-size:12px; margin-top:2px;"></div></div>
               <div class="field"><label for="rqPoint">โรงงาน / จุดรับสินค้า</label><select id="rqPoint"></select></div>
               <div class="field"><label for="rqSpec">สเปกกลาง</label><select id="rqSpec"><option value="">— ไม่ผูกสเปก —</option></select></div>
               <div class="field full"><label>รับข้อเสนอจาก</label>
@@ -350,6 +351,26 @@
           <div id="srcList"></div>
         </div>
 
+        <div data-page-content="prices" style="display:none;">
+          <div class="section-title">📈 ราคาตลาด — สรุปจากธุรกรรมในระบบ</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            สมาชิกที่ผ่านการยืนยันเห็นเฉพาะค่าสรุป ไม่เห็นราคาขององค์กรใด · แสดงเมื่อมีแหล่งข้อมูลอย่างน้อย 3 องค์กร (ราคาซื้อขายสำเร็จ: ผู้ขาย 3 และผู้ซื้อ 3 ขึ้นไป) ·
+            ราคาเสนอขายนับเฉพาะรอบที่ปิดรับแล้ว · ทุกราคาเป็นบาท/ตัน · "ส่งถึง" = ถึงโรงงาน/จุดรับของผู้ซื้อ (ราคาหน้าคลังที่มีค่าขนส่งตกลงไว้ถูกรวมค่าขนส่งให้) ·
+            "สุทธิหลังหักคุณภาพ" = หักตามผลตรวจรับที่ผู้ขายยอมรับแล้ว
+          </p>
+          <div class="action-row" style="margin-bottom:8px;">ช่วงเวลา <select id="pxDays" style="max-width:150px;"><option value="30">30 วัน</option><option value="90" selected>90 วัน</option><option value="180">180 วัน</option><option value="365">1 ปี</option></select></div>
+          <div id="pxOverview"><div class="loading-line">กำลังโหลด…</div></div>
+          <div class="section-title" style="margin-top:18px;">🔎 รายสินค้า</div>
+          <div class="action-row" style="margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <select id="pxCommodity" style="max-width:280px;"></select>
+            <select id="pxProvince" style="max-width:200px;"><option value="">ทั่วประเทศ</option></select>
+            <select id="pxGrade" style="max-width:200px;"><option value="">ทุกเกรด</option></select>
+            <label style="display:inline-flex; gap:4px; align-items:center; font-size:13px;"><input type="radio" name="pxBasis" value="delivered" checked style="width:auto;"> กราฟราคาส่งถึง</label>
+            <label style="display:inline-flex; gap:4px; align-items:center; font-size:13px;"><input type="radio" name="pxBasis" value="ex_source" style="width:auto;"> กราฟราคาหน้าแหล่ง</label>
+          </div>
+          <div id="pxDetail"></div>
+        </div>
+
         <div data-page-content="frameworks" style="display:none;">
           <div class="section-title">📜 สัญญาระยะยาว (Framework Agreement) — สั่งซื้อเป็นงวด</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -508,6 +529,7 @@
   <script src="js/rice-qc.js"></script>
   <script src="js/rice-compliance.js"></script>
   <script src="js/rice-fa.js"></script>
+  <script src="js/rice-prices.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>
