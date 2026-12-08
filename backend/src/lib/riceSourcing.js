@@ -7,6 +7,12 @@
  *   backfill()           โรงสีปฏิเสธ/หมดเวลา → เลื่อนรายถัดไปขึ้นมาแทน (state = pending_mill)
  *   finalizeIfDone()     ไม่มีรายที่รอโรงสียืนยันแล้ว → ออกสัญญา/ใบสั่งซื้อรายโรงสี → completed
  *   sweep()              งานตั้งเวลา (ทุก 1 นาที): ปิดรอบที่ถึงเวลา + หมดเวลายืนยันของโรงสี
+ *   scoreOffers(...)     คะแนนจับคู่ (grant_rice_procurement.sql) S = 0.30Q + 0.25P + 0.15D + 0.15A + 0.15R — ฟังก์ชันล้วน
+ *
+ * วิธีจัดสรรของรอบ (allocation_method): 'landed_cost' = ต้นทุนถึงโกดังต่ำสุดก่อน (เดิม) · 'score' = คะแนนจับคู่สูงสุดก่อน
+ * เงื่อนไขบังคับ (ไม่ผ่าน = ไม่จัดสรรแม้คะแนนสูง): ต้องรู้ค่าขนส่ง (ราคาหน้าโรงสี) · ล็อตที่ไม่ผ่านคุณภาพ ·
+ * ปริมาณขั้นต่ำ · จำนวนผู้ขายสูงสุด · สัดส่วนสูงสุดต่อราย · ไม่เกิน Free Stock ของล็อต (ตรวจตอนเสนอและตอนจอง)
+ * คำว่า "โรงสี" (mill) ในโค้ดหมายถึงผู้ขายทุกประเภท: โรงสี / สหกรณ์ / ผู้รวบรวม
  */
 const EPS = 1e-9;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -16,17 +22,57 @@ const r2 = (n) => Math.round(Number(n) * 100) / 100;
  * quantity: ปริมาณที่ต้องการ · already: [{ millOrgId, quantity }] ที่จัดสรรไว้แล้ว (ตอนเลื่อนรายถัดไป)
  * คืน { lines, skipped, shortfall } — lines เรียงตามต้นทุนถึงโกดัง
  */
-function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, already = [] }) {
-  const landedOf = (o) => (o.priceBasis === 'delivered' ? Number(o.unitPrice)
-    : (o.transportPerUnit == null ? null : Number(o.unitPrice) + Number(o.transportPerUnit)));
+const landedOf = (o) => (o.priceBasis === 'delivered' ? Number(o.unitPrice)
+  : (o.transportPerUnit == null ? null : Number(o.unitPrice) + Number(o.transportPerUnit)));
+
+/** น้ำหนักคะแนนจับคู่ตามเอกสารออกแบบ */
+const SCORE_WEIGHTS = { Q: 0.30, P: 0.25, D: 0.15, A: 0.15, R: 0.15 };
+/** คะแนนคุณภาพจากล็อต: ตรวจแล้ว+ผ่าน 100 · ตรวจแล้ว 90 · แจ้งเอง 70 · ไม่ระบุล็อต 60 */
+function qualityScore(o) {
+  if (!o.lotId) return 60;
+  if (o.verification === 'verified') return o.qualityStatus === 'passed' ? 100 : 90;
+  return 70;
+}
+/** ประวัติ: ยืนยันปริมาณที่ได้รับจัดสรร / ทั้งหมดที่ตัดสินแล้ว · ยังไม่มีประวัติ = 70 */
+function recordScore(h) {
+  const n = h ? Number(h.accepted || 0) + Number(h.declined || 0) + Number(h.expired || 0) : 0;
+  return n ? (100 * Number(h.accepted || 0)) / n : 70;
+}
+
+/**
+ * offers ต้องมี landed แล้ว (ผ่านเงื่อนไขค่าขนส่ง) → เพิ่ม score + scoreDetail { Q, P, D, A, R }
+ * P = ต้นทุนถึงโกดังต่ำสุด / ของรายนี้ · D = ค่าขนส่งต่ำสุด / ของรายนี้ (ราคาส่งถึง = 100) · A = ปริมาณที่เสนอ / ที่ต้องการ (ไม่เกิน 100)
+ */
+function scoreOffers({ quantity, offers }) {
+  const minLanded = Math.min(...offers.map((o) => o.landed));
+  const transports = offers.filter((o) => o.priceBasis !== 'delivered').map((o) => Number(o.transportPerUnit));
+  const minTransport = transports.length ? Math.min(...transports) : 0;
+  return offers.map((o) => {
+    const Q = qualityScore(o);
+    const P = o.landed > 0 ? (100 * minLanded) / o.landed : 100;
+    let D = 100;
+    if (o.priceBasis !== 'delivered') D = Number(o.transportPerUnit) > 0 ? (100 * minTransport) / Number(o.transportPerUnit) : 100;
+    const A = Math.min(100, (100 * Number(o.maxQty)) / Number(quantity));
+    const R = recordScore(o.history);
+    const detail = { Q: r2(Q), P: r2(P), D: r2(D), A: r2(A), R: r2(R) };
+    const score = r2(SCORE_WEIGHTS.Q * Q + SCORE_WEIGHTS.P * P + SCORE_WEIGHTS.D * D + SCORE_WEIGHTS.A * A + SCORE_WEIGHTS.R * R);
+    return { ...o, score, scoreDetail: detail };
+  });
+}
+
+function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, already = [], method = 'landed_cost' }) {
   const skipped = [];
-  const ranked = [];
+  let ranked = [];
   offers.forEach((o) => {
     const landed = landedOf(o);
     if (landed == null) skipped.push({ offerId: o.offerId, reason: 'no_transport_quote' });
+    else if (o.qualityStatus === 'failed') skipped.push({ offerId: o.offerId, reason: 'quality_failed' });
     else ranked.push({ ...o, landed: r2(landed) });
   });
-  ranked.sort((a, b) => a.landed - b.landed || new Date(a.submittedAt) - new Date(b.submittedAt));
+  if (ranked.length) ranked = scoreOffers({ quantity, offers: ranked });
+  const byTime = (a, b) => new Date(a.submittedAt) - new Date(b.submittedAt);
+  if (method === 'score') ranked.sort((a, b) => b.score - a.score || a.landed - b.landed || byTime(a, b));
+  else ranked.sort((a, b) => a.landed - b.landed || byTime(a, b));
   let remaining = r2(Number(quantity) - already.reduce((s, a) => s + Number(a.quantity), 0));
   let mills = new Set(already.map((a) => a.millOrgId)).size;
   const shareCap = maxSharePercent ? r2((Number(quantity) * Number(maxSharePercent)) / 100) : Infinity;
@@ -40,7 +86,7 @@ function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = nul
     lines.push({
       offerId: o.offerId, millOrgId: o.millOrgId, quantity: take, priceBasis: o.priceBasis, unitPrice: r2(o.unitPrice),
       transportPerUnit: o.priceBasis === 'delivered' ? null : r2(o.transportPerUnit), transportQuoteId: o.transportQuoteId || null,
-      landed: o.landed,
+      landed: o.landed, score: o.score, scoreDetail: o.scoreDetail, lotId: o.lotId || null,
     });
     remaining = r2(remaining - take);
     mills += 1;
@@ -71,7 +117,9 @@ function checkManual({ quantity, minLot = 0, maxMills = null, maxSharePercent = 
       offerId: o.offerId, millOrgId: o.millOrgId, quantity: q, priceBasis: o.priceBasis, unitPrice: r2(o.unitPrice),
       transportPerUnit: transport, transportQuoteId: o.transportQuoteId || null,
       landed: r2(Number(o.unitPrice) + Number(transport || 0)), noTransportQuote: o.priceBasis !== 'delivered' && transport == null,
+      lotId: o.lotId || null,
     });
+    if (o.qualityStatus === 'failed') errors.push({ code: 'quality_failed', offerId: l.offerId });
   });
   if (maxMills && out.length > maxMills) errors.push({ code: 'over_max_mills', max: maxMills });
   const total = r2(out.reduce((s, l) => s + l.quantity, 0));
@@ -85,21 +133,27 @@ function checkManual({ quantity, minLot = 0, maxMills = null, maxSharePercent = 
 async function loadOffers(client, roundId) {
   return (await client.query(
     `SELECT o.offer_id, o.mill_org_id, o.price_basis, o.unit_price, o.max_qty, o.min_qty, o.submitted_at,
-            q.quote_id, q.price_per_unit
+            q.quote_id, q.price_per_unit, o.lot_id, l.verification, l.quality_status,
+            h.accepted AS h_accepted, h.declined AS h_declined, h.expired AS h_expired
        FROM procurement.sourcing_offer o
        LEFT JOIN LATERAL (SELECT quote_id, price_per_unit FROM procurement.sourcing_transport_quote
                            WHERE offer_id = o.offer_id AND status = 'active' ORDER BY price_per_unit, updated_at LIMIT 1) q ON true
+       LEFT JOIN procurement.rice_lot l ON l.lot_id = o.lot_id
+       LEFT JOIN procurement.rice_supplier_record h ON h.supplier_org_id = o.mill_org_id
       WHERE o.round_id = $1 AND o.status = 'active'`, [roundId],
   )).rows.map((o) => ({
     offerId: o.offer_id, millOrgId: o.mill_org_id, priceBasis: o.price_basis, unitPrice: Number(o.unit_price),
     maxQty: Number(o.max_qty), minQty: Number(o.min_qty), submittedAt: o.submitted_at,
     transportPerUnit: o.price_per_unit == null ? null : Number(o.price_per_unit), transportQuoteId: o.quote_id,
+    lotId: o.lot_id, verification: o.verification || null, qualityStatus: o.quality_status || null,
+    history: { accepted: o.h_accepted || 0, declined: o.h_declined || 0, expired: o.h_expired || 0 },
   }));
 }
 
 const roundParams = (r) => ({
   quantity: Number(r.quantity), minLot: Number(r.min_lot), maxMills: r.max_mills,
   maxSharePercent: r.max_share_percent == null ? null : Number(r.max_share_percent),
+  method: r.allocation_method || 'landed_cost',
 });
 
 async function insertLines(client, roundId, lines, { source, state, deadline = null }) {
@@ -108,10 +162,11 @@ async function insertLines(client, roundId, lines, { source, state, deadline = n
     await client.query(
       `INSERT INTO procurement.sourcing_allocation
          (round_id, offer_id, mill_org_id, quantity, price_basis, unit_price, transport_per_unit, transport_quote_id,
-          landed_per_unit, source, state, mill_deadline)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          landed_per_unit, source, state, mill_deadline, score, score_detail, lot_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [roundId, l.offerId, l.millOrgId, l.quantity, l.priceBasis, l.unitPrice, l.transportPerUnit, l.transportQuoteId,
-        l.landed, source, state, deadline],
+        l.landed, source, state, deadline, l.score == null ? null : l.score, l.scoreDetail ? JSON.stringify(l.scoreDetail) : null,
+        l.lotId || null],
     );
   }
 }
@@ -239,6 +294,6 @@ function start() {
 }
 
 module.exports = {
-  allocate, checkManual, loadOffers, roundParams, insertLines, proposeAllocation, backfill, finalizeIfDone,
+  allocate, checkManual, scoreOffers, SCORE_WEIGHTS, loadOffers, roundParams, insertLines, proposeAllocation, backfill, finalizeIfDone,
   afterMillDecline, sweep, start, r2,
 };

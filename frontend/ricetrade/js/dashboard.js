@@ -1,5 +1,5 @@
-// ตลาดข้าวสารส่งออก (หยงดิจิทัล) — backend/src/routes/ricetrade.js
-// พอร์ทัลเดียว แสดงเมนูตามบทบาทที่องค์กรมี: หยง / ผู้ส่งออก / โรงสี / ผู้ขนส่งสมาชิก
+// ระบบรวบรวมข้าว (หยงดิจิทัล + ระยะ 1 grant_rice_procurement.sql) — backend/src/routes/ricetrade.js
+// พอร์ทัลเดียว แสดงเมนูตามบทบาทที่องค์กรมี: หยง / ผู้ซื้อ (ส่งออก·ในประเทศ) / ผู้ขาย (โรงสี·สหกรณ์·ผู้รวบรวม) / ผู้ขนส่งสมาชิก
 const API = AgroLinkRiceAPI;
 API.requireSessionOrRedirect();
 
@@ -39,7 +39,18 @@ const ERR = {
   exporter_must_be_another_org: "ผู้ส่งออกต้องเป็นองค์กรอื่น", lines_required: "ใส่ปริมาณอย่างน้อย 1 โรงสี",
   round_not_allocating: "รอบนี้ไม่อยู่ในขั้นจัดสรรแล้ว", round_not_pending_exporter: "รอบนี้ตอบรับ/ปฏิเสธไปแล้ว",
   not_broker: "องค์กรนี้ยังไม่มีบทบาทหยงที่ยืนยันแล้ว", not_exporter: "องค์กรนี้ยังไม่มีบทบาทผู้รับซื้อที่ยืนยันแล้ว",
-  not_mill: "องค์กรนี้ยังไม่มีบทบาทโรงสีที่ยืนยันแล้ว", not_carrier: "องค์กรนี้ยังไม่เป็นผู้ขนส่งสมาชิก", kyb_not_verified: "องค์กรยังไม่ผ่าน KYB",
+  not_mill: "องค์กรนี้ยังไม่มีบทบาทโรงสีที่ยืนยันแล้ว", not_supplier: "องค์กรนี้ยังไม่มีบทบาทผู้ขายข้าว (โรงสี/สหกรณ์/ผู้รวบรวม) ที่ยืนยันแล้ว",
+  supplier_type_not_invited: "ผู้ซื้อไม่ได้เปิดรับข้อเสนอจากผู้ขายประเภทของท่าน", offer_exceeds_free_stock: "เสนอเกินสต็อกที่ขายได้ (Free) ของล็อตนี้",
+  lot_quality_failed: "ล็อตนี้ไม่ผ่านการตรวจคุณภาพ เสนอขายไม่ได้", lot_form_mismatch: "รูปแบบข้าวของล็อตไม่ตรงกับที่ผู้ซื้อต้องการ (ข้าวสาร/ข้าวเปลือก)",
+  lot_rice_type_mismatch: "ชนิดข้าวของล็อตไม่ตรงกับที่ผู้ซื้อต้องการ", lot_not_found: "ไม่พบล็อต", lot_closed: "ล็อตนี้ปิดแล้ว",
+  insufficient_free_stock: "สต็อกที่ขายได้ไม่พอ — ปรับยอดคงเหลือหรือปลดระงับก่อน", lot_has_reservations: "ยังมีปริมาณที่จองไว้ ปิดล็อตไม่ได้",
+  lot_verified_quality_locked: "ล็อตที่ทีมงานตรวจแล้ว แก้คุณภาพเองไม่ได้", invalid_on_hand: "ปริมาณไม่ถูกต้อง", invalid_qty: "ปริมาณไม่ถูกต้อง",
+  invalid_warehouse_name: "กรอกชื่อคลัง", invalid_warehouse_address: "กรอกที่อยู่คลัง (อย่างน้อย 5 ตัวอักษร)", invalid_province: "กรอกจังหวัด",
+  standing_order_needs_schedule: "สัญญาต่อเนื่องต้องมีงวดส่งมอบอย่างน้อย 2 งวด", schedule_exceeds_quantity: "งวดส่งมอบรวมเกินปริมาณที่ต้องการ",
+  invalid_schedule_date: "วันที่งวดส่งมอบต้องอยู่ในช่วงส่งมอบ", duplicate_schedule_date: "วันที่งวดส่งมอบซ้ำกัน",
+  invalid_supplier_types: "เลือกประเภทผู้ขายอย่างน้อย 1 ประเภท", invalid_target_price: "ราคาเป้าหมายไม่ถูกต้อง",
+  allocation_not_ordered: "ยังไม่ได้ออกใบสั่งซื้อสำหรับรายการนี้", delivery_exceeds_order: "ยอดส่งรวมเกินปริมาณในใบสั่งซื้อ",
+  invalid_delivered_on: "วันที่ส่งต้องไม่ใช่วันในอนาคต", delivery_already_decided: "รายการส่งนี้ตัดสินแล้ว", not_carrier: "องค์กรนี้ยังไม่เป็นผู้ขนส่งสมาชิก", kyb_not_verified: "องค์กรยังไม่ผ่าน KYB",
 };
 const ALLOC_ERR = {
   over_offer_max: (e) => `เกินปริมาณที่โรงสีเสนอ (สูงสุด ${num(e.max)})`, below_min: (e) => `ต่ำกว่าขั้นต่ำ ${num(e.need)}`,
@@ -48,6 +59,8 @@ const ALLOC_ERR = {
 };
 const errText = (err) => {
   const b = (err && err.body) || {};
+  if (b.error === "offer_exceeds_free_stock" || b.error === "insufficient_free_stock") return `${ERR[b.error]} (ขายได้ ${num(b.free_stock)} ตัน)`;
+  if (b.error === "delivery_exceeds_order") return `${ERR[b.error]} (ส่งได้อีก ${num(b.remaining)} ตัน)`;
   if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   return ERR[b.error] || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
@@ -58,23 +71,29 @@ const run = async (btn, fn, ok, reload) => {
 };
 
 const STATUS = {
-  pending_exporter: ["รอผู้ส่งออกตอบรับ", "status-pending"], open: ["เปิดรับข้อเสนอ", "status-active"],
-  allocating: ["รอผู้ส่งออกยืนยันผลจัดสรร", "status-pending"], awaiting_mills: ["รอโรงสียืนยัน", "status-active"],
+  pending_exporter: ["รอผู้ซื้อตอบรับ", "status-pending"], open: ["เปิดรับข้อเสนอ", "status-active"],
+  allocating: ["รอผู้ซื้อยืนยันผลจัดสรร", "status-pending"], awaiting_mills: ["รอผู้ขายยืนยัน", "status-active"],
   completed: ["ออกเอกสารแล้ว", "status-approved"], cancelled: ["ยกเลิก", "status-declined"],
 };
 const ASTATE = {
-  proposed: ["ข้อเสนอ", "status-pending"], pending_mill: ["รอโรงสียืนยัน", "status-pending"], accepted: ["โรงสียืนยัน", "status-approved"],
-  declined: ["โรงสีปฏิเสธ", "status-declined"], expired: ["หมดเวลา", "status-declined"],
+  proposed: ["ข้อเสนอ", "status-pending"], pending_mill: ["รอผู้ขายยืนยัน", "status-pending"], accepted: ["ผู้ขายยืนยัน", "status-approved"],
+  declined: ["ผู้ขายปฏิเสธ", "status-declined"], expired: ["หมดเวลา", "status-declined"],
 };
 const badge = (map, s) => { const [l, c] = map[s] || [s, "status-pending"]; return `<span class="badge ${c}">${esc(l)}</span>`; };
 const table = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const RICE_TYPE = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
+const FORM_TH = { milled: "ข้าวสาร", paddy: "ข้าวเปลือก" };
+const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม" };
+const DSTATE = { recorded: ["รอผู้ซื้อยืนยัน", "status-pending"], confirmed: ["ผู้ซื้อรับแล้ว", "status-approved"], disputed: ["โต้แย้ง", "status-declined"] };
 const commText = (r) => (r.commission_type === "percent" ? `${num(r.commission_value)}% ของมูลค่า` : `${money(r.commission_value)} บาท/ตัน`);
 
 function roundInfo(r) {
   const spec = r.spec_code ? `<div class="detail-line">📐 สเปกกลาง <strong>${esc(r.spec_code)} v${esc(r.spec_version)}</strong> — ${esc(r.spec_name)}</div>` : "";
   return `
     ${r.parent_round_no ? `<div class="detail-line">↪ รอบเพิ่มต่อจาก <strong>${esc(r.parent_round_no)}</strong>${r.opened_by === "exporter" ? " (ผู้ส่งออกเปิด)" : ""}</div>` : ""}
-    <div class="detail-line"><strong>${num(r.quantity)} ${esc(r.quantity_unit)}</strong> · ส่งมอบ ${dOnly(r.delivery_from)} – ${dOnly(r.delivery_to)} · หยง ${esc(r.broker_name)}${r.exporter_name ? ` · ผู้ส่งออก ${esc(r.exporter_name)}` : ""}</div>
+    <div class="detail-line"><strong>${num(r.quantity)} ${esc(r.quantity_unit)}</strong> · ส่งมอบ ${dOnly(r.delivery_from)} – ${dOnly(r.delivery_to)} · ${r.broker_name ? `หยง ${esc(r.broker_name)}` : "ผู้ซื้อเปิดเอง (ไม่มีหยง)"}${r.exporter_name ? ` · ผู้ซื้อ ${esc(r.exporter_name)}` : ""}</div>
+    <div class="detail-line"><span class="rt-chip">${r.buyer_type === "domestic" ? "ผู้ซื้อในประเทศ" : "ส่งออก"}</span><span class="rt-chip">${FORM_TH[r.product_form] || "ข้าวสาร"}</span>${r.rice_type ? `<span class="rt-chip">${esc(RICE_TYPE[r.rice_type] || r.rice_type)}${r.variety ? ` · ${esc(r.variety)}` : ""}</span>` : ""}${r.contract_kind === "standing" ? '<span class="rt-chip">สัญญาต่อเนื่อง</span>' : ""}<span class="muted" style="font-size:12px;">รับข้อเสนอจาก ${(r.supplier_types || ["Mill"]).map((t) => SUP_TH[t] || t).join(" / ")} · จัดสรรด้วย${r.allocation_method === "score" ? "คะแนนจับคู่" : "ต้นทุนถึงจุดรับต่ำสุด"}</span></div>
+    ${r.target_price ? `<div class="detail-line muted">ราคาเป้าหมาย (ผู้ขายไม่เห็น) ${money(r.target_price)} บาท/ตัน</div>` : ""}${r.finance_required ? '<div class="detail-line muted">💰 ผู้ขายอาจต้องใช้สินเชื่อเพื่อรับซื้อ</div>' : ""}${r.notes ? `<div class="detail-line muted">${esc(r.notes)}</div>` : ""}
     ${spec}
     ${r.delivery_province ? `<div class="detail-line muted">📍 ส่งที่ ${r.delivery_address ? esc(r.delivery_address) + " " : ""}จ.${esc(r.delivery_province)}${r.receiving_snapshot ? ` · ⏰ ${esc(recv(r.receiving_snapshot))}` : ""}</div>` : ""}
     ${r.vessel_note ? `<div class="detail-line muted">🚢 ${esc(r.vessel_note)}</div>` : ""}
@@ -98,18 +117,18 @@ async function loadMe() {
   ME = await API.get("/ricetrade/me");
   document.getElementById("orgName").textContent = ME.org.org_name;
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
-  const R = { broker: "หยง", exporter: "ผู้ส่งออก (ผู้ซื้อ)", mill: "โรงสี", carrier: "ผู้ขนส่งสมาชิก" };
+  const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);
   const m = ME.membership;
   document.getElementById("overviewSection").innerHTML = `
     <div class="detail-line">บทบาทในตลาดนี้: ${held.length ? held.map((k) => `<span class="rt-chip">${R[k]}</span>`).join("") : "<strong>ยังไม่มีบทบาทที่ใช้ได้</strong>"}</div>
     ${!ME.kyb_verified ? '<div class="detail-line" style="color:#b42318;">องค์กรของท่านยังไม่ผ่านการตรวจสอบ (KYB) — รอทีมงาน AgroLink อนุมัติ</div>' : ""}
     ${ME.roles.broker ? `<div class="detail-line">สมาชิกภาพหยง: ${m && m.active ? `<span class="badge status-approved">ใช้งานได้</span> ถึง ${dOnly(m.paid_until)} · ค่าสมาชิก ${money(m.monthly_fee)} บาท/เดือน` : '<span class="badge status-pending">ยังไม่ใช้งาน/หมดอายุ</span> — ติดต่อทีม AgroLink เพื่อชำระค่าสมาชิก (เปิดรอบได้เมื่อสมาชิกภาพใช้งานได้)'}</div>` : ""}
-    <div class="detail-line muted" style="margin-top:8px;">ต้องการบทบาทเพิ่ม (เช่น โรงสี หรือหยง) ขอได้ที่ "จัดการบทบาทธุรกิจ" · ผู้ส่งออกใช้บทบาทผู้รับซื้อผลผลิต · ผู้ขนส่งใช้บทบาทโลจิสติกส์ที่ผ่านการยืนยัน</div>`;
+    <div class="detail-line muted" style="margin-top:8px;">ต้องการบทบาทเพิ่มขอได้ที่ "จัดการบทบาทธุรกิจ" · ผู้ซื้อ (ส่งออกหรือในประเทศ) ใช้บทบาทผู้รับซื้อผลผลิต · ผู้ขายใช้บทบาทโรงสี / สหกรณ์ / ผู้รวบรวมข้าว · ผู้ขนส่งใช้บทบาทโลจิสติกส์ที่ผ่านการยืนยัน</div>`;
   const reloads = [];
   if (ME.roles.broker) reloads.push(initBroker());
-  if (ME.roles.exporter) reloads.push(loadPoints(), loadExporter());
-  if (ME.roles.mill) reloads.push(loadMarket(), loadAllocations());
+  if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm), loadExporter());
+  if (ME.roles.supplier) reloads.push(loadLots().then(loadMarket), loadAllocations());
   if (ME.roles.carrier) reloads.push(loadTransport());
   await Promise.all(reloads);
 }
@@ -121,7 +140,7 @@ function roundCard(r, role) {
     <div class="item-card" style="grid-column:1/-1;" data-round="${esc(r.round_id)}">
       <div class="row"><span class="title">${esc(r.round_no)} — ${esc(r.product_description)}</span>${badge(STATUS, r.status)}</div>
       ${roundInfo(r)}
-      <div class="detail-line muted">ข้อเสนอโรงสี ${r.offer_count || 0} ราย · เปิดรอบเมื่อ ${dt(r.created_at)}</div>
+      <div class="detail-line muted">ข้อเสนอผู้ขาย ${r.offer_count || 0} ราย · เปิดรอบเมื่อ ${dt(r.created_at)}</div>
       ${shortfallLine(r)}
       <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-toggle-round="${esc(r.round_id)}" data-role="${role}">${opened.has(r.round_id) ? "ซ่อนรายละเอียด" : "รายละเอียด / ดำเนินการ"}</button></div>
       <div data-follow-form="${esc(r.round_id)}"></div>
@@ -165,16 +184,16 @@ function followForm(r) {
 }
 
 function offersTable(d) {
-  if (!d.offers || !d.offers.length) return '<div class="detail-line muted">ยังไม่มีโรงสีเสนอราคา</div>';
+  if (!d.offers || !d.offers.length) return '<div class="detail-line muted">ยังไม่มีผู้ขายเสนอราคา</div>';
   if (d.offers[0].unit_price === undefined) {
-    return `<div class="detail-line muted">ราคาปิดจนปิดรับข้อเสนอ · โรงสีที่เสนอแล้ว: ${d.offers.filter((o) => o.status === "active").map((o) => `${esc(o.mill_name)} (${esc(o.origin_province)})`).join(", ") || "-"}</div>`;
+    return `<div class="detail-line muted">ราคาปิดจนปิดรับข้อเสนอ · ผู้ขายที่เสนอแล้ว: ${d.offers.filter((o) => o.status === "active").map((o) => `${esc(o.mill_name)} (${esc(o.origin_province)})`).join(", ") || "-"}</div>`;
   }
-  return table(["โรงสี / ต้นทาง", "ราคา (บาท/ตัน)", "เสนอขาย (ตัน)", "ค่าขนส่งต่ำสุด", "ต้นทุนถึงโกดัง"], d.offers.filter((o) => o.status === "active").map((o) => {
+  return table(["ผู้ขาย / ต้นทาง", "ราคา (บาท/ตัน)", "เสนอขาย (ตัน)", "ค่าขนส่งต่ำสุด", "ต้นทุนถึงจุดรับ"], d.offers.filter((o) => o.status === "active").map((o) => {
     const t = o.price_basis === "delivered" ? 0 : o.best_transport;
     const landed = o.price_basis === "delivered" ? Number(o.unit_price) : (t == null ? null : Number(o.unit_price) + Number(t));
     return [
       `<strong>${esc(o.mill_name)}</strong><br><span class="muted">${esc(o.origin_address)} จ.${esc(o.origin_province)}</span>`,
-      `${money(o.unit_price)}<br><span class="muted">${o.price_basis === "delivered" ? "ราคาส่งถึง" : "หน้าโรงสี"}</span>`,
+      `${money(o.unit_price)}<br><span class="muted">${o.price_basis === "delivered" ? "ราคาส่งถึง" : "หน้าโรงสี/คลัง"}</span>`,
       `${num(o.max_qty)}${Number(o.min_qty) ? `<br><span class="muted">ขั้นต่ำ ${num(o.min_qty)}</span>` : ""}`,
       o.price_basis === "delivered" ? '<span class="muted">รวมในราคาแล้ว</span>' : (t == null ? '<span style="color:#b54708;">ยังไม่มีผู้เสนอ</span>' : `${money(t)}<br><span class="muted">${esc(o.best_carrier || "")} · ${o.transport_quotes} ราย</span>`),
       landed == null ? "-" : `<strong>${money(landed)}</strong>`,
@@ -201,27 +220,51 @@ function allocationView(d, editable) {
     });
     return `
       <div class="detail-line" style="font-weight:700; margin-top:8px;">ผลจัดสรร (ระบบเสนอ — ปรับปริมาณได้ก่อนยืนยัน)</div>
-      ${table(["โรงสี", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงโกดัง", "เสนอขายได้", "จัดสรร (ตัน)"], rows)}
+      ${table(["ผู้ขาย", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "เสนอขายได้", "จัดสรร (ตัน)"], rows)}
+      ${d.allocation_method === "score" ? `<div class="detail-line muted">คะแนนจับคู่ของผลที่ระบบเสนอ: ${allocs.filter((a) => a.state === "proposed").map((a) => `${esc(a.mill_name)} ${num(a.score)}`).join(" · ") || "-"} (Q คุณภาพ · P ราคา · D ค่าขนส่ง · A ปริมาณ · R ประวัติส่งมอบ)</div>` : ""}
       <div class="detail-line" data-alloc-sum="${esc(d.round_id)}"></div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-alloc-save="${esc(d.round_id)}">บันทึกการปรับ</button>
         <button type="button" class="btn btn-ghost btn-sm" data-alloc-auto="${esc(d.round_id)}">คำนวณอัตโนมัติใหม่</button>
-        <button type="button" class="btn btn-primary btn-sm" data-alloc-confirm="${esc(d.round_id)}">ยืนยันผลจัดสรร → ส่งให้โรงสียืนยัน</button>
+        <button type="button" class="btn btn-primary btn-sm" data-alloc-confirm="${esc(d.round_id)}">ยืนยันผลจัดสรร → ส่งให้ผู้ขายยืนยัน</button>
       </div>
-      <p style="font-size:12px; color:var(--gray-500); margin:2px 0 0;">ยืนยันแล้วแก้ไม่ได้ · โรงสีที่ปฏิเสธหรือไม่ตอบภายใน ${esc(d.mill_confirm_hours)} ชม. ระบบเลื่อนรายถัดไปขึ้นมาแทน · ครบแล้วออกสัญญาและใบสั่งซื้อรายโรงสีในนามบริษัทท่าน</p>`;
+      <p style="font-size:12px; color:var(--gray-500); margin:2px 0 0;">ยืนยันแล้วแก้ไม่ได้ · ผู้ขายที่ปฏิเสธหรือไม่ตอบภายใน ${esc(d.mill_confirm_hours)} ชม. ระบบเลื่อนรายถัดไปขึ้นมาแทน · ครบแล้วออกสัญญาและใบสั่งซื้อรายผู้ขายในนามบริษัทท่าน</p>`;
   }
   if (!allocs.length) return "";
   const total = allocs.filter((a) => ["proposed", "pending_mill", "accepted"].includes(a.state)).reduce((s, a) => s + Number(a.quantity), 0);
   return `
     <div class="detail-line" style="font-weight:700; margin-top:8px;">ผลจัดสรร · รวม ${num(total)} / ${num(d.quantity)} ตัน</div>
-    ${table(["โรงสี", "ปริมาณ", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงโกดัง", "สถานะ", "เอกสาร"].concat(d.my_role === "broker" ? ["ค่านายหน้า"] : []), allocs.map((a) => [
-      `<strong>${esc(a.mill_name)}</strong><br><span class="muted">จ.${esc(a.origin_province)}${a.source === "backfill" ? " · เลื่อนขึ้นแทน" : ""}</span>`,
+    ${table(["ผู้ขาย", "ปริมาณ", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "คะแนน", "สถานะ", "เอกสาร / ส่งมอบ"].concat(d.my_role === "broker" ? ["ค่านายหน้า"] : []), allocs.map((a) => [
+      `<strong>${esc(a.mill_name)}</strong><br><span class="muted">${esc(SUP_TH[a.supplier_type] || "")} · จ.${esc(a.origin_province)}${a.source === "backfill" ? " · เลื่อนขึ้นแทน" : ""}${a.lot_no ? `<br>ล็อต ${esc(a.lot_no)} ${a.lot_verification === "verified" ? "✔ ตรวจแล้ว" : "(แจ้งเอง)"}` : ""}</span>`,
       num(a.quantity), `${money(a.unit_price)}${a.price_basis === "delivered" ? " (ส่งถึง)" : ""}`,
       a.transport_per_unit == null ? "-" : `${money(a.transport_per_unit)}${a.transport_carrier ? `<br><span class="muted">${esc(a.transport_carrier)}</span>` : ""}`,
       money(a.landed_per_unit),
+      scoreText(a),
       `${badge(ASTATE, a.state)}${a.state === "pending_mill" ? `<br><span class="muted">ภายใน ${dt(a.mill_deadline)}</span>` : ""}${a.decision_note ? `<br><span class="muted">${esc(a.decision_note)}</span>` : ""}`,
-      a.po_number ? `PO ${esc(a.po_number)}` : "-",
+      a.po_number ? `PO ${esc(a.po_number)}<br><span class="muted">รับแล้ว ${num(a.delivered_confirmed)}${Number(a.delivered_pending) ? ` · รอยืนยัน ${num(a.delivered_pending)}` : ""} / ${num(a.quantity)}</span>` : "-",
     ].concat(d.my_role === "broker" ? [["declined", "expired"].includes(a.state) ? "-" : money(a.commission_amount)] : [])))}`;
+}
+
+function scoreText(a) {
+  if (a.score == null) return "-";
+  const x = a.score_detail || {};
+  return `<strong>${num(a.score)}</strong><br><span class="muted" style="font-size:11px;">Q${num(x.Q, 0)} P${num(x.P, 0)} D${num(x.D, 0)} A${num(x.A, 0)} R${num(x.R, 0)}</span>`;
+}
+function scheduleText(d) {
+  if (!d.schedule || !d.schedule.length) return "";
+  return `<div class="detail-line">📅 งวดส่งมอบ: ${d.schedule.map((l) => `${dOnly(l.due_date)} ${num(l.quantity)} ตัน`).join(" · ")}</div>`;
+}
+function deliveriesView(d, asBuyer) {
+  const list = asBuyer ? d.deliveries : d.my_deliveries;
+  if (!list || !list.length) return "";
+  return `
+    <div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 การส่งมอบรายเที่ยว</div>
+    ${table(["วันที่ส่ง", "ผู้ขาย", "ปริมาณ (ตัน)", "ใบชั่ง / ทะเบียนรถ", "สถานะ", ""], list.map((x) => [
+      dOnly(x.delivered_on), esc(x.supplier_name), num(x.quantity),
+      `${esc(x.ticket_ref || "-")}${x.vehicle_plate ? `<br><span class="muted">${esc(x.vehicle_plate)}</span>` : ""}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ""}`,
+      `${badge(DSTATE, x.status)}${x.buyer_note ? `<br><span class="muted">${esc(x.buyer_note)}</span>` : ""}`,
+      asBuyer && x.status === "recorded" ? `<button type="button" class="btn btn-approve btn-sm" data-dlv-decide="${esc(x.delivery_id)}" data-confirm="1" data-r="${esc(d.round_id)}">รับแล้ว</button> <button type="button" class="btn btn-decline btn-sm" data-dlv-decide="${esc(x.delivery_id)}" data-r="${esc(d.round_id)}">โต้แย้ง</button>` : "",
+    ]))}`;
 }
 
 async function renderDetail(roundId, role) {
@@ -248,9 +291,11 @@ async function renderDetail(roundId, role) {
     box.innerHTML = `
       <div style="border-top:1px dashed var(--gray-300); margin-top:8px; padding-top:8px;">
         ${d.spec_parameters && d.spec_parameters.length && window.AgroLinkGroupBuyUI ? AgroLinkGroupBuyUI.specHtml({ spec_code: d.spec_code, version: d.spec_version, name: d.spec_name, parameters: d.spec_parameters }) : ""}
-        <div class="detail-line" style="font-weight:700; margin-top:6px;">ข้อเสนอโรงสี</div>
+        ${scheduleText(d)}
+        <div class="detail-line" style="font-weight:700; margin-top:6px;">ข้อเสนอผู้ขาย</div>
         ${offersTable(d)}
         ${allocationView(d, d.my_role === "exporter")}
+        ${deliveriesView(d, d.my_role === "exporter" || d.my_role === "broker")}
         ${actions}
       </div>`;
     refreshAllocSum(roundId, d.quantity);
@@ -266,7 +311,7 @@ function refreshAllocSum(roundId, quantity) {
   let q = 0; let cost = 0;
   document.querySelectorAll(`[data-alloc-qty="${CSS.escape(roundId)}"]`).forEach((i) => { const v = Number(i.value || 0); q += v; cost += v * Number(i.dataset.landed); });
   const need = QTY[roundId] || 0;
-  el.innerHTML = `รวม <strong>${num(q)}</strong> / ${num(need)} ตัน${q > need + 1e-9 ? ' <span style="color:#b42318;">(เกินปริมาณรอบ)</span>' : (q + 1e-9 < need ? ` <span style="color:#b54708;">(ขาด ${num(need - q)} ตัน)</span>` : " ✓")} · ต้นทุนถึงโกดังรวม <strong>${money(cost)} บาท</strong>${q ? ` (เฉลี่ย ${money(cost / q)} บาท/ตัน)` : ""}`;
+  el.innerHTML = `รวม <strong>${num(q)}</strong> / ${num(need)} ตัน${q > need + 1e-9 ? ' <span style="color:#b42318;">(เกินปริมาณรอบ)</span>' : (q + 1e-9 < need ? ` <span style="color:#b54708;">(ขาด ${num(need - q)} ตัน)</span>` : " ✓")} · ต้นทุนถึงจุดรับรวม <strong>${money(cost)} บาท</strong>${q ? ` (เฉลี่ย ${money(cost / q)} บาท/ตัน)` : ""}`;
 }
 
 async function reloadRoundLists() {
@@ -321,10 +366,16 @@ document.getElementById("mainContainer").addEventListener("click", async (e) => 
   } else if ((b = t("[data-alloc-auto]"))) {
     const id = b.dataset.allocAuto;
     await run(b, () => API.post(`/ricetrade/rounds/${id}/allocation/auto`, {}), (r) => `คำนวณใหม่แล้ว ${r.lines} โรงสี${r.shortfall ? ` · ขาด ${num(r.shortfall)} ตัน` : ""}`, () => renderDetail(id));
+  } else if ((b = t("[data-dlv-decide]"))) {
+    const confirmIt = b.dataset.confirm === "1";
+    let note = null;
+    if (!confirmIt) { note = prompt("เหตุผลที่โต้แย้ง (เช่น น้ำหนักขาด คุณภาพไม่ตรง) — ผู้ขายจะเห็น"); if (!note || !note.trim()) return; }
+    const rid = b.dataset.r;
+    await run(b, () => API.post(`/ricetrade/deliveries/${b.dataset.dlvDecide}/decision`, { confirm: confirmIt, note }), confirmIt ? "ยืนยันรับแล้ว" : "บันทึกการโต้แย้งแล้ว", () => renderDetail(rid));
   } else if ((b = t("[data-alloc-confirm]"))) {
     const id = b.dataset.allocConfirm;
-    if (!confirm("ยืนยันผลจัดสรรตามที่บันทึกไว้? (ถ้าแก้ตัวเลขแล้ว ให้กด \"บันทึกการปรับ\" ก่อน) — ระบบจะส่งให้โรงสียืนยันปริมาณ")) return;
-    await run(b, () => API.post(`/ricetrade/rounds/${id}/allocation/confirm`, {}), (r) => `ส่งให้โรงสี ${r.mills} รายยืนยันแล้ว`, reloadRoundLists);
+    if (!confirm("ยืนยันผลจัดสรรตามที่บันทึกไว้? (ถ้าแก้ตัวเลขแล้ว ให้กด \"บันทึกการปรับ\" ก่อน) — ระบบจะส่งให้ผู้ขายยืนยันปริมาณ")) return;
+    await run(b, () => API.post(`/ricetrade/rounds/${id}/allocation/confirm`, {}), (r) => `ส่งให้ผู้ขาย ${r.mills} รายยืนยันแล้ว`, reloadRoundLists);
   }
 });
 
@@ -407,7 +458,7 @@ async function loadExporter() {
   const el = document.getElementById("exporterRounds");
   try {
     const list = (await API.get("/ricetrade/rounds/mine")).filter((r) => r.my_role === "exporter");
-    el.innerHTML = list.length ? list.map((r) => roundCard(r, "exporter")).join("") : '<div class="empty-state">ยังไม่มีรอบ — หยงจะเปิดรอบให้บริษัทท่านตอบรับ</div>';
+    el.innerHTML = list.length ? list.map((r) => roundCard(r, "exporter")).join("") : '<div class="empty-state">ยังไม่มีความต้องการซื้อ — เปิดได้จากแบบฟอร์มด้านบน หรือให้หยงเปิดรอบให้</div>';
     await Promise.all(list.filter((r) => opened.has(r.round_id)).map((r) => renderDetail(r.round_id)));
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
@@ -433,6 +484,7 @@ async function loadMarket() {
             <div class="field full"><label>ที่อยู่โรงสี (จุดขึ้นรถ)</label><input type="text" maxlength="500" data-of="origin" data-r="${k}" value="${esc(r.my_origin_address || "")}"></div>
             <div class="field"><label>จังหวัด</label><input type="text" maxlength="100" data-of="province" data-r="${k}" value="${esc(r.my_origin_province || "")}"></div>
             <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-of="note" data-r="${k}" value="${esc(r.my_note || "")}"></div>
+            <div class="field full"><label>เสนอจากล็อต (แนะนำ — ห้ามเกินสต็อกที่ขายได้ · ล็อตที่ทีมงานตรวจแล้วได้คะแนนคุณภาพสูงกว่า)</label>${lotSelect(r, k)}</div>
           </div>
           <div class="action-row">
             <button type="button" class="btn btn-primary btn-sm" data-offer-save="${k}" ${r.is_scheduled ? "disabled" : ""}>${has ? "บันทึกการแก้ไขข้อเสนอ" : "ส่งข้อเสนอ"}</button>
@@ -450,7 +502,7 @@ document.getElementById("marketList").addEventListener("click", async (e) => {
     const f = (k) => document.querySelector(`[data-of="${k}"][data-r="${CSS.escape(id)}"]`).value.trim();
     await run(s, () => API.put(`/ricetrade/rounds/${id}/offer`, {
       price_basis: f("basis"), unit_price: Number(f("price")), max_qty: Number(f("max")), min_qty: Number(f("min") || 0),
-      origin_address: f("origin"), origin_province: f("province"), note: f("note"),
+      origin_address: f("origin"), origin_province: f("province"), note: f("note"), lot_id: f("lot") || null,
     }), "ส่งข้อเสนอแล้ว — ราคาปิดจนปิดรับ แก้ไขได้จนหมดเวลา", loadMarket);
   } else if (w && confirm("ถอนข้อเสนอนี้?")) {
     await run(w, () => API.post(`/ricetrade/rounds/${w.dataset.offerWithdraw}/offer/withdraw`, {}), "ถอนข้อเสนอแล้ว", loadMarket);
@@ -464,13 +516,14 @@ async function loadAllocations() {
       <div class="item-card" style="grid-column:1/-1;">
         <div class="row"><span class="title">${esc(a.round_no)} — ${esc(a.product_description)}</span>${badge(ASTATE, a.state)}</div>
         <div class="detail-line">ได้รับจัดสรร <strong>${num(a.quantity)} ${esc(a.quantity_unit)}</strong> × ${money(a.unit_price)} บาท${a.price_basis === "delivered" ? " (ส่งถึง)" : " (หน้าโรงสี)"} = <strong>${money(a.quantity * a.unit_price)} บาท</strong></div>
-        <div class="detail-line">ผู้ซื้อ: <strong>${esc(a.exporter_name)}</strong> · หยง ${esc(a.broker_name)} · ค่านายหน้าที่ต้องจ่ายหยง ${money(a.commission_amount)} บาท</div>
+        <div class="detail-line">ผู้ซื้อ: <strong>${esc(a.exporter_name)}</strong>${a.broker_name ? ` · หยง ${esc(a.broker_name)} · ค่านายหน้าที่ต้องจ่ายหยง ${money(a.commission_amount)} บาท` : " · ผู้ซื้อเปิดเอง (ไม่มีค่านายหน้า)"}${a.lot_id ? ` · จองสต็อกไว้ ${num(a.lot_reserved)} ตัน` : ""}</div>
         <div class="detail-line muted">ส่งมอบ ${dOnly(a.delivery_from)} – ${dOnly(a.delivery_to)} ที่ ${esc(a.delivery_address || "")} จ.${esc(a.delivery_province || "")}${a.receiving_snapshot ? ` · ⏰ ${esc(recv(a.receiving_snapshot))}` : ""}</div>
         ${a.packaging || a.payment_terms ? `<div class="detail-line muted">${esc(a.packaging || "")}${a.packaging && a.payment_terms ? " · " : ""}${esc(a.payment_terms || "")}</div>` : ""}
         ${a.state === "pending_mill" ? `<div class="detail-line" style="color:#b54708;">ยืนยันภายใน ${dt(a.mill_deadline)} — ไม่ตอบถือว่าไม่รับ</div>
           <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-alloc-decide="${esc(a.allocation_id)}" data-accept="1">ยืนยันรับ ${num(a.quantity)} ตัน</button>
           <button type="button" class="btn btn-decline btn-sm" data-alloc-decide="${esc(a.allocation_id)}">ไม่รับ</button></div>` : ""}
-        ${a.po_number ? `<div class="detail-line">📄 ใบสั่งซื้อ ${esc(a.po_number)} (ผู้ส่งออกออกให้ท่านแล้ว)</div>` : ""}
+        ${a.po_number ? `<div class="detail-line">📄 ใบสั่งซื้อ ${esc(a.po_number)} (ผู้ซื้อออกให้ท่านแล้ว) · ส่งแล้วผู้ซื้อรับ ${num(a.delivered_confirmed)} · รอยืนยัน ${num(a.delivered_pending)} / ${num(a.quantity)} ตัน</div>
+          ${deliveryForm(a)}` : ""}
         ${a.decision_note ? `<div class="detail-line muted">หมายเหตุ: ${esc(a.decision_note)}</div>` : ""}
       </div>`).join("") : '<div class="empty-state">ยังไม่มีรายการที่ได้รับจัดสรร</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
@@ -484,7 +537,144 @@ document.getElementById("allocList").addEventListener("click", async (e) => {
     note = prompt("เหตุผลที่ไม่รับ (หยงและผู้ส่งออกจะเห็น)");
     if (!note || !note.trim()) return;
   }
-  await run(b, () => API.post(`/ricetrade/allocations/${b.dataset.allocDecide}/decision`, { accept, note }), accept ? "ยืนยันแล้ว" : "บันทึกว่าไม่รับแล้ว — ระบบเลื่อนรายถัดไปขึ้นมาแทน", loadAllocations);
+  await run(b, () => API.post(`/ricetrade/allocations/${b.dataset.allocDecide}/decision`, { accept, note }), accept ? "ยืนยันแล้ว" : "บันทึกว่าไม่รับแล้ว — ระบบเลื่อนรายถัดไปขึ้นมาแทน", async () => { await loadAllocations(); await loadLots(); });
+});
+document.getElementById("allocList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-dlv-save]");
+  if (!b) return;
+  const id = b.dataset.dlvSave;
+  const f = (k) => document.querySelector(`[data-dv="${k}"][data-a="${CSS.escape(id)}"]`).value.trim();
+  await run(b, () => API.post(`/ricetrade/allocations/${id}/deliveries`, {
+    delivered_on: f("on"), quantity: Number(f("qty")), ticket_ref: f("ticket"), vehicle_plate: f("plate"), note: f("note"),
+  }), (r) => `บันทึกการส่งแล้ว — ส่งได้อีก ${num(r.remaining)} ตัน`, async () => { await loadAllocations(); await loadLots(); });
+});
+function deliveryForm(a) {
+  const remaining = Number(a.quantity) - Number(a.delivered_confirmed) - Number(a.delivered_pending);
+  if (!(remaining > 0)) return '<div class="detail-line" style="color:var(--green-700);">ส่งครบตามใบสั่งซื้อแล้ว</div>';
+  const k = esc(a.allocation_id);
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  return `
+    <div class="form-grid" style="margin-top:6px;">
+      <div class="field"><label>วันที่ส่ง</label><input type="date" data-dv="on" data-a="${k}" value="${today}" max="${today}"></div>
+      <div class="field"><label>ปริมาณเที่ยวนี้ (ตัน) ส่งได้อีก ${num(remaining)}</label><input type="number" min="0.01" step="0.01" max="${remaining}" data-dv="qty" data-a="${k}"></div>
+      <div class="field"><label>เลขใบชั่ง</label><input type="text" maxlength="100" data-dv="ticket" data-a="${k}"></div>
+      <div class="field"><label>ทะเบียนรถ</label><input type="text" maxlength="40" data-dv="plate" data-a="${k}"></div>
+      <div class="field full"><label>หมายเหตุ</label><input type="text" maxlength="500" data-dv="note" data-a="${k}"></div>
+    </div>
+    <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-dlv-save="${k}">บันทึกการส่งมอบเที่ยวนี้</button></div>`;
+}
+
+// ---------------------------------------------------------------- ผู้ซื้อ: เปิดความต้องการซื้อ
+const typeOptions = () => Object.entries(RICE_TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+document.getElementById("rqRiceType").innerHTML = '<option value="">— ไม่ระบุ —</option>' + typeOptions();
+document.getElementById("ltType").innerHTML = typeOptions();
+function scheduleInputs(n = 6) {
+  document.getElementById("rqSchedule").innerHTML = Array.from({ length: n }, (_, i) => `
+    <div style="display:flex; gap:4px;"><input type="date" data-sc="d" data-i="${i}" style="flex:1;"><input type="number" min="0.01" step="0.01" placeholder="ตัน" data-sc="q" data-i="${i}" style="width:90px;"></div>`).join("");
+}
+scheduleInputs();
+async function initReqForm() {
+  document.getElementById("rqPoint").innerHTML = POINTS.length ? POINTS.map((p) => `<option value="${esc(p.point_id)}">${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")
+    : '<option value="">— เพิ่มจุดรับข้าวที่เมนู "📍 จุดรับข้าว" ก่อน —</option>';
+  try {
+    const specs = await API.get("/procurement/product-specs?category=processed_good").catch(() => []);
+    document.getElementById("rqSpec").innerHTML = '<option value="">— ไม่ผูกสเปก —</option>' + specs.map((x) => `<option value="${esc(x.spec_id)}">${esc(x.spec_code)} v${x.version} — ${esc(x.name)}</option>`).join("");
+  } catch (e) { /* ไม่มีสเปก */ }
+}
+document.getElementById("reqForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = (id) => document.getElementById(id).value.trim();
+  const sched = [];
+  for (let i = 0; i < 6; i += 1) {
+    const d = document.querySelector(`[data-sc="d"][data-i="${i}"]`).value;
+    const q = document.querySelector(`[data-sc="q"][data-i="${i}"]`).value;
+    if (d && q) sched.push({ due_date: d, quantity: Number(q) });
+  }
+  const body = {
+    buyer_type: v("rqBuyerType"), product_form: v("rqForm"), rice_type: v("rqRiceType") || null, variety: v("rqVariety"),
+    product_description: v("rqProduct"), quantity: Number(v("rqQty")), delivery_from: v("rqFrom"), delivery_to: v("rqTo"),
+    target_price: v("rqTarget") ? Number(v("rqTarget")) : null, receiving_point_id: v("rqPoint"), spec_id: v("rqSpec") || null,
+    supplier_types: Array.from(document.querySelectorAll("[data-sup]")).filter((c) => c.checked).map((c) => c.dataset.sup),
+    contract_kind: v("rqKind"), allocation_method: v("rqMethod"), schedule: sched, packaging: v("rqPack"), payment_terms: v("rqPay"),
+    deduction_terms: v("rqDeduct"), min_lot: Number(v("rqMinLot") || 0), max_mills: v("rqMaxMills") ? Number(v("rqMaxMills")) : null,
+    duration_minutes: Number(v("rqDuration")), mill_confirm_hours: Number(v("rqConfirm")),
+    finance_required: document.getElementById("rqFinance").checked, notes: v("rqNotes"),
+  };
+  const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`, loadExporter);
+  if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); }
+  if (e.submitter) e.submitter.disabled = false;
+});
+
+// ---------------------------------------------------------------- ผู้ขาย: สต็อกรายล็อต
+let LOTS = [];
+const MKIND = { open: "เปิดล็อต", adjust: "ปรับยอด", block: "ระงับ", unblock: "ปลดระงับ", reserve: "จอง", release: "คืนการจอง", ship: "ส่งมอบ", verify: "ทีมงานตรวจ", close: "ปิดล็อต" };
+function lotSelect(r, k) {
+  const ok = LOTS.filter((l) => l.status === "active" && l.quality_status !== "failed" && l.product_form === (r.product_form || "milled")
+    && (!r.rice_type || l.rice_type === r.rice_type) && Number(l.free_stock) > 0);
+  return `<select data-of="lot" data-r="${k}"><option value="">— ไม่ระบุล็อต —</option>${ok.map((l) => `<option value="${esc(l.lot_id)}"${r.my_lot_id === l.lot_id ? " selected" : ""}>${esc(l.lot_no)} · ${esc(RICE_TYPE[l.rice_type] || l.rice_type)} · ขายได้ ${num(l.free_stock)} ตัน${l.verification === "verified" ? " · ✔ ตรวจแล้ว" : ""}</option>`).join("")}</select>`;
+}
+async function loadLots() {
+  const el = document.getElementById("lotList");
+  try {
+    LOTS = await API.get("/ricetrade/lots");
+    el.innerHTML = LOTS.length ? LOTS.map((l) => {
+      const k = esc(l.lot_id);
+      const q = l.quality || {};
+      return `
+      <div class="item-card" style="grid-column:1/-1;">
+        <div class="row"><span class="title">${esc(l.lot_no)} — ${esc(FORM_TH[l.product_form])} ${esc(RICE_TYPE[l.rice_type] || l.rice_type)}${l.variety ? ` (${esc(l.variety)})` : ""}</span>
+          <span>${l.verification === "verified" ? '<span class="badge status-approved">ทีมงานตรวจแล้ว</span>' : '<span class="badge status-pending">แจ้งเอง</span>'} ${l.quality_status === "failed" ? '<span class="badge status-declined">ไม่ผ่านคุณภาพ</span>' : ""} ${l.status === "closed" ? '<span class="badge status-declined">ปิดแล้ว</span>' : ""}</span></div>
+        <div class="detail-line">คงเหลือ <strong>${num(l.on_hand)}</strong> · จองแล้ว ${num(l.reserved)} · ระงับ ${num(l.blocked)} · <strong style="color:var(--green-700);">ขายได้ ${num(l.free_stock)} ตัน</strong></div>
+        <div class="detail-line muted">${esc(l.warehouse_name)} — ${esc(l.warehouse_address)} จ.${esc(l.province)}${l.harvest_season ? ` · ฤดู ${esc(l.harvest_season)}` : ""}${l.moisture_percent != null ? ` · ความชื้น ${num(l.moisture_percent)}%` : ""}${q.broken != null ? ` · ข้าวหัก ${num(q.broken)}%` : ""}${l.asking_price ? ` · เสนอขาย ${money(l.asking_price)} บาท/ตัน` : ""}</div>
+        ${l.verified_note ? `<div class="detail-line muted">ผลตรวจ: ${esc(l.verified_note)}</div>` : ""}
+        ${l.status === "active" ? `<div class="action-row">
+          <input type="number" step="0.01" placeholder="ตัน" data-lq="${k}" style="max-width:100px;">
+          <input type="text" maxlength="500" placeholder="เหตุผล" data-lr="${k}" style="max-width:220px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-lot-act="adjust" data-l="${k}">ปรับยอด (+/−)</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lot-act="block" data-l="${k}">ระงับ</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lot-act="unblock" data-l="${k}">ปลดระงับ</button>
+          <button type="button" class="btn btn-decline btn-sm" data-lot-act="close" data-l="${k}">ปิดล็อต</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lot-hist="${k}">ประวัติ</button>
+        </div>` : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-lot-hist="${k}">ประวัติ</button></div>`}
+        <div data-lot-hist-box="${k}"></div>
+      </div>`;
+    }).join("") : '<div class="empty-state">ยังไม่มีล็อต — เพิ่มล็อตแรกด้านบน แล้วเลือกล็อตตอนเสนอราคา</div>';
+  } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+}
+document.getElementById("lotForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = (id) => document.getElementById(id).value.trim();
+  const body = {
+    product_form: v("ltForm"), rice_type: v("ltType"), variety: v("ltVariety"), harvest_season: v("ltSeason"), on_hand: Number(v("ltQty")),
+    moisture_percent: v("ltMoist") === "" ? null : Number(v("ltMoist")), quality: v("ltBroken") === "" ? {} : { broken: Number(v("ltBroken")) },
+    asking_price: v("ltPrice") === "" ? null : Number(v("ltPrice")), warehouse_name: v("ltWh"), warehouse_address: v("ltAddr"),
+    province: v("ltProv"), available_from: v("ltAvail") || null,
+  };
+  const r = await run(e.submitter, () => API.post("/ricetrade/lots", body), (x) => `เพิ่มล็อต ${x.lot_no} แล้ว`, async () => { await loadLots(); await loadMarket(); });
+  if (r) document.getElementById("lotForm").reset();
+  if (e.submitter) e.submitter.disabled = false;
+});
+document.getElementById("lotList").addEventListener("click", async (e) => {
+  const a = e.target.closest("[data-lot-act]");
+  const h = e.target.closest("[data-lot-hist]");
+  if (a) {
+    const id = a.dataset.l;
+    const kind = a.dataset.lotAct;
+    const qty = Number(document.querySelector(`[data-lq="${CSS.escape(id)}"]`).value || 0);
+    const reason = document.querySelector(`[data-lr="${CSS.escape(id)}"]`).value.trim();
+    if (kind === "close" && !confirm("ปิดล็อตนี้? (ต้องไม่มีปริมาณที่จองไว้)")) return;
+    await run(a, () => API.post(`/ricetrade/lots/${id}/${kind}`, { qty, reason }), "บันทึกแล้ว", async () => { await loadLots(); await loadMarket(); });
+  } else if (h) {
+    const id = h.dataset.lotHist;
+    const box = document.querySelector(`[data-lot-hist-box="${CSS.escape(id)}"]`);
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    try {
+      const mv = await API.get(`/ricetrade/lots/${id}/movements`);
+      box.innerHTML = table(["เวลา", "รายการ", "เปลี่ยน", "คงเหลือ", "จอง", "ระงับ", "เหตุผล"], mv.map((m) => [
+        dt(m.at), esc(MKIND[m.kind] || m.kind), num(m.qty_delta), num(m.on_hand_after), num(m.reserved_after), num(m.blocked_after), esc(m.reason || ""),
+      ]));
+    } catch (err) { toast(errText(err), true); }
+  }
 });
 
 // ---------------------------------------------------------------- ผู้ขนส่ง

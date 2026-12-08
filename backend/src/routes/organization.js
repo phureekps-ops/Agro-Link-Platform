@@ -74,6 +74,8 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
   // 2026-12-04 หยงดิจิทัล (routes/ricetrade.js) — องค์กรที่มีอยู่แล้ว (เช่น ผู้ส่งออกหรือโรงสีที่สมัครเป็นผู้รับซื้อไว้) ขอเพิ่มบทบาทได้
   'RiceBroker',
   'Mill',
+  // 2026-12 ระบบรวบรวมข้าว ระยะ 1 (grant_rice_procurement.sql) — ผู้รวบรวม/ลานรับซื้อข้าว เสนอขายในความต้องการซื้อได้
+  'RiceCollector',
 ];
 
 // Kept covering ALL of TractorService/DroneService/HarvesterService/
@@ -97,6 +99,7 @@ const ROLE_LABEL_TH = {
   BiomassBuyer: 'ผู้รับซื้อชีวมวล',
   RiceBroker: 'หยง (ผู้รวบรวมข้าวสารส่งผู้ส่งออก)',
   Mill: 'โรงสีข้าว',
+  RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ',
 };
 
 /**

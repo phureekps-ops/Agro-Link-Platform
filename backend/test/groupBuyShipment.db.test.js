@@ -255,14 +255,14 @@ test('Collective Procurement ส่วน C: งานตั้งเวลา +
     assert.equal(f.booking_delivered, false);
     // ส่งไม่สำเร็จไม่นับเป็นปริมาณที่วางแผนแล้ว → วางแผนส่งซ้ำได้ครบ 10 ตัน
     const retry = await call(L.tok, 'POST', `/procurement/transport/bookings/${bookingId}/trips`, {
-      vehicle_id: fleet.six.carrier_vehicle_id, driver_id: fleet.driver2.driver_id, planned_departure_at: nextBangkok(2, 8, 0),
-      stops: [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: nextBangkok(2, 10, 0) }],
+      vehicle_id: fleet.six.carrier_vehicle_id, driver_id: fleet.driver2.driver_id, planned_departure_at: nextBangkok(2, 8, 0, 2),
+      stops: [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: nextBangkok(2, 10, 0, 2) }],
     }, 201);
     // ยกเลิกเที่ยวที่ยังไม่ออก แล้ววางใหม่ได้
     await call(L.tok, 'POST', `/procurement/shipment-trips/${retry.trip_id}/status`, { status: 'cancelled', note: 'เปลี่ยนวัน' });
     const retry2 = await call(L.tok, 'POST', `/procurement/transport/bookings/${bookingId}/trips`, {
-      vehicle_id: fleet.six.carrier_vehicle_id, driver_id: fleet.driver2.driver_id, planned_departure_at: nextBangkok(3, 8, 0),
-      stops: [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: nextBangkok(3, 10, 0) }],
+      vehicle_id: fleet.six.carrier_vehicle_id, driver_id: fleet.driver2.driver_id, planned_departure_at: nextBangkok(3, 8, 0, 2),
+      stops: [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: nextBangkok(3, 10, 0, 2) }],
     }, 201);
     await call(L.tok, 'POST', `/procurement/shipment-trips/${retry2.trip_id}/status`, { status: 'in_transit' });
     const sb2 = await stopOf(retry2.trip_id);

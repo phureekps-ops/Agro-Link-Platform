@@ -103,7 +103,7 @@
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
-          <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ตลาดข้าวสารส่งออก (หยง)</button>
+          <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
         </div>
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">การเงิน</div>
@@ -1045,8 +1045,14 @@
     </p>
     <div class="section-title">🧑‍💼 หยงและสมาชิกภาพ</div>
     <div id="riceBrokerList" class="item-list"><div class="loading-line">กำลังโหลด…</div></div>
-    <div class="section-title" style="margin-top:20px;">📦 รอบจัดหาทั้งหมด</div>
+    <div class="section-title" style="margin-top:20px;">📦 รอบจัดหา / ความต้องการซื้อทั้งหมด</div>
     <div id="riceRoundList"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🧪 ตรวจสต็อกข้าวรายล็อตของผู้ขาย</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-8px 0 10px;">
+      ผู้ขาย (โรงสี/สหกรณ์/ผู้รวบรวม) แจ้งสต็อกเอง — ทีมงานตรวจแล้วกด "ตรวจแล้ว" (ต้องใส่ผลตรวจ เช่น สุ่มตัวอย่าง/ผลแล็บ) ·
+      ล็อตที่ตรวจแล้วได้คะแนนคุณภาพสูงกว่าในการจัดสรร · ล็อต "ไม่ผ่าน" เสนอขายและจองไม่ได้
+    </p>
+    <div id="riceLotList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="product-specs" style="display:none;">

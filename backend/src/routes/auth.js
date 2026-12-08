@@ -71,6 +71,8 @@ const ORG_SELF_REGISTER_TYPES = [
   // สมัครเองได้อีกครั้ง — 'Mill' เคยถูกนำออกจากรายการนี้ 2026-07-24 เพราะยังไม่มีพอร์ทัลรองรับ ตอนนี้มีพอร์ทัล frontend/ricetrade/ แล้ว
   'RiceBroker',
   'Mill',
+  // Added 2026-12 — ระบบรวบรวมข้าว ระยะ 1 (grant_rice_procurement.sql): ผู้รวบรวมข้าว/ลานรับซื้อ
+  'RiceCollector',
 ];
 
 // Added 2026-09-06, three explicit requests in sequence: first Buyer,

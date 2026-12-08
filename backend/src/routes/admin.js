@@ -3416,6 +3416,8 @@ router.get('/fairness', async (req, res, next) => {
 //   GET /admin/rice-brokers                         หยงที่ผ่าน KYB + สมาชิกภาพ
 //   PUT /admin/rice-brokers/:orgId/membership       { monthly_fee, paid_until (YYYY-MM-DD), status, note } บันทึกหลังรับชำระนอกระบบ
 //   GET /admin/rice-rounds                          รอบจัดหาทั้งหมด (ล่าสุดก่อน)
+//   GET /admin/rice-lots?status=&verification=      สต็อกข้าวรายล็อตของผู้ขายทุกราย (grant_rice_procurement.sql)
+//   PUT /admin/rice-lots/:id/verification           { verification: 'verified'|'self_declared', quality_status: 'pending'|'passed'|'failed', note }
 // ============================================================================
 router.get('/rice-brokers', async (req, res, next) => {
   try {
@@ -3474,15 +3476,66 @@ router.get('/rice-rounds', async (req, res, next) => {
     const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
       `SELECT r.round_id, r.round_no, r.product_description, r.quantity, r.quantity_unit, r.status, r.closes_at, r.created_at,
               b.org_name AS broker_name, e.org_name AS exporter_name, pr.round_no AS parent_round_no,
+              r.buyer_type, r.product_form, r.rice_type, r.opened_by, r.allocation_method,
               (SELECT count(*)::int FROM procurement.sourcing_offer o WHERE o.round_id = r.round_id AND o.status = 'active') AS offer_count,
-              (SELECT COALESCE(SUM(quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = r.round_id AND a.state = 'accepted') AS accepted_qty
+              (SELECT COALESCE(SUM(quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = r.round_id AND a.state = 'accepted') AS accepted_qty,
+              (SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d WHERE d.round_id = r.round_id AND d.status = 'confirmed') AS delivered_qty
          FROM procurement.sourcing_round r
-         JOIN identity.organization b ON b.org_id = r.broker_org_id
+         LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
          JOIN identity.organization e ON e.org_id = r.exporter_org_id
          LEFT JOIN procurement.sourcing_round pr ON pr.round_id = r.parent_round_id
         ORDER BY r.created_at DESC LIMIT 200`,
     )).rows);
     return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/rice-lots', async (req, res, next) => {
+  const status = ['active', 'closed'].includes(req.query.status) ? req.query.status : null;
+  const ver = ['self_declared', 'verified'].includes(req.query.verification) ? req.query.verification : null;
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT l.lot_id, l.lot_no, o.org_name AS supplier_name, l.product_form, l.rice_type, l.variety, l.harvest_season,
+              l.warehouse_name, l.province, l.on_hand, l.reserved, l.blocked, (l.on_hand - l.reserved - l.blocked) AS free_stock,
+              l.moisture_percent, l.quality, l.quality_status, l.verification, l.verified_at, l.verified_note, l.status, l.updated_at
+         FROM procurement.rice_lot l JOIN identity.organization o ON o.org_id = l.supplier_org_id
+        WHERE ($1::text IS NULL OR l.status = $1) AND ($2::text IS NULL OR l.verification = $2)
+        ORDER BY l.updated_at DESC LIMIT 300`, [status, ver],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/rice-lots/:id/verification', async (req, res, next) => {
+  const b = req.body || {};
+  const ver = String(b.verification || '');
+  const qs = String(b.quality_status || '');
+  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'lot_not_found' });
+  if (!['verified', 'self_declared'].includes(ver)) return res.status(400).json({ error: 'invalid_verification' });
+  if (!['pending', 'passed', 'failed'].includes(qs)) return res.status(400).json({ error: 'invalid_quality_status' });
+  if (ver === 'verified' && !note) return res.status(400).json({ error: 'note_required' });
+  try {
+    const row = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const lot = (await client.query(
+        `UPDATE procurement.rice_lot SET verification = $2, quality_status = $3, verified_note = $4,
+                verified_at = CASE WHEN $2 = 'verified' THEN now() ELSE NULL END, updated_at = now()
+          WHERE lot_id = $1 RETURNING *`, [req.params.id, ver, qs, note],
+      )).rows[0];
+      if (!lot) return null;
+      // eslint-disable-next-line global-require
+      await require('../lib/riceLots').record(client, lot, 'verify', 0, {
+        actorType: 'platform', reason: `${ver === 'verified' ? 'ทีมงานตรวจแล้ว' : 'ยกเลิกการตรวจ'} · คุณภาพ ${qs}${note ? ` · ${note}` : ''}`,
+      });
+      await logAccess(client, 'write', 'procurement.rice_lot', lot.lot_id);
+      return { lot_id: lot.lot_id, lot_no: lot.lot_no, verification: lot.verification, quality_status: lot.quality_status };
+    });
+    if (!row) return res.status(404).json({ error: 'lot_not_found' });
+    return res.json(row);
   } catch (err) {
     return next(err);
   }

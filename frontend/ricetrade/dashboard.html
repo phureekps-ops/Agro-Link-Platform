@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — ตลาดข้าวสารส่งออก</title>
+<title>AgroLink — ระบบรวบรวมข้าว (ส่งออกและในประเทศ)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -32,21 +32,22 @@
     <aside class="rt-sidebar">
       <div class="rt-brand">
         <span style="font-size:26px;">🌾</span>
-        <div><div class="rt-brand-name">AgroLink</div><div class="rt-brand-sub">ตลาดข้าวสารส่งออก</div></div>
+        <div><div class="rt-brand-name">AgroLink</div><div class="rt-brand-sub">ระบบรวบรวมข้าว</div></div>
       </div>
       <nav id="rtNav">
         <button type="button" class="rt-nav-item active" data-page="overview">📊 ภาพรวม</button>
         <button type="button" class="rt-nav-item" data-page="broker" data-role="broker" hidden>🧑‍💼 รอบจัดหาของหยง</button>
-        <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🚢 รอบของผู้ส่งออก</button>
+        <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🧾 ความต้องการซื้อข้าว</button>
         <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>📍 จุดรับข้าว</button>
-        <button type="button" class="rt-nav-item" data-page="market" data-role="mill" hidden>🏭 รอบที่เปิดรับข้อเสนอ</button>
-        <button type="button" class="rt-nav-item" data-page="allocations" data-role="mill" hidden>✅ ปริมาณที่ได้รับจัดสรร</button>
+        <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
+        <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
+        <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="transport" data-role="carrier" hidden>🚚 เสนอค่าขนส่ง</button>
       </nav>
     </aside>
     <div class="rt-main">
       <header class="app-header">
-        <div class="brand"><span>ตลาดข้าวสารส่งออก</span></div>
+        <div class="brand"><span>ระบบรวบรวมข้าว — ส่งออกและในประเทศ</span></div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
           <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
@@ -99,9 +100,52 @@
         </div>
 
         <div data-page-content="exporter" style="display:none;">
-          <div class="section-title">🚢 รอบจัดหาข้าวของบริษัทท่าน</div>
+          <div class="section-title">📝 เปิดความต้องการซื้อข้าว (ไม่ผ่านหยง)</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ตอบรับรอบที่หยงเปิดให้ (เลือกจุดรับข้าว) · ปิดรับข้อเสนอแล้วระบบเสนอผลจัดสรรหลายโรงสีตามต้นทุนถึงโกดังต่ำสุด — ปรับปริมาณได้ก่อนยืนยัน
+            ระบุชนิดข้าว ปริมาณ คุณภาพ และกำหนดส่ง → โรงสี / สหกรณ์ / ผู้รวบรวมที่ท่านเชิญเสนอราคาจากสต็อกของตน (ห้ามเสนอเกินสต็อกที่มี)
+            → ปิดรับแล้วระบบจัดสรรหลายแหล่งด้วยคะแนนจับคู่ (คุณภาพ 30% · ราคา 25% · ค่าขนส่ง 15% · ความพร้อมปริมาณ 15% · ประวัติส่งมอบ 15%)
+            → ท่านปรับและยืนยัน → ผู้ขายยืนยันปริมาณ (ระบบจองสต็อกให้) → ใบสั่งซื้อรายผู้ขาย → ติดตามการส่งมอบรายเที่ยว
+          </p>
+          <form id="reqForm" class="panel">
+            <div class="form-grid">
+              <div class="field"><label for="rqBuyerType">ประเภทผู้ซื้อ</label><select id="rqBuyerType"><option value="export">ผู้ส่งออก</option><option value="domestic">ผู้ซื้อในประเทศ (โรงงาน/ผู้ค้าส่ง/ค้าปลีก)</option></select></div>
+              <div class="field"><label for="rqForm">รูปแบบสินค้า</label><select id="rqForm"><option value="milled">ข้าวสาร</option><option value="paddy">ข้าวเปลือก</option></select></div>
+              <div class="field"><label for="rqRiceType">ชนิดข้าว</label><select id="rqRiceType"></select></div>
+              <div class="field"><label for="rqVariety">พันธุ์ (ถ้ามี)</label><input type="text" id="rqVariety" maxlength="120" placeholder="เช่น ขาวดอกมะลิ 105" /></div>
+              <div class="field full"><label for="rqProduct">รายละเอียดสินค้า</label><input type="text" id="rqProduct" maxlength="300" placeholder="เช่น ข้าวหอมมะลิ 100% สำหรับบรรจุถุง 5 กก." required /></div>
+              <div class="field"><label for="rqQty">ปริมาณ (ตัน)</label><input type="number" id="rqQty" min="1" step="0.01" required /></div>
+              <div class="field"><label for="rqFrom">ส่งมอบตั้งแต่</label><input type="date" id="rqFrom" required /></div>
+              <div class="field"><label for="rqTo">ส่งมอบถึง</label><input type="date" id="rqTo" required /></div>
+              <div class="field"><label for="rqTarget">ราคาเป้าหมาย บาท/ตัน (ผู้ขายไม่เห็น)</label><input type="number" id="rqTarget" min="1" step="0.01" /></div>
+              <div class="field"><label for="rqPoint">จุดรับข้าว</label><select id="rqPoint"></select></div>
+              <div class="field"><label for="rqSpec">สเปกกลาง</label><select id="rqSpec"><option value="">— ไม่ผูกสเปก —</option></select></div>
+              <div class="field full"><label>รับข้อเสนอจาก</label>
+                <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:14px;">
+                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="Mill" checked style="width:auto;" /> โรงสี</label>
+                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="Cooperative" checked style="width:auto;" /> สหกรณ์</label>
+                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="RiceCollector" style="width:auto;" /> ผู้รวบรวม/ลานรับซื้อ</label>
+                </div></div>
+              <div class="field"><label for="rqKind">รูปแบบสัญญา</label><select id="rqKind"><option value="spot">ซื้อครั้งเดียว</option><option value="standing">สัญญาต่อเนื่อง (แบ่งงวดส่ง)</option></select></div>
+              <div class="field"><label for="rqMethod">วิธีจัดสรร</label><select id="rqMethod"><option value="score">คะแนนจับคู่ (แนะนำ)</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
+              <div class="field full"><label>งวดส่งมอบ (สัญญาต่อเนื่องต้องมีอย่างน้อย 2 งวด · ซื้อครั้งเดียวเว้นว่างได้)</label>
+                <div id="rqSchedule" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:6px;"></div></div>
+              <div class="field"><label for="rqPack">บรรจุภัณฑ์</label><input type="text" id="rqPack" maxlength="300" /></div>
+              <div class="field"><label for="rqPay">เงื่อนไขชำระเงิน</label><input type="text" id="rqPay" maxlength="500" /></div>
+              <div class="field full"><label for="rqDeduct">เกณฑ์หักราคาเมื่อคุณภาพไม่ตรง</label><input type="text" id="rqDeduct" maxlength="1000" /></div>
+              <div class="field"><label for="rqMinLot">ขั้นต่ำต่อผู้ขาย (ตัน)</label><input type="number" id="rqMinLot" min="0" step="0.01" value="0" /></div>
+              <div class="field"><label for="rqMaxMills">จำนวนผู้ขายสูงสุด (ถ้ามี)</label><input type="number" id="rqMaxMills" min="1" step="1" /></div>
+              <div class="field"><label for="rqDuration">เปิดรับข้อเสนอนาน</label>
+                <select id="rqDuration"><option value="240">4 ชั่วโมง</option><option value="1440" selected>1 วัน</option><option value="4320">3 วัน</option><option value="10080">7 วัน</option></select></div>
+              <div class="field"><label for="rqConfirm">เวลาให้ผู้ขายยืนยันปริมาณ</label>
+                <select id="rqConfirm"><option value="12">12 ชั่วโมง</option><option value="24" selected>24 ชั่วโมง</option><option value="48">48 ชั่วโมง</option></select></div>
+              <div class="field full"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="rqFinance" style="width:auto;" /> ผู้ขายอาจต้องใช้สินเชื่อเพื่อรับซื้อ (บันทึกไว้ — เชื่อมระบบสินเชื่อในระยะถัดไป)</label></div>
+              <div class="field full"><label for="rqNotes">หมายเหตุ</label><input type="text" id="rqNotes" maxlength="1000" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">เปิดความต้องการซื้อ — เริ่มรับข้อเสนอทันที</button>
+          </form>
+          <div class="section-title" style="margin-top:22px;">🧾 ความต้องการซื้อ / รอบจัดหาของบริษัทท่าน</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ความต้องการที่ท่านเปิดเอง และรอบที่หยงเปิดให้ (ต้องตอบรับและเลือกจุดรับข้าวก่อน) · กด "รายละเอียด / ดำเนินการ" เพื่อดูข้อเสนอ ผลจัดสรร และการส่งมอบ
           </p>
           <div id="exporterRounds" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
@@ -127,8 +171,35 @@
           </form>
         </div>
 
+        <div data-page-content="lots" style="display:none;">
+          <div class="section-title">📦 สต็อกข้าวรายล็อต</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            บันทึกข้าวที่พร้อมขายแยกเป็นล็อต · <strong>ขายได้ (Free) = คงเหลือ − จองแล้ว − ระงับ</strong> · เสนอขายเกิน Free ไม่ได้ ·
+            เมื่อท่านยืนยันปริมาณที่ได้รับจัดสรร ระบบจองสต็อกให้ · ส่งมอบแล้วตัดออกจากคลังอัตโนมัติ · ทุกการเปลี่ยนยอดมีประวัติ ·
+            ล็อตที่ทีมงาน AgroLink ตรวจแล้วได้คะแนนคุณภาพสูงกว่าล็อตที่แจ้งเอง
+          </p>
+          <form id="lotForm" class="panel">
+            <div class="form-grid">
+              <div class="field"><label for="ltForm">รูปแบบ</label><select id="ltForm"><option value="milled">ข้าวสาร</option><option value="paddy">ข้าวเปลือก</option></select></div>
+              <div class="field"><label for="ltType">ชนิดข้าว</label><select id="ltType"></select></div>
+              <div class="field"><label for="ltVariety">พันธุ์</label><input type="text" id="ltVariety" maxlength="120" /></div>
+              <div class="field"><label for="ltSeason">ฤดูการผลิต</label><input type="text" id="ltSeason" maxlength="20" placeholder="เช่น 2569/70" /></div>
+              <div class="field"><label for="ltQty">ปริมาณคงเหลือ (ตัน)</label><input type="number" id="ltQty" min="0.01" step="0.01" required /></div>
+              <div class="field"><label for="ltMoist">ความชื้น %</label><input type="number" id="ltMoist" min="0" max="40" step="0.1" /></div>
+              <div class="field"><label for="ltBroken">ข้าวหัก % (ถ้ามี)</label><input type="number" id="ltBroken" min="0" max="100" step="0.1" /></div>
+              <div class="field"><label for="ltPrice">ราคาเสนอขาย บาท/ตัน</label><input type="number" id="ltPrice" min="1" step="0.01" /></div>
+              <div class="field"><label for="ltWh">ชื่อคลัง/โกดัง</label><input type="text" id="ltWh" maxlength="200" required /></div>
+              <div class="field full"><label for="ltAddr">ที่อยู่คลัง</label><input type="text" id="ltAddr" maxlength="500" required /></div>
+              <div class="field"><label for="ltProv">จังหวัด</label><input type="text" id="ltProv" maxlength="100" required /></div>
+              <div class="field"><label for="ltAvail">พร้อมขายตั้งแต่</label><input type="date" id="ltAvail" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">เพิ่มล็อต</button>
+          </form>
+          <div id="lotList" class="card-list" style="margin-top:12px;"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="market" style="display:none;">
-          <div class="section-title">🏭 รอบที่เปิดรับข้อเสนอจากโรงสี</div>
+          <div class="section-title">🏭 ความต้องการซื้อที่เปิดรับข้อเสนอ</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             เสนอราคาหน้าโรงสี (ข้าวขึ้นรถที่โรงสี — ผู้ขนส่งเสนอค่าขนส่งแยก) หรือราคาส่งถึงถ้ามีรถเอง · ราคาของแต่ละโรงสีไม่มีใครเห็นจนปิดรับ ·
             ขายได้บางส่วน ระบบจัดสรรตามต้นทุนถึงโกดังต่ำสุด · ชื่อผู้ส่งออกเปิดเผยเมื่อท่านได้รับจัดสรร

@@ -25,7 +25,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "featured-listings": "รายการแนะนำ",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
-  "rice-trade": "ตลาดข้าวสารส่งออก (หยง)",
+  "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
@@ -119,7 +119,7 @@ const KYB_STATUS_LABEL = { Pending: "รอตรวจสอบ", Verified: "�
 // migrated.
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
-  RiceBroker: "หยง/นายหน้าข้าวสาร", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
+  RiceBroker: "หยง/นายหน้าข้าวสาร", RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   TractorService: "บริการรถไถ", DroneService: "บริการโดรน/ฉีดพ่นสารเคมี", HarvesterService: "บริการรถเกี่ยวข้าว",
   TruckService: "บริการรถบรรทุก", DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",
@@ -3018,9 +3018,10 @@ document.getElementById("transportFeeCharges")?.addEventListener("click", onFeeC
 // 🌾 ตลาดข้าวสารส่งออก (หยงดิจิทัล) — backend/src/routes/admin.js /admin/rice-*
 // ============================================================
 const RICE_ROUND_STATUS_TH = {
-  pending_exporter: "รอผู้ส่งออกตอบรับ", open: "เปิดรับข้อเสนอ", allocating: "รอผู้ส่งออกยืนยันผลจัดสรร",
-  awaiting_mills: "รอโรงสียืนยัน", completed: "ออกเอกสารแล้ว", cancelled: "ยกเลิก",
+  pending_exporter: "รอผู้ซื้อตอบรับ", open: "เปิดรับข้อเสนอ", allocating: "รอผู้ซื้อยืนยันผลจัดสรร",
+  awaiting_mills: "รอผู้ขายยืนยัน", completed: "ออกเอกสารแล้ว", cancelled: "ยกเลิก",
 };
+const RICE_TYPE_TH = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
 function bkkToday() {
   return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 }
@@ -3054,15 +3055,56 @@ async function loadRiceTrade() {
   try {
     const rounds = await AgroLinkAdminAPI.get("/admin/rice-rounds");
     rl.innerHTML = rounds.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
-      <thead><tr>${["รอบ", "สินค้า", "หยง", "ผู้ส่งออก", "ปริมาณ", "ข้อเสนอ", "โรงสียืนยัน", "สถานะ", "เปิดเมื่อ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
-      <tbody>${rounds.map((r) => `<tr>${[escapeHtml(r.round_no) + (r.parent_round_no ? `<br><span style="color:var(--gray-500);">↪ รอบเพิ่มของ ${escapeHtml(r.parent_round_no)}</span>` : ""), escapeHtml(r.product_description), escapeHtml(r.broker_name), escapeHtml(r.exporter_name),
-        `${Number(r.quantity).toLocaleString("th-TH")} ${escapeHtml(r.quantity_unit)}`, r.offer_count, `${Number(r.accepted_qty).toLocaleString("th-TH")}`,
+      <thead><tr>${["รอบ", "สินค้า", "หยง", "ผู้ซื้อ", "ปริมาณ", "ข้อเสนอ", "ผู้ขายยืนยัน", "ส่งมอบแล้ว", "สถานะ", "เปิดเมื่อ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
+      <tbody>${rounds.map((r) => `<tr>${[escapeHtml(r.round_no) + (r.parent_round_no ? `<br><span style="color:var(--gray-500);">↪ รอบเพิ่มของ ${escapeHtml(r.parent_round_no)}</span>` : ""), escapeHtml(r.product_description) + `<br><span style="color:var(--gray-500);">${r.buyer_type === "domestic" ? "ในประเทศ" : "ส่งออก"}${r.rice_type ? ` · ${escapeHtml(RICE_TYPE_TH[r.rice_type] || r.rice_type)}` : ""}</span>`, r.broker_name ? escapeHtml(r.broker_name) : '<span style="color:var(--gray-500);">ผู้ซื้อเปิดเอง</span>', escapeHtml(r.exporter_name),
+        `${Number(r.quantity).toLocaleString("th-TH")} ${escapeHtml(r.quantity_unit)}`, r.offer_count, `${Number(r.accepted_qty).toLocaleString("th-TH")}`, `${Number(r.delivered_qty || 0).toLocaleString("th-TH")}`,
         escapeHtml(RICE_ROUND_STATUS_TH[r.status] || r.status), thaiDate(r.created_at)].map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200);">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : '<div class="empty-state">ยังไม่มีรอบจัดหา</div>';
   } catch (err) {
     rl.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
   }
+  await loadRiceLots();
 }
+async function loadRiceLots() {
+  const el = document.getElementById("riceLotList");
+  if (!el) return;
+  try {
+    const lots = await AgroLinkAdminAPI.get("/admin/rice-lots?status=active");
+    const n = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+    el.innerHTML = lots.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead><tr>${["ล็อต", "ผู้ขาย", "ข้าว", "คลัง", "คงเหลือ / ขายได้", "ความชื้น", "สถานะตรวจ", "ตรวจ / ผลตรวจ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>
+      <tbody>${lots.map((l) => { const k = escapeHtml(l.lot_id); return `<tr>${[
+        escapeHtml(l.lot_no), escapeHtml(l.supplier_name),
+        `${l.product_form === "paddy" ? "ข้าวเปลือก" : "ข้าวสาร"} ${escapeHtml(RICE_TYPE_TH[l.rice_type] || l.rice_type)}${l.variety ? `<br><span style="color:var(--gray-500);">${escapeHtml(l.variety)}</span>` : ""}`,
+        `${escapeHtml(l.warehouse_name)}<br><span style="color:var(--gray-500);">จ.${escapeHtml(l.province)}</span>`,
+        `${n(l.on_hand)} / <strong>${n(l.free_stock)}</strong>`, l.moisture_percent == null ? "-" : `${n(l.moisture_percent)}%`,
+        `${l.verification === "verified" ? "ตรวจแล้ว" : "แจ้งเอง"} · ${{ pending: "รอผล", passed: "ผ่าน", failed: "ไม่ผ่าน" }[l.quality_status] || l.quality_status}${l.verified_note ? `<br><span style="color:var(--gray-500);">${escapeHtml(l.verified_note)}</span>` : ""}`,
+        `<input type="text" maxlength="500" placeholder="ผลตรวจ / หลักฐาน" data-rl-note="${k}" style="max-width:180px;">
+         <button type="button" class="btn btn-approve btn-sm" data-rl-set="${k}" data-v="verified" data-q="passed">ตรวจแล้ว ผ่าน</button>
+         <button type="button" class="btn btn-decline btn-sm" data-rl-set="${k}" data-v="verified" data-q="failed">ไม่ผ่าน</button>
+         ${l.verification === "verified" ? `<button type="button" class="btn btn-ghost btn-sm" data-rl-set="${k}" data-v="self_declared" data-q="pending">ยกเลิกการตรวจ</button>` : ""}`,
+      ].map((c) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200); vertical-align:top;">${c}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>`
+      : '<div class="empty-state">ยังไม่มีล็อตที่ผู้ขายแจ้ง</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("riceLotList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rl-set]");
+  if (!b) return;
+  const id = b.dataset.rlSet;
+  const note = document.querySelector(`[data-rl-note="${CSS.escape(id)}"]`).value.trim();
+  if (b.dataset.v === "verified" && !note) { toast("ใส่ผลตรวจ/หลักฐานก่อน", true); return; }
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.put(`/admin/rice-lots/${id}/verification`, { verification: b.dataset.v, quality_status: b.dataset.q, note: note || null });
+    toast("บันทึกผลตรวจล็อตแล้ว");
+    await loadRiceLots();
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${err.message || ""}`, true);
+    b.disabled = false;
+  }
+});
 document.getElementById("riceBrokerList")?.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-rb-save]");
   if (!b) return;
