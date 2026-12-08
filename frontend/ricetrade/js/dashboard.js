@@ -63,7 +63,8 @@ const errText = (err) => {
   if (b.error === "delivery_exceeds_order") return `${ERR[b.error]} (ส่งได้อีก ${num(b.remaining)} ตัน)`;
   if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
-  return ERR[b.error] || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
+  const ops = typeof OPS_ERR !== "undefined" ? OPS_ERR[b.error] : null;
+  return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
   if (btn) btn.disabled = true;
@@ -128,7 +129,7 @@ async function loadMe() {
   const reloads = [];
   if (ME.roles.broker) reloads.push(initBroker());
   if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm), loadExporter());
-  if (ME.roles.supplier) reloads.push(loadLots().then(loadMarket), loadAllocations());
+  if (ME.roles.supplier) reloads.push(loadCenters().then(loadLots).then(loadMarket), loadAllocations());
   if (ME.roles.carrier) reloads.push(loadTransport());
   await Promise.all(reloads);
 }
@@ -257,14 +258,10 @@ function scheduleText(d) {
 function deliveriesView(d, asBuyer) {
   const list = asBuyer ? d.deliveries : d.my_deliveries;
   if (!list || !list.length) return "";
+  const canAct = d.my_role === "exporter";
   return `
-    <div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 การส่งมอบรายเที่ยว</div>
-    ${table(["วันที่ส่ง", "ผู้ขาย", "ปริมาณ (ตัน)", "ใบชั่ง / ทะเบียนรถ", "สถานะ", ""], list.map((x) => [
-      dOnly(x.delivered_on), esc(x.supplier_name), num(x.quantity),
-      `${esc(x.ticket_ref || "-")}${x.vehicle_plate ? `<br><span class="muted">${esc(x.vehicle_plate)}</span>` : ""}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ""}`,
-      `${badge(DSTATE, x.status)}${x.buyer_note ? `<br><span class="muted">${esc(x.buyer_note)}</span>` : ""}`,
-      asBuyer && x.status === "recorded" ? `<button type="button" class="btn btn-approve btn-sm" data-dlv-decide="${esc(x.delivery_id)}" data-confirm="1" data-r="${esc(d.round_id)}">รับแล้ว</button> <button type="button" class="btn btn-decline btn-sm" data-dlv-decide="${esc(x.delivery_id)}" data-r="${esc(d.round_id)}">โต้แย้ง</button>` : "",
-    ]))}`;
+    <div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 การส่งมอบรายเที่ยว · ใบชั่งต้นทาง/ปลายทาง · หลักฐาน · e-POD</div>
+    ${list.map((x) => deliveryCard(x, canAct ? { buyer: true, roundId: d.round_id, level: d.product_form || "milled" } : { view: true })).join("")}`;
 }
 
 async function renderDetail(roundId, role) {
@@ -523,7 +520,8 @@ async function loadAllocations() {
           <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-alloc-decide="${esc(a.allocation_id)}" data-accept="1">ยืนยันรับ ${num(a.quantity)} ตัน</button>
           <button type="button" class="btn btn-decline btn-sm" data-alloc-decide="${esc(a.allocation_id)}">ไม่รับ</button></div>` : ""}
         ${a.po_number ? `<div class="detail-line">📄 ใบสั่งซื้อ ${esc(a.po_number)} (ผู้ซื้อออกให้ท่านแล้ว) · ส่งแล้วผู้ซื้อรับ ${num(a.delivered_confirmed)} · รอยืนยัน ${num(a.delivered_pending)} / ${num(a.quantity)} ตัน</div>
-          ${deliveryForm(a)}` : ""}
+          ${deliveryForm(a)}
+          ${(a.deliveries || []).length ? `<div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 เที่ยวที่ส่งแล้ว</div>${a.deliveries.map((x) => deliveryCard(x, { supplier: true })).join("")}` : ""}` : ""}
         ${a.decision_note ? `<div class="detail-line muted">หมายเหตุ: ${esc(a.decision_note)}</div>` : ""}
       </div>`).join("") : '<div class="empty-state">ยังไม่มีรายการที่ได้รับจัดสรร</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
@@ -544,8 +542,10 @@ document.getElementById("allocList").addEventListener("click", async (e) => {
   if (!b) return;
   const id = b.dataset.dlvSave;
   const f = (k) => document.querySelector(`[data-dv="${k}"][data-a="${CSS.escape(id)}"]`).value.trim();
-  await run(b, () => API.post(`/ricetrade/allocations/${id}/deliveries`, {
+  const photos = document.querySelector(`[data-dv="photos"][data-k="${CSS.escape(id)}"]`);
+  await run(b, async () => API.post(`/ricetrade/allocations/${id}/deliveries`, {
     delivered_on: f("on"), quantity: Number(f("qty")), ticket_ref: f("ticket"), vehicle_plate: f("plate"), note: f("note"),
+    photo_file_ids: await uploadFiles(photos, "rice_loading_photo"),
   }), (r) => `บันทึกการส่งแล้ว — ส่งได้อีก ${num(r.remaining)} ตัน`, async () => { await loadAllocations(); await loadLots(); });
 });
 function deliveryForm(a) {
@@ -559,7 +559,8 @@ function deliveryForm(a) {
       <div class="field"><label>ปริมาณเที่ยวนี้ (ตัน) ส่งได้อีก ${num(remaining)}</label><input type="number" min="0.01" step="0.01" max="${remaining}" data-dv="qty" data-a="${k}"></div>
       <div class="field"><label>เลขใบชั่ง</label><input type="text" maxlength="100" data-dv="ticket" data-a="${k}"></div>
       <div class="field"><label>ทะเบียนรถ</label><input type="text" maxlength="40" data-dv="plate" data-a="${k}"></div>
-      <div class="field full"><label>หมายเหตุ</label><input type="text" maxlength="500" data-dv="note" data-a="${k}"></div>
+      <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-dv="note" data-a="${k}"></div>
+      ${fileInput("data-dv", "photos", a.allocation_id, "ภาพขึ้นรถ / สินค้าบนรถ")}
     </div>
     <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-dlv-save="${k}">บันทึกการส่งมอบเที่ยวนี้</button></div>`;
 }
@@ -599,6 +600,7 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
     deduction_terms: v("rqDeduct"), min_lot: Number(v("rqMinLot") || 0), max_mills: v("rqMaxMills") ? Number(v("rqMaxMills")) : null,
     duration_minutes: Number(v("rqDuration")), mill_confirm_hours: Number(v("rqConfirm")),
     finance_required: document.getElementById("rqFinance").checked, notes: v("rqNotes"),
+    weight_tolerance_percent: v("rqTol") === "" ? null : Number(v("rqTol")),
   };
   const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`, loadExporter);
   if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); }
@@ -607,7 +609,7 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
 
 // ---------------------------------------------------------------- ผู้ขาย: สต็อกรายล็อต
 let LOTS = [];
-const MKIND = { open: "เปิดล็อต", adjust: "ปรับยอด", block: "ระงับ", unblock: "ปลดระงับ", reserve: "จอง", release: "คืนการจอง", ship: "ส่งมอบ", verify: "ทีมงานตรวจ", close: "ปิดล็อต" };
+const MKIND = { open: "เปิดล็อต", adjust: "ปรับยอด", block: "ระงับ", unblock: "ปลดระงับ", reserve: "จอง", release: "คืนการจอง", ship: "ส่งมอบ", verify: "ทีมงานตรวจ", close: "ปิดล็อต", consume: "ใช้แปรรูป", quality: "ผลตรวจคุณภาพ" };
 function lotSelect(r, k) {
   const ok = LOTS.filter((l) => l.status === "active" && l.quality_status !== "failed" && l.product_form === (r.product_form || "milled")
     && (!r.rice_type || l.rice_type === r.rice_type) && Number(l.free_stock) > 0);
@@ -617,13 +619,16 @@ async function loadLots() {
   const el = document.getElementById("lotList");
   try {
     LOTS = await API.get("/ricetrade/lots");
+    renderProcSources();
     el.innerHTML = LOTS.length ? LOTS.map((l) => {
       const k = esc(l.lot_id);
       const q = l.quality || {};
+      const x = lotExtras(l);
       return `
       <div class="item-card" style="grid-column:1/-1;">
         <div class="row"><span class="title">${esc(l.lot_no)} — ${esc(FORM_TH[l.product_form])} ${esc(RICE_TYPE[l.rice_type] || l.rice_type)}${l.variety ? ` (${esc(l.variety)})` : ""}</span>
           <span>${l.verification === "verified" ? '<span class="badge status-approved">ทีมงานตรวจแล้ว</span>' : '<span class="badge status-pending">แจ้งเอง</span>'} ${l.quality_status === "failed" ? '<span class="badge status-declined">ไม่ผ่านคุณภาพ</span>' : ""} ${l.status === "closed" ? '<span class="badge status-declined">ปิดแล้ว</span>' : ""}</span></div>
+        <div class="detail-line">${x.chips}</div>
         <div class="detail-line">คงเหลือ <strong>${num(l.on_hand)}</strong> · จองแล้ว ${num(l.reserved)} · ระงับ ${num(l.blocked)} · <strong style="color:var(--green-700);">ขายได้ ${num(l.free_stock)} ตัน</strong></div>
         <div class="detail-line muted">${esc(l.warehouse_name)} — ${esc(l.warehouse_address)} จ.${esc(l.province)}${l.harvest_season ? ` · ฤดู ${esc(l.harvest_season)}` : ""}${l.moisture_percent != null ? ` · ความชื้น ${num(l.moisture_percent)}%` : ""}${q.broken != null ? ` · ข้าวหัก ${num(q.broken)}%` : ""}${l.asking_price ? ` · เสนอขาย ${money(l.asking_price)} บาท/ตัน` : ""}</div>
         ${l.verified_note ? `<div class="detail-line muted">ผลตรวจ: ${esc(l.verified_note)}</div>` : ""}
@@ -635,8 +640,10 @@ async function loadLots() {
           <button type="button" class="btn btn-ghost btn-sm" data-lot-act="unblock" data-l="${k}">ปลดระงับ</button>
           <button type="button" class="btn btn-decline btn-sm" data-lot-act="close" data-l="${k}">ปิดล็อต</button>
           <button type="button" class="btn btn-ghost btn-sm" data-lot-hist="${k}">ประวัติ</button>
-        </div>` : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-lot-hist="${k}">ประวัติ</button></div>`}
+          ${x.buttons}
+        </div>` : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-lot-hist="${k}">ประวัติ</button>${x.buttons}</div>`}
         <div data-lot-hist-box="${k}"></div>
+        ${x.box}
       </div>`;
     }).join("") : '<div class="empty-state">ยังไม่มีล็อต — เพิ่มล็อตแรกด้านบน แล้วเลือกล็อตตอนเสนอราคา</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
@@ -648,9 +655,9 @@ document.getElementById("lotForm").addEventListener("submit", async (e) => {
     product_form: v("ltForm"), rice_type: v("ltType"), variety: v("ltVariety"), harvest_season: v("ltSeason"), on_hand: Number(v("ltQty")),
     moisture_percent: v("ltMoist") === "" ? null : Number(v("ltMoist")), quality: v("ltBroken") === "" ? {} : { broken: Number(v("ltBroken")) },
     asking_price: v("ltPrice") === "" ? null : Number(v("ltPrice")), warehouse_name: v("ltWh"), warehouse_address: v("ltAddr"),
-    province: v("ltProv"), available_from: v("ltAvail") || null,
+    province: v("ltProv"), available_from: v("ltAvail") || null, center_id: v("ltCenter") || null,
   };
-  const r = await run(e.submitter, () => API.post("/ricetrade/lots", body), (x) => `เพิ่มล็อต ${x.lot_no} แล้ว`, async () => { await loadLots(); await loadMarket(); });
+  const r = await run(e.submitter, () => API.post("/ricetrade/lots", body), (x) => `เพิ่มล็อต ${x.lot_no} แล้ว`, async () => { await loadLots(); await loadMarket(); if (body.center_id) await loadCenters(); });
   if (r) document.getElementById("lotForm").reset();
   if (e.submitter) e.submitter.disabled = false;
 });

@@ -24,6 +24,16 @@
   .rt-table th { text-align: left; padding: 6px; border-bottom: 1px solid var(--gray-300); white-space: nowrap; }
   .rt-table td { padding: 6px; border-bottom: 1px solid var(--gray-200); vertical-align: top; }
   .rt-chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef4ea; color: var(--green-900); margin-right: 4px; }
+  .rt-bar { height: 10px; background: var(--gray-200); border-radius: 999px; overflow: hidden; margin: 6px 0 2px; max-width: 420px; }
+  .rt-bar > span { display: block; height: 100%; background: var(--green-700); }
+  .rt-bar.warn > span { background: #b54708; }
+  .rt-sub { border: 1px solid var(--gray-200); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: #fbfcfa; }
+  .rt-sub h4 { margin: 0 0 6px; font-size: 13.5px; }
+  .rt-sub .form-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; }
+  .rt-sub .field.full { grid-column: 1 / -1; }
+  .rt-flag { color: #b42318; font-weight: 600; }
+  .rt-files button { margin: 2px 4px 2px 0; }
+  details.panel > summary { cursor: pointer; font-weight: 700; font-size: 14px; }
   @media (max-width: 860px) { .rt-shell { flex-direction: column; } .rt-sidebar { width: 100%; flex: 0 0 auto; } }
 </style>
 </head>
@@ -39,6 +49,7 @@
         <button type="button" class="rt-nav-item" data-page="broker" data-role="broker" hidden>🧑‍💼 รอบจัดหาของหยง</button>
         <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🧾 ความต้องการซื้อข้าว</button>
         <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>📍 จุดรับข้าว</button>
+        <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
         <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
@@ -132,6 +143,7 @@
               <div class="field"><label for="rqPack">บรรจุภัณฑ์</label><input type="text" id="rqPack" maxlength="300" /></div>
               <div class="field"><label for="rqPay">เงื่อนไขชำระเงิน</label><input type="text" id="rqPay" maxlength="500" /></div>
               <div class="field full"><label for="rqDeduct">เกณฑ์หักราคาเมื่อคุณภาพไม่ตรง</label><input type="text" id="rqDeduct" maxlength="1000" /></div>
+              <div class="field"><label for="rqTol">น้ำหนักต้นทาง-ปลายทางต่างได้ไม่เกิน %</label><input type="number" id="rqTol" min="0" max="10" step="0.1" value="0.5" /></div>
               <div class="field"><label for="rqMinLot">ขั้นต่ำต่อผู้ขาย (ตัน)</label><input type="number" id="rqMinLot" min="0" step="0.01" value="0" /></div>
               <div class="field"><label for="rqMaxMills">จำนวนผู้ขายสูงสุด (ถ้ามี)</label><input type="number" id="rqMaxMills" min="1" step="1" /></div>
               <div class="field"><label for="rqDuration">เปิดรับข้อเสนอนาน</label>
@@ -192,10 +204,68 @@
               <div class="field full"><label for="ltAddr">ที่อยู่คลัง</label><input type="text" id="ltAddr" maxlength="500" required /></div>
               <div class="field"><label for="ltProv">จังหวัด</label><input type="text" id="ltProv" maxlength="100" required /></div>
               <div class="field"><label for="ltAvail">พร้อมขายตั้งแต่</label><input type="date" id="ltAvail" /></div>
+              <div class="field"><label for="ltCenter">อยู่ที่จุดรวบรวม (ถ้ามี — ระบบตรวจความจุ)</label><select id="ltCenter"><option value="">— ไม่ระบุ —</option></select></div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm">เพิ่มล็อต</button>
           </form>
+          <details class="panel" id="procPanel" style="margin-top:12px;">
+            <summary>🔄 แปรรูป / รวม / ผสม / สีข้าว → ล็อตใหม่ (ระบบจำล็อตต้นทางและคำนวณอัตราสูญเสีย)</summary>
+            <p style="font-size:13px; color:var(--gray-500); margin:8px 0;">
+              รวม = ชนิดและพันธุ์เดียวกัน · ผสม = ต่างพันธุ์/ชนิด (ต้องระบุชนิดของล็อตใหม่) · สี = ข้าวเปลือก → ข้าวสาร · ปรับปรุง = ลดความชื้น/คัด/ทำความสะอาด ·
+              ใช้ได้เฉพาะส่วนที่ขายได้ (Free) · ล็อตใหม่ต้องตรวจคุณภาพใหม่ก่อนขาย
+            </p>
+            <form id="procForm">
+              <div class="form-grid">
+                <div class="field"><label for="pcProcess">กระบวนการ</label><select id="pcProcess">
+                  <option value="merge">รวมล็อต (ชนิด/พันธุ์เดียวกัน)</option><option value="blend">ผสมล็อต (ต่างพันธุ์/ชนิด)</option>
+                  <option value="mill">สีข้าวเปลือก → ข้าวสาร</option><option value="clean">ปรับปรุงคุณภาพ (ลดความชื้น/คัด)</option></select></div>
+                <div class="field"><label for="pcType">ชนิดข้าวของล็อตใหม่</label><select id="pcType"><option value="">— ตามล็อตต้นทาง —</option></select></div>
+                <div class="field"><label for="pcVariety">พันธุ์ของล็อตใหม่ (ผสม)</label><input type="text" id="pcVariety" maxlength="120" /></div>
+                <div class="field full"><label>ล็อตต้นทาง (เลือกและใส่ปริมาณที่ใช้)</label><div id="pcSources"></div></div>
+                <div class="field"><label for="pcOutput">ปริมาณที่ได้ (ตัน)</label><input type="number" id="pcOutput" min="0.01" step="0.01" required /></div>
+                <div class="field full"><div id="pcCalc" class="detail-line muted"></div></div>
+                <div class="field"><label for="pcPlace">สถานที่แปรรูป</label><input type="text" id="pcPlace" maxlength="300" required /></div>
+                <div class="field"><label for="pcResp">ผู้รับผิดชอบ</label><input type="text" id="pcResp" maxlength="200" required /></div>
+                <div class="field"><label for="pcMoist">ความชื้นล็อตใหม่ %</label><input type="number" id="pcMoist" min="0" max="40" step="0.1" /></div>
+                <div class="field"><label for="pcWh">เก็บที่คลัง/โกดัง</label><input type="text" id="pcWh" maxlength="200" required /></div>
+                <div class="field full"><label for="pcAddr">ที่อยู่คลัง</label><input type="text" id="pcAddr" maxlength="500" required /></div>
+                <div class="field"><label for="pcProv">จังหวัด</label><input type="text" id="pcProv" maxlength="100" required /></div>
+                <div class="field"><label for="pcCenter">จุดรวบรวม (ถ้ามี)</label><select id="pcCenter"><option value="">— ไม่ระบุ —</option></select></div>
+                <div class="field full"><label for="pcNote">หมายเหตุ</label><input type="text" id="pcNote" maxlength="500" /></div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">บันทึกการแปรรูป → สร้างล็อตใหม่</button>
+            </form>
+          </details>
           <div id="lotList" class="card-list" style="margin-top:12px;"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
+        <div data-page-content="centers" style="display:none;">
+          <div class="section-title">🏬 จุดรวบรวม / คลังข้าว</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            บันทึกความจุของแต่ละจุด · ระบบรวมสต็อกจากล็อตที่อยู่ในจุดนั้น แสดงพื้นที่ว่าง และไม่ให้รับเข้าเกินความจุ ·
+            เลิกใช้จุดได้เมื่อไม่มีสต็อกเหลือ
+          </p>
+          <div id="centerList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+          <form id="centerForm" class="panel" style="margin-top:12px;">
+            <div class="form-grid">
+              <div class="field"><label for="ccName">ชื่อจุด</label><input type="text" id="ccName" maxlength="200" required /></div>
+              <div class="field"><label for="ccKind">ประเภท</label><select id="ccKind"></select></div>
+              <div class="field full"><label for="ccAddr">ที่อยู่</label><input type="text" id="ccAddr" maxlength="500" required /></div>
+              <div class="field"><label for="ccProv">จังหวัด</label><input type="text" id="ccProv" maxlength="100" required /></div>
+              <div class="field"><label for="ccCap">ความจุ (ตัน)</label><input type="number" id="ccCap" min="1" step="0.01" required /></div>
+              <div class="field"><label for="ccUnload">รับเข้าได้ต่อวัน (ตัน) ถ้ามี</label><input type="number" id="ccUnload" min="0.1" step="0.1" /></div>
+              <div class="field"><label for="ccOpen">เวลาเปิดรับ</label><input type="time" id="ccOpen" value="08:00" /></div>
+              <div class="field"><label for="ccClose">เวลาปิดรับ</label><input type="time" id="ccClose" value="17:00" /></div>
+              <div class="field full"><div style="display:flex; gap:16px; flex-wrap:wrap; font-size:14px;">
+                <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ccWeigh" style="width:auto;" /> เครื่องชั่งรถ</label>
+                <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ccDryer" style="width:auto;" /> เครื่องอบลดความชื้น</label>
+                <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ccCleaner" style="width:auto;" /> เครื่องคัด/ทำความสะอาด</label>
+                <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ccCross" style="width:auto;" /> ถ่ายสินค้าข้ามรถได้ (Cross-docking)</label>
+              </div></div>
+              <div class="field full"><label for="ccNote">หมายเหตุ</label><input type="text" id="ccNote" maxlength="500" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">เพิ่มจุดรวบรวม</button>
+          </form>
         </div>
 
         <div data-page-content="market" style="display:none;">
@@ -223,6 +293,7 @@
   <div class="toast" id="toast"></div>
   <script src="js/api.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
+  <script src="js/rice-ops.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

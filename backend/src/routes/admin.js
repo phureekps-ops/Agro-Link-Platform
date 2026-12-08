@@ -3418,6 +3418,9 @@ router.get('/fairness', async (req, res, next) => {
 //   GET /admin/rice-rounds                          รอบจัดหาทั้งหมด (ล่าสุดก่อน)
 //   GET /admin/rice-lots?status=&verification=      สต็อกข้าวรายล็อตของผู้ขายทุกราย (grant_rice_procurement.sql)
 //   PUT /admin/rice-lots/:id/verification           { verification: 'verified'|'self_declared', quality_status: 'pending'|'passed'|'failed', note }
+//   POST /admin/rice-lots/:id/quality-tests         ทีมงาน/ผู้ตรวจที่มอบหมายบันทึกผลตรวจ → ล็อตเป็น 'ตรวจแล้ว' ผ่าน/ไม่ผ่าน (grant_rice_procurement_phase2.sql)
+//   GET  /admin/rice-deliveries?flag=weight          เที่ยวส่งมอบที่น้ำหนักต้นทาง-ปลายทางต่างเกินเกณฑ์
+//   PUT  /admin/rice-deliveries/:id/weight-review    { note } ทีมงานตรวจแล้ว (ไม่ปรับยอด) → ผู้ซื้อยืนยันรับได้
 // ============================================================================
 router.get('/rice-brokers', async (req, res, next) => {
   try {
@@ -3535,6 +3538,96 @@ router.put('/rice-lots/:id/verification', async (req, res, next) => {
       return { lot_id: lot.lot_id, lot_no: lot.lot_no, verification: lot.verification, quality_status: lot.quality_status };
     });
     if (!row) return res.status(404).json({ error: 'lot_not_found' });
+    return res.json(row);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/rice-lots/:id/quality-tests', async (req, res, next) => {
+  // eslint-disable-next-line global-require
+  const RO = require('../lib/riceOps');
+  // eslint-disable-next-line global-require
+  const RL = require('../lib/riceLots');
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'lot_not_found' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const lot = (await client.query('SELECT * FROM procurement.rice_lot WHERE lot_id = $1 FOR UPDATE', [req.params.id])).rows[0];
+      if (!lot) return { status: 404, body: { error: 'lot_not_found' } };
+      const p = RO.readQualityTest(req.body || {}, { levelDefault: lot.product_form });
+      if (p.error) return { status: 400, body: { error: p.error, parameter: p.parameter } };
+      if (p.value.level !== lot.product_form) return { status: 409, body: { error: 'level_mismatch_lot' } };
+      const v = p.value;
+      await client.query('BEGIN');
+      try {
+        const t = (await client.query(
+          `INSERT INTO procurement.rice_quality_test (lot_id, level, parameters, result, inspector_role, inspector_name, instrument, lab_name, tested_at, note)
+           VALUES ($1, $2, $3, $4, 'platform', $5, $6, $7, $8, $9) RETURNING test_id`,
+          [lot.lot_id, v.level, JSON.stringify(v.params), v.result, v.name, v.instrument, v.lab, v.at.toISOString(), v.note],
+        )).rows[0];
+        for (const [f, kind] of [...v.files.map((x) => [x, 'quality_photo']), ...v.labFiles.map((x) => [x, 'lab_report'])]) {
+          // eslint-disable-next-line no-await-in-loop
+          await RO.attachFiles(client, null, [f], { lotId: lot.lot_id, kind });
+          // eslint-disable-next-line no-await-in-loop
+          await client.query('INSERT INTO procurement.rice_quality_file (test_id, file_id) VALUES ($1, $2)', [t.test_id, f]);
+        }
+        const qs = v.result === 'pass' ? 'passed' : 'failed';
+        const upd = (await client.query(
+          `UPDATE procurement.rice_lot SET quality_status = $2, verification = 'verified', verified_at = now(),
+                  verified_note = $3, moisture_percent = COALESCE($4, moisture_percent), updated_at = now() WHERE lot_id = $1 RETURNING *`,
+          [lot.lot_id, qs, `${v.name}${v.lab ? ` · ${v.lab}` : ''}${v.note ? ` · ${v.note}` : ''}`.slice(0, 500), v.params.moisture ?? null],
+        )).rows[0];
+        await RL.record(client, upd, 'quality', 0, { actorType: 'platform', refType: 'rice_quality_test', refId: t.test_id,
+          reason: `ผู้ตรวจ AgroLink: ${v.result === 'pass' ? 'ผ่าน' : 'ไม่ผ่าน'} · ${v.name}` });
+        await logAccess(client, 'write', 'procurement.rice_quality_test', t.test_id);
+        await client.query('COMMIT');
+        return { status: 201, body: { test_id: t.test_id, quality_status: qs, verification: 'verified' } };
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+    });
+    return res.status(out.status).json(out.body);
+  } catch (err) {
+    if (err && err.status && err.body) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+});
+
+router.get('/rice-deliveries', async (req, res, next) => {
+  const onlyFlag = req.query.flag === 'weight';
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT d.delivery_id, r.round_no, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on, d.quantity, d.status, d.weight_flag,
+              d.weight_diff_percent, r.weight_tolerance_percent, d.weight_review_note, d.weight_reviewed_at,
+              s.org_name AS supplier_name, b.org_name AS buyer_name,
+              (SELECT json_agg(json_build_object('side', t.side, 'ticket_no', t.ticket_no, 'net_kg', t.net_kg, 'data_source', t.data_source))
+                 FROM procurement.rice_weigh_ticket t WHERE t.delivery_id = d.delivery_id) AS tickets
+         FROM procurement.sourcing_delivery d
+         JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+         JOIN procurement.sourcing_allocation a ON a.allocation_id = d.allocation_id
+         JOIN identity.organization s ON s.org_id = a.mill_org_id
+         JOIN identity.organization b ON b.org_id = r.exporter_org_id
+        WHERE ($1 = false OR (d.weight_flag AND d.weight_reviewed_at IS NULL))
+        ORDER BY d.recorded_at DESC LIMIT 200`, [onlyFlag],
+    )).rows);
+    return res.json(rows);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/rice-deliveries/:id/weight-review', async (req, res, next) => {
+  const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'delivery_not_found' });
+  if (note.length < 2) return res.status(400).json({ error: 'note_required' });
+  try {
+    const row = await withSessionContext('platform', req.subject.subjectId, async (client) => {
+      const r = (await client.query(
+        `UPDATE procurement.sourcing_delivery SET weight_review_note = $2, weight_reviewed_at = now()
+          WHERE delivery_id = $1 AND weight_flag RETURNING delivery_id, weight_reviewed_at`, [req.params.id, note],
+      )).rows[0];
+      if (r) await logAccess(client, 'write', 'procurement.sourcing_delivery', r.delivery_id);
+      return r;
+    });
+    if (!row) return res.status(404).json({ error: 'flagged_delivery_not_found' });
     return res.json(row);
   } catch (err) {
     return next(err);

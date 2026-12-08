@@ -5,6 +5,8 @@ const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterData');
 const RS = require('../lib/riceSourcing');
 const RL = require('../lib/riceLots');
+const RO = require('../lib/riceOps');
+const objectStorage = require('../lib/storage');
 
 const router = express.Router();
 
@@ -33,6 +35,16 @@ const router = express.Router();
  *   GET/POST /lots, PUT /lots/:id, POST /lots/:id/adjust|block|unblock|close, GET /lots/:id/movements   ผู้ขาย: สต็อกรายล็อต
  *   POST /allocations/:id/deliveries            ผู้ขาย: บันทึกการส่งมอบแต่ละเที่ยว (ส่งบางส่วนได้ ไม่เกินปริมาณในใบสั่งซื้อ)
  *   POST /deliveries/:id/decision               ผู้ซื้อ: ยืนยันรับ / โต้แย้ง { confirm: true|false, note }
+ *
+ * ระยะ 2 (db/grant_rice_procurement_phase2.sql)
+ *   GET/POST /centers, PUT /centers/:id, POST /centers/:id/deactivate     จุดรวบรวมข้าว (ความจุ สต็อก พื้นที่ว่าง)
+ *   POST /lots/process                          รวม/ผสม/สี/ปรับปรุง → ล็อตใหม่ (จำล็อตต้นทาง + อัตราสูญเสีย)
+ *   GET  /lots/:id/trace                        สายล็อตต้นทาง/ปลายทาง
+ *   POST /lots/:id/quality-tests                ผู้ขายบันทึกผลตรวจของล็อตตน (ข้าวเปลือก/ข้าวสาร)
+ *   POST /deliveries/:id/tickets                ใบชั่ง: ต้นทาง (ผู้ขาย) / ปลายทาง (ผู้ซื้อ) — ต่างกันเกินเกณฑ์ = ติดธงรอทีมงาน
+ *   POST /deliveries/:id/quality-tests          ผู้ซื้อตรวจรับคุณภาพปลายทาง
+ *   GET  /files/:id                             ไฟล์หลักฐานที่ผูกกับรอบ/ล็อต (คู่สัญญาเปิดได้)
+ * ไฟล์ภาพ/ผลแล็บ: อัปโหลดที่ POST /storage/upload ก่อน แล้วส่ง file_id มากับรายการ (photo_file_ids / lab_report_file_ids)
  */
 router.use(requireAuth, requireOrganization);
 
@@ -46,7 +58,7 @@ const wrap = (fn) => async (req, res, next) => {
   try {
     await fn(req, res);
   } catch (err) {
-    if (err instanceof HttpError || err instanceof RL.LotError) return res.status(err.status).json(err.body);
+    if (err instanceof HttpError || err instanceof RL.LotError || err instanceof RO.OpsError) return res.status(err.status).json(err.body);
     return next(err);
   }
   return undefined;
@@ -108,7 +120,7 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   b.org_name AS broker_name, e.org_name AS exporter_name, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
   ps.parameters AS spec_parameters, r.parent_round_id, r.opened_by, pr.round_no AS parent_round_no,
   r.buyer_type, r.product_form, r.rice_type, r.variety, r.target_price, r.price_basis_pref, r.supplier_types,
-  r.allocation_method, r.contract_kind, r.finance_required, r.notes`;
+  r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent`;
 const ROUND_FROM = `procurement.sourcing_round r
   LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
   JOIN identity.organization e ON e.org_id = r.exporter_org_id
@@ -180,7 +192,17 @@ const DELIVERY_SUMS = `(SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sou
 async function deliveryRows(client, roundId, millOrgId = null) {
   return (await client.query(
     `SELECT d.delivery_id, d.allocation_id, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on, d.quantity, d.ticket_ref,
-            d.vehicle_plate, d.note, d.status, d.recorded_at, d.buyer_decided_at, d.buyer_note, m.org_name AS supplier_name
+            d.vehicle_plate, d.note, d.status, d.recorded_at, d.buyer_decided_at, d.buyer_note, m.org_name AS supplier_name,
+            d.weight_flag, d.weight_diff_percent, d.weight_review_note, d.weight_reviewed_at, d.received_by, d.received_at,
+            (SELECT COALESCE(json_agg(json_build_object('side', t.side, 'ticket_no', t.ticket_no, 'weighbridge', t.weighbridge,
+                     'gross_kg', t.gross_kg, 'tare_kg', t.tare_kg, 'net_kg', t.net_kg, 'weighed_at', t.weighed_at, 'data_source', t.data_source)
+                     ORDER BY t.side DESC), '[]'::json) FROM procurement.rice_weigh_ticket t WHERE t.delivery_id = d.delivery_id) AS tickets,
+            (SELECT COALESCE(json_agg(json_build_object('file_id', a.file_id, 'kind', a.kind)), '[]'::json)
+               FROM procurement.rice_delivery_file f JOIN procurement.rice_attachment a ON a.file_id = f.file_id
+              WHERE f.delivery_id = d.delivery_id) AS files,
+            (SELECT COALESCE(json_agg(json_build_object('test_id', q.test_id, 'level', q.level, 'result', q.result, 'parameters', q.parameters,
+                     'inspector_role', q.inspector_role, 'inspector_name', q.inspector_name, 'tested_at', q.tested_at)), '[]'::json)
+               FROM procurement.rice_quality_test q WHERE q.delivery_id = d.delivery_id) AS tests
        FROM procurement.sourcing_delivery d
        JOIN procurement.sourcing_allocation a ON a.allocation_id = d.allocation_id
        JOIN identity.organization m ON m.org_id = a.mill_org_id
@@ -268,6 +290,8 @@ function readBuyerExtras(b, { defaultMethod }) {
     supplierTypes: Array.isArray(b.supplier_types) && b.supplier_types.length ? [...new Set(b.supplier_types.map(String))] : ['Mill'],
     method: str(b.allocation_method) || defaultMethod, contractKind: str(b.contract_kind) || 'spot',
     finance: b.finance_required === true, notes: str(b.notes) || null,
+    tolerance: b.weight_tolerance_percent === undefined || b.weight_tolerance_percent === null || b.weight_tolerance_percent === ''
+      ? null : Number(b.weight_tolerance_percent),
     schedule: Array.isArray(b.schedule) ? b.schedule : [],
   };
   if (!['export', 'domestic'].includes(x.buyerType)) fail(400, 'invalid_buyer_type');
@@ -280,6 +304,7 @@ function readBuyerExtras(b, { defaultMethod }) {
   if (!['landed_cost', 'score'].includes(x.method)) fail(400, 'invalid_allocation_method');
   if (!['spot', 'standing'].includes(x.contractKind)) fail(400, 'invalid_contract_kind');
   if (x.notes && x.notes.length > 1000) fail(400, 'invalid_notes');
+  if (x.tolerance !== null && !(x.tolerance >= 0 && x.tolerance <= 10)) fail(400, 'invalid_weight_tolerance');
   if (x.schedule.length > 60) fail(400, 'invalid_schedule');
   return x;
 }
@@ -302,6 +327,11 @@ function checkSchedule(x, v) {
   if (total > v.quantity + 1e-9) fail(400, 'schedule_exceeds_quantity', { total, quantity: v.quantity });
   if (x.contractKind === 'standing' && lines.length < 2) fail(400, 'standing_order_needs_schedule');
   return lines;
+}
+async function setTolerance(client, roundId, x) {
+  if (x.tolerance !== null) {
+    await client.query('UPDATE procurement.sourcing_round SET weight_tolerance_percent = $2 WHERE round_id = $1', [roundId, x.tolerance]);
+  }
 }
 async function insertSchedule(client, roundId, lines) {
   for (const l of lines) {
@@ -346,6 +376,7 @@ router.post('/rounds', wrap(async (req, res) => {
         x.supplierTypes, x.method, x.contractKind, x.finance, x.notes],
     )).rows[0];
     await insertSchedule(client, row.round_id, sched);
+    await setTolerance(client, row.round_id, x);
     await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
     return row;
   });
@@ -812,7 +843,16 @@ router.get('/allocations/mine', wrap(async (req, res) => {
         WHERE a.mill_org_id = $1 AND a.state <> 'proposed'
         ORDER BY a.created_at DESC LIMIT 200`, [me],
     )).rows;
-    return rows.map((a) => ({ ...a, commission_amount: commissionOf(a, a.quantity, a.unit_price) }));
+    // เที่ยวส่งมอบของผู้ขายรายนี้ (ใบชั่ง · ภาพ · ผลตรวจ) — ใช้บันทึกใบชั่งต้นทางและดูผลรับของผู้ซื้อ
+    const byAlloc = new Map();
+    for (const rid of [...new Set(rows.filter((a) => a.po_number).map((a) => a.round_id))]) {
+      // eslint-disable-next-line no-await-in-loop
+      for (const d of await deliveryRows(client, rid, me)) {
+        if (!byAlloc.has(d.allocation_id)) byAlloc.set(d.allocation_id, []);
+        byAlloc.get(d.allocation_id).push(d);
+      }
+    }
+    return rows.map((a) => ({ ...a, commission_amount: commissionOf(a, a.quantity, a.unit_price), deliveries: byAlloc.get(a.allocation_id) || [] }));
   });
   res.json(out);
 }));
@@ -905,6 +945,7 @@ router.post('/requirements', wrap(async (req, res) => {
         x.buyerType, x.form, x.riceType, x.variety, x.target, x.basisPref, x.supplierTypes, x.method, x.contractKind, x.finance, x.notes],
     )).rows[0];
     await insertSchedule(client, row.round_id, sched);
+    await setTolerance(client, row.round_id, x);
     await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
     return row;
   });
@@ -936,11 +977,15 @@ router.post('/lots', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const p = RL.readLot(req.body || {});
   if (p.error) fail(400, p.error);
+  const centerId = str(req.body && req.body.center_id) || null;
+  if (centerId && !UUID_RE.test(centerId)) fail(400, 'center_not_found');
   const out = await db(req, async (client) => {
     need(await loadMe(client, me), 'supplier');
     await client.query('BEGIN');
     try {
+      if (centerId) await RO.checkCenter(client, me, centerId, p.value.onHand);
       const lot = await RL.createLot(client, me, p.value);
+      if (centerId) await client.query('UPDATE procurement.rice_lot SET center_id = $2 WHERE lot_id = $1', [lot.lot_id, centerId]);
       await logAccess(client, 'write', 'procurement.rice_lot', lot.lot_id);
       await client.query('COMMIT');
       return lotOut(client, lot.lot_id);
@@ -988,11 +1033,8 @@ router.put('/lots/:id', wrap(async (req, res) => {
   res.json(out);
 }));
 
-const LOT_ACTIONS = { adjust: 'adjust', block: 'block', unblock: 'unblock', close: 'close' };
-router.post('/lots/:id/:action', wrap(async (req, res) => {
+const lotAction = (kind) => wrap(async (req, res) => {
   const me = req.subject.subjectId;
-  const kind = LOT_ACTIONS[req.params.action];
-  if (!kind) fail(404, 'not_found');
   const b = req.body || {};
   const qty = Number(b.qty);
   const reason = str(b.reason).slice(0, 500);
@@ -1013,7 +1055,8 @@ router.post('/lots/:id/:action', wrap(async (req, res) => {
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
   });
   res.json(out);
-}));
+});
+['adjust', 'block', 'unblock', 'close'].forEach((k) => router.post(`/lots/:id/${k}`, lotAction(k)));
 
 router.get('/lots/:id/movements', wrap(async (req, res) => {
   const me = req.subject.subjectId;
@@ -1041,8 +1084,9 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
   const b = req.body || {};
   const d = {
     on: str(b.delivered_on), qty: Number(b.quantity), ticket: str(b.ticket_ref) || null, plate: str(b.vehicle_plate) || null,
-    note: str(b.note) || null,
+    note: str(b.note) || null, files: Array.isArray(b.photo_file_ids) ? [...new Set(b.photo_file_ids.map(String))] : [],
   };
+  if (d.files.length > 8 || !d.files.every((f) => UUID_RE.test(f))) fail(400, 'invalid_files');
   if (!DATE_RE.test(d.on) || d.on > todayBkk()) fail(400, 'invalid_delivered_on');
   if (!(d.qty > 0) || d.qty > 1e6) fail(400, 'invalid_quantity');
   if (d.ticket && d.ticket.length > 100) fail(400, 'invalid_ticket_ref');
@@ -1076,6 +1120,7 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING delivery_id, status`,
         [a.allocation_id, a.round_id, d.on, d.qty, d.ticket, d.plate, d.note],
       )).rows[0];
+      await linkDeliveryFiles(client, me, row.delivery_id, a.round_id, d.files, 'loading_photo');
       await logAccess(client, 'write', 'procurement.sourcing_delivery', row.delivery_id);
       await client.query('COMMIT');
       return { ...row, remaining: RS.r2(remaining - d.qty) };
@@ -1090,22 +1135,298 @@ router.post('/deliveries/:id/decision', wrap(async (req, res) => {
   needUuid(req.params.id, 'delivery_not_found');
   const confirm = req.body && req.body.confirm === true;
   const note = str(req.body && req.body.note).slice(0, 500) || null;
+  const receivedBy = str(req.body && req.body.received_by).slice(0, 200) || null;
+  const podFiles = Array.isArray(req.body && req.body.photo_file_ids) ? [...new Set(req.body.photo_file_ids.map(String))] : [];
   if (!confirm && !note) fail(400, 'reason_required');
+  if (podFiles.length > 8 || !podFiles.every((f) => UUID_RE.test(f))) fail(400, 'invalid_files');
   const out = await db(req, async (client) => {
     need(await loadMe(client, me), 'exporter');
     const d = (await client.query(
-      `SELECT d.delivery_id, d.status FROM procurement.sourcing_delivery d
+      `SELECT d.delivery_id, d.status, d.round_id, d.weight_flag, d.weight_reviewed_at FROM procurement.sourcing_delivery d
          JOIN procurement.sourcing_round r ON r.round_id = d.round_id
         WHERE d.delivery_id = $1 AND r.exporter_org_id = $2 FOR UPDATE OF d`, [req.params.id, me],
     )).rows[0];
     if (!d) fail(404, 'delivery_not_found');
     if (d.status !== 'recorded') fail(409, 'delivery_already_decided', { status: d.status });
-    await client.query(
-      `UPDATE procurement.sourcing_delivery SET status = $2, buyer_decided_at = now(), buyer_note = $3 WHERE delivery_id = $1`,
-      [d.delivery_id, confirm ? 'confirmed' : 'disputed', note],
-    );
+    // e-POD: ยืนยันรับต้องระบุชื่อผู้รับสินค้าปลายทาง
+    if (confirm && (!receivedBy || receivedBy.length < 2)) fail(400, 'received_by_required');
+    // น้ำหนักต้นทาง-ปลายทางต่างกันเกินเกณฑ์: ทีมงานต้องตรวจก่อนจึงยืนยันรับได้ (โต้แย้งได้ทันที) — ระบบไม่ปรับยอดเอง
+    if (confirm && d.weight_flag && !d.weight_reviewed_at) fail(409, 'weight_review_pending');
+    await client.query('BEGIN');
+    try {
+      await client.query(
+        `UPDATE procurement.sourcing_delivery SET status = $2, buyer_decided_at = now(), buyer_note = $3,
+                received_by = $4, received_at = CASE WHEN $2 = 'confirmed' THEN now() ELSE received_at END WHERE delivery_id = $1`,
+        [d.delivery_id, confirm ? 'confirmed' : 'disputed', note, confirm ? receivedBy : null],
+      );
+      await linkDeliveryFiles(client, me, d.delivery_id, d.round_id, podFiles, 'pod_photo');
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
     await logAccess(client, 'write', 'procurement.sourcing_delivery', d.delivery_id);
     return { status: confirm ? 'confirmed' : 'disputed' };
+  });
+  res.json(out);
+}));
+
+// ---------------------------------------------------------------- ระยะ 2: ไฟล์หลักฐาน · ใบชั่ง · ผลตรวจ · จุดรวบรวม · รวม/ผสมล็อต
+
+async function linkDeliveryFiles(client, me, deliveryId, roundId, files, kind) {
+  if (!files.length) return;
+  await RO.attachFiles(client, me, files, { roundId, kind });
+  for (const f of files) {
+    // eslint-disable-next-line no-await-in-loop
+    await client.query('INSERT INTO procurement.rice_delivery_file (delivery_id, file_id) VALUES ($1, $2)', [deliveryId, f]);
+  }
+}
+/** เที่ยวส่งมอบ + บทบาทของผู้เรียก (supplier = ผู้ขายของเที่ยวนี้ · buyer = ผู้ซื้อของรอบ) */
+async function loadDeliveryFor(client, me, id) {
+  needUuid(id, 'delivery_not_found');
+  const d = (await client.query(
+    `SELECT d.*, a.mill_org_id, a.lot_id, r.exporter_org_id, r.weight_tolerance_percent, r.product_form
+       FROM procurement.sourcing_delivery d
+       JOIN procurement.sourcing_allocation a ON a.allocation_id = d.allocation_id
+       JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+      WHERE d.delivery_id = $1 FOR UPDATE OF d`, [id],
+  )).rows[0];
+  if (!d) fail(404, 'delivery_not_found');
+  const role = d.mill_org_id === me ? 'supplier' : (d.exporter_org_id === me ? 'buyer' : null);
+  if (!role) fail(404, 'delivery_not_found');
+  return { d, role };
+}
+
+/** POST /ricetrade/deliveries/:id/tickets — ใบชั่ง { side, ticket_no, weighbridge?, gross_kg, tare_kg, weighed_at?, data_source?, photo_file_ids? }
+ *  ต้นทาง = ผู้ขาย · ปลายทาง = ผู้ซื้อ · เที่ยวละ 1 ใบต่อฝั่ง (แก้ไม่ได้) · ครบสองฝั่งแล้วเทียบน้ำหนักสุทธิ */
+router.post('/deliveries/:id/tickets', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const p = RO.readTicket(req.body || {});
+  if (p.error) fail(400, p.error);
+  const v = p.value;
+  const out = await db(req, async (client) => {
+    await client.query('BEGIN');
+    try {
+      const { d, role } = await loadDeliveryFor(client, me, req.params.id);
+      if ((v.side === 'origin' && role !== 'supplier') || (v.side === 'destination' && role !== 'buyer')) fail(403, 'wrong_side_for_role', { role });
+      if (d.status !== 'recorded') fail(409, 'delivery_already_decided', { status: d.status });
+      const dup = (await client.query('SELECT 1 FROM procurement.rice_weigh_ticket WHERE delivery_id = $1 AND side = $2', [d.delivery_id, v.side])).rows[0];
+      if (dup) fail(409, 'ticket_already_recorded');
+      const t = (await client.query(
+        `INSERT INTO procurement.rice_weigh_ticket (delivery_id, side, ticket_no, weighbridge, gross_kg, tare_kg, weighed_at, data_source, recorded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ticket_id, net_kg`,
+        [d.delivery_id, v.side, v.no, v.bridge, v.gross, v.tare, v.at.toISOString(), v.source, me],
+      )).rows[0];
+      await linkDeliveryFiles(client, me, d.delivery_id, d.round_id, v.files, 'weigh_photo');
+      const both = (await client.query(
+        `SELECT max(net_kg) FILTER (WHERE side = 'origin') AS o, max(net_kg) FILTER (WHERE side = 'destination') AS d
+           FROM procurement.rice_weigh_ticket WHERE delivery_id = $1`, [d.delivery_id],
+      )).rows[0];
+      let check = null;
+      if (both.o && both.d) {
+        check = RO.weightCheck(both.o, both.d, d.weight_tolerance_percent);
+        await client.query('UPDATE procurement.sourcing_delivery SET weight_diff_percent = $2, weight_flag = $3 WHERE delivery_id = $1',
+          [d.delivery_id, check.diffPercent, check.flag]);
+      }
+      await logAccess(client, 'write', 'procurement.rice_weigh_ticket', t.ticket_id);
+      await client.query('COMMIT');
+      return { ticket_id: t.ticket_id, net_kg: Number(t.net_kg), weight_check: check && { ...check, tolerance_percent: Number(d.weight_tolerance_percent) } };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  });
+  res.status(201).json(out);
+}));
+
+async function insertTest(client, target, v, who) {
+  const t = (await client.query(
+    `INSERT INTO procurement.rice_quality_test
+       (lot_id, delivery_id, level, parameters, result, inspector_role, inspector_org_id, inspector_name, instrument, lab_name, tested_at, note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING test_id`,
+    [target.lotId || null, target.deliveryId || null, v.level, JSON.stringify(v.params), v.result, who.role, who.orgId || null,
+      v.name, v.instrument, v.lab, v.at.toISOString(), v.note],
+  )).rows[0];
+  const files = [...v.files.map((f) => [f, 'quality_photo']), ...v.labFiles.map((f) => [f, 'lab_report'])];
+  for (const [f, kind] of files) {
+    // eslint-disable-next-line no-await-in-loop
+    await RO.attachFiles(client, who.orgId || null, [f], { roundId: target.roundId || null, lotId: target.lotId || null, kind });
+    // eslint-disable-next-line no-await-in-loop
+    await client.query('INSERT INTO procurement.rice_quality_file (test_id, file_id) VALUES ($1, $2)', [t.test_id, f]);
+  }
+  return t;
+}
+
+/** POST /ricetrade/lots/:id/quality-tests — ผู้ขายบันทึกผลตรวจของล็อตตน (ไม่เปลี่ยนสถานะ "ตรวจแล้ว" — ต้องเป็นทีมงาน) */
+router.post('/lots/:id/quality-tests', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    const lot = await myLot(client, me, req.params.id);
+    const p = RO.readQualityTest(req.body || {}, { levelDefault: lot.product_form });
+    if (p.error) fail(400, p.error, p.parameter ? { parameter: p.parameter, allowed: p.allowed } : {});
+    if (p.value.level !== lot.product_form) fail(409, 'level_mismatch_lot', { lot_form: lot.product_form });
+    await client.query('BEGIN');
+    try {
+      const t = await insertTest(client, { lotId: lot.lot_id }, p.value, { role: 'supplier', orgId: me });
+      await RL.record(client, lot, 'quality', 0, { actorId: me, refType: 'rice_quality_test', refId: t.test_id,
+        reason: `ผู้ขายตรวจเอง ${p.value.result === 'pass' ? 'ผ่าน' : 'ไม่ผ่าน'} · ${p.value.name}` });
+      await client.query('COMMIT');
+      return t;
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  });
+  res.status(201).json(out);
+}));
+
+/** POST /ricetrade/deliveries/:id/quality-tests — ผู้ซื้อตรวจรับปลายทาง (ระดับตามรูปแบบข้าวของความต้องการ) */
+router.post('/deliveries/:id/quality-tests', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    await client.query('BEGIN');
+    try {
+      const { d, role } = await loadDeliveryFor(client, me, req.params.id);
+      if (role !== 'buyer') fail(403, 'buyer_only');
+      const p = RO.readQualityTest(req.body || {}, { levelDefault: d.product_form });
+      if (p.error) fail(400, p.error, p.parameter ? { parameter: p.parameter, allowed: p.allowed } : {});
+      const t = await insertTest(client, { deliveryId: d.delivery_id, roundId: d.round_id }, p.value, { role: 'buyer', orgId: me });
+      await logAccess(client, 'write', 'procurement.rice_quality_test', t.test_id);
+      await client.query('COMMIT');
+      return t;
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  });
+  res.status(201).json(out);
+}));
+
+/** GET /ricetrade/files/:id — ไฟล์หลักฐาน: เจ้าของล็อต · ผู้ซื้อ/หยงของรอบ · ผู้ขายที่ได้รับจัดสรรในรอบ · ผู้ซื้อของรอบที่จัดสรรจากล็อตนั้น */
+router.get('/files/:id', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'file_not_found');
+  const f = await db(req, async (client) => (await client.query(
+    `SELECT fo.storage_path, fo.content_type, fo.original_filename FROM procurement.rice_attachment a
+       JOIN storage.file_object fo ON fo.file_id = a.file_id
+       LEFT JOIN procurement.sourcing_round r ON r.round_id = a.round_id
+       LEFT JOIN procurement.rice_lot l ON l.lot_id = a.lot_id
+      WHERE a.file_id = $1 AND (
+            l.supplier_org_id = $2 OR r.exporter_org_id = $2 OR r.broker_org_id = $2
+         OR EXISTS (SELECT 1 FROM procurement.sourcing_allocation x WHERE x.round_id = a.round_id AND x.mill_org_id = $2 AND x.state = 'accepted')
+         OR EXISTS (SELECT 1 FROM procurement.sourcing_allocation x JOIN procurement.sourcing_round rr ON rr.round_id = x.round_id
+                     WHERE x.lot_id = a.lot_id AND x.state = 'accepted' AND rr.exporter_org_id = $2))`, [req.params.id, me],
+  )).rows[0]);
+  if (!f) fail(404, 'file_not_found');
+  const buf = await objectStorage.readFile(f.storage_path);
+  res.setHeader('Content-Type', f.content_type);
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.original_filename)}"`);
+  res.send(buf);
+}));
+
+// จุดรวบรวมข้าว
+const CENTER_COLS = `cc.center_id, cc.name, cc.kind, cc.address, cc.province, cc.capacity_tons, cc.unload_tons_per_day, cc.receiving_days,
+  to_char(cc.open_time, 'HH24:MI') AS open_time, to_char(cc.close_time, 'HH24:MI') AS close_time, cc.has_weighbridge, cc.has_dryer,
+  cc.has_cleaner, cc.cross_docking, cc.active, cc.note,
+  COALESCE((SELECT SUM(l.on_hand) FROM procurement.rice_lot l WHERE l.center_id = cc.center_id AND l.status = 'active'), 0) AS stock_tons,
+  (SELECT count(*)::int FROM procurement.rice_lot l WHERE l.center_id = cc.center_id AND l.status = 'active') AS lot_count`;
+const centerParams = (v) => [v.name, v.kind, v.address, v.province, v.capacity, v.unload, v.days, v.open, v.close, v.weighbridge, v.dryer,
+  v.cleaner, v.crossDock, v.note];
+const centerOut = (c) => ({ ...c, free_tons: RS.r2(Number(c.capacity_tons) - Number(c.stock_tons)) });
+
+router.get('/centers', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    return (await client.query(`SELECT ${CENTER_COLS} FROM procurement.rice_collection_center cc WHERE cc.org_id = $1 ORDER BY cc.active DESC, cc.name`, [me]))
+      .rows.map(centerOut);
+  });
+  res.json(out);
+}));
+router.post('/centers', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const p = RO.readCenter(req.body || {});
+  if (p.error) fail(400, p.error);
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    const row = (await client.query(
+      `INSERT INTO procurement.rice_collection_center (org_id, name, kind, address, province, capacity_tons, unload_tons_per_day, receiving_days,
+         open_time, close_time, has_weighbridge, has_dryer, has_cleaner, cross_docking, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING center_id`, [me, ...centerParams(p.value)],
+    )).rows[0];
+    await logAccess(client, 'write', 'procurement.rice_collection_center', row.center_id);
+    return centerOut((await client.query(`SELECT ${CENTER_COLS} FROM procurement.rice_collection_center cc WHERE cc.center_id = $1`, [row.center_id])).rows[0]);
+  });
+  res.status(201).json(out);
+}));
+router.put('/centers/:id', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'center_not_found');
+  const p = RO.readCenter(req.body || {});
+  if (p.error) fail(400, p.error);
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    const s = await RO.centerStock(client, req.params.id);
+    if (s && p.value.capacity + 1e-9 < s.stock) fail(409, 'capacity_below_stock', { stock: s.stock });
+    const x = await client.query(
+      `UPDATE procurement.rice_collection_center SET name = $3, kind = $4, address = $5, province = $6, capacity_tons = $7, unload_tons_per_day = $8,
+              receiving_days = $9, open_time = $10, close_time = $11, has_weighbridge = $12, has_dryer = $13, has_cleaner = $14,
+              cross_docking = $15, note = $16, updated_at = now()
+        WHERE center_id = $1 AND org_id = $2 AND active`, [req.params.id, me, ...centerParams(p.value)],
+    );
+    if (!x.rowCount) fail(404, 'center_not_found');
+    return centerOut((await client.query(`SELECT ${CENTER_COLS} FROM procurement.rice_collection_center cc WHERE cc.center_id = $1`, [req.params.id])).rows[0]);
+  });
+  res.json(out);
+}));
+router.post('/centers/:id/deactivate', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'center_not_found');
+  await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    const s = await RO.centerStock(client, req.params.id);
+    if (s && s.stock > 0) fail(409, 'center_has_stock', { stock: s.stock });
+    const x = await client.query('UPDATE procurement.rice_collection_center SET active = false, updated_at = now() WHERE center_id = $1 AND org_id = $2 AND active', [req.params.id, me]);
+    if (!x.rowCount) fail(404, 'center_not_found');
+  });
+  res.json({ active: false });
+}));
+
+/**
+ * POST /ricetrade/lots/process — { process: merge|blend|mill|clean, sources: [{ lot_id, qty }], output_qty, processed_at?, place,
+ *   responsible, note?, center_id?, + ข้อมูลล็อตใหม่: rice_type (blend/mill), variety, harvest_season, warehouse_name,
+ *   warehouse_address, province, moisture_percent, quality, asking_price, available_from }
+ */
+router.post('/lots/process', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const p = RO.readProcess(b);
+  if (p.error) fail(400, p.error, p.input ? { input: p.input } : {});
+  const meta = RL.readLot({ ...b, product_form: 'milled', rice_type: RL.RICE_TYPES.includes(str(b.rice_type)) ? str(b.rice_type) : 'other', on_hand: p.value.output });
+  if (meta.error) fail(400, meta.error);
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'supplier');
+    await client.query('BEGIN');
+    try {
+      const r = await RO.processLots(client, me, p.value, { ...meta.value, riceType: str(b.rice_type) || null, variety: str(b.variety) || null });
+      await logAccess(client, 'write', 'procurement.rice_lot', r.child.lot_id);
+      await client.query('COMMIT');
+      return { ...(await lotOut(client, r.child.lot_id)), loss_percent: r.loss_percent };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  });
+  res.status(201).json(out);
+}));
+
+/** GET /ricetrade/lots/:id/trace — เจ้าของล็อต หรือผู้ซื้อที่ได้รับข้าวจากล็อตนี้ */
+router.get('/lots/:id/trace', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'lot_not_found');
+  const out = await db(req, async (client) => {
+    const lot = (await client.query(
+      `SELECT l.lot_id, l.lot_no, l.supplier_org_id, l.product_form, l.rice_type, l.variety, l.origin_kind, l.quality_status, l.verification
+         FROM procurement.rice_lot l WHERE l.lot_id = $1 AND (l.supplier_org_id = $2 OR EXISTS (
+           SELECT 1 FROM procurement.sourcing_allocation x JOIN procurement.sourcing_round r ON r.round_id = x.round_id
+            WHERE x.lot_id = l.lot_id AND x.state = 'accepted' AND r.exporter_org_id = $2))`, [req.params.id, me],
+    )).rows[0];
+    if (!lot) fail(404, 'lot_not_found');
+    const t = await RO.trace(client, lot.lot_id);
+    const tests = (await client.query(
+      `SELECT q.test_id, q.lot_id, q.level, q.parameters, q.result, q.inspector_role, q.inspector_name, q.instrument, q.lab_name, q.tested_at,
+              (SELECT COALESCE(json_agg(json_build_object('file_id', f.file_id, 'kind', a.kind)), '[]'::json)
+                 FROM procurement.rice_quality_file f JOIN procurement.rice_attachment a ON a.file_id = f.file_id WHERE f.test_id = q.test_id) AS files
+         FROM procurement.rice_quality_test q WHERE q.lot_id = ANY($1::uuid[]) ORDER BY q.tested_at DESC`,
+      [[lot.lot_id, ...t.sources.map((x) => x.lot_id)]],
+    )).rows;
+    return { lot, ...t, tests };
   });
   res.json(out);
 }));

@@ -220,10 +220,10 @@ test('ระบบรวบรวมข้าว ระยะ 1: ผู้ซื
     await call(M.tok, 'POST', `/ricetrade/deliveries/${d1.delivery_id}/decision`, { confirm: true }, 403);
     assert.equal((await call(D.tok, 'POST', `/ricetrade/deliveries/${d1.delivery_id}/decision`, { confirm: false }, 400)).error, 'reason_required');
     await call(D.tok, 'POST', `/ricetrade/deliveries/${d1.delivery_id}/decision`, { confirm: false, note: 'น้ำหนักปลายทางขาด 2 ตัน รอตรวจใบชั่ง' });
-    assert.equal((await call(D.tok, 'POST', `/ricetrade/deliveries/${d1.delivery_id}/decision`, { confirm: true }, 409)).error, 'delivery_already_decided');
+    assert.equal((await call(D.tok, 'POST', `/ricetrade/deliveries/${d1.delivery_id}/decision`, { confirm: true, received_by: 'คุณรับของ' }, 409)).error, 'delivery_already_decided');
     const d2 = await rec({ delivered_on: day(0), quantity: 300, ticket_ref: 'WB-0002' });
     assert.equal(d2.remaining, 500);
-    await call(D.tok, 'POST', `/ricetrade/deliveries/${d2.delivery_id}/decision`, { confirm: true });
+    await call(D.tok, 'POST', `/ricetrade/deliveries/${d2.delivery_id}/decision`, { confirm: true, received_by: 'คุณรับของ' });
     const v = await call(D.tok, 'GET', `/ricetrade/rounds/${reqId}`);
     assert.equal(v.deliveries.length, 2);
     const am = v.allocations.find((a) => a.allocation_id === aM.allocation_id);

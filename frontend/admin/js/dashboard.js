@@ -3063,13 +3063,98 @@ async function loadRiceTrade() {
   } catch (err) {
     rl.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
   }
-  await loadRiceLots();
+  await Promise.all([loadRiceLots(), loadRiceWeights()]);
 }
+const RICE_QP = {
+  paddy: [["moisture", "ความชื้น"], ["foreign_matter", "สิ่งเจือปน"], ["shrunken", "เมล็ดลีบ"], ["damaged", "เมล็ดเสีย"], ["red_kernel", "ข้าวแดง"], ["purity", "ความบริสุทธิ์"]],
+  milled: [["moisture", "ความชื้น"], ["broken", "ข้าวหัก"], ["whole", "ต้นข้าว"], ["yellow", "เมล็ดเหลือง"], ["foreign_matter", "สิ่งเจือปน"], ["chalky", "ท้องไข่"], ["damaged", "เมล็ดเสีย"], ["purity", "ความบริสุทธิ์"]],
+};
+let RICE_LOTS = [];
+function renderRiceQtParams() {
+  const sel = document.getElementById("rqtLot");
+  const box = document.getElementById("rqtParams");
+  if (!sel || !box) return;
+  const l = RICE_LOTS.find((x) => x.lot_id === sel.value);
+  box.innerHTML = l ? RICE_QP[l.product_form].map(([k, t]) => `<div class="field"><label>${t} %</label><input type="number" min="0" max="100" step="0.01" data-rqt="${k}"></div>`).join("") : "";
+}
+document.getElementById("rqtLot")?.addEventListener("change", renderRiceQtParams);
+document.getElementById("rqtSave")?.addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  const id = document.getElementById("rqtLot").value;
+  if (!id) { toast("เลือกล็อต", true); return; }
+  const l = RICE_LOTS.find((x) => x.lot_id === id);
+  const parameters = {};
+  document.querySelectorAll("[data-rqt]").forEach((i) => { if (i.value.trim() !== "") parameters[i.dataset.rqt] = Number(i.value); });
+  const v = (x) => document.getElementById(x).value.trim();
+  if (!Object.keys(parameters).length) { toast("กรอกค่าที่ตรวจอย่างน้อย 1 รายการ", true); return; }
+  if (v("rqtName").length < 2) { toast("กรอกชื่อผู้ตรวจ", true); return; }
+  b.disabled = true;
+  try {
+    const r = await AgroLinkAdminAPI.post(`/admin/rice-lots/${id}/quality-tests`, {
+      level: l.product_form, parameters, result: v("rqtResult"), inspector_name: v("rqtName"), instrument: v("rqtInst"), lab_name: v("rqtLab"), note: v("rqtNote"),
+    });
+    toast(`บันทึกผลตรวจ ${l.lot_no} แล้ว — ${r.quality_status === "passed" ? "ผ่าน" : "ไม่ผ่าน"}`);
+    document.querySelectorAll("[data-rqt]").forEach((i) => { i.value = ""; });
+    document.getElementById("rqtNote").value = "";
+    await loadRiceLots();
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${err.message || ""}`, true);
+  }
+  b.disabled = false;
+});
+async function loadRiceWeights() {
+  const el = document.getElementById("riceWeightList");
+  if (!el) return;
+  try {
+    const rows = await AgroLinkAdminAPI.get("/admin/rice-deliveries?flag=weight");
+    const kg = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 0 });
+    const SRC = { manual: "กรอกเอง", excel: "ไฟล์ Excel", serial: "เครื่องชั่งต่อตรง", api: "ระบบเครื่องชั่ง" };
+    el.innerHTML = rows.length ? rows.map((d) => {
+      const t = (side) => (d.tickets || []).find((x) => x.side === side);
+      const o = t("origin"); const x = t("destination");
+      const k = escapeHtml(d.delivery_id);
+      return `
+      <div class="item-card">
+        <div class="row"><span class="title">${escapeHtml(d.round_no)} · ${escapeHtml(d.supplier_name)} → ${escapeHtml(d.buyer_name)}</span><span class="badge status-declined">ต่าง ${Number(d.weight_diff_percent).toLocaleString("th-TH", { maximumFractionDigits: 3 })}% (เกณฑ์ ${Number(d.weight_tolerance_percent)}%)</span></div>
+        <div class="detail-line">ส่ง ${escapeHtml(d.delivered_on)} · ${Number(d.quantity).toLocaleString("th-TH")} ตัน</div>
+        <div class="detail-line">ต้นทาง ${o ? `ใบ ${escapeHtml(o.ticket_no)} สุทธิ <strong>${kg(o.net_kg)} กก.</strong> (${escapeHtml(SRC[o.data_source] || o.data_source)})` : "-"} · ปลายทาง ${x ? `ใบ ${escapeHtml(x.ticket_no)} สุทธิ <strong>${kg(x.net_kg)} กก.</strong> (${escapeHtml(SRC[x.data_source] || x.data_source)})` : "-"}${o && x ? ` · ต่าง ${kg(Number(o.net_kg) - Number(x.net_kg))} กก.` : ""}</div>
+        <div class="action-row"><input type="text" maxlength="500" placeholder="ผลการตรวจ เช่น ตรวจภาพใบชั่งแล้ว ความชื้นลดระหว่างขนส่ง" data-rw-note="${k}" style="flex:1; min-width:240px;">
+          <button type="button" class="btn btn-primary btn-sm" data-rw-save="${k}">บันทึกผลตรวจน้ำหนัก</button></div>
+      </div>`;
+    }).join("") : '<div class="empty-state">ไม่มีรายการน้ำหนักต่างเกินเกณฑ์ที่รอตรวจ</div>';
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
+  }
+}
+document.getElementById("riceWeightList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rw-save]");
+  if (!b) return;
+  const id = b.dataset.rwSave;
+  const note = document.querySelector(`[data-rw-note="${CSS.escape(id)}"]`).value.trim();
+  if (note.length < 2) { toast("ใส่ผลการตรวจก่อน", true); return; }
+  b.disabled = true;
+  try {
+    await AgroLinkAdminAPI.put(`/admin/rice-deliveries/${id}/weight-review`, { note });
+    toast("บันทึกผลตรวจน้ำหนักแล้ว — ผู้ซื้อยืนยันรับหรือโต้แย้งต่อได้");
+    await loadRiceWeights();
+  } catch (err) {
+    toast(`บันทึกไม่สำเร็จ: ${err.message || ""}`, true);
+    b.disabled = false;
+  }
+});
 async function loadRiceLots() {
   const el = document.getElementById("riceLotList");
   if (!el) return;
   try {
     const lots = await AgroLinkAdminAPI.get("/admin/rice-lots?status=active");
+    RICE_LOTS = lots;
+    const qs = document.getElementById("rqtLot");
+    if (qs) {
+      const cur = qs.value;
+      qs.innerHTML = '<option value="">— เลือกล็อต —</option>' + lots.map((l) => `<option value="${escapeHtml(l.lot_id)}">${escapeHtml(l.lot_no)} · ${escapeHtml(l.supplier_name)} · ${l.product_form === "paddy" ? "ข้าวเปลือก" : "ข้าวสาร"} ${escapeHtml(RICE_TYPE_TH[l.rice_type] || l.rice_type)}</option>`).join("");
+      qs.value = lots.some((l) => l.lot_id === cur) ? cur : "";
+      renderRiceQtParams();
+    }
     const n = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
     el.innerHTML = lots.length ? `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
       <thead><tr>${["ล็อต", "ผู้ขาย", "ข้าว", "คลัง", "คงเหลือ / ขายได้", "ความชื้น", "สถานะตรวจ", "ตรวจ / ผลตรวจ"].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300);">${h}</th>`).join("")}</tr></thead>

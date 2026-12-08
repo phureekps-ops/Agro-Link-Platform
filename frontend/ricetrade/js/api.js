@@ -144,6 +144,13 @@ const AgroLinkRiceAPI = (() => {
   // announcement) — every prior Buyer Portal route only ever needed
   // GET/POST, so this client never had a put() helper until now.
   const put = (path, data) => request(path, { method: "PUT", body: JSON.stringify(data) });
+  // ไฟล์หลักฐาน (ภาพ/PDF) ต้องแนบ token จึงเปิดด้วย <a href> ตรง ๆ ไม่ได้ — ดึงเป็น blob แล้วเปิดในแท็บใหม่
+  async function getBlob(path) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}${path}`, { headers: session && session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
+    if (!res.ok) { const err = new Error(`request_failed_${res.status}`); err.status = res.status; err.body = await res.json().catch(() => ({})); throw err; }
+    return res.blob();
+  }
 
   return {
     getSession,
@@ -153,5 +160,6 @@ const AgroLinkRiceAPI = (() => {
     get,
     post,
     put,
+    getBlob,
   };
 })();

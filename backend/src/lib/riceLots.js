@@ -6,7 +6,8 @@
  *
  *   readLot(body)                         ตรวจข้อมูลล็อตใหม่ → { value } หรือ { error }
  *   createLot(c, orgId, v)                สร้างล็อต AGL-RICE-ปปปป-000001 + รายการ 'open'
- *   move(c, lotId, kind, opts)            adjust / block / unblock / reserve / release / ship / verify / close
+ *   move(c, lotId, kind, opts)            adjust / block / unblock / reserve / release / ship / consume / close
+ *                                         (ship / reserve ไม่ได้ถ้าล็อตไม่ผ่านคุณภาพ — BR-006 สินค้าไม่ผ่านเกณฑ์ห้ามส่ง)
  *   freeOf(lot)                           Free Stock ของแถวล็อต
  *
  * ผู้เรียกต้องตรวจสิทธิ์ (เจ้าของล็อต / ทีมงาน) ก่อนเรียก และอยู่ในธุรกรรมเดียวกับงานที่อ้างถึง
@@ -73,7 +74,7 @@ const LOT_COLS = `l.lot_id, l.lot_no, l.supplier_org_id, l.product_form, l.rice_
   l.warehouse_address, l.province, l.quantity_unit, l.on_hand, l.reserved, l.blocked,
   (l.on_hand - l.reserved - l.blocked) AS free_stock, l.moisture_percent, l.quality, l.quality_status, l.verification,
   l.verified_at, l.verified_note, l.asking_price, to_char(l.available_from, 'YYYY-MM-DD') AS available_from, l.status, l.note,
-  l.created_at, l.updated_at`;
+  l.created_at, l.updated_at, l.center_id, l.origin_kind`;
 
 async function record(c, lot, kind, delta, opts) {
   await c.query(
@@ -85,7 +86,7 @@ async function record(c, lot, kind, delta, opts) {
   );
 }
 
-async function createLot(c, orgId, v) {
+async function createLot(c, orgId, v, opts = {}) {
   const lot = (await c.query(
     `INSERT INTO procurement.rice_lot
        (lot_no, supplier_org_id, product_form, rice_type, variety, harvest_season, warehouse_name, warehouse_address, province,
@@ -96,7 +97,7 @@ async function createLot(c, orgId, v) {
     [orgId, v.form, v.riceType, v.variety, v.season, v.warehouse, v.address, v.province, v.onHand, v.moisture,
       JSON.stringify(v.quality), v.asking, v.availableFrom, v.note],
   )).rows[0];
-  await record(c, lot, 'open', v.onHand, { actorId: orgId, reason: 'เปิดล็อต (ผู้ขายแจ้งเอง)' });
+  await record(c, lot, 'open', v.onHand, { actorId: orgId, reason: opts.reason || 'เปิดล็อต (ผู้ขายแจ้งเอง)' });
   return lot;
 }
 
@@ -137,9 +138,14 @@ async function move(c, lotId, kind, opts = {}) {
       const fromReserved = r2(Math.min(q, Number(opts.fromReserved || 0)));
       params = [lotId, q, fromReserved];
       sql = `UPDATE procurement.rice_lot SET on_hand = on_hand - $2, reserved = reserved - $3, updated_at = now()
-              WHERE lot_id = $1 AND $2 > 0 AND reserved >= $3 AND on_hand - $2 >= (reserved - $3) + blocked RETURNING *`;
+              WHERE lot_id = $1 AND $2 > 0 AND reserved >= $3 AND quality_status <> 'failed'
+                AND on_hand - $2 >= (reserved - $3) + blocked RETURNING *`;
       break;
     }
+    case 'consume':
+      sql = `UPDATE procurement.rice_lot SET on_hand = on_hand - $2, updated_at = now()
+              WHERE lot_id = $1 AND status = 'active' AND $2 > 0 AND on_hand - $2 >= reserved + blocked RETURNING *`;
+      break;
     case 'close':
       sql = `UPDATE procurement.rice_lot SET status = 'closed', updated_at = now()
               WHERE lot_id = $1 AND status = 'active' AND reserved = 0 RETURNING *`;
@@ -154,12 +160,12 @@ async function move(c, lotId, kind, opts = {}) {
     if (!cur) throw new LotError(404, 'lot_not_found');
     if (kind === 'close') throw new LotError(409, 'lot_has_reservations', { reserved: Number(cur.reserved) });
     if (cur.status !== 'active' && ['adjust', 'block', 'reserve'].includes(kind)) throw new LotError(409, 'lot_closed');
-    if (kind === 'reserve' && cur.quality_status === 'failed') throw new LotError(409, 'lot_quality_failed');
+    if (['reserve', 'ship'].includes(kind) && cur.quality_status === 'failed') throw new LotError(409, 'lot_quality_failed');
     throw new LotError(409, 'insufficient_free_stock', {
       free_stock: freeOf(cur), on_hand: Number(cur.on_hand), reserved: Number(cur.reserved), blocked: Number(cur.blocked), requested: q,
     });
   }
-  const delta = { adjust: q, ship: -q, close: 0 }[kind] ?? q;
+  const delta = { adjust: q, ship: -q, consume: -q, close: 0 }[kind] ?? q;
   await record(c, lot, kind, delta, opts);
   return lot;
 }
