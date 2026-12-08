@@ -66,7 +66,8 @@ const errText = (err) => {
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
     || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
-    || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error]) || null;
+    || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error])
+    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {

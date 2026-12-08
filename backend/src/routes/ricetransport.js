@@ -5,6 +5,7 @@ const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { loadMe, need, txn } = require('./ricetrade');
 const TT = require('../lib/tripTracking');
 const FL = require('../lib/freightL3');
+const CS = require('../lib/carrierScore');
 
 const router = express.Router();
 
@@ -156,7 +157,8 @@ router.get('/transport/carriers', wrap(async (req, res) => {
   const op = str(req.query.origin_province).slice(0, 100);
   const of = DATE_RE.test(str(req.query.from)) ? str(req.query.from) : todayBkk();
   const ot = DATE_RE.test(str(req.query.to)) ? str(req.query.to) : of;
-  const out = await db(req, async (c) => (await c.query(
+  const out = await db(req, async (c) => {
+    const rows = (await c.query(
     `SELECT o.org_id, o.org_name, CASE WHEN $2 = '' THEN 0 ELSE ${FL.backhaulTripsSql('o.org_id', '$2', '$3', '$4')} END AS backhaul_trips,
             count(v.*) FILTER (WHERE v.status = 'active')::int AS vehicles,
             count(v.*) FILTER (WHERE v.status = 'active' AND v.wheel_class = '10w')::int AS ten_wheel,
@@ -164,7 +166,11 @@ router.get('/transport/carriers', wrap(async (req, res) => {
        FROM identity.organization o LEFT JOIN logistics.carrier_vehicle v ON v.org_id = o.org_id
       WHERE o.kyb_status = 'Verified' AND procurement.is_transport_member(o.org_id) AND ($1 = '' OR o.org_name ILIKE '%' || $1 || '%')
       GROUP BY o.org_id ORDER BY 3 DESC, count(v.*) FILTER (WHERE v.status = 'active') DESC, o.org_name LIMIT 300`, [q, op, of, ot],
-  )).rows);
+    )).rows;
+    // L4: คะแนนผู้ขนส่ง (แบบย่อ)
+    const sc = await CS.scorecards(c, rows.map((x) => x.org_id));
+    return rows.map((x) => ({ ...x, score: CS.brief(sc.get(x.org_id)) }));
+  });
   res.json(out);
 }));
 
@@ -246,6 +252,11 @@ router.get('/transport/orders/mine', wrap(async (req, res) => {
            FROM procurement.transport_bid b JOIN identity.organization o ON o.org_id = b.carrier_org_id
           WHERE b.order_id = $1 AND b.status = 'active' ORDER BY b.price_per_ton, b.updated_at`, [t.order_id, t.origin_province, t.pickup_from, t.pickup_to],
       )).rows;
+      // L4: คะแนนผู้ขนส่งของผู้เสนอแต่ละราย (แบบย่อ — ไม่มีความเห็นรายเที่ยว)
+      // eslint-disable-next-line no-await-in-loop
+      const sc = await CS.scorecards(c, [...t.bids.map((b) => b.carrier_org_id), t.carrier_org_id]);
+      t.bids.forEach((b) => { b.score = CS.brief(sc.get(b.carrier_org_id)); });
+      t.carrier_score = t.carrier_org_id ? CS.brief(sc.get(t.carrier_org_id)) : null;
       t.invited = (await c.query(  // eslint-disable-line no-await-in-loop
         `SELECT i.carrier_org_id, o.org_name FROM procurement.transport_order_invite i JOIN identity.organization o ON o.org_id = i.carrier_org_id WHERE i.order_id = $1`,
         [t.order_id],

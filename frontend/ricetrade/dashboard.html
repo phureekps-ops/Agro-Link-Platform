@@ -544,7 +544,9 @@
 
         <div data-page-content="transport" style="display:none;">
           <div id="carrierJobs">
-            <div class="section-title">🔁 งานเที่ยวกลับ — ต้นทางใกล้ที่รถของท่านจะว่าง</div>
+            <div class="section-title">📊 คะแนนผู้ขนส่งของท่าน</div>
+            <div id="trScore" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+            <div class="section-title" style="margin-top:18px;">🔁 งานเที่ยวกลับ — ต้นทางใกล้ที่รถของท่านจะว่าง</div>
             <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">จับคู่จากปลายทางของเที่ยวที่ท่านกำลังวิ่ง/เพิ่งส่งเสร็จ และรถเที่ยวเปล่าที่ประกาศในพอร์ทัลโลจิสติกส์ · จังหวัดเดียวกันขึ้นก่อน แล้วจึงภาคเดียวกัน · ช่วงรับสินค้าต้องตรงกับวันที่รถว่าง (ถึง +2 วัน)</p>
             <div id="trBackhaul" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
             <div class="section-title" style="margin-top:18px;">📣 งานขนส่งที่เปิดรับข้อเสนอ (คำสั่งขนส่งจากใบสั่งซื้อ)</div>
@@ -572,6 +574,7 @@
   <script src="js/rice-prices.js"></script>
   <script src="js/rice-transport.js"></script>
   <script src="js/rice-tracking.js"></script>
+  <script src="js/rice-score.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

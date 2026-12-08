@@ -255,6 +255,8 @@ async function loadDockBoard() {
     ];
     const acts = (x) => {
       const bt = [`<button type="button" class="btn btn-ghost btn-sm" data-trk-open="${esc(x.trip_id)}" data-h="dock">📍</button>`];
+      // L4: ผู้รับสินค้าให้คะแนนเที่ยวที่ถึงแล้ว
+      if (typeof openRating === "function" && x.trip_status === "arrived") bt.push(`<button type="button" class="btn btn-ghost btn-sm" data-rate-open="${esc(x.trip_id)}" data-h="dock" title="ให้คะแนนผู้ขนส่ง">⭐</button>`);
       if (x.status === "booked") {
         bt.push(`<button type="button" class="btn btn-primary btn-sm" data-dk-act="check-in" data-b="${esc(x.booking_id)}">รถเข้า</button>`);
         if (new Date(x.slot_end) < new Date()) bt.push(`<button type="button" class="btn btn-decline btn-sm" data-dk-act="no-show" data-b="${esc(x.booking_id)}">ไม่มา</button>`);
@@ -280,7 +282,7 @@ async function loadDockBoard() {
       <div class="section-title" style="font-size:15px; margin-top:14px;">🚚 รถที่กำลังมาโดยไม่มีคิว (${b.unbooked.length})</div>
       ${b.unbooked.length ? table(["คำสั่งขนส่ง", "ผู้ขนส่ง", "รถ / คนขับ", "ตัน", "สถานะรถ", ""], b.unbooked.map((x) => [...row(x), `<button type="button" class="btn btn-ghost btn-sm" data-trk-open="${esc(x.trip_id)}" data-h="dock">📍 ติดตาม</button>`]))
         : '<div class="muted" style="font-size:13px;">ไม่มี</div>'}
-      <div data-trk-host="dock"></div>`;
+      <div data-trk-host="dock"></div><div data-rate-host="dock"></div>`;
     TRK_OPEN.dock = null;
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }

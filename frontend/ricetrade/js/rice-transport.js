@@ -60,7 +60,7 @@ function trInvList(k, carriers) {
     ...carriers.filter((x) => x.org_id !== ME.org.org_id)];
   if (!list.length) return '<div class="detail-line muted">ไม่พบผู้ขนส่งสมาชิก</div>';
   return `<div style="display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; max-height:220px; overflow-y:auto; padding:6px; border:1px solid var(--gray-200, #e5e7eb); border-radius:8px;">${list.map((x) => `<label style="display:inline-flex; gap:4px; align-items:center;">
-    <input type="checkbox" style="width:auto;" data-tr-inv="${esc(k)}" data-n="${esc(x.org_name)}" value="${esc(x.org_id)}"${sel.has(x.org_id) ? " checked" : ""}> ${esc(x.org_name)}${x.picked ? "" : ` <span class="muted">(รถ ${num(x.vehicles, 0)} คัน${x.ten_wheel ? ` · 10 ล้อ ${x.ten_wheel}` : ""}${x.trailers ? ` · พ่วง ${x.trailers}` : ""})</span>`}${x.backhaul_trips ? ` <span class="badge status-active" title="มีเที่ยวรถที่จบที่จังหวัดต้นทางในช่วงรับสินค้า">🔁 เที่ยวกลับ ${x.backhaul_trips}</span>` : ""}</label>`).join("")}</div>`;
+    <input type="checkbox" style="width:auto;" data-tr-inv="${esc(k)}" data-n="${esc(x.org_name)}" value="${esc(x.org_id)}"${sel.has(x.org_id) ? " checked" : ""}> ${esc(x.org_name)}${x.picked ? "" : ` <span class="muted">(รถ ${num(x.vehicles, 0)} คัน${x.ten_wheel ? ` · 10 ล้อ ${x.ten_wheel}` : ""}${x.trailers ? ` · พ่วง ${x.trailers}` : ""})</span>`}${x.backhaul_trips ? ` <span class="badge status-active" title="มีเที่ยวรถที่จบที่จังหวัดต้นทางในช่วงรับสินค้า">🔁 เที่ยวกลับ ${x.backhaul_trips}</span>` : ""}${typeof scoreBadge === "function" && x.score && x.score.grade ? ` ${scoreBadge(x.score)}` : ""}</label>`).join("")}</div>`;
 }
 let TR_FLEET = null;
 let TR_OPEN_FORM = null;
@@ -125,7 +125,7 @@ async function trOrderForm(a) {
 function shipperOrderCard(t) {
   const k = esc(t.order_id);
   const bids = t.status === "open" || t.bids.length ? (t.bids.length ? table(["ผู้ขนส่ง", "บาท/ตัน", "รวมโดยประมาณ", "รถ", "พร้อมรับงาน", "หมายเหตุ", ""], t.bids.map((b) => [
-    `<strong>${esc(b.carrier_name)}</strong><br><span class="muted">รถในทะเบียน ${num(b.vehicles, 0)} คัน</span>${b.backhaul_trips ? '<br><span class="badge status-active" title="รถจะว่างที่จังหวัดต้นทางจากเที่ยวเดิม">🔁 รถเที่ยวกลับ</span>' : ""}`,
+    `<strong>${esc(b.carrier_name)}</strong><br><span class="muted">รถในทะเบียน ${num(b.vehicles, 0)} คัน</span>${b.backhaul_trips ? '<br><span class="badge status-active" title="รถจะว่างที่จังหวัดต้นทางจากเที่ยวเดิม">🔁 รถเที่ยวกลับ</span>' : ""}${typeof scoreBadge === "function" && b.score ? `<br>${scoreBadge(b.score)}` : ""}`,
     money(b.price_per_ton), `${money(Number(b.price_per_ton) * Number(t.total_tons))} บาท`,
     `${TR_VCLASS[b.vehicle_class]}${b.trucks_per_day ? ` · ${b.trucks_per_day} คัน/วัน` : ""}`, b.available_from ? dOnly(b.available_from) : "-", esc(b.note || ""),
     t.status === "open" ? `<button type="button" class="btn btn-primary btn-sm" data-tr-award="${esc(b.bid_id)}" data-o="${k}">มอบงาน</button>`
@@ -138,7 +138,7 @@ function shipperOrderCard(t) {
       ${trInfo(t)}
       <div class="detail-line">วิธีหาผู้ขนส่ง: ${TR_METHOD[t.method]}${t.status === "open" ? ` · ข้อเสนอ ${num(t.bid_count, 0)} ราย` : ""}</div>
       ${inv}
-      ${t.status === "awarded" ? `<div class="detail-line">🚚 ผู้ขนส่ง <strong>${esc(t.carrier_name)}</strong> · ${money(t.price_per_ton)} บาท/ตัน${t.shipper_role === "buyer" ? " · ผู้ขนส่งออกใบแจ้งหนี้ค่าขนส่งให้ท่านในระบบ" : " · ค่าขนส่งชำระระหว่างท่านกับผู้ขนส่ง (ราคาส่งถึง)"}</div>` : ""}
+      ${t.status === "awarded" ? `<div class="detail-line">🚚 ผู้ขนส่ง <strong>${esc(t.carrier_name)}</strong>${typeof scoreBadge === "function" && t.carrier_score ? ` ${scoreBadge(t.carrier_score)}` : ""} · ${money(t.price_per_ton)} บาท/ตัน${t.shipper_role === "buyer" ? " · ผู้ขนส่งออกใบแจ้งหนี้ค่าขนส่งให้ท่านในระบบ" : " · ค่าขนส่งชำระระหว่างท่านกับผู้ขนส่ง (ราคาส่งถึง)"}</div>` : ""}
       ${t.status === "cancelled" ? `<div class="detail-line muted">ยกเลิก ${dt(t.cancelled_at)} — ${esc(t.cancel_reason || "")}</div>` : ""}
       ${t.status !== "cancelled" ? bids : ""}
       ${t.status !== "cancelled" ? `<div class="detail-line" style="margin-top:6px;"><strong>เที่ยวรถ</strong></div>${tripTable(t, false)}` : ""}
@@ -155,7 +155,10 @@ function tripTable(t, carrier) {
   if (!t.trips.length) return '<div class="detail-line muted">ยังไม่มีเที่ยวรถ</div>';
   // L2 (rice-tracking.js): คิว/ตำแหน่งล่าสุด + ปุ่มเปิดแผงติดตาม/จองคิว ใต้ตาราง
   const l2 = (x) => `${typeof tripL2Line === "function" ? tripL2Line(x) : ""}${typeof openTracking === "function" && t.status === "awarded"
-    ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-trk-open="${esc(x.trip_id)}" data-h="${esc(t.order_id)}">📍 ติดตาม / คิว</button>` : ""}`;
+    ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-trk-open="${esc(x.trip_id)}" data-h="${esc(t.order_id)}">📍 ติดตาม / คิว</button>` : ""}${
+    // L4: ผู้จ่ายค่าขนส่งให้คะแนนเที่ยวที่ถึงปลายทาง
+    !carrier && typeof openRating === "function" && x.status === "arrived"
+      ? ` <button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-rate-open="${esc(x.trip_id)}" data-h="r-${esc(t.order_id)}">⭐ ให้คะแนน</button>` : ""}`;
   return table(["เที่ยว", "ตัน", "วันวิ่ง", "รถ", "คนขับ", "สถานะ", carrier ? "" : "การส่งมอบ"], t.trips.map((x) => {
     const id = esc(x.trip_id);
     const dlv = x.delivery_id ? `${badge(DSTATE, x.delivery_status)}${x.delivered_tons != null ? `<br><span class="muted">${num(x.delivered_tons)} ตัน</span>` : ""}` : '<span class="muted">-</span>';
@@ -175,7 +178,7 @@ function tripTable(t, carrier) {
     ].join(" ");
     return [`#${x.trip_seq}`, num(x.planned_tons), editable ? date : dOnly(x.planned_date), editable ? vSel : trVehicle(x.vehicle), editable ? dSel : trDriver(x.driver),
       `${badge(TRIP_STATUS, x.status)}${x.delivery_id ? `<br>${badge(DSTATE, x.delivery_status)}` : ""}${trWarn(x.warnings)}${acts ? `<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${acts}</div>` : ""}${l2(x)}`];
-  })) + `<div data-trk-host="${esc(t.order_id)}"></div>`;
+  })) + `<div data-trk-host="${esc(t.order_id)}"></div><div data-rate-host="r-${esc(t.order_id)}"></div>`;
 }
 function trShipperClick(e) {
   const nb = e.target.closest("[data-tr-new]");
@@ -251,6 +254,7 @@ async function loadCarrierJobs() {
     const [m, fleet, bh] = await Promise.all([API.get("/ricetrade/transport/market"), API.get("/ricetrade/transport/fleet"),
       API.get("/ricetrade/transport/backhaul").catch(() => null)]);
     TR_FLEET = fleet;
+    if (typeof loadMyScore === "function") loadMyScore();
     const bb = document.getElementById("trBackhaul");
     if (bb && bh) bb.innerHTML = backhaulHtml(bh);
     ob.innerHTML = m.open.length ? m.open.map(carrierOpenCard).join("") : '<div class="empty-state">ไม่มีงานขนส่งที่เปิดรับข้อเสนอ</div>';

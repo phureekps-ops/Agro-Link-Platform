@@ -76,10 +76,39 @@
         ${tbl(["เลขที่", "ผู้ขาย", "ผู้ให้กู้", "สถานะ", "ขอ / อนุมัติ", "เบิกแล้ว", "ชำระคืน", "ครบกำหนด"], x.loans.map((f) => [
           escapeHtml(f.app_no), escapeHtml(f.supplier_name), escapeHtml(f.lender_name), STATUS[f.status] || escapeHtml(f.status),
           `${baht(f.requested_amount)} / ${f.approved_amount ? baht(f.approved_amount) : "-"}`, baht(f.disbursed), baht(f.repaid), escapeHtml(f.repayment_due || "-"),
-        ]), "ไม่มีสินเชื่อที่ยังเปิด")}`;
+        ]), "ไม่มีสินเชื่อที่ยังเปิด")}
+        <div id="rctCarriers"><div class="loading-line">กำลังโหลดคะแนนผู้ขนส่ง…</div></div>`;
+      loadCarriers();
     } catch (err) {
       el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`;
     }
+  }
+  // L4: คะแนนผู้ขนส่ง (GET /admin/carrier-scorecards)
+  const GRADE_COLOR = { A: "#1f6b38", B: "#1a5fb4", C: "#8a5a00", D: "#b42318" };
+  const TAG_TH = { late: "มาช้า", rude_driver: "คนขับไม่สุภาพ", dirty_truck: "รถไม่สะอาด", cargo_damage: "สินค้าเสียหาย", shortage: "น้ำหนักขาด",
+    no_cover: "ไม่คลุมผ้าใบ", poor_communication: "ติดต่อยาก", on_time: "ตรงเวลา", good_driver: "คนขับดี", clean_truck: "รถสะอาด", good_communication: "ติดต่อสะดวก" };
+  async function loadCarriers() {
+    const box = document.getElementById("rctCarriers");
+    if (!box) return;
+    try {
+      const x = await AgroLinkAdminAPI.get("/admin/carrier-scorecards");
+      const pct = (c) => (c && c.pct != null ? `${n(c.pct, 1)}%` : "-");
+      const rows = x.carriers.sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((c) => [
+        escapeHtml(c.org_name),
+        c.grade ? `<strong style="color:${GRADE_COLOR[c.grade]};">${c.grade} · ${c.score}</strong>` : '<span style="color:var(--gray-500);">ข้อมูลยังน้อย</span>',
+        `${c.orders} งาน · ${n(c.trips_done, 0)}/${n(c.trips, 0)} เที่ยว`, pct(c.components.dock_on_time), `${c.counts.no_show}`, pct(c.components.pickup_on_time),
+        pct(c.components.assignment), `${pct(c.components.weight)}${c.counts.shortage ? ` (ขาด ${c.counts.shortage})` : ""}`, pct(c.components.gps),
+        c.rating.avg != null ? `${c.rating.avg} (${c.rating.count})` : "-",
+      ]);
+      box.innerHTML = `${sec(`🚚 คะแนนผู้ขนส่ง (${x.days} วัน)`)}
+        ${tbl(["ผู้ขนส่ง", "เกรด", "งาน", "ตรงคิว", "ไม่มา", "ออกรับตามช่วง", "จัดรถทัน", "น้ำหนัก", "GPS", "ความพึงพอใจ"], rows, "ยังไม่มีผู้ขนส่งที่ได้งานในช่วงนี้")}
+        ${sec("⭐ ความเห็นคะแนนต่ำล่าสุด (≤ 2 ดาว)")}
+        ${tbl(["วันที่", "ผู้ขนส่ง", "งาน", "ดาว", "ป้าย / ความเห็น", "ผู้ขนส่งตอบ"], x.low_ratings.map((r) => [
+          escapeHtml(new Date(r.created_at).toLocaleDateString("th-TH")), escapeHtml((x.carriers.find((c) => c.org_id === r.carrier_org_id) || {}).org_name || ""),
+          `${escapeHtml(r.order_no)} #${r.trip_seq}`, "★".repeat(r.stars),
+          `${r.tags.map((t) => escapeHtml(TAG_TH[t] || t)).join(" · ")}${r.comment ? `<br>${escapeHtml(r.comment)}` : ""}`, r.carrier_reply ? escapeHtml(r.carrier_reply) : "-",
+        ]), "ไม่มีความเห็นคะแนนต่ำ")}`;
+    } catch (err) { box.innerHTML = `<div class="empty-state">โหลดคะแนนผู้ขนส่งไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`; }
   }
   document.getElementById("rctRefresh").addEventListener("click", load);
   document.querySelectorAll('[data-page="rice-control"]').forEach((b) => b.addEventListener("click", load));
