@@ -3849,7 +3849,11 @@ router.get('/rice-control-tower', async (req, res, next) => {
              AND COALESCE((SELECT max(recorded_at) FROM procurement.trip_position p WHERE p.trip_id = x.trip_id), x.departed_at) < now() - interval '45 minutes') AS trips_no_signal,
           (SELECT count(*) FROM procurement.dock_booking b WHERE b.status IN ('booked', 'checked_in', 'completed')
              AND (b.slot_start AT TIME ZONE 'Asia/Bangkok')::date = (now() AT TIME ZONE 'Asia/Bangkok')::date) AS dock_today,
-          (SELECT count(*) FROM procurement.dock_booking b WHERE b.status = 'no_show' AND b.slot_start > now() - interval '7 days') AS dock_no_show_7d
+          (SELECT count(*) FROM procurement.dock_booking b WHERE b.status = 'no_show' AND b.slot_start > now() - interval '7 days') AS dock_no_show_7d,
+          -- L3: ค่าขนส่งราคาส่งถึงที่ออกใบแล้วยังไม่ชำระครบ (ผู้ขายจ่ายผู้ขนส่ง) · ค่ารอลงสินค้าที่เรียกเก็บ 30 วัน
+          (SELECT COALESCE(SUM(i.net_amount), 0) FROM procurement.rice_invoice i JOIN procurement.transport_order o ON o.order_id = i.transport_order_id
+            WHERE i.status = 'issued' AND o.shipper_role = 'supplier') AS freight_supplier_outstanding,
+          (SELECT COALESCE(SUM(i.surcharge_amount), 0) FROM procurement.rice_invoice i WHERE i.status <> 'cancelled' AND i.issued_at > now() - interval '30 days') AS detention_30d
         FROM procurement.transport_order t`);
       return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans, frameworks, transport };
     });

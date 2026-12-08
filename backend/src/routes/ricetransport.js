@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { loadMe, need, txn } = require('./ricetrade');
 const TT = require('../lib/tripTracking');
+const FL = require('../lib/freightL3');
 
 const router = express.Router();
 
@@ -21,6 +22,7 @@ const router = express.Router();
  * ผู้ขนส่งสมาชิก
  *   GET  /transport/market                      งานที่เปิดรับข้อเสนอ (เปิดทั่วไป/ที่เชิญตน) + ข้อเสนอของตน · งานที่ได้รับ + เที่ยวรถ
  *   GET  /transport/fleet                       รถ/คนขับของตน (ทะเบียนเดิมจากพอร์ทัลโลจิสติกส์)
+ *   GET  /transport/backhaul                    L3: งานเที่ยวกลับ — งานเปิดรับข้อเสนอที่ต้นทางตรงกับจังหวัด/ภาคที่รถของตนจะว่าง (ปลายทางเที่ยวเดิม · รถเที่ยวเปล่าที่ประกาศ)
  *   PUT  /transport/orders/:id/bid              { price_per_ton, vehicle_class, trucks_per_day?, available_from?, note? } · POST .../bid/withdraw
  *   POST /transport/trips/:id/assign            { carrier_vehicle_id, driver_id, planned_date } — เตือนเมื่อบรรทุกเกินความจุ/ค่าสมาชิกรถยังไม่ชำระ
  *   POST /transport/trips/:id/depart · /arrive  สถานะเที่ยว
@@ -74,6 +76,7 @@ const ORDER_COLS = `t.order_id, t.order_no, t.allocation_id, t.round_id, t.shipp
   cm.name_th AS commodity_name, t.origin_address, t.origin_province, t.destination_address, t.destination_province, t.total_tons, t.truck_capacity_tons,
   to_char(t.pickup_from, 'YYYY-MM-DD') AS pickup_from, to_char(t.pickup_to, 'YYYY-MM-DD') AS pickup_to, t.vehicle_class, t.cargo_form, t.requirements,
   t.method, t.closes_at, t.status, t.awarded_bid_id, t.carrier_org_id, ca.org_name AS carrier_name, t.price_per_ton, t.awarded_at, t.cancel_reason,
+  t.detention_free_minutes, t.detention_per_hour,
   t.created_at, po.po_number, r.round_no, r.product_description,
   (SELECT count(*)::int FROM procurement.transport_bid b WHERE b.order_id = t.order_id AND b.status = 'active') AS bid_count,
   (SELECT COALESCE(json_agg(json_build_object('trip_id', x.trip_id, 'trip_seq', x.trip_seq, 'planned_tons', x.planned_tons,
@@ -149,14 +152,18 @@ router.get('/transport/eligible', wrap(async (req, res) => {
 router.get('/transport/carriers', wrap(async (req, res) => {
   // q: ค้นหาชื่อ (รายชื่อเริ่มต้นจำกัด 300 ราย เรียงตามจำนวนรถ)
   const q = str(req.query.q).slice(0, 100).replace(/[\\%_]/g, (m) => `\\${m}`);
+  // L3: ระบุต้นทาง + ช่วงรับสินค้า → นับรถเที่ยวกลับ (เที่ยวที่จบที่จังหวัดต้นทางในช่วงนั้น) และเรียงขึ้นก่อน
+  const op = str(req.query.origin_province).slice(0, 100);
+  const of = DATE_RE.test(str(req.query.from)) ? str(req.query.from) : todayBkk();
+  const ot = DATE_RE.test(str(req.query.to)) ? str(req.query.to) : of;
   const out = await db(req, async (c) => (await c.query(
-    `SELECT o.org_id, o.org_name,
+    `SELECT o.org_id, o.org_name, CASE WHEN $2 = '' THEN 0 ELSE ${FL.backhaulTripsSql('o.org_id', '$2', '$3', '$4')} END AS backhaul_trips,
             count(v.*) FILTER (WHERE v.status = 'active')::int AS vehicles,
             count(v.*) FILTER (WHERE v.status = 'active' AND v.wheel_class = '10w')::int AS ten_wheel,
             count(v.*) FILTER (WHERE v.status = 'active' AND v.wheel_class = 'trailer')::int AS trailers
        FROM identity.organization o LEFT JOIN logistics.carrier_vehicle v ON v.org_id = o.org_id
       WHERE o.kyb_status = 'Verified' AND procurement.is_transport_member(o.org_id) AND ($1 = '' OR o.org_name ILIKE '%' || $1 || '%')
-      GROUP BY o.org_id ORDER BY count(v.*) FILTER (WHERE v.status = 'active') DESC, o.org_name LIMIT 300`, [q],
+      GROUP BY o.org_id ORDER BY 3 DESC, count(v.*) FILTER (WHERE v.status = 'active') DESC, o.org_name LIMIT 300`, [q, op, of, ot],
   )).rows);
   res.json(out);
 }));
@@ -170,7 +177,12 @@ router.post('/transport/orders', wrap(async (req, res) => {
     from: str(b.pickup_from), to: str(b.pickup_to), vclass: str(b.vehicle_class) || 'any', cargo: str(b.cargo_form) || 'bulk',
     reqs: str(b.requirements) || null, method: str(b.method) || 'open', hours: b.tender_hours === undefined ? 24 : Number(b.tender_hours),
     invited: Array.isArray(b.invited_carrier_ids) ? [...new Set(b.invited_carrier_ids.map(String))] : [],
+    // L3: ค่ารอลงสินค้า (ฟรีกี่นาที · บาท/ชั่วโมงหลังจากนั้น · 0 = ไม่คิด)
+    free: b.detention_free_minutes === undefined || b.detention_free_minutes === null || b.detention_free_minutes === '' ? 120 : Number(b.detention_free_minutes),
+    rate: b.detention_per_hour === undefined || b.detention_per_hour === null || b.detention_per_hour === '' ? 0 : Number(b.detention_per_hour),
   };
+  if (!(Number.isInteger(v.free) && v.free >= 0 && v.free <= 1440)) fail(400, 'invalid_detention_free_minutes');
+  if (!(v.rate >= 0 && v.rate <= 100000)) fail(400, 'invalid_detention_rate');
   if (!(v.cap >= 1 && v.cap <= 60)) fail(400, 'invalid_truck_capacity');
   if (!DATE_RE.test(v.from) || !DATE_RE.test(v.to) || v.from > v.to || v.from < todayBkk()) fail(400, 'invalid_pickup_window');
   if (!VCLASS.includes(v.vclass)) fail(400, 'invalid_vehicle_class');
@@ -199,12 +211,13 @@ router.post('/transport/orders', wrap(async (req, res) => {
     }
     const t = (await c.query(
       `INSERT INTO procurement.transport_order (order_no, allocation_id, round_id, shipper_org_id, shipper_role, commodity_id, origin_address, origin_province,
-         destination_address, destination_province, total_tons, truck_capacity_tons, pickup_from, pickup_to, vehicle_class, cargo_form, requirements, method, closes_at)
+         destination_address, destination_province, total_tons, truck_capacity_tons, pickup_from, pickup_to, vehicle_class, cargo_form, requirements, method, closes_at,
+         detention_free_minutes, detention_per_hour)
        VALUES ('TO-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY') || '-' || lpad(nextval('procurement.transport_order_seq')::text, 6, '0'),
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING order_id, order_no`,
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING order_id, order_no`,
       [a.allocation_id, a.round_id, me, a.shipper_role, a.commodity_id, a.origin_address, a.origin_province, a.delivery_address || a.delivery_province,
         a.delivery_province, remaining, v.cap, v.from, v.to, v.vclass, v.cargo, v.reqs, v.method,
-        v.method === 'agreed' ? null : new Date(Date.now() + v.hours * 3600e3).toISOString()],
+        v.method === 'agreed' ? null : new Date(Date.now() + v.hours * 3600e3).toISOString(), v.free, v.rate],
     )).rows[0];
     await insertTrips(c, t.order_id, splitTrips(remaining, v.cap));
     for (const x of v.invited) {
@@ -228,9 +241,10 @@ router.get('/transport/orders/mine', wrap(async (req, res) => {
       t.bids = (await c.query(
         `SELECT b.bid_id, b.carrier_org_id, o.org_name AS carrier_name, b.price_per_ton, b.vehicle_class, b.trucks_per_day,
                 to_char(b.available_from, 'YYYY-MM-DD') AS available_from, b.note, b.updated_at,
-                (SELECT count(*)::int FROM logistics.carrier_vehicle v WHERE v.org_id = b.carrier_org_id AND v.status = 'active') AS vehicles
+                (SELECT count(*)::int FROM logistics.carrier_vehicle v WHERE v.org_id = b.carrier_org_id AND v.status = 'active') AS vehicles,
+                ${FL.backhaulTripsSql('b.carrier_org_id', '$2', '$3', '$4')} AS backhaul_trips
            FROM procurement.transport_bid b JOIN identity.organization o ON o.org_id = b.carrier_org_id
-          WHERE b.order_id = $1 AND b.status = 'active' ORDER BY b.price_per_ton, b.updated_at`, [t.order_id],
+          WHERE b.order_id = $1 AND b.status = 'active' ORDER BY b.price_per_ton, b.updated_at`, [t.order_id, t.origin_province, t.pickup_from, t.pickup_to],
       )).rows;
       t.invited = (await c.query(  // eslint-disable-line no-await-in-loop
         `SELECT i.carrier_org_id, o.org_name FROM procurement.transport_order_invite i JOIN identity.organization o ON o.org_id = i.carrier_org_id WHERE i.order_id = $1`,
@@ -306,6 +320,30 @@ router.get('/transport/market', wrap(async (req, res) => {
     )).rows.map((t) => { const x = { ...t }; delete x.trips; x.trip_count = t.trips.length; return x; });
     const mine = (await c.query(`SELECT ${ORDER_COLS} FROM ${ORDER_FROM} WHERE t.carrier_org_id = $1 AND t.status = 'awarded' ORDER BY t.awarded_at DESC LIMIT 200`, [me])).rows;
     return { open, mine };
+  });
+  res.json(out);
+}));
+
+/** L3: งานเที่ยวกลับ — งานที่เปิดรับข้อเสนอ (ที่ท่านเสนอได้) ซึ่งต้นทางอยู่ใกล้ปลายทางของเที่ยวเดิม/รถเที่ยวเปล่าที่ท่านประกาศ */
+router.get('/transport/backhaul', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (c) => {
+    need(await loadMe(c, me), 'carrier');
+    const orders = (await c.query(
+      `SELECT t.order_id, t.order_no, t.origin_address, t.origin_province, t.destination_address, t.destination_province, t.total_tons, t.vehicle_class,
+              to_char(t.pickup_from, 'YYYY-MM-DD') AS pickup_from, to_char(t.pickup_to, 'YYYY-MM-DD') AS pickup_to, t.closes_at, t.method,
+              sh.org_name AS shipper_name, cm.name_th AS commodity_name,
+              (SELECT count(*)::int FROM procurement.transport_trip x WHERE x.order_id = t.order_id AND x.status <> 'cancelled') AS trip_count,
+              (SELECT b.price_per_ton FROM procurement.transport_bid b WHERE b.order_id = t.order_id AND b.carrier_org_id = $1 AND b.status = 'active') AS my_price
+         FROM procurement.transport_order t JOIN identity.organization sh ON sh.org_id = t.shipper_org_id
+         LEFT JOIN procurement.commodity cm ON cm.commodity_id = t.commodity_id
+        WHERE t.status = 'open' AND t.closes_at > now() AND t.shipper_org_id <> $1
+          AND (t.method = 'open' OR EXISTS (SELECT 1 FROM procurement.transport_order_invite i WHERE i.order_id = t.order_id AND i.carrier_org_id = $1))
+        ORDER BY t.pickup_from LIMIT 300`, [me],
+    )).rows;
+    const trucks = await FL.freeTrucks(c, me);
+    const legs = await FL.emptyLegs(c, me);
+    return { matches: FL.matchBackhaul(orders, trucks, legs), free_trucks: trucks.length, empty_legs: legs.length };
   });
   res.json(out);
 }));

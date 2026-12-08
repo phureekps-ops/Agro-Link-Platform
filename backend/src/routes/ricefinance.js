@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const RF = require('../lib/riceFinance');
+const FL = require('../lib/freightL3');
 const RO = require('../lib/riceOps');
 const { loadMe, need } = require('./ricetrade');
 
@@ -24,7 +25,8 @@ const router = express.Router();
  *   POST /finance/applications/:id/repayments             ผู้ให้กู้: บันทึกการชำระคืนที่ผู้ขายจ่ายเอง
  *   POST /finance/applications/:id/close                  ผู้ให้กู้: ปิดสินเชื่อ (ไม่มียอดค้างและไม่มีงวดรอเบิก)
  *   GET  /invoices/billable                               ผู้ขาย/ผู้ขนส่ง: ใบสั่งซื้อที่มีเที่ยวรับแล้วแต่ยังไม่ออกใบแจ้งหนี้
- *   POST /invoices · POST /invoices/:id/cancel            ผู้ขาย (ค่าข้าว) / ผู้ขนส่ง (ค่าขนส่ง) — ผู้ซื้อเป็นผู้จ่ายทั้งสองใบ
+ *   POST /invoices · POST /invoices/:id/cancel            ผู้ขาย (ค่าข้าว) / ผู้ขนส่ง (ค่าขนส่ง) — ผู้ซื้อเป็นผู้จ่าย
+ *                                                         L3: ค่าขนส่งราคาส่งถึง = ผู้ขาย (ผู้จ่ายค่าขนส่ง) จ่าย · รายเที่ยวที่ถึงปลายทาง · บวกค่ารอลงสินค้าอัตโนมัติ
  *   GET  /invoices                                        ที่ออก / ที่ต้องจ่าย / ที่จ่ายเข้าบัญชีผู้ให้กู้
  *   POST /invoices/:id/payments                           ผู้ซื้อ: บันทึกการจ่าย (+ สลิป)
  *   POST /payments/:id/acknowledge                        ผู้รับเงิน: ได้รับ / ไม่ได้รับ (ผู้ให้กู้ได้รับ = หักชำระหนี้อัตโนมัติ)
@@ -336,7 +338,20 @@ router.get('/invoices/billable', wrap(async (req, res) => {
     if (!m.kyb_verified) fail(403, 'kyb_not_verified');
     const rows = [];
     if (m.roles.supplier) rows.push(...(await c.query(`${BILLABLE_SQL} ORDER BY a.created_at DESC LIMIT 200`, [me, 'rice'])).rows);
-    if (m.roles.carrier) rows.push(...(await c.query(`${BILLABLE_SQL} ORDER BY a.created_at DESC LIMIT 200`, [me, 'freight'])).rows);
+    if (m.roles.carrier) {
+      rows.push(...(await c.query(`${BILLABLE_SQL} ORDER BY a.created_at DESC LIMIT 200`, [me, 'freight'])).rows);
+      // L3: ราคาส่งถึง — ค่าขนส่งรายเที่ยวที่ถึงปลายทางแล้ว ผู้ขาย (ผู้จ่ายค่าขนส่ง) เป็นผู้จ่าย
+      rows.push(...(await c.query(`${FL.TRIP_BILLABLE_SQL} ORDER BY t.awarded_at DESC LIMIT 200`, [me, null])).rows);
+      // L3: ค่ารอลงสินค้าของเที่ยวที่ยังไม่ออกใบแจ้งหนี้
+      for (const x of rows.filter((y) => y.kind === 'freight')) {
+        // eslint-disable-next-line no-await-in-loop
+        const ds = x.basis === 'trips' ? await FL.tripUninvoiced(c, x.transport_order_id) : await RF.uninvoiced(c, x.allocation_id, 'freight');
+        // eslint-disable-next-line no-await-in-loop
+        const det = await FL.detentionFor(c, ds.map((d) => d.delivery_id));
+        x.uninvoiced_detention = FL.r2([...det.values()].reduce((sum, d) => sum + d.amount, 0));
+        x.uninvoiced_detention_minutes = [...det.values()].reduce((sum, d) => sum + d.billed_minutes, 0);
+      }
+    }
     const fin = new Map();
     for (const x of rows.filter((y) => y.kind === 'rice')) {
       // eslint-disable-next-line no-await-in-loop
@@ -357,16 +372,24 @@ router.post('/invoices', wrap(async (req, res) => {
   const out = await db(req, async (c) => tx(c, async () => {
     const m = await loadMe(c, me);
     need(m, v.kind === 'rice' ? 'supplier' : 'carrier');
-    const a = (await c.query(`${BILLABLE_SQL} AND a.allocation_id = $3 FOR UPDATE OF a`, [me, v.kind, v.allocationId])).rows[0];
+    // L3: ราคาส่งถึง (ผู้ขายจ่ายค่าขนส่ง) → คิดจากเที่ยวที่ถึงปลายทางของคำสั่งขนส่ง · ราคาหน้าคลัง → เที่ยวที่ผู้ซื้อรับแล้ว (เดิม)
+    const trip = v.kind === 'freight'
+      ? (await c.query(`${FL.TRIP_BILLABLE_SQL} FOR UPDATE OF t`, [me, v.allocationId])).rows[0] : null;
+    const a = trip || (await c.query(`${BILLABLE_SQL} AND a.allocation_id = $3 FOR UPDATE OF a`, [me, v.kind, v.allocationId])).rows[0];
     if (!a) fail(404, 'allocation_not_found');
-    const ds = await RF.uninvoiced(c, a.allocation_id, v.kind);
+    const ds = trip ? await FL.tripUninvoiced(c, trip.transport_order_id) : await RF.uninvoiced(c, a.allocation_id, v.kind);
     const qty = RF.r2(ds.reduce((s, d) => s + d.quantity, 0));
     if (!(qty > 0)) fail(409, 'nothing_to_invoice');
     const gross = RF.r2(qty * Number(a.unit_price));
+    // L3: ค่ารอลงสินค้า (ค่าขนส่งเท่านั้น) ตามเงื่อนไขของคำสั่งขนส่งและเวลาจากคิวลงสินค้า
+    const det = v.kind === 'freight' ? await FL.detentionFor(c, ds.map((d) => d.delivery_id)) : new Map();
+    const surcharge = FL.r2([...det.values()].reduce((sum, d) => sum + d.amount, 0));
+    const surchargeNote = surcharge > 0 ? `ค่ารอลงสินค้า ${ds.filter((d) => det.has(d.delivery_id))
+      .map((d) => `${d.delivered_on} ${det.get(d.delivery_id).billed_minutes} นาที = ${det.get(d.delivery_id).amount.toFixed(2)} บาท`).join(' · ')}`.slice(0, 500) : null;
     // F3: หักคุณภาพรายเที่ยวอัตโนมัติ (รับแบบมีเงื่อนไขที่ผู้ขายยอมรับแล้ว) + ส่วนหักอื่นที่ผู้ออกใบระบุเอง
     const qd = RF.qualityDeductions(ds, a.unit_price, v.kind);
     const deduction = RF.r2(v.deduction + qd.total);
-    if (deduction >= gross) fail(400, 'invalid_deduction', { gross, quality_deduction: qd.total });
+    if (deduction >= gross + surcharge) fail(400, 'invalid_deduction', { gross, quality_deduction: qd.total });
     const qNote = qd.total > 0 ? `หักคุณภาพ ${qd.lines.filter((d) => d.quality_deduction > 0)
       .map((d) => `${d.delivered_on} ${d.quality_deduction_percent}% = ${d.quality_deduction.toFixed(2)} บาท`).join(' · ')}` : null;
     const deductionNote = [qNote, v.deductionNote].filter(Boolean).join(' | ').slice(0, 500) || null;
@@ -375,22 +398,30 @@ router.post('/invoices', wrap(async (req, res) => {
     if (v.kind === 'rice') lender = await RF.approvedFinanceFor(c, a.allocation_id);
     if (lender) account = lender.repayment_account; // ผู้ซื้อจ่ายเข้าบัญชีที่ผู้ให้กู้กำหนด
     else if (!account) fail(400, 'pay_to_account_required');
-    const payer = (await c.query('SELECT exporter_org_id FROM procurement.sourcing_round WHERE round_id = $1', [a.round_id])).rows[0].exporter_org_id;
+    const payer = trip ? trip.payer_org_id
+      : (await c.query('SELECT exporter_org_id FROM procurement.sourcing_round WHERE round_id = $1', [a.round_id])).rows[0].exporter_org_id;
+    const orderId = trip ? trip.transport_order_id : (v.kind === 'freight' ? ((await c.query(
+      `SELECT order_id FROM procurement.transport_order WHERE allocation_id = $1 AND status = 'awarded' AND carrier_org_id = $2`, [a.allocation_id, me],
+    )).rows[0] || {}).order_id || null : null);
     const inv = (await c.query(
       `INSERT INTO procurement.rice_invoice (invoice_no, kind, round_id, allocation_id, issuer_org_id, payer_org_id, quantity, unit_price, gross_amount,
-         deduction_amount, deduction_note, net_amount, due_date, pay_to_account, pay_to_lender_org_id, finance_app_id, note, quality_deduction_amount)
+         deduction_amount, deduction_note, net_amount, due_date, pay_to_account, pay_to_lender_org_id, finance_app_id, note, quality_deduction_amount,
+         transport_order_id, surcharge_amount, surcharge_note)
        VALUES ((CASE WHEN $1 = 'rice' THEN 'AGL-INV-' ELSE 'AGL-FRT-' END) || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY') || '-'
                  || lpad(nextval('procurement.rice_invoice_seq')::text, 6, '0'),
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-       RETURNING invoice_id, invoice_no, kind, quantity, gross_amount, deduction_amount, quality_deduction_amount, net_amount, pay_to_account, pay_to_lender_org_id`,
-      [v.kind, a.round_id, a.allocation_id, me, payer, qty, a.unit_price, gross, deduction, deductionNote, RF.r2(gross - deduction), v.due, account,
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       RETURNING invoice_id, invoice_no, kind, quantity, gross_amount, deduction_amount, quality_deduction_amount, surcharge_amount, net_amount, pay_to_account, pay_to_lender_org_id`,
+      [v.kind, a.round_id, a.allocation_id, me, payer, qty, a.unit_price, gross, deduction, deductionNote, RF.r2(gross + surcharge - deduction), v.due, account,
         lender ? (await c.query('SELECT lender_org_id FROM procurement.rice_finance_application WHERE app_id = $1', [lender.app_id])).rows[0].lender_org_id : null,
-        lender ? lender.app_id : null, v.note, qd.total],
+        lender ? lender.app_id : null, v.note, qd.total, orderId, surcharge, surchargeNote],
     )).rows[0];
     for (const d of qd.lines) {
       // eslint-disable-next-line no-await-in-loop
-      await c.query('INSERT INTO procurement.rice_invoice_delivery (invoice_id, delivery_id, kind, quantity, quality_deduction) VALUES ($1, $2, $3, $4, $5)',
-        [inv.invoice_id, d.delivery_id, v.kind, d.quantity, d.quality_deduction]);
+      const dd = det.get(d.delivery_id);
+      // eslint-disable-next-line no-await-in-loop
+      await c.query(`INSERT INTO procurement.rice_invoice_delivery (invoice_id, delivery_id, kind, quantity, quality_deduction, detention_minutes, detention_amount)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [inv.invoice_id, d.delivery_id, v.kind, d.quantity, d.quality_deduction, dd ? dd.billed_minutes : null, dd ? dd.amount : 0]);
     }
     await logAccess(c, 'write', 'procurement.rice_invoice', inv.invoice_id);
     return { ...inv, deliveries: ds.length };
@@ -417,7 +448,8 @@ router.post('/invoices/:id/cancel', wrap(async (req, res) => {
 }));
 
 const INVOICE_COLS = `i.invoice_id, i.invoice_no, i.kind, i.round_id, i.allocation_id, i.issuer_org_id, i.payer_org_id, i.quantity, i.unit_price,
-  i.gross_amount, i.deduction_amount, i.quality_deduction_amount, i.deduction_note, i.net_amount, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.pay_to_account,
+  i.gross_amount, i.deduction_amount, i.quality_deduction_amount, i.deduction_note, i.surcharge_amount, i.surcharge_note, i.transport_order_id,
+  (SELECT t.order_no FROM procurement.transport_order t WHERE t.order_id = i.transport_order_id) AS transport_order_no, i.net_amount, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.pay_to_account,
   i.pay_to_lender_org_id, i.finance_app_id, i.status, i.note, i.cancel_reason, i.issued_at, i.paid_at, r.round_no, r.product_description,
   po.po_number, iss.org_name AS issuer_name, pay.org_name AS payer_name, ln.org_name AS lender_name, sup.org_name AS supplier_name,
   (i.status = 'issued' AND i.due_date < (now() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,
@@ -467,7 +499,8 @@ router.post('/invoices/:id/payments', wrap(async (req, res) => {
   needUuid(req.params.id, 'invoice_not_found');
   const v = parsed(RF.readPayment(req.body || {}));
   const out = await db(req, async (c) => tx(c, async () => {
-    need(await loadMe(c, me), 'exporter');
+    // ผู้จ่ายของใบแจ้งหนี้: ผู้ซื้อ (ค่าสินค้า/ค่าขนส่งราคาหน้าคลัง) หรือผู้ขาย (L3: ค่าขนส่งราคาส่งถึง)
+    if (!(await loadMe(c, me)).kyb_verified) fail(403, 'kyb_not_verified');
     const i = (await c.query('SELECT * FROM procurement.rice_invoice WHERE invoice_id = $1 AND payer_org_id = $2 FOR UPDATE', [req.params.id, me])).rows[0];
     if (!i) fail(404, 'invoice_not_found');
     if (i.status !== 'issued') fail(409, 'invoice_not_open', { status: i.status });

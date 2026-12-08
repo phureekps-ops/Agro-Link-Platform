@@ -253,26 +253,28 @@ async function loadBilling() {
   try {
     const canIssue = ME.roles.supplier || ME.roles.carrier;
     const [inv, billable] = await Promise.all([API.get("/ricetrade/invoices"), canIssue ? API.get("/ricetrade/invoices/billable") : Promise.resolve([])]);
-    const open = billable.filter((x) => Number(x.uninvoiced_qty) > 0);
+    const open = billable.filter((x) => Number(x.uninvoiced_qty) > 0 || x.trips_waiting_delivery > 0);
     issueEl.innerHTML = canIssue ? `
-      <div class="detail-line" style="font-weight:700; margin-top:6px;">➕ ออกใบแจ้งหนี้ (เที่ยวที่ผู้ซื้อยืนยันรับแล้ว)</div>
+      <div class="detail-line" style="font-weight:700; margin-top:6px;">➕ ออกใบแจ้งหนี้ (เที่ยวที่ผู้ซื้อยืนยันรับแล้ว${ME.roles.carrier ? " · ค่าขนส่งราคาส่งถึง: เที่ยวที่ถึงปลายทางแล้ว" : ""})</div>
       ${open.length ? open.map((x) => {
         const k = `${x.allocation_id}:${x.kind}`;
         const gross = Number(x.uninvoiced_qty) * Number(x.unit_price);
         return `
         <div class="rt-sub">
-          <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>${KIND_TH[x.kind]} · ${esc(x.po_number || x.round_no)} · ${esc(x.product_description)}</strong><span class="rt-chip">${x.kind === "rice" ? `ผู้ซื้อ ${esc(x.payer_name)}` : `ต้นทาง ${esc(x.supplier_name)} จ.${esc(x.origin_province)} → ${esc(x.payer_name)}`}</span></div>
-          <div class="detail-line">ยังไม่ออกใบแจ้งหนี้ <strong>${num(x.uninvoiced_qty)} ตัน</strong> × ${money(x.unit_price)} = <strong>${money(gross)} บาท</strong> (ผู้ซื้อรับแล้วทั้งหมด ${num(x.confirmed_qty)} ตัน)</div>
+          <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>${KIND_TH[x.kind]} · ${esc(x.po_number || x.round_no)}${x.order_no ? ` · ${esc(x.order_no)}` : ""} · ${esc(x.product_description)}</strong><span class="rt-chip">${x.kind === "rice" ? `ผู้ซื้อ ${esc(x.payer_name)}` : (x.basis === "trips" ? `ราคาส่งถึง · ผู้ขาย ${esc(x.payer_name)} เป็นผู้จ่าย` : `ต้นทาง ${esc(x.supplier_name)} จ.${esc(x.origin_province)} → ${esc(x.payer_name)}`)}</span></div>
+          <div class="detail-line">ยังไม่ออกใบแจ้งหนี้ <strong>${num(x.uninvoiced_qty)} ตัน</strong> × ${money(x.unit_price)} = <strong>${money(gross)} บาท</strong> ${x.basis === "trips" ? `(เที่ยวที่ถึงปลายทางแล้ว ${num(x.confirmed_qty)} ตัน — ไม่ขึ้นกับผลตรวจรับของผู้ซื้อ)` : `(ผู้ซื้อรับแล้วทั้งหมด ${num(x.confirmed_qty)} ตัน)`}</div>
+          ${Number(x.uninvoiced_detention) ? `<div class="detail-line">⏱️ ค่ารอลงสินค้า <strong>${money(x.uninvoiced_detention)} บาท</strong> (${num(x.uninvoiced_detention_minutes, 0)} นาทีที่เกินเวลาฟรี) — ระบบบวกให้อัตโนมัติ</div>` : ""}
+          ${x.trips_waiting_delivery ? `<div class="detail-line muted">อีก ${num(x.trips_waiting_delivery, 0)} เที่ยวถึงปลายทางแล้วแต่ผู้ขายยังไม่บันทึกการส่งมอบอ้างเที่ยวรถ — ออกใบได้เมื่อบันทึกแล้ว</div>` : ""}
           ${Number(x.uninvoiced_quality_deduction) ? `<div class="detail-line">หักคุณภาพ (รับแบบมีเงื่อนไขที่ท่านยอมรับแล้ว) <strong>${money(x.uninvoiced_quality_deduction)} บาท</strong> — ระบบหักให้อัตโนมัติ ช่องด้านล่างใช้สำหรับส่วนหักอื่นเท่านั้น</div>` : ""}
           ${x.pay_to_lender ? `<div class="detail-line" style="color:#b54708;">มีสินเชื่อรับซื้อที่อนุมัติแล้ว — ผู้ซื้อต้องจ่ายเข้าบัญชีของผู้ให้กู้: ${esc(x.pay_to_lender.repayment_account)}</div>` : ""}
-          <div class="form-grid">
+          ${Number(x.uninvoiced_qty) > 0 ? `<div class="form-grid">
             <div class="field"><label>ครบกำหนดชำระ</label><input type="date" min="${todayStr()}" value="${plusDays(x.kind === "rice" ? 15 : 7)}" data-iv="due" data-k="${esc(k)}"></div>
             ${x.pay_to_lender ? "" : `<div class="field full"><label>บัญชีรับเงิน (ธนาคาร เลขบัญชี ชื่อบัญชี)</label><input type="text" maxlength="300" data-iv="account" data-k="${esc(k)}"></div>`}
             <div class="field"><label>ส่วนหักอื่น (บาท) ถ้ามี</label><input type="number" min="0" step="0.01" value="0" data-iv="deduction" data-k="${esc(k)}"></div>
             <div class="field"><label>เหตุผลที่หัก</label><input type="text" maxlength="500" placeholder="เช่น คุณภาพไม่ตรงสเปก / ส่งช้า" data-iv="dnote" data-k="${esc(k)}"></div>
             <div class="field full"><label>หมายเหตุ</label><input type="text" maxlength="500" data-iv="note" data-k="${esc(k)}"></div>
           </div>
-          <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-iv-save="${esc(k)}">ออกใบแจ้งหนี้${KIND_TH[x.kind]}</button></div>
+          <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-iv-save="${esc(k)}">ออกใบแจ้งหนี้${KIND_TH[x.kind]}</button></div>` : ""}
         </div>`;
       }).join("") : '<div class="empty-state">ยังไม่มีเที่ยวที่ผู้ซื้อยืนยันรับและรอออกใบแจ้งหนี้</div>'}` : "";
     const group = (title, list, opts) => `
@@ -325,8 +327,10 @@ function invoiceCard(i, opts) {
     <div class="item-card" style="grid-column:1/-1; margin-bottom:10px;">
       <div class="row"><span class="title">${esc(i.invoice_no)} · ${KIND_TH[i.kind]}</span><span>${badge(ISTATE, i.status)}${i.overdue ? ' <span class="badge status-declined">เกินกำหนด</span>' : ""}</span></div>
       <div class="detail-line">${esc(i.po_number || i.round_no)} · ${esc(i.product_description)} · ผู้ออก ${esc(i.issuer_name)} → ผู้จ่าย ${esc(i.payer_name)}${i.kind === "freight" ? ` · ต้นทาง ${esc(i.supplier_name)}` : ""}</div>
-      <div class="detail-line">${num(i.quantity)} ตัน × ${money(i.unit_price)} = ${money(i.gross_amount)}${Number(i.deduction_amount) ? ` − หัก ${money(i.deduction_amount)}${Number(i.quality_deduction_amount) ? ` (คุณภาพ ${money(i.quality_deduction_amount)})` : ""} (${esc(i.deduction_note)})` : ""} = <strong>${money(i.net_amount)} บาท</strong> · ครบกำหนด ${dOnly(i.due_date)}</div>
+      ${i.transport_order_no ? `<div class="detail-line muted">🚛 คำสั่งขนส่ง ${esc(i.transport_order_no)}</div>` : ""}
+      <div class="detail-line">${num(i.quantity)} ตัน × ${money(i.unit_price)} = ${money(i.gross_amount)}${Number(i.surcharge_amount) ? ` + ค่ารอลงสินค้า ${money(i.surcharge_amount)}` : ""}${Number(i.deduction_amount) ? ` − หัก ${money(i.deduction_amount)}${Number(i.quality_deduction_amount) ? ` (คุณภาพ ${money(i.quality_deduction_amount)})` : ""} (${esc(i.deduction_note)})` : ""} = <strong>${money(i.net_amount)} บาท</strong> · ครบกำหนด ${dOnly(i.due_date)}</div>
       <div class="detail-line muted">จ่ายเข้า: ${esc(i.pay_to_account)}${i.lender_name ? ` (บัญชีรับชำระของผู้ให้กู้ ${esc(i.lender_name)})` : ""} · ยืนยันรับแล้ว ${money(i.received)}${i.pending ? ` · รอยืนยัน ${money(i.pending)}` : ""}</div>
+      ${i.surcharge_note ? `<div class="detail-line muted">${esc(i.surcharge_note)}</div>` : ""}
       ${i.cancel_reason ? `<div class="detail-line muted">ยกเลิก: ${esc(i.cancel_reason)}</div>` : ""}
       ${pays}
       ${payForm}

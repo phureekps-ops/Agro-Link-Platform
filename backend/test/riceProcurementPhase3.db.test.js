@@ -184,7 +184,7 @@ test('ระบบรวบรวมข้าว ระยะ 3: สินเช
 
   await t.test('ชำระ: ผู้ซื้อบันทึก → ผู้รับเงินยืนยัน · ผู้ขายยืนยันแทนผู้ให้กู้ไม่ได้ · หักหนี้ + คืนส่วนเกิน', async () => {
     assert.equal((await call(B.tok, 'POST', `/ricetrade/invoices/${riceInv.invoice_id}/payments`, { amount: 600000, paid_on: day(0), ref: 'TRF-1' }, 409)).error, 'exceeds_invoice_remaining');
-    await call(C.tok, 'POST', `/ricetrade/invoices/${riceInv.invoice_id}/payments`, { amount: 1000, paid_on: day(0), ref: 'TRF-1' }, 403);
+    await call(C.tok, 'POST', `/ricetrade/invoices/${riceInv.invoice_id}/payments`, { amount: 1000, paid_on: day(0), ref: 'TRF-1' }, 404); // L3: ผู้จ่ายของใบเท่านั้น (ผู้ขายจ่ายใบของผู้อื่นไม่ได้)
     slip = await upload(B, 'slip');
     const p = await call(B.tok, 'POST', `/ricetrade/invoices/${riceInv.invoice_id}/payments`, { amount: 590000, paid_on: day(0), method: 'transfer', ref: 'KBANK-TRF-778899', file_ids: [slip] }, 201);
     assert.equal(p.payee_org_id, F.id);
