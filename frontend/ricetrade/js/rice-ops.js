@@ -206,6 +206,7 @@ function deliveryCard(x, opts) {
         <span>${badge(DSTATE, x.status)}${x.weight_flag && !x.weight_reviewed_at ? ' <span class="badge status-declined">⚠ น้ำหนักต่าง</span>' : ""}</span>
       </div>
       <div class="detail-line muted">${x.ticket_ref ? `ใบชั่ง ${esc(x.ticket_ref)} · ` : ""}${x.vehicle_plate ? `ทะเบียน ${esc(x.vehicle_plate)}` : ""}${x.note ? ` · ${esc(x.note)}` : ""}</div>
+      ${typeof tripLine === "function" ? tripLine(x) : ""}
       ${x.lot_no ? `<div class="detail-line">🏷️ ล็อต/แบตช์ <strong>${esc(x.lot_no)}</strong>${x.manufactured_on ? ` · ผลิต ${dOnly(x.manufactured_on)}` : ""}</div>` : ""}
       ${ticketsHtml(x)}
       ${x.received_by ? `<div class="detail-line">✅ ผู้รับสินค้า <strong>${esc(x.received_by)}</strong> · ${dt(x.received_at)}</div>` : ""}

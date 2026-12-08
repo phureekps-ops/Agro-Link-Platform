@@ -235,6 +235,10 @@ async function deliveryRows(client, roundId, millOrgId = null) {
             d.weight_flag, d.weight_diff_percent, d.weight_review_note, d.weight_reviewed_at, d.received_by, d.received_at,
             d.acceptance, d.quality_deduction_percent, d.conditional_percent, d.conditional_note, d.conditional_at,
             d.reject_reason, d.rejected_at, d.returned_at, d.return_note, d.lot_no, to_char(d.manufactured_on, 'YYYY-MM-DD') AS manufactured_on,
+            (SELECT json_build_object('trip_id', x.trip_id, 'trip_seq', x.trip_seq, 'order_no', t.order_no, 'carrier_name', co.org_name, 'vehicle', x.vehicle_snapshot,
+                    'driver', x.driver_snapshot, 'status', x.status, 'departed_at', x.departed_at, 'arrived_at', x.arrived_at)
+               FROM procurement.transport_trip x JOIN procurement.transport_order t ON t.order_id = x.order_id
+               LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id WHERE x.delivery_id = d.delivery_id) AS trip,
             (SELECT COALESCE(json_agg(json_build_object('inspection_id', i.inspection_id, 'side', i.side, 'sample_id', i.sample_id,
                      'lot_ref', i.lot_ref, 'measured', i.measured, 'evaluation', i.evaluation, 'quality_class', i.quality_class,
                      'deduction_percent', i.deduction_percent, 'suggestion', i.suggestion, 'missing', i.missing, 'inspector_name', i.inspector_name,
@@ -982,6 +986,14 @@ router.get('/allocations/mine', wrap(async (req, res) => {
               r.buyer_type, r.product_form, r.rice_type, a.lot_id, a.lot_reserved, ${DELIVERY_SUMS},
               r.grade, r.procurement_method, r.original_unit, r.original_quantity, r.quality_requirements,
               (SELECT c.compliance_required FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS compliance_required,
+              -- L1: คำสั่งขนส่งของใบสั่งซื้อนี้ + เที่ยวรถที่ใช้อ้างตอนบันทึกการส่งมอบได้
+              (SELECT json_build_object('order_id', t.order_id, 'order_no', t.order_no, 'status', t.status, 'carrier_name', co.org_name, 'shipper_role', t.shipper_role,
+                      'trips', (SELECT COALESCE(json_agg(json_build_object('trip_id', x.trip_id, 'trip_seq', x.trip_seq, 'status', x.status,
+                                  'planned_date', to_char(x.planned_date, 'YYYY-MM-DD'), 'planned_tons', x.planned_tons, 'vehicle', x.vehicle_snapshot,
+                                  'driver', x.driver_snapshot, 'delivery_id', x.delivery_id) ORDER BY x.trip_seq), '[]'::json)
+                                  FROM procurement.transport_trip x WHERE x.order_id = t.order_id AND x.status <> 'cancelled'))
+                 FROM procurement.transport_order t LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id
+                WHERE t.allocation_id = a.allocation_id AND t.status <> 'cancelled') AS transport,
               (SELECT c.name_th FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_name,
               (SELECT c.domain FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_domain
          FROM procurement.sourcing_allocation a
@@ -1483,8 +1495,9 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
   const d = {
     on: str(b.delivered_on), qty: Number(b.quantity), ticket: str(b.ticket_ref) || null, plate: str(b.vehicle_plate) || null,
     note: str(b.note) || null, files: Array.isArray(b.photo_file_ids) ? [...new Set(b.photo_file_ids.map(String))] : [],
-    lotNo: str(b.lot_no) || null, mfg: str(b.manufactured_on) || null,
+    lotNo: str(b.lot_no) || null, mfg: str(b.manufactured_on) || null, tripId: str(b.trip_id) || null,
   };
+  if (d.tripId && !UUID_RE.test(d.tripId)) fail(400, 'trip_not_available');
   // ปุ๋ย P2: เลขล็อต/แบตช์ + วันผลิต (บังคับสำหรับสินค้าที่ต้องมีเอกสารกำกับ — ตรวจด้านล่าง)
   if (d.lotNo && d.lotNo.length > 80) fail(400, 'invalid_lot_no');
   if (d.mfg && (!DATE_RE.test(d.mfg) || d.mfg > d.on)) fail(400, 'invalid_manufactured_on');
@@ -1508,6 +1521,17 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
            LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id WHERE r.round_id = $1`, [a.round_id],
       )).rows[0].req;
       if (reqLot && !d.lotNo) fail(400, 'lot_no_required');
+      // L1: อ้างเที่ยวรถของคำสั่งขนส่งที่มอบงานแล้ว (กำหนดรถ/คนขับแล้ว · ยังไม่ผูกการส่งมอบ) — ทะเบียนรถใช้ของเที่ยวนั้น
+      let trip = null;
+      if (d.tripId) {
+        trip = (await client.query(
+          `SELECT x.trip_id, x.vehicle_snapshot FROM procurement.transport_trip x JOIN procurement.transport_order t ON t.order_id = x.order_id
+            WHERE x.trip_id = $1 AND t.allocation_id = $2 AND t.status = 'awarded' AND x.status IN ('assigned', 'in_transit', 'arrived')
+              AND x.delivery_id IS NULL FOR UPDATE OF x`, [d.tripId, a.allocation_id],
+        )).rows[0];
+        if (!trip) fail(409, 'trip_not_available');
+        if (!d.plate && trip.vehicle_snapshot && trip.vehicle_snapshot.plate) d.plate = String(trip.vehicle_snapshot.plate).slice(0, 40);
+      }
       if (reqLot && !d.mfg) fail(400, 'manufactured_on_required');
       const used = Number((await client.query(
         `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.sourcing_delivery WHERE allocation_id = $1 AND status NOT IN ('disputed', 'rejected')`,
@@ -1529,6 +1553,7 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
         [a.allocation_id, a.round_id, d.on, d.qty, d.ticket, d.plate, d.note, d.lotNo, d.mfg],
       )).rows[0];
       await linkDeliveryFiles(client, me, row.delivery_id, a.round_id, d.files, 'loading_photo');
+      if (trip) await client.query('UPDATE procurement.transport_trip SET delivery_id = $2, updated_at = now() WHERE trip_id = $1', [trip.trip_id, row.delivery_id]);
       await logAccess(client, 'write', 'procurement.sourcing_delivery', row.delivery_id);
       await client.query('COMMIT');
       return { ...row, remaining: RS.r2(remaining - d.qty) };

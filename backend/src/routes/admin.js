@@ -3838,7 +3838,14 @@ router.get('/rice-control-tower', async (req, res, next) => {
           COALESCE(SUM((SELECT COALESCE(SUM(r.quantity), 0) FROM procurement.sourcing_round r WHERE r.framework_id = f.fa_id AND r.status <> 'cancelled'))
             FILTER (WHERE f.status = 'active'), 0) AS called_tons
         FROM procurement.framework_agreement f`);
-      return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans, frameworks };
+      // L1: ขนส่งกลาง — คำสั่งขนส่งเปิดรับข้อเสนอ/มอบงานแล้ว · เที่ยวรถระหว่างทาง/รอกำหนดรถ
+      const transport = await one(`SELECT count(*) FILTER (WHERE t.status = 'open') AS open_orders, count(*) FILTER (WHERE t.status = 'awarded') AS awarded_orders,
+          (SELECT count(*) FROM procurement.transport_trip x JOIN procurement.transport_order o ON o.order_id = x.order_id
+            WHERE o.status = 'awarded' AND x.status = 'in_transit') AS trips_in_transit,
+          (SELECT count(*) FROM procurement.transport_trip x JOIN procurement.transport_order o ON o.order_id = x.order_id
+            WHERE o.status = 'awarded' AND x.status = 'planned') AS trips_unassigned
+        FROM procurement.transport_order t`);
+      return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans, frameworks, transport };
     });
     return res.json(out);
   } catch (err) {

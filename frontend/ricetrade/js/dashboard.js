@@ -65,7 +65,8 @@ const errText = (err) => {
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
-    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error]) || null;
+    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
+    || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -119,7 +120,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), shipping: () => loadShipping(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -131,6 +132,7 @@ async function loadMe() {
   ME.roles.billing = !!(ME.roles.supplier || ME.roles.carrier || ME.roles.exporter || ME.roles.lender);
   ME.roles.framework = !!(ME.roles.supplier || ME.roles.exporter); // P3: สัญญาระยะยาว (rice-fa.js)
   ME.roles.prices = !!ME.kyb_verified; // F4: ราคาตลาด (rice-prices.js) — สมาชิกที่ผ่าน KYB
+  ME.roles.shipping = !!(ME.roles.supplier || ME.roles.exporter); // L1: คำสั่งขนส่ง (rice-transport.js) — ผู้จ่ายค่าขนส่งตามเงื่อนไขราคา
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
   const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);
@@ -145,7 +147,8 @@ async function loadMe() {
   if (ME.roles.broker) reloads.push(initBroker());
   if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm).then(initForecast).then(initReqFeed), loadExporter());
   if (ME.roles.supplier) reloads.push(loadCenters().then(loadLots).then(loadMarket), loadAllocations());
-  if (ME.roles.carrier) reloads.push(loadTransport());
+  if (ME.roles.carrier) reloads.push(loadTransport(), loadCarrierJobs());
+  if (ME.roles.shipping) reloads.push(loadShipping());
   if (ME.roles.supplier) reloads.push(loadFinance(), initSupply());
   if (ME.roles.exporter) reloads.push(initSources());
   if (ME.roles.lender) reloads.push(loadLending());
@@ -575,6 +578,7 @@ document.getElementById("allocList").addEventListener("click", async (e) => {
   const photos = document.querySelector(`[data-dv="photos"][data-k="${CSS.escape(id)}"]`);
   await run(b, async () => API.post(`/ricetrade/allocations/${id}/deliveries`, {
     delivered_on: f("on"), quantity: Number(f("qty")), ticket_ref: f("ticket"), vehicle_plate: f("plate"), note: f("note"), lot_no: f("lotno"), manufactured_on: f("mfg") || null,
+    trip_id: (document.querySelector(`[data-dv="trip"][data-a="${CSS.escape(id)}"]`) || { value: "" }).value || null,
     photo_file_ids: await uploadFiles(photos, "rice_loading_photo"),
   }), (r) => `บันทึกการส่งแล้ว — ส่งได้อีก ${num(r.remaining)} ตัน`, async () => { await loadAllocations(); await loadLots(); });
 });
@@ -585,6 +589,7 @@ function deliveryForm(a) {
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   return `
     <div class="form-grid" style="margin-top:6px;">
+      ${tripSelect(a)}
       <div class="field"><label>วันที่ส่ง</label><input type="date" data-dv="on" data-a="${k}" value="${today}" max="${today}"></div>
       <div class="field"><label>ปริมาณเที่ยวนี้ (ตัน) ส่งได้อีก ${num(remaining)}</label><input type="number" min="0.01" step="0.01" max="${remaining}" data-dv="qty" data-a="${k}"></div>
       <div class="field"><label>เลขใบชั่ง</label><input type="text" maxlength="100" data-dv="ticket" data-a="${k}"></div>

@@ -303,6 +303,8 @@ app.use('/ricetrade', require('./routes/ricefa'));
 // F4: ข้อมูลราคาตลาด (สมาชิก KYB · ค่าสรุปจากแหล่ง ≥ 3) + ราคาอ้างอิง/Control Tower รายสินค้าสำหรับทีมงาน (grant_price_intelligence_f4.sql)
 app.use('/ricetrade', require('./routes/riceprices'));
 app.use('/admin', require('./routes/adminPrices'));
+// L1: ระบบขนส่งกลาง — คำสั่งขนส่งจากใบสั่งซื้อ · ประกวดราคาค่าขนส่ง · เที่ยวรถ (grant_logistics_l1.sql)
+app.use('/ricetrade', require('./routes/ricetransport'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);
