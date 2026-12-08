@@ -3,7 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const CM = require('../lib/commodity');
-const { loadMe, need } = require('./ricetrade');
+const { loadMe, need, createRequirement, txn } = require('./ricetrade');
 
 const router = express.Router();
 
@@ -17,7 +17,8 @@ const router = express.Router();
  *   GET  /supply/mine · POST /supply · PUT /supply/:id · POST /supply/:id/status   ผู้ขาย: สินค้าพร้อมขาย/กำลังผลิต
  *   GET  /supply?commodity_id=&province=         ผู้ซื้อ: ค้นหาแหล่งสินค้าที่เปิดอยู่
  *   GET  /forecasts?year= · POST /forecasts · PUT /forecasts/:id · POST /forecasts/:id/approve|close   ผู้ซื้อ (ความลับของผู้ซื้อ)
- *   GET  /forecasts/summary?year=                ผู้ซื้อ: สรุปรายเดือน × สินค้า และรายโรงงาน
+ *   GET  /forecasts/summary?year=                ผู้ซื้อ: สรุปรายเดือน × สินค้า และรายโรงงาน (พยากรณ์ / เผยแพร่ / ทำสัญญา / ส่งมอบจริง แยกกัน)
+ *   POST /forecasts/:id/publish                  F2: เผยแพร่พยากรณ์ที่อนุมัติแล้วเป็นความต้องการซื้อ (ใช้ routes/ricetrade.js createRequirement)
  */
 router.use(requireAuth, requireOrganization);
 
@@ -279,8 +280,12 @@ const FORECAST_COLS = `f.forecast_id, f.point_id, p.name AS factory_name, p.prov
   cm.name_th AS commodity_name, f.grade, to_char(f.forecast_month, 'YYYY-MM') AS forecast_month, f.unit_code, f.est_qty, f.min_qty, f.max_qty,
   f.est_tons, f.min_tons, f.max_tons, f.target_price, to_char(f.required_by, 'YYYY-MM-DD') AS required_by, f.spec_id, s.spec_code, f.quality_note,
   f.note, f.status, f.revision, f.published_round_id, f.approved_at, f.closed_at, f.created_at, f.updated_at,
-  CASE WHEN f.target_price IS NULL THEN NULL ELSE round(f.est_tons * f.target_price, 2) END AS est_value`;
+  CASE WHEN f.target_price IS NULL THEN NULL ELSE round(f.est_tons * f.target_price, 2) END AS est_value,
+  pr.round_no AS published_round_no, pr.status AS published_round_status, pr.quantity AS published_tons,
+  (SELECT COALESCE(SUM(a.quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = f.published_round_id AND a.state = 'accepted') AS contracted_tons,
+  (SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d WHERE d.round_id = f.published_round_id AND d.status = 'confirmed') AS delivered_tons`;
 const FORECAST_FROM = `procurement.demand_forecast f JOIN procurement.receiving_point p ON p.point_id = f.point_id
+  LEFT JOIN procurement.sourcing_round pr ON pr.round_id = f.published_round_id
   JOIN procurement.commodity cm ON cm.commodity_id = f.commodity_id LEFT JOIN procurement.product_spec s ON s.spec_id = f.spec_id`;
 const forecastParams = (v) => [v.pointId, v.commodityId, v.grade, v.month, v.unit, v.est, v.min, v.max, v.estT, v.minT, v.maxT, v.price, v.by,
   v.specId, v.qnote, v.note];
@@ -363,17 +368,62 @@ for (const [action, from, to, stamp] of [['approve', ['draft'], 'approved', 'app
   }));
 }
 
+/**
+ * POST /forecasts/:id/publish — เผยแพร่พยากรณ์ที่อนุมัติแล้วเป็นความต้องการซื้อ (เปิดรับข้อเสนอทันที)
+ * ปริมาณ/โรงงาน/สินค้า/เกรด/ราคาเป้าหมาย/สเปก มาจากพยากรณ์ · body: delivery_from?, delivery_to?, duration_minutes, procurement_method,
+ * supplier_types[], invited_org_ids[], technical_eval, quality_requirements[], allocation_method, mill_confirm_hours, payment_terms, …
+ */
+router.post('/forecasts/:id/publish', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'forecast_not_found');
+  const b = req.body || {};
+  const out = await db(req, async (c) => {
+    need(await loadMe(c, me), 'exporter');
+    return txn(c, async () => {
+      const f = (await c.query(
+        `SELECT f.*, to_char(f.forecast_month, 'YYYY-MM-DD') AS month_start, to_char(f.required_by, 'YYYY-MM-DD') AS required_by_s,
+                to_char((f.forecast_month + interval '1 month - 1 day')::date, 'YYYY-MM-DD') AS month_end
+           FROM procurement.demand_forecast f WHERE f.forecast_id = $1 AND f.buyer_org_id = $2 FOR UPDATE`, [req.params.id, me],
+      )).rows[0];
+      if (!f) fail(404, 'forecast_not_found');
+      // เผยแพร่ซ้ำได้เมื่อความต้องการซื้อเดิมถูกยกเลิก
+      const prev = f.published_round_id
+        ? (await c.query('SELECT status FROM procurement.sourcing_round WHERE round_id = $1', [f.published_round_id])).rows[0] : null;
+      if (!(f.status === 'approved' || (f.status === 'published' && prev && prev.status === 'cancelled'))) fail(409, 'forecast_not_approved', { status: f.status });
+      const com = await CM.loadCommodity(c, f.commodity_id, { activeOnly: false });
+      const today = todayBkk();
+      const from = str(b.delivery_from) || (f.month_start > today ? f.month_start : today);
+      const to = str(b.delivery_to) || f.required_by_s || f.month_end;
+      const row = await createRequirement(c, me, {
+        ...b, commodity_id: f.commodity_id, grade: f.grade, unit_code: 'ton', quantity: Number(f.est_tons), receiving_point_id: f.point_id,
+        target_price: f.target_price, spec_id: com.domain === 'rice' ? (b.spec_id || null) : f.spec_id, delivery_from: from, delivery_to: to,
+        product_description: str(b.product_description) || `${com.name_th}${f.grade ? ` ${f.grade}` : ''} — ตามพยากรณ์ ${f.month_start.slice(0, 7)}`,
+        notes: str(b.notes) || f.quality_note || null, buyer_type: b.buyer_type || 'domestic',
+      }, { forecastId: f.forecast_id });
+      await c.query(`UPDATE procurement.demand_forecast SET status = 'published', published_round_id = $2, updated_at = now() WHERE forecast_id = $1`,
+        [f.forecast_id, row.round_id]);
+      await logAccess(c, 'write', 'procurement.demand_forecast', f.forecast_id);
+      return row;
+    });
+  });
+  res.status(201).json(out);
+}));
+
 router.get('/forecasts/summary', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const y = yearOf(req.query.year);
   const out = await db(req, async (c) => {
     need(await loadMe(c, me), 'exporter');
     const base = `FROM procurement.demand_forecast f JOIN procurement.commodity cm ON cm.commodity_id = f.commodity_id
+      LEFT JOIN procurement.sourcing_round pr ON pr.round_id = f.published_round_id AND pr.status <> 'cancelled'
       WHERE f.buyer_org_id = $1 AND extract(year FROM f.forecast_month) = $2 AND f.status <> 'closed'`;
     const byMonth = (await c.query(
       `SELECT to_char(f.forecast_month, 'YYYY-MM') AS month, cm.code AS commodity_code, cm.name_th AS commodity_name,
               SUM(f.est_tons) AS est_tons, SUM(COALESCE(f.min_tons, f.est_tons)) AS min_tons, SUM(COALESCE(f.max_tons, f.est_tons)) AS max_tons,
-              SUM(f.est_tons * f.target_price) AS est_value, count(*) FILTER (WHERE f.status = 'draft') AS drafts
+              SUM(f.est_tons * f.target_price) AS est_value, count(*) FILTER (WHERE f.status = 'draft') AS drafts,
+              SUM(COALESCE(pr.quantity, 0)) AS published_tons,
+              SUM((SELECT COALESCE(SUM(a.quantity), 0) FROM procurement.sourcing_allocation a WHERE a.round_id = pr.round_id AND a.state = 'accepted')) AS contracted_tons,
+              SUM((SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d WHERE d.round_id = pr.round_id AND d.status = 'confirmed')) AS delivered_tons
          ${base} GROUP BY 1, 2, 3, cm.sort_order ORDER BY 1, cm.sort_order`, [me, y],
     )).rows;
     const byFactory = (await c.query(

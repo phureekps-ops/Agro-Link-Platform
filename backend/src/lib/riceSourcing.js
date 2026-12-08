@@ -12,7 +12,11 @@
  * วิธีจัดสรรของรอบ (allocation_method): 'landed_cost' = ต้นทุนถึงโกดังต่ำสุดก่อน (เดิม) · 'score' = คะแนนจับคู่สูงสุดก่อน
  * เงื่อนไขบังคับ (ไม่ผ่าน = ไม่จัดสรรแม้คะแนนสูง): ต้องรู้ค่าขนส่ง (ราคาหน้าโรงสี) · ล็อตที่ไม่ผ่านคุณภาพ ·
  * ปริมาณขั้นต่ำ · จำนวนผู้ขายสูงสุด · สัดส่วนสูงสุดต่อราย · ไม่เกิน Free Stock ของล็อต (ตรวจตอนเสนอและตอนจอง)
- * คำว่า "โรงสี" (mill) ในโค้ดหมายถึงผู้ขายทุกประเภท: โรงสี / สหกรณ์ / ผู้รวบรวม
+ * คำว่า "โรงสี" (mill) ในโค้ดหมายถึงผู้ขายทุกประเภท: โรงสี / สหกรณ์ / ผู้รวบรวม / ผู้ขายวัตถุดิบอาหารสัตว์
+ *
+ * ระบบจัดซื้อวัตถุดิบอาหารสัตว์ F2 (grant_feed_procurement_f2.sql): ประเมินเทคนิคก่อนราคา — ข้อเสนอที่ผู้ซื้อตัดสิน "ไม่ผ่าน"
+ * ไม่ถูกจัดสรร · รอบที่เปิด technical_eval จัดสรรเฉพาะข้อเสนอที่ "ผ่าน" · คะแนนคุณภาพของสินค้าที่ไม่มีล็อตข้าว
+ * ใช้ค่าที่ผู้ขายแจ้งเทียบข้อกำหนดของผู้ซื้อ (declaredCheck)
  */
 const EPS = 1e-9;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -27,9 +31,34 @@ const landedOf = (o) => (o.priceBasis === 'delivered' ? Number(o.unitPrice)
 
 /** น้ำหนักคะแนนจับคู่ตามเอกสารออกแบบ */
 const SCORE_WEIGHTS = { Q: 0.30, P: 0.25, D: 0.15, A: 0.15, R: 0.15 };
-/** คะแนนคุณภาพจากล็อต: ตรวจแล้ว+ผ่าน 100 · ตรวจแล้ว 90 · แจ้งเอง 70 · ไม่ระบุล็อต 60 */
+/**
+ * ค่าคุณภาพที่ผู้ขายแจ้ง เทียบข้อกำหนดของผู้ซื้อ [{ key, min, max, required }]
+ * → { complete (ครบทุกค่าที่บังคับ), outOfSpec: [key] }
+ */
+function declaredCheck(requirements, declared) {
+  const reqs = Array.isArray(requirements) ? requirements : [];
+  const d = declared || {};
+  const outOfSpec = [];
+  let complete = reqs.length > 0;
+  reqs.forEach((q) => {
+    const raw = d[q.key];
+    if (raw === undefined || raw === null || raw === '') { if (q.required !== false) complete = false; return; }
+    const v = Number(raw);
+    if ((q.min !== null && q.min !== undefined && v < Number(q.min)) || (q.max !== null && q.max !== undefined && v > Number(q.max))) outOfSpec.push(q.key);
+  });
+  return { complete, outOfSpec };
+}
+/**
+ * คะแนนคุณภาพ: ผู้ซื้อประเมินเทคนิคผ่าน 100 · ล็อตข้าว (ตรวจแล้ว+ผ่าน 100 · ตรวจแล้ว 90 · แจ้งเอง 70) ·
+ * สินค้าอื่น: แจ้งครบและอยู่ในเกณฑ์ 85 · มีค่านอกเกณฑ์ 50 · ไม่มีข้อมูล 60
+ */
 function qualityScore(o) {
-  if (!o.lotId) return 60;
+  if (o.technicalStatus === 'pass') return 100;
+  if (!o.lotId) {
+    if (o.declared && o.declared.outOfSpec.length) return 50;
+    if (o.declared && o.declared.complete) return 85;
+    return 60;
+  }
   if (o.verification === 'verified') return o.qualityStatus === 'passed' ? 100 : 90;
   return 70;
 }
@@ -60,13 +89,15 @@ function scoreOffers({ quantity, offers }) {
   });
 }
 
-function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, already = [], method = 'landed_cost' }) {
+function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, already = [], method = 'landed_cost', technicalEval = false }) {
   const skipped = [];
   let ranked = [];
   offers.forEach((o) => {
     const landed = landedOf(o);
     if (landed == null) skipped.push({ offerId: o.offerId, reason: 'no_transport_quote' });
     else if (o.qualityStatus === 'failed') skipped.push({ offerId: o.offerId, reason: 'quality_failed' });
+    else if (o.technicalStatus === 'fail') skipped.push({ offerId: o.offerId, reason: 'technical_failed' });
+    else if (technicalEval && o.technicalStatus !== 'pass') skipped.push({ offerId: o.offerId, reason: 'technical_pending' });
     else ranked.push({ ...o, landed: r2(landed) });
   });
   if (ranked.length) ranked = scoreOffers({ quantity, offers: ranked });
@@ -95,7 +126,7 @@ function allocate({ quantity, minLot = 0, maxMills = null, maxSharePercent = nul
 }
 
 /** ผู้ส่งออกปรับเอง: lines [{ offerId, quantity }] → { errors, lines (เติมราคา/ต้นทุน), total, shortfall } */
-function checkManual({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, lines }) {
+function checkManual({ quantity, minLot = 0, maxMills = null, maxSharePercent = null, offers, lines, technicalEval = false }) {
   const byId = new Map(offers.map((o) => [o.offerId, o]));
   const errors = [];
   const seen = new Set();
@@ -120,6 +151,8 @@ function checkManual({ quantity, minLot = 0, maxMills = null, maxSharePercent = 
       lotId: o.lotId || null,
     });
     if (o.qualityStatus === 'failed') errors.push({ code: 'quality_failed', offerId: l.offerId });
+    if (o.technicalStatus === 'fail') errors.push({ code: 'technical_failed', offerId: l.offerId });
+    else if (technicalEval && o.technicalStatus !== 'pass') errors.push({ code: 'technical_pending', offerId: l.offerId });
   });
   if (maxMills && out.length > maxMills) errors.push({ code: 'over_max_mills', max: maxMills });
   const total = r2(out.reduce((s, l) => s + l.quantity, 0));
@@ -134,8 +167,10 @@ async function loadOffers(client, roundId) {
   return (await client.query(
     `SELECT o.offer_id, o.mill_org_id, o.price_basis, o.unit_price, o.max_qty, o.min_qty, o.submitted_at,
             q.quote_id, q.price_per_unit, o.lot_id, l.verification, l.quality_status,
-            h.accepted AS h_accepted, h.declined AS h_declined, h.expired AS h_expired
+            h.accepted AS h_accepted, h.declined AS h_declined, h.expired AS h_expired,
+            o.technical_status, o.quality_declared, o.listing_id, r.quality_requirements
        FROM procurement.sourcing_offer o
+       JOIN procurement.sourcing_round r ON r.round_id = o.round_id
        LEFT JOIN LATERAL (SELECT quote_id, price_per_unit FROM procurement.sourcing_transport_quote
                            WHERE offer_id = o.offer_id AND status = 'active' ORDER BY price_per_unit, updated_at LIMIT 1) q ON true
        LEFT JOIN procurement.rice_lot l ON l.lot_id = o.lot_id
@@ -147,6 +182,8 @@ async function loadOffers(client, roundId) {
     transportPerUnit: o.price_per_unit == null ? null : Number(o.price_per_unit), transportQuoteId: o.quote_id,
     lotId: o.lot_id, verification: o.verification || null, qualityStatus: o.quality_status || null,
     history: { accepted: o.h_accepted || 0, declined: o.h_declined || 0, expired: o.h_expired || 0 },
+    technicalStatus: o.technical_status, listingId: o.listing_id,
+    declared: (o.quality_requirements || []).length ? declaredCheck(o.quality_requirements, o.quality_declared) : null,
   }));
 }
 
@@ -154,6 +191,7 @@ const roundParams = (r) => ({
   quantity: Number(r.quantity), minLot: Number(r.min_lot), maxMills: r.max_mills,
   maxSharePercent: r.max_share_percent == null ? null : Number(r.max_share_percent),
   method: r.allocation_method || 'landed_cost',
+  technicalEval: r.technical_eval === true,
 });
 
 async function insertLines(client, roundId, lines, { source, state, deadline = null }) {
@@ -294,6 +332,6 @@ function start() {
 }
 
 module.exports = {
-  allocate, checkManual, scoreOffers, SCORE_WEIGHTS, loadOffers, roundParams, insertLines, proposeAllocation, backfill, finalizeIfDone,
+  allocate, checkManual, scoreOffers, declaredCheck, SCORE_WEIGHTS, loadOffers, roundParams, insertLines, proposeAllocation, backfill, finalizeIfDone,
   afterMillDecline, sweep, start, r2,
 };

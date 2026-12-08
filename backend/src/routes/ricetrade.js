@@ -6,6 +6,7 @@ const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterDa
 const RS = require('../lib/riceSourcing');
 const RL = require('../lib/riceLots');
 const RO = require('../lib/riceOps');
+const CM = require('../lib/commodity');
 const objectStorage = require('../lib/storage');
 
 const router = express.Router();
@@ -68,6 +69,10 @@ const needUuid = (v, error) => { if (!UUID_RE.test(String(v || ''))) fail(404, e
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
 const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 const todayBkk = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const txn = async (client, fn) => {
+  await client.query('BEGIN');
+  try { const r = await fn(); await client.query('COMMIT'); return r; } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+};
 
 /** องค์กร + บทบาทที่ยืนยันแล้ว + ผู้ขนส่งสมาชิก + ค่าสมาชิกหยง */
 async function loadMe(client, orgId) {
@@ -109,6 +114,17 @@ async function loadMe(client, orgId) {
 const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier'];
 /** ผู้ขายรายนี้เสนอในรอบนี้ได้ด้วยบทบาทใด (null = ไม่ได้) */
 const eligibleAs = (me, r) => (me.supplier_types || []).find((t) => (r.supplier_types || ['Mill']).includes(t)) || null;
+/** เสนอในรอบนี้ได้ด้วยบทบาทใด — รอบเชิญเฉพาะราย/ซื้อตรง: ต้องอยู่ในรายชื่อที่ผู้ซื้อเชิญ (grant_feed_procurement_f2.sql) */
+async function offerAs(client, who, r) {
+  if (['invited', 'direct'].includes(r.procurement_method)) {
+    if (!(who.supplier_types || []).length) return null;
+    const inv = (await client.query(
+      'SELECT 1 FROM procurement.sourcing_round_invite WHERE round_id = $1 AND supplier_org_id = $2', [r.round_id, who.org.org_id],
+    )).rows[0];
+    return inv ? (eligibleAs(who, r) || who.supplier_types[0]) : null;
+  }
+  return eligibleAs(who, r);
+}
 const need = (me, role) => {
   if (!me.kyb_verified) fail(403, 'kyb_not_verified');
   if (!me.roles[role]) fail(403, `not_${role}`);
@@ -123,8 +139,12 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   b.org_name AS broker_name, e.org_name AS exporter_name, ps.spec_code, ps.version AS spec_version, ps.name AS spec_name,
   ps.parameters AS spec_parameters, r.parent_round_id, r.opened_by, pr.round_no AS parent_round_no,
   r.buyer_type, r.product_form, r.rice_type, r.variety, r.target_price, r.price_basis_pref, r.supplier_types,
-  r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent`;
+  r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent,
+  r.commodity_id, cm.code AS commodity_code, cm.name_th AS commodity_name, cm.domain AS commodity_domain, r.grade, r.original_unit,
+  r.original_quantity, r.procurement_method, r.quality_requirements, r.technical_eval, r.auction_min_decrement, r.auction_extend_minutes,
+  r.forecast_id`;
 const ROUND_FROM = `procurement.sourcing_round r
+  LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
   LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
   JOIN identity.organization e ON e.org_id = r.exporter_org_id
   LEFT JOIN procurement.product_spec ps ON ps.spec_id = r.spec_id
@@ -155,6 +175,8 @@ async function offerRows(client, roundId) {
   return (await client.query(
     `SELECT o.offer_id, o.mill_org_id, m.org_name AS mill_name, o.price_basis, o.unit_price, o.max_qty, o.min_qty,
             o.origin_address, o.origin_province, o.note, o.status, o.submitted_at, o.updated_at,
+            o.technical_status, o.technical_note, o.technical_at, o.quality_declared, o.listing_id, o.supplier_type,
+            (SELECT count(*)::int FROM procurement.sourcing_offer_bid bd WHERE bd.offer_id = o.offer_id) AS bid_count,
             q.price_per_unit AS best_transport, q.carrier_name AS best_carrier,
             (SELECT count(*)::int FROM procurement.sourcing_transport_quote x WHERE x.offer_id = o.offer_id AND x.status = 'active') AS transport_quotes
        FROM procurement.sourcing_offer o
@@ -233,6 +255,18 @@ function withShortfall(r) {
   return { ...r, shortfall, can_follow_up: r.my_role === 'exporter' && shortfall > 0 && !r.follow_up_round_no };
 }
 
+/** ประมูลลดราคา: ราคาต่ำสุดปัจจุบัน (ไม่ระบุชื่อ) · อันดับของผู้เรียก · จำนวนผู้เสนอ */
+async function auctionView(client, roundId, me) {
+  const x = (await client.query(
+    `SELECT min(unit_price) AS best, count(*)::int AS bidders,
+            (SELECT count(*)::int + 1 FROM procurement.sourcing_offer y WHERE y.round_id = $1 AND y.status = 'active'
+                AND y.unit_price < (SELECT z.unit_price FROM procurement.sourcing_offer z WHERE z.round_id = $1 AND z.mill_org_id = $2 AND z.status = 'active')) AS my_rank,
+            EXISTS (SELECT 1 FROM procurement.sourcing_offer z WHERE z.round_id = $1 AND z.mill_org_id = $2 AND z.status = 'active') AS has_bid
+       FROM procurement.sourcing_offer WHERE round_id = $1 AND status = 'active'`, [roundId, me],
+  )).rows[0];
+  return { auction_best: x.best == null ? null : Number(x.best), auction_bidders: x.bidders, auction_my_rank: x.has_bid ? x.my_rank : null };
+}
+
 // ---------------------------------------------------------------- ทั่วไป
 
 router.get('/me', wrap(async (req, res) => {
@@ -286,7 +320,15 @@ function readRound(b) {
 }
 
 /** ข้อมูลผู้ซื้อของระบบรวบรวมข้าว (ใช้ทั้งหยงเปิดรอบและผู้ซื้อเปิดเอง) */
-function readBuyerExtras(b, { defaultMethod }) {
+function readBuyerExtras(b, { defaultMethod, isRice = true }) {
+  if (!isRice) {
+    // สินค้าอื่นที่ไม่ใช่ข้าว: ไม่มีรูปแบบ/ชนิด/พันธุ์ข้าว · เปิดรับผู้ขายทุกประเภทเป็นค่าเริ่มต้น
+    const x = readBuyerExtras({
+      ...b, product_form: 'milled', rice_type: null, variety: null,
+      supplier_types: Array.isArray(b.supplier_types) && b.supplier_types.length ? b.supplier_types : SUPPLIER_TYPES,
+    }, { defaultMethod });
+    return { ...x, form: null, riceType: null, variety: null };
+  }
   const x = {
     buyerType: str(b.buyer_type) || 'export', form: str(b.product_form) || 'milled', riceType: str(b.rice_type) || null,
     variety: str(b.variety) || null, target: optNum(b.target_price), basisPref: str(b.price_basis_pref) || null,
@@ -417,16 +459,27 @@ router.get('/rounds/:id', wrap(async (req, res) => {
     let view;
     if (r.broker_org_id === me) view = 'broker';
     else if (r.exporter_org_id === me) view = 'exporter';
-    else if (myOffer || (who.roles.supplier && r.status === 'open' && eligibleAs(who, r))) view = 'mill';
+    else if (myOffer || (who.roles.supplier && r.status === 'open' && await offerAs(client, who, r))) view = 'mill';
     else if (who.roles.carrier && ['open', 'allocating'].includes(r.status)) view = 'carrier';
     else fail(404, 'round_not_found');
     const out2 = { ...shape(r, view), my_role: view };
     if (view === 'broker' || view === 'exporter') {
       const offers = await offerRows(client, r.round_id);
       out2.offer_count = offers.filter((o) => o.status === 'active').length;
-      // ราคาโรงสีปิดจนปิดรับข้อเสนอ
-      out2.offers = sealed(r) ? offers.map((o) => ({ offer_id: o.offer_id, mill_name: o.mill_name, origin_province: o.origin_province, status: o.status }))
-        : offers;
+      // ราคาโรงสีปิดจนปิดรับข้อเสนอ (ประมูลลดราคาเห็นราคาสด) · ข้อมูลคุณภาพเห็นได้ตลอดเพื่อประเมินเทคนิคก่อนดูราคา
+      const withSpec = (o) => ({ ...o, quality_check: RS.declaredCheck(r.quality_requirements, o.quality_declared) });
+      out2.offers = sealed(r) && r.procurement_method !== 'reverse_auction'
+        ? offers.map((o) => withSpec({
+          offer_id: o.offer_id, mill_name: o.mill_name, origin_province: o.origin_province, status: o.status, supplier_type: o.supplier_type,
+          quality_declared: o.quality_declared, technical_status: o.technical_status, technical_note: o.technical_note, listing_id: o.listing_id,
+        }))
+        : offers.map(withSpec);
+      if (['invited', 'direct'].includes(r.procurement_method)) {
+        out2.invited = (await client.query(
+          `SELECT i.supplier_org_id, o.org_name FROM procurement.sourcing_round_invite i JOIN identity.organization o ON o.org_id = i.supplier_org_id
+            WHERE i.round_id = $1 ORDER BY o.org_name`, [r.round_id],
+        )).rows;
+      }
       Object.assign(out2, (await client.query(`SELECT ${FOLLOW_UP_COLS} FROM procurement.sourcing_round r WHERE r.round_id = $1`, [r.round_id])).rows[0]);
       Object.assign(out2, withShortfall(out2));
       const allocs = await allocationRows(client, r.round_id);
@@ -439,7 +492,8 @@ router.get('/rounds/:id', wrap(async (req, res) => {
       out2.my_allocations = (await allocationRows(client, r.round_id, me))
         .map((a) => ({ ...a, commission_amount: commissionOf(r, a.quantity, a.unit_price) }));
       out2.my_deliveries = await deliveryRows(client, r.round_id, me);
-      out2.offer_as = eligibleAs(who, r);
+      out2.offer_as = await offerAs(client, who, r);
+      if (r.procurement_method === 'reverse_auction') Object.assign(out2, await auctionView(client, r.round_id, me));
     }
     await logAccess(client, 'read', 'procurement.sourcing_round', r.round_id);
     return out2;
@@ -742,12 +796,21 @@ router.get('/market', wrap(async (req, res) => {
     const rows = (await client.query(
       `SELECT ${ROUND_COLS}, o.offer_id AS my_offer_id, o.price_basis AS my_price_basis, o.unit_price AS my_unit_price,
               o.max_qty AS my_max_qty, o.min_qty AS my_min_qty, o.origin_address AS my_origin_address,
-              o.origin_province AS my_origin_province, o.note AS my_note, o.status AS my_offer_status, o.lot_id AS my_lot_id
+              o.origin_province AS my_origin_province, o.note AS my_note, o.status AS my_offer_status, o.lot_id AS my_lot_id,
+              o.listing_id AS my_listing_id, o.quality_declared AS my_quality_declared, o.technical_status AS my_technical_status
          FROM ${ROUND_FROM}
          LEFT JOIN procurement.sourcing_offer o ON o.round_id = r.round_id AND o.mill_org_id = $1
-        WHERE r.status = 'open' AND r.supplier_types && $2::text[] ORDER BY r.closes_at`, [me, who.supplier_types],
+        WHERE r.status = 'open' AND r.exporter_org_id <> $1
+          AND ((r.procurement_method IN ('open', 'reverse_auction') AND r.supplier_types && $2::text[])
+            OR (r.procurement_method = 'invited' AND EXISTS (SELECT 1 FROM procurement.sourcing_round_invite i WHERE i.round_id = r.round_id AND i.supplier_org_id = $1)))
+        ORDER BY r.closes_at`, [me, who.supplier_types],
     )).rows;
-    return rows.map((r) => shape(r, 'mill'));
+    const out = [];
+    for (const r of rows) {
+      // eslint-disable-next-line no-await-in-loop
+      out.push({ ...shape(r, 'mill'), ...(r.procurement_method === 'reverse_auction' ? await auctionView(client, r.round_id, me) : {}) });
+    }
+    return out;
   });
   res.json(out);
 }));
@@ -756,8 +819,17 @@ function readOffer(b) {
   const v = {
     basis: str(b.price_basis) || 'ex_mill', price: Number(b.unit_price), maxQty: Number(b.max_qty), minQty: Number(b.min_qty || 0),
     origin: str(b.origin_address), province: str(b.origin_province), note: str(b.note) || null, lotId: str(b.lot_id) || null,
+    listingId: str(b.listing_id) || null, quality: b.quality_declared && typeof b.quality_declared === 'object' && !Array.isArray(b.quality_declared) ? b.quality_declared : {},
   };
   if (v.lotId && !UUID_RE.test(v.lotId)) fail(400, 'lot_not_found');
+  if (v.listingId && !UUID_RE.test(v.listingId)) fail(400, 'listing_not_found');
+  if (Object.keys(v.quality).length > 30) fail(400, 'invalid_quality_declared');
+  for (const [k, raw] of Object.entries(v.quality)) {
+    if (!/^[A-Za-z0-9_]{1,20}$/.test(k)) fail(400, 'invalid_quality_declared', { key: k });
+    if (raw === null || raw === '') { delete v.quality[k]; continue; } // eslint-disable-line no-continue
+    if (!Number.isFinite(Number(raw))) fail(400, 'invalid_quality_declared', { key: k });
+    v.quality[k] = Number(raw);
+  }
   if (!['ex_mill', 'delivered'].includes(v.basis)) fail(400, 'invalid_price_basis');
   if (!(v.price > 0) || v.price > 1e7) fail(400, 'invalid_unit_price');
   if (!(v.maxQty > 0)) fail(400, 'invalid_max_qty');
@@ -771,16 +843,45 @@ function readOffer(b) {
 router.put('/rounds/:id/offer', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const v = readOffer(req.body || {});
-  const out = await db(req, async (client) => {
+  // ธุรกรรมเดียว: ล็อกรอบ → ตรวจ → (ขยายเวลาประมูล) → บันทึกข้อเสนอ + ประวัติราคา
+  const out = await db(req, async (client) => txn(client, async () => {
     const who = await loadMe(client, me);
     need(who, 'supplier');
     const r = await lockRound(client, req.params.id);
+    if (r.procurement_method === 'direct') fail(409, 'direct_purchase_no_offers');
     if (r.status !== 'open') fail(409, 'round_not_open', { current_status: r.status });
     if (new Date(r.starts_at).getTime() > Date.now()) fail(409, 'round_not_started', { starts_at: r.starts_at });
     if (new Date(r.closes_at).getTime() <= Date.now()) fail(409, 'round_closed');
     if (r.broker_org_id === me || r.exporter_org_id === me) fail(409, 'cannot_offer_own_round');
-    const as = eligibleAs(who, r);
-    if (!as) fail(403, 'supplier_type_not_invited', { supplier_types: r.supplier_types });
+    const as = await offerAs(client, who, r);
+    if (!as) fail(403, ['invited', 'direct'].includes(r.procurement_method) ? 'not_invited' : 'supplier_type_not_invited', { supplier_types: r.supplier_types });
+    const isRice = r.commodity_domain === 'rice' || !r.commodity_id
+      || (await client.query(`SELECT domain FROM procurement.commodity WHERE commodity_id = $1`, [r.commodity_id])).rows[0].domain === 'rice';
+    if (v.lotId && !isRice) fail(400, 'lot_not_for_commodity');
+    if (v.listingId) {
+      const l = (await client.query('SELECT * FROM procurement.supply_listing WHERE listing_id = $1 AND org_id = $2', [v.listingId, me])).rows[0];
+      if (!l || l.status === 'closed') fail(400, 'listing_not_found');
+      if (l.commodity_id !== r.commodity_id) fail(409, 'listing_commodity_mismatch');
+    }
+    const reqKeys = new Set((r.quality_requirements || []).map((q) => q.key));
+    const badKey = Object.keys(v.quality).find((k) => !reqKeys.has(k));
+    if (badKey) fail(400, 'invalid_quality_declared', { key: badKey });
+    // ประมูลลดราคา: เทียบกันด้วยราคาส่งถึงจุดรับ · ราคาใหม่ต้องต่ำกว่าราคาเดิมของตนอย่างน้อยขั้นต่ำที่ประกาศ
+    let extendTo = null;
+    if (r.procurement_method === 'reverse_auction') {
+      if (v.basis !== 'delivered') fail(400, 'auction_requires_delivered_price');
+      const prev = (await client.query(
+        `SELECT unit_price FROM procurement.sourcing_offer WHERE round_id = $1 AND mill_org_id = $2 AND status = 'active'`, [r.round_id, me],
+      )).rows[0];
+      if (prev && v.price > RS.r2(Number(prev.unit_price) - Number(r.auction_min_decrement)) + 1e-9) {
+        fail(409, 'bid_not_lower', { max_allowed: RS.r2(Number(prev.unit_price) - Number(r.auction_min_decrement)), current: Number(prev.unit_price) });
+      }
+      const ext = Number(r.auction_extend_minutes) * 60e3;
+      if (new Date(r.closes_at).getTime() - Date.now() < ext) {
+        extendTo = new Date(Date.now() + ext).toISOString();
+        await client.query('UPDATE procurement.sourcing_round SET closes_at = $2, updated_at = now() WHERE round_id = $1', [r.round_id, extendTo]);
+      }
+    }
     if (v.lotId) {
       // ห้ามเสนอขายเกิน Free Stock · ชนิด/รูปแบบข้าวต้องตรงกับความต้องการ · ล็อตไม่ผ่านคุณภาพเสนอไม่ได้
       const lot = (await client.query(
@@ -793,20 +894,28 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
       if (r.rice_type && lot.rice_type !== r.rice_type) fail(409, 'lot_rice_type_mismatch', { required: r.rice_type, lot: lot.rice_type });
       if (v.maxQty > RL.freeOf(lot) + 1e-9) fail(409, 'offer_exceeds_free_stock', { free_stock: RL.freeOf(lot) });
     }
+    // แก้ข้อเสนอ = ผู้ซื้อต้องประเมินเทคนิคใหม่
     const row = (await client.query(
       `INSERT INTO procurement.sourcing_offer
-         (round_id, mill_org_id, price_basis, unit_price, max_qty, min_qty, origin_address, origin_province, note, lot_id, supplier_type)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         (round_id, mill_org_id, price_basis, unit_price, max_qty, min_qty, origin_address, origin_province, note, lot_id, supplier_type,
+          listing_id, quality_declared)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        ON CONFLICT (round_id, mill_org_id) DO UPDATE SET
          price_basis = EXCLUDED.price_basis, unit_price = EXCLUDED.unit_price, max_qty = EXCLUDED.max_qty, min_qty = EXCLUDED.min_qty,
          origin_address = EXCLUDED.origin_address, origin_province = EXCLUDED.origin_province, note = EXCLUDED.note,
-         lot_id = EXCLUDED.lot_id, supplier_type = EXCLUDED.supplier_type, status = 'active', updated_at = now()
+         lot_id = EXCLUDED.lot_id, supplier_type = EXCLUDED.supplier_type, listing_id = EXCLUDED.listing_id,
+         quality_declared = EXCLUDED.quality_declared, status = 'active', technical_status = 'pending', technical_note = NULL,
+         technical_at = NULL, updated_at = now()
        RETURNING offer_id, status`,
-      [r.round_id, me, v.basis, v.price, v.maxQty, v.minQty, v.origin, v.province, v.note, v.lotId, as],
+      [r.round_id, me, v.basis, v.price, v.maxQty, v.minQty, v.origin, v.province, v.note, v.lotId, as, v.listingId, JSON.stringify(v.quality)],
     )).rows[0];
+    await client.query(
+      'INSERT INTO procurement.sourcing_offer_bid (offer_id, round_id, unit_price, max_qty, price_basis, extended_to) VALUES ($1, $2, $3, $4, $5, $6)',
+      [row.offer_id, r.round_id, v.price, v.maxQty, v.basis, extendTo],
+    );
     await logAccess(client, 'write', 'procurement.sourcing_offer', row.offer_id);
-    return row;
-  });
+    return { ...row, closes_at: extendTo || r.closes_at, extended: !!extendTo };
+  }));
   res.json(out);
 }));
 
@@ -837,7 +946,10 @@ router.get('/allocations/mine', wrap(async (req, res) => {
               to_char(r.delivery_from, 'YYYY-MM-DD') AS delivery_from, to_char(r.delivery_to, 'YYYY-MM-DD') AS delivery_to,
               r.delivery_address, r.delivery_province, r.receiving_snapshot, r.packaging, r.payment_terms, r.deduction_terms,
               r.commission_type, r.commission_value, e.org_name AS exporter_name, b.org_name AS broker_name,
-              r.buyer_type, r.product_form, r.rice_type, a.lot_id, a.lot_reserved, ${DELIVERY_SUMS}
+              r.buyer_type, r.product_form, r.rice_type, a.lot_id, a.lot_reserved, ${DELIVERY_SUMS},
+              r.grade, r.procurement_method, r.original_unit, r.original_quantity,
+              (SELECT c.name_th FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_name,
+              (SELECT c.domain FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_domain
          FROM procurement.sourcing_allocation a
          JOIN procurement.sourcing_round r ON r.round_id = a.round_id
          JOIN identity.organization e ON e.org_id = r.exporter_org_id
@@ -887,6 +999,20 @@ router.post('/allocations/:id/decision', wrap(async (req, res) => {
         });
         await client.query('UPDATE procurement.sourcing_allocation SET lot_reserved = quantity WHERE allocation_id = $1', [a.allocation_id]);
       }
+      if (accept) {
+        // เสนอจากสินค้าที่ประกาศไว้ (F2): หักปริมาณพร้อมขายของประกาศ (ไม่ต่ำกว่า 0) — ผู้ขายปรับประกาศเองได้ภายหลัง
+        const ol = (await client.query(
+          `SELECT o.listing_id FROM procurement.sourcing_allocation x JOIN procurement.sourcing_offer o ON o.offer_id = x.offer_id WHERE x.allocation_id = $1`,
+          [a.allocation_id],
+        )).rows[0];
+        if (ol && ol.listing_id) {
+          await client.query(
+            `UPDATE procurement.supply_listing SET available_qty = GREATEST(0, available_qty - $2 * available_qty / available_tons),
+                    available_tons = GREATEST(0, available_tons - $2), updated_at = now()
+              WHERE listing_id = $1 AND available_tons > 0`, [ol.listing_id, Number(a.quantity)],
+          );
+        }
+      }
       await client.query(
         `UPDATE procurement.sourcing_allocation SET state = $2, mill_decided_at = now(), decision_note = $3 WHERE allocation_id = $1`,
         [a.allocation_id, accept ? 'accepted' : 'declined', note],
@@ -911,46 +1037,250 @@ router.post('/allocations/:id/decision', wrap(async (req, res) => {
  * body: เหมือน POST /rounds (ยกเว้น exporter_org_id/ค่านายหน้า) + receiving_point_id + buyer_type, product_form, rice_type,
  *       variety, target_price, price_basis_pref, supplier_types[], allocation_method, contract_kind, schedule[], finance_required, notes
  */
-router.post('/requirements', wrap(async (req, res) => {
-  const me = req.subject.subjectId;
-  const b = req.body || {};
-  const v = readRound({ ...b, exporter_org_id: me, commission_type: 'per_ton', commission_value: 0 });
-  const x = readBuyerExtras(b, { defaultMethod: 'score' });
+/**
+ * ระบบจัดซื้อสินค้าเกษตร F2 (grant_feed_procurement_f2.sql): สินค้า · เกรด · หน่วย · วิธีจัดซื้อ · ข้อกำหนดคุณภาพ · ผู้ขายที่เชิญ
+ * คืน { com, isRice, tons, ... } — ปริมาณเก็บเป็นตันเสมอ (เก็บหน่วย/ปริมาณต้นฉบับไว้ด้วย)
+ */
+const PROCUREMENT_METHODS = ['open', 'invited', 'reverse_auction'];
+async function readProcurement(client, me, b) {
+  const cid = str(b.commodity_id);
+  const com = cid ? await CM.loadCommodity(client, cid)
+    : await CM.loadCommodity(client, (await client.query(`SELECT commodity_id FROM procurement.commodity WHERE code = 'RICE'`)).rows[0].commodity_id);
+  const isRice = com.domain === 'rice';
+  const p = {
+    com, isRice, grade: str(b.grade) || null, unit: str(b.unit_code) || 'ton', method: str(b.procurement_method) || 'open',
+    technical: b.technical_eval === true, decrement: optNum(b.auction_min_decrement), extend: optNum(b.auction_extend_minutes),
+    invited: Array.isArray(b.invited_org_ids) ? [...new Set(b.invited_org_ids.map(String))] : [], quality: [],
+  };
+  if (p.grade && p.grade.length > 80) fail(400, 'invalid_grade');
+  if (!PROCUREMENT_METHODS.includes(p.method)) fail(400, 'invalid_procurement_method', { allowed: PROCUREMENT_METHODS });
+  const qty = Number(b.quantity);
+  if (!(qty > 0)) fail(400, 'invalid_quantity');
+  p.originalQty = qty;
+  p.tons = CM.toTons(com, p.unit, qty);
+  if (p.method === 'reverse_auction') {
+    if (!(p.decrement > 0 && p.decrement < 1e6)) fail(400, 'invalid_auction_decrement');
+    if (p.extend === null) p.extend = 5;
+    if (!Number.isInteger(p.extend) || p.extend < 1 || p.extend > 60) fail(400, 'invalid_auction_extend_minutes');
+  } else { p.decrement = null; p.extend = null; }
+  if (p.method === 'invited') {
+    if (!p.invited.length || p.invited.length > 50 || !p.invited.every((x) => UUID_RE.test(x))) fail(400, 'invited_suppliers_required');
+    if (p.invited.includes(me)) fail(400, 'invalid_invited_supplier');
+    const ok = (await client.query(
+      `SELECT count(DISTINCT o.org_id)::int AS n FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id
+        WHERE o.org_id = ANY($1::uuid[]) AND o.kyb_status = 'Verified' AND r.status = 'Verified' AND r.role_type = ANY($2::text[])`,
+      [p.invited, SUPPLIER_TYPES],
+    )).rows[0].n;
+    if (ok !== p.invited.length) fail(400, 'invalid_invited_supplier');
+  } else p.invited = [];
+  // ข้อกำหนดคุณภาพเฉพาะผู้ซื้อ: อ้างค่าตรวจในแม่แบบของสินค้า (ชื่อ/หน่วยมาจากแม่แบบ) · ไม่ส่งมา = ใช้ทุกค่าของแม่แบบ
+  const params = (com.spec && com.spec.parameters) || [];
+  const byKey = new Map(params.map((x) => [x.key, x]));
+  const list = Array.isArray(b.quality_requirements) ? b.quality_requirements : (isRice ? [] : params);
+  if (list.length > 30) fail(400, 'invalid_quality_requirements');
+  for (const q of list) {
+    const base = byKey.get(str(q && q.key));
+    if (!base) fail(400, 'invalid_quality_requirements', { key: q && q.key });
+    const min = optNum(q.min);
+    const max = optNum(q.max);
+    const target = optNum(q.target);
+    if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max)) || (min !== null && max !== null && min > max)) {
+      fail(400, 'invalid_quality_range', { key: base.key });
+    }
+    if (target !== null && (!Number.isFinite(target) || (min !== null && target < min) || (max !== null && target > max))) fail(400, 'invalid_quality_target', { key: base.key });
+    p.quality.push({ key: base.key, name: base.name, unit: base.unit, min, max, target, method: base.method || null, required: q.required !== false });
+  }
+  return p;
+}
+
+/** สร้างความต้องการซื้อ (ใช้กับ POST /requirements และการเผยแพร่พยากรณ์ใน routes/ricecommodity.js) — ผู้เรียกตรวจบทบาทผู้ซื้อแล้ว */
+async function createRequirement(client, me, b, { forecastId = null } = {}) {
+  const p = await readProcurement(client, me, b);
+  const product = str(b.product_description) || `${p.com.name_th}${p.grade ? ` ${p.grade}` : ''}`;
+  const v = readRound({ ...b, quantity: p.tons, product_description: product, exporter_org_id: me, commission_type: 'per_ton', commission_value: 0 });
+  const x = readBuyerExtras(b, { defaultMethod: 'score', isRice: p.isRice });
   const sched = checkSchedule(x, v);
   const pointId = str(b.receiving_point_id);
   if (!UUID_RE.test(pointId)) fail(400, 'receiving_point_required');
+  const specId = v.specId || (p.isRice ? null : p.com.spec_id || null);
+  if (v.specId) {
+    const sp = (await client.query(`SELECT 1 FROM procurement.product_spec WHERE spec_id = $1 AND status = 'active'`, [v.specId])).rows[0];
+    if (!sp) fail(400, 'spec_not_active');
+  }
+  const pt = (await client.query(
+    'SELECT point_id, address, province FROM procurement.receiving_point WHERE point_id = $1 AND org_id = $2 AND active', [pointId, me],
+  )).rows[0];
+  if (!pt) fail(400, 'receiving_point_not_found');
+  const startsAt = v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt : new Date();
+  const closesAt = new Date(startsAt.getTime() + v.duration * 60e3);
+  const row = (await client.query(
+    `INSERT INTO procurement.sourcing_round
+       (round_no, broker_org_id, exporter_org_id, spec_id, product_description, quantity, delivery_from, delivery_to,
+        vessel_note, packaging, payment_terms, deduction_terms, commission_type, commission_value, min_lot, max_mills,
+        max_share_percent, duration_minutes, mill_confirm_hours, receiving_point_id, receiving_snapshot, delivery_address,
+        delivery_province, status, starts_at, closes_at, exporter_accepted_at, opened_by, buyer_type, product_form, rice_type,
+        variety, target_price, price_basis_pref, supplier_types, allocation_method, contract_kind, finance_required, notes,
+        commodity_id, grade, original_unit, original_quantity, procurement_method, quality_requirements, technical_eval,
+        auction_min_decrement, auction_extend_minutes, forecast_id)
+     VALUES ('RQ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
+             NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'per_ton', 0, $11, $12, $13, $14, $15,
+             $16, procurement.receiving_point_snapshot($16), $17, $18, 'open', $19, $20, now(), 'buyer',
+             $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31,
+             $32, $33, $34, $35, $36, $37, $38, $39, $40, $41)
+     RETURNING round_id, round_no, status, starts_at, closes_at, quantity`,
+    [me, specId, v.product, v.quantity, v.from, v.to, v.vessel, v.packaging, v.payment, v.deduction, v.minLot, v.maxMills,
+      v.maxShare, v.duration, v.confirmHours, pt.point_id, pt.address, pt.province, startsAt.toISOString(), closesAt.toISOString(),
+      x.buyerType, x.form, x.riceType, x.variety, x.target, x.basisPref, x.supplierTypes, x.method, x.contractKind, x.finance, x.notes,
+      p.com.commodity_id, p.grade, p.unit, p.originalQty, p.method, JSON.stringify(p.quality), p.technical, p.decrement, p.extend, forecastId],
+  )).rows[0];
+  for (const org of p.invited) {
+    // eslint-disable-next-line no-await-in-loop
+    await client.query('INSERT INTO procurement.sourcing_round_invite (round_id, supplier_org_id) VALUES ($1, $2)', [row.round_id, org]);
+  }
+  await insertSchedule(client, row.round_id, sched);
+  await setTolerance(client, row.round_id, x);
+  await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
+  return row;
+}
+
+router.post('/requirements', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
   const out = await db(req, async (client) => {
     need(await loadMe(client, me), 'exporter');
-    if (v.specId) {
-      const sp = (await client.query(`SELECT 1 FROM procurement.product_spec WHERE spec_id = $1 AND status = 'active'`, [v.specId])).rows[0];
-      if (!sp) fail(400, 'spec_not_active');
+    return txn(client, () => createRequirement(client, me, req.body || {}));
+  });
+  res.status(201).json(out);
+}));
+
+/** GET /ricetrade/suppliers?commodity_id= — ผู้ซื้อ: ผู้ขายที่ผ่านการยืนยัน (สำหรับเชิญเฉพาะราย) · ผู้ที่ประกาศสินค้านั้นอยู่แสดงก่อน */
+router.get('/suppliers', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const cid = str(req.query.commodity_id);
+  if (cid && !UUID_RE.test(cid)) fail(400, 'commodity_not_found');
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'exporter');
+    return (await client.query(
+      `SELECT o.org_id, o.org_name, array_agg(DISTINCT r.role_type) AS roles,
+              COALESCE((SELECT SUM(l.available_tons) FROM procurement.supply_listing l WHERE l.org_id = o.org_id AND l.status = 'active'
+                         AND ($2 = '' OR l.commodity_id::text = $2)), 0) AS listed_tons,
+              (SELECT string_agg(DISTINCT l.province, ', ') FROM procurement.supply_listing l WHERE l.org_id = o.org_id AND l.status = 'active'
+                         AND ($2 = '' OR l.commodity_id::text = $2)) AS provinces
+         FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id
+        WHERE o.kyb_status = 'Verified' AND r.status = 'Verified' AND r.role_type = ANY($3::text[]) AND o.org_id <> $1
+        GROUP BY o.org_id, o.org_name ORDER BY listed_tons DESC, o.org_name LIMIT 300`, [me, cid, SUPPLIER_TYPES],
+    )).rows;
+  });
+  res.json(out);
+}));
+
+/**
+ * POST /ricetrade/rounds/:id/offers/:offerId/technical — ผู้ซื้อประเมินเทคนิค { result: pass|fail, note }
+ * ทำได้ระหว่างเปิดรับ (ยังไม่เห็นราคา) และขั้นจัดสรร · ขั้นจัดสรร: คำนวณผลจัดสรรใหม่ทันที (ไม่ผ่าน = ไม่จัดสรร)
+ */
+router.post('/rounds/:id/offers/:offerId/technical', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.offerId, 'offer_not_found');
+  const result = str(req.body && req.body.result);
+  const note = str(req.body && req.body.note) || null;
+  if (!['pass', 'fail'].includes(result)) fail(400, 'invalid_technical_result');
+  if (result === 'fail' && (!note || note.length < 2)) fail(400, 'reason_required');
+  if (note && note.length > 500) fail(400, 'invalid_note');
+  const out = await db(req, async (client) => txn(client, async () => {
+    need(await loadMe(client, me), 'exporter');
+    const r = await lockRound(client, req.params.id);
+    if (r.exporter_org_id !== me) fail(404, 'round_not_found');
+    if (!['open', 'allocating'].includes(r.status)) fail(409, 'round_not_evaluable', { current_status: r.status });
+    const x = await client.query(
+      `UPDATE procurement.sourcing_offer SET technical_status = $3, technical_note = $4, technical_at = now()
+        WHERE offer_id = $2 AND round_id = $1 AND status = 'active'`, [r.round_id, req.params.offerId, result, note],
+    );
+    if (!x.rowCount) fail(404, 'offer_not_found');
+    let realloc = null;
+    if (r.status === 'allocating') {
+      const a = await RS.proposeAllocation(client, r);
+      realloc = { lines: a.lines.length, shortfall: a.shortfall };
     }
-    const pt = (await client.query(
-      'SELECT point_id, address, province FROM procurement.receiving_point WHERE point_id = $1 AND org_id = $2 AND active', [pointId, me],
-    )).rows[0];
-    if (!pt) fail(400, 'receiving_point_not_found');
-    const startsAt = v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt : new Date();
-    const closesAt = new Date(startsAt.getTime() + v.duration * 60e3);
-    const row = (await client.query(
-      `INSERT INTO procurement.sourcing_round
-         (round_no, broker_org_id, exporter_org_id, spec_id, product_description, quantity, delivery_from, delivery_to,
-          vessel_note, packaging, payment_terms, deduction_terms, commission_type, commission_value, min_lot, max_mills,
-          max_share_percent, duration_minutes, mill_confirm_hours, receiving_point_id, receiving_snapshot, delivery_address,
-          delivery_province, status, starts_at, closes_at, exporter_accepted_at, opened_by, buyer_type, product_form, rice_type,
-          variety, target_price, price_basis_pref, supplier_types, allocation_method, contract_kind, finance_required, notes)
-       VALUES ('RQ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
-               NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'per_ton', 0, $11, $12, $13, $14, $15,
-               $16, procurement.receiving_point_snapshot($16), $17, $18, 'open', $19, $20, now(), 'buyer',
-               $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
-       RETURNING round_id, round_no, status, starts_at, closes_at`,
-      [me, v.specId, v.product, v.quantity, v.from, v.to, v.vessel, v.packaging, v.payment, v.deduction, v.minLot, v.maxMills,
-        v.maxShare, v.duration, v.confirmHours, pt.point_id, pt.address, pt.province, startsAt.toISOString(), closesAt.toISOString(),
-        x.buyerType, x.form, x.riceType, x.variety, x.target, x.basisPref, x.supplierTypes, x.method, x.contractKind, x.finance, x.notes],
-    )).rows[0];
-    await insertSchedule(client, row.round_id, sched);
-    await setTolerance(client, row.round_id, x);
-    await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
-    return row;
+    await logAccess(client, 'write', 'procurement.sourcing_offer', req.params.offerId);
+    return { technical_status: result, reallocated: realloc };
+  }));
+  res.json(out);
+}));
+
+/**
+ * POST /ricetrade/direct-purchases — ผู้ซื้อซื้อตรงจากสินค้าที่ผู้ขายประกาศ
+ * { listing_id, quantity, unit_code?, unit_price, price_basis: delivered|ex_mill, receiving_point_id, delivery_from, delivery_to,
+ *   payment_terms?, packaging?, notes?, mill_confirm_hours? } → ผู้ขายยืนยัน/ปฏิเสธภายในเวลาที่กำหนด → ใบสั่งซื้อ (เหมือนรอบจัดหาปกติ)
+ */
+router.post('/direct-purchases', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const b = req.body || {};
+  const lid = str(b.listing_id);
+  if (!UUID_RE.test(lid)) fail(400, 'listing_not_found');
+  const price = Number(b.unit_price);
+  const basis = str(b.price_basis) || 'delivered';
+  if (!(price > 0 && price < 1e7)) fail(400, 'invalid_unit_price');
+  if (!['delivered', 'ex_mill'].includes(basis)) fail(400, 'invalid_price_basis');
+  const out = await db(req, async (client) => {
+    need(await loadMe(client, me), 'exporter');
+    return txn(client, async () => {
+      const l = (await client.query(
+        `SELECT l.*, o.kyb_status FROM procurement.supply_listing l JOIN identity.organization o ON o.org_id = l.org_id
+          WHERE l.listing_id = $1 AND l.status = 'active' FOR UPDATE OF l`, [lid],
+      )).rows[0];
+      if (!l || l.kyb_status !== 'Verified') fail(404, 'listing_not_found');
+      if (l.org_id === me) fail(409, 'cannot_buy_own_listing');
+      const sup = await loadMe(client, l.org_id);
+      if (!sup.supplier_types.length) fail(409, 'supplier_not_verified');
+      const com = await CM.loadCommodity(client, l.commodity_id);
+      const tons = CM.toTons(com, str(b.unit_code) || 'ton', Number(b.quantity));
+      if (!(tons > 0)) fail(400, 'invalid_quantity');
+      const cap = RS.r2(Number(l.available_tons) + Number(l.expected_tons || 0));
+      if (tons > cap + 1e-9) fail(409, 'exceeds_listing', { available_tons: Number(l.available_tons), expected_tons: Number(l.expected_tons || 0) });
+      if (l.moq_tons && tons + 1e-9 < Number(l.moq_tons)) fail(409, 'below_listing_moq', { moq_tons: Number(l.moq_tons) });
+      const pointId = str(b.receiving_point_id);
+      if (!UUID_RE.test(pointId)) fail(400, 'receiving_point_required');
+      const pt = (await client.query('SELECT point_id, address, province FROM procurement.receiving_point WHERE point_id = $1 AND org_id = $2 AND active', [pointId, me])).rows[0];
+      if (!pt) fail(400, 'receiving_point_not_found');
+      const v = readRound({
+        ...b, exporter_org_id: me, product_description: `${com.name_th}${l.grade ? ` ${l.grade}` : ''} (ซื้อตรง)`, quantity: tons,
+        duration_minutes: 5, commission_type: 'per_ton', commission_value: 0, mill_confirm_hours: b.mill_confirm_hours || 24,
+      });
+      const supType = sup.supplier_types[0];
+      const r = (await client.query(
+        `INSERT INTO procurement.sourcing_round
+           (round_no, exporter_org_id, product_description, quantity, delivery_from, delivery_to, packaging, payment_terms, notes,
+            commission_type, commission_value, min_lot, duration_minutes, mill_confirm_hours, receiving_point_id, receiving_snapshot,
+            delivery_address, delivery_province, status, starts_at, closes_at, exporter_accepted_at, allocation_proposed_at,
+            exporter_confirmed_at, opened_by, buyer_type, product_form, target_price, supplier_types, allocation_method,
+            commodity_id, grade, original_unit, original_quantity, procurement_method, technical_eval, spec_id)
+         VALUES ('RQ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
+                 $1, $2, $3, $4, $5, $6, $7, $8, 'per_ton', 0, 0, 5, $9, $10, procurement.receiving_point_snapshot($10), $11, $12,
+                 'awaiting_mills', now(), now() + interval '5 minutes', now(), now(), now(), 'buyer', 'domestic', $13, $14, $15, 'landed_cost',
+                 $16, $17, $18, $19, 'direct', false, $20)
+         RETURNING round_id, round_no, status, quantity`,
+        [me, v.product, v.quantity, v.from, v.to, v.packaging, v.payment, str(b.notes) || null, v.confirmHours, pt.point_id, pt.address, pt.province,
+          com.domain === 'rice' ? 'milled' : null, price, [supType], l.commodity_id, l.grade, str(b.unit_code) || 'ton', Number(b.quantity), com.spec_id || null],
+      )).rows[0];
+      await client.query('INSERT INTO procurement.sourcing_round_invite (round_id, supplier_org_id) VALUES ($1, $2)', [r.round_id, l.org_id]);
+      const o = (await client.query(
+        `INSERT INTO procurement.sourcing_offer (round_id, mill_org_id, price_basis, unit_price, max_qty, min_qty, origin_address, origin_province,
+           note, supplier_type, listing_id, technical_status, technical_note, technical_at)
+         VALUES ($1, $2, $3, $4, $5, 0, $6, $7, 'ผู้ซื้อเลือกซื้อตรงจากสินค้าที่ประกาศ', $8, $9, 'pass', 'ซื้อตรง: ผู้ซื้อเลือกเอง', now()) RETURNING offer_id`,
+        [r.round_id, l.org_id, basis, price, v.quantity, l.warehouse_location.length >= 5 ? l.warehouse_location : `${l.warehouse_location} จ.${l.province}`,
+          l.province, supType, l.listing_id],
+      )).rows[0];
+      await client.query(
+        'INSERT INTO procurement.sourcing_offer_bid (offer_id, round_id, unit_price, max_qty, price_basis) VALUES ($1, $2, $3, $4, $5)',
+        [o.offer_id, r.round_id, price, v.quantity, basis],
+      );
+      const deadline = new Date(Date.now() + Number(v.confirmHours) * 3600e3).toISOString();
+      await RS.insertLines(client, r.round_id, [{
+        offerId: o.offer_id, millOrgId: l.org_id, quantity: v.quantity, priceBasis: basis, unitPrice: price, transportPerUnit: null,
+        transportQuoteId: null, landed: price, score: null, scoreDetail: null, lotId: null,
+      }], { source: 'manual', state: 'pending_mill', deadline });
+      await logAccess(client, 'write', 'procurement.sourcing_round', r.round_id);
+      return { ...r, mill_deadline: deadline };
+    });
   });
   res.status(201).json(out);
 }));
@@ -1283,6 +1613,8 @@ router.post('/deliveries/:id/quality-tests', wrap(async (req, res) => {
     try {
       const { d, role } = await loadDeliveryFor(client, me, req.params.id);
       if (role !== 'buyer') fail(403, 'buyer_only');
+      // ผลตรวจรายเที่ยวตอนนี้รองรับค่าตรวจของข้าว — สินค้าอื่นใช้แม่แบบคุณภาพของสินค้า (ขั้นถัดไป F3)
+      if (!d.product_form) fail(409, 'quality_template_not_supported_yet');
       const p = RO.readQualityTest(req.body || {}, { levelDefault: d.product_form });
       if (p.error) fail(400, p.error, p.parameter ? { parameter: p.parameter, allowed: p.allowed } : {});
       const t = await insertTest(client, { deliveryId: d.delivery_id, roundId: d.round_id }, p.value, { role: 'buyer', orgId: me });
@@ -1515,3 +1847,5 @@ module.exports = router;
 // ระยะ 3 (routes/ricefinance.js) ใช้ตัวตรวจบทบาทเดียวกัน
 module.exports.loadMe = loadMe;
 module.exports.need = need;
+module.exports.createRequirement = createRequirement;
+module.exports.txn = txn;

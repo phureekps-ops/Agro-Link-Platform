@@ -107,13 +107,15 @@ async function loadForecasts() {
       ${table(["วัตถุดิบ", ...months.map(monthTh), "รวม"], coms.map((c) => [esc(c), ...months.map((m) => cell(m, c)),
     `<strong>${num(sum.by_month.filter((r) => r.commodity_name === c).reduce((s, r) => s + Number(r.est_tons), 0), 0)}</strong>`]))}
       ${sum.by_factory.length > 1 ? `<div class="detail-line" style="font-weight:700; margin-top:8px;">รายโรงงาน</div>${table(["โรงงาน", "วัตถุดิบ", "ตันรวม", "จำนวนเดือน", "มูลค่าเป้าหมาย"], sum.by_factory.map((r) => [esc(r.factory_name), esc(r.commodity_name), num(r.est_tons, 0), r.months, r.est_value ? money(r.est_value) : "-"]))}` : ""}` : "";
-    el.innerHTML = list.length ? `<div class="detail-line" style="font-weight:700; margin-top:10px;">รายการพยากรณ์</div>${table(["เดือน", "โรงงาน", "วัตถุดิบ", "ปริมาณ", "ช่วง (ตัน)", "ราคาเป้าหมาย", "สถานะ", ""], list.map((f) => [
+    el.innerHTML = list.length ? `<div class="detail-line" style="font-weight:700; margin-top:10px;">รายการพยากรณ์</div>${table(["เดือน", "โรงงาน", "วัตถุดิบ", "ปริมาณ", "ช่วง (ตัน)", "ราคาเป้าหมาย", "สถานะ", "ประกาศซื้อ / สัญญา / ส่งแล้ว (ตัน)", ""], list.map((f) => [
       monthTh(f.forecast_month), esc(f.factory_name), `${esc(f.commodity_name)}${f.grade ? `<br><span class="muted">${esc(f.grade)}</span>` : ""}`,
       `${num(f.est_qty, 3)} ${esc((comById(f.commodity_id) || { units: [] }).units.find((u) => u.unit_code === f.unit_code)?.name_th || f.unit_code)}${f.unit_code !== "ton" ? `<br><span class="muted">= ${tons(f.est_tons)}</span>` : ""}`,
       f.min_tons || f.max_tons ? `${f.min_tons ? num(f.min_tons, 0) : "-"} – ${f.max_tons ? num(f.max_tons, 0) : "-"}` : "-",
       f.target_price ? `${money(f.target_price)}<br><span class="muted">มูลค่า ${money(f.est_value)}</span>` : "-",
       `${badge(FCSTATE, f.status)}${f.revision > 1 ? `<br><span class="muted">ฉบับที่ ${f.revision}</span>` : ""}`,
-      ["draft", "approved"].includes(f.status) ? `<button type="button" class="btn btn-ghost btn-sm" data-fc-edit="${esc(f.forecast_id)}">แก้ไข</button>
+      f.published_round_no ? `${esc(f.published_round_no)}${f.published_round_status === "cancelled" ? ' <span class="rt-flag">(ยกเลิก)</span>' : ""}<br>${num(f.published_tons, 0)} / ${num(f.contracted_tons, 0)} / ${num(f.delivered_tons, 0)}` : "-",
+      ["draft", "approved"].includes(f.status) || (f.status === "published" && f.published_round_status === "cancelled") ? `${f.status === "approved" || f.status === "published" ? `<button type="button" class="btn btn-primary btn-sm" data-fc-publish="${esc(f.forecast_id)}">เผยแพร่เป็นความต้องการซื้อ</button>` : ""}
+        ${f.status === "published" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-fc-edit="${esc(f.forecast_id)}">แก้ไข</button>`}
         ${f.status === "draft" ? `<button type="button" class="btn btn-approve btn-sm" data-fc-approve="${esc(f.forecast_id)}">อนุมัติ</button>` : ""}
         <button type="button" class="btn btn-decline btn-sm" data-fc-close="${esc(f.forecast_id)}">ปิด</button>` : "",
     ]))}` : '<div class="empty-state">ยังไม่มีพยากรณ์ในปีนี้</div>';
@@ -177,13 +179,15 @@ async function searchSources() {
   const q = new URLSearchParams({ commodity_id: document.getElementById("srcCommodity").value, province: document.getElementById("srcProvince").value.trim() });
   try {
     const list = await API.get(`/ricetrade/supply?${q}`);
-    el.innerHTML = list.length ? table(["สินค้า", "ผู้ขาย", "พร้อมขาย", "คาดว่าจะมี", "ขั้นต่ำ", "ราคาชี้นำ (บาท/ตัน)", "ที่ตั้ง", "คุณภาพ / แหล่งผลิต"], list.map((l) => [
+    SRC_LIST = list;
+    el.innerHTML = list.length ? table(["สินค้า", "ผู้ขาย", "พร้อมขาย", "คาดว่าจะมี", "ขั้นต่ำ", "ราคาชี้นำ (บาท/ตัน)", "ที่ตั้ง", "คุณภาพ / แหล่งผลิต", ""], list.map((l) => [
       `<strong>${esc(l.commodity_name)}</strong>${l.grade ? `<br><span class="muted">${esc(l.grade)}</span>` : ""}`,
       `${esc(l.supplier_name)}<br><span class="muted">${[...(l.supplier_roles || []).map((r) => SUPROLE_TH[r] || r), ...(l.supplier_subtypes || []).map((s) => SUBTYPE_TH[s] || s)].join(" · ")}</span>`,
       tons(l.available_tons), l.expected_tons ? tons(l.expected_tons) : "-", l.moq_tons ? tons(l.moq_tons) : "-",
       l.price_indication ? `${money(l.price_indication)}<br><span class="muted">${l.price_basis === "delivered" ? "ส่งถึง" : "หน้าคลัง"}</span>` : "-",
       `${esc(l.warehouse_location)}<br><span class="muted">จ.${esc(l.province)}${l.available_from ? ` · ตั้งแต่ ${dOnly(l.available_from)}` : ""}</span>`,
       `${esc(l.quality_certificate || "-")}${l.production_source ? `<br><span class="muted">${esc(l.production_source)}</span>` : ""}`,
+      `<button type="button" class="btn btn-primary btn-sm" data-dp-open="${esc(l.listing_id)}">ซื้อตรง</button>`,
     ])) : '<div class="empty-state">ยังไม่พบสินค้าตามเงื่อนไข</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
@@ -207,6 +211,7 @@ async function loadListings() {
   const el = document.getElementById("supList");
   try {
     LISTINGS = await API.get("/ricetrade/supply/mine");
+    FEED_LISTINGS = LISTINGS; // ใช้เลือกตอนเสนอขาย (rice-feed.js)
     el.innerHTML = LISTINGS.length ? table(["สินค้า", "พร้อมขาย", "คาดว่าจะมี", "ขั้นต่ำ", "ราคาชี้นำ", "ที่ตั้ง", "สถานะ", ""], LISTINGS.map((l) => [
       `<strong>${esc(l.commodity_name)}</strong>${l.grade ? `<br><span class="muted">${esc(l.grade)}</span>` : ""}`,
       `${num(l.available_qty, 3)} ${esc(l.unit_code === "ton" ? "ตัน" : l.unit_code)}${l.unit_code !== "ton" ? `<br><span class="muted">= ${tons(l.available_tons)}</span>` : ""}`,

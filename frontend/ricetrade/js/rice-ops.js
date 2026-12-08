@@ -185,7 +185,7 @@ function deliveryCard(x, opts) {
         <button type="button" class="btn btn-decline btn-sm" data-dlv-decide="${id}" data-r="${esc(opts.roundId)}">โต้แย้ง</button></div>
       <div data-dlv-box="${id}" hidden>
         ${has("destination") ? "" : ticketForm(x.delivery_id, "destination", reload)}
-        ${qualityForm(`dlv:${x.delivery_id}`, opts.level || "milled", reload, "ตรวจรับคุณภาพปลายทาง")}
+        ${opts.level ? qualityForm(`dlv:${x.delivery_id}`, opts.level, reload, "ตรวจรับคุณภาพปลายทาง") : ""}
         <div class="rt-sub">
           <h4>✅ ยืนยันรับสินค้า (e-POD)</h4>
           <div class="form-grid">

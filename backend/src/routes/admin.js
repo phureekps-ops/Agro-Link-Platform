@@ -3715,7 +3715,14 @@ router.get('/feed-demand', async (req, res, next) => {
                            AND extract(year FROM f.forecast_month) = $1 AND f.status IN ('approved', 'published')), 0) AS buyers,
                 COALESCE((SELECT SUM(l.available_tons) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS available_tons,
                 COALESCE((SELECT SUM(COALESCE(l.expected_tons, 0)) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS expected_tons,
-                COALESCE((SELECT count(DISTINCT l.org_id) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS suppliers
+                COALESCE((SELECT count(DISTINCT l.org_id) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS suppliers,
+                -- F2: ประกาศซื้อ / ทำสัญญา / ส่งมอบจริง (ความต้องการซื้อที่ส่งมอบในปีนี้) — แยกจากพยากรณ์ ไม่รวมเป็นยอดเดียว
+                COALESCE((SELECT SUM(r.quantity) FROM procurement.sourcing_round r WHERE r.commodity_id = cm.commodity_id AND r.status <> 'cancelled'
+                           AND extract(year FROM r.delivery_from) = $1), 0) AS published_tons,
+                COALESCE((SELECT SUM(a.quantity) FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id
+                           WHERE r.commodity_id = cm.commodity_id AND a.state = 'accepted' AND extract(year FROM r.delivery_from) = $1), 0) AS contracted_tons,
+                COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+                           WHERE r.commodity_id = cm.commodity_id AND d.status = 'confirmed' AND extract(year FROM r.delivery_from) = $1), 0) AS delivered_tons
            FROM procurement.commodity cm WHERE cm.active ORDER BY cm.sort_order`, [y],
       )).rows;
       const counts = (await c.query(
