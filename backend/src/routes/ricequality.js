@@ -44,7 +44,7 @@ const r2 = (n) => Math.round(Number(n) * 100) / 100;
 async function loadDelivery(c, me, id, { lock = false } = {}) {
   if (!UUID_RE.test(String(id || ''))) fail(404, 'delivery_not_found');
   const d = (await c.query(
-    `SELECT d.*, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on_text, a.mill_org_id, a.lot_id, a.unit_price, a.price_basis,
+    `SELECT d.*, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on_text, to_char(d.manufactured_on, 'YYYY-MM-DD') AS manufactured_on_text, a.mill_org_id, a.lot_id, a.unit_price, a.price_basis,
             a.quantity AS allocation_qty, r.exporter_org_id, r.round_no, r.product_description, r.quality_requirements, r.product_form,
             r.grade, r.commodity_id, cm.code AS commodity_code, cm.name_th AS commodity_name, po.po_number,
             m.org_name AS supplier_name, e.org_name AS buyer_name
@@ -187,6 +187,7 @@ router.get('/deliveries/:id/quality-report', wrap(async (req, res) => {
       my_role: role,
       delivery: {
         delivery_id: d.delivery_id, delivered_on: d.delivered_on_text, quantity: Number(d.quantity), vehicle_plate: d.vehicle_plate, ticket_ref: d.ticket_ref,
+        lot_no: d.lot_no, manufactured_on: d.manufactured_on_text,
         status: d.status, acceptance: d.acceptance, quality_deduction_percent: Number(d.quality_deduction_percent),
         conditional_percent: d.conditional_percent === null ? null : Number(d.conditional_percent), conditional_note: d.conditional_note,
         reject_reason: d.reject_reason, rejected_at: d.rejected_at, returned_at: d.returned_at, return_note: d.return_note,

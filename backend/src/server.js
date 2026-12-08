@@ -295,6 +295,9 @@ app.use('/ricetrade', require('./routes/ricefinance'));
 app.use('/ricetrade', require('./routes/ricecommodity'));
 // F3: ผลตรวจคุณภาพรายเที่ยวตามข้อกำหนดของผู้ซื้อ · ข้อเสนอหักราคา · สินค้าถูกปฏิเสธ · สินค้าตามสถานะ (grant_feed_procurement_f3.sql)
 app.use('/ricetrade', require('./routes/ricequality'));
+// ปุ๋ย P2: เอกสารกำกับของผู้ขาย (ทะเบียนผลิตภัณฑ์ / ใบอนุญาต) — ผู้ขาย + ทีมงานตรวจ · ค้นย้อนกลับตามเลขล็อต (grant_fertilizer_procurement_p2.sql)
+app.use('/ricetrade', require('./routes/ricecompliance'));
+app.use('/admin', require('./routes/adminCompliance'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

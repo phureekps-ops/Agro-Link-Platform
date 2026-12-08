@@ -136,6 +136,7 @@ function feedChips(r) {
   if (!isRiceRound(r)) out.push(`<span class="rt-chip">${DOMAIN_ICON[r.commodity_domain] || "📦"} ${esc(r.commodity_name)}${r.grade ? ` · ${esc(r.grade)}` : ""}</span>`);
   if (r.procurement_method && r.procurement_method !== "open") out.push(`<span class="rt-chip">${esc(PMETHOD_TH[r.procurement_method])}${r.procurement_method === "reverse_auction" ? ` · ลดครั้งละ ≥ ${money(r.auction_min_decrement)}` : ""}</span>`);
   if (r.technical_eval) out.push('<span class="rt-chip">ประเมินเทคนิคก่อนราคา</span>');
+  if (r.compliance_required) out.push('<span class="rt-chip">📑 ต้องมีทะเบียน/ใบอนุญาต</span>');
   if (r.original_unit && r.original_unit !== "ton" && r.original_quantity) {
     const c = (typeof COMMODITIES !== "undefined" ? COMMODITIES : []).find((x) => x.code === r.commodity_code);
     const u = c && (c.units || []).find((x) => x.unit_code === r.original_unit);
@@ -166,13 +167,14 @@ function feedOffersPanel(d) {
   const active = d.offers.filter((o) => o.status === "active");
   if (!active.length) return "";
   const can = ["open", "allocating"].includes(d.status);
-  const show = (d.quality_requirements || []).length || d.technical_eval || d.procurement_method !== "open";
+  const show = (d.quality_requirements || []).length || d.technical_eval || d.procurement_method !== "open" || d.compliance_required;
   if (!show) return "";
   return `
     <div class="detail-line" style="font-weight:700; margin-top:8px;">🔬 ประเมินเทคนิค${d.technical_eval ? " (จัดสรรเฉพาะข้อเสนอที่ผ่าน)" : ""} — ${d.status === "open" && d.procurement_method !== "reverse_auction" ? "ราคายังปิดอยู่ ประเมินจากคุณภาพก่อนได้" : "ไม่ผ่าน = ไม่จัดสรรแม้ราคาต่ำสุด"}</div>
-    ${table(["ผู้ขาย", "ค่าคุณภาพที่แจ้ง (เทียบข้อกำหนด)", "ผลประเมิน", can ? "ประเมิน" : ""], active.map((o) => [
+    ${table(["ผู้ขาย", "ค่าคุณภาพที่แจ้ง (เทียบข้อกำหนด)", ...(d.compliance_required ? ["ทะเบียน / ใบอนุญาต"] : []), "ผลประเมิน", can ? "ประเมิน" : ""], active.map((o) => [
     `<strong>${esc(o.mill_name)}</strong><br><span class="muted">จ.${esc(o.origin_province)}${o.listing_id ? " · เสนอจากสินค้าที่ประกาศ" : ""}${o.bid_count > 1 ? ` · เสนอราคา ${o.bid_count} ครั้ง` : ""}</span>`,
     `${declaredCell(d.quality_requirements, o)}${o.quality_check && o.quality_check.outOfSpec && o.quality_check.outOfSpec.length ? '<br><span class="rt-flag">มีค่านอกเกณฑ์</span>' : ""}`,
+    ...(d.compliance_required ? [complianceCell(o)] : []),
     `${!can && (o.technical_status || "pending") === "pending" ? '<span class="muted">ไม่ได้ประเมิน</span>' : badge(TECH, o.technical_status || "pending")}${o.technical_note ? `<br><span class="muted">${esc(o.technical_note)}</span>` : ""}`,
     can ? `<input type="text" maxlength="500" placeholder="หมายเหตุ (จำเป็นถ้าไม่ผ่าน)" data-tn="${esc(o.offer_id)}" style="max-width:200px;"><br>
       <button type="button" class="btn btn-approve btn-sm" data-tech="pass" data-o="${esc(o.offer_id)}" data-r="${esc(d.round_id)}">ผ่าน</button>

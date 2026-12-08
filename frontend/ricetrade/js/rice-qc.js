@@ -167,7 +167,7 @@ async function openQualityReport(id) {
       <div class="box">สินค้า <strong>${esc(r.round.commodity_name || r.round.product_description)}</strong>${r.round.grade ? ` · ${esc(r.round.grade)}` : ""} ·
         ความต้องการซื้อ ${esc(r.round.round_no)} · ใบสั่งซื้อ ${esc(r.round.po_number || "-")}<br>
         ผู้ขาย ${esc(r.round.supplier_name)} → ผู้ซื้อ ${esc(r.round.buyer_name)}<br>
-        เที่ยวส่งมอบ ${dOnly(d.delivered_on)} · ${num(d.quantity)} ตัน${d.vehicle_plate ? ` · ทะเบียน ${esc(d.vehicle_plate)}` : ""}${d.received_by ? ` · ผู้รับสินค้า ${esc(d.received_by)}` : ""}<br>
+        เที่ยวส่งมอบ ${dOnly(d.delivered_on)} · ${num(d.quantity)} ตัน${d.lot_no ? ` · ล็อต ${esc(d.lot_no)}${d.manufactured_on ? ` (ผลิต ${dOnly(d.manufactured_on)})` : ""}` : ""}${d.vehicle_plate ? ` · ทะเบียน ${esc(d.vehicle_plate)}` : ""}${d.received_by ? ` · ผู้รับสินค้า ${esc(d.received_by)}` : ""}<br>
         <strong>ผลการรับ: ${esc(res)}</strong></div>
       <h2>ข้อกำหนดคุณภาพของผู้ซื้อ</h2>
       <table><tr><th>ค่าที่ตรวจ</th><th>หน่วย</th><th>เกณฑ์</th><th>บังคับ</th><th>สูตรหัก / ปฏิเสธ</th></tr>

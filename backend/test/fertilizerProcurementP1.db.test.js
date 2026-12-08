@@ -73,6 +73,19 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
   const cm = (code) => com.find((c) => c.code === code);
   const pt = await call(C.tok, 'POST', '/ricetrade/receiving-points', { name: 'โกดังสหกรณ์อุตรดิตถ์', address: '1 หมู่ 1 ต.ท่าอิฐ อ.เมืองอุตรดิตถ์', province: 'อุตรดิตถ์', contact_name: 'ฝ่ายจัดหา', contact_phone: '0812345678' }, 201);
   const offer = (o) => ({ price_basis: 'delivered', origin_address: 'คลังปุ๋ย ลาดกระบัง', origin_province: 'กรุงเทพมหานคร', ...o });
+  // P2: สินค้าปุ๋ยต้องมีเอกสารกำกับ — ให้ผู้ขายมีใบอนุญาต + ทะเบียนที่ตรวจแล้ว (ทดสอบขั้นตอนยื่น/ตรวจใน fertilizerProcurementP2)
+  const REG = {};
+  async function docs(o) {
+    await db.query(`INSERT INTO procurement.supplier_compliance_doc (org_id, kind, doc_no, status, reviewed_at) VALUES ($1, 'sales_license', $2, 'verified', now())`, [o.id, `L-${o.id.slice(0, 8)}`]);
+    for (const code of ['FERT-15-15-15', 'FERT-46-0-0']) {
+      // eslint-disable-next-line no-await-in-loop
+      REG[`${o.id}:${code}`] = (await db.query(
+        `INSERT INTO procurement.supplier_compliance_doc (org_id, kind, doc_no, commodity_id, status, reviewed_at) VALUES ($1, 'product_registration', $2, $3, 'verified', now()) RETURNING doc_id`,
+        [o.id, `R-${code}-${o.id.slice(0, 8)}`, cm(code).commodity_id],
+      )).rows[0].doc_id;
+    }
+  }
+  await docs(S1); await docs(S2);
   const close = (rid) => db.query(`UPDATE procurement.sourcing_round SET starts_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' WHERE round_id = $1`, [rid]);
   let rid; let alloc;
 
@@ -105,9 +118,9 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
     assert.ok((await call(S2.tok, 'GET', '/ricetrade/market')).some((x) => x.round_id === rid));
     assert.equal((await call(F.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15000, max_qty: 100 }), 403)).error, 'supplier_type_not_invited');
     assert.equal((await call(C.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15000, max_qty: 100 }), 409)).error, 'cannot_offer_own_round');
-    await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15800, max_qty: 1000, listing_id: L.listing_id, quality_declared: { N: 15.2, P2O5: 15.1, K2O: 15 } }));
-    await call(S2.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15900, max_qty: 1000 }));
-    await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15700, max_qty: 1000, listing_id: L.listing_id, quality_declared: { N: 15.2, P2O5: 15.1, K2O: 15 } }));
+    await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15800, max_qty: 1000, listing_id: L.listing_id, quality_declared: { N: 15.2, P2O5: 15.1, K2O: 15 }, registration_doc_id: REG[`${S1.id}:FERT-15-15-15`] }));
+    await call(S2.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15900, max_qty: 1000, registration_doc_id: REG[`${S2.id}:FERT-15-15-15`] }));
+    await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15700, max_qty: 1000, listing_id: L.listing_id, quality_declared: { N: 15.2, P2O5: 15.1, K2O: 15 }, registration_doc_id: REG[`${S1.id}:FERT-15-15-15`] }));
     const m = (await call(S2.tok, 'GET', '/ricetrade/market')).find((x) => x.round_id === rid);
     assert.deepEqual([m.auction_best, m.auction_my_rank], [15700, 2]);
   });
@@ -128,8 +141,8 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
   await t.test('ผู้ขายอันดับแรกกำลังไม่พอ = แบ่งให้รายถัดไปเฉพาะส่วนที่ขาด', async () => {
     const r = await call(C.tok, 'POST', '/ricetrade/requirements', { commodity_id: cm('FERT-46-0-0').commodity_id, quantity: 500, allocation_method: 'landed_cost',
       delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
-    await call(S1.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17000, max_qty: 300 }));
-    await call(S2.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17500, max_qty: 500 }));
+    await call(S1.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17000, max_qty: 300, registration_doc_id: REG[`${S1.id}:FERT-46-0-0`] }));
+    await call(S2.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17500, max_qty: 500, registration_doc_id: REG[`${S2.id}:FERT-46-0-0`] }));
     await close(r.round_id);
     const d = await call(C.tok, 'GET', `/ricetrade/rounds/${r.round_id}`);
     const prop = d.allocations.filter((a) => a.state === 'proposed').map((a) => [a.mill_name.startsWith('ผู้ผลิตปุ๋ย 1') ? 'S1' : 'S2', Number(a.quantity)]).sort();
@@ -137,7 +150,7 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
   });
 
   await t.test('ตรวจรับตามแม่แบบ NPK: ธาตุอาหารต่ำกว่าเกรด = นอกเกณฑ์ ผู้ซื้อตัดสิน', async () => {
-    const dl = await call(S1.tok, 'POST', `/ricetrade/allocations/${alloc.allocation_id}/deliveries`, { delivered_on: day(0), quantity: 30 }, 201);
+    const dl = await call(S1.tok, 'POST', `/ricetrade/allocations/${alloc.allocation_id}/deliveries`, { delivered_on: day(0), quantity: 30, lot_no: 'P1-LOT-1', manufactured_on: day(-5) }, 201);
     const i = await call(C.tok, 'POST', `/ricetrade/deliveries/${dl.delivery_id}/inspections`, { sample_id: 'F-001', inspector_name: 'เจ้าหน้าที่สหกรณ์', measured: { N: 14.6, P2O5: 15.2, K2O: 15.1 } }, 201);
     assert.equal(i.suggestion, 'conditional');
     assert.equal(i.evaluation.find((l) => l.key === 'N').status, 'negotiate');

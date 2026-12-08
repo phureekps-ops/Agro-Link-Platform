@@ -8,6 +8,7 @@ const RL = require('../lib/riceLots');
 const RO = require('../lib/riceOps');
 const CM = require('../lib/commodity');
 const DQ = require('../lib/deliveryQuality');
+const SC = require('../lib/supplierCompliance');
 const objectStorage = require('../lib/storage');
 
 const router = express.Router();
@@ -146,7 +147,7 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent,
   r.commodity_id, cm.code AS commodity_code, cm.name_th AS commodity_name, cm.domain AS commodity_domain, r.grade, r.original_unit,
   r.original_quantity, r.procurement_method, r.quality_requirements, r.technical_eval, r.auction_min_decrement, r.auction_extend_minutes,
-  r.forecast_id`;
+  r.forecast_id, COALESCE(cm.compliance_required, false) AS compliance_required`;
 const ROUND_FROM = `procurement.sourcing_round r
   LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
   LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
@@ -181,6 +182,15 @@ async function offerRows(client, roundId) {
             o.origin_address, o.origin_province, o.note, o.status, o.submitted_at, o.updated_at,
             o.technical_status, o.technical_note, o.technical_at, o.quality_declared, o.listing_id, o.supplier_type,
             (SELECT count(*)::int FROM procurement.sourcing_offer_bid bd WHERE bd.offer_id = o.offer_id) AS bid_count,
+            -- ปุ๋ย P2: ทะเบียนที่อ้าง + ใบอนุญาตที่ใช้ได้ของผู้ขาย (ผู้ซื้อตรวจสอบได้)
+            (SELECT json_build_object('doc_id', d.doc_id, 'doc_no', d.doc_no, 'product_name', d.product_name, 'issuer', d.issuer,
+                    'expires_on', to_char(d.expires_on, 'YYYY-MM-DD'), 'status', d.status, 'valid', ${SC.VALID_SQL},
+                    'files', (SELECT COALESCE(json_agg(f.file_id), '[]'::json) FROM procurement.supplier_compliance_file f WHERE f.doc_id = d.doc_id))
+               FROM procurement.supplier_compliance_doc d WHERE d.doc_id = o.registration_doc_id) AS registration,
+            (SELECT json_build_object('doc_id', d.doc_id, 'kind', d.kind, 'doc_no', d.doc_no, 'issuer', d.issuer, 'expires_on', to_char(d.expires_on, 'YYYY-MM-DD'),
+                    'files', (SELECT COALESCE(json_agg(f.file_id), '[]'::json) FROM procurement.supplier_compliance_file f WHERE f.doc_id = d.doc_id))
+               FROM procurement.supplier_compliance_doc d WHERE d.org_id = o.mill_org_id AND d.kind = ANY('{sales_license,production_license,import_license}'::text[])
+                AND ${SC.VALID_SQL} ORDER BY d.expires_on DESC NULLS FIRST LIMIT 1) AS license,
             q.price_per_unit AS best_transport, q.carrier_name AS best_carrier,
             (SELECT count(*)::int FROM procurement.sourcing_transport_quote x WHERE x.offer_id = o.offer_id AND x.status = 'active') AS transport_quotes
        FROM procurement.sourcing_offer o
@@ -224,7 +234,7 @@ async function deliveryRows(client, roundId, millOrgId = null) {
             d.vehicle_plate, d.note, d.status, d.recorded_at, d.buyer_decided_at, d.buyer_note, m.org_name AS supplier_name,
             d.weight_flag, d.weight_diff_percent, d.weight_review_note, d.weight_reviewed_at, d.received_by, d.received_at,
             d.acceptance, d.quality_deduction_percent, d.conditional_percent, d.conditional_note, d.conditional_at,
-            d.reject_reason, d.rejected_at, d.returned_at, d.return_note,
+            d.reject_reason, d.rejected_at, d.returned_at, d.return_note, d.lot_no, to_char(d.manufactured_on, 'YYYY-MM-DD') AS manufactured_on,
             (SELECT COALESCE(json_agg(json_build_object('inspection_id', i.inspection_id, 'side', i.side, 'sample_id', i.sample_id,
                      'lot_ref', i.lot_ref, 'measured', i.measured, 'evaluation', i.evaluation, 'quality_class', i.quality_class,
                      'deduction_percent', i.deduction_percent, 'suggestion', i.suggestion, 'missing', i.missing, 'inspector_name', i.inspector_name,
@@ -488,6 +498,7 @@ router.get('/rounds/:id', wrap(async (req, res) => {
         ? offers.map((o) => withSpec({
           offer_id: o.offer_id, mill_name: o.mill_name, origin_province: o.origin_province, status: o.status, supplier_type: o.supplier_type,
           quality_declared: o.quality_declared, technical_status: o.technical_status, technical_note: o.technical_note, listing_id: o.listing_id,
+          registration: o.registration, license: o.license,
         }))
         : offers.map(withSpec);
       if (['invited', 'direct'].includes(r.procurement_method)) {
@@ -813,7 +824,7 @@ router.get('/market', wrap(async (req, res) => {
       `SELECT ${ROUND_COLS}, o.offer_id AS my_offer_id, o.price_basis AS my_price_basis, o.unit_price AS my_unit_price,
               o.max_qty AS my_max_qty, o.min_qty AS my_min_qty, o.origin_address AS my_origin_address,
               o.origin_province AS my_origin_province, o.note AS my_note, o.status AS my_offer_status, o.lot_id AS my_lot_id,
-              o.listing_id AS my_listing_id, o.quality_declared AS my_quality_declared, o.technical_status AS my_technical_status
+              o.listing_id AS my_listing_id, o.registration_doc_id AS my_registration_doc_id, o.quality_declared AS my_quality_declared, o.technical_status AS my_technical_status
          FROM ${ROUND_FROM}
          LEFT JOIN procurement.sourcing_offer o ON o.round_id = r.round_id AND o.mill_org_id = $1
         WHERE r.status = 'open' AND r.exporter_org_id <> $1
@@ -835,7 +846,7 @@ function readOffer(b) {
   const v = {
     basis: str(b.price_basis) || 'ex_mill', price: Number(b.unit_price), maxQty: Number(b.max_qty), minQty: Number(b.min_qty || 0),
     origin: str(b.origin_address), province: str(b.origin_province), note: str(b.note) || null, lotId: str(b.lot_id) || null,
-    listingId: str(b.listing_id) || null, quality: b.quality_declared && typeof b.quality_declared === 'object' && !Array.isArray(b.quality_declared) ? b.quality_declared : {},
+    listingId: str(b.listing_id) || null, regDocId: str(b.registration_doc_id) || null, quality: b.quality_declared && typeof b.quality_declared === 'object' && !Array.isArray(b.quality_declared) ? b.quality_declared : {},
   };
   if (v.lotId && !UUID_RE.test(v.lotId)) fail(400, 'lot_not_found');
   if (v.listingId && !UUID_RE.test(v.listingId)) fail(400, 'listing_not_found');
@@ -882,6 +893,9 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
       const cap = Number(l.available_tons) + Number(l.expected_tons || 0);
       if (v.maxQty > cap + 1e-9) fail(409, 'exceeds_listing', { available_tons: Number(l.available_tons), expected_tons: Number(l.expected_tons || 0) });
     }
+    // ปุ๋ย P2: สินค้าที่ต้องมีเอกสารกำกับ — ใบอนุญาตที่ใช้ได้ + อ้างทะเบียนผลิตภัณฑ์ของสินค้านี้ที่ใช้ได้
+    const compReq = !!r.commodity_id && (await client.query('SELECT compliance_required FROM procurement.commodity WHERE commodity_id = $1', [r.commodity_id])).rows[0].compliance_required;
+    const regDocId = compReq ? (await SC.checkSupplier(client, me, r.commodity_id, v.regDocId)).registration.doc_id : null;
     const reqKeys = new Set((r.quality_requirements || []).map((q) => q.key));
     const badKey = Object.keys(v.quality).find((k) => !reqKeys.has(k));
     if (badKey) fail(400, 'invalid_quality_declared', { key: badKey });
@@ -917,16 +931,16 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
     const row = (await client.query(
       `INSERT INTO procurement.sourcing_offer
          (round_id, mill_org_id, price_basis, unit_price, max_qty, min_qty, origin_address, origin_province, note, lot_id, supplier_type,
-          listing_id, quality_declared)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          listing_id, quality_declared, registration_doc_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (round_id, mill_org_id) DO UPDATE SET
          price_basis = EXCLUDED.price_basis, unit_price = EXCLUDED.unit_price, max_qty = EXCLUDED.max_qty, min_qty = EXCLUDED.min_qty,
          origin_address = EXCLUDED.origin_address, origin_province = EXCLUDED.origin_province, note = EXCLUDED.note,
          lot_id = EXCLUDED.lot_id, supplier_type = EXCLUDED.supplier_type, listing_id = EXCLUDED.listing_id,
-         quality_declared = EXCLUDED.quality_declared, status = 'active', technical_status = 'pending', technical_note = NULL,
+         quality_declared = EXCLUDED.quality_declared, registration_doc_id = EXCLUDED.registration_doc_id, status = 'active', technical_status = 'pending', technical_note = NULL,
          technical_at = NULL, updated_at = now()
        RETURNING offer_id, status`,
-      [r.round_id, me, v.basis, v.price, v.maxQty, v.minQty, v.origin, v.province, v.note, v.lotId, as, v.listingId, JSON.stringify(v.quality)],
+      [r.round_id, me, v.basis, v.price, v.maxQty, v.minQty, v.origin, v.province, v.note, v.lotId, as, v.listingId, JSON.stringify(v.quality), regDocId],
     )).rows[0];
     await client.query(
       'INSERT INTO procurement.sourcing_offer_bid (offer_id, round_id, unit_price, max_qty, price_basis, extended_to) VALUES ($1, $2, $3, $4, $5, $6)',
@@ -967,6 +981,7 @@ router.get('/allocations/mine', wrap(async (req, res) => {
               r.commission_type, r.commission_value, e.org_name AS exporter_name, b.org_name AS broker_name,
               r.buyer_type, r.product_form, r.rice_type, a.lot_id, a.lot_reserved, ${DELIVERY_SUMS},
               r.grade, r.procurement_method, r.original_unit, r.original_quantity, r.quality_requirements,
+              (SELECT c.compliance_required FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS compliance_required,
               (SELECT c.name_th FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_name,
               (SELECT c.domain FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_domain
          FROM procurement.sourcing_allocation a
@@ -1011,6 +1026,16 @@ router.post('/allocations/:id/decision', wrap(async (req, res) => {
       )).rows[0];
       if (cur.state !== 'pending_mill') fail(409, 'allocation_not_pending', { state: cur.state });
       if (new Date(cur.mill_deadline).getTime() <= Date.now()) fail(409, 'decision_deadline_passed');
+      if (accept) {
+        // ปุ๋ย P2: ตรวจเอกสารกำกับซ้ำก่อนออกใบสั่งซื้อ (อาจหมดอายุ/ถูกเพิกถอนหลังเสนอราคา)
+        const cx = (await client.query(
+          `SELECT r.commodity_id, o.registration_doc_id, COALESCE(cm.compliance_required, false) AS req
+             FROM procurement.sourcing_allocation x JOIN procurement.sourcing_round r ON r.round_id = x.round_id
+             JOIN procurement.sourcing_offer o ON o.offer_id = x.offer_id LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
+            WHERE x.allocation_id = $1`, [a.allocation_id],
+        )).rows[0];
+        if (cx.req) await SC.checkSupplier(client, me, cx.commodity_id, cx.registration_doc_id);
+      }
       if (accept && a.lot_id) {
         // จองสต็อกจากล็อตแบบ atomic — Free Stock ไม่พอ (ขายให้ที่อื่นไปแล้ว) = ยืนยันไม่ได้ ต้องปรับสต็อกหรือปฏิเสธ
         await RL.move(client, a.lot_id, 'reserve', {
@@ -1277,6 +1302,8 @@ router.post('/direct-purchases', wrap(async (req, res) => {
         duration_minutes: 5, commission_type: 'per_ton', commission_value: 0, mill_confirm_hours: b.mill_confirm_hours || 24,
       });
       const supType = sup.supplier_types[0];
+      // ปุ๋ย P2: ผู้ขายต้องมีใบอนุญาต + ทะเบียนผลิตภัณฑ์ที่ใช้ได้ (ระบบเลือกทะเบียนที่หมดอายุช้าที่สุดให้)
+      const comp = com.compliance_required ? await SC.checkSupplier(client, l.org_id, l.commodity_id, null, { pickAny: true }) : null;
       const r = (await client.query(
         `INSERT INTO procurement.sourcing_round
            (round_no, exporter_org_id, product_description, quantity, delivery_from, delivery_to, packaging, payment_terms, notes,
@@ -1295,10 +1322,10 @@ router.post('/direct-purchases', wrap(async (req, res) => {
       await client.query('INSERT INTO procurement.sourcing_round_invite (round_id, supplier_org_id) VALUES ($1, $2)', [r.round_id, l.org_id]);
       const o = (await client.query(
         `INSERT INTO procurement.sourcing_offer (round_id, mill_org_id, price_basis, unit_price, max_qty, min_qty, origin_address, origin_province,
-           note, supplier_type, listing_id, technical_status, technical_note, technical_at)
-         VALUES ($1, $2, $3, $4, $5, 0, $6, $7, 'ผู้ซื้อเลือกซื้อตรงจากสินค้าที่ประกาศ', $8, $9, 'pass', 'ซื้อตรง: ผู้ซื้อเลือกเอง', now()) RETURNING offer_id`,
+           note, supplier_type, listing_id, technical_status, technical_note, technical_at, registration_doc_id)
+         VALUES ($1, $2, $3, $4, $5, 0, $6, $7, 'ผู้ซื้อเลือกซื้อตรงจากสินค้าที่ประกาศ', $8, $9, 'pass', 'ซื้อตรง: ผู้ซื้อเลือกเอง', now(), $10) RETURNING offer_id`,
         [r.round_id, l.org_id, basis, price, v.quantity, l.warehouse_location.length >= 5 ? l.warehouse_location : `${l.warehouse_location} จ.${l.province}`,
-          l.province, supType, l.listing_id],
+          l.province, supType, l.listing_id, comp ? comp.registration.doc_id : null],
       )).rows[0];
       await client.query(
         'INSERT INTO procurement.sourcing_offer_bid (offer_id, round_id, unit_price, max_qty, price_basis) VALUES ($1, $2, $3, $4, $5)',
@@ -1449,7 +1476,11 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
   const d = {
     on: str(b.delivered_on), qty: Number(b.quantity), ticket: str(b.ticket_ref) || null, plate: str(b.vehicle_plate) || null,
     note: str(b.note) || null, files: Array.isArray(b.photo_file_ids) ? [...new Set(b.photo_file_ids.map(String))] : [],
+    lotNo: str(b.lot_no) || null, mfg: str(b.manufactured_on) || null,
   };
+  // ปุ๋ย P2: เลขล็อต/แบตช์ + วันผลิต (บังคับสำหรับสินค้าที่ต้องมีเอกสารกำกับ — ตรวจด้านล่าง)
+  if (d.lotNo && d.lotNo.length > 80) fail(400, 'invalid_lot_no');
+  if (d.mfg && (!DATE_RE.test(d.mfg) || d.mfg > d.on)) fail(400, 'invalid_manufactured_on');
   if (d.files.length > 8 || !d.files.every((f) => UUID_RE.test(f))) fail(400, 'invalid_files');
   if (!DATE_RE.test(d.on) || d.on > todayBkk()) fail(400, 'invalid_delivered_on');
   if (!(d.qty > 0) || d.qty > 1e6) fail(400, 'invalid_quantity');
@@ -1465,6 +1496,12 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
       )).rows[0];
       if (!a) fail(404, 'allocation_not_found');
       if (a.state !== 'accepted' || !a.po_id) fail(409, 'allocation_not_ordered', { state: a.state });
+      const reqLot = (await client.query(
+        `SELECT COALESCE(cm.compliance_required, false) AS req FROM procurement.sourcing_round r
+           LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id WHERE r.round_id = $1`, [a.round_id],
+      )).rows[0].req;
+      if (reqLot && !d.lotNo) fail(400, 'lot_no_required');
+      if (reqLot && !d.mfg) fail(400, 'manufactured_on_required');
       const used = Number((await client.query(
         `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.sourcing_delivery WHERE allocation_id = $1 AND status NOT IN ('disputed', 'rejected')`,
         [a.allocation_id],
@@ -1480,9 +1517,9 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
           [a.allocation_id, RS.r2(fromReserved)]);
       }
       const row = (await client.query(
-        `INSERT INTO procurement.sourcing_delivery (allocation_id, round_id, delivered_on, quantity, ticket_ref, vehicle_plate, note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING delivery_id, status`,
-        [a.allocation_id, a.round_id, d.on, d.qty, d.ticket, d.plate, d.note],
+        `INSERT INTO procurement.sourcing_delivery (allocation_id, round_id, delivered_on, quantity, ticket_ref, vehicle_plate, note, lot_no, manufactured_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING delivery_id, status`,
+        [a.allocation_id, a.round_id, d.on, d.qty, d.ticket, d.plate, d.note, d.lotNo, d.mfg],
       )).rows[0];
       await linkDeliveryFiles(client, me, row.delivery_id, a.round_id, d.files, 'loading_photo');
       await logAccess(client, 'write', 'procurement.sourcing_delivery', row.delivery_id);

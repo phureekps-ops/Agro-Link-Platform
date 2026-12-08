@@ -52,6 +52,7 @@
         <button type="button" class="rt-nav-item" data-page="forecast" data-role="exporter" hidden>📅 พยากรณ์ความต้องการรายเดือน</button>
         <button type="button" class="rt-nav-item" data-page="sources" data-role="exporter" hidden>🔎 แหล่งสินค้าพร้อมขาย</button>
         <button type="button" class="rt-nav-item" data-page="supply" data-role="supplier" hidden>🌽 สินค้าพร้อมขาย / กำลังผลิต</button>
+        <button type="button" class="rt-nav-item" data-page="compliance" data-role="supplier" hidden>📑 ทะเบียน / ใบอนุญาต</button>
         <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
         <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
@@ -348,6 +349,32 @@
           <div id="srcList"></div>
         </div>
 
+        <div data-page-content="compliance" style="display:none;">
+          <div class="section-title">📑 ทะเบียนผลิตภัณฑ์ / ใบอนุญาต</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            สินค้าที่ต้องมีเอกสารกำกับ (เช่น ปุ๋ย): ต้องมีใบอนุญาตขาย / ผลิต / นำเข้า ที่ใช้ได้อย่างน้อย 1 ใบ และทะเบียนผลิตภัณฑ์ของสูตรที่เสนอขาย ·
+            ทีมงาน AgroLink ตรวจกับต้นฉบับ/หน่วยงานที่ออกก่อนใช้ได้ · ข้อเสนอต้องอ้างทะเบียน และระบบตรวจซ้ำตอนท่านยืนยันใบสั่งซื้อ (หมดอายุ/เพิกถอน = ยืนยันไม่ได้) ·
+            ผู้ซื้อที่ท่านเสนอขายให้เห็นเลขทะเบียน/ใบอนุญาตและเปิดไฟล์ได้
+          </p>
+          <div id="compList"><div class="loading-line">กำลังโหลด…</div></div>
+          <form id="compForm" class="panel" style="margin-top:12px;">
+            <input type="hidden" id="cpId" />
+            <div class="form-grid">
+              <div class="field"><label for="cpKind">ประเภทเอกสาร</label><select id="cpKind"></select></div>
+              <div class="field"><label for="cpNo">เลขที่</label><input type="text" id="cpNo" maxlength="60" required /></div>
+              <div class="field" data-reg-only><label for="cpCommodity">สินค้า / สูตร</label><select id="cpCommodity"></select></div>
+              <div class="field" data-reg-only><label for="cpProduct">ชื่อการค้า / ตรา</label><input type="text" id="cpProduct" maxlength="200" /></div>
+              <div class="field"><label for="cpIssuer">หน่วยงานที่ออก</label><input type="text" id="cpIssuer" maxlength="200" placeholder="เช่น กรมวิชาการเกษตร" /></div>
+              <div class="field"><label for="cpIssued">วันที่ออก</label><input type="date" id="cpIssued" /></div>
+              <div class="field"><label for="cpExpires">วันหมดอายุ (ถ้ามี)</label><input type="date" id="cpExpires" /></div>
+              <div class="field"><label for="cpNote">หมายเหตุ</label><input type="text" id="cpNote" maxlength="500" /></div>
+              <div class="field full"><label for="cpFiles">ไฟล์เอกสาร (รูป/PDF ไม่เกิน 5 ไฟล์)</label><input type="file" id="cpFiles" accept="image/*,application/pdf" multiple /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="cpSubmit">ยื่นเอกสารให้ทีมงานตรวจ</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="cpCancel" hidden>ยกเลิกการแก้ไข</button>
+          </form>
+        </div>
+
         <div data-page-content="supply" style="display:none;">
           <div class="section-title">🌽 สินค้าพร้อมขาย / กำลังผลิต</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -442,6 +469,7 @@
   <script src="js/rice-commodity.js"></script>
   <script src="js/rice-feed.js"></script>
   <script src="js/rice-qc.js"></script>
+  <script src="js/rice-compliance.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

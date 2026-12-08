@@ -1041,7 +1041,7 @@
 
       <div class="admin-page" data-page-content="commodities" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
-      ทะเบียนสินค้าของระบบจัดซื้อ (ข้าว + วัตถุดิบอาหารสัตว์) — เพิ่มสินค้าใหม่ได้เองโดยไม่แก้โค้ด · ผูกแม่แบบคุณภาพจาก "📐 คลังสเปกกลาง" (หมวดวัตถุดิบอาหารสัตว์) ·
+      ทะเบียนสินค้าของระบบจัดซื้อ (ข้าว + วัตถุดิบอาหารสัตว์ + ปุ๋ย) — เพิ่มสินค้าใหม่ได้เองโดยไม่แก้โค้ด · ผูกแม่แบบคุณภาพจาก "📐 คลังสเปกกลาง" (หมวดวัตถุดิบอาหารสัตว์) ·
       หน่วยเฉพาะสินค้า เช่น กระสอบ หรือลิตรของน้ำมัน (ค่าแปลงเป็นตัน) · ภาพรวมพยากรณ์ความต้องการทั้งประเทศ (เฉพาะที่ผู้ซื้ออนุมัติแล้ว ไม่แสดงชื่อบริษัท)
     </p>
     <div class="section-title">📊 พยากรณ์ความต้องการ เทียบสินค้าพร้อมขาย <select id="fdYear" style="max-width:110px; margin-left:8px;"></select></div>
@@ -1063,10 +1063,22 @@
         <div class="field"><label for="cmSort">ลำดับแสดง</label><input type="number" id="cmSort" step="1" value="100" /></div>
         <div class="field full"><label for="cmStorage">การจัดเก็บ</label><input type="text" id="cmStorage" maxlength="500" /></div>
         <div class="field"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="cmActive" checked style="width:auto;" /> เปิดใช้</label></div>
+        <div class="field full"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="cmCompliance" style="width:auto;" /> ต้องมีเอกสารกำกับ — ผู้ขายต้องมีใบอนุญาต + ทะเบียนผลิตภัณฑ์ที่ทีมงานตรวจแล้ว และระบุเลขล็อต/วันผลิตทุกเที่ยว (เช่น ปุ๋ย)</label></div>
       </div>
       <button type="submit" class="btn btn-primary btn-sm" id="cmSubmit">เพิ่มสินค้า</button>
       <button type="button" class="btn btn-ghost btn-sm" id="cmCancel" hidden>ยกเลิกการแก้ไข</button>
     </form>
+    <div class="section-title" style="margin-top:20px;">📑 เอกสารกำกับของผู้ขาย (ทะเบียนผลิตภัณฑ์ / ใบอนุญาต)
+      <select id="scStatus" style="max-width:200px; margin-left:8px;"><option value="pending" selected>รอตรวจ</option><option value="expiring">ใกล้หมดอายุ (60 วัน)</option><option value="verified">ตรวจแล้ว</option><option value="rejected">ไม่ผ่าน</option><option value="revoked">เพิกถอน</option><option value="all">ทั้งหมด</option></select></div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 10px;">
+      ตรวจเลขที่ วันออก วันหมดอายุ และไฟล์กับต้นฉบับ/หน่วยงานที่ออกก่อนกดยืนยัน — ระบบไม่ตัดสินแทนหน่วยงานรัฐ · ยืนยันแล้วผู้ขายใช้เสนอขายสินค้าที่ต้องมีเอกสารกำกับได้ ·
+      เพิกถอน = ใช้เสนอ/ยืนยันใบสั่งซื้อใหม่ไม่ได้ทันที
+    </p>
+    <div id="scList"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🔎 ค้นย้อนกลับตามเลขล็อต / แบตช์</div>
+    <div class="action-row" style="margin-bottom:8px;"><input type="text" id="lotQ" maxlength="80" placeholder="เลขล็อตขึ้นต้นด้วย…" style="max-width:260px;" />
+      <button type="button" class="btn btn-primary btn-sm" id="lotSearch">ค้นหา</button></div>
+    <div id="lotResult"></div>
       </div>
 
       <div class="admin-page" data-page-content="rice-control" style="display:none;">
@@ -1261,5 +1273,6 @@
   <script src="js/dashboard.js"></script>
   <script src="js/rice-control-tower.js"></script>
   <script src="js/commodity-master.js"></script>
+  <script src="js/supplier-compliance.js"></script>
 </body>
 </html>

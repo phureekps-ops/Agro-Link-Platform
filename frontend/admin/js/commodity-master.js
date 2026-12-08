@@ -39,7 +39,7 @@
           <input type="text" placeholder="ชื่อ" data-un="name" data-k="${escapeHtml(c.commodity_id)}" style="max-width:120px;">
           <input type="number" step="any" min="0" placeholder="ตัน/หน่วย" data-un="factor" data-k="${escapeHtml(c.commodity_id)}" style="max-width:100px;">
           <button type="button" class="btn btn-ghost btn-sm" data-un-save="${escapeHtml(c.commodity_id)}">เพิ่ม/แก้หน่วย</button></div>`,
-        c.active ? '<span class="badge status-approved">เปิดใช้</span>' : '<span class="badge status-declined">ปิด</span>',
+        `${c.active ? '<span class="badge status-approved">เปิดใช้</span>' : '<span class="badge status-declined">ปิด</span>'}${c.compliance_required ? '<br><span class="badge status-pending">ต้องมีทะเบียน/ใบอนุญาต</span>' : ""}`,
         `<button type="button" class="btn btn-ghost btn-sm" data-cm-edit="${escapeHtml(c.commodity_id)}">แก้ไข</button>`,
       ]));
     } catch (err) {
@@ -92,6 +92,7 @@
       code: v("cmCode"), name_th: v("cmNameTh"), name_en: v("cmNameEn"), domain: v("cmDomain"), category: v("cmCategory"), spec_id: v("cmSpec") || null,
       grades: v("cmGrades").split(",").map((x) => x.trim()).filter(Boolean), standard_packaging: v("cmPack"), storage_requirements: v("cmStorage"),
       shelf_life_days: v("cmShelf") === "" ? null : Number(v("cmShelf")), sort_order: Number(v("cmSort") || 100), active: document.getElementById("cmActive").checked,
+      compliance_required: document.getElementById("cmCompliance").checked,
       forms: cur ? cur.forms : [],
     };
     const btn = document.getElementById("cmSubmit");
@@ -114,6 +115,7 @@
       set("cmCategory", c.category); set("cmSpec", c.spec_id || ""); set("cmGrades", c.grades.join(", ")); set("cmPack", c.standard_packaging);
       set("cmShelf", c.shelf_life_days); set("cmSort", c.sort_order); set("cmStorage", c.storage_requirements);
       document.getElementById("cmActive").checked = c.active;
+      document.getElementById("cmCompliance").checked = !!c.compliance_required;
       document.getElementById("cmSubmit").textContent = "บันทึกการแก้ไข";
       document.getElementById("cmCancel").hidden = false;
       document.getElementById("commodityForm").scrollIntoView({ behavior: "smooth" });

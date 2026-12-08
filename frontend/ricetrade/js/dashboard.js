@@ -65,7 +65,7 @@ const errText = (err) => {
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
-    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || null;
+    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -119,7 +119,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -485,7 +485,7 @@ let MARKET = [];
 async function loadMarket() {
   const el = document.getElementById("marketList");
   try {
-    await ensureFeedListings();
+    await Promise.all([ensureFeedListings(), ensureCompliance(true)]);
     const list = await API.get("/ricetrade/market");
     MARKET = list;
     el.innerHTML = list.length ? list.map((r) => {
@@ -506,6 +506,7 @@ async function loadMarket() {
             <div class="field"><label>จังหวัด</label><input type="text" maxlength="100" data-of="province" data-r="${k}" value="${esc(r.my_origin_province || "")}"></div>
             <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-of="note" data-r="${k}" value="${esc(r.my_note || "")}"></div>
             ${isRiceRound(r) ? `<div class="field full"><label>เสนอจากล็อต (แนะนำ — ห้ามเกินสต็อกที่ขายได้ · ล็อตที่ทีมงานตรวจแล้วได้คะแนนคุณภาพสูงกว่า)</label>${lotSelect(r, k)}</div>` : feedOfferFields(r, k)}
+            ${regSelect(r, k)}
           </div>
           <div class="action-row">
             <button type="button" class="btn btn-primary btn-sm" data-offer-save="${k}" ${r.is_scheduled ? "disabled" : ""}>${has ? "บันทึกการแก้ไขข้อเสนอ" : "ส่งข้อเสนอ"}</button>
@@ -524,7 +525,7 @@ document.getElementById("marketList").addEventListener("click", async (e) => {
     const round = MARKET.find((x) => x.round_id === id);
     await run(s, () => API.put(`/ricetrade/rounds/${id}/offer`, {
       price_basis: f("basis"), unit_price: Number(f("price")), max_qty: Number(f("max")), min_qty: Number(f("min") || 0),
-      origin_address: f("origin"), origin_province: f("province"), note: f("note"), lot_id: f("lot") || null, ...feedOfferBody(id, round),
+      origin_address: f("origin"), origin_province: f("province"), note: f("note"), lot_id: f("lot") || null, ...feedOfferBody(id, round), ...regBody(id),
     }), (x) => (round && round.procurement_method === "reverse_auction" ? `เสนอราคาแล้ว${x.extended ? ` — ขยายเวลาปิดเป็น ${dt(x.closes_at)}` : ""}` : "ส่งข้อเสนอแล้ว — ราคาปิดจนปิดรับ แก้ไขได้จนหมดเวลา"), loadMarket);
   } else if (w && confirm("ถอนข้อเสนอนี้?")) {
     await run(w, () => API.post(`/ricetrade/rounds/${w.dataset.offerWithdraw}/offer/withdraw`, {}), "ถอนข้อเสนอแล้ว", loadMarket);
@@ -570,7 +571,7 @@ document.getElementById("allocList").addEventListener("click", async (e) => {
   const f = (k) => document.querySelector(`[data-dv="${k}"][data-a="${CSS.escape(id)}"]`).value.trim();
   const photos = document.querySelector(`[data-dv="photos"][data-k="${CSS.escape(id)}"]`);
   await run(b, async () => API.post(`/ricetrade/allocations/${id}/deliveries`, {
-    delivered_on: f("on"), quantity: Number(f("qty")), ticket_ref: f("ticket"), vehicle_plate: f("plate"), note: f("note"),
+    delivered_on: f("on"), quantity: Number(f("qty")), ticket_ref: f("ticket"), vehicle_plate: f("plate"), note: f("note"), lot_no: f("lotno"), manufactured_on: f("mfg") || null,
     photo_file_ids: await uploadFiles(photos, "rice_loading_photo"),
   }), (r) => `บันทึกการส่งแล้ว — ส่งได้อีก ${num(r.remaining)} ตัน`, async () => { await loadAllocations(); await loadLots(); });
 });
@@ -585,6 +586,8 @@ function deliveryForm(a) {
       <div class="field"><label>ปริมาณเที่ยวนี้ (ตัน) ส่งได้อีก ${num(remaining)}</label><input type="number" min="0.01" step="0.01" max="${remaining}" data-dv="qty" data-a="${k}"></div>
       <div class="field"><label>เลขใบชั่ง</label><input type="text" maxlength="100" data-dv="ticket" data-a="${k}"></div>
       <div class="field"><label>ทะเบียนรถ</label><input type="text" maxlength="40" data-dv="plate" data-a="${k}"></div>
+      <div class="field"><label>เลขล็อต / แบตช์${a.compliance_required ? " *" : ""}</label><input type="text" maxlength="80" data-dv="lotno" data-a="${k}"></div>
+      <div class="field"><label>วันผลิต${a.compliance_required ? " *" : ""}</label><input type="date" max="${today}" data-dv="mfg" data-a="${k}"></div>
       <div class="field"><label>หมายเหตุ</label><input type="text" maxlength="500" data-dv="note" data-a="${k}"></div>
       ${fileInput("data-dv", "photos", a.allocation_id, "ภาพขึ้นรถ / สินค้าบนรถ")}
     </div>

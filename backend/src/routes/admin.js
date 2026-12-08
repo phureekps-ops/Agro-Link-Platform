@@ -3637,18 +3637,19 @@ async function saveCommodity(req, res, next, id) {
         const s = (await c.query('SELECT 1 FROM procurement.product_spec WHERE spec_id = $1', [v.specId])).rows[0];
         if (!s) return { status: 400, body: { error: 'spec_not_found' } };
       }
-      const params = [v.code, v.nameTh, v.nameEn, v.domain, v.category, v.forms, v.grades, v.packaging, v.storage, v.shelf, v.specId, v.active, v.sort];
+      const params = [v.code, v.nameTh, v.nameEn, v.domain, v.category, v.forms, v.grades, v.packaging, v.storage, v.shelf, v.specId, v.active, v.sort, v.compliance];
       let row;
       try {
         row = id
           ? (await c.query(
             `UPDATE procurement.commodity SET code = $2, name_th = $3, name_en = $4, domain = $5, category = $6, forms = $7, grades = $8,
-                    standard_packaging = $9, storage_requirements = $10, shelf_life_days = $11, spec_id = $12, active = $13, sort_order = $14, updated_at = now()
+                    standard_packaging = $9, storage_requirements = $10, shelf_life_days = $11, spec_id = $12, active = $13, sort_order = $14, compliance_required = COALESCE($15, compliance_required), updated_at = now()
               WHERE commodity_id = $1 RETURNING commodity_id`, [id, ...params],
           )).rows[0]
           : (await c.query(
             `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, forms, grades, standard_packaging, storage_requirements,
-               shelf_life_days, spec_id, active, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING commodity_id`, params,
+               shelf_life_days, spec_id, active, sort_order, compliance_required) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14, false))
+             RETURNING commodity_id`, params,
           )).rows[0];
       } catch (e) {
         if (e.code === '23505') return { status: 409, body: { error: 'code_exists' } };

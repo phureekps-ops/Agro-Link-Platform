@@ -20,7 +20,7 @@ class CommodityError extends Error {
 
 const COMMODITY_LIST_SQL = `
   SELECT c.commodity_id, c.code, c.name_th, c.name_en, c.domain, c.category, c.forms, c.grades, c.default_unit, c.standard_packaging,
-         c.storage_requirements, c.shelf_life_days, c.spec_id, c.active, c.sort_order,
+         c.storage_requirements, c.shelf_life_days, c.spec_id, c.active, c.sort_order, c.compliance_required,
          (SELECT COALESCE(json_agg(json_build_object('unit_id', u.unit_id, 'unit_code', u.unit_code, 'name_th', u.name_th,
                    'tons_per_unit', u.tons_per_unit, 'specific', u.commodity_id IS NOT NULL, 'active', u.active)
                    ORDER BY u.tons_per_unit DESC), '[]'::json)
@@ -49,7 +49,7 @@ function readCommodity(b) {
     code: str(b.code).toUpperCase(), nameTh: str(b.name_th), nameEn: str(b.name_en) || null, domain: str(b.domain) || 'feed',
     category: str(b.category), forms: list(b.forms), grades: list(b.grades), packaging: str(b.standard_packaging) || null,
     storage: str(b.storage_requirements) || null, shelf: optNum(b.shelf_life_days), specId: str(b.spec_id) || null,
-    active: b.active !== false, sort: optNum(b.sort_order) ?? 100,
+    active: b.active !== false, sort: optNum(b.sort_order) ?? 100, compliance: b.compliance_required === undefined || b.compliance_required === null ? null : b.compliance_required === true,
   };
   if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(v.code)) return { error: 'invalid_code' };
   if (v.nameTh.length < 2 || v.nameTh.length > 120) return { error: 'invalid_name_th' };
