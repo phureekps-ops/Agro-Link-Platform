@@ -97,6 +97,7 @@ async function loadMe(client, orgId) {
       collector: verified && roles.includes('RiceCollector'),
       supplier: supplierTypes.length > 0,
       carrier: !!carrier,
+      lender: verified && roles.includes('Lender'),
     },
     supplier_types: supplierTypes,
     membership: m ? { ...m, active: membershipActive } : null,
@@ -1304,7 +1305,14 @@ router.get('/files/:id', wrap(async (req, res) => {
             l.supplier_org_id = $2 OR r.exporter_org_id = $2 OR r.broker_org_id = $2
          OR EXISTS (SELECT 1 FROM procurement.sourcing_allocation x WHERE x.round_id = a.round_id AND x.mill_org_id = $2 AND x.state = 'accepted')
          OR EXISTS (SELECT 1 FROM procurement.sourcing_allocation x JOIN procurement.sourcing_round rr ON rr.round_id = x.round_id
-                     WHERE x.lot_id = a.lot_id AND x.state = 'accepted' AND rr.exporter_org_id = $2))`, [req.params.id, me],
+                     WHERE x.lot_id = a.lot_id AND x.state = 'accepted' AND rr.exporter_org_id = $2)
+         -- ระยะ 3: ผู้ให้กู้เห็นหลักฐานของใบสั่งซื้อที่ยื่นขอสินเชื่อกับตน · ผู้รับเงินเห็นสลิปของใบแจ้งหนี้ที่จ่ายให้ตน
+         OR EXISTS (SELECT 1 FROM procurement.rice_finance_application f JOIN procurement.sourcing_allocation x ON x.allocation_id = f.allocation_id
+                     WHERE f.lender_org_id = $2 AND (x.round_id = a.round_id OR EXISTS (
+                       SELECT 1 FROM procurement.rice_finance_disbursement d WHERE d.app_id = f.app_id AND a.lot_id = ANY(d.lot_ids))))
+         OR EXISTS (SELECT 1 FROM procurement.rice_payment_file pf JOIN procurement.rice_payment p ON p.payment_id = pf.payment_id
+                     JOIN procurement.rice_invoice i ON i.invoice_id = p.invoice_id
+                     WHERE pf.file_id = a.file_id AND (p.payee_org_id = $2 OR i.issuer_org_id = $2 OR i.payer_org_id = $2)))`, [req.params.id, me],
   )).rows[0]);
   if (!f) fail(404, 'file_not_found');
   const buf = await objectStorage.readFile(f.storage_path);
@@ -1502,3 +1510,6 @@ router.post('/offers/:id/transport-quote/withdraw', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+// ระยะ 3 (routes/ricefinance.js) ใช้ตัวตรวจบทบาทเดียวกัน
+module.exports.loadMe = loadMe;
+module.exports.need = need;

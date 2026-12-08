@@ -289,6 +289,8 @@ app.use('/procurement', groupBuyShipmentRouter);
 app.use('/procurement', groupBuyQualityRouter);
 app.use('/procurement', groupBuyDisputeRouter);
 app.use('/ricetrade', ricetradeRouter);
+// ระบบรวบรวมข้าว ระยะ 3: สินเชื่อเพื่อรับซื้อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง · การชำระเงิน (grant_rice_procurement_phase3.sql)
+app.use('/ricetrade', require('./routes/ricefinance'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

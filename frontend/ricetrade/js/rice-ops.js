@@ -31,7 +31,7 @@ const OPS_ERR = {
   invalid_weight_tolerance: "เกณฑ์น้ำหนักต่างได้ 0–10%", delivery_not_found: "ไม่พบรายการส่งมอบ",
 };
 
-const FILE_KIND = { loading_photo: "ภาพขึ้นรถ", weigh_photo: "ภาพใบชั่ง", pod_photo: "ภาพรับสินค้า (POD)", quality_photo: "ภาพตรวจคุณภาพ", lab_report: "ผลแล็บ" };
+const FILE_KIND = { loading_photo: "ภาพขึ้นรถ", weigh_photo: "ภาพใบชั่ง", pod_photo: "ภาพรับสินค้า (POD)", quality_photo: "ภาพตรวจคุณภาพ", lab_report: "ผลแล็บ", disbursement_evidence: "หลักฐานการเบิก", payment_slip: "สลิปการโอน" };
 const QP = {
   paddy: [["moisture", "ความชื้น"], ["foreign_matter", "สิ่งเจือปน"], ["shrunken", "เมล็ดลีบ"], ["damaged", "เมล็ดเสีย"], ["red_kernel", "ข้าวแดง"], ["purity", "ความบริสุทธิ์"]],
   milled: [["moisture", "ความชื้น"], ["broken", "ข้าวหัก"], ["whole", "ต้นข้าว"], ["yellow", "เมล็ดเหลือง"], ["foreign_matter", "สิ่งเจือปน"], ["chalky", "ท้องไข่"], ["damaged", "เมล็ดเสีย"], ["purity", "ความบริสุทธิ์"]],

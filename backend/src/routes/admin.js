@@ -3614,6 +3614,93 @@ router.get('/rice-deliveries', async (req, res, next) => {
   }
 });
 
+/**
+ * GET /admin/rice-control-tower — National Rice Control Tower (ระบบรวบรวมข้าว ระยะ 3)
+ * ตัวเลขจากธุรกรรมจริงทั้งหมด: ความต้องการ · จับคู่ · ส่งมอบ · สต็อก/คุณภาพ · สินเชื่อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง + รายการที่ต้องติดตาม
+ * AgroLink เห็นเพื่อกำกับและติดตาม — ไม่อนุมัติสินเชื่อหรือยืนยันการชำระแทนคู่สัญญา
+ */
+router.get('/rice-control-tower', async (req, res, next) => {
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (c) => {
+      const one = async (sql) => {
+        const r = (await c.query(sql)).rows[0];
+        return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null ? 0 : Number(v)]));
+      };
+      const TODAY = "(now() AT TIME ZONE 'Asia/Bangkok')::date";
+      const demand = await one(`SELECT count(*) FILTER (WHERE status IN ('pending_exporter', 'open', 'allocating', 'awaiting_mills')) AS rounds_active,
+          COALESCE(SUM(quantity) FILTER (WHERE status <> 'cancelled'), 0) AS demand_qty,
+          COALESCE(SUM(quantity) FILTER (WHERE status IN ('pending_exporter', 'open', 'allocating', 'awaiting_mills')), 0) AS demand_open_qty
+        FROM procurement.sourcing_round`);
+      const matched = await one(`SELECT COALESCE(SUM(a.quantity), 0) AS accepted_qty, COALESCE(SUM(a.quantity * a.unit_price), 0) AS po_value,
+          COALESCE(SUM(a.quantity * a.transport_per_unit) FILTER (WHERE a.price_basis = 'ex_mill'), 0) AS freight_value,
+          count(DISTINCT a.mill_org_id) AS suppliers, count(DISTINCT r.exporter_org_id) AS buyers
+        FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id WHERE a.state = 'accepted'`);
+      const delivery = await one(`SELECT COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'confirmed'), 0) AS confirmed_qty,
+          COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'recorded'), 0) AS in_transit_qty,
+          COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'disputed'), 0) AS disputed_qty,
+          count(*) FILTER (WHERE d.status = 'confirmed') AS confirmed_trips,
+          count(*) FILTER (WHERE d.status = 'confirmed' AND d.delivered_on <= r.delivery_to) AS on_time_trips,
+          count(*) FILTER (WHERE d.weight_flag AND d.weight_reviewed_at IS NULL) AS weight_flags,
+          count(*) FILTER (WHERE d.status = 'recorded') AS awaiting_receipt
+        FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id`);
+      delivery.delivered_pct = matched.accepted_qty ? Math.round((delivery.confirmed_qty / matched.accepted_qty) * 1000) / 10 : 0;
+      delivery.on_time_pct = delivery.confirmed_trips ? Math.round((delivery.on_time_trips / delivery.confirmed_trips) * 1000) / 10 : 0;
+      const stock = await one(`SELECT COALESCE(SUM(on_hand) FILTER (WHERE product_form = 'paddy'), 0) AS paddy,
+          COALESCE(SUM(on_hand) FILTER (WHERE product_form = 'milled'), 0) AS milled,
+          COALESCE(SUM(on_hand - reserved - blocked), 0) AS free_stock, COALESCE(SUM(reserved), 0) AS reserved,
+          count(*) AS lots, count(*) FILTER (WHERE quality_status = 'failed') AS lots_failed,
+          count(*) FILTER (WHERE verification = 'verified') AS lots_verified
+        FROM procurement.rice_lot WHERE status = 'active'`);
+      const centers = await one(`SELECT count(*) AS centers, COALESCE(SUM(capacity_tons), 0) AS capacity,
+          COALESCE(SUM((SELECT SUM(l.on_hand) FROM procurement.rice_lot l WHERE l.center_id = cc.center_id AND l.status = 'active')), 0) AS center_stock
+        FROM procurement.rice_collection_center cc WHERE cc.active`);
+      const finance = await one(`SELECT count(*) FILTER (WHERE f.status = 'submitted') AS submitted,
+          count(*) FILTER (WHERE f.status = 'approved') AS active_loans,
+          COALESCE(SUM(f.approved_amount) FILTER (WHERE f.status IN ('approved', 'closed')), 0) AS approved_amount,
+          COALESCE((SELECT SUM(d.amount) FROM procurement.rice_finance_disbursement d WHERE d.status = 'disbursed'), 0) AS disbursed,
+          COALESCE((SELECT SUM(d.amount) FROM procurement.rice_finance_disbursement d WHERE d.status = 'requested'), 0) AS pending_disbursement,
+          COALESCE((SELECT SUM(x.amount) FROM procurement.rice_finance_repayment x), 0) AS repaid,
+          count(*) FILTER (WHERE f.status = 'approved' AND f.repayment_due < ${TODAY}) AS past_due
+        FROM procurement.rice_finance_application f`);
+      finance.outstanding = Math.round((finance.disbursed - finance.repaid) * 100) / 100;
+      const inv = async (kind) => one(`SELECT COALESCE(SUM(i.net_amount), 0) AS invoiced,
+          COALESCE(SUM((SELECT SUM(p.amount) FROM procurement.rice_payment p WHERE p.invoice_id = i.invoice_id AND p.status = 'received')), 0) AS received,
+          COALESCE(SUM((SELECT SUM(p.amount) FROM procurement.rice_payment p WHERE p.invoice_id = i.invoice_id AND p.status = 'recorded')), 0) AS awaiting_confirmation,
+          count(*) FILTER (WHERE i.status = 'issued' AND i.due_date < ${TODAY}) AS overdue
+        FROM procurement.rice_invoice i WHERE i.kind = '${kind}' AND i.status <> 'cancelled'`);
+      const settlement = { rice: await inv('rice'), freight: await inv('freight') };
+      for (const k of ['rice', 'freight']) settlement[k].outstanding = Math.round((settlement[k].invoiced - settlement[k].received) * 100) / 100;
+      const byProvince = (await c.query(`SELECT o.origin_province AS province, SUM(a.quantity) AS accepted_qty, count(DISTINCT a.mill_org_id) AS suppliers,
+          COALESCE(SUM((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d WHERE d.allocation_id = a.allocation_id AND d.status = 'confirmed')), 0) AS delivered_qty
+        FROM procurement.sourcing_allocation a JOIN procurement.sourcing_offer o ON o.offer_id = a.offer_id
+        WHERE a.state = 'accepted' GROUP BY o.origin_province ORDER BY SUM(a.quantity) DESC LIMIT 20`)).rows;
+      const shortfall = (await c.query(`SELECT r.round_no, r.product_description, e.org_name AS buyer_name, r.quantity, to_char(r.delivery_to, 'YYYY-MM-DD') AS delivery_to,
+          COALESCE((SELECT SUM(a.quantity) FROM procurement.sourcing_allocation a WHERE a.round_id = r.round_id AND a.state = 'accepted'), 0) AS accepted_qty,
+          COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d WHERE d.round_id = r.round_id AND d.status = 'confirmed'), 0) AS delivered_qty
+        FROM procurement.sourcing_round r JOIN identity.organization e ON e.org_id = r.exporter_org_id
+        WHERE r.status IN ('awaiting_mills', 'completed') AND r.delivery_to >= ${TODAY} - 30
+          AND COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d WHERE d.round_id = r.round_id AND d.status = 'confirmed'), 0) < r.quantity
+        ORDER BY r.delivery_to LIMIT 20`)).rows;
+      const overdue = (await c.query(`SELECT i.invoice_no, i.kind, iss.org_name AS issuer_name, pay.org_name AS payer_name, i.net_amount,
+          to_char(i.due_date, 'YYYY-MM-DD') AS due_date, ln.org_name AS lender_name
+        FROM procurement.rice_invoice i JOIN identity.organization iss ON iss.org_id = i.issuer_org_id
+        JOIN identity.organization pay ON pay.org_id = i.payer_org_id LEFT JOIN identity.organization ln ON ln.org_id = i.pay_to_lender_org_id
+        WHERE i.status = 'issued' AND i.due_date < ${TODAY} ORDER BY i.due_date LIMIT 50`)).rows;
+      const loans = (await c.query(`SELECT f.app_no, s.org_name AS supplier_name, l.org_name AS lender_name, f.status, f.requested_amount, f.approved_amount,
+          to_char(f.repayment_due, 'YYYY-MM-DD') AS repayment_due,
+          COALESCE((SELECT SUM(d.amount) FROM procurement.rice_finance_disbursement d WHERE d.app_id = f.app_id AND d.status = 'disbursed'), 0) AS disbursed,
+          COALESCE((SELECT SUM(x.amount) FROM procurement.rice_finance_repayment x WHERE x.app_id = f.app_id), 0) AS repaid
+        FROM procurement.rice_finance_application f JOIN identity.organization s ON s.org_id = f.supplier_org_id
+        JOIN identity.organization l ON l.org_id = f.lender_org_id
+        WHERE f.status IN ('submitted', 'approved') ORDER BY f.created_at DESC LIMIT 50`)).rows;
+      return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans };
+    });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.put('/rice-deliveries/:id/weight-review', async (req, res, next) => {
   const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
   if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'delivery_not_found' });

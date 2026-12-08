@@ -54,6 +54,9 @@
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="transport" data-role="carrier" hidden>🚚 เสนอค่าขนส่ง</button>
+        <button type="button" class="rt-nav-item" data-page="finance" data-role="supplier" hidden>💰 สินเชื่อเพื่อรับซื้อ</button>
+        <button type="button" class="rt-nav-item" data-page="lending" data-role="lender" hidden>🏦 คำขอสินเชื่อ (ผู้ให้กู้)</button>
+        <button type="button" class="rt-nav-item" data-page="billing" data-role="billing" hidden>🧾 ใบแจ้งหนี้ / ชำระเงิน</button>
       </nav>
     </aside>
     <div class="rt-main">
@@ -282,6 +285,48 @@
           <div id="allocList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
+        <div data-page-content="finance" style="display:none;">
+          <div class="section-title">💰 สินเชื่อเพื่อรับซื้อข้าว</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ยื่นขอวงเงินกับผู้ให้กู้ (ธนาคาร/สถาบันการเงินที่ผ่านการยืนยัน) โดยอ้างใบสั่งซื้อที่ได้รับแล้ว · ผู้ให้กู้เป็นผู้อนุมัติและโอนเงินเอง —
+            AgroLink ไม่ถือเงินและไม่อนุมัติแทน · ขอเบิกเป็นงวดตามการรับซื้อจริง พร้อมหลักฐาน (ล็อต ใบรับซื้อ ภาพ) ·
+            เมื่อได้รับอนุมัติ ใบแจ้งหนี้ค่าข้าวของใบสั่งซื้อนั้นจะให้ผู้ซื้อจ่ายเข้าบัญชีที่ผู้ให้กู้กำหนด (หักชำระหนี้แล้วคืนส่วนที่เหลือให้ท่าน)
+          </p>
+          <form id="finForm" class="panel">
+            <div class="form-grid">
+              <div class="field full"><label for="fnAlloc">ใบสั่งซื้อ</label><select id="fnAlloc"></select></div>
+              <div class="field"><label for="fnLender">ผู้ให้กู้</label><select id="fnLender"></select></div>
+              <div class="field"><label for="fnAmount">วงเงินที่ขอ (บาท)</label><input type="number" id="fnAmount" min="1" step="0.01" required /></div>
+              <div class="field full"><label for="fnPurpose">วัตถุประสงค์</label><input type="text" id="fnPurpose" maxlength="1000" placeholder="เช่น รับซื้อข้าวเปลือกจากสมาชิกเพื่อสีส่งตามใบสั่งซื้อ" required /></div>
+              <div class="field full"><label for="fnPlan">แผนจัดหาข้าว (ปริมาณ แหล่ง ช่วงเวลา)</label><input type="text" id="fnPlan" maxlength="2000" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">ยื่นขอสินเชื่อ</button>
+          </form>
+          <div class="section-title" style="margin-top:22px;">📋 คำขอสินเชื่อของท่าน</div>
+          <div id="finList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
+        <div data-page-content="lending" style="display:none;">
+          <div class="section-title">🏦 คำขอสินเชื่อเพื่อรับซื้อที่ยื่นถึงท่าน</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ท่านเห็นเฉพาะข้อมูลที่จำเป็นต่อการพิจารณา: ใบสั่งซื้อ ผู้ซื้อ ปริมาณ/มูลค่า ยอดส่งมอบ และหลักฐานการเบิก ·
+            อนุมัติวงเงินไม่เกินมูลค่าใบสั่งซื้อ · ทุกงวดต้องให้ท่านบันทึกการโอนเอง · เงินค่าข้าวที่ผู้ซื้อจ่ายเข้าบัญชีของท่าน
+            ยืนยันได้ที่เมนู "🧾 ใบแจ้งหนี้ / ชำระเงิน" — ระบบหักชำระหนี้คงค้างให้อัตโนมัติ
+          </p>
+          <div id="lendList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
+        <div data-page-content="billing" style="display:none;">
+          <div class="section-title">🧾 ใบแจ้งหนี้และการชำระเงิน — ค่าข้าวและค่าขนส่งแยกบัญชี</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ค่าข้าว: ผู้ขายออกใบแจ้งหนี้จากเที่ยวที่ผู้ซื้อยืนยันรับแล้ว · ค่าขนส่ง: ผู้ขนส่งออกใบแจ้งหนี้ให้ผู้ซื้อแยกต่างหาก ·
+            ผู้จ่ายบันทึกการโอนพร้อมสลิป → ผู้รับเงินกดยืนยันว่าได้รับ (ผู้ขายยืนยันแทนผู้ซื้อหรือผู้ให้กู้ไม่ได้) · เงินโอนกันนอกระบบ
+          </p>
+          <div id="billSummary"></div>
+          <div id="billIssueBox"></div>
+          <div id="billLists"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="transport" style="display:none;">
           <div class="section-title">🚚 เสนอค่าขนส่งต่อต้นทาง (บาท/ตัน จากโรงสีถึงจุดรับข้าวผู้ส่งออก)</div>
           <div id="transportList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
@@ -294,6 +339,7 @@
   <script src="js/api.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/rice-ops.js"></script>
+  <script src="js/rice-finance.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

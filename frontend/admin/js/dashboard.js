@@ -26,6 +26,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",
+  "rice-control": "Control Tower ข้าว",
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",

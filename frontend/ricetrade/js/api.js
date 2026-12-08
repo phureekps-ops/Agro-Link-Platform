@@ -22,9 +22,9 @@ const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
 const AUTH_STORAGE_KEY = "agrolink_ricetrade_session";
 
 const AgroLinkRiceAPI = (() => {
-  // ผู้ส่งออก (พอร์ทัลผู้รับซื้อ) และผู้ขนส่ง (พอร์ทัลโลจิสติกส์) กดลิงก์เข้ามาได้โดยไม่ต้องเข้าสู่ระบบซ้ำ —
+  // ผู้ส่งออก (พอร์ทัลผู้รับซื้อ) ผู้ขนส่ง (พอร์ทัลโลจิสติกส์) และผู้ให้กู้ (พอร์ทัลผู้ให้กู้) กดลิงก์เข้ามาได้โดยไม่ต้องเข้าสู่ระบบซ้ำ —
   // JWT ขององค์กรเป็นตัวเดียวกันทุกพอร์ทัล (ดู js/manage-roles.js) จึงคัดลอกมาใช้เมื่อยังไม่มีเซสชันของหน้านี้
-  const HANDOFF_KEYS = ["agrolink_buyer_session", "agrolink_logistics_session"];
+  const HANDOFF_KEYS = ["agrolink_buyer_session", "agrolink_logistics_session", "agrolink_lender_session"];
   function parse(raw) {
     if (!raw) return null;
     try {

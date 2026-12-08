@@ -104,6 +104,7 @@
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
+          <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower ข้าว</button>
         </div>
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">การเงิน</div>
@@ -1037,6 +1038,15 @@
     <div id="carrierMembershipAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="rice-control" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
+      ภาพรวมระบบรวบรวมข้าวทั้งประเทศจากธุรกรรมจริง: ความต้องการ → จับคู่ → ส่งมอบ → สต็อก/คุณภาพ → สินเชื่อ → การชำระเงิน (ค่าข้าวและค่าขนส่งแยกบัญชี) ·
+      AgroLink ติดตามและกำกับเท่านั้น — ไม่อนุมัติสินเชื่อหรือยืนยันการชำระแทนคู่สัญญา
+      <button type="button" class="btn btn-ghost btn-sm" id="rctRefresh" style="margin-left:8px;">โหลดใหม่</button>
+    </p>
+    <div id="riceControlTower"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="rice-trade" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
       หยง (นายหน้าข้าวสาร) ใช้ระบบเปิดรอบจัดหาให้ผู้ส่งออก — AgroLink ไม่ได้เป็นหยงเอง รายได้คือค่าสมาชิกรายเดือนจากหยง
@@ -1218,5 +1228,6 @@
   <script src="js/ldd-soil.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/dashboard.js"></script>
+  <script src="js/rice-control-tower.js"></script>
 </body>
 </html>
