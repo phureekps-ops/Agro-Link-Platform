@@ -3843,7 +3843,13 @@ router.get('/rice-control-tower', async (req, res, next) => {
           (SELECT count(*) FROM procurement.transport_trip x JOIN procurement.transport_order o ON o.order_id = x.order_id
             WHERE o.status = 'awarded' AND x.status = 'in_transit') AS trips_in_transit,
           (SELECT count(*) FROM procurement.transport_trip x JOIN procurement.transport_order o ON o.order_id = x.order_id
-            WHERE o.status = 'awarded' AND x.status = 'planned') AS trips_unassigned
+            WHERE o.status = 'awarded' AND x.status = 'planned') AS trips_unassigned,
+          -- L2: เที่ยวระหว่างทางที่ไม่มีตำแหน่งใหม่เกิน 45 นาที · คิวลงสินค้าวันนี้ · ไม่มาตามนัด 7 วัน
+          (SELECT count(*) FROM procurement.transport_trip x WHERE x.status = 'in_transit'
+             AND COALESCE((SELECT max(recorded_at) FROM procurement.trip_position p WHERE p.trip_id = x.trip_id), x.departed_at) < now() - interval '45 minutes') AS trips_no_signal,
+          (SELECT count(*) FROM procurement.dock_booking b WHERE b.status IN ('booked', 'checked_in', 'completed')
+             AND (b.slot_start AT TIME ZONE 'Asia/Bangkok')::date = (now() AT TIME ZONE 'Asia/Bangkok')::date) AS dock_today,
+          (SELECT count(*) FROM procurement.dock_booking b WHERE b.status = 'no_show' AND b.slot_start > now() - interval '7 days') AS dock_no_show_7d
         FROM procurement.transport_order t`);
       return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans, frameworks, transport };
     });

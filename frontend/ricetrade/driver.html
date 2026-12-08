@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="referrer" content="no-referrer" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — งานขนส่ง (คนขับ)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ระบบขนส่งกลาง L2 — หน้าคนขับ (เปิดจากลิงก์เฉพาะเที่ยว ไม่ต้องมีบัญชี) · backend: routes/ricetracking.js (driver) */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Noto Sans Thai", system-ui, sans-serif; background: #f3f6f2; color: #1f2a22; font-size: 16px; }
+  header { background: #1b3a1f; color: #fff; padding: 14px 16px; }
+  header b { font-size: 17px; } header span { display: block; font-size: 13px; opacity: .8; }
+  main { padding: 12px; max-width: 560px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 14px; box-shadow: 0 2px 10px rgba(27,58,31,.08); padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 6px; color: #1b3a1f; }
+  .line { margin: 4px 0; font-size: 15px; } .muted { color: #6b7a70; font-size: 13px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; background: #eef1ee; }
+  .pill.go { background: #e3f0fd; color: #1a5fb4; } .pill.ok { background: #ddf3e4; color: #1f6b38; } .pill.wait { background: #fff4d6; color: #8a5a00; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 15px; font: inherit; font-weight: 700; font-size: 17px; margin-top: 10px; cursor: pointer; }
+  .btn.primary { background: #2e7d32; color: #fff; } .btn.blue { background: #1a5fb4; color: #fff; } .btn.ghost { background: #eef1ee; color: #1b3a1f; }
+  .btn:disabled { opacity: .5; }
+  a.btn { text-align: center; text-decoration: none; }
+  .big { font-size: 20px; font-weight: 700; color: #1b3a1f; }
+  .pill { white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .kpi { background: #f6faf6; border-radius: 10px; padding: 8px 10px; } .kpi b { display: block; font-size: 18px; }
+  .msg { font-size: 14px; margin-top: 8px; } .msg.err { color: #a1261d; } .msg.ok { color: #1f6b38; }
+  .warn { background: #fff4d6; color: #8a5a00; border-radius: 10px; padding: 10px; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header><b>🚚 งานขนส่ง AgroLink</b><span>หน้าสำหรับคนขับ — เปิดค้างไว้ระหว่างขับเพื่อแชร์ตำแหน่ง</span></header>
+<main id="app"><div class="card">กำลังโหลด…</div></main>
+<script>
+(() => {
+  const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname)) ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com";
+  // รหัสอยู่หลัง # (ไม่ถูกส่งไปกับคำขอหน้าเว็บ/ไม่อยู่ใน log ของเซิร์ฟเวอร์หน้าเว็บ)
+  const token = (new URLSearchParams(location.hash.slice(1))).get("t") || "";
+  const el = document.getElementById("app");
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v, d = 1) => (v == null ? "-" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: d }));
+  const hm = (v) => (v ? new Date(v).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }) : "-");
+  const dd = (v) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" }) : "-");
+  const dday = (v) => new Date(v).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short" });
+  const STATUS = { assigned: ["รอออกเดินทาง", "wait"], in_transit: ["กำลังขนส่ง", "go"], arrived: ["ถึงปลายทางแล้ว", "ok"] };
+  const ERR = {
+    invalid_trip_token: "ลิงก์นี้หมดอายุหรือถูกยกเลิก — ขอลิงก์ใหม่จากบริษัทขนส่ง", dock_booking_required: "โรงงานนี้ต้องจองคิวก่อนออกเดินทาง — แจ้งบริษัทขนส่งให้จองคิว",
+    trip_status_conflict: "สถานะเที่ยวเปลี่ยนไปแล้ว", trip_not_active: "เที่ยวนี้จบแล้ว — หยุดแชร์ตำแหน่ง",
+  };
+  let trip = null; let share = null; let note = { text: "", ok: true };
+
+  async function call(method, path, body) {
+    const r = await fetch(API_BASE + path, { method, headers: { "Content-Type": "application/json", "X-Trip-Token": token }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.code = j.error; e.status = r.status; throw e; }
+    return j;
+  }
+  const errText = (e) => ERR[e.code] || (e.status ? `ทำรายการไม่สำเร็จ (${e.code || e.status})` : "เชื่อมต่อไม่ได้ — ลองใหม่เมื่อมีสัญญาณ");
+
+  async function load() {
+    if (!token) { el.innerHTML = '<div class="card">ลิงก์ไม่ครบ — เปิดจากข้อความที่บริษัทขนส่งส่งให้</div>'; return; }
+    try { trip = await call("GET", "/ricetrade-driver/trip"); render(); } catch (e) {
+      if (e.status === 401) { stop(); el.innerHTML = `<div class="card">${esc(errText(e))}</div>`; } else { note = { text: errText(e), ok: false }; if (trip) render(); else el.innerHTML = `<div class="card">${esc(errText(e))}</div>`; }
+    }
+  }
+  function render() {
+    const t = trip; const d = t.destination || {}; const st = STATUS[t.status] || [t.status, ""];
+    const nav = d.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.address || ""} ${d.province || ""}`)}`;
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;"><span class="big">${esc(t.order_no)} · เที่ยว ${t.trip_seq}</span><span class="pill ${st[1]}">${esc(st[0])}</span></div>
+        <div class="line">${esc(t.commodity_name || "")} <b>${num(t.planned_tons)} ตัน</b> · วันวิ่ง ${dd(t.planned_date)}</div>
+        <div class="line">🚚 ${esc(t.vehicle ? t.vehicle.plate : "")} · ${esc(t.driver ? t.driver.name : "")}</div>
+        <div class="muted">${esc(t.carrier_name || "")}</div>
+      </div>
+      <div class="card">
+        <h2>📦 รับสินค้า</h2><div class="line">${esc(t.origin)}</div>
+        <h2 style="margin-top:10px;">🏭 ส่งที่</h2><div class="line"><b>${esc(d.name || "")}</b><br>${esc(d.address || "")} จ.${esc(d.province || "")}</div>
+        ${d.phone ? `<div class="line">☎️ <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> ${esc(d.contact || "")}</div>` : ""}
+        <a class="btn ghost" href="${nav}" target="_blank" rel="noopener">🧭 นำทางด้วย Google Maps</a>
+      </div>
+      <div class="card">
+        <h2>🕒 คิวลงสินค้า</h2>
+        ${t.booking ? `<div class="big">${dday(t.booking.slot_start)} ${hm(t.booking.slot_start)}–${hm(t.booking.slot_end)} น.</div>` : `<div class="line">ยังไม่มีคิว${t.booking_required ? ' — <b>โรงงานนี้ต้องจองก่อนออกเดินทาง</b>' : ""}</div>`}
+        ${t.status === "in_transit" ? `<div class="grid" style="margin-top:8px;"><div class="kpi"><b>${t.to_destination_km != null ? `${num(t.to_destination_km, 0)} กม.` : "-"}</b><span class="muted">ถึงปลายทาง (ประมาณ)</span></div>
+          <div class="kpi"><b>${t.eta ? hm(t.eta) : "-"}</b><span class="muted">คาดว่าถึง</span></div></div>` : ""}
+      </div>
+      <div class="card">
+        ${t.status === "assigned" ? '<button class="btn primary" id="dGo">🚚 ออกเดินทาง (เริ่มแชร์ตำแหน่ง)</button>' : ""}
+        ${t.status === "in_transit" ? `<button class="btn ${share ? "ghost" : "blue"}" id="dShare">${share ? "⏸ หยุดแชร์ตำแหน่ง" : "📡 แชร์ตำแหน่ง"}</button><button class="btn primary" id="dArrive">📍 ถึงโรงงานแล้ว</button>` : ""}
+        ${t.status === "arrived" ? '<div class="line">✅ ถึงปลายทางแล้ว — ไม่ต้องแชร์ตำแหน่งต่อ ขอบคุณครับ/ค่ะ</div>' : ""}
+        <div class="msg ${note.ok ? "ok" : "err"}" id="dMsg">${esc(share ? share.status : note.text)}</div>
+        ${t.status === "in_transit" ? '<div class="muted" style="margin-top:6px;">เปิดหน้านี้ค้างไว้ หน้าจอจะไม่ดับเองระหว่างแชร์ · ระบบส่งตำแหน่งทุก 30 วินาที (สัญญาณหลุดจะเก็บไว้ส่งรอบถัดไป) · เมื่อเข้าใกล้โรงงาน ระบบบันทึกถึงปลายทางให้อัตโนมัติ</div>' : ""}
+      </div>`;
+    const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    on("dGo", async (ev) => { ev.target.disabled = true; try { await call("POST", "/ricetrade-driver/depart"); note = { text: "บันทึกออกเดินทางแล้ว", ok: true }; await load(); start(); } catch (e) { note = { text: errText(e), ok: false }; render(); } });
+    on("dShare", () => { if (share) stop(); else start(); render(); });
+    on("dArrive", async (ev) => {
+      if (!confirm("ยืนยันว่าถึงโรงงานแล้ว?")) return;
+      ev.target.disabled = true; await flush();
+      try { await call("POST", "/ricetrade-driver/arrive"); stop(); note = { text: "บันทึกถึงปลายทางแล้ว", ok: true }; await load(); } catch (e) { note = { text: errText(e), ok: false }; render(); }
+    });
+  }
+  function paint() { const m = document.getElementById("dMsg"); if (m && share) { m.className = "msg ok"; m.textContent = share.status; } }
+  function start() {
+    if (share) return;
+    if (!navigator.geolocation) { note = { text: "โทรศัพท์นี้ไม่รองรับตำแหน่ง", ok: false }; render(); return; }
+    share = { queue: [], last: 0, status: "กำลังขอสิทธิ์ใช้ตำแหน่ง… กด \"อนุญาต\"", wake: null };
+    share.watch = navigator.geolocation.watchPosition((p) => {
+      share.queue.push({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy),
+        speed_kmh: p.coords.speed != null ? Math.round(p.coords.speed * 3.6) : undefined, recorded_at: new Date(p.timestamp).toISOString() });
+      if (share.queue.length > 400) share.queue.splice(0, share.queue.length - 400);
+      if (Date.now() - share.last > 30000) flush();
+    }, (err) => { if (share) { share.status = err.code === 1 ? "ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง — เปิดสิทธิ์ตำแหน่งให้เบราว์เซอร์" : "หาตำแหน่งไม่ได้ชั่วคราว"; paint(); } },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 60000 });
+    share.timer = setInterval(flush, 30000);
+    if (navigator.wakeLock) navigator.wakeLock.request("screen").then((w) => { if (share) share.wake = w; }).catch(() => {});
+  }
+  async function flush() {
+    if (!share || !share.queue.length || share.busy) return;
+    share.busy = true; const batch = share.queue.splice(0, 200);
+    try {
+      const r = await call("POST", "/ricetrade-driver/positions", { positions: batch });
+      share.last = Date.now(); share.status = `📡 ส่งตำแหน่งแล้ว ${hm(new Date())} น.`;
+      if (r.arrived) { stop(); note = { text: "✅ ถึงโรงงานแล้ว (ระบบบันทึกให้อัตโนมัติ)", ok: true }; await load(); return; }
+    } catch (e) {
+      if (e.status === 409 || e.status === 401) { stop(); note = { text: errText(e), ok: false }; await load(); return; }
+      if (!e.status) share.queue.unshift(...batch); // ไม่มีสัญญาณ: เก็บไว้ส่งรอบหน้า
+      share.status = errText(e);
+    } finally { if (share) share.busy = false; }
+    paint();
+  }
+  function stop() {
+    if (!share) return;
+    navigator.geolocation.clearWatch(share.watch); clearInterval(share.timer);
+    if (share.wake) share.wake.release().catch(() => {});
+    share = null;
+  }
+  document.addEventListener("visibilitychange", () => { if (share && document.visibilityState === "visible" && navigator.wakeLock && !share.wake) navigator.wakeLock.request("screen").then((w) => { if (share) share.wake = w; }).catch(() => {}); });
+  setInterval(() => { if (!share || !share.busy) load(); }, 120000);
+  load().then(() => { if (trip && trip.status === "in_transit") { start(); render(); } });
+})();
+</script>
+</body>
+</html>

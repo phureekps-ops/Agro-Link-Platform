@@ -305,6 +305,9 @@ app.use('/ricetrade', require('./routes/riceprices'));
 app.use('/admin', require('./routes/adminPrices'));
 // L1: ระบบขนส่งกลาง — คำสั่งขนส่งจากใบสั่งซื้อ · ประกวดราคาค่าขนส่ง · เที่ยวรถ (grant_logistics_l1.sql)
 app.use('/ricetrade', require('./routes/ricetransport'));
+// ระบบขนส่งกลาง L2: ติดตามรถรายเที่ยว + คิวลงสินค้า (grant_logistics_l2.sql) · ลิงก์คนขับไม่ต้องเข้าสู่ระบบ (X-Trip-Token)
+app.use('/ricetrade-driver', require('./routes/ricetracking').driver);
+app.use('/ricetrade', require('./routes/ricetracking'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

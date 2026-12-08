@@ -18,6 +18,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { withSessionContext, withServiceRole, logAccess } = require('../db/pool');
 const T = require('../lib/logisticsTracking');
+const TT = require('../lib/tripTracking');
 
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const notFound = (code) => Object.assign(new Error(code), { status: 404, code });
@@ -232,7 +233,7 @@ iot.post('/readings', async (req, res, next) => {
       await c.query('UPDATE logistics.tracking_device SET last_seen_at = now() WHERE device_id = $1', [d.device_id]);
 
       const link = (await c.query('SELECT shipment_id FROM logistics.shipment_device WHERE device_id = $1 AND detached_at IS NULL', [d.device_id])).rows[0];
-      if (!link) return { $status: 409, body: { error: 'no_active_shipment' } };
+      if (!link) return tripReadings(c, d, req.body || {});
       const s = await T.shipmentWindow(c, link.shipment_id);
       if (s.status === 'Delivered' || s.status === 'Cancelled') {
         await c.query('UPDATE logistics.shipment_device SET detached_at = COALESCE($2, now()) WHERE shipment_id = $1 AND device_id = $3 AND detached_at IS NULL',
@@ -269,5 +270,31 @@ iot.post('/readings', async (req, res, next) => {
     return res.json(out);
   } catch (err) { return send(res, err, next); }
 });
+
+/**
+ * ระบบขนส่งกลาง L2: อุปกรณ์ที่ผูกกับเที่ยวรถของคำสั่งขนส่ง (procurement.trip_device) — รับเฉพาะตำแหน่ง
+ * เที่ยวจบ/ยกเลิกแล้ว = ถอดอุปกรณ์ให้อัตโนมัติ · เข้าในรัศมีจุดรับ = ถึงปลายทางอัตโนมัติ (lib/tripTracking.js)
+ */
+async function tripReadings(c, d, b) {
+  const link = (await c.query('SELECT trip_id FROM procurement.trip_device WHERE device_id = $1 AND detached_at IS NULL', [d.device_id])).rows[0];
+  if (!link) return { $status: 409, body: { error: 'no_active_shipment' } };
+  await c.query('BEGIN');
+  try {
+    const x = await TT.loadTrip(c, link.trip_id, { lock: true });
+    if (!['assigned', 'in_transit'].includes(x.status) || x.order_status !== 'awarded') {
+      await c.query('UPDATE procurement.trip_device SET detached_at = now() WHERE trip_id = $1 AND device_id = $2 AND detached_at IS NULL', [x.trip_id, d.device_id]);
+      await c.query('COMMIT');
+      return { $status: 409, body: { error: 'no_active_shipment' } };
+    }
+    const list = (Array.isArray(b.readings) ? b.readings : [b]).filter((r) => r && r.lat !== undefined && r.lng !== undefined);
+    const out = list.length ? await TT.insertPositions(c, x, list.slice(0, 200), { source: 'device', deviceId: d.device_id }) : { inserted: 0, skipped: 0, arrived: false };
+    await c.query('COMMIT');
+    return { positions: out.inserted, temperatures: 0, skipped: (Array.isArray(b.readings) ? b.readings.length : 1) - out.inserted, trip_arrived: out.arrived };
+  } catch (err) {
+    await c.query('ROLLBACK');
+    if (err && err.body) return { $status: err.status, body: err.body };
+    throw err;
+  }
+}
 
 module.exports = { tracking, iot };

@@ -22,6 +22,7 @@ const TR_ERR = {
   trip_already_started: "เที่ยวนี้ออกเดินทางแล้ว เปลี่ยนรถ/คนขับไม่ได้", trip_status_conflict: "สถานะเที่ยวเปลี่ยนไปแล้ว — โหลดใหม่",
   invalid_planned_tons: "กรอกปริมาณเที่ยว (ตัน)", exceeds_remaining: (e) => `เกินปริมาณที่ยังไม่ได้จัดเที่ยว — เพิ่มได้อีก ${num(e.room)} ตัน`,
   trip_not_available: "เที่ยวรถนี้ใช้ไม่ได้ (ยังไม่กำหนดรถ/คนขับ หรือผูกการส่งมอบไปแล้ว)",
+  invalid_location: "พิกัดไม่ถูกต้อง (กรอกทั้งละติจูดและลองจิจูด)",
 };
 const TR_VCLASS = { any: "ไม่ระบุ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง / เทรลเลอร์" };
 const TR_CARGO = { bulk: "เทกอง", bag: "กระสอบ", bigbag: "บิ๊กแบ็ก", tank: "แท็งก์", other: "อื่น ๆ" };
@@ -47,6 +48,17 @@ const trInfo = (t) => `${trRoute(t)}
   <div class="detail-line">🗓️ รับสินค้า ${dOnly(t.pickup_from)} – ${dOnly(t.pickup_to)}${t.status === "open" && t.closes_at ? ` · ปิดรับข้อเสนอ ${dt(t.closes_at)}` : ""}</div>
   ${t.requirements ? `<div class="detail-line">📋 ข้อกำหนด: ${esc(t.requirements)}</div>` : ""}`;
 let TR_CARRIERS = null;
+const TR_INV = {}; // allocation_id → Map(org_id → ชื่อ) ผู้ขนส่งที่เลือกเชิญ (คงไว้ระหว่างค้นหา)
+let TR_INV_T = null;
+/** รายชื่อผู้ขนส่งให้ติ๊กเชิญ — รายที่เลือกแล้วอยู่บนสุดเสมอ แม้ไม่อยู่ในผลค้นหา */
+function trInvList(k, carriers) {
+  const sel = TR_INV[k] || new Map();
+  const list = [...[...sel.entries()].filter(([id]) => !carriers.some((x) => x.org_id === id)).map(([id, n]) => ({ org_id: id, org_name: n, picked: true })),
+    ...carriers.filter((x) => x.org_id !== ME.org.org_id)];
+  if (!list.length) return '<div class="detail-line muted">ไม่พบผู้ขนส่งสมาชิก</div>';
+  return `<div style="display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; max-height:220px; overflow-y:auto; padding:6px; border:1px solid var(--gray-200, #e5e7eb); border-radius:8px;">${list.map((x) => `<label style="display:inline-flex; gap:4px; align-items:center;">
+    <input type="checkbox" style="width:auto;" data-tr-inv="${esc(k)}" data-n="${esc(x.org_name)}" value="${esc(x.org_id)}"${sel.has(x.org_id) ? " checked" : ""}> ${esc(x.org_name)}${x.picked ? "" : ` <span class="muted">(รถ ${num(x.vehicles, 0)} คัน${x.ten_wheel ? ` · 10 ล้อ ${x.ten_wheel}` : ""}${x.trailers ? ` · พ่วง ${x.trailers}` : ""})</span>`}</label>`).join("")}</div>`;
+}
 let TR_FLEET = null;
 let TR_OPEN_FORM = null;
 
@@ -79,6 +91,7 @@ async function trOrderForm(a) {
   const from = a.delivery_from && a.delivery_from > today ? a.delivery_from : today;
   const to = a.delivery_to && a.delivery_to >= from ? a.delivery_to : from;
   if (!TR_CARRIERS) TR_CARRIERS = await API.get("/ricetrade/transport/carriers").catch(() => []);
+  TR_INV[a.allocation_id] = new Map();
   const carriers = TR_CARRIERS.filter((x) => x.org_id !== ME.org.org_id);
   const methods = a.agreed_carrier_id ? ["agreed"] : ["open", "invited"];
   return `
@@ -93,11 +106,10 @@ async function trOrderForm(a) {
       <div class="field" style="grid-column:1/-1;"><label>ข้อกำหนดเพิ่มเติม (เช่น ผ้าใบคลุม · ทำความสะอาดกระบะ · เวลาเข้าโรงงาน)</label><input type="text" maxlength="500" data-tr="reqs" data-k="${k}"></div>
     </div>
     <div data-tr="invite" data-k="${k}" hidden>
-      <div class="detail-line"><strong>เลือกผู้ขนส่งที่จะเชิญ</strong> <span class="muted">(${num(carriers.length, 0)} ราย · เรียงตามจำนวนรถ)</span>
+      <div class="detail-line"><strong>เลือกผู้ขนส่งที่จะเชิญ</strong> <span class="muted">(เรียงตามจำนวนรถ · พิมพ์ชื่อเพื่อค้นหาทั้งหมด)</span>
         <input type="search" placeholder="ค้นหาชื่อผู้ขนส่ง" data-tr="invq" data-k="${k}" style="max-width:240px; margin-left:8px;"></div>
-      ${carriers.length ? `<div style="display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; max-height:220px; overflow-y:auto; padding:6px; border:1px solid var(--gray-200, #e5e7eb); border-radius:8px;">${carriers.map((x) => `<label data-tr-invname="${esc(x.org_name.toLowerCase())}" style="display:inline-flex; gap:4px; align-items:center;">
-        <input type="checkbox" style="width:auto;" data-tr-inv="${k}" value="${esc(x.org_id)}"> ${esc(x.org_name)} <span class="muted">(รถ ${num(x.vehicles, 0)} คัน${x.ten_wheel ? ` · 10 ล้อ ${x.ten_wheel}` : ""}${x.trailers ? ` · พ่วง ${x.trailers}` : ""})</span></label>`).join("")}</div>`
-        : '<div class="detail-line muted">ยังไม่มีผู้ขนส่งสมาชิก</div>'}
+      <div data-tr="invsel" data-k="${k}" class="muted" style="font-size:12.5px; margin:4px 0;"></div>
+      <div data-tr="invlist" data-k="${k}">${trInvList(k, carriers)}</div>
     </div>
     <div class="detail-line muted">ระบบแบ่งเที่ยวตามความจุรถจากปริมาณที่ยังต้องส่ง (${num(a.remaining_tons)} ตัน → ${Math.ceil(Number(a.remaining_tons) / 21 - 1e-9)} เที่ยวที่ 21 ตัน) · ผู้ขนส่งไม่เห็นราคาของกันและกัน · ท่านเลือกผู้ชนะเอง</div>
     <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-tr-create="${k}">ยืนยันเปิดคำสั่งขนส่ง</button></div>`;
@@ -133,12 +145,15 @@ function addTripBox(t) {
 /** ตารางเที่ยวรถ — carrier = แสดงฟอร์มกำหนดรถ/คนขับ + ปุ่มสถานะ */
 function tripTable(t, carrier) {
   if (!t.trips.length) return '<div class="detail-line muted">ยังไม่มีเที่ยวรถ</div>';
+  // L2 (rice-tracking.js): คิว/ตำแหน่งล่าสุด + ปุ่มเปิดแผงติดตาม/จองคิว ใต้ตาราง
+  const l2 = (x) => `${typeof tripL2Line === "function" ? tripL2Line(x) : ""}${typeof openTracking === "function" && t.status === "awarded"
+    ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-trk-open="${esc(x.trip_id)}" data-h="${esc(t.order_id)}">📍 ติดตาม / คิว</button>` : ""}`;
   return table(["เที่ยว", "ตัน", "วันวิ่ง", "รถ", "คนขับ", "สถานะ", carrier ? "" : "การส่งมอบ"], t.trips.map((x) => {
     const id = esc(x.trip_id);
     const dlv = x.delivery_id ? `${badge(DSTATE, x.delivery_status)}${x.delivered_tons != null ? `<br><span class="muted">${num(x.delivered_tons)} ตัน</span>` : ""}` : '<span class="muted">-</span>';
     if (!carrier) {
       return [`#${x.trip_seq}`, num(x.planned_tons), x.planned_date ? dOnly(x.planned_date) : "-", trVehicle(x.vehicle), trDriver(x.driver),
-        `${badge(TRIP_STATUS, x.status)}${x.departed_at ? `<br><span class="muted">ออก ${dt(x.departed_at)}</span>` : ""}${x.arrived_at ? `<br><span class="muted">ถึง ${dt(x.arrived_at)}</span>` : ""}${trWarn(x.warnings)}`, dlv];
+        `${badge(TRIP_STATUS, x.status)}${x.departed_at ? `<br><span class="muted">ออก ${dt(x.departed_at)}</span>` : ""}${x.arrived_at ? `<br><span class="muted">ถึง ${dt(x.arrived_at)}</span>` : ""}${trWarn(x.warnings)}${l2(x)}`, dlv];
     }
     const editable = ["planned", "assigned"].includes(x.status);
     const fleet = TR_FLEET || { vehicles: [], drivers: [] };
@@ -151,8 +166,8 @@ function tripTable(t, carrier) {
       x.status === "in_transit" ? `<button type="button" class="btn btn-ghost btn-sm" data-tr-move="arrive" data-t="${id}">📍 ถึงปลายทาง</button>` : "",
     ].join(" ");
     return [`#${x.trip_seq}`, num(x.planned_tons), editable ? date : dOnly(x.planned_date), editable ? vSel : trVehicle(x.vehicle), editable ? dSel : trDriver(x.driver),
-      `${badge(TRIP_STATUS, x.status)}${x.delivery_id ? `<br>${badge(DSTATE, x.delivery_status)}` : ""}${trWarn(x.warnings)}${acts ? `<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${acts}</div>` : ""}`];
-  }));
+      `${badge(TRIP_STATUS, x.status)}${x.delivery_id ? `<br>${badge(DSTATE, x.delivery_status)}` : ""}${trWarn(x.warnings)}${acts ? `<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${acts}</div>` : ""}${l2(x)}`];
+  })) + `<div data-trk-host="${esc(t.order_id)}"></div>`;
 }
 function trShipperClick(e) {
   const nb = e.target.closest("[data-tr-new]");
@@ -171,7 +186,7 @@ function trShipperClick(e) {
     const id = cb.dataset.trCreate;
     const v = (n) => trEl(n, id).value.trim();
     const method = v("method");
-    const invited = [...document.querySelectorAll(`[data-tr-inv="${CSS.escape(id)}"]:checked`)].map((x) => x.value);
+    const invited = [...(TR_INV[id] || new Map()).keys()];
     run(cb, () => API.post("/ricetrade/transport/orders", {
       allocation_id: id, truck_capacity_tons: Number(v("cap")), pickup_from: v("from"), pickup_to: v("to"), vehicle_class: v("vclass"), cargo_form: v("cargo"),
       requirements: v("reqs"), method, invited_carrier_ids: method === "invited" ? invited : undefined, tender_hours: method === "agreed" ? undefined : Number(v("hours")),
@@ -191,11 +206,30 @@ function trShipperClick(e) {
 function trInviteFilter(e) {
   const q = e.target.closest('[data-tr="invq"]');
   if (!q) return;
-  const box = trEl("invite", q.dataset.k);
-  const v = q.value.trim().toLowerCase();
-  box.querySelectorAll("[data-tr-invname]").forEach((l) => { l.style.display = v && !l.dataset.trInvname.includes(v) && !l.querySelector("input").checked ? "none" : "inline-flex"; });
+  const k = q.dataset.k;
+  clearTimeout(TR_INV_T);
+  // ค้นหาที่เซิร์ฟเวอร์ (รายชื่อเริ่มต้นแสดงสูงสุด 300 ราย)
+  TR_INV_T = setTimeout(async () => {
+    const v = q.value.trim();
+    try {
+      const list = v ? await API.get(`/ricetrade/transport/carriers?q=${encodeURIComponent(v)}`) : TR_CARRIERS || [];
+      trEl("invlist", k).innerHTML = trInvList(k, list);
+    } catch (err) { toast(errText(err), true); }
+  }, 300);
+}
+function trInviteSelSummary(k) {
+  const sel = TR_INV[k] || new Map();
+  trEl("invsel", k).textContent = sel.size ? `เลือกแล้ว ${sel.size} ราย: ${[...sel.values()].join(" · ")}` : "";
 }
 function trShipperChange(e) {
+  const cb = e.target.closest("[data-tr-inv]");
+  if (cb) {
+    const k = cb.dataset.trInv;
+    if (!TR_INV[k]) TR_INV[k] = new Map();
+    if (cb.checked) TR_INV[k].set(cb.value, cb.dataset.n); else TR_INV[k].delete(cb.value);
+    trInviteSelSummary(k);
+    return;
+  }
   const m = e.target.closest('[data-tr="method"]');
   if (m) trEl("invite", m.dataset.k).hidden = m.value !== "invited";
 }

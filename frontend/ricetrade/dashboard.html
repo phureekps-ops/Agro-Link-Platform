@@ -60,6 +60,7 @@
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="shipping" data-role="shipping" hidden>🚛 คำสั่งขนส่ง</button>
+        <button type="button" class="rt-nav-item" data-page="dock" data-role="exporter" hidden>🕒 คิวลงสินค้า / รถเข้าโรงงาน</button>
         <button type="button" class="rt-nav-item" data-page="transport" data-role="carrier" hidden>🚚 งานขนส่ง / เสนอค่าขนส่ง</button>
         <button type="button" class="rt-nav-item" data-page="finance" data-role="supplier" hidden>💰 สินเชื่อเพื่อรับซื้อ</button>
         <button type="button" class="rt-nav-item" data-page="lending" data-role="lender" hidden>🏦 คำขอสินเชื่อ (ผู้ให้กู้)</button>
@@ -197,6 +198,8 @@
               <div class="field"><label for="ptGross">น้ำหนักรถรวมสูงสุด (ตัน) ถ้ามี</label><input type="number" id="ptGross" min="0.1" step="0.1" /></div>
               <div class="field"><label for="ptContact">ผู้ติดต่อ</label><input type="text" id="ptContact" maxlength="120" required /></div>
               <div class="field"><label for="ptPhone">เบอร์โทร</label><input type="tel" id="ptPhone" maxlength="20" required /></div>
+              <div class="field"><label for="ptLat">ละติจูด (ถ้ามี — ใช้คำนวณเวลาถึง)</label><input type="number" id="ptLat" step="0.000001" min="-90" max="90" /></div>
+              <div class="field"><label for="ptLng">ลองจิจูด</label><input type="number" id="ptLng" step="0.000001" min="-180" max="180" /></div>
               <div class="field"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ptWeigh" style="width:auto;" /> มีเครื่องชั่งรถ</label></div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm">เพิ่มโรงงาน / จุดรับสินค้า</button>
@@ -525,6 +528,20 @@
           <div id="trOrders" class="card-list"></div>
         </div>
 
+        <div data-page-content="dock" style="display:none;" id="dockPage">
+          <div class="section-title">🕒 คิวลงสินค้า / รถเข้าโรงงาน</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ผู้ขนส่ง (หรือผู้จ่ายค่าขนส่ง) จองช่วงเวลาลงสินค้าให้แต่ละเที่ยวตามที่ท่านตั้งไว้ · กด "รถเข้า" เมื่อรถถึงประตู (ระบบบันทึกถึงปลายทางให้) → "ลงเสร็จ" ·
+            หมดช่วงแล้วไม่มา = "ไม่มา" · กด 📍 เพื่อดูตำแหน่งรถและเวลาถึงโดยประมาณ (เมื่อคนขับแชร์ตำแหน่งหรือรถมีกล่อง GPS)
+          </p>
+          <div class="action-row" style="margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <select id="dkPoint" style="max-width:320px;"></select>
+            <input type="date" id="dkDate" style="max-width:170px;">
+          </div>
+          <details class="panel" style="margin-bottom:12px;"><summary style="cursor:pointer; font-weight:600;">⚙️ ตั้งค่าคิวและพิกัดของจุดรับนี้</summary><div id="dkConfig" style="margin-top:8px;"></div></details>
+          <div id="dkBoard"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="transport" style="display:none;">
           <div id="carrierJobs">
             <div class="section-title">📣 งานขนส่งที่เปิดรับข้อเสนอ (คำสั่งขนส่งจากใบสั่งซื้อ)</div>
@@ -551,6 +568,7 @@
   <script src="js/rice-fa.js"></script>
   <script src="js/rice-prices.js"></script>
   <script src="js/rice-transport.js"></script>
+  <script src="js/rice-tracking.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

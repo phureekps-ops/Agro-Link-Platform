@@ -66,7 +66,7 @@ const errText = (err) => {
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
     || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
-    || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || null;
+    || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -120,7 +120,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), shipping: () => loadShipping(), transport: () => loadCarrierJobs().then(loadTransport),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -472,6 +472,7 @@ document.getElementById("pointForm").addEventListener("submit", async (e) => {
     name: v("ptName"), address: v("ptAddress"), province: v("ptProvince"), open_time: v("ptOpen"), close_time: v("ptClose"),
     receiving_days: [1, 2, 3, 4, 5, 6], max_vehicle: v("ptVehicle"), max_gross_tons: v("ptGross") ? Number(v("ptGross")) : null,
     contact_name: v("ptContact"), contact_phone: v("ptPhone"), has_weighbridge: document.getElementById("ptWeigh").checked,
+    lat: v("ptLat") ? Number(v("ptLat")) : null, lng: v("ptLng") ? Number(v("ptLng")) : null,
   };
   const r = await run(null, () => API.post("/ricetrade/receiving-points", body), "เพิ่มโรงงาน / จุดรับสินค้าแล้ว", async () => { await loadPoints(); await loadExporter(); });
   if (r) document.getElementById("pointForm").reset();

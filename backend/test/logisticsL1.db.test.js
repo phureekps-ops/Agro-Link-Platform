@@ -97,6 +97,9 @@ test('ระบบขนส่งกลาง L1: คำสั่งขนส่
     assert.equal((await call(B.tok, 'POST', '/ricetrade/transport/orders', ord({ allocation_id: aEx, method: 'invited' }), 400)).error, 'invited_carriers_required');
     assert.equal((await call(B.tok, 'POST', '/ricetrade/transport/orders', ord({ allocation_id: aEx, method: 'invited', invited_carrier_ids: [S.id] }), 400)).error, 'invalid_invited_carrier');
     await call(S.tok, 'POST', '/ricetrade/transport/orders', ord({ allocation_id: aEx }), 404);
+    const found = await call(B.tok, 'GET', `/ricetrade/transport/carriers?q=${encodeURIComponent(tag)}`);
+    assert.deepEqual(found.map((x) => x.org_id).sort(), [K1.id, K2.id, K3.id].sort());
+    assert.equal((await call(B.tok, 'GET', '/ricetrade/transport/carriers?q=%25%25ไม่มีชื่อนี้')).length, 0);
     to = await call(B.tok, 'POST', '/ricetrade/transport/orders', ord({ allocation_id: aEx, truck_capacity_tons: 21, cargo_form: 'bulk', requirements: 'ผ้าใบคลุม · ทำความสะอาดกระบะ' }), 201);
     assert.match(to.order_no, /^TO-\d{4}-\d{6}$/);
     assert.deepEqual([to.shipper_role, Number(to.total_tons), to.trips.map((x) => Number(x.planned_tons))], ['buyer', 50, [21, 21, 8]]);

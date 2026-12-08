@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { loadMe, need, txn } = require('./ricetrade');
+const TT = require('../lib/tripTracking');
 
 const router = express.Router();
 
@@ -11,7 +12,7 @@ const router = express.Router();
  *
  * ผู้จ่ายค่าขนส่ง (ราคาหน้าคลัง = ผู้ซื้อ · ราคาส่งถึง = ผู้ขาย)
  *   GET  /transport/eligible                    ใบสั่งซื้อที่เปิดคำสั่งขนส่งได้ (ยังไม่มีคำสั่งที่ใช้งาน · ยังเหลือปริมาณที่ต้องส่ง)
- *   GET  /transport/carriers                    ผู้ขนส่งสมาชิก (สำหรับเชิญ) + จำนวนรถที่ใช้งานตามประเภท
+ *   GET  /transport/carriers?q=                 ผู้ขนส่งสมาชิก (สำหรับเชิญ · ค้นหาชื่อ) + จำนวนรถที่ใช้งานตามประเภท
  *   POST /transport/orders                      { allocation_id, truck_capacity_tons?, pickup_from, pickup_to, vehicle_class?, cargo_form?, requirements?,
  *                                                 method: open|invited|agreed, invited_carrier_ids?, tender_hours? }
  *   GET  /transport/orders/mine                 คำสั่งของตน + ข้อเสนอค่าขนส่ง (เห็นราคาทุกราย) + เที่ยวรถ
@@ -78,7 +79,12 @@ const ORDER_COLS = `t.order_id, t.order_no, t.allocation_id, t.round_id, t.shipp
   (SELECT COALESCE(json_agg(json_build_object('trip_id', x.trip_id, 'trip_seq', x.trip_seq, 'planned_tons', x.planned_tons,
      'planned_date', to_char(x.planned_date, 'YYYY-MM-DD'), 'status', x.status, 'vehicle', x.vehicle_snapshot, 'driver', x.driver_snapshot,
      'warnings', x.warnings, 'departed_at', x.departed_at, 'arrived_at', x.arrived_at, 'delivery_id', x.delivery_id,
-     'delivery_status', d.status, 'delivered_tons', d.quantity, 'carrier_vehicle_id', x.carrier_vehicle_id, 'driver_id', x.driver_id)
+     'delivery_status', d.status, 'delivered_tons', d.quantity, 'carrier_vehicle_id', x.carrier_vehicle_id, 'driver_id', x.driver_id,
+     -- L2: คิวลงสินค้า · ตำแหน่งล่าสุด · ลิงก์คนขับ · ที่มาของการถึงปลายทาง
+     'booking', (SELECT json_build_object('booking_id', bk.booking_id, 'slot_start', bk.slot_start, 'slot_end', bk.slot_end, 'status', bk.status)
+                   FROM procurement.dock_booking bk WHERE bk.trip_id = x.trip_id AND bk.status IN ('booked', 'checked_in', 'completed') LIMIT 1),
+     'last_position_at', (SELECT max(tp.recorded_at) FROM procurement.trip_position tp WHERE tp.trip_id = x.trip_id),
+     'driver_link', x.driver_token_hash IS NOT NULL, 'arrival_source', x.arrival_source)
      ORDER BY x.trip_seq), '[]'::json)
      FROM procurement.transport_trip x LEFT JOIN procurement.sourcing_delivery d ON d.delivery_id = x.delivery_id
     WHERE x.order_id = t.order_id AND x.status <> 'cancelled') AS trips`;
@@ -141,14 +147,16 @@ router.get('/transport/eligible', wrap(async (req, res) => {
 }));
 
 router.get('/transport/carriers', wrap(async (req, res) => {
+  // q: ค้นหาชื่อ (รายชื่อเริ่มต้นจำกัด 300 ราย เรียงตามจำนวนรถ)
+  const q = str(req.query.q).slice(0, 100).replace(/[\\%_]/g, (m) => `\\${m}`);
   const out = await db(req, async (c) => (await c.query(
     `SELECT o.org_id, o.org_name,
             count(v.*) FILTER (WHERE v.status = 'active')::int AS vehicles,
             count(v.*) FILTER (WHERE v.status = 'active' AND v.wheel_class = '10w')::int AS ten_wheel,
             count(v.*) FILTER (WHERE v.status = 'active' AND v.wheel_class = 'trailer')::int AS trailers
        FROM identity.organization o LEFT JOIN logistics.carrier_vehicle v ON v.org_id = o.org_id
-      WHERE o.kyb_status = 'Verified' AND procurement.is_transport_member(o.org_id)
-      GROUP BY o.org_id ORDER BY count(v.*) FILTER (WHERE v.status = 'active') DESC, o.org_name LIMIT 300`,
+      WHERE o.kyb_status = 'Verified' AND procurement.is_transport_member(o.org_id) AND ($1 = '' OR o.org_name ILIKE '%' || $1 || '%')
+      GROUP BY o.org_id ORDER BY count(v.*) FILTER (WHERE v.status = 'active') DESC, o.org_name LIMIT 300`, [q],
   )).rows);
   res.json(out);
 }));
@@ -270,7 +278,12 @@ router.post('/transport/orders/:id/cancel', wrap(async (req, res) => {
     )).rows[0].n;
     if (moving) fail(409, 'trips_in_progress', { trips: moving });
     await c.query(`UPDATE procurement.transport_order SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), updated_at = now() WHERE order_id = $1`, [t.order_id, reason]);
-    await c.query(`UPDATE procurement.transport_trip SET status = 'cancelled', updated_at = now() WHERE order_id = $1`, [t.order_id]);
+    await c.query(`UPDATE procurement.transport_trip SET status = 'cancelled', driver_token_hash = NULL, updated_at = now() WHERE order_id = $1`, [t.order_id]);
+    // L2: คิวลงสินค้าที่จองไว้ + กล่อง GPS ที่ผูกไว้ของเที่ยวในคำสั่งนี้
+    await c.query(`UPDATE procurement.dock_booking SET status = 'cancelled', cancel_reason = 'ยกเลิกคำสั่งขนส่ง', cancelled_at = now(), updated_at = now()
+                    WHERE status = 'booked' AND trip_id IN (SELECT trip_id FROM procurement.transport_trip WHERE order_id = $1)`, [t.order_id]);
+    await c.query(`UPDATE procurement.trip_device SET detached_at = now()
+                    WHERE detached_at IS NULL AND trip_id IN (SELECT trip_id FROM procurement.transport_trip WHERE order_id = $1)`, [t.order_id]);
     await logAccess(c, 'write', 'procurement.transport_order', t.order_id);
     return { status: 'cancelled' };
   }));
@@ -428,7 +441,10 @@ const tripMove = (from, to, col) => wrap(async (req, res) => {
   const out = await db(req, async (c) => txn(c, async () => {
     const x = await lockCarrierTrip(c, me, req.params.id);
     if (x.status !== from) fail(409, 'trip_status_conflict', { status: x.status });
-    await c.query(`UPDATE procurement.transport_trip SET status = $2, ${col} = now(), updated_at = now() WHERE trip_id = $1`, [x.trip_id, to]);
+    // L2: จุดรับที่บังคับจองคิว ต้องจองก่อนออกเดินทาง · ถึงปลายทางจากผู้ขนส่ง = arrival_source 'carrier'
+    if (to === 'in_transit') await TT.assertCanDepart(c, await TT.loadTrip(c, x.trip_id));
+    await c.query(`UPDATE procurement.transport_trip SET status = $2, ${col} = now(), updated_at = now()${to === 'arrived' ? ", arrival_source = 'carrier'" : ''} WHERE trip_id = $1`,
+      [x.trip_id, to]);
     await logAccess(c, 'write', 'procurement.transport_trip', x.trip_id);
     return { trip_id: x.trip_id, status: to };
   }));
