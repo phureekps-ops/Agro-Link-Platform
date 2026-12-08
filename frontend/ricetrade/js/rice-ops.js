@@ -170,31 +170,33 @@ function ticketsHtml(x) {
   }
   return line("origin", "ต้นทาง") + line("destination", "ปลายทาง") + diff;
 }
-/** การ์ดเที่ยวส่งมอบ — opts: { buyer, roundId, level } หรือ { supplier } */
+/** การ์ดเที่ยวส่งมอบ — opts: { buyer, roundId, level, reqs } หรือ { supplier, reqs, lotId }
+ *  level = ข้าว (แบบฟอร์มตรวจของข้าว) · reqs = ข้อกำหนดคุณภาพของผู้ซื้อ (F3: ผลตรวจตามข้อกำหนด · rice-qc.js) */
 function deliveryCard(x, opts) {
   const reload = opts.buyer ? `round:${opts.roundId}` : "alloc";
   const has = (side) => (x.tickets || []).some((t) => t.side === side);
+  const reqs = opts.reqs || [];
   const id = esc(x.delivery_id);
   let actions = "";
-  if (x.status === "recorded" && opts.supplier && !has("origin")) {
-    actions = `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-dlv-toggle="${id}">⚖️ บันทึกใบชั่งต้นทาง</button></div>
-      <div data-dlv-box="${id}" hidden>${ticketForm(x.delivery_id, "origin", reload)}</div>`;
+  if (x.status === "recorded" && opts.supplier) {
+    const origin = !has("origin");
+    const insp = reqs.length > 0;
+    actions = `${supplierQcBox(x, opts)}${origin || insp ? `<div class="action-row">
+        ${origin ? `<button type="button" class="btn btn-ghost btn-sm" data-dlv-toggle="${id}">⚖️ บันทึกใบชั่งต้นทาง</button>` : ""}
+        ${insp ? `<button type="button" class="btn btn-ghost btn-sm" data-dlv-toggle="qc-${id}">🧪 บันทึกผลตรวจต้นทาง</button>` : ""}</div>` : ""}
+      ${origin ? `<div data-dlv-box="${id}" hidden>${ticketForm(x.delivery_id, "origin", reload)}</div>` : ""}
+      ${insp ? `<div data-dlv-box="qc-${id}" hidden>${inspectionForm(x, reqs, "origin", reload)}</div>` : ""}`;
+  } else if (opts.supplier) {
+    actions = supplierQcBox(x, opts);
   } else if (x.status === "recorded" && opts.buyer) {
     actions = `<div class="action-row">
-        <button type="button" class="btn btn-primary btn-sm" data-dlv-toggle="${id}">📦 ตรวจรับ / ยืนยันรับ</button>
+        <button type="button" class="btn btn-primary btn-sm" data-dlv-toggle="${id}">📦 ตรวจรับ / ตัดสินการรับ</button>
         <button type="button" class="btn btn-decline btn-sm" data-dlv-decide="${id}" data-r="${esc(opts.roundId)}">โต้แย้ง</button></div>
-      <div data-dlv-box="${id}" hidden>
+      <div data-dlv-box="${id}"${x.conditional_percent != null ? "" : " hidden"}>
         ${has("destination") ? "" : ticketForm(x.delivery_id, "destination", reload)}
         ${opts.level ? qualityForm(`dlv:${x.delivery_id}`, opts.level, reload, "ตรวจรับคุณภาพปลายทาง") : ""}
-        <div class="rt-sub">
-          <h4>✅ ยืนยันรับสินค้า (e-POD)</h4>
-          <div class="form-grid">
-            <div class="field"><label>ชื่อผู้รับสินค้า</label><input type="text" maxlength="200" data-pod="by" data-k="${id}"></div>
-            ${fileInput("data-pod", "photos", x.delivery_id, "ภาพรับสินค้า / ใบรับของที่เซ็นแล้ว")}
-          </div>
-          <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-pod-confirm="${id}" data-r="${esc(opts.roundId)}">ยืนยันรับ ${num(x.quantity)} ตัน</button></div>
-          ${x.weight_flag && !x.weight_reviewed_at ? '<div class="detail-line rt-flag">ยืนยันรับได้หลังทีมงานตรวจน้ำหนัก — หรือกด "โต้แย้ง"</div>' : ""}
-        </div>
+        ${!opts.level && reqs.length ? inspectionForm(x, reqs, "destination", reload) : ""}
+        ${decisionBox(x, opts)}
       </div>`;
   }
   return `
@@ -206,9 +208,12 @@ function deliveryCard(x, opts) {
       <div class="detail-line muted">${x.ticket_ref ? `ใบชั่ง ${esc(x.ticket_ref)} · ` : ""}${x.vehicle_plate ? `ทะเบียน ${esc(x.vehicle_plate)}` : ""}${x.note ? ` · ${esc(x.note)}` : ""}</div>
       ${ticketsHtml(x)}
       ${x.received_by ? `<div class="detail-line">✅ ผู้รับสินค้า <strong>${esc(x.received_by)}</strong> · ${dt(x.received_at)}</div>` : ""}
-      ${x.buyer_note ? `<div class="detail-line muted">ผู้ซื้อ: ${esc(x.buyer_note)}</div>` : ""}
+      ${x.buyer_note && x.acceptance !== "conditional" && x.status !== "rejected" ? `<div class="detail-line muted">ผู้ซื้อ: ${esc(x.buyer_note)}</div>` : ""}
+      ${qcStatusHtml(x)}
       ${filesHtml(x.files)}
       ${testsHtml(x.tests)}
+      ${inspectionsHtml(x.inspections)}
+      ${(x.inspections || []).length || x.status !== "recorded" ? `<div class="action-row">${reportBtn(x)}</div>` : ""}
       ${actions}
     </div>`;
 }
@@ -247,13 +252,6 @@ document.addEventListener("click", async (e) => {
     const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
     const path = kind === "lot" ? `/ricetrade/lots/${id}/quality-tests` : `/ricetrade/deliveries/${id}/quality-tests`;
     await run(b, async () => API.post(path, await readQualityForm(key, b.dataset.level)), "บันทึกผลตรวจแล้ว", () => reloadBy(b.dataset.reload));
-  } else if ((b = e.target.closest("[data-pod-confirm]"))) {
-    const id = b.dataset.podConfirm;
-    const by = document.querySelector(`[data-pod="by"][data-k="${CSS.escape(id)}"]`).value.trim();
-    if (!by) { toast(OPS_ERR.received_by_required, true); return; }
-    await run(b, async () => API.post(`/ricetrade/deliveries/${id}/decision`, {
-      confirm: true, received_by: by, photo_file_ids: await uploadFiles(byK("data-pod", "photos", id), "rice_pod_photo"),
-    }), "ยืนยันรับสินค้าแล้ว (e-POD)", () => renderDetail(b.dataset.r));
   }
 });
 

@@ -3722,7 +3722,16 @@ router.get('/feed-demand', async (req, res, next) => {
                 COALESCE((SELECT SUM(a.quantity) FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id
                            WHERE r.commodity_id = cm.commodity_id AND a.state = 'accepted' AND extract(year FROM r.delivery_from) = $1), 0) AS contracted_tons,
                 COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id
-                           WHERE r.commodity_id = cm.commodity_id AND d.status = 'confirmed' AND extract(year FROM r.delivery_from) = $1), 0) AS delivered_tons
+                           WHERE r.commodity_id = cm.commodity_id AND d.status = 'confirmed' AND extract(year FROM r.delivery_from) = $1), 0) AS delivered_tons,
+                -- F3: คุณภาพการรับสินค้า — รับแบบมีเงื่อนไข (หักราคา) / ปฏิเสธ · % หักเฉลี่ยถ่วงตามปริมาณ
+                COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+                           WHERE r.commodity_id = cm.commodity_id AND d.status = 'confirmed' AND d.acceptance = 'conditional'
+                             AND extract(year FROM r.delivery_from) = $1), 0) AS conditional_tons,
+                COALESCE((SELECT SUM(d.quantity) FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+                           WHERE r.commodity_id = cm.commodity_id AND d.status = 'rejected' AND extract(year FROM r.delivery_from) = $1), 0) AS rejected_tons,
+                (SELECT round(SUM(d.quantity * d.quality_deduction_percent) / NULLIF(SUM(d.quantity), 0), 2)
+                   FROM procurement.sourcing_delivery d JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+                  WHERE r.commodity_id = cm.commodity_id AND d.status = 'confirmed' AND extract(year FROM r.delivery_from) = $1) AS avg_deduction_percent
            FROM procurement.commodity cm WHERE cm.active ORDER BY cm.sort_order`, [y],
       )).rows;
       const counts = (await c.query(
@@ -3761,6 +3770,10 @@ router.get('/rice-control-tower', async (req, res, next) => {
       const delivery = await one(`SELECT COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'confirmed'), 0) AS confirmed_qty,
           COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'recorded'), 0) AS in_transit_qty,
           COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'disputed'), 0) AS disputed_qty,
+          COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'rejected'), 0) AS rejected_qty,
+          COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'rejected' AND d.returned_at IS NULL), 0) AS rejected_unreturned_qty,
+          COALESCE(SUM(d.quantity) FILTER (WHERE d.status = 'confirmed' AND d.acceptance = 'conditional'), 0) AS conditional_qty,
+          count(*) FILTER (WHERE d.status = 'recorded' AND d.conditional_percent IS NOT NULL) AS conditional_pending,
           count(*) FILTER (WHERE d.status = 'confirmed') AS confirmed_trips,
           count(*) FILTER (WHERE d.status = 'confirmed' AND d.delivered_on <= r.delivery_to) AS on_time_trips,
           count(*) FILTER (WHERE d.weight_flag AND d.weight_reviewed_at IS NULL) AS weight_flags,

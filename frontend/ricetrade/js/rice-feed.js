@@ -14,6 +14,8 @@ const FEED_ERR = {
   offer_not_found: "ไม่พบข้อเสนอ", exceeds_listing: (e) => `เกินปริมาณที่ผู้ขายประกาศ (พร้อมขาย ${num(e.available_tons)} + คาดว่าจะมี ${num(e.expected_tons)} ตัน)`,
   below_listing_moq: (e) => `ต่ำกว่าปริมาณขั้นต่ำของผู้ขาย ${num(e.moq_tons)} ตัน`, cannot_buy_own_listing: "ซื้อสินค้าของตนเองไม่ได้",
   supplier_not_verified: "ผู้ขายยังไม่มีบทบาทผู้ขายที่ยืนยันแล้ว", forecast_not_approved: "อนุมัติพยากรณ์ก่อนเผยแพร่ (หรือเผยแพร่แล้ว)",
+  invalid_deduct_percent: (e) => `สูตรหักราคาของ ${e.key || ""} ต้องมากกว่า 0 และไม่เกิน 100%`, invalid_reject_deviation: (e) => `เกณฑ์ปฏิเสธของ ${e.key || ""} ต้องไม่ติดลบ`,
+  deduction_requires_range: (e) => `ใส่ค่าต่ำสุดหรือสูงสุดของ ${e.key || ""} ก่อนกำหนดสูตรหัก/เกณฑ์ปฏิเสธ`,
 };
 const PMETHOD_TH = { open: "เปิดทั่วไป", invited: "เชิญเฉพาะราย", reverse_auction: "ประมูลลดราคา", direct: "ซื้อตรง" };
 const TECH = { pending: ["รอประเมินเทคนิค", "status-pending"], pass: ["ผ่านเทคนิค", "status-approved"], fail: ["ไม่ผ่านเทคนิค", "status-declined"] };
@@ -25,14 +27,18 @@ function qualityRows(k, com) {
   const params = (com && com.spec && com.spec.parameters) || [];
   if (!params.length) return "";
   return `<div class="detail-line" style="font-weight:600; margin-top:6px;">ข้อกำหนดคุณภาพของท่าน (จากแม่แบบ ${esc(com.spec.spec_code)} — ผู้ขายต้องแจ้งค่าตามรายการที่เลือก)</div>
-    ${table(["ใช้", "ค่าที่ตรวจ", "ต่ำสุด", "สูงสุด", "เป้าหมาย", "บังคับ"], params.map((p) => [
+    ${table(["ใช้", "ค่าที่ตรวจ", "ต่ำสุด", "สูงสุด", "เป้าหมาย", "บังคับ", "หักราคา %<br>ต่อ 1 หน่วยที่เกิน", "ปฏิเสธเมื่อเกิน<br>เกณฑ์มากกว่า"], params.map((p) => [
     `<input type="checkbox" data-qr="use" data-key="${esc(p.key)}" data-k="${esc(k)}" checked style="width:auto;">`,
     `${esc(p.name)} <span class="muted">(${esc(p.unit)})</span>`,
     `<input type="number" step="any" data-qr="min" data-key="${esc(p.key)}" data-k="${esc(k)}" value="${p.min == null ? "" : p.min}" style="max-width:90px;">`,
     `<input type="number" step="any" data-qr="max" data-key="${esc(p.key)}" data-k="${esc(k)}" value="${p.max == null ? "" : p.max}" style="max-width:90px;">`,
     `<input type="number" step="any" data-qr="target" data-key="${esc(p.key)}" data-k="${esc(k)}" value="${p.target == null ? "" : p.target}" style="max-width:90px;">`,
     `<input type="checkbox" data-qr="req" data-key="${esc(p.key)}" data-k="${esc(k)}"${p.required === false ? "" : " checked"} style="width:auto;">`,
-  ]))}`;
+    `<input type="number" step="any" min="0" data-qr="ded" data-key="${esc(p.key)}" data-k="${esc(k)}" style="max-width:80px;">`,
+    `<input type="number" step="any" min="0" data-qr="rej" data-key="${esc(p.key)}" data-k="${esc(k)}" style="max-width:80px;">`,
+  ]))}
+    <div class="detail-line muted" style="font-size:12px;">สูตรหักและเกณฑ์ปฏิเสธใช้ตอนตรวจรับรายเที่ยว (ต้องมีค่าต่ำสุดหรือสูงสุด) — ผู้ขายเห็นก่อนเสนอราคา ·
+      เช่น ความชื้นสูงสุด 14.5 หัก 1% ต่อ 1 หน่วย ปฏิเสธเมื่อเกินมากกว่า 2 → ความชื้น 15.5 = หัก 1% · 17 = แนะนำปฏิเสธ</div>`;
 }
 function procFields(k, com) {
   return `
@@ -77,6 +83,7 @@ function readProcFields(k) {
   const q = (name, key) => document.querySelector(`[data-qr="${name}"][data-key="${CSS.escape(key)}"][data-k="${CSS.escape(k)}"]`);
   const quality = Array.from(document.querySelectorAll(`[data-qr="use"][data-k="${CSS.escape(k)}"]`)).filter((c) => c.checked).map((c) => ({
     key: c.dataset.key, min: n(q("min", c.dataset.key)), max: n(q("max", c.dataset.key)), target: n(q("target", c.dataset.key)), required: q("req", c.dataset.key).checked,
+    deduct_percent: n(q("ded", c.dataset.key)), reject_deviation: n(q("rej", c.dataset.key)),
   }));
   return {
     procurement_method: method, technical_eval: pf(k, "technical").checked,
@@ -132,7 +139,8 @@ function feedChips(r) {
 function qualityReqText(reqs) {
   if (!reqs || !reqs.length) return "";
   const rng = (q) => [q.min != null ? `≥ ${num(q.min, 3)}` : "", q.max != null ? `≤ ${num(q.max, 3)}` : ""].filter(Boolean).join(" ") || "แจ้งค่า";
-  return `<div class="detail-line muted">📐 ข้อกำหนดคุณภาพ: ${reqs.map((q) => `${esc(q.name)} ${rng(q)}${q.unit ? ` ${esc(q.unit)}` : ""}${q.required === false ? " (ไม่บังคับ)" : ""}`).join(" · ")}</div>`;
+  const rule = (q) => [q.deduct_percent != null ? `หัก ${num(q.deduct_percent, 3)}%/หน่วยที่เกิน` : "", q.reject_deviation != null ? `เกินเกณฑ์ > ${num(q.reject_deviation, 3)} = ปฏิเสธ` : ""].filter(Boolean).join(", ");
+  return `<div class="detail-line muted">📐 ข้อกำหนดคุณภาพ: ${reqs.map((q) => `${esc(q.name)} ${rng(q)}${q.unit ? ` ${esc(q.unit)}` : ""}${q.required === false ? " (ไม่บังคับ)" : ""}${rule(q) ? ` [${rule(q)}]` : ""}`).join(" · ")}</div>`;
 }
 
 // ---------------------------------------------------------------- ผู้ซื้อ: ประเมินเทคนิค
@@ -158,7 +166,7 @@ function feedOffersPanel(d) {
     ${table(["ผู้ขาย", "ค่าคุณภาพที่แจ้ง (เทียบข้อกำหนด)", "ผลประเมิน", can ? "ประเมิน" : ""], active.map((o) => [
     `<strong>${esc(o.mill_name)}</strong><br><span class="muted">จ.${esc(o.origin_province)}${o.listing_id ? " · เสนอจากสินค้าที่ประกาศ" : ""}${o.bid_count > 1 ? ` · เสนอราคา ${o.bid_count} ครั้ง` : ""}</span>`,
     `${declaredCell(d.quality_requirements, o)}${o.quality_check && o.quality_check.outOfSpec && o.quality_check.outOfSpec.length ? '<br><span class="rt-flag">มีค่านอกเกณฑ์</span>' : ""}`,
-    `${badge(TECH, o.technical_status || "pending")}${o.technical_note ? `<br><span class="muted">${esc(o.technical_note)}</span>` : ""}`,
+    `${!can && (o.technical_status || "pending") === "pending" ? '<span class="muted">ไม่ได้ประเมิน</span>' : badge(TECH, o.technical_status || "pending")}${o.technical_note ? `<br><span class="muted">${esc(o.technical_note)}</span>` : ""}`,
     can ? `<input type="text" maxlength="500" placeholder="หมายเหตุ (จำเป็นถ้าไม่ผ่าน)" data-tn="${esc(o.offer_id)}" style="max-width:200px;"><br>
       <button type="button" class="btn btn-approve btn-sm" data-tech="pass" data-o="${esc(o.offer_id)}" data-r="${esc(d.round_id)}">ผ่าน</button>
       <button type="button" class="btn btn-decline btn-sm" data-tech="fail" data-o="${esc(o.offer_id)}" data-r="${esc(d.round_id)}">ไม่ผ่าน</button>` : "",

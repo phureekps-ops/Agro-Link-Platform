@@ -293,6 +293,8 @@ app.use('/ricetrade', ricetradeRouter);
 app.use('/ricetrade', require('./routes/ricefinance'));
 // ระบบจัดซื้อสินค้าเกษตร F1: ทะเบียนสินค้า · โรงงานผู้ซื้อ · สินค้าพร้อมขาย · พยากรณ์ความต้องการ (grant_feed_procurement_f1.sql)
 app.use('/ricetrade', require('./routes/ricecommodity'));
+// F3: ผลตรวจคุณภาพรายเที่ยวตามข้อกำหนดของผู้ซื้อ · ข้อเสนอหักราคา · สินค้าถูกปฏิเสธ · สินค้าตามสถานะ (grant_feed_procurement_f3.sql)
+app.use('/ricetrade', require('./routes/ricequality'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

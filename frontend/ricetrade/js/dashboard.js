@@ -64,7 +64,8 @@ const errText = (err) => {
   if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
-    || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error]) || null;
+    || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
+    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -86,7 +87,7 @@ const table = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-ta
 const RICE_TYPE = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
 const FORM_TH = { milled: "ข้าวสาร", paddy: "ข้าวเปลือก" };
 const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์" };
-const DSTATE = { recorded: ["รอผู้ซื้อยืนยัน", "status-pending"], confirmed: ["ผู้ซื้อรับแล้ว", "status-approved"], disputed: ["โต้แย้ง", "status-declined"] };
+const DSTATE = { recorded: ["รอผู้ซื้อยืนยัน", "status-pending"], confirmed: ["ผู้ซื้อรับแล้ว", "status-approved"], disputed: ["โต้แย้ง", "status-declined"], rejected: ["ปฏิเสธคุณภาพ", "status-declined"] };
 const commText = (r) => (r.commission_type === "percent" ? `${num(r.commission_value)}% ของมูลค่า` : `${money(r.commission_value)} บาท/ตัน`);
 
 function roundInfo(r) {
@@ -277,7 +278,7 @@ function deliveriesView(d, asBuyer) {
   const canAct = d.my_role === "exporter";
   return `
     <div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 การส่งมอบรายเที่ยว · ใบชั่งต้นทาง/ปลายทาง · หลักฐาน · e-POD</div>
-    ${list.map((x) => deliveryCard(x, canAct ? { buyer: true, roundId: d.round_id, level: isRiceRound(d) ? (d.product_form || "milled") : null } : { view: true })).join("")}`;
+    ${list.map((x) => deliveryCard(x, canAct ? { buyer: true, roundId: d.round_id, level: isRiceRound(d) ? (d.product_form || "milled") : null, reqs: d.quality_requirements || [] } : { view: true })).join("")}`;
 }
 
 async function renderDetail(roundId, role) {
@@ -471,6 +472,7 @@ document.getElementById("pointForm").addEventListener("submit", async (e) => {
 });
 async function loadExporter() {
   const el = document.getElementById("exporterRounds");
+  loadStockStatus("stockBuy", "buyer"); // F3: สินค้าตามสถานะ (rice-qc.js)
   try {
     const list = (await API.get("/ricetrade/rounds/mine")).filter((r) => r.my_role === "exporter");
     el.innerHTML = list.length ? list.map((r) => roundCard(r, "exporter")).join("") : '<div class="empty-state">ยังไม่มีความต้องการซื้อ — เปิดได้จากแบบฟอร์มด้านบน หรือให้หยงเปิดรอบให้</div>';
@@ -530,6 +532,7 @@ document.getElementById("marketList").addEventListener("click", async (e) => {
 });
 async function loadAllocations() {
   const el = document.getElementById("allocList");
+  loadStockStatus("stockSup", "supplier"); // F3: สินค้าตามสถานะ (rice-qc.js)
   try {
     const list = await API.get("/ricetrade/allocations/mine");
     el.innerHTML = list.length ? list.map((a) => `
@@ -544,7 +547,7 @@ async function loadAllocations() {
           <button type="button" class="btn btn-decline btn-sm" data-alloc-decide="${esc(a.allocation_id)}">ไม่รับ</button></div>` : ""}
         ${a.po_number ? `<div class="detail-line">📄 ใบสั่งซื้อ ${esc(a.po_number)} (ผู้ซื้อออกให้ท่านแล้ว) · ส่งแล้วผู้ซื้อรับ ${num(a.delivered_confirmed)} · รอยืนยัน ${num(a.delivered_pending)} / ${num(a.quantity)} ตัน</div>
           ${deliveryForm(a)}
-          ${(a.deliveries || []).length ? `<div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 เที่ยวที่ส่งแล้ว</div>${a.deliveries.map((x) => deliveryCard(x, { supplier: true })).join("")}` : ""}` : ""}
+          ${(a.deliveries || []).length ? `<div class="detail-line" style="font-weight:700; margin-top:8px;">🚚 เที่ยวที่ส่งแล้ว</div>${a.deliveries.map((x) => deliveryCard(x, { supplier: true, reqs: a.quality_requirements || [], lotId: a.lot_id })).join("")}` : ""}` : ""}
         ${a.decision_note ? `<div class="detail-line muted">หมายเหตุ: ${esc(a.decision_note)}</div>` : ""}
       </div>`).join("") : '<div class="empty-state">ยังไม่มีรายการที่ได้รับจัดสรร</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }

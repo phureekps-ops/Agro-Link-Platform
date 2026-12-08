@@ -7,6 +7,7 @@ const RS = require('../lib/riceSourcing');
 const RL = require('../lib/riceLots');
 const RO = require('../lib/riceOps');
 const CM = require('../lib/commodity');
+const DQ = require('../lib/deliveryQuality');
 const objectStorage = require('../lib/storage');
 
 const router = express.Router();
@@ -35,7 +36,7 @@ const router = express.Router();
  *   POST /requirements                          ผู้ซื้อ (ส่งออก/ในประเทศ): เปิดความต้องการซื้อเอง ไม่ผ่านหยง → เปิดรับข้อเสนอทันที
  *   GET/POST /lots, PUT /lots/:id, POST /lots/:id/adjust|block|unblock|close, GET /lots/:id/movements   ผู้ขาย: สต็อกรายล็อต
  *   POST /allocations/:id/deliveries            ผู้ขาย: บันทึกการส่งมอบแต่ละเที่ยว (ส่งบางส่วนได้ ไม่เกินปริมาณในใบสั่งซื้อ)
- *   POST /deliveries/:id/decision               ผู้ซื้อ: ยืนยันรับ / โต้แย้ง { confirm: true|false, note }
+ *   POST /deliveries/:id/decision               ผู้ซื้อ: รับเต็ม / รับแบบมีเงื่อนไข (หัก %) / ปฏิเสธ / โต้แย้ง (F3 — ดู routes/ricequality.js ด้วย)
  *
  * ระยะ 2 (db/grant_rice_procurement_phase2.sql)
  *   GET/POST /centers, PUT /centers/:id, POST /centers/:id/deactivate     จุดรวบรวมข้าว (ความจุ สต็อก พื้นที่ว่าง)
@@ -59,7 +60,8 @@ const wrap = (fn) => async (req, res, next) => {
   try {
     await fn(req, res);
   } catch (err) {
-    if (err instanceof HttpError || err instanceof RL.LotError || err instanceof RO.OpsError) return res.status(err.status).json(err.body);
+    if (err instanceof HttpError || err instanceof RL.LotError || err instanceof RO.OpsError
+      || (err && Number.isInteger(err.status) && err.body && err.body.error)) return res.status(err.status).json(err.body);
     return next(err);
   }
   return undefined;
@@ -219,6 +221,16 @@ async function deliveryRows(client, roundId, millOrgId = null) {
     `SELECT d.delivery_id, d.allocation_id, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on, d.quantity, d.ticket_ref,
             d.vehicle_plate, d.note, d.status, d.recorded_at, d.buyer_decided_at, d.buyer_note, m.org_name AS supplier_name,
             d.weight_flag, d.weight_diff_percent, d.weight_review_note, d.weight_reviewed_at, d.received_by, d.received_at,
+            d.acceptance, d.quality_deduction_percent, d.conditional_percent, d.conditional_note, d.conditional_at,
+            d.reject_reason, d.rejected_at, d.returned_at, d.return_note,
+            (SELECT COALESCE(json_agg(json_build_object('inspection_id', i.inspection_id, 'side', i.side, 'sample_id', i.sample_id,
+                     'lot_ref', i.lot_ref, 'measured', i.measured, 'evaluation', i.evaluation, 'quality_class', i.quality_class,
+                     'deduction_percent', i.deduction_percent, 'suggestion', i.suggestion, 'missing', i.missing, 'inspector_name', i.inspector_name,
+                     'inspector_org_id', i.inspector_org_id, 'lab_name', i.lab_name, 'sampled_at', i.sampled_at, 'tested_at', i.tested_at, 'note', i.note,
+                     'files', (SELECT COALESCE(json_agg(json_build_object('file_id', x.file_id, 'kind', ra.kind)), '[]'::json)
+                                 FROM procurement.delivery_inspection_file x JOIN procurement.rice_attachment ra ON ra.file_id = x.file_id
+                                WHERE x.inspection_id = i.inspection_id)) ORDER BY i.created_at), '[]'::json)
+               FROM procurement.delivery_inspection i WHERE i.delivery_id = d.delivery_id) AS inspections,
             (SELECT COALESCE(json_agg(json_build_object('side', t.side, 'ticket_no', t.ticket_no, 'weighbridge', t.weighbridge,
                      'gross_kg', t.gross_kg, 'tare_kg', t.tare_kg, 'net_kg', t.net_kg, 'weighed_at', t.weighed_at, 'data_source', t.data_source)
                      ORDER BY t.side DESC), '[]'::json) FROM procurement.rice_weigh_ticket t WHERE t.delivery_id = d.delivery_id) AS tickets,
@@ -862,6 +874,9 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
       const l = (await client.query('SELECT * FROM procurement.supply_listing WHERE listing_id = $1 AND org_id = $2', [v.listingId, me])).rows[0];
       if (!l || l.status === 'closed') fail(400, 'listing_not_found');
       if (l.commodity_id !== r.commodity_id) fail(409, 'listing_commodity_mismatch');
+      // F3: ไม่ให้เสนอเกินปริมาณที่ประกาศไว้ (พร้อมขาย + กำลังผลิต)
+      const cap = Number(l.available_tons) + Number(l.expected_tons || 0);
+      if (v.maxQty > cap + 1e-9) fail(409, 'exceeds_listing', { available_tons: Number(l.available_tons), expected_tons: Number(l.expected_tons || 0) });
     }
     const reqKeys = new Set((r.quality_requirements || []).map((q) => q.key));
     const badKey = Object.keys(v.quality).find((k) => !reqKeys.has(k));
@@ -947,7 +962,7 @@ router.get('/allocations/mine', wrap(async (req, res) => {
               r.delivery_address, r.delivery_province, r.receiving_snapshot, r.packaging, r.payment_terms, r.deduction_terms,
               r.commission_type, r.commission_value, e.org_name AS exporter_name, b.org_name AS broker_name,
               r.buyer_type, r.product_form, r.rice_type, a.lot_id, a.lot_reserved, ${DELIVERY_SUMS},
-              r.grade, r.procurement_method, r.original_unit, r.original_quantity,
+              r.grade, r.procurement_method, r.original_unit, r.original_quantity, r.quality_requirements,
               (SELECT c.name_th FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_name,
               (SELECT c.domain FROM procurement.commodity c WHERE c.commodity_id = r.commodity_id) AS commodity_domain
          FROM procurement.sourcing_allocation a
@@ -1006,10 +1021,20 @@ router.post('/allocations/:id/decision', wrap(async (req, res) => {
           [a.allocation_id],
         )).rows[0];
         if (ol && ol.listing_id) {
+          // F3: ห้ามขายเกินที่ประกาศ — ตัดจากพร้อมขายก่อน ส่วนที่เกินตัดจากกำลังผลิต (หน่วยเดิมปรับตามสัดส่วน)
+          const l = (await client.query('SELECT * FROM procurement.supply_listing WHERE listing_id = $1 FOR UPDATE', [ol.listing_id])).rows[0];
+          const q = Number(a.quantity);
+          const av = Number(l.available_tons);
+          const ex = Number(l.expected_tons || 0);
+          if (q > av + ex + 1e-9) fail(409, 'exceeds_listing', { available_tons: av, expected_tons: ex });
+          const fromAv = Math.min(q, av);
+          const fromEx = RS.r2(q - fromAv);
+          const scale = (qty, tons, take) => (Number(tons) > 0 && qty !== null ? Math.max(0, Number(qty) - (take * Number(qty)) / Number(tons)) : qty);
           await client.query(
-            `UPDATE procurement.supply_listing SET available_qty = GREATEST(0, available_qty - $2 * available_qty / available_tons),
-                    available_tons = GREATEST(0, available_tons - $2), updated_at = now()
-              WHERE listing_id = $1 AND available_tons > 0`, [ol.listing_id, Number(a.quantity)],
+            `UPDATE procurement.supply_listing SET available_qty = $2, available_tons = $3, expected_qty = $4, expected_tons = $5, updated_at = now()
+              WHERE listing_id = $1`,
+            [l.listing_id, scale(l.available_qty, av, fromAv), Math.max(0, av - fromAv),
+              l.expected_tons === null ? null : scale(l.expected_qty, ex, fromEx), l.expected_tons === null ? null : Math.max(0, ex - fromEx)],
           );
         }
       }
@@ -1088,7 +1113,9 @@ async function readProcurement(client, me, b) {
       fail(400, 'invalid_quality_range', { key: base.key });
     }
     if (target !== null && (!Number.isFinite(target) || (min !== null && target < min) || (max !== null && target > max))) fail(400, 'invalid_quality_target', { key: base.key });
-    p.quality.push({ key: base.key, name: base.name, unit: base.unit, min, max, target, method: base.method || null, required: q.required !== false });
+    // F3: สูตรหักราคา/เกณฑ์ปฏิเสธต่อค่าตรวจ (ประกาศให้ผู้ขายเห็นก่อนเสนอราคา) — ใช้ตอนตรวจรับรายเที่ยว
+    const rule = DQ.readDeductionRule(q, base.key, min, max);
+    p.quality.push({ key: base.key, name: base.name, unit: base.unit, min, max, target, method: base.method || null, required: q.required !== false, ...rule });
   }
   return p;
 }
@@ -1435,7 +1462,7 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
       if (!a) fail(404, 'allocation_not_found');
       if (a.state !== 'accepted' || !a.po_id) fail(409, 'allocation_not_ordered', { state: a.state });
       const used = Number((await client.query(
-        `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.sourcing_delivery WHERE allocation_id = $1 AND status <> 'disputed'`,
+        `SELECT COALESCE(SUM(quantity), 0) AS q FROM procurement.sourcing_delivery WHERE allocation_id = $1 AND status NOT IN ('disputed', 'rejected')`,
         [a.allocation_id],
       )).rows[0].q);
       const remaining = RS.r2(Number(a.quantity) - used);
@@ -1462,41 +1489,72 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
   res.status(201).json(out);
 }));
 
-/** POST /ricetrade/deliveries/:id/decision — ผู้ซื้อ: { confirm: true } รับแล้ว · { confirm: false, note } โต้แย้ง (ยอดนี้ไม่นับ) */
+/**
+ * POST /ricetrade/deliveries/:id/decision — ผู้ซื้อตัดสินการรับสินค้ารายเที่ยว (F3)
+ *   { decision: 'accept', received_by, photo_file_ids? }                         รับเต็ม (e-POD)
+ *   { decision: 'conditional', received_by, deduction_percent, note, photo_file_ids? }  รับแบบมีเงื่อนไข: หักราคา % — ผู้ขายต้องยอมรับก่อน
+ *   { decision: 'reject', note, photo_file_ids? }                                ปฏิเสธคุณภาพ: ยอดนี้ไม่นับ · ผู้ขายต้องรับคืน
+ *   { decision: 'dispute', note }                                                โต้แย้ง (ยอดนี้ไม่นับ)
+ *   รูปแบบเดิม { confirm: true | false, note } ยังใช้ได้ · ระหว่างรอผู้ขายตอบข้อเสนอหักราคา ผู้ซื้อเปลี่ยนการตัดสินได้
+ */
+const DECISIONS = ['accept', 'conditional', 'reject', 'dispute'];
 router.post('/deliveries/:id/decision', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   needUuid(req.params.id, 'delivery_not_found');
-  const confirm = req.body && req.body.confirm === true;
-  const note = str(req.body && req.body.note).slice(0, 500) || null;
-  const receivedBy = str(req.body && req.body.received_by).slice(0, 200) || null;
-  const podFiles = Array.isArray(req.body && req.body.photo_file_ids) ? [...new Set(req.body.photo_file_ids.map(String))] : [];
-  if (!confirm && !note) fail(400, 'reason_required');
+  const b = req.body || {};
+  const decision = str(b.decision) || (b.confirm === true ? 'accept' : 'dispute');
+  if (!DECISIONS.includes(decision)) fail(400, 'invalid_decision', { valid: DECISIONS });
+  const note = str(b.note).slice(0, 500) || null;
+  const receivedBy = str(b.received_by).slice(0, 200) || null;
+  const podFiles = Array.isArray(b.photo_file_ids) ? [...new Set(b.photo_file_ids.map(String))] : [];
+  if (decision !== 'accept' && !note) fail(400, 'reason_required');
   if (podFiles.length > 8 || !podFiles.every((f) => UUID_RE.test(f))) fail(400, 'invalid_files');
+  const receives = decision === 'accept' || decision === 'conditional';
+  const pct = decision === 'conditional' ? Number(b.deduction_percent) : 0;
+  if (decision === 'conditional' && !(pct > 0 && pct < 100)) fail(400, 'invalid_deduction_percent');
   const out = await db(req, async (client) => {
     need(await loadMe(client, me), 'exporter');
-    const d = (await client.query(
-      `SELECT d.delivery_id, d.status, d.round_id, d.weight_flag, d.weight_reviewed_at FROM procurement.sourcing_delivery d
-         JOIN procurement.sourcing_round r ON r.round_id = d.round_id
-        WHERE d.delivery_id = $1 AND r.exporter_org_id = $2 FOR UPDATE OF d`, [req.params.id, me],
-    )).rows[0];
-    if (!d) fail(404, 'delivery_not_found');
-    if (d.status !== 'recorded') fail(409, 'delivery_already_decided', { status: d.status });
-    // e-POD: ยืนยันรับต้องระบุชื่อผู้รับสินค้าปลายทาง
-    if (confirm && (!receivedBy || receivedBy.length < 2)) fail(400, 'received_by_required');
-    // น้ำหนักต้นทาง-ปลายทางต่างกันเกินเกณฑ์: ทีมงานต้องตรวจก่อนจึงยืนยันรับได้ (โต้แย้งได้ทันที) — ระบบไม่ปรับยอดเอง
-    if (confirm && d.weight_flag && !d.weight_reviewed_at) fail(409, 'weight_review_pending');
-    await client.query('BEGIN');
-    try {
-      await client.query(
-        `UPDATE procurement.sourcing_delivery SET status = $2, buyer_decided_at = now(), buyer_note = $3,
-                received_by = $4, received_at = CASE WHEN $2 = 'confirmed' THEN now() ELSE received_at END WHERE delivery_id = $1`,
-        [d.delivery_id, confirm ? 'confirmed' : 'disputed', note, confirm ? receivedBy : null],
-      );
+    return txn(client, async () => {
+      const d = (await client.query(
+        `SELECT d.delivery_id, d.status, d.round_id, d.weight_flag, d.weight_reviewed_at, d.conditional_percent FROM procurement.sourcing_delivery d
+           JOIN procurement.sourcing_round r ON r.round_id = d.round_id
+          WHERE d.delivery_id = $1 AND r.exporter_org_id = $2 FOR UPDATE OF d`, [req.params.id, me],
+      )).rows[0];
+      if (!d) fail(404, 'delivery_not_found');
+      if (d.status !== 'recorded') fail(409, 'delivery_already_decided', { status: d.status });
+      // e-POD: รับสินค้า (เต็มหรือมีเงื่อนไข) ต้องระบุชื่อผู้รับสินค้าปลายทาง
+      if (receives && (!receivedBy || receivedBy.length < 2)) fail(400, 'received_by_required');
+      // น้ำหนักต้นทาง-ปลายทางต่างกันเกินเกณฑ์: ทีมงานต้องตรวจก่อนจึงรับได้ (ปฏิเสธ/โต้แย้งได้ทันที) — ระบบไม่ปรับยอดเอง
+      if (receives && d.weight_flag && !d.weight_reviewed_at) fail(409, 'weight_review_pending');
+      let status = 'recorded';
+      if (decision === 'accept') {
+        status = 'confirmed';
+        await client.query(
+          `UPDATE procurement.sourcing_delivery SET status = 'confirmed', acceptance = 'full', quality_deduction_percent = 0,
+                  conditional_percent = NULL, conditional_note = NULL, conditional_at = NULL, buyer_decided_at = now(), buyer_note = $2,
+                  received_by = $3, received_at = now() WHERE delivery_id = $1`, [d.delivery_id, note, receivedBy],
+        );
+        await DQ.addEvent(client, d.delivery_id, 'accepted', { orgId: me, name: receivedBy, detail: { withdrew_percent: d.conditional_percent } });
+      } else if (decision === 'conditional') {
+        await client.query(
+          `UPDATE procurement.sourcing_delivery SET conditional_percent = $2, conditional_note = $3, conditional_at = now(),
+                  received_by = $4, received_at = now() WHERE delivery_id = $1`, [d.delivery_id, pct, note, receivedBy],
+        );
+        await DQ.addEvent(client, d.delivery_id, 'conditional_proposed', { orgId: me, name: receivedBy, detail: { percent: pct, note } });
+      } else {
+        status = decision === 'reject' ? 'rejected' : 'disputed';
+        await client.query(
+          `UPDATE procurement.sourcing_delivery SET status = $2, buyer_decided_at = now(), buyer_note = $3, received_by = NULL,
+                  conditional_percent = NULL, conditional_note = NULL, conditional_at = NULL,
+                  reject_reason = CASE WHEN $2 = 'rejected' THEN $3 END, rejected_at = CASE WHEN $2 = 'rejected' THEN now() END
+            WHERE delivery_id = $1`, [d.delivery_id, status, note],
+        );
+        await DQ.addEvent(client, d.delivery_id, status, { orgId: me, detail: { note } });
+      }
       await linkDeliveryFiles(client, me, d.delivery_id, d.round_id, podFiles, 'pod_photo');
-      await client.query('COMMIT');
-    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
-    await logAccess(client, 'write', 'procurement.sourcing_delivery', d.delivery_id);
-    return { status: confirm ? 'confirmed' : 'disputed' };
+      await logAccess(client, 'write', 'procurement.sourcing_delivery', d.delivery_id);
+      return { status, decision, conditional_percent: decision === 'conditional' ? pct : null };
+    });
   });
   res.json(out);
 }));
@@ -1613,8 +1671,8 @@ router.post('/deliveries/:id/quality-tests', wrap(async (req, res) => {
     try {
       const { d, role } = await loadDeliveryFor(client, me, req.params.id);
       if (role !== 'buyer') fail(403, 'buyer_only');
-      // ผลตรวจรายเที่ยวตอนนี้รองรับค่าตรวจของข้าว — สินค้าอื่นใช้แม่แบบคุณภาพของสินค้า (ขั้นถัดไป F3)
-      if (!d.product_form) fail(409, 'quality_template_not_supported_yet');
+      // แบบฟอร์มนี้เป็นค่าตรวจของข้าว — สินค้าอื่นใช้ POST /deliveries/:id/inspections (ข้อกำหนดของผู้ซื้อ · F3)
+      if (!d.product_form) fail(409, 'use_commodity_inspection');
       const p = RO.readQualityTest(req.body || {}, { levelDefault: d.product_form });
       if (p.error) fail(400, p.error, p.parameter ? { parameter: p.parameter, allowed: p.allowed } : {});
       const t = await insertTest(client, { deliveryId: d.delivery_id, roundId: d.round_id }, p.value, { role: 'buyer', orgId: me });

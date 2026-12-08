@@ -166,6 +166,8 @@
             <div id="rqProc"></div>
             <button type="submit" class="btn btn-primary btn-sm">เปิดความต้องการซื้อ — เริ่มรับข้อเสนอทันที</button>
           </form>
+          <div class="section-title" style="margin-top:22px;">📦 สินค้าตามสถานะ (ฝั่งรับ)</div>
+          <div id="stockBuy"><div class="loading-line">กำลังโหลด…</div></div>
           <div class="section-title" style="margin-top:22px;">🧾 ความต้องการซื้อ / รอบจัดหาของบริษัทท่าน</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ความต้องการที่ท่านเปิดเอง และรอบที่หยงเปิดให้ (ต้องตอบรับและเลือกจุดรับข้าวก่อน) · กด "รายละเอียด / ดำเนินการ" เพื่อดูข้อเสนอ ผลจัดสรร และการส่งมอบ
@@ -291,7 +293,9 @@
         </div>
 
         <div data-page-content="allocations" style="display:none;">
-          <div class="section-title">✅ ปริมาณที่ได้รับจัดสรร</div>
+          <div class="section-title">📦 สินค้าตามสถานะ</div>
+          <div id="stockSup"><div class="loading-line">กำลังโหลด…</div></div>
+          <div class="section-title" style="margin-top:22px;">✅ ปริมาณที่ได้รับจัดสรร</div>
           <div id="allocList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
@@ -413,7 +417,7 @@
         <div data-page-content="billing" style="display:none;">
           <div class="section-title">🧾 ใบแจ้งหนี้และการชำระเงิน — ค่าข้าวและค่าขนส่งแยกบัญชี</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ค่าข้าว: ผู้ขายออกใบแจ้งหนี้จากเที่ยวที่ผู้ซื้อยืนยันรับแล้ว · ค่าขนส่ง: ผู้ขนส่งออกใบแจ้งหนี้ให้ผู้ซื้อแยกต่างหาก ·
+            ค่าสินค้า (ข้าว/วัตถุดิบ): ผู้ขายออกใบแจ้งหนี้จากเที่ยวที่ผู้ซื้อรับแล้ว — เที่ยวที่รับแบบมีเงื่อนไข ระบบหัก % คุณภาพที่ตกลงกันให้อัตโนมัติ · ค่าขนส่ง: ผู้ขนส่งออกใบแจ้งหนี้ให้ผู้ซื้อแยกต่างหาก ·
             ผู้จ่ายบันทึกการโอนพร้อมสลิป → ผู้รับเงินกดยืนยันว่าได้รับ (ผู้ขายยืนยันแทนผู้ซื้อหรือผู้ให้กู้ไม่ได้) · เงินโอนกันนอกระบบ
           </p>
           <div id="billSummary"></div>
@@ -436,6 +440,7 @@
   <script src="js/rice-finance.js"></script>
   <script src="js/rice-commodity.js"></script>
   <script src="js/rice-feed.js"></script>
+  <script src="js/rice-qc.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

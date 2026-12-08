@@ -313,7 +313,12 @@ const BILLABLE_SQL = `
          CASE WHEN $2 = 'rice' THEN a.unit_price ELSE a.transport_per_unit END AS unit_price,
          (SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d WHERE d.allocation_id = a.allocation_id AND d.status = 'confirmed') AS confirmed_qty,
          (SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d WHERE d.allocation_id = a.allocation_id AND d.status = 'confirmed'
-             AND NOT EXISTS (SELECT 1 FROM procurement.rice_invoice_delivery x WHERE x.delivery_id = d.delivery_id AND x.kind = $2 AND x.active)) AS uninvoiced_qty
+             AND NOT EXISTS (SELECT 1 FROM procurement.rice_invoice_delivery x WHERE x.delivery_id = d.delivery_id AND x.kind = $2 AND x.active)) AS uninvoiced_qty,
+         -- F3: ส่วนหักคุณภาพของเที่ยวที่ยังไม่ออกใบแจ้งหนี้ (ค่าสินค้าเท่านั้น)
+         CASE WHEN $2 = 'rice' THEN (SELECT COALESCE(SUM(round(d.quantity * a.unit_price * d.quality_deduction_percent / 100, 2)), 0)
+            FROM procurement.sourcing_delivery d WHERE d.allocation_id = a.allocation_id AND d.status = 'confirmed'
+             AND NOT EXISTS (SELECT 1 FROM procurement.rice_invoice_delivery x WHERE x.delivery_id = d.delivery_id AND x.kind = $2 AND x.active)) ELSE 0 END
+           AS uninvoiced_quality_deduction
     FROM procurement.sourcing_allocation a
     JOIN procurement.sourcing_round r ON r.round_id = a.round_id
     JOIN procurement.sourcing_offer o ON o.offer_id = a.offer_id
@@ -358,7 +363,13 @@ router.post('/invoices', wrap(async (req, res) => {
     const qty = RF.r2(ds.reduce((s, d) => s + d.quantity, 0));
     if (!(qty > 0)) fail(409, 'nothing_to_invoice');
     const gross = RF.r2(qty * Number(a.unit_price));
-    if (v.deduction >= gross) fail(400, 'invalid_deduction', { gross });
+    // F3: หักคุณภาพรายเที่ยวอัตโนมัติ (รับแบบมีเงื่อนไขที่ผู้ขายยอมรับแล้ว) + ส่วนหักอื่นที่ผู้ออกใบระบุเอง
+    const qd = RF.qualityDeductions(ds, a.unit_price, v.kind);
+    const deduction = RF.r2(v.deduction + qd.total);
+    if (deduction >= gross) fail(400, 'invalid_deduction', { gross, quality_deduction: qd.total });
+    const qNote = qd.total > 0 ? `หักคุณภาพ ${qd.lines.filter((d) => d.quality_deduction > 0)
+      .map((d) => `${d.delivered_on} ${d.quality_deduction_percent}% = ${d.quality_deduction.toFixed(2)} บาท`).join(' · ')}` : null;
+    const deductionNote = [qNote, v.deductionNote].filter(Boolean).join(' | ').slice(0, 500) || null;
     let account = v.account;
     let lender = null;
     if (v.kind === 'rice') lender = await RF.approvedFinanceFor(c, a.allocation_id);
@@ -367,19 +378,19 @@ router.post('/invoices', wrap(async (req, res) => {
     const payer = (await c.query('SELECT exporter_org_id FROM procurement.sourcing_round WHERE round_id = $1', [a.round_id])).rows[0].exporter_org_id;
     const inv = (await c.query(
       `INSERT INTO procurement.rice_invoice (invoice_no, kind, round_id, allocation_id, issuer_org_id, payer_org_id, quantity, unit_price, gross_amount,
-         deduction_amount, deduction_note, net_amount, due_date, pay_to_account, pay_to_lender_org_id, finance_app_id, note)
+         deduction_amount, deduction_note, net_amount, due_date, pay_to_account, pay_to_lender_org_id, finance_app_id, note, quality_deduction_amount)
        VALUES ((CASE WHEN $1 = 'rice' THEN 'AGL-INV-' ELSE 'AGL-FRT-' END) || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY') || '-'
                  || lpad(nextval('procurement.rice_invoice_seq')::text, 6, '0'),
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       RETURNING invoice_id, invoice_no, kind, quantity, gross_amount, deduction_amount, net_amount, pay_to_account, pay_to_lender_org_id`,
-      [v.kind, a.round_id, a.allocation_id, me, payer, qty, a.unit_price, gross, v.deduction, v.deductionNote, RF.r2(gross - v.deduction), v.due, account,
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       RETURNING invoice_id, invoice_no, kind, quantity, gross_amount, deduction_amount, quality_deduction_amount, net_amount, pay_to_account, pay_to_lender_org_id`,
+      [v.kind, a.round_id, a.allocation_id, me, payer, qty, a.unit_price, gross, deduction, deductionNote, RF.r2(gross - deduction), v.due, account,
         lender ? (await c.query('SELECT lender_org_id FROM procurement.rice_finance_application WHERE app_id = $1', [lender.app_id])).rows[0].lender_org_id : null,
-        lender ? lender.app_id : null, v.note],
+        lender ? lender.app_id : null, v.note, qd.total],
     )).rows[0];
-    for (const d of ds) {
+    for (const d of qd.lines) {
       // eslint-disable-next-line no-await-in-loop
-      await c.query('INSERT INTO procurement.rice_invoice_delivery (invoice_id, delivery_id, kind, quantity) VALUES ($1, $2, $3, $4)',
-        [inv.invoice_id, d.delivery_id, v.kind, d.quantity]);
+      await c.query('INSERT INTO procurement.rice_invoice_delivery (invoice_id, delivery_id, kind, quantity, quality_deduction) VALUES ($1, $2, $3, $4, $5)',
+        [inv.invoice_id, d.delivery_id, v.kind, d.quantity, d.quality_deduction]);
     }
     await logAccess(c, 'write', 'procurement.rice_invoice', inv.invoice_id);
     return { ...inv, deliveries: ds.length };
@@ -406,7 +417,7 @@ router.post('/invoices/:id/cancel', wrap(async (req, res) => {
 }));
 
 const INVOICE_COLS = `i.invoice_id, i.invoice_no, i.kind, i.round_id, i.allocation_id, i.issuer_org_id, i.payer_org_id, i.quantity, i.unit_price,
-  i.gross_amount, i.deduction_amount, i.deduction_note, i.net_amount, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.pay_to_account,
+  i.gross_amount, i.deduction_amount, i.quality_deduction_amount, i.deduction_note, i.net_amount, to_char(i.due_date, 'YYYY-MM-DD') AS due_date, i.pay_to_account,
   i.pay_to_lender_org_id, i.finance_app_id, i.status, i.note, i.cancel_reason, i.issued_at, i.paid_at, r.round_no, r.product_description,
   po.po_number, iss.org_name AS issuer_name, pay.org_name AS payer_name, ln.org_name AS lender_name, sup.org_name AS supplier_name,
   (i.status = 'issued' AND i.due_date < (now() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,

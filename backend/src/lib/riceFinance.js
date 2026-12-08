@@ -153,11 +153,18 @@ async function approvedFinanceFor(c, allocationId) {
 
 async function uninvoiced(c, allocationId, kind) {
   return (await c.query(
-    `SELECT d.delivery_id, d.quantity FROM procurement.sourcing_delivery d
+    `SELECT d.delivery_id, d.quantity, d.quality_deduction_percent, to_char(d.delivered_on, 'YYYY-MM-DD') AS delivered_on
+       FROM procurement.sourcing_delivery d
       WHERE d.allocation_id = $1 AND d.status = 'confirmed'
         AND NOT EXISTS (SELECT 1 FROM procurement.rice_invoice_delivery x WHERE x.delivery_id = d.delivery_id AND x.kind = $2 AND x.active)
       ORDER BY d.delivered_on, d.recorded_at`, [allocationId, kind],
-  )).rows.map((d) => ({ ...d, quantity: Number(d.quantity) }));
+  )).rows.map((d) => ({ ...d, quantity: Number(d.quantity), quality_deduction_percent: Number(d.quality_deduction_percent || 0) }));
+}
+
+/** F3: ส่วนหักคุณภาพรายเที่ยว (รับแบบมีเงื่อนไข) ของค่าสินค้า = ปริมาณ × ราคา × % หัก — ค่าขนส่งไม่หัก */
+function qualityDeductions(ds, unitPrice, kind) {
+  const lines = ds.map((d) => ({ ...d, quality_deduction: kind === 'rice' ? r2((d.quantity * Number(unitPrice) * d.quality_deduction_percent) / 100) : 0 }));
+  return { lines, total: r2(lines.reduce((x, d) => x + d.quality_deduction, 0)) };
 }
 
 /** ยอดชำระของใบแจ้งหนี้ + ปรับสถานะเป็น paid เมื่อผู้รับเงินยืนยันครบ */
@@ -180,5 +187,5 @@ async function invoicePaid(c, invoiceId) {
 
 module.exports = {
   FinanceError, readApplication, readDecision, readDisbRequest, readDisbDecision, readRepayment, readInvoice, readPayment, readAck,
-  financeTotals, approvedFinanceFor, uninvoiced, invoicePaid, r2, todayBkk,
+  financeTotals, approvedFinanceFor, uninvoiced, qualityDeductions, invoicePaid, r2, todayBkk,
 };

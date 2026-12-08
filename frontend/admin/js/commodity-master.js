@@ -59,15 +59,17 @@
           <div class="stat-card"><div class="label">ผู้ซื้อที่ส่งพยากรณ์</div><div class="value" style="font-size:20px;">${d.counts.buyers}</div><div class="sub">โรงงานที่กรอกข้อมูล ${d.counts.factories} แห่ง</div></div>
           <div class="stat-card"><div class="label">ผู้ขายที่ประกาศสินค้า</div><div class="value" style="font-size:20px;">${d.counts.suppliers}</div><div class="sub">ผู้ขายวัตถุดิบอาหารสัตว์ที่ยืนยันแล้ว ${d.counts.feed_suppliers} ราย</div></div>
         </div>
-        ${tbl(["สินค้า", "พยากรณ์ทั้งปี", "ผู้ซื้อ", "ประกาศซื้อ", "ทำสัญญา", "ส่งมอบจริง", "พร้อมขายตอนนี้", "คาดว่าจะมีเพิ่ม", "ผู้ขาย", "ส่วนต่าง (พร้อมขาย + คาดว่าจะมี − พยากรณ์)"], d.by_commodity
+        ${tbl(["สินค้า", "พยากรณ์ทั้งปี", "ผู้ซื้อ", "ประกาศซื้อ", "ทำสัญญา", "ส่งมอบจริง", "คุณภาพการรับ", "พร้อมขายตอนนี้", "คาดว่าจะมีเพิ่ม", "ผู้ขาย", "ส่วนต่าง (พร้อมขาย + คาดว่าจะมี − พยากรณ์)"], d.by_commodity
     .filter((c) => Number(c.forecast_tons) || Number(c.available_tons) || Number(c.expected_tons) || Number(c.published_tons))
     .map((c) => {
       const gap = Number(c.available_tons) + Number(c.expected_tons) - Number(c.forecast_tons);
       return [escapeHtml(c.commodity_name), n(c.forecast_tons, 0), c.buyers, n(c.published_tons, 0), n(c.contracted_tons, 0), n(c.delivered_tons, 0),
+        Number(c.conditional_tons) || Number(c.rejected_tons)
+          ? `มีเงื่อนไข ${n(c.conditional_tons, 0)} · ปฏิเสธ ${n(c.rejected_tons, 0)}${c.avg_deduction_percent ? `<br><span style="font-size:12px; color:var(--gray-500);">หักเฉลี่ย ${n(c.avg_deduction_percent, 2)}%</span>` : ""}` : "-",
         n(c.available_tons, 0), n(c.expected_tons, 0), c.suppliers,
         `<span style="color:${gap < 0 ? "#b42318" : "var(--green-700)"};">${gap < 0 ? "ขาด " : "เกิน "}${n(Math.abs(gap), 0)}</span>`];
     }))}
-        <div style="font-size:12px; color:var(--gray-500); margin-top:4px;">หน่วยเป็นตัน · พยากรณ์ / ประกาศซื้อ / ทำสัญญา / ส่งมอบจริง แยกกัน ไม่รวมเป็นยอดเดียว</div>
+        <div style="font-size:12px; color:var(--gray-500); margin-top:4px;">หน่วยเป็นตัน · พยากรณ์ / ประกาศซื้อ / ทำสัญญา / ส่งมอบจริง แยกกัน ไม่รวมเป็นยอดเดียว · คุณภาพการรับ = ตันที่รับแบบมีเงื่อนไข (หักราคา) / ถูกปฏิเสธ</div>
         ${months.length ? `<div style="font-weight:700; margin:12px 0 4px;">พยากรณ์รายเดือน (ตัน)</div>${tbl(["สินค้า", ...months.map(mth)], coms.map((c) => [escapeHtml(c), ...months.map((m) => cell(m, c))]))}` : '<div class="empty-state" style="margin-top:8px;">ยังไม่มีพยากรณ์ที่อนุมัติในปีนี้</div>'}`;
     } catch (err) {
       el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(errOf(err))}</div>`;

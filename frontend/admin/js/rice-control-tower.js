@@ -31,6 +31,8 @@
           ${card("ส่งมอบแล้ว", `${n(x.delivery.delivered_pct, 1)}%`, `${n(x.delivery.confirmed_qty)} ตัน · ตรงเวลา ${n(x.delivery.on_time_pct, 1)}% ของเที่ยว`)}
           ${card("ระหว่างส่ง / รอผู้ซื้อรับ", `${n(x.delivery.in_transit_qty)} ตัน`, `${x.delivery.awaiting_receipt} เที่ยว`)}
           ${card("น้ำหนักต่างเกินเกณฑ์ รอตรวจ", `${x.delivery.weight_flags} เที่ยว`, `ผู้ซื้อโต้แย้ง ${n(x.delivery.disputed_qty)} ตัน`, x.delivery.weight_flags > 0)}
+          ${card("รับแบบมีเงื่อนไข (หักราคา)", `${n(x.delivery.conditional_qty)} ตัน`, `รอผู้ขายตอบ ${x.delivery.conditional_pending || 0} เที่ยว`)}
+          ${card("ปฏิเสธคุณภาพ", `${n(x.delivery.rejected_qty)} ตัน`, `ยังไม่รับคืน ${n(x.delivery.rejected_unreturned_qty)} ตัน`, Number(x.delivery.rejected_unreturned_qty) > 0)}
         </div>
         ${sec("📦 สต็อกและคุณภาพ")}
         <div class="summary-grid">
