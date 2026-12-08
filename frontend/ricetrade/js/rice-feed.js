@@ -17,7 +17,7 @@ const FEED_ERR = {
   invalid_deduct_percent: (e) => `สูตรหักราคาของ ${e.key || ""} ต้องมากกว่า 0 และไม่เกิน 100%`, invalid_reject_deviation: (e) => `เกณฑ์ปฏิเสธของ ${e.key || ""} ต้องไม่ติดลบ`,
   deduction_requires_range: (e) => `ใส่ค่าต่ำสุดหรือสูงสุดของ ${e.key || ""} ก่อนกำหนดสูตรหัก/เกณฑ์ปฏิเสธ`,
 };
-const PMETHOD_TH = { open: "เปิดทั่วไป", invited: "เชิญเฉพาะราย", reverse_auction: "ประมูลลดราคา", direct: "ซื้อตรง" };
+const PMETHOD_TH = { open: "เปิดทั่วไป", invited: "เชิญเฉพาะราย", reverse_auction: "ประมูลลดราคา", direct: "ซื้อตรง", framework: "งวดตามสัญญาระยะยาว" };
 const TECH = { pending: ["รอประเมินเทคนิค", "status-pending"], pass: ["ผ่านเทคนิค", "status-approved"], fail: ["ไม่ผ่านเทคนิค", "status-declined"] };
 const isRiceRound = (r) => !r.commodity_domain || r.commodity_domain === "rice";
 /** ประเภทผู้ขายที่ติ๊กไว้ก่อนตามกลุ่มสินค้า (ผู้ซื้อแก้ได้) — ตรงกับค่าเริ่มต้นฝั่ง backend */

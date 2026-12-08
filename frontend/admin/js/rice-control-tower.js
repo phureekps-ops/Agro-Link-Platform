@@ -33,6 +33,7 @@
           ${card("น้ำหนักต่างเกินเกณฑ์ รอตรวจ", `${x.delivery.weight_flags} เที่ยว`, `ผู้ซื้อโต้แย้ง ${n(x.delivery.disputed_qty)} ตัน`, x.delivery.weight_flags > 0)}
           ${card("รับแบบมีเงื่อนไข (หักราคา)", `${n(x.delivery.conditional_qty)} ตัน`, `รอผู้ขายตอบ ${x.delivery.conditional_pending || 0} เที่ยว`)}
           ${card("ปฏิเสธคุณภาพ", `${n(x.delivery.rejected_qty)} ตัน`, `ยังไม่รับคืน ${n(x.delivery.rejected_unreturned_qty)} ตัน`, Number(x.delivery.rejected_unreturned_qty) > 0)}
+          ${x.frameworks ? card("สัญญาระยะยาวที่ใช้งาน", `${x.frameworks.active} สัญญา`, `สั่งงวดแล้ว ${n(x.frameworks.called_tons)} / เพดาน ${n(x.frameworks.max_tons)} ตัน · รอผู้ขายตอบ ${x.frameworks.proposed}`) : ""}
         </div>
         ${sec("📦 สต็อกและคุณภาพ")}
         <div class="summary-grid">

@@ -3831,7 +3831,14 @@ router.get('/rice-control-tower', async (req, res, next) => {
         FROM procurement.rice_finance_application f JOIN identity.organization s ON s.org_id = f.supplier_org_id
         JOIN identity.organization l ON l.org_id = f.lender_org_id
         WHERE f.status IN ('submitted', 'approved') ORDER BY f.created_at DESC LIMIT 50`)).rows;
-      return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans };
+      // P3: สัญญาระยะยาว — ใช้งานอยู่ · เพดานรวม · สั่งงวดแล้ว
+      const frameworks = await one(`SELECT count(*) FILTER (WHERE f.status = 'active' AND f.valid_to >= (now() AT TIME ZONE 'Asia/Bangkok')::date) AS active,
+          count(*) FILTER (WHERE f.status = 'proposed') AS proposed,
+          COALESCE(SUM(f.max_tons) FILTER (WHERE f.status = 'active'), 0) AS max_tons,
+          COALESCE(SUM((SELECT COALESCE(SUM(r.quantity), 0) FROM procurement.sourcing_round r WHERE r.framework_id = f.fa_id AND r.status <> 'cancelled'))
+            FILTER (WHERE f.status = 'active'), 0) AS called_tons
+        FROM procurement.framework_agreement f`);
+      return { demand, matched, delivery, stock: { ...stock, ...centers }, finance, settlement, by_province: byProvince, shortfall, overdue_invoices: overdue, loans, frameworks };
     });
     return res.json(out);
   } catch (err) {

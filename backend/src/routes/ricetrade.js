@@ -121,7 +121,7 @@ const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier', 
 const eligibleAs = (me, r) => (me.supplier_types || []).find((t) => (r.supplier_types || ['Mill']).includes(t)) || null;
 /** เสนอในรอบนี้ได้ด้วยบทบาทใด — รอบเชิญเฉพาะราย/ซื้อตรง: ต้องอยู่ในรายชื่อที่ผู้ซื้อเชิญ (grant_feed_procurement_f2.sql) */
 async function offerAs(client, who, r) {
-  if (['invited', 'direct'].includes(r.procurement_method)) {
+  if (['invited', 'direct', 'framework'].includes(r.procurement_method)) {
     if (!(who.supplier_types || []).length) return null;
     const inv = (await client.query(
       'SELECT 1 FROM procurement.sourcing_round_invite WHERE round_id = $1 AND supplier_org_id = $2', [r.round_id, who.org.org_id],
@@ -501,7 +501,7 @@ router.get('/rounds/:id', wrap(async (req, res) => {
           registration: o.registration, license: o.license,
         }))
         : offers.map(withSpec);
-      if (['invited', 'direct'].includes(r.procurement_method)) {
+      if (['invited', 'direct', 'framework'].includes(r.procurement_method)) {
         out2.invited = (await client.query(
           `SELECT i.supplier_org_id, o.org_name FROM procurement.sourcing_round_invite i JOIN identity.organization o ON o.org_id = i.supplier_org_id
             WHERE i.round_id = $1 ORDER BY o.org_name`, [r.round_id],
@@ -875,13 +875,13 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
     const who = await loadMe(client, me);
     need(who, 'supplier');
     const r = await lockRound(client, req.params.id);
-    if (r.procurement_method === 'direct') fail(409, 'direct_purchase_no_offers');
+    if (['direct', 'framework'].includes(r.procurement_method)) fail(409, 'direct_purchase_no_offers');
     if (r.status !== 'open') fail(409, 'round_not_open', { current_status: r.status });
     if (new Date(r.starts_at).getTime() > Date.now()) fail(409, 'round_not_started', { starts_at: r.starts_at });
     if (new Date(r.closes_at).getTime() <= Date.now()) fail(409, 'round_closed');
     if (r.broker_org_id === me || r.exporter_org_id === me) fail(409, 'cannot_offer_own_round');
     const as = await offerAs(client, who, r);
-    if (!as) fail(403, ['invited', 'direct'].includes(r.procurement_method) ? 'not_invited' : 'supplier_type_not_invited', { supplier_types: r.supplier_types });
+    if (!as) fail(403, ['invited', 'direct', 'framework'].includes(r.procurement_method) ? 'not_invited' : 'supplier_type_not_invited', { supplier_types: r.supplier_types });
     const isRice = r.commodity_domain === 'rice' || !r.commodity_id
       || (await client.query(`SELECT domain FROM procurement.commodity WHERE commodity_id = $1`, [r.commodity_id])).rows[0].domain === 'rice';
     if (v.lotId && !isRice) fail(400, 'lot_not_for_commodity');
@@ -1096,6 +1096,31 @@ router.post('/allocations/:id/decision', wrap(async (req, res) => {
  * คืน { com, isRice, tons, ... } — ปริมาณเก็บเป็นตันเสมอ (เก็บหน่วย/ปริมาณต้นฉบับไว้ด้วย)
  */
 const PROCUREMENT_METHODS = ['open', 'invited', 'reverse_auction'];
+/** ข้อกำหนดคุณภาพเฉพาะผู้ซื้อ: อ้างค่าตรวจในแม่แบบของสินค้า (ชื่อ/หน่วยมาจากแม่แบบ) · ไม่ส่งมา = ใช้ทุกค่าของแม่แบบ (ข้าว = ไม่มี)
+ *  ใช้กับความต้องการซื้อ (F2) และสัญญาระยะยาว (routes/ricefa.js) */
+function readQualityRequirements(com, input, isRice = com.domain === 'rice') {
+  const out = [];
+  const params = (com.spec && com.spec.parameters) || [];
+  const byKey = new Map(params.map((x) => [x.key, x]));
+  const list = Array.isArray(input) ? input : (isRice ? [] : params);
+  if (list.length > 30) fail(400, 'invalid_quality_requirements');
+  for (const q of list) {
+    const base = byKey.get(str(q && q.key));
+    if (!base) fail(400, 'invalid_quality_requirements', { key: q && q.key });
+    const min = optNum(q.min);
+    const max = optNum(q.max);
+    const target = optNum(q.target);
+    if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max)) || (min !== null && max !== null && min > max)) {
+      fail(400, 'invalid_quality_range', { key: base.key });
+    }
+    if (target !== null && (!Number.isFinite(target) || (min !== null && target < min) || (max !== null && target > max))) fail(400, 'invalid_quality_target', { key: base.key });
+    // F3: สูตรหักราคา/เกณฑ์ปฏิเสธต่อค่าตรวจ (ประกาศให้ผู้ขายเห็นก่อนเสนอราคา) — ใช้ตอนตรวจรับรายเที่ยว
+    const rule = DQ.readDeductionRule(q, base.key, min, max);
+    out.push({ key: base.key, name: base.name, unit: base.unit, min, max, target, method: base.method || null, required: q.required !== false, ...rule });
+  }
+  return out;
+}
+
 async function readProcurement(client, me, b) {
   const cid = str(b.commodity_id);
   const com = cid ? await CM.loadCommodity(client, cid)
@@ -1127,25 +1152,7 @@ async function readProcurement(client, me, b) {
     )).rows[0].n;
     if (ok !== p.invited.length) fail(400, 'invalid_invited_supplier');
   } else p.invited = [];
-  // ข้อกำหนดคุณภาพเฉพาะผู้ซื้อ: อ้างค่าตรวจในแม่แบบของสินค้า (ชื่อ/หน่วยมาจากแม่แบบ) · ไม่ส่งมา = ใช้ทุกค่าของแม่แบบ
-  const params = (com.spec && com.spec.parameters) || [];
-  const byKey = new Map(params.map((x) => [x.key, x]));
-  const list = Array.isArray(b.quality_requirements) ? b.quality_requirements : (isRice ? [] : params);
-  if (list.length > 30) fail(400, 'invalid_quality_requirements');
-  for (const q of list) {
-    const base = byKey.get(str(q && q.key));
-    if (!base) fail(400, 'invalid_quality_requirements', { key: q && q.key });
-    const min = optNum(q.min);
-    const max = optNum(q.max);
-    const target = optNum(q.target);
-    if ((min !== null && !Number.isFinite(min)) || (max !== null && !Number.isFinite(max)) || (min !== null && max !== null && min > max)) {
-      fail(400, 'invalid_quality_range', { key: base.key });
-    }
-    if (target !== null && (!Number.isFinite(target) || (min !== null && target < min) || (max !== null && target > max))) fail(400, 'invalid_quality_target', { key: base.key });
-    // F3: สูตรหักราคา/เกณฑ์ปฏิเสธต่อค่าตรวจ (ประกาศให้ผู้ขายเห็นก่อนเสนอราคา) — ใช้ตอนตรวจรับรายเที่ยว
-    const rule = DQ.readDeductionRule(q, base.key, min, max);
-    p.quality.push({ key: base.key, name: base.name, unit: base.unit, min, max, target, method: base.method || null, required: q.required !== false, ...rule });
-  }
+  p.quality = readQualityRequirements(com, b.quality_requirements, isRice);
   return p;
 }
 
@@ -1948,3 +1955,5 @@ module.exports.loadMe = loadMe;
 module.exports.need = need;
 module.exports.createRequirement = createRequirement;
 module.exports.txn = txn;
+module.exports.readQualityRequirements = readQualityRequirements;
+module.exports.SUPPLIER_TYPES = SUPPLIER_TYPES;

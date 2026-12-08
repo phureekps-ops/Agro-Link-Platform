@@ -65,7 +65,7 @@ const errText = (err) => {
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
   const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
-    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || null;
+    || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -119,7 +119,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -129,6 +129,7 @@ async function loadMe() {
   ME = await API.get("/ricetrade/me");
   document.getElementById("orgName").textContent = ME.org.org_name;
   ME.roles.billing = !!(ME.roles.supplier || ME.roles.carrier || ME.roles.exporter || ME.roles.lender);
+  ME.roles.framework = !!(ME.roles.supplier || ME.roles.exporter); // P3: สัญญาระยะยาว (rice-fa.js)
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
   const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);
@@ -259,7 +260,8 @@ function allocationView(d, editable) {
       money(a.landed_per_unit),
       scoreText(a),
       `${badge(ASTATE, a.state)}${a.state === "pending_mill" ? `<br><span class="muted">ภายใน ${dt(a.mill_deadline)}</span>` : ""}${a.decision_note ? `<br><span class="muted">${esc(a.decision_note)}</span>` : ""}`,
-      a.po_number ? `PO ${esc(a.po_number)}<br><span class="muted">รับแล้ว ${num(a.delivered_confirmed)}${Number(a.delivered_pending) ? ` · รอยืนยัน ${num(a.delivered_pending)}` : ""} / ${num(a.quantity)}</span>` : "-",
+      a.po_number ? `PO ${esc(a.po_number)}<br><span class="muted">รับแล้ว ${num(a.delivered_confirmed)}${Number(a.delivered_pending) ? ` · รอยืนยัน ${num(a.delivered_pending)}` : ""} / ${num(a.quantity)}</span>
+        ${d.my_role === "exporter" && a.state === "accepted" ? `<br><button type="button" class="btn btn-ghost btn-sm" data-fa-from="${esc(a.allocation_id)}" data-fa-label="${esc(`${d.round_no} · ${a.mill_name}`)}" data-fa-price0="${Number(a.unit_price)}">📜 ทำสัญญาระยะยาว</button>` : ""}` : "-",
     ].concat(d.my_role === "broker" ? [["declined", "expired"].includes(a.state) ? "-" : money(a.commission_amount)] : [])))}`;
 }
 

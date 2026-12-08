@@ -298,6 +298,8 @@ app.use('/ricetrade', require('./routes/ricequality'));
 // ปุ๋ย P2: เอกสารกำกับของผู้ขาย (ทะเบียนผลิตภัณฑ์ / ใบอนุญาต) — ผู้ขาย + ทีมงานตรวจ · ค้นย้อนกลับตามเลขล็อต (grant_fertilizer_procurement_p2.sql)
 app.use('/ricetrade', require('./routes/ricecompliance'));
 app.use('/admin', require('./routes/adminCompliance'));
+// P3: สัญญาระยะยาว + สั่งซื้อเป็นงวด (grant_framework_agreement_p3.sql)
+app.use('/ricetrade', require('./routes/ricefa'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
 app.use('/villagefund', villageFundRouter);

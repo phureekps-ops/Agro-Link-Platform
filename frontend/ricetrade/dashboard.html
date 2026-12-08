@@ -51,6 +51,7 @@
         <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>🏭 โรงงาน / จุดรับสินค้า</button>
         <button type="button" class="rt-nav-item" data-page="forecast" data-role="exporter" hidden>📅 พยากรณ์ความต้องการรายเดือน</button>
         <button type="button" class="rt-nav-item" data-page="sources" data-role="exporter" hidden>🔎 แหล่งสินค้าพร้อมขาย</button>
+        <button type="button" class="rt-nav-item" data-page="frameworks" data-role="framework" hidden>📜 สัญญาระยะยาว / สั่งเป็นงวด</button>
         <button type="button" class="rt-nav-item" data-page="supply" data-role="supplier" hidden>🌽 สินค้าพร้อมขาย / กำลังผลิต</button>
         <button type="button" class="rt-nav-item" data-page="compliance" data-role="supplier" hidden>📑 ทะเบียน / ใบอนุญาต</button>
         <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
@@ -349,6 +350,42 @@
           <div id="srcList"></div>
         </div>
 
+        <div data-page-content="frameworks" style="display:none;">
+          <div class="section-title">📜 สัญญาระยะยาว (Framework Agreement) — สั่งซื้อเป็นงวด</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ตกลงราคาและเงื่อนไขกับผู้ขายล่วงหน้า แล้วสั่งเป็นงวดตามต้องการ (ไม่เกินเพดาน · แจ้งล่วงหน้าตามสัญญา) · ทุกงวดผู้ขายยืนยันก่อนออกใบสั่งซื้อ ·
+            ส่งมอบ ตรวจรับ ใบแจ้งหนี้ ใช้ระบบเดิม · ปรับราคาได้เมื่ออีกฝ่ายยอมรับ (ไม่ย้อนหลังกับงวดที่สั่งแล้ว) · ใช้ได้ทั้งข้าว วัตถุดิบอาหารสัตว์ และปุ๋ย
+          </p>
+          <div id="faList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+          <div id="faFormBox" hidden>
+            <div class="section-title" style="margin-top:20px;">➕ เสนอสัญญาระยะยาวกับผู้ขาย</div>
+            <div class="detail-line" id="faFromNote" hidden></div>
+            <form id="faForm" class="panel">
+              <div class="form-grid">
+                <div class="field"><label for="faCommodity">สินค้า</label><select id="faCommodity"></select></div>
+                <div class="field"><label for="faSupplier">ผู้ขาย</label><select id="faSupplier"></select></div>
+                <div class="field"><label for="faTitle">ชื่อสัญญา (ไม่บังคับ)</label><input type="text" id="faTitle" maxlength="200" /></div>
+                <div class="field"><label for="faGrade">เกรด</label><input type="text" id="faGrade" maxlength="80" /></div>
+                <div class="field"><label for="faPrice">ราคา (บาท/ตัน)</label><input type="number" id="faPrice" min="1" step="0.01" /></div>
+                <div class="field"><label for="faBasis">รูปแบบราคา</label><select id="faBasis"><option value="delivered">ส่งถึงจุดรับของผู้ซื้อ</option><option value="ex_mill">หน้าคลัง/โรงงานผู้ขาย</option></select></div>
+                <div class="field"><label for="faUnit">หน่วยปริมาณ</label><select id="faUnit"></select></div>
+                <div class="field"><label for="faMax">เพดานตลอดสัญญา</label><input type="number" id="faMax" min="0.001" step="any" required /></div>
+                <div class="field"><label for="faMin">ตั้งใจซื้ออย่างน้อย (ไม่บังคับ)</label><input type="number" id="faMin" min="0" step="any" /></div>
+                <div class="field"><label for="faCallMin">ขั้นต่ำต่องวด</label><input type="number" id="faCallMin" min="0" step="any" /></div>
+                <div class="field"><label for="faFrom">เริ่มสัญญา</label><input type="date" id="faFrom" required /></div>
+                <div class="field"><label for="faTo">สิ้นสุดสัญญา (ไม่เกิน 3 ปี)</label><input type="date" id="faTo" required /></div>
+                <div class="field"><label for="faLead">แจ้งล่วงหน้า (วัน)</label><input type="number" id="faLead" min="0" max="60" step="1" value="3" /></div>
+                <div class="field"><label for="faConfirm">ผู้ขายยืนยันงวดภายใน (ชม.)</label><input type="number" id="faConfirm" min="1" max="168" step="1" value="24" /></div>
+                <div class="field"><label for="faPay">เงื่อนไขชำระเงิน</label><input type="text" id="faPay" maxlength="500" /></div>
+                <div class="field"><label for="faPack">บรรจุภัณฑ์</label><input type="text" id="faPack" maxlength="300" /></div>
+                <div class="field full"><label for="faNotes">หมายเหตุ</label><input type="text" id="faNotes" maxlength="1000" /></div>
+              </div>
+              <div id="faQuality"></div>
+              <button type="submit" class="btn btn-primary btn-sm">เสนอสัญญา — ผู้ขายยอมรับแล้วสั่งงวดได้ทันที</button>
+            </form>
+          </div>
+        </div>
+
         <div data-page-content="compliance" style="display:none;">
           <div class="section-title">📑 ทะเบียนผลิตภัณฑ์ / ใบอนุญาต</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -470,6 +507,7 @@
   <script src="js/rice-feed.js"></script>
   <script src="js/rice-qc.js"></script>
   <script src="js/rice-compliance.js"></script>
+  <script src="js/rice-fa.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>
