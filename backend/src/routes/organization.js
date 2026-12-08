@@ -76,6 +76,8 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
   'Mill',
   // 2026-12 ระบบรวบรวมข้าว ระยะ 1 (grant_rice_procurement.sql) — ผู้รวบรวม/ลานรับซื้อข้าว เสนอขายในความต้องการซื้อได้
   'RiceCollector',
+  // 2026-12 ระบบจัดซื้อวัตถุดิบอาหารสัตว์ F1 (grant_feed_procurement_f1.sql) — ผู้นำเข้า ผู้ค้าส่ง โรงงานแปรรูป กลุ่มเกษตรกร (บทบาทรวม)
+  'FeedSupplier',
 ];
 
 // Kept covering ALL of TractorService/DroneService/HarvesterService/
@@ -100,6 +102,7 @@ const ROLE_LABEL_TH = {
   RiceBroker: 'หยง (ผู้รวบรวมข้าวสารส่งผู้ส่งออก)',
   Mill: 'โรงสีข้าว',
   RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ',
+  FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์',
 };
 
 /**

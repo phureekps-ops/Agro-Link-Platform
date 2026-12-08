@@ -105,6 +105,7 @@
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
           <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower ข้าว</button>
+          <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
         </div>
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">การเงิน</div>
@@ -1038,6 +1039,36 @@
     <div id="carrierMembershipAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="commodities" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
+      ทะเบียนสินค้าของระบบจัดซื้อ (ข้าว + วัตถุดิบอาหารสัตว์) — เพิ่มสินค้าใหม่ได้เองโดยไม่แก้โค้ด · ผูกแม่แบบคุณภาพจาก "📐 คลังสเปกกลาง" (หมวดวัตถุดิบอาหารสัตว์) ·
+      หน่วยเฉพาะสินค้า เช่น กระสอบ หรือลิตรของน้ำมัน (ค่าแปลงเป็นตัน) · ภาพรวมพยากรณ์ความต้องการทั้งประเทศ (เฉพาะที่ผู้ซื้ออนุมัติแล้ว ไม่แสดงชื่อบริษัท)
+    </p>
+    <div class="section-title">📊 พยากรณ์ความต้องการ เทียบสินค้าพร้อมขาย <select id="fdYear" style="max-width:110px; margin-left:8px;"></select></div>
+    <div id="feedDemand"><div class="loading-line">กำลังโหลด…</div></div>
+    <div class="section-title" style="margin-top:20px;">🌽 ทะเบียนสินค้า</div>
+    <div id="commodityList"><div class="loading-line">กำลังโหลด…</div></div>
+    <form id="commodityForm" class="panel" style="margin-top:12px;">
+      <input type="hidden" id="cmId" />
+      <div class="form-grid">
+        <div class="field"><label for="cmCode">รหัส</label><input type="text" id="cmCode" maxlength="40" placeholder="เช่น FEED-PKM" required /></div>
+        <div class="field"><label for="cmNameTh">ชื่อไทย</label><input type="text" id="cmNameTh" maxlength="120" required /></div>
+        <div class="field"><label for="cmNameEn">ชื่ออังกฤษ</label><input type="text" id="cmNameEn" maxlength="120" /></div>
+        <div class="field"><label for="cmDomain">กลุ่ม</label><select id="cmDomain"><option value="feed">วัตถุดิบอาหารสัตว์</option><option value="rice">ข้าว</option><option value="other">อื่น ๆ</option></select></div>
+        <div class="field"><label for="cmCategory">หมวด</label><select id="cmCategory"></select></div>
+        <div class="field"><label for="cmSpec">แม่แบบคุณภาพ</label><select id="cmSpec"></select></div>
+        <div class="field full"><label for="cmGrades">เกรด (คั่นด้วย ,)</label><input type="text" id="cmGrades" maxlength="500" placeholder="เช่น โปรตีน 44%, โปรตีน 46%" /></div>
+        <div class="field"><label for="cmPack">บรรจุภัณฑ์มาตรฐาน</label><input type="text" id="cmPack" maxlength="200" /></div>
+        <div class="field"><label for="cmShelf">อายุเก็บรักษา (วัน)</label><input type="number" id="cmShelf" min="1" step="1" /></div>
+        <div class="field"><label for="cmSort">ลำดับแสดง</label><input type="number" id="cmSort" step="1" value="100" /></div>
+        <div class="field full"><label for="cmStorage">การจัดเก็บ</label><input type="text" id="cmStorage" maxlength="500" /></div>
+        <div class="field"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="cmActive" checked style="width:auto;" /> เปิดใช้</label></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" id="cmSubmit">เพิ่มสินค้า</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="cmCancel" hidden>ยกเลิกการแก้ไข</button>
+    </form>
+      </div>
+
       <div class="admin-page" data-page-content="rice-control" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
       ภาพรวมระบบรวบรวมข้าวทั้งประเทศจากธุรกรรมจริง: ความต้องการ → จับคู่ → ส่งมอบ → สต็อก/คุณภาพ → สินเชื่อ → การชำระเงิน (ค่าข้าวและค่าขนส่งแยกบัญชี) ·
@@ -1099,7 +1130,7 @@
         <div class="field"><label for="specCategory">หมวดหมู่</label>
           <select id="specCategory">
             <option value="input_product">ปัจจัยการผลิต</option><option value="produce">ผลผลิตทางการเกษตร</option>
-            <option value="processed_good">สินค้าแปรรูป</option><option value="machinery_service">บริการเครื่องจักรกล</option><option value="other">อื่นๆ</option>
+            <option value="processed_good">สินค้าแปรรูป</option><option value="machinery_service">บริการเครื่องจักรกล</option><option value="feed_material">วัตถุดิบอาหารสัตว์</option><option value="other">อื่นๆ</option>
           </select>
         </div>
         <div class="field"><label for="specUnit">หน่วยซื้อขาย</label><input type="text" id="specUnit" maxlength="40" placeholder="เช่น ตัน" required /></div>
@@ -1229,5 +1260,6 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/rice-control-tower.js"></script>
+  <script src="js/commodity-master.js"></script>
 </body>
 </html>

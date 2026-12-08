@@ -3614,6 +3614,122 @@ router.get('/rice-deliveries', async (req, res, next) => {
   }
 });
 
+// ============================================================================
+// ระบบจัดซื้อสินค้าเกษตร F1 (grant_feed_procurement_f1.sql): ทะเบียนสินค้า + หน่วย · ภาพรวมพยากรณ์ความต้องการ/สินค้าพร้อมขายทั้งประเทศ
+// ============================================================================
+const CM = require('../lib/commodity');
+
+router.get('/commodities', async (req, res, next) => {
+  try {
+    const rows = await withSessionContext('platform', req.subject.subjectId, async (c) => (await c.query(
+      `${CM.COMMODITY_LIST_SQL} ORDER BY c.sort_order, c.name_th`,
+    )).rows);
+    return res.json(rows);
+  } catch (err) { return next(err); }
+});
+async function saveCommodity(req, res, next, id) {
+  const p = CM.readCommodity(req.body || {});
+  if (p.error) return res.status(400).json(p);
+  const v = p.value;
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (c) => {
+      if (v.specId) {
+        const s = (await c.query('SELECT 1 FROM procurement.product_spec WHERE spec_id = $1', [v.specId])).rows[0];
+        if (!s) return { status: 400, body: { error: 'spec_not_found' } };
+      }
+      const params = [v.code, v.nameTh, v.nameEn, v.domain, v.category, v.forms, v.grades, v.packaging, v.storage, v.shelf, v.specId, v.active, v.sort];
+      let row;
+      try {
+        row = id
+          ? (await c.query(
+            `UPDATE procurement.commodity SET code = $2, name_th = $3, name_en = $4, domain = $5, category = $6, forms = $7, grades = $8,
+                    standard_packaging = $9, storage_requirements = $10, shelf_life_days = $11, spec_id = $12, active = $13, sort_order = $14, updated_at = now()
+              WHERE commodity_id = $1 RETURNING commodity_id`, [id, ...params],
+          )).rows[0]
+          : (await c.query(
+            `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, forms, grades, standard_packaging, storage_requirements,
+               shelf_life_days, spec_id, active, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING commodity_id`, params,
+          )).rows[0];
+      } catch (e) {
+        if (e.code === '23505') return { status: 409, body: { error: 'code_exists' } };
+        throw e;
+      }
+      if (!row) return { status: 404, body: { error: 'commodity_not_found' } };
+      await logAccess(c, 'write', 'procurement.commodity', row.commodity_id);
+      return { status: id ? 200 : 201, body: (await c.query(`${CM.COMMODITY_LIST_SQL} WHERE c.commodity_id = $1`, [row.commodity_id])).rows[0] };
+    });
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+}
+router.post('/commodities', (req, res, next) => saveCommodity(req, res, next, null));
+router.put('/commodities/:id', (req, res, next) => {
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'commodity_not_found' });
+  return saveCommodity(req, res, next, req.params.id);
+});
+/** POST /admin/commodities/:id/units — เพิ่ม/แก้หน่วยเฉพาะสินค้า (unit_code ซ้ำ = แก้ค่าแปลง) · id = 'global' สำหรับหน่วยกลาง */
+router.post('/commodities/:id/units', async (req, res, next) => {
+  const global = req.params.id === 'global';
+  if (!global && !/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'commodity_not_found' });
+  const p = CM.readUnit(req.body || {});
+  if (p.error) return res.status(400).json(p);
+  const v = p.value;
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (c) => {
+      if (!global && !(await c.query('SELECT 1 FROM procurement.commodity WHERE commodity_id = $1', [req.params.id])).rows[0]) {
+        return { status: 404, body: { error: 'commodity_not_found' } };
+      }
+      const cid = global ? null : req.params.id;
+      const ex = (await c.query(
+        `SELECT unit_id FROM procurement.commodity_unit WHERE unit_code = $1 AND commodity_id IS NOT DISTINCT FROM $2::uuid`, [v.code, cid],
+      )).rows[0];
+      const row = ex
+        ? (await c.query('UPDATE procurement.commodity_unit SET name_th = $2, tons_per_unit = $3, active = $4 WHERE unit_id = $1 RETURNING *',
+          [ex.unit_id, v.nameTh, v.factor, v.active])).rows[0]
+        : (await c.query('INSERT INTO procurement.commodity_unit (commodity_id, unit_code, name_th, tons_per_unit, active) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+          [cid, v.code, v.nameTh, v.factor, v.active])).rows[0];
+      await logAccess(c, 'write', 'procurement.commodity_unit', row.unit_id);
+      return { status: ex ? 200 : 201, body: row };
+    });
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+});
+/** GET /admin/feed-demand?year= — พยากรณ์ความต้องการทั้งประเทศ (เฉพาะที่ผู้ซื้ออนุมัติ/เผยแพร่แล้ว) เทียบสินค้าพร้อมขาย */
+router.get('/feed-demand', async (req, res, next) => {
+  const y = Number(req.query.year || new Date(Date.now() + 7 * 3600e3).getUTCFullYear());
+  if (!(Number.isInteger(y) && y >= 2020 && y <= 2100)) return res.status(400).json({ error: 'invalid_year' });
+  try {
+    const out = await withSessionContext('platform', req.subject.subjectId, async (c) => {
+      const byMonth = (await c.query(
+        `SELECT to_char(f.forecast_month, 'YYYY-MM') AS month, cm.code AS commodity_code, cm.name_th AS commodity_name,
+                SUM(f.est_tons) AS est_tons, SUM(f.est_tons * f.target_price) AS est_value,
+                count(DISTINCT f.buyer_org_id) AS buyers, count(DISTINCT f.point_id) AS factories
+           FROM procurement.demand_forecast f JOIN procurement.commodity cm ON cm.commodity_id = f.commodity_id
+          WHERE extract(year FROM f.forecast_month) = $1 AND f.status IN ('approved', 'published')
+          GROUP BY 1, 2, 3, cm.sort_order ORDER BY 1, cm.sort_order`, [y],
+      )).rows;
+      const byCommodity = (await c.query(
+        `SELECT cm.code AS commodity_code, cm.name_th AS commodity_name,
+                COALESCE((SELECT SUM(f.est_tons) FROM procurement.demand_forecast f WHERE f.commodity_id = cm.commodity_id
+                           AND extract(year FROM f.forecast_month) = $1 AND f.status IN ('approved', 'published')), 0) AS forecast_tons,
+                COALESCE((SELECT count(DISTINCT f.buyer_org_id) FROM procurement.demand_forecast f WHERE f.commodity_id = cm.commodity_id
+                           AND extract(year FROM f.forecast_month) = $1 AND f.status IN ('approved', 'published')), 0) AS buyers,
+                COALESCE((SELECT SUM(l.available_tons) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS available_tons,
+                COALESCE((SELECT SUM(COALESCE(l.expected_tons, 0)) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS expected_tons,
+                COALESCE((SELECT count(DISTINCT l.org_id) FROM procurement.supply_listing l WHERE l.commodity_id = cm.commodity_id AND l.status = 'active'), 0) AS suppliers
+           FROM procurement.commodity cm WHERE cm.active ORDER BY cm.sort_order`, [y],
+      )).rows;
+      const counts = (await c.query(
+        `SELECT (SELECT count(DISTINCT f.buyer_org_id) FROM procurement.demand_forecast f WHERE f.status IN ('approved', 'published')) AS buyers,
+                (SELECT count(*) FROM procurement.buyer_factory) AS factories,
+                (SELECT count(DISTINCT l.org_id) FROM procurement.supply_listing l WHERE l.status = 'active') AS suppliers,
+                (SELECT count(*) FROM identity.organization_role r WHERE r.role_type = 'FeedSupplier' AND r.status = 'Verified') AS feed_suppliers`,
+      )).rows[0];
+      return { year: y, counts, by_month: byMonth, by_commodity: byCommodity };
+    });
+    return res.json(out);
+  } catch (err) { return next(err); }
+});
+
 /**
  * GET /admin/rice-control-tower — National Rice Control Tower (ระบบรวบรวมข้าว ระยะ 3)
  * ตัวเลขจากธุรกรรมจริงทั้งหมด: ความต้องการ · จับคู่ · ส่งมอบ · สต็อก/คุณภาพ · สินเชื่อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง + รายการที่ต้องติดตาม

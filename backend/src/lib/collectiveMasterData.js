@@ -5,7 +5,8 @@
  * คืน { value } หรือ { error }
  */
 const VEHICLES = ['pickup', '6w', '10w', 'trailer', 'any'];
-const CATEGORIES = ['input_product', 'produce', 'processed_good', 'machinery_service', 'other'];
+// feed_material: แม่แบบคุณภาพวัตถุดิบอาหารสัตว์ (grant_feed_procurement_f1.sql)
+const CATEGORIES = ['input_product', 'produce', 'processed_good', 'machinery_service', 'feed_material', 'other'];
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
@@ -72,8 +73,15 @@ function readSpecParameters(list) {
     const reject = optNum(p && p.reject_deviation);
     if (deduct !== null && (!Number.isFinite(deduct) || deduct < 0 || deduct > 100)) return { error: 'invalid_deduct_percent', key };
     if (reject !== null && (!Number.isFinite(reject) || reject <= 0)) return { error: 'invalid_reject_deviation', key };
+    // ค่าเป้าหมาย + วิธีทดสอบ (แม่แบบคุณภาพแบบยืดหยุ่น — ระบบจัดซื้อวัตถุดิบอาหารสัตว์)
+    const target = optNum(p && p.target);
+    const method = str(p && p.method);
+    if (target !== null && (!Number.isFinite(target) || (min !== null && target < min) || (max !== null && target > max))) return { error: 'invalid_parameter_target', key };
+    if (method.length > 100) return { error: 'invalid_parameter_method', key };
     keys.add(key);
     const row = { key, name, unit, min, max, required: p.required !== false };
+    if (target !== null) row.target = target;
+    if (method) row.method = method;
     if (deduct !== null) row.deduct_percent = deduct;
     if (reject !== null) row.reject_deviation = reject;
     out.push(row);

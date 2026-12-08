@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — ระบบรวบรวมข้าว (ส่งออกและในประเทศ)</title>
+<title>AgroLink — ระบบจัดซื้อสินค้าเกษตร (ข้าว · วัตถุดิบอาหารสัตว์)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -42,13 +42,16 @@
     <aside class="rt-sidebar">
       <div class="rt-brand">
         <span style="font-size:26px;">🌾</span>
-        <div><div class="rt-brand-name">AgroLink</div><div class="rt-brand-sub">ระบบรวบรวมข้าว</div></div>
+        <div><div class="rt-brand-name">AgroLink</div><div class="rt-brand-sub">จัดซื้อสินค้าเกษตร · ข้าว · อาหารสัตว์</div></div>
       </div>
       <nav id="rtNav">
         <button type="button" class="rt-nav-item active" data-page="overview">📊 ภาพรวม</button>
         <button type="button" class="rt-nav-item" data-page="broker" data-role="broker" hidden>🧑‍💼 รอบจัดหาของหยง</button>
         <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🧾 ความต้องการซื้อข้าว</button>
-        <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>📍 จุดรับข้าว</button>
+        <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>🏭 โรงงาน / จุดรับสินค้า</button>
+        <button type="button" class="rt-nav-item" data-page="forecast" data-role="exporter" hidden>📅 พยากรณ์ความต้องการรายเดือน</button>
+        <button type="button" class="rt-nav-item" data-page="sources" data-role="exporter" hidden>🔎 แหล่งสินค้าพร้อมขาย</button>
+        <button type="button" class="rt-nav-item" data-page="supply" data-role="supplier" hidden>🌽 สินค้าพร้อมขาย / กำลังผลิต</button>
         <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
         <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
@@ -61,7 +64,7 @@
     </aside>
     <div class="rt-main">
       <header class="app-header">
-        <div class="brand"><span>ระบบรวบรวมข้าว — ส่งออกและในประเทศ</span></div>
+        <div class="brand"><span>ระบบจัดซื้อสินค้าเกษตร — ข้าว · วัตถุดิบอาหารสัตว์</span></div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
           <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
@@ -166,11 +169,13 @@
         </div>
 
         <div data-page-content="points" style="display:none;">
-          <div class="section-title">📍 จุดรับข้าวของผู้ส่งออก</div>
+          <div class="section-title">🏭 โรงงาน / จุดรับสินค้า</div>
           <div id="pointList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+          <div class="section-title" style="margin-top:18px;">ข้อมูลโรงงาน (ใช้กับพยากรณ์ความต้องการและการจัดซื้อวัตถุดิบ)</div>
+          <div id="factoryList"><div class="loading-line">กำลังโหลด…</div></div>
           <form id="pointForm" class="panel" style="margin-top:12px;">
             <div class="form-grid">
-              <div class="field"><label for="ptName">ชื่อจุดรับข้าว</label><input type="text" id="ptName" maxlength="120" required /></div>
+              <div class="field"><label for="ptName">ชื่อโรงงาน / จุดรับสินค้า</label><input type="text" id="ptName" maxlength="120" required /></div>
               <div class="field full"><label for="ptAddress">ที่อยู่</label><input type="text" id="ptAddress" maxlength="500" required /></div>
               <div class="field"><label for="ptProvince">จังหวัด</label><input type="text" id="ptProvince" maxlength="100" required /></div>
               <div class="field"><label for="ptOpen">เวลาเริ่มรับ</label><input type="time" id="ptOpen" value="08:00" /></div>
@@ -182,7 +187,7 @@
               <div class="field"><label for="ptPhone">เบอร์โทร</label><input type="tel" id="ptPhone" maxlength="20" required /></div>
               <div class="field"><label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="ptWeigh" style="width:auto;" /> มีเครื่องชั่งรถ</label></div>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm">เพิ่มจุดรับข้าว</button>
+            <button type="submit" class="btn btn-primary btn-sm">เพิ่มโรงงาน / จุดรับสินค้า</button>
           </form>
         </div>
 
@@ -285,6 +290,87 @@
           <div id="allocList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
+        <div data-page-content="forecast" style="display:none;">
+          <div class="section-title">📅 พยากรณ์ความต้องการใช้วัตถุดิบรายเดือน</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            บันทึกปริมาณที่คาดว่าจะใช้ รายโรงงาน รายสินค้า รายเดือน · <strong>เป็นข้อมูลลับของบริษัท ผู้ขายและคู่แข่งไม่เห็น</strong> ·
+            ร่าง → อนุมัติ (แก้ไขหลังอนุมัติ = ฉบับแก้ไขใหม่ ต้องอนุมัติอีกครั้ง) · ทีมงาน AgroLink เห็นเฉพาะยอดรวมทั้งประเทศของรายการที่อนุมัติแล้ว ·
+            พยากรณ์แยกจากความต้องการซื้อจริง — การเผยแพร่เป็นความต้องการซื้อจะเปิดในขั้นถัดไป
+          </p>
+          <form id="fcForm" class="panel">
+            <input type="hidden" id="fcId" />
+            <div class="form-grid">
+              <div class="field"><label for="fcPoint">โรงงาน</label><select id="fcPoint"></select></div>
+              <div class="field"><label for="fcCommodity">วัตถุดิบ</label><select id="fcCommodity"></select></div>
+              <div class="field"><label for="fcGrade">เกรด (ถ้ามี)</label><input type="text" id="fcGrade" maxlength="80" /></div>
+              <div class="field"><label for="fcMonth">เดือน</label><input type="month" id="fcMonth" required /></div>
+              <div class="field"><label for="fcUnit">หน่วย</label><select id="fcUnit"></select></div>
+              <div class="field"><label for="fcEst">ปริมาณที่คาดว่าจะใช้</label><input type="number" id="fcEst" min="0.001" step="0.001" required /></div>
+              <div class="field"><label for="fcMin">ขั้นต่ำ (ถ้ามี)</label><input type="number" id="fcMin" min="0.001" step="0.001" /></div>
+              <div class="field"><label for="fcMax">สูงสุด (ถ้ามี)</label><input type="number" id="fcMax" min="0.001" step="0.001" /></div>
+              <div class="field"><label for="fcPrice">ราคาเป้าหมาย บาท/ตัน (ภายใน)</label><input type="number" id="fcPrice" min="1" step="0.01" /></div>
+              <div class="field"><label for="fcBy">ต้องการรับภายใน</label><input type="date" id="fcBy" /></div>
+              <div class="field full"><label for="fcQuality">ข้อกำหนดคุณภาพ</label><input type="text" id="fcQuality" maxlength="1000" placeholder="เช่น ความชื้นไม่เกิน 14.5% · โปรตีนไม่ต่ำกว่า 46%" /></div>
+              <div class="field full"><label for="fcNote">หมายเหตุ</label><input type="text" id="fcNote" maxlength="500" /></div>
+            </div>
+            <div id="fcSpec" class="detail-line muted"></div>
+            <button type="submit" class="btn btn-primary btn-sm" id="fcSubmit">บันทึกพยากรณ์ (ร่าง)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="fcCancel" hidden>ยกเลิกการแก้ไข</button>
+          </form>
+          <div class="action-row" style="margin-top:14px;"><label for="fcYear" style="font-size:13px;">ปี</label><select id="fcYear" style="max-width:120px;"></select></div>
+          <div id="fcSummary"></div>
+          <div id="fcList"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
+        <div data-page-content="sources" style="display:none;">
+          <div class="section-title">🔎 แหล่งสินค้าพร้อมขาย</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            สินค้าที่ผู้ขายซึ่งผ่านการยืนยัน (KYB) ประกาศไว้ ทั้งที่มีพร้อมส่งและที่คาดว่าจะมี · ราคาเป็นราคาชี้นำของผู้ขาย ยังไม่ใช่ข้อเสนอผูกพัน
+          </p>
+          <div class="action-row">
+            <select id="srcCommodity" style="max-width:260px;"></select>
+            <input type="text" id="srcProvince" placeholder="จังหวัด" style="max-width:180px;" />
+            <button type="button" class="btn btn-primary btn-sm" id="srcSearch">ค้นหา</button>
+          </div>
+          <div id="srcList"></div>
+        </div>
+
+        <div data-page-content="supply" style="display:none;">
+          <div class="section-title">🌽 สินค้าพร้อมขาย / กำลังผลิต</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ประกาศสินค้าที่มีพร้อมขายและที่คาดว่าจะมี ให้ผู้ซื้อที่ผ่านการยืนยันค้นหาได้ (ข้าว และวัตถุดิบอาหารสัตว์) · ใช้หน่วยไหนก็ได้ ระบบแปลงเป็นตันให้เปรียบเทียบ ·
+            พักหรือปิดประกาศได้ทุกเมื่อ
+          </p>
+          <div class="panel" id="profilePanel">
+            <div class="detail-line" style="font-weight:700;">ประเภทผู้ขาย</div>
+            <div id="profileTypes" style="display:flex; flex-wrap:wrap; gap:6px 16px; font-size:14px; margin:6px 0;"></div>
+            <div class="field"><label for="profileDesc">แนะนำกิจการสั้น ๆ</label><input type="text" id="profileDesc" maxlength="1000" /></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="profileSave">บันทึกประเภทผู้ขาย</button>
+          </div>
+          <form id="supForm" class="panel" style="margin-top:12px;">
+            <input type="hidden" id="supId" />
+            <div class="form-grid">
+              <div class="field"><label for="supCommodity">สินค้า</label><select id="supCommodity"></select></div>
+              <div class="field"><label for="supGrade">เกรด</label><input type="text" id="supGrade" maxlength="80" /></div>
+              <div class="field"><label for="supUnit">หน่วย</label><select id="supUnit"></select></div>
+              <div class="field"><label for="supAvail">มีพร้อมขาย</label><input type="number" id="supAvail" min="0" step="0.001" required /></div>
+              <div class="field"><label for="supExpected">คาดว่าจะมีเพิ่ม</label><input type="number" id="supExpected" min="0" step="0.001" /></div>
+              <div class="field"><label for="supMoq">สั่งขั้นต่ำ</label><input type="number" id="supMoq" min="0" step="0.001" /></div>
+              <div class="field"><label for="supPrice">ราคาชี้นำ บาท/ตัน</label><input type="number" id="supPrice" min="1" step="0.01" /></div>
+              <div class="field"><label for="supBasis">ราคา</label><select id="supBasis"><option value="ex_warehouse">หน้าคลัง</option><option value="delivered">ส่งถึงผู้ซื้อ</option></select></div>
+              <div class="field"><label for="supFrom">พร้อมส่งตั้งแต่</label><input type="date" id="supFrom" /></div>
+              <div class="field"><label for="supLocation">คลัง / ที่ตั้งสินค้า</label><input type="text" id="supLocation" maxlength="300" required /></div>
+              <div class="field"><label for="supProvince">จังหวัด</label><input type="text" id="supProvince" maxlength="100" required /></div>
+              <div class="field"><label for="supCert">ใบรับรองคุณภาพ</label><input type="text" id="supCert" maxlength="300" placeholder="เช่น COA ทุกล็อต / GMP" /></div>
+              <div class="field full"><label for="supSource">แหล่งผลิต</label><input type="text" id="supSource" maxlength="300" placeholder="เช่น เกษตรกรสมาชิก อ.ตาคลี / นำเข้าจากบราซิล" /></div>
+              <div class="field full"><label for="supNote">หมายเหตุ</label><input type="text" id="supNote" maxlength="500" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="supSubmit">ประกาศสินค้า</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="supCancel" hidden>ยกเลิกการแก้ไข</button>
+          </form>
+          <div id="supList" style="margin-top:12px;"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="finance" style="display:none;">
           <div class="section-title">💰 สินเชื่อเพื่อรับซื้อข้าว</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -340,6 +426,7 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/rice-ops.js"></script>
   <script src="js/rice-finance.js"></script>
+  <script src="js/rice-commodity.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

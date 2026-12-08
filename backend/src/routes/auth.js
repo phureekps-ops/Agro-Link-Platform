@@ -73,6 +73,8 @@ const ORG_SELF_REGISTER_TYPES = [
   'Mill',
   // Added 2026-12 — ระบบรวบรวมข้าว ระยะ 1 (grant_rice_procurement.sql): ผู้รวบรวมข้าว/ลานรับซื้อ
   'RiceCollector',
+  // Added 2026-12 — ระบบจัดซื้อวัตถุดิบอาหารสัตว์ F1 (grant_feed_procurement_f1.sql): ผู้ขายวัตถุดิบอาหารสัตว์ (บทบาทรวม)
+  'FeedSupplier',
 ];
 
 // Added 2026-09-06, three explicit requests in sequence: first Buyer,

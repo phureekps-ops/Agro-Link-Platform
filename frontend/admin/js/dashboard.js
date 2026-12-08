@@ -27,6 +27,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",
   "rice-control": "Control Tower ข้าว",
+  commodities: "สินค้า & ความต้องการวัตถุดิบ",
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
@@ -120,7 +121,7 @@ const KYB_STATUS_LABEL = { Pending: "รอตรวจสอบ", Verified: "�
 // migrated.
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
-  RiceBroker: "หยง/นายหน้าข้าวสาร", RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
+  RiceBroker: "หยง/นายหน้าข้าวสาร", RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   TractorService: "บริการรถไถ", DroneService: "บริการโดรน/ฉีดพ่นสารเคมี", HarvesterService: "บริการรถเกี่ยวข้าว",
   TruckService: "บริการรถบรรทุก", DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",
@@ -2164,6 +2165,7 @@ const GROUP_BUY_CATEGORY_LABEL_TH = {
   produce: "ผลผลิตทางการเกษตร",
   processed_good: "สินค้าแปรรูป",
   machinery_service: "บริการเครื่องจักรกล",
+  feed_material: "วัตถุดิบอาหารสัตว์",
   other: "อื่นๆ",
 };
 const GROUP_BUY_STATUS_LABEL_TH = {
@@ -2501,6 +2503,7 @@ const SPEC_ERR_TH = {
   spec_version_immutable: "เวอร์ชันที่เปิดใช้แล้วแก้ไม่ได้ — ออกเวอร์ชันใหม่",
   spec_draft_exists: "มีฉบับร่างของรหัสนี้อยู่แล้ว — แก้ฉบับร่างนั้นแทน",
   spec_parameters_required: "ต้องมีคุณสมบัติอย่างน้อย 1 รายการก่อนเปิดใช้",
+  invalid_parameter_target: "ค่าเป้าหมายต้องอยู่ระหว่างค่าต่ำสุดและสูงสุด", invalid_parameter_method: "วิธีทดสอบยาวเกิน 100 ตัวอักษร",
   invalid_deduct_percent: "หัก %/หน่วย ต้องอยู่ระหว่าง 0–100", invalid_reject_deviation: "ค่าปฏิเสธต้องมากกว่า 0",
   invalid_price_adjustment: "สูตรปรับราคาไม่ถูกต้อง (เกณฑ์ B ต้องไม่เกิน C · น้ำหนัก 0–20% · เวลาตอบ 1–336 ชม.)",
   spec_not_draft: "เปิดใช้ได้เฉพาะฉบับร่าง",
@@ -2512,12 +2515,14 @@ function specParamRow(p) {
   const v = p || {};
   const cell = "display:flex; flex-direction:column; gap:2px; font-size:12px;";
   return `
-    <div data-spec-param style="display:grid; grid-template-columns:80px minmax(140px,2fr) 60px 90px 90px 90px 90px auto; gap:8px; align-items:end; padding:6px 0; border-bottom:1px dashed #ddd;">
+    <div data-spec-param style="display:grid; grid-template-columns:80px minmax(140px,2fr) 60px 80px 80px 80px minmax(110px,1fr) 80px 80px auto; gap:8px; align-items:end; padding:6px 0; border-bottom:1px dashed #ddd;">
       <label style="${cell}">รหัส<input type="text" data-sp="key" maxlength="20" value="${escapeHtml(v.key || "")}" placeholder="เช่น N" /></label>
       <label style="${cell}">ชื่อคุณสมบัติ<input type="text" data-sp="name" maxlength="100" value="${escapeHtml(v.name || "")}" /></label>
       <label style="${cell}">หน่วย<input type="text" data-sp="unit" maxlength="20" value="${escapeHtml(v.unit || "")}" placeholder="%" /></label>
       <label style="${cell}">ค่าต่ำสุด<input type="number" step="any" data-sp="min" value="${v.min == null ? "" : v.min}" /></label>
       <label style="${cell}">ค่าสูงสุด<input type="number" step="any" data-sp="max" value="${v.max == null ? "" : v.max}" /></label>
+      <label style="${cell}">ค่าเป้าหมาย<input type="number" step="any" data-sp="target" value="${v.target == null ? "" : v.target}" placeholder="-" /></label>
+      <label style="${cell}">วิธีทดสอบ<input type="text" maxlength="100" data-sp="method" value="${escapeHtml(v.method || "")}" placeholder="เช่น AOAC" /></label>
       <label style="${cell}">หัก %/หน่วย<input type="number" step="any" min="0" max="100" data-sp="deduct_percent" value="${v.deduct_percent == null ? "" : v.deduct_percent}" placeholder="-" /></label>
       <label style="${cell}">ปฏิเสธเมื่อเกิน<input type="number" step="any" min="0" data-sp="reject_deviation" value="${v.reject_deviation == null ? "" : v.reject_deviation}" placeholder="-" /></label>
       <div style="display:flex; gap:8px; align-items:center; padding-bottom:6px;">
@@ -2590,7 +2595,7 @@ document.getElementById("specForm").addEventListener("submit", async (e) => {
     const n = (k) => (f(k).value.trim() === "" ? null : Number(f(k).value));
     return {
       key: f("key").value.trim(), name: f("name").value.trim(), unit: f("unit").value.trim(), min: n("min"), max: n("max"), required: f("required").checked,
-      deduct_percent: n("deduct_percent"), reject_deviation: n("reject_deviation"),
+      deduct_percent: n("deduct_percent"), reject_deviation: n("reject_deviation"), target: n("target"), method: f("method").value.trim(),
     };
   }).filter((p) => p.key || p.name);
   const body = {

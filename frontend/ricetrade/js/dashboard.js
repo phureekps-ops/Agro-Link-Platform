@@ -63,7 +63,8 @@ const errText = (err) => {
   if (b.error === "delivery_exceeds_order") return `${ERR[b.error]} (ส่งได้อีก ${num(b.remaining)} ตัน)`;
   if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;
   if (b.error === "allocation_invalid") return (b.errors || []).map((e) => (ALLOC_ERR[e.code] ? ALLOC_ERR[e.code](e) : e.code)).join(" · ");
-  const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error]) || null;
+  const ops = (typeof OPS_ERR !== "undefined" && OPS_ERR[b.error]) || (typeof FIN_ERR !== "undefined" && FIN_ERR[b.error])
+    || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -84,7 +85,7 @@ const badge = (map, s) => { const [l, c] = map[s] || [s, "status-pending"]; retu
 const table = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const RICE_TYPE = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
 const FORM_TH = { milled: "ข้าวสาร", paddy: "ข้าวเปลือก" };
-const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม" };
+const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์" };
 const DSTATE = { recorded: ["รอผู้ซื้อยืนยัน", "status-pending"], confirmed: ["ผู้ซื้อรับแล้ว", "status-approved"], disputed: ["โต้แย้ง", "status-declined"] };
 const commText = (r) => (r.commission_type === "percent" ? `${num(r.commission_value)}% ของมูลค่า` : `${money(r.commission_value)} บาท/ตัน`);
 
@@ -114,7 +115,10 @@ function showPage(key) {
 document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => {
   showPage(b.dataset.page);
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
-  const fresh = { overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling() }[b.dataset.page];
+  const fresh = {
+    overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
+    forecast: () => loadForecasts(), supply: () => loadListings(),
+  }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
 document.getElementById("logoutBtn").addEventListener("click", () => API.logout());
@@ -135,10 +139,11 @@ async function loadMe() {
     <div id="roleSummary"></div>`;
   const reloads = [];
   if (ME.roles.broker) reloads.push(initBroker());
-  if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm), loadExporter());
+  if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm).then(initForecast), loadExporter());
   if (ME.roles.supplier) reloads.push(loadCenters().then(loadLots).then(loadMarket), loadAllocations());
   if (ME.roles.carrier) reloads.push(loadTransport());
-  if (ME.roles.supplier) reloads.push(loadFinance());
+  if (ME.roles.supplier) reloads.push(loadFinance(), initSupply());
+  if (ME.roles.exporter) reloads.push(initSources());
   if (ME.roles.lender) reloads.push(loadLending());
   if (ME.roles.billing) reloads.push(loadBilling(), loadRoleSummary());
   await Promise.all(reloads);
@@ -443,8 +448,9 @@ async function loadPoints() {
         <div class="detail-line">${esc(p.address)} จ.${esc(p.province)}</div>
         <div class="detail-line muted">⏰ ${esc(recv(p))} · ${esc(p.contact_name)} ${esc(p.contact_phone)}</div>
         <div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-point-off="${esc(p.point_id)}">เลิกใช้</button></div></div>`).join("")
-      : '<div class="empty-state">ยังไม่มีจุดรับข้าว — เพิ่มด้านล่าง</div>';
+      : '<div class="empty-state">ยังไม่มีโรงงาน / จุดรับสินค้า — เพิ่มด้านล่าง</div>';
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+  if (typeof loadFactories === "function") await loadFactories(); // ข้อมูลโรงงาน (rice-commodity.js)
 }
 document.getElementById("pointList").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-point-off]");
@@ -458,7 +464,7 @@ document.getElementById("pointForm").addEventListener("submit", async (e) => {
     receiving_days: [1, 2, 3, 4, 5, 6], max_vehicle: v("ptVehicle"), max_gross_tons: v("ptGross") ? Number(v("ptGross")) : null,
     contact_name: v("ptContact"), contact_phone: v("ptPhone"), has_weighbridge: document.getElementById("ptWeigh").checked,
   };
-  const r = await run(null, () => API.post("/ricetrade/receiving-points", body), "เพิ่มจุดรับข้าวแล้ว", async () => { await loadPoints(); await loadExporter(); });
+  const r = await run(null, () => API.post("/ricetrade/receiving-points", body), "เพิ่มโรงงาน / จุดรับสินค้าแล้ว", async () => { await loadPoints(); await loadExporter(); });
   if (r) document.getElementById("pointForm").reset();
 });
 async function loadExporter() {

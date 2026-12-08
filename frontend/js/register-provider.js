@@ -61,6 +61,7 @@ const ORG_TYPE_LABEL = {
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",
   RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อข้าว",
+  FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์",
   Logistics: "โลจิสติกส์/ขนส่งทั่วไป",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",
@@ -222,6 +223,7 @@ registerForm.addEventListener("submit", async (e) => {
       RiceBroker: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       RiceCollector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
+      FeedSupplier: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       // Split out of the shared machinery portal into its own dedicated
       // frontend on 2026-09-12 (see frontend/dryingyard/) — listed
       // explicitly here (ahead of the MACHINERY_ORG_TYPES fallback below)

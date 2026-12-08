@@ -95,6 +95,7 @@ async function loadMe(client, orgId) {
       mill: verified && roles.includes('Mill'),
       cooperative: verified && roles.includes('Cooperative'),
       collector: verified && roles.includes('RiceCollector'),
+      feed_supplier: verified && roles.includes('FeedSupplier'),
       supplier: supplierTypes.length > 0,
       carrier: !!carrier,
       lender: verified && roles.includes('Lender'),
@@ -104,7 +105,8 @@ async function loadMe(client, orgId) {
   };
 }
 /** ประเภทผู้ขายข้าวที่ผู้ซื้อเลือกรับข้อเสนอได้ */
-const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector'];
+// FeedSupplier (grant_feed_procurement_f1.sql): ผู้ขายวัตถุดิบอาหารสัตว์ — บทบาทรวมของผู้นำเข้า ผู้ค้าส่ง โรงงานแปรรูป กลุ่มเกษตรกร
+const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier'];
 /** ผู้ขายรายนี้เสนอในรอบนี้ได้ด้วยบทบาทใด (null = ไม่ได้) */
 const eligibleAs = (me, r) => (me.supplier_types || []).find((t) => (r.supplier_types || ['Mill']).includes(t)) || null;
 const need = (me, role) => {
