@@ -233,7 +233,7 @@ router.get('/supply', wrap(async (req, res) => {
     return (await c.query(
       `SELECT ${LISTING_COLS}, o.org_name AS supplier_name, COALESCE(sp.subtypes, '{}') AS supplier_subtypes,
               (SELECT array_agg(r.role_type ORDER BY r.role_type) FROM identity.organization_role r
-                WHERE r.org_id = o.org_id AND r.status = 'Verified' AND r.role_type IN ('Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier')) AS supplier_roles
+                WHERE r.org_id = o.org_id AND r.status = 'Verified' AND r.role_type IN ('Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier', 'InputSupplier')) AS supplier_roles
          FROM ${LISTING_FROM} JOIN identity.organization o ON o.org_id = l.org_id
          LEFT JOIN procurement.supplier_profile sp ON sp.org_id = l.org_id
         WHERE l.status = 'active' AND o.kyb_status = 'Verified' AND l.org_id <> $1

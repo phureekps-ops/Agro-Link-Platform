@@ -19,13 +19,15 @@ const SUBTYPE_TH = { importer: "ผู้นำเข้า", wholesaler: "ผ�
 const FACTORY_TH = { feed_mill: "โรงงานอาหารสัตว์", integrated_livestock: "ปศุสัตว์ครบวงจร", farm_feed: "ฟาร์มผลิตอาหารสัตว์ใช้เอง", rice_packing: "โรงงานบรรจุข้าว", processing_plant: "โรงงานแปรรูป", export_warehouse: "คลังส่งออก", other: "อื่น ๆ" };
 const FCSTATE = { draft: ["ร่าง", "status-pending"], approved: ["อนุมัติแล้ว", "status-approved"], published: ["เผยแพร่แล้ว", "status-active"], closed: ["ปิดแล้ว", "status-declined"] };
 const LSTATE = { active: ["เปิดอยู่", "status-approved"], paused: ["พักไว้", "status-pending"], closed: ["ปิดแล้ว", "status-declined"] };
-const SUPROLE_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวมข้าว", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์" };
+const SUPROLE_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวมข้าว", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต" };
+// กลุ่มสินค้า (ทะเบียนสินค้า F1 · ปุ๋ย P1) — ใช้ต่อท้ายชื่อในรายการเลือกสินค้า
+const DOMAIN_SUFFIX = { rice: " (ข้าว)", feed: " (วัตถุดิบอาหารสัตว์)", fertilizer: " (ปุ๋ย)", other: "" };
 const tons = (n) => `${num(n, 3)} ตัน`;
 const monthTh = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString("th-TH", { month: "short", year: "2-digit" });
 let COMMODITIES = [];
 const comById = (id) => COMMODITIES.find((c) => c.commodity_id === id);
 const unitOptions = (c, sel) => (c ? c.units.map((u) => `<option value="${esc(u.unit_code)}"${u.unit_code === sel ? " selected" : ""}>${esc(u.name_th)}${u.unit_code === "ton" ? "" : ` (= ${num(u.tons_per_unit, 6)} ตัน)`}</option>`).join("") : "");
-const commodityOptions = (withAll) => (withAll ? '<option value="">— ทุกสินค้า —</option>' : "") + COMMODITIES.map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${c.domain === "feed" ? "" : " (ข้าว)"}</option>`).join("");
+const commodityOptions = (withAll) => (withAll ? '<option value="">— ทุกสินค้า —</option>' : "") + COMMODITIES.map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${DOMAIN_SUFFIX[c.domain] || ""}</option>`).join("");
 async function loadCommodities() {
   if (COMMODITIES.length) return;
   COMMODITIES = await API.get("/ricetrade/commodities");

@@ -3738,7 +3738,8 @@ router.get('/feed-demand', async (req, res, next) => {
         `SELECT (SELECT count(DISTINCT f.buyer_org_id) FROM procurement.demand_forecast f WHERE f.status IN ('approved', 'published')) AS buyers,
                 (SELECT count(*) FROM procurement.buyer_factory) AS factories,
                 (SELECT count(DISTINCT l.org_id) FROM procurement.supply_listing l WHERE l.status = 'active') AS suppliers,
-                (SELECT count(*) FROM identity.organization_role r WHERE r.role_type = 'FeedSupplier' AND r.status = 'Verified') AS feed_suppliers`,
+                (SELECT count(*) FROM identity.organization_role r WHERE r.role_type = 'FeedSupplier' AND r.status = 'Verified') AS feed_suppliers,
+                (SELECT count(*) FROM identity.organization_role r WHERE r.role_type = 'InputSupplier' AND r.status = 'Verified') AS input_suppliers`,
       )).rows[0];
       return { year: y, counts, by_month: byMonth, by_commodity: byCommodity };
     });

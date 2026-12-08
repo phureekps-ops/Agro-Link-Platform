@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — ระบบจัดซื้อสินค้าเกษตร (ข้าว · วัตถุดิบอาหารสัตว์)</title>
+<title>AgroLink — ระบบจัดซื้อสินค้าเกษตร (ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -64,7 +64,7 @@
     </aside>
     <div class="rt-main">
       <header class="app-header">
-        <div class="brand"><span>ระบบจัดซื้อสินค้าเกษตร — ข้าว · วัตถุดิบอาหารสัตว์</span></div>
+        <div class="brand"><span>ระบบจัดซื้อสินค้าเกษตร — ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย</span></div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
           <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
@@ -117,7 +117,7 @@
         </div>
 
         <div data-page-content="exporter" style="display:none;">
-          <div class="section-title">📝 เปิดความต้องการซื้อ — ข้าว หรือวัตถุดิบอาหารสัตว์ (ไม่ผ่านหยง)</div>
+          <div class="section-title">📝 เปิดความต้องการซื้อ — ข้าว วัตถุดิบอาหารสัตว์ หรือปุ๋ย (ไม่ผ่านหยง)</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ระบุชนิดข้าว ปริมาณ คุณภาพ และกำหนดส่ง → โรงสี / สหกรณ์ / ผู้รวบรวมที่ท่านเชิญเสนอราคาจากสต็อกของตน (ห้ามเสนอเกินสต็อกที่มี)
             → ปิดรับแล้วระบบจัดสรรหลายแหล่งด้วยคะแนนจับคู่ (คุณภาพ 30% · ราคา 25% · ค่าขนส่ง 15% · ความพร้อมปริมาณ 15% · ประวัติส่งมอบ 15%)
@@ -145,6 +145,7 @@
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="Cooperative" checked style="width:auto;" /> สหกรณ์</label>
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="RiceCollector" style="width:auto;" /> ผู้รวบรวม/ลานรับซื้อ</label>
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="FeedSupplier" style="width:auto;" /> ผู้ขายวัตถุดิบอาหารสัตว์</label>
+                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="InputSupplier" style="width:auto;" /> ผู้จำหน่ายปัจจัยการผลิต (ปุ๋ย)</label>
                 </div></div>
               <div class="field"><label for="rqKind">รูปแบบสัญญา</label><select id="rqKind"><option value="spot">ซื้อครั้งเดียว</option><option value="standing">สัญญาต่อเนื่อง (แบ่งงวดส่ง)</option></select></div>
               <div class="field"><label for="rqMethod">วิธีจัดสรร</label><select id="rqMethod"><option value="score">คะแนนจับคู่ (แนะนำ)</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
@@ -350,7 +351,7 @@
         <div data-page-content="supply" style="display:none;">
           <div class="section-title">🌽 สินค้าพร้อมขาย / กำลังผลิต</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ประกาศสินค้าที่มีพร้อมขายและที่คาดว่าจะมี ให้ผู้ซื้อที่ผ่านการยืนยันค้นหาได้ (ข้าว และวัตถุดิบอาหารสัตว์) · ใช้หน่วยไหนก็ได้ ระบบแปลงเป็นตันให้เปรียบเทียบ ·
+            ประกาศสินค้าที่มีพร้อมขายและที่คาดว่าจะมี ให้ผู้ซื้อที่ผ่านการยืนยันค้นหาได้ (ข้าว วัตถุดิบอาหารสัตว์ และปุ๋ย) · ใช้หน่วยไหนก็ได้ ระบบแปลงเป็นตันให้เปรียบเทียบ ·
             พักหรือปิดประกาศได้ทุกเมื่อ
           </p>
           <div class="panel" id="profilePanel">

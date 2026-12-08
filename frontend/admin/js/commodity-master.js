@@ -3,8 +3,8 @@
 (function commodityMaster() {
   const listEl = document.getElementById("commodityList");
   if (!listEl) return;
-  const CAT_TH = { grain: "ธัญพืช", energy: "พลังงาน", protein: "โปรตีน", protein_energy: "โปรตีน/พลังงาน", by_product: "ผลพลอยได้", fat: "ไขมัน", mineral: "แร่ธาตุ", other: "อื่น ๆ" };
-  const DOMAIN_TH = { rice: "ข้าว", feed: "วัตถุดิบอาหารสัตว์", other: "อื่น ๆ" };
+  const CAT_TH = { grain: "ธัญพืช", energy: "พลังงาน", protein: "โปรตีน", protein_energy: "โปรตีน/พลังงาน", by_product: "ผลพลอยได้", fat: "ไขมัน", mineral: "แร่ธาตุ", chemical_fertilizer: "ปุ๋ยเคมี", organic_fertilizer: "ปุ๋ยอินทรีย์", other: "อื่น ๆ" };
+  const DOMAIN_TH = { rice: "ข้าว", feed: "วัตถุดิบอาหารสัตว์", fertilizer: "ปุ๋ย", other: "อื่น ๆ" };
   const ERR = {
     invalid_code: "รหัสใช้ตัวพิมพ์ใหญ่ ตัวเลข และ - (2–40 ตัว)", code_exists: "รหัสนี้มีอยู่แล้ว", invalid_name_th: "กรอกชื่อไทย", invalid_category: "เลือกหมวด",
     spec_not_found: "ไม่พบแม่แบบคุณภาพ", invalid_unit_code: "รหัสหน่วยใช้ a-z 0-9 _", invalid_unit_name: "กรอกชื่อหน่วย", invalid_tons_per_unit: "ค่าแปลงเป็นตันต้องมากกว่า 0",
@@ -23,7 +23,7 @@
   async function loadSpecs() {
     const specs = await AgroLinkAdminAPI.get("/admin/product-specs").catch(() => []);
     document.getElementById("cmSpec").innerHTML = '<option value="">— ไม่ผูก —</option>' + specs
-      .filter((s) => s.status === "active" && ["feed_material", "produce", "processed_good"].includes(s.category))
+      .filter((s) => s.status === "active" && ["feed_material", "input_product", "produce", "processed_good"].includes(s.category))
       .map((s) => `<option value="${escapeHtml(s.spec_id)}">${escapeHtml(s.spec_code)} v${s.version} — ${escapeHtml(s.name)}</option>`).join("");
   }
   async function load() {
@@ -57,7 +57,7 @@
       el.innerHTML = `
         <div class="summary-grid" style="margin-bottom:10px;">
           <div class="stat-card"><div class="label">ผู้ซื้อที่ส่งพยากรณ์</div><div class="value" style="font-size:20px;">${d.counts.buyers}</div><div class="sub">โรงงานที่กรอกข้อมูล ${d.counts.factories} แห่ง</div></div>
-          <div class="stat-card"><div class="label">ผู้ขายที่ประกาศสินค้า</div><div class="value" style="font-size:20px;">${d.counts.suppliers}</div><div class="sub">ผู้ขายวัตถุดิบอาหารสัตว์ที่ยืนยันแล้ว ${d.counts.feed_suppliers} ราย</div></div>
+          <div class="stat-card"><div class="label">ผู้ขายที่ประกาศสินค้า</div><div class="value" style="font-size:20px;">${d.counts.suppliers}</div><div class="sub">ผู้ขายวัตถุดิบอาหารสัตว์ที่ยืนยันแล้ว ${d.counts.feed_suppliers} ราย · ผู้จำหน่ายปัจจัยการผลิต ${d.counts.input_suppliers || 0} ราย</div></div>
         </div>
         ${tbl(["สินค้า", "พยากรณ์ทั้งปี", "ผู้ซื้อ", "ประกาศซื้อ", "ทำสัญญา", "ส่งมอบจริง", "คุณภาพการรับ", "พร้อมขายตอนนี้", "คาดว่าจะมีเพิ่ม", "ผู้ขาย", "ส่วนต่าง (พร้อมขาย + คาดว่าจะมี − พยากรณ์)"], d.by_commodity
     .filter((c) => Number(c.forecast_tons) || Number(c.available_tons) || Number(c.expected_tons) || Number(c.published_tons))

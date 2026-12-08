@@ -103,6 +103,7 @@ async function loadMe(client, orgId) {
       cooperative: verified && roles.includes('Cooperative'),
       collector: verified && roles.includes('RiceCollector'),
       feed_supplier: verified && roles.includes('FeedSupplier'),
+      input_supplier: verified && roles.includes('InputSupplier'),
       supplier: supplierTypes.length > 0,
       carrier: !!carrier,
       lender: verified && roles.includes('Lender'),
@@ -113,7 +114,8 @@ async function loadMe(client, orgId) {
 }
 /** ประเภทผู้ขายข้าวที่ผู้ซื้อเลือกรับข้อเสนอได้ */
 // FeedSupplier (grant_feed_procurement_f1.sql): ผู้ขายวัตถุดิบอาหารสัตว์ — บทบาทรวมของผู้นำเข้า ผู้ค้าส่ง โรงงานแปรรูป กลุ่มเกษตรกร
-const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier'];
+// InputSupplier (grant_fertilizer_procurement_p1.sql): ผู้จำหน่ายปัจจัยการผลิต (บทบาทเดิมของแพลตฟอร์ม) เสนอขายปุ๋ยในความต้องการซื้อ
+const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier', 'InputSupplier'];
 /** ผู้ขายรายนี้เสนอในรอบนี้ได้ด้วยบทบาทใด (null = ไม่ได้) */
 const eligibleAs = (me, r) => (me.supplier_types || []).find((t) => (r.supplier_types || ['Mill']).includes(t)) || null;
 /** เสนอในรอบนี้ได้ด้วยบทบาทใด — รอบเชิญเฉพาะราย/ซื้อตรง: ต้องอยู่ในรายชื่อที่ผู้ซื้อเชิญ (grant_feed_procurement_f2.sql) */
@@ -332,12 +334,14 @@ function readRound(b) {
 }
 
 /** ข้อมูลผู้ซื้อของระบบรวบรวมข้าว (ใช้ทั้งหยงเปิดรอบและผู้ซื้อเปิดเอง) */
-function readBuyerExtras(b, { defaultMethod, isRice = true }) {
+/** ประเภทผู้ขายเริ่มต้นตามกลุ่มสินค้า (ผู้ซื้อเลือกเองได้) — ปุ๋ย: ผู้จำหน่ายปัจจัยการผลิต + สหกรณ์ · อื่น ๆ: ผู้ขายสินค้าเกษตรทุกประเภท */
+const defaultSupplierTypes = (domain) => (domain === 'fertilizer' ? ['InputSupplier', 'Cooperative'] : SUPPLIER_TYPES.filter((t) => t !== 'InputSupplier'));
+function readBuyerExtras(b, { defaultMethod, isRice = true, domain = null }) {
   if (!isRice) {
-    // สินค้าอื่นที่ไม่ใช่ข้าว: ไม่มีรูปแบบ/ชนิด/พันธุ์ข้าว · เปิดรับผู้ขายทุกประเภทเป็นค่าเริ่มต้น
+    // สินค้าอื่นที่ไม่ใช่ข้าว: ไม่มีรูปแบบ/ชนิด/พันธุ์ข้าว · ประเภทผู้ขายเริ่มต้นตามกลุ่มสินค้า
     const x = readBuyerExtras({
       ...b, product_form: 'milled', rice_type: null, variety: null,
-      supplier_types: Array.isArray(b.supplier_types) && b.supplier_types.length ? b.supplier_types : SUPPLIER_TYPES,
+      supplier_types: Array.isArray(b.supplier_types) && b.supplier_types.length ? b.supplier_types : defaultSupplierTypes(domain),
     }, { defaultMethod });
     return { ...x, form: null, riceType: null, variety: null };
   }
@@ -1125,7 +1129,7 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
   const p = await readProcurement(client, me, b);
   const product = str(b.product_description) || `${p.com.name_th}${p.grade ? ` ${p.grade}` : ''}`;
   const v = readRound({ ...b, quantity: p.tons, product_description: product, exporter_org_id: me, commission_type: 'per_ton', commission_value: 0 });
-  const x = readBuyerExtras(b, { defaultMethod: 'score', isRice: p.isRice });
+  const x = readBuyerExtras(b, { defaultMethod: 'score', isRice: p.isRice, domain: p.com.domain });
   const sched = checkSchedule(x, v);
   const pointId = str(b.receiving_point_id);
   if (!UUID_RE.test(pointId)) fail(400, 'receiving_point_required');

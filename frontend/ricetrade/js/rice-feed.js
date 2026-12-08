@@ -20,6 +20,10 @@ const FEED_ERR = {
 const PMETHOD_TH = { open: "เปิดทั่วไป", invited: "เชิญเฉพาะราย", reverse_auction: "ประมูลลดราคา", direct: "ซื้อตรง" };
 const TECH = { pending: ["รอประเมินเทคนิค", "status-pending"], pass: ["ผ่านเทคนิค", "status-approved"], fail: ["ไม่ผ่านเทคนิค", "status-declined"] };
 const isRiceRound = (r) => !r.commodity_domain || r.commodity_domain === "rice";
+/** ประเภทผู้ขายที่ติ๊กไว้ก่อนตามกลุ่มสินค้า (ผู้ซื้อแก้ได้) — ตรงกับค่าเริ่มต้นฝั่ง backend */
+const defaultSupTypes = (com) => (!com || com.domain === "rice" ? ["Mill", "Cooperative"]
+  : (com.domain === "fertilizer" ? ["InputSupplier", "Cooperative"] : ["FeedSupplier", "Cooperative"]));
+const DOMAIN_ICON = { feed: "🌽", fertilizer: "🌱", other: "📦" };
 const pf = (k, n) => document.querySelector(`[data-pf="${n}"][data-k="${CSS.escape(k)}"]`);
 
 // ---------------------------------------------------------------- ส่วนวิธีจัดซื้อ (ใช้กับฟอร์มเปิดความต้องการ และการเผยแพร่พยากรณ์)
@@ -61,7 +65,7 @@ async function loadInviteList(k, commodityId) {
   box.innerHTML = '<div class="loading-line">กำลังโหลดรายชื่อผู้ขาย…</div>';
   try {
     const list = await API.get(`/ricetrade/suppliers?commodity_id=${encodeURIComponent(commodityId || "")}`);
-    const ROLE = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบ" };
+    const ROLE = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบ", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต" };
     box.innerHTML = `<div class="detail-line" style="font-weight:600;">เลือกผู้ขายที่จะเชิญ (ผู้ที่ประกาศสินค้านี้อยู่แสดงก่อน)</div>
       <div style="max-height:220px; overflow:auto; border:1px solid var(--gray-200); border-radius:8px; padding:6px 10px;">
       ${list.map((x) => `<label style="display:flex; gap:8px; align-items:center; font-size:13px; padding:2px 0;"><input type="checkbox" data-inv="${esc(x.org_id)}" data-k="${esc(k)}" style="width:auto;">
@@ -104,8 +108,7 @@ function reqCommodityChanged() {
   document.getElementById("rqProc").innerHTML = procFields("rq", rice ? null : com);
   const inv = document.querySelector('[data-pf-invite="rq"]');
   inv.dataset.commodity = com ? com.commodity_id : "";
-  if (!rice) document.querySelectorAll("#reqForm [data-sup]").forEach((c) => { c.checked = c.dataset.sup === "FeedSupplier" || c.dataset.sup === "Cooperative"; });
-  else document.querySelectorAll("#reqForm [data-sup]").forEach((c) => { c.checked = ["Mill", "Cooperative"].includes(c.dataset.sup); });
+  document.querySelectorAll("#reqForm [data-sup]").forEach((c) => { c.checked = defaultSupTypes(com).includes(c.dataset.sup); });
 }
 async function initReqFeed() {
   await loadCommodities();
@@ -113,7 +116,7 @@ async function initReqFeed() {
   if (!sel.options.length) {
     const rice = COMMODITIES.filter((c) => c.domain === "rice");
     const rest = COMMODITIES.filter((c) => c.domain !== "rice");
-    sel.innerHTML = [...rice, ...rest].map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${c.domain === "feed" ? " (วัตถุดิบอาหารสัตว์)" : ""}</option>`).join("");
+    sel.innerHTML = [...rice, ...rest].map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${c.domain === "rice" ? "" : (DOMAIN_SUFFIX[c.domain] || "")}</option>`).join("");
     sel.addEventListener("change", reqCommodityChanged);
   }
   reqCommodityChanged();
@@ -130,10 +133,14 @@ function reqFeedBody() {
 // ---------------------------------------------------------------- การ์ดความต้องการ: สินค้า · วิธีจัดซื้อ
 function feedChips(r) {
   const out = [];
-  if (!isRiceRound(r)) out.push(`<span class="rt-chip">🌽 ${esc(r.commodity_name)}${r.grade ? ` · ${esc(r.grade)}` : ""}</span>`);
+  if (!isRiceRound(r)) out.push(`<span class="rt-chip">${DOMAIN_ICON[r.commodity_domain] || "📦"} ${esc(r.commodity_name)}${r.grade ? ` · ${esc(r.grade)}` : ""}</span>`);
   if (r.procurement_method && r.procurement_method !== "open") out.push(`<span class="rt-chip">${esc(PMETHOD_TH[r.procurement_method])}${r.procurement_method === "reverse_auction" ? ` · ลดครั้งละ ≥ ${money(r.auction_min_decrement)}` : ""}</span>`);
   if (r.technical_eval) out.push('<span class="rt-chip">ประเมินเทคนิคก่อนราคา</span>');
-  if (r.original_unit && r.original_unit !== "ton" && r.original_quantity) out.push(`<span class="muted" style="font-size:12px;">(สั่ง ${num(r.original_quantity, 3)} ${esc(r.original_unit)})</span>`);
+  if (r.original_unit && r.original_unit !== "ton" && r.original_quantity) {
+    const c = (typeof COMMODITIES !== "undefined" ? COMMODITIES : []).find((x) => x.code === r.commodity_code);
+    const u = c && (c.units || []).find((x) => x.unit_code === r.original_unit);
+    out.push(`<span class="muted" style="font-size:12px; margin-right:8px;">(สั่ง ${num(r.original_quantity, 3)} ${esc(u ? u.name_th : r.original_unit)})</span>`);
+  }
   return out.join("");
 }
 function qualityReqText(reqs) {
@@ -228,8 +235,8 @@ function publishForm(f) {
         <div class="field"><label>เปิดรับข้อเสนอนาน</label><select data-pb="dur" data-k="${esc(k)}"><option value="240">4 ชั่วโมง</option><option value="1440" selected>1 วัน</option><option value="4320">3 วัน</option><option value="10080">7 วัน</option></select></div>
         <div class="field"><label>วิธีจัดสรร</label><select data-pb="alloc" data-k="${esc(k)}"><option value="score">คะแนนจับคู่</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
         <div class="field"><label>เงื่อนไขชำระเงิน</label><input type="text" maxlength="500" data-pb="pay" data-k="${esc(k)}"></div>
-        <div class="field full"><label>รับข้อเสนอจาก</label><div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px;">${[["FeedSupplier", "ผู้ขายวัตถุดิบอาหารสัตว์"], ["Cooperative", "สหกรณ์"], ["RiceCollector", "ผู้รวบรวม"], ["Mill", "โรงสี"]]
-    .map(([v, l]) => `<label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-pbs="${v}" data-k="${esc(k)}" style="width:auto;"${["FeedSupplier", "Cooperative"].includes(v) || (com && com.domain === "rice" && v === "Mill") ? " checked" : ""}> ${l}</label>`).join("")}</div></div>
+        <div class="field full"><label>รับข้อเสนอจาก</label><div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px;">${[["FeedSupplier", "ผู้ขายวัตถุดิบอาหารสัตว์"], ["InputSupplier", "ผู้จำหน่ายปัจจัยการผลิต"], ["Cooperative", "สหกรณ์"], ["RiceCollector", "ผู้รวบรวม"], ["Mill", "โรงสี"]]
+    .map(([v, l]) => `<label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-pbs="${v}" data-k="${esc(k)}" style="width:auto;"${defaultSupTypes(com).includes(v) ? " checked" : ""}> ${l}</label>`).join("")}</div></div>
       </div>
       ${procFields(k, com && com.domain !== "rice" ? com : null)}
       <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-pb-save="${esc(f.forecast_id)}">เผยแพร่ — เปิดรับข้อเสนอทันที</button>

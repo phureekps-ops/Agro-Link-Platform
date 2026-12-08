@@ -11,8 +11,8 @@ const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number
 const r3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CATEGORIES = ['grain', 'energy', 'protein', 'protein_energy', 'by_product', 'fat', 'mineral', 'other'];
-const DOMAINS = ['rice', 'feed', 'other'];
+const CATEGORIES = ['grain', 'energy', 'protein', 'protein_energy', 'by_product', 'fat', 'mineral', 'chemical_fertilizer', 'organic_fertilizer', 'other'];
+const DOMAINS = ['rice', 'feed', 'fertilizer', 'other'];
 
 class CommodityError extends Error {
   constructor(status, error, extra = {}) { super(error); this.status = status; this.body = { error, ...extra }; }
