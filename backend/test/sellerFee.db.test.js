@@ -79,7 +79,9 @@ test('ค่าธรรมเนียมการขายจากผู้�
     }, 201)).group_buy_id;
     await call(A.tok, 'POST', `/procurement/group-buys/${gb}/join`, { requested_qty: qa, ...addr('A') }, 201);
     await call(B.tok, 'POST', `/procurement/group-buys/${gb}/join`, { requested_qty: qb, ...addr('B') }, 201);
-    const conv = await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { lead_org_id: A.id, duration_minutes: 60, ...convExtra }, expect);
+    // ประมูลรวมออเดอร์ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — สินค้าทดสอบไม่ตรงมาตรฐานใด ๆ จึงแนบไฟล์มาตรฐานเอง
+    const std = { market_standard_files: [{ filename: 'spec.pdf', content_type: 'application/pdf', file_base64: Buffer.from('%PDF-1.4\n%t\n').toString('base64') }] };
+    const conv = await call(ADMIN, 'POST', `/admin/group-buys/${gb}/convert`, { lead_org_id: A.id, duration_minutes: 60, ...std, ...convExtra }, expect);
     return { gb, conv, aid: conv.auction && conv.auction.auction_id };
   }
 

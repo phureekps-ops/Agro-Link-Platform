@@ -60,6 +60,29 @@ async function recordDirectOpen(c, {
   return row;
 }
 
+/** รอบเพิ่ม (follow-up) ของความต้องการซื้อ: คัดลอกเอกสารประกอบตลาดของรอบหลัก · คืน request_id (รอบหลักไม่มีเอกสาร = null) */
+async function copyTermsToRound(c, parentRoundId, child) {
+  const p = (await c.query(
+    `SELECT q.org_id, t.spec, t.conditions, t.standard_ids, t.attachments, t.standards_snapshot, t.content_sha256
+       FROM procurement.market_open_request q JOIN procurement.market_terms t ON t.request_id = q.request_id
+      WHERE q.round_id = $1 ORDER BY q.created_at DESC LIMIT 1`, [parentRoundId],
+  )).rows[0];
+  if (!p) return null;
+  const minutes = Math.max(5, Math.min(43200, Math.round((new Date(child.closes_at) - new Date(child.starts_at)) / 60e3)));
+  const q = (await c.query(
+    `INSERT INTO procurement.market_open_request (kind, org_id, round_id, duration_minutes, status, decided_at, decided_by, opened_starts_at, opened_closes_at, auto_opened)
+     VALUES ('sourcing_round', $1, $2, $3, 'approved', now(), 'auto:follow_up', $4, $5, true) RETURNING request_id`,
+    [p.org_id, child.round_id, minutes, new Date(child.starts_at).toISOString(), new Date(child.closes_at).toISOString()],
+  )).rows[0];
+  await c.query(
+    `INSERT INTO procurement.market_terms (request_id, spec, conditions, standard_ids, attachments, standards_snapshot, content_sha256, updated_by, finalized_at, finalized_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'system', now(), 'auto:follow_up')`,
+    [q.request_id, JSON.stringify(p.spec), JSON.stringify(p.conditions), p.standard_ids, JSON.stringify(p.attachments || []),
+      p.standards_snapshot ? JSON.stringify(p.standards_snapshot) : null, p.content_sha256],
+  );
+  return q.request_id;
+}
+
 /** ประเภทผู้ขายที่ทีมงานเห็นเป็นตัวเลือกแรกตามหมวดของประกาศ RFQ (other = ทุกองค์กร) */
 const RFQ_SELLER_ROLES = {
   input_product: ['InputSupplier', 'FeedSupplier'],
@@ -297,4 +320,4 @@ async function withdraw(c, requestId, orgId) {
   return (await c.query(`UPDATE procurement.market_open_request SET status = 'withdrawn', decided_at = now(), decided_by = 'coop' WHERE request_id = $1 RETURNING *`, [requestId])).rows[0];
 }
 
-module.exports = { needsApproval, requestRfqAuction, requestRound, recordDirectOpen, approve, reject, withdraw, sellerCandidates, sellerRolesOf: sellerRoles, httpErr };
+module.exports = { needsApproval, requestRfqAuction, requestRound, recordDirectOpen, copyTermsToRound, approve, reject, withdraw, sellerCandidates, sellerRolesOf: sellerRoles, httpErr };

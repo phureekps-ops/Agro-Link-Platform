@@ -32,7 +32,7 @@ router.get('/standards', async (req, res, next) => {
   try {
     const g = (k) => String(req.query[k] || '');
     res.json(await db(req, (c) => MT.listStandards(c, {
-      q: req.query.q, requestId: g('request_id'), rfqId: g('rfq_id'), commodityId: g('commodity_id'), text: g('text'), buyerType: g('buyer_type'), domain: g('domain'),
+      q: req.query.q, requestId: g('request_id'), rfqId: g('rfq_id'), commodityId: g('commodity_id'), text: g('text'), buyerType: g('buyer_type'), domain: g('domain'), category: g('category'),
     })));
   } catch (err) { send(res, next, err); }
 });

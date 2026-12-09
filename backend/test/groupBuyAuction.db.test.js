@@ -107,6 +107,12 @@ test('ประมูลซื้อแม่ปุ๋ยร่วม: รวม
     }, 201);
     await db.query(`UPDATE procurement.group_buy SET award_mode = 'lead_settlement' WHERE group_buy_id = $1`, [gb]);
     const auctionId = conv.auction.auction_id;
+    // ประมูลรวมออเดอร์ปุ๋ยแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) · ผู้ขายเปิดดูได้
+    if (label === 'รอบ 1') {
+      assert.ok(conv.market_request_id);
+      const v = await call(S1.tok, 'GET', `/market-terms/${conv.market_request_id}`);
+      assert.ok(v.standards.some((x) => x.code === 'พ.ร.บ.ปุ๋ย พ.ศ. 2518'));
+    }
     await call(S1.tok, 'POST', `/procurement/auctions/${auctionId}/bids`, { bid_price: 15800, bid_quantity: total }, 201);
     await call(S2.tok, 'POST', `/procurement/auctions/${auctionId}/bids`, { bid_price: 15500, bid_quantity: total }, 201);
     // ประมูลแบบปิด: ระหว่างประมูลทั้งผู้ขายและหัวขบวนไม่เห็นราคาต่ำสุด

@@ -425,7 +425,7 @@ router.post('/rounds', wrap(async (req, res) => {
   const v = readRound(req.body || {});
   const x = readBuyerExtras(req.body || {}, { defaultMethod: 'landed_cost' });
   const sched = checkSchedule(x, v);
-  const out = await db(req, async (client) => {
+  const out = await db(req, async (client) => txn(client, async () => {
     const who = await loadMe(client, me);
     need(who, 'broker');
     if (!who.membership || !who.membership.active) fail(403, 'broker_membership_inactive', { membership: who.membership });
@@ -448,7 +448,7 @@ router.post('/rounds', wrap(async (req, res) => {
        VALUES ('RS-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
                $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)
-       RETURNING round_id, round_no, status`,
+       RETURNING round_id, round_no, status, starts_at, duration_minutes`,
       [me, v.exporterOrgId, v.specId, v.product, v.quantity, v.from, v.to, v.vessel, v.packaging, v.payment, v.deduction,
         v.commissionType, v.commissionValue, v.minLot, v.maxMills, v.maxShare, v.duration, v.confirmHours,
         v.startsAt ? v.startsAt.toISOString() : null, x.buyerType, x.form, x.riceType, x.variety, x.target, x.basisPref,
@@ -456,9 +456,18 @@ router.post('/rounds', wrap(async (req, res) => {
     )).rows[0];
     await insertSchedule(client, row.round_id, sched);
     await setTolerance(client, row.round_id, x);
+    // หยงเปิดรอบ: ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — เวลาเปิดจริงปรับตอนผู้ส่งออกตอบรับ
+    const b = req.body || {};
+    const std = await MT.checkRequestStandards(client, { kind: 'sourcing_round', round_id: row.round_id }, { standardIds: b.market_standard_ids, standardFiles: b.market_standard_files });
+    const st = row.starts_at ? new Date(row.starts_at) : new Date();
+    const q = await MA.recordDirectOpen(client, {
+      kind: 'sourcing_round', orgId: me, roundId: row.round_id, startsAt: st, closesAt: new Date(st.getTime() + Number(row.duration_minutes) * 60e3),
+      conditions: Array.isArray(b.market_conditions) ? b.market_conditions : undefined, standards: std,
+    });
+    row.market_request_id = q.request_id;
     await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
     return row;
-  });
+  }));
   res.status(201).json(out);
 }));
 
@@ -566,6 +575,11 @@ router.post('/rounds/:id/accept', wrap(async (req, res) => {
               delivery_address = $3, delivery_province = $4, starts_at = $5, closes_at = $6, exporter_accepted_at = now(),
               updated_at = now()
         WHERE round_id = $1`, [r.round_id, pt.point_id, pt.address, pt.province, startsAt.toISOString(), closesAt.toISOString()],
+    );
+    // เอกสารประกอบตลาด (หยงเปิด): เวลาเปิด/ปิดจริงตอนผู้ส่งออกตอบรับ
+    await client.query(
+      'UPDATE procurement.market_open_request SET opened_starts_at = $2, opened_closes_at = $3 WHERE round_id = $1 AND auto_opened',
+      [r.round_id, startsAt.toISOString(), closesAt.toISOString()],
     );
     await logAccess(client, 'write', 'procurement.sourcing_round', r.round_id);
     return { status: 'open', starts_at: startsAt, closes_at: closesAt };
@@ -739,6 +753,8 @@ router.post('/rounds/:id/follow-up', wrap(async (req, res) => {
         p.buyer_type, p.product_form, p.rice_type, p.variety, p.target_price, p.price_basis_pref, p.supplier_types,
         p.allocation_method, p.contract_kind, p.finance_required],
     )).rows[0];
+    // รอบเพิ่มใช้สเปค มาตรฐาน เงื่อนไขเดิมของรอบหลัก (grant_market_standard_all_buyers.sql)
+    row.market_request_id = await MA.copyTermsToRound(client, p.round_id, row);
     await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
     return { ...row, parent_round_no: p.round_no, shortfall };
   });

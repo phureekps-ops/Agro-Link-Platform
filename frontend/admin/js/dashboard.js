@@ -2426,6 +2426,14 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
       }
       await loadActiveSpecs();
       container.innerHTML = convertFormHtml(groupBuyId, detail.participants, detail);
+      // ประมูลรวมออเดอร์ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql)
+      const sb = container.querySelector(`[data-submit-convert="${groupBuyId}"]`);
+      if (sb && window.AgroLinkMarketTerms) {
+        sb.insertAdjacentHTML("beforebegin", `<div style="margin:8px 0;"><div style="font-weight:700; margin-bottom:4px;">📏 มาตรฐานสินค้า (บังคับ — ผู้ขายเห็นพร้อมประกาศประมูล)</div><div data-convert-standards="${groupBuyId}"></div></div>`);
+        const g = detail.groupBuy || {};
+        AgroLinkMarketTerms.standardsPicker(container.querySelector(`[data-convert-standards="${groupBuyId}"]`),
+          `category=${encodeURIComponent(g.category || "")}&text=${encodeURIComponent(g.product_description || "")}`);
+      }
     } catch (err) {
       container.innerHTML = `<div class="empty-state">โหลดรายชื่อผู้เข้าร่วมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
     }
@@ -2455,6 +2463,14 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
       toast("วัน-เวลาปิดรับราคาต้องหลังเวลาเริ่ม", true);
       return;
     }
+    let std = {};
+    const stdEl = document.querySelector(`[data-convert-standards="${groupBuyId}"]`);
+    if (stdEl && window.AgroLinkMarketTerms) {
+      try { std = await AgroLinkMarketTerms.readPicker(stdEl); } catch (e2) {
+        toast(e2.message === "file_too_large" ? "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" : AgroLinkMarketTerms.ERR_STANDARD, true);
+        return;
+      }
+    }
     const previewText = document.getElementById(`convertClosePreview-${groupBuyId}`).textContent;
     if (!confirm(`ยืนยันแปลงรอบนี้เป็นประกาศประมูลซื้อ?\n${previewText}\nหลังจากนี้จะไม่มีสหกรณ์เข้าร่วมเพิ่มได้อีก`)) return;
     submitBtn.disabled = true;
@@ -2470,6 +2486,7 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         seller_fee_percent: document.getElementById(`convertSellerFee-${groupBuyId}`).value.trim() || null,
         pricing_mode: document.getElementById(`convertPricingMode-${groupBuyId}`).value,
         award_strategy: document.getElementById(`convertAwardStrategy-${groupBuyId}`).value,
+        ...std,
       });
       toast("แปลงเป็นประมูลเรียบร้อยแล้ว");
       await loadGroupBuys();
@@ -2483,6 +2500,8 @@ document.getElementById("groupBuyListSection").addEventListener("click", async (
         spec_not_active: "สเปกที่เลือกยังไม่เปิดใช้",
         invalid_seller_fee_percent: "ค่าธรรมเนียมการขายต้องอยู่ระหว่าง 0–20%",
         multi_seller_requires_sealed: "ผู้ขายหลายรายต้องเลือกรูปแบบประมูลแบบปิด",
+        market_standard_required: "ต้องแนบมาตรฐานสินค้า (เลือกจากรายการ หรือแนบไฟล์)",
+        invalid_standard_ids: "มาตรฐานที่เลือกไม่มีในคลังแล้ว — เปิดฟอร์มใหม่",
       };
       toast("แปลงเป็นประมูลไม่สำเร็จ: " + (CONVERT_ERR_TH[code] || code), true);
       submitBtn.disabled = false;

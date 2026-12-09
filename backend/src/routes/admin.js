@@ -2639,7 +2639,7 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
   if (awardStrategy === 'multi' && bidVisibility !== 'sealed') return res.status(400).json({ error: 'multi_seller_requires_sealed' });
 
   try {
-    const result = await withSessionContext('platform', subjectId, async (client) => {
+    const result = await withSessionContext('platform', subjectId, async (client) => { await client.query('BEGIN'); try { const out = await (async () => {
       const gb = await client.query(
         'SELECT * FROM procurement.group_buy WHERE group_buy_id = $1 FOR UPDATE',
         [id],
@@ -2720,12 +2720,27 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
         [id, leadOrgId, rfqId, subjectId, approvalHours, specId, fee.fee_percent, fee.source, pricingMode, awardStrategy],
       );
 
+      // ประมูลรวมออเดอร์ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — เลือกจากคลัง/ที่ระบบแนะนำ หรือแนบไฟล์
+      //   เอกสารประกอบตลาดผูกกับสหกรณ์หัวขบวน · ผู้ขายเห็นปุ่ม 📋 บนประกาศ
+      const body = req.body || {};
+      // eslint-disable-next-line global-require
+      const MT = require('../lib/marketTerms');
+      // eslint-disable-next-line global-require
+      const MA = require('../lib/marketApproval');
+      const std = await MT.checkRequestStandards(client, { kind: 'rfq_auction', rfq_id: rfqId }, { standardIds: body.market_standard_ids, standardFiles: body.market_standard_files });
+      const mq = await MA.recordDirectOpen(client, {
+        kind: 'rfq_auction', orgId: leadOrgId, rfqId, auctionId: auctionRes.rows[0].auction_id, bidVisibility,
+        startsAt: auctionRes.rows[0].starts_at, closesAt: auctionRes.rows[0].closes_at,
+        conditions: Array.isArray(body.market_conditions) ? body.market_conditions : undefined, standards: std,
+      });
+
       await logAccess(client, 'write', 'procurement.group_buy', id);
       await logAccess(client, 'write', 'procurement.rfq', rfqId);
       return {
         rfqId, auction: auctionRes.rows[0], pricing_mode: pricingMode, award_strategy: awardStrategy, seller_fee: { percent: Number(fee.fee_percent), source: fee.source },
+        market_request_id: mq.request_id,
       };
-    });
+    })(); await client.query(out && out.auction ? 'COMMIT' : 'ROLLBACK'); return out; } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } });
 
     if (result.notFound) return res.status(404).json({ error: 'group_buy_not_found' });
     if (result.wrongStatus) return res.status(409).json({ error: 'group_buy_not_collecting', current_status: result.wrongStatus });
@@ -2737,6 +2752,7 @@ router.post('/group-buys/:id/convert', async (req, res, next) => {
     if (result.specInvalid) return res.status(400).json({ error: 'spec_not_active' });
     return res.status(201).json(result);
   } catch (err) {
+    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
     return next(err);
   }
 });

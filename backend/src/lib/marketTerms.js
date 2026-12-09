@@ -259,6 +259,11 @@ async function access(c, requestId, subject) {
   if (subject.subjectType !== 'organization') throw httpErr(404, 'request_not_found');
   const me = subject.subjectId;
   if (q.org_id === me) return { q, role: 'buyer', editable: q.status === 'pending' };
+  // ความต้องการซื้อที่หยงเปิดให้ผู้ส่งออก: ผู้ส่งออก (ผู้ซื้อ) และหยงเห็นแบบผู้ซื้อ
+  if (q.kind === 'sourcing_round') {
+    const own = (await c.query('SELECT 1 FROM procurement.sourcing_round WHERE round_id = $1 AND (exporter_org_id = $2 OR broker_org_id = $2)', [q.round_id, me])).rows[0];
+    if (own) return { q, role: 'buyer', editable: false };
+  }
   if (q.status !== 'approved') throw httpErr(404, 'request_not_found');
   const ok = (await c.query(
     `SELECT $2::uuid = ANY (q.invited_org_ids)
@@ -413,7 +418,7 @@ async function fileOf(c, q, fileId) {
 }
 
 /** คลังมาตรฐาน (ทุกบทบาทอ่านได้) · suggested = ตรงกับสินค้าของคำขอ */
-async function listStandards(c, { q = '', requestId = null, all = false, rfqId = null, commodityId = null, text = '', buyerType = '', domain = '' } = {}) {
+async function listStandards(c, { q = '', requestId = null, all = false, rfqId = null, commodityId = null, text = '', buyerType = '', domain = '', category = '' } = {}) {
   let suggested = [];
   if (requestId && UUID_RE.test(requestId)) {
     const req = (await c.query('SELECT * FROM procurement.market_open_request WHERE request_id = $1', [requestId])).rows[0];
@@ -430,7 +435,10 @@ async function listStandards(c, { q = '', requestId = null, all = false, rfqId =
         hay: `${str(text).slice(0, 300)} ${cm.name_th}${buyerType === 'export' ? ' ส่งออก export' : ''}`,
       });
     }
-  } else if (['rice', 'feed', 'fertilizer'].includes(domain)) {
+  } else if (category) {
+    // ก่อนแปลงรอบรวมออเดอร์เป็นประมูล: แนะนำตามหมวด + ชื่อสินค้า
+    suggested = await matchStandards(c, { commodity_code: null, domain: /ปุ๋ย/.test(text) ? 'fertilizer' : null, category, hay: str(text).slice(0, 300) });
+    } else if (['rice', 'feed', 'fertilizer'].includes(domain)) {
     // ความต้องการซื้อข้าวที่ไม่ได้เลือกรหัสสินค้า (ข้าวเป็นค่าเริ่มต้นของตลาด)
     suggested = await matchStandards(c, { commodity_code: null, domain, category: null, hay: `${str(text).slice(0, 300)} ข้าว${buyerType === 'export' ? ' ส่งออก export' : ''}` });
   }

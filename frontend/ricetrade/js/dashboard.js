@@ -456,6 +456,13 @@ document.getElementById("roundForm").addEventListener("submit", async (e) => {
     max_share_percent: v("rfMaxShare") ? Number(v("rfMaxShare")) : null, starts_at: starts ? new Date(starts).toISOString() : undefined,
     duration_minutes: Number(v("rfDuration")), mill_confirm_hours: Number(v("rfConfirm")),
   };
+  // หยงเปิดรอบ: ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql)
+  if (window.AgroLinkMarketTerms) {
+    try { Object.assign(body, await AgroLinkMarketTerms.readPicker(document.getElementById("rfStandards"))); } catch (e2) {
+      toast(e2.message === "file_too_large" ? "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" : AgroLinkMarketTerms.ERR_STANDARD, true);
+      return;
+    }
+  }
   const r = await run(document.getElementById("rfSubmit"), () => API.post("/ricetrade/rounds", body), (x) => `เปิดรอบ ${x.round_no} แล้ว — รอผู้ส่งออกตอบรับ`, loadBrokerRounds);
   if (r) { document.getElementById("roundForm").reset(); document.getElementById("rfSubmit").disabled = false; }
 });
@@ -797,3 +804,17 @@ function refreshReqStandards() {
 ["rqCommodity", "rqBuyerType", "rqRiceType"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshReqStandards); });
 ["rqProduct", "rqVariety"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshReqStandards); });
 document.querySelectorAll('[data-page="exporter"]').forEach((x) => x.addEventListener("click", () => setTimeout(refreshReqStandards, 800)));
+
+// ---------- มาตรฐานสินค้าในฟอร์มเปิดรอบของหยง (ข้าว · ส่งออก) ----------
+let rfStdTimer = null;
+function refreshRoundStandards() {
+  const el = document.getElementById("rfStandards");
+  if (!el || !window.AgroLinkMarketTerms) return;
+  clearTimeout(rfStdTimer);
+  rfStdTimer = setTimeout(() => {
+    AgroLinkMarketTerms.standardsPicker(el, `domain=rice&buyer_type=export&text=${encodeURIComponent(document.getElementById("rfProduct").value || "")}`);
+  }, 400);
+}
+["rfProduct", "rfSpec"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshRoundStandards); });
+document.querySelectorAll('[data-page="broker"]').forEach((x) => x.addEventListener("click", () => setTimeout(refreshRoundStandards, 600)));
+setTimeout(refreshRoundStandards, 1500);

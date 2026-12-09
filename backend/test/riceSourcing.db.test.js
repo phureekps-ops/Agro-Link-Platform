@@ -96,10 +96,17 @@ test('หยงดิจิทัล: รอบจัดหาข้าวสา
     assert.equal((await call(K.tok, 'POST', '/ricetrade/rounds', roundBody, 403)).error, 'broker_membership_inactive', 'หมดอายุแล้ว');
     await call(ADMIN, 'PUT', `/admin/rice-brokers/${K.id}/membership`, { monthly_fee: 3000, paid_until: day(30), note: 'โอนแล้ว' });
     assert.equal((await call(K.tok, 'GET', '/ricetrade/me')).membership.active, true);
-    assert.ok((await call(K.tok, 'GET', `/ricetrade/exporters?q=${encodeURIComponent('ผู้ส่งออก')}`)).some((e) => e.org_id === X.id));
+    // ค้นด้วยชื่อ + tag ของรอบทดสอบ (ผลค้นหาจำกัด 30 รายการ — ฐานข้อมูลทดสอบสะสมชื่อ "ผู้ส่งออก…" ไว้มาก)
+    assert.ok((await call(K.tok, 'GET', `/ricetrade/exporters?q=${encodeURIComponent(`ผู้ส่งออกทดสอบ ${tag}`)}`)).some((e) => e.org_id === X.id));
     assert.equal((await call(K.tok, 'POST', '/ricetrade/rounds', { ...roundBody, exporter_org_id: X2.id }, 400)).error, 'exporter_not_verified');
     assert.equal((await call(K.tok, 'POST', '/ricetrade/rounds', { ...roundBody, delivery_from: day(-1) }, 400)).error, 'invalid_delivery_window');
+    // หยงเปิดรอบต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — เลือกว่าง = ไม่ได้
+    assert.equal((await call(K.tok, 'POST', '/ricetrade/rounds', { ...roundBody, market_standard_ids: [] }, 400)).error, 'market_standard_required');
     const r = await call(K.tok, 'POST', '/ricetrade/rounds', roundBody, 201);
+    assert.ok(r.market_request_id, 'มาตรฐานสินค้าข้าวแนบให้อัตโนมัติ');
+    const kt = await call(K.tok, 'GET', `/market-terms/${r.market_request_id}`);
+    assert.ok(kt.standards.some((x) => /มาตรฐานสินค้าข้าว/.test(x.code)));
+    assert.equal((await call(X.tok, 'GET', `/market-terms/${r.market_request_id}`)).role, 'buyer', 'ผู้ส่งออกเห็นแบบผู้ซื้อ');
     assert.match(r.round_no, /^RS-\d{8}-/);
     assert.equal(r.status, 'pending_exporter');
     roundId = r.round_id;
@@ -236,6 +243,8 @@ test('หยงดิจิทัล: รอบจัดหาข้าวสา
     assert.equal(over.error, 'invalid_follow_up_quantity');
     assert.equal(over.max, 600);
     const f = await call(X.tok, 'POST', `/ricetrade/rounds/${roundId}/follow-up`, { duration_minutes: 60, vessel_note: 'เรือเที่ยวถัดไป' }, 201);
+    assert.ok(f.market_request_id, 'รอบเพิ่มใช้มาตรฐาน/เงื่อนไขเดิม');
+    assert.ok((await call(X.tok, 'GET', `/market-terms/${f.market_request_id}`)).standards.length >= 1);
     assert.equal(Number(f.quantity), 600);
     assert.equal(f.status, 'open');
     followId = f.round_id;
