@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>เอกสารชุดที่ 1: การเรียกใช้เครื่องจักรกลการเกษตร | AgroLink Platform</title>
+<meta name="description" content="คู่มือแนะนำเกษตรกร: วิธีเรียกใช้บริการรถไถ โดรน/รถฉีดพ่น รถเกี่ยวข้าว รถบรรทุก และลานตาก ผ่าน AgroLink ด้วยตนเองทางมือถือหรือผ่านสหกรณ์ พร้อมสถานะคำขอ ค่าบริการ และคำถามที่พบบ่อย">
+<meta property="og:title" content="เอกสารชุดที่ 1: การเรียกใช้เครื่องจักรกลการเกษตร | AgroLink">
+<meta property="og:description" content="คู่มือแนะนำเกษตรกร: วิธีเรียกใช้บริการรถไถ โดรน/รถฉีดพ่น รถเกี่ยวข้าว รถบรรทุก และลานตาก ผ่าน AgroLink ด้วยตนเองทางมือถือหรือผ่านสหกรณ์ พร้อมสถานะคำขอ ค่าบริการ และคำถามที่พบบ่อย">
+<meta property="og:type" content="article">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+  :root {
+    --navy: #1F3864;
+    --green: #1B6B4A;
+    --green-dark: #123D2B;
+    --green-light: #E8F3ED;
+    --gold: #C9A227;
+    --gold-light: #FBF3DA;
+    --cream: #FAF8F3;
+    --text: #22262B;
+    --muted: #6B7280;
+    --border: #E7E2D6;
+    --white: #FFFFFF;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Leelawadee UI', 'Sarabun', 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif;
+    color: var(--text);
+    background: var(--cream);
+    line-height: 1.6;
+  }
+  a { text-decoration: none; color: inherit; }
+  ul { list-style: none; }
+  .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--green); background: var(--green-light); padding: 6px 14px; border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  h1, h2, h3, h4 { font-weight: 800; color: var(--navy); line-height: 1.3; }
+  .section-title { font-size: 32px; margin-bottom: 12px; }
+  .section-sub { color: var(--muted); font-size: 16.5px; max-width: 720px; margin-bottom: 40px; }
+  .section-head { text-align: center; margin: 0 auto; }
+  .section-head .section-sub { margin-left: auto; margin-right: auto; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; justify-content: center;
+    padding: 13px 26px; border-radius: 10px; font-weight: 700; font-size: 15.5px;
+    cursor: pointer; border: none; transition: all .18s ease; white-space: nowrap;
+  }
+  .btn-primary { background: var(--green); color: #fff; box-shadow: 0 6px 18px rgba(27,107,74,.28); }
+  .btn-primary:hover { background: var(--green-dark); transform: translateY(-1px); }
+  .btn-outline { background: transparent; color: var(--navy); border: 1.5px solid var(--border); }
+  .btn-outline:hover { border-color: var(--navy); background: #fff; }
+  .btn-gold { background: var(--gold); color: var(--green-dark); }
+
+  /* NAV — identical across the whole site */
+  header.nav {
+    position: sticky; top: 0; z-index: 100; background: rgba(250,248,243,.94);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .nav-top { display: flex; align-items: center; justify-content: space-between; height: 78px; }
+  .nav-right { display: flex; align-items: center; gap: 14px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--navy); }
+  .logo-img { height: 40px; width: auto; max-width: none; display: block; }
+  .nav-links {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    font-size: 13.5px; font-weight: 600; color: var(--text);
+  }
+  .nav-links a { white-space: nowrap; }
+  .nav-links a:hover { color: var(--green); }
+  .nav-cta { display: flex; gap: 10px; align-items: center; }
+  .nav-toggle { display: none; font-size: 22px; background: none; border: none; cursor: pointer; color: var(--navy); }
+    .lang-toggle-btn { padding: 10px 14px; font-size: 13px; font-weight: 700; }
+  @media (max-width: 480px) { .btn { white-space: normal; text-align: center; } }
+  @media (max-width: 1180px) {
+    .nav-links {
+      display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch;
+      background: #fff; padding: 10px 24px 18px; border-bottom: 1px solid var(--border);
+      box-shadow: 0 12px 24px rgba(0,0,0,.08); gap: 0;
+    }
+    .nav-links.open { display: flex; }
+    .nav-links a { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .nav-toggle { display: block; }
+  }
+  .nav-item-dropdown { position: relative; }
+  .nav-item-dropdown > a { display: inline-flex; align-items: center; gap: 5px; }
+  .nav-item-dropdown > a .fa-chevron-down { font-size: 9px; transition: transform .15s ease; }
+  .nav-item-dropdown:hover > a .fa-chevron-down,
+  .nav-item-dropdown:focus-within > a .fa-chevron-down { transform: rotate(180deg); }
+  .nav-dropdown-menu {
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%) translateY(6px);
+    background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 24px rgba(0,0,0,.1); padding: 8px; min-width: 210px;
+    display: flex; flex-direction: column; gap: 2px;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
+    z-index: 50;
+  }
+  .nav-item-dropdown:hover .nav-dropdown-menu,
+  .nav-item-dropdown:focus-within .nav-dropdown-menu {
+    opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(-50%) translateY(0);
+  }
+  .nav-dropdown-menu a {
+    padding: 9px 12px !important; border-radius: 8px; border-bottom: none !important;
+    white-space: nowrap; color: var(--text);
+  }
+  .nav-dropdown-menu a:hover { background: var(--green-light); color: var(--green-dark); }
+  @media (max-width: 1180px) {
+    .nav-item-dropdown { position: static; }
+    .nav-dropdown-menu {
+      position: static; display: flex; opacity: 1; visibility: visible; pointer-events: auto;
+      transform: none; box-shadow: none; border: none; padding: 0 0 6px 16px; margin-top: 0; min-width: 0;
+    }
+    .nav-dropdown-menu a { padding: 10px 0 !important; border-bottom: 1px solid var(--border) !important; }
+  }
+  @media (max-width: 480px) {
+    .nav-top { flex-wrap: wrap; height: auto; row-gap: 10px; padding: 12px 0; }
+    .nav-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; row-gap: 8px; }
+    .lang-toggle-btn { padding: 8px 10px; font-size: 12px; }
+  }
+
+  /* PAGE HEADER (dark, matches .template-section in index.html) */
+  .page-header { background: var(--green-dark); color: #fff; padding: 64px 0 44px; text-align: center; }
+  .page-header .section-title, .page-header h1 { color: #fff; }
+  .page-header .section-sub { color: #C8DBD1; margin-left: auto; margin-right: auto; }
+  .page-header .eyebrow { background: rgba(255,255,255,.12); color: var(--gold); }
+
+  /* INFOGRAPHIC FIGURE */
+  .infographic-wrap { padding: 44px 0 4px; }
+  .infographic-figure { max-width: 1040px; margin: 0 auto; }
+  .infographic-figure img {
+    display: block; width: 100%; height: auto; border-radius: var(--radius);
+    border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(31,56,100,.12);
+  }
+  .infographic-figure figcaption {
+    margin-top: 14px; text-align: center; font-size: 13.5px; color: var(--muted);
+  }
+
+  /* INTRO / CLOSING BLOCKS */
+  .prose-section { padding: 60px 0; }
+  .prose-section.alt { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .prose-block { max-width: 860px; margin: 0 auto; }
+  .prose-block p { font-size: 15.5px; color: var(--text); margin-bottom: 16px; }
+  .prose-block p:last-child { margin-bottom: 0; }
+  .prose-block h2 { font-size: 26px; margin-bottom: 18px; }
+
+  /* STAT ROW (AWD impact figures) */
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 8px; }
+  @media (max-width: 860px) { .stat-grid { grid-template-columns: 1fr; } }
+  .stat-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 22px; text-align: center; }
+  .stat-card .num { font-size: 32px; font-weight: 800; color: var(--green); display: block; margin-bottom: 8px; }
+  .stat-card .label { font-size: 13.8px; color: var(--muted); line-height: 1.5; }
+
+  /* T-VER INFO CARDS */
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .info-grid { grid-template-columns: 1fr; } }
+  .info-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 26px; }
+  .info-card h4 { font-size: 15.5px; margin-bottom: 10px; color: var(--navy); }
+  .info-card p { font-size: 14.3px; color: var(--text); margin-bottom: 0; }
+
+  /* DISCLAIMER / NOTE BLOCK */
+  .note-block {
+    background: var(--gold-light); border: 1px solid #EBD98A; border-radius: var(--radius);
+    padding: 22px 26px; font-size: 14.3px; line-height: 1.75;
+  }
+  .note-block strong { color: #7A5E10; }
+
+  /* FOOTER — identical to index.html / coop-portal.html / auction-place.html / auction-intro.html */
+  footer { background: var(--green-dark); color: #C8DBD1; padding: 60px 0 30px; }
+  .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; margin-bottom: 40px; }
+  @media (max-width: 800px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
+  footer h5 { color: #fff; font-size: 14.5px; margin-bottom: 16px; }
+  footer ul li { margin-bottom: 10px; font-size: 13.8px; }
+  footer ul li a:hover { color: #fff; }
+  .footer-logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; color: #fff; margin-bottom: 14px; }
+  .footer-logo .mark { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--gold), #fff); display:flex;align-items:center;justify-content:center;color:var(--green-dark);font-size:16px;}
+  footer .desc { font-size: 13.5px; max-width: 320px; margin-bottom: 18px; }
+  .footer-bottom { border-top: 1px solid rgba(255,255,255,.12); padding-top: 22px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: #9BB5A9; }
+
+  .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: translateY(0); }
+  /* TRACEABILITY ARTICLE */
+  .tr-meta { margin-top: 14px; color: #C8DBD1; font-size: 13.5px; }
+  .tr-toc { max-width: 960px; margin: 0 auto; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 26px; }
+  .tr-toc h2 { font-size: 18px; margin-bottom: 12px; }
+  .tr-toc ol { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; font-size: 14.3px; }
+  @media (max-width: 860px) { .tr-toc ol { grid-template-columns: 1fr; } }
+  .tr-toc a { color: var(--green); font-weight: 600; } .tr-toc a:hover { text-decoration: underline; }
+  .tr-sec { scroll-margin-top: 90px; }
+  .tr-sec .prose-block h2 { display: flex; align-items: center; gap: 10px; }
+  .tr-h3 { font-size: 18px; margin: 26px 0 10px; color: var(--navy); }
+  .prose-block .tr-list { list-style: revert; margin: 0 0 16px 22px; font-size: 15.2px; }
+  .prose-block .tr-list li { margin-bottom: 6px; }
+  .tr-note { margin: 18px 0; } .tr-note i { color: #A07C12; margin-right: 4px; }
+  .tr-callout { border-left: 4px solid var(--gold); background: var(--green-light); border-radius: 12px; padding: 18px 22px; margin: 20px 0; }
+  .tr-callout p { font-weight: 600; color: var(--green-dark); margin: 0 !important; }
+  .tr-chain { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; padding: 0; }
+  .tr-chain li { background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 13.8px; font-weight: 600; color: var(--navy); position: relative; }
+  .tr-chain li:not(:last-child)::after { content: "\2192"; position: absolute; right: -9px; top: 50%; transform: translate(50%, -50%); color: var(--gold); font-weight: 800; }
+  .tr-chain li:not(:last-child) { margin-right: 14px; }
+  .tr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 20px; }
+  .tr-cards .info-card h4 { color: var(--green-dark); }
+  .tr-table-wrap { overflow-x: auto; margin: 14px 0 20px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  .tr-table { width: 100%; border-collapse: collapse; font-size: 14.3px; }
+  .tr-table th { background: var(--green-light); color: var(--green-dark); text-align: left; padding: 10px 14px; font-weight: 700; }
+  .tr-table td { padding: 9px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+  .tr-table td:first-child { font-weight: 600; color: var(--navy); white-space: nowrap; }
+  @media (max-width: 600px) { .tr-table td:first-child { white-space: normal; } }
+  .tr-arch { margin: 18px 0 24px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; display: grid; gap: 12px; }
+  .arch-title { text-align: center; font-weight: 800; color: var(--navy); font-size: 15px; }
+  .arch-row { display: grid; gap: 10px; } .arch-row.six { grid-template-columns: repeat(6, 1fr); } .arch-row.four { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 860px) { .arch-row.six { grid-template-columns: repeat(2, 1fr); } .arch-row.four { grid-template-columns: repeat(2, 1fr); } }
+  .arch-box, .arch-core, .arch-out { border-radius: 12px; padding: 10px 12px; text-align: center; }
+  .arch-box { background: var(--cream); border: 1px solid var(--border); }
+  .arch-box b, .arch-core b, .arch-out b { display: block; font-size: 13.5px; } .arch-box span, .arch-core span, .arch-out span { font-size: 12.5px; color: var(--muted); }
+  .arch-core { background: var(--green-dark); } .arch-core b { color: var(--gold); } .arch-core span { color: #C8DBD1; }
+  .arch-out { background: var(--gold-light); border: 1px solid #EBD98A; }
+  .tr-refs { list-style: none; display: grid; gap: 8px; font-size: 14.5px; }
+  .tr-refs a { color: var(--green); font-weight: 600; } .tr-refs a:hover { text-decoration: underline; }
+  .tr-try { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+  @media (max-width: 860px) { .tr-try { grid-template-columns: 1fr; } }
+  .tr-try a.info-card { display: block; transition: border-color .15s ease, transform .15s ease; }
+  .tr-try a.info-card:hover { border-color: var(--green); transform: translateY(-2px); }
+  .tr-try i { color: var(--green); font-size: 22px; margin-bottom: 10px; display: block; }
+
+  .gm-steps { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .gm-step { position: relative; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 16px 18px; text-align: center; box-shadow: 0 6px 18px rgba(31,56,100,.07); }
+  .gm-step svg, .gm-step i { font-size: 30px; color: var(--green); margin: 6px 0 10px; }
+  .gm-step b { display: block; color: var(--navy); font-size: 16.5px; margin-bottom: 4px; }
+  .gm-step small { color: var(--muted); font-size: 13.5px; }
+  .gm-num { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: var(--green-dark); font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .gm-cap { text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 14px; }
+  .gm-table { width: 100%; border-collapse: collapse; margin: 6px 0 16px; font-size: 14.8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .gm-table th { background: var(--green-light); color: var(--green-dark); text-align: left; padding: 10px 14px; }
+  .gm-table td { padding: 9px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+  .gm-pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .gm-faq { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+  .gm-faq summary { cursor: pointer; font-weight: 700; color: var(--navy); }
+  .gm-faq p { margin: 8px 0 0 !important; }
+  @media (max-width: 820px) { .gm-steps { grid-template-columns: repeat(2, 1fr); gap: 20px 12px; } }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site-header.css">
+<link rel="stylesheet" href="css/site-footer.css">
+</head>
+<body>
+
+<!-- ===== AgroLink shared site header (same on every public page; styles css/site-header.css, behaviour js/site-header.js; generated by build_header.py) ===== -->
+<a class="sh-skip" href="#sh-content" data-i18n="sh_skip">ข้ามไปยังเนื้อหาหลัก</a>
+<header class="sh-header" id="shHeader">
+  <div class="sh-container sh-row">
+    <a class="sh-brand" href="index.html"><img src="assets/agrolink-logo.png" width="284" height="220" alt="AgroLink" /></a>
+    <nav class="sh-nav" id="shNav" data-i18n="sh_nav_aria" data-i18n-attr="aria-label" aria-label="เมนูหลัก">
+      <ul class="sh-list"><li><a class="sh-link" href="index.html" data-sh-home><span data-i18n="sh2_home">หน้าหลัก</span></a></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-about"><span data-i18n="sh2_about">เกี่ยวกับเรา</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-about"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh_mh_about">บริษัท</h3><ul><li><a href="about.html"><span class="sh-mi"><i class="fa-solid fa-building" aria-hidden="true"></i></span><span><b data-i18n="sh_m_about">ข้อมูลบริษัท</b></span></a></li><li><a href="about-video.html"><span class="sh-mi"><i class="fa-solid fa-circle-play" aria-hidden="true"></i></span><span><b data-i18n="sh_m_about_video">เกี่ยวกับ AgroLink (วิดีโอ)</b></span></a></li><li><a href="business-model.html"><span class="sh-mi"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><span><b data-i18n="sh_m_investor">นักลงทุน</b><span class="sh-d" data-i18n="sh_md_investor">โมเดลธุรกิจและแผนการเติบโต</span></span></a></li><li><a href="contact.html"><span class="sh-mi"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><span><b data-i18n="sh_m_contact">ติดต่อเรา</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_eco_overview">ภาพรวม</h3><ul><li><a href="index.html#ecosystem"><span class="sh-mi"><i class="fa-solid fa-circle-nodes" aria-hidden="true"></i></span><span><b data-i18n="sh_m_eco">ภาพรวมระบบนิเวศ</b><span class="sh-d" data-i18n="sh_md_eco">AgroLink เชื่อมทุกฝ่ายด้วยข้อมูลเดียวกัน</span></span></a></li><li><a href="index.html#roadmap"><span class="sh-mi"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span><b data-i18n="sh_fl_roadmap">แผนขยายสินค้า</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_eco_t">เกษตรกรและสหกรณ์คือศูนย์กลาง</b><p data-i18n="sh_mf_eco_d">ทุกบริการทำงานบนโครงสร้างพื้นฐานข้อมูลเดียวกัน</p><a href="about-video.html"><span data-i18n="sh2_mf_video_l">ชมวิดีโอแนะนำ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-platform"><span data-i18n="sh2_platform">แพลตฟอร์ม</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-platform"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh_mh_tech">เทคโนโลยีและข้อมูล</h3><ul><li><a href="production-cycle-template.html"><span class="sh-mi"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><span><b data-i18n="sh_m_farmos">Farm OS</b><span class="sh-d" data-i18n="sh_md_farmos">แม่แบบวงจรการผลิตและการวางแผน</span></span></a></li><li><a href="ai-satellite-guide.html"><span class="sh-mi"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ai">AI และดาวเทียม</b><span class="sh-d" data-i18n="sh_md_ai">ข้อมูลดาวเทียมและ AI ภาคสนาม</span></span></a></li><li><a href="carbon-module-guide.html"><span class="sh-mi"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><span><b data-i18n="sh_m_verify">ข้อมูลการผลิตและการตรวจสอบ</b><span class="sh-d" data-i18n="sh_md_verify">กลไก MRV และการทวนสอบ</span></span></a></li><li><a href="traceability-article.html"><span class="sh-mi"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span><span><b data-i18n="sh_m_trace">การตรวจสอบย้อนกลับ (Traceability)</b><span class="sh-d" data-i18n="sh_md_trace">ติดตามสินค้าจากฟาร์มถึงผู้บริโภค</span></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_portal">พอร์ทัลและการใช้งาน</h3><ul><li><a href="member-portals.html"><span class="sh-mi"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i></span><span><b data-i18n="sh_m_portal">พอร์ทัลสมาชิก</b><span class="sh-d" data-i18n="sh_md_portal">พอร์ทัลของแต่ละกลุ่มและการเชื่อมโยง</span></span></a></li><li><a href="demo-preview.html"><span class="sh-mi"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span><b data-i18n="sh_m_demo">ตัวอย่างการใช้งานทีละขั้นตอน</b><span class="sh-d" data-i18n="sh_md_demo">เดินเรื่องการใช้งานจริง 6 ขั้นตอน</span></span></a></li><li><a href="https://agrolink-dairy-platform.netlify.app/" target="_blank" rel="noopener"><span class="sh-mi"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><span><b data-i18n="sh_m_dairy_dash">Dashboard โคนมแห่งชาติ</b><span class="sh-d" data-i18n="sh_md_dairy_dash">ภาพรวมข้อมูลโคนมทั้งประเทศ · เปิดแท็บใหม่</span></span></a></li><li><a href="auction-intro.html"><span class="sh-mi"><i class="fa-solid fa-gavel" aria-hidden="true"></i></span><span><b data-i18n="sh_m_auction">Auction Place ระบบประมูล</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_tech_t">AI + Satellite + IoT</b><p data-i18n="sh_mf_tech_d">เปลี่ยนกิจกรรมในแปลงให้เป็นข้อมูลที่ใช้งานได้จริง</p><a href="ai-satellite-guide.html"><span data-i18n="sh_mf_tech_l">เรียนรู้เทคโนโลยี</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-services"><span data-i18n="sh2_services">บริการ</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-services"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_market">ตลาดและบริการเกษตร</h3><ul><li><a href="marketplace-partners.html"><span class="sh-mi"><i class="fa-solid fa-store" aria-hidden="true"></i></span><span><b data-i18n="sh_m_market">ตลาดกลาง / ผู้ซื้อ-โรงงาน</b></span></a></li><li><a href="logistics-portal.html"><span class="sh-mi"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><span><b data-i18n="sh_m_logistics">ผู้ให้บริการขนส่ง</b></span></a></li><li><a href="machinery-portal.html"><span class="sh-mi"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><span><b data-i18n="sh_m_machinery">ผู้ให้บริการเครื่องจักรกลการเกษตร</b></span></a></li><li><a href="custom-fertilizer.html"><span class="sh-mi"><i class="fa-solid fa-flask" aria-hidden="true"></i></span><span><b data-i18n="sh_m_fert">ปุ๋ยสั่งตัด</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_fin">การเงินและประกันภัย</h3><ul><li><a href="finance-partners.html"><span class="sh-mi"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span><b data-i18n="sh_m_finance">การเงิน</b><span class="sh-d" data-i18n="sh_md_finance">เชื่อมข้อมูลการผลิตกับผู้ให้บริการทางการเงิน</span></span></a></li><li><a href="agri-insurance-ecosystem.html"><span class="sh-mi"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ins_eco">ภาพรวมระบบนิเวศประกันภัย</b></span></a></li><li><a href="insurance-marketplace.html"><span class="sh-mi"><i class="fa-solid fa-umbrella" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ins_market">พอร์ทัลประกันภัยเกษตร</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_green">ความยั่งยืน</h3><ul><li><a href="carbon-credit-article.html"><span class="sh-mi"><i class="fa-solid fa-leaf" aria-hidden="true"></i></span><span><b data-i18n="sh_m_carbon">คาร์บอนเครดิต</b><span class="sh-d" data-i18n="sh_md_carbon">นาเปียกสลับแห้ง (AWD) และการทวนสอบ</span></span></a></li><li><a href="biomass-economy.html"><span class="sh-mi"><i class="fa-solid fa-recycle" aria-hidden="true"></i></span><span><b data-i18n="sh_m_bio">เศรษฐกิจชีวมวล</b><span class="sh-d" data-i18n="sh_md_bio">เปลี่ยนวัสดุเหลือใช้เป็นรายได้</span></span></a></li><li><a href="straw-mushroom-cooperative.html"><span class="sh-mi"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span><span><b data-i18n="sh_m_mushroom">เห็ดฟางครบวงจร</b><span class="sh-d" data-i18n="sh_md_mushroom">การผลิตเห็ดฟางแบบใหม่ แบบอานนท์ 2589</span></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_fin_t">AgroLink ไม่ใช่ผู้ให้สินเชื่อ</b><p data-i18n="sh_mf_fin_d">การอนุมัติ วงเงิน และอัตราดอกเบี้ย เป็นการพิจารณาของผู้ให้บริการทางการเงินแต่ละราย</p><a href="finance-partners.html"><span data-i18n="sh_mf_fin_l">ดูพันธมิตรการเงิน</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-foryou"><span data-i18n="sh2_foryou">สำหรับคุณ</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-foryou"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_users">สหกรณ์และเกษตรกร</h3><ul><li><a href="coop-portal.html"><span class="sh-mi"><i class="fa-solid fa-people-roof" aria-hidden="true"></i></span><span><b data-i18n="sh_m_coop">สำหรับสหกรณ์</b><span class="sh-d" data-i18n="sh_md_coop">Cooperative Digital Hub</span></span></a></li><li class="sh-sub"><a href="https://agrolink-coop-hub.netlify.app/#welcome" target="_blank" rel="noopener"><span class="sh-mi"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span><b data-i18n="sh_m_coop_pilot">Pilot Project 10 สหกรณ์</b><span class="sh-d" data-i18n="sh_md_coop_pilot">โครงการนำร่องสหกรณ์ · เปิดแท็บใหม่</span></span></a></li><li><a href="for-farmers.html"><span class="sh-mi"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span><span><b data-i18n="sh_m_farmer">สำหรับเกษตรกร</b><span class="sh-d" data-i18n="sh_md_farmer">ข้อมูลแปลง การเงิน ตลาด ในที่เดียว</span></span></a></li><li><a href="for-farmers-crop.html"><span class="sh-mi"><i class="fa-solid fa-wheat-awn" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_crop">เกษตรกรผู้ปลูกพืช</b></span></a></li><li><a href="for-farmers-livestock.html"><span class="sh-mi"><i class="fa-solid fa-cow" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_live">เกษตรกรผู้เลี้ยงสัตว์บก</b></span></a></li><li><a href="for-farmers-aquaculture.html"><span class="sh-mi"><i class="fa-solid fa-fish" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_aqua">เกษตรกรผู้เลี้ยงสัตว์น้ำ</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_sol_crops">พืชเศรษฐกิจครบวงจร</h3><ul><li><a class="sh-plain" href="integrated-rice-business.html"><span data-i18n="sh_m_rice">ธุรกิจข้าวครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-cassava-business.html"><span data-i18n="sh_m_cassava">มันสำปะหลังครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-corn-business.html"><span data-i18n="sh_m_corn">ข้าวโพดครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-sugarcane-business.html"><span data-i18n="sh_m_sugarcane">อ้อยน้ำตาล</span></a></li><li><a class="sh-plain" href="integrated-palmoil-business.html"><span data-i18n="sh_m_palm">ปาล์มน้ำมัน</span></a></li><li><a class="sh-plain" href="integrated-durian-business.html"><span data-i18n="sh_m_durian">ทุเรียนครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-longan-business.html"><span data-i18n="sh_m_longan">ลำไย</span></a></li><li><a class="sh-plain" href="integrated-coconut-business.html"><span data-i18n="sh_m_coconut">มะพร้าวน้ำหอมครบวงจร</span></a></li><li><a class="sh-plain" href="rap-t-coffee.html"><span data-i18n="sh_m_coffee">กาแฟ</span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_sol_animal">ปศุสัตว์และประมง</h3><ul><li><a class="sh-plain" href="integrated-dairy-business.html"><span data-i18n="sh_m_dairy_full">โคนมครบวงจร</span></a></li><li><a class="sh-plain" href="for-farmers-livestock.html"><span data-i18n="sh_m_livestock">ปศุสัตว์</span></a></li><li><a class="sh-plain" href="integrated-shrimp-business.html"><span data-i18n="sh_m_shrimp">กุ้ง</span></a></li><li><a class="sh-plain" href="rap-t-tilapia.html"><span data-i18n="sh_m_tilapia">ปลานิล/ทับทิมกระชัง</span></a></li><li><a class="sh-plain" href="integrated-seabass-business.html"><span data-i18n="sh_m_seabass">ปลากระพง/เก๋ากระชัง</span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_sol_t">โครงการ RAP-T</b><p data-i18n="sh_mf_sol_d">ต่อยอดห่วงโซ่คุณค่าสินค้าเกษตรสำคัญของประเทศ</p><a href="rap-t-project.html"><span data-i18n="sh_mf_sol_l">ดูโครงการ RAP-T</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-partners"><span data-i18n="sh2_partners">พันธมิตร</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-partners"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_ptypes">ประเภทพันธมิตร</h3><ul><li><a href="finance-partners.html"><span class="sh-mi"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span><b data-i18n="sh_pc2">สถาบันการเงิน</b></span></a></li><li><a href="technology-partners.html"><span class="sh-mi"><i class="fa-solid fa-microchip" aria-hidden="true"></i></span><span><b data-i18n="sh_m_tech_partner">พันธมิตรเทคโนโลยี</b></span></a></li><li><a href="marketplace-partners.html"><span class="sh-mi"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i></span><span><b data-i18n="sh_fl_buyer">ผู้ซื้อ</b></span></a></li><li><a href="insurance-portal.html"><span class="sh-mi"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><span><b data-i18n="sh_pc7">ผู้ให้บริการประกันภัย</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_eco_partners">ผู้ให้บริการและผู้ซื้อ</h3><ul><li><a href="logistics-portal.html"><span class="sh-mi"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><span><b data-i18n="sh_pc4">ผู้ให้บริการขนส่ง</b></span></a></li><li><a href="machinery-portal.html"><span class="sh-mi"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><span><b data-i18n="sh_m_machinery">ผู้ให้บริการเครื่องจักรกลการเกษตร</b></span></a></li><li><a href="biomass-portal.html"><span class="sh-mi"><i class="fa-solid fa-recycle" aria-hidden="true"></i></span><span><b data-i18n="sh_pc6">ผู้รับซื้อชีวมวล</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh2_h_join">ร่วมเป็นพันธมิตร</h3><ul><li><a href="index.html#partners"><span class="sh-mi"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_status">สถานะความร่วมมือ</b></span></a></li><li><a href="register-provider.html"><span class="sh-mi"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_register">ลงทะเบียนผู้ให้บริการ</b></span></a></li><li><a href="contact.html"><span class="sh-mi"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_contact">ติดต่อเพื่อร่วมมือ</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh2_mf_pt_t">แสดงเฉพาะความร่วมมือที่ตรวจสอบได้</b><p data-i18n="sh2_mf_pt_d">รายชื่อและตราสัญลักษณ์ของหน่วยงานจะเผยแพร่เมื่อได้รับอนุญาตเป็นลายลักษณ์อักษร</p><a href="index.html#partners"><span data-i18n="sh2_mf_pt_l">ดูสถานะความร่วมมือ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-news"><span data-i18n="sh2_news">ข่าวสาร</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-news"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_articles">บทความ</h3><ul><li><a href="agrolink-platform-article.html"><span class="sh-mi"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_platform">AgroLink ทำจบครบวงจร: ซื้อขาย คุณภาพ โลจิสติกส์ ตรวจสอบย้อนกลับ</b></span></a></li><li><a href="carbon-credit-article.html"><span class="sh-mi"><i class="fa-solid fa-leaf" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_carbon">คาร์บอนเครดิตจากนาเปียกสลับแห้ง</b></span></a></li><li><a href="traceability-article.html"><span class="sh-mi"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span><span><b data-i18n="sh_m_trace">การตรวจสอบย้อนกลับ (Traceability)</b></span></a></li><li><a href="ai-satellite-guide.html"><span class="sh-mi"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_ai">AI และดาวเทียมทำงานอย่างไร</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh2_h_media">สื่อและข้อมูล</h3><ul><li><a href="about-video.html"><span class="sh-mi"><i class="fa-solid fa-circle-play" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_video">วิดีโอแนะนำ AgroLink</b></span></a></li><li><a href="rice-prices.html"><span class="sh-mi"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_rice">ราคาข้าว</b></span></a></li><li><a href="guide-machinery-booking.html"><span class="sh-mi"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_guide1">เอกสารชุดที่ 1: การเรียกใช้เครื่องจักรกลการเกษตร</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh2_mf_news_t">ติดตามความเคลื่อนไหว</b><p data-i18n="sh2_mf_news_d">บทความ วิดีโอ และข้อมูลจาก AgroLink</p><a href="contact.html"><span data-i18n="sh2_mf_news_l">ติดต่อทีมงาน</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li></ul>
+      <div class="sh-mobile-cta"><a class="sh-btn sh-btn-ghost" href="login.html"><span data-i18n="sh_login">เข้าสู่ระบบ</span></a><a class="sh-btn sh-btn-gold" href="demo-preview.html"><span data-i18n="sh_demo">ขอชม Demo</span></a></div>
+    </nav>
+    <div class="sh-actions">
+      <button type="button" class="sh-search-btn" id="shSearchBtn" aria-expanded="false" aria-controls="shSearch" data-i18n="sh2_search_aria" data-i18n-attr="aria-label" aria-label="ค้นหา"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+      <button type="button" class="sh-lang" data-lang-toggle>EN</button>
+      <a class="sh-btn sh-btn-ghost" href="login.html"><span data-i18n="sh_login">เข้าสู่ระบบ</span></a>
+      <a class="sh-btn sh-btn-green" href="contact.html"><span data-i18n="sh_m_contact">ติดต่อเรา</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <button type="button" class="sh-toggle" id="shToggle" aria-expanded="false" aria-controls="shNav" data-i18n="sh_menu_aria" data-i18n-attr="aria-label" aria-label="เปิดเมนู"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+    </div>
+  </div>
+  <div class="sh-search" id="shSearch" hidden>
+    <div class="sh-container sh-search-inner">
+      <label class="sh-search-field"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="shSearchInput" autocomplete="off" data-i18n="sh2_search_ph" data-i18n-attr="placeholder,aria-label" placeholder="ค้นหาหน้าในเว็บไซต์ เช่น ข้าว สหกรณ์ ขนส่ง" aria-label="ค้นหาหน้าในเว็บไซต์ เช่น ข้าว สหกรณ์ ขนส่ง" /></label>
+      <ul class="sh-search-results" id="shSearchResults"></ul>
+      <p class="sh-search-none" id="shSearchNone" data-i18n="sh2_search_none" hidden>ไม่พบหน้าที่ตรงกับคำค้น</p>
+    </div>
+  </div>
+</header>
+<!-- ===== /shared site header ===== -->
+
+<section class="page-header">
+  <div class="container section-head reveal">
+    <div class="eyebrow"><i class="fa-solid fa-tractor"></i><span data-i18n="guide-machinery-booking_9"> สื่อและข้อมูล · เอกสารชุดที่ 1</span></div>
+    <h1 class="section-title" data-i18n="guide-machinery-booking_10">การเรียกใช้เครื่องจักรกลการเกษตร</h1>
+    <p class="section-sub" data-i18n="guide-machinery-booking_11">คู่มือแนะนำเกษตรกรให้รู้จักวิธีเรียกใช้บริการรถไถ โดรน/รถฉีดพ่น รถเกี่ยวข้าว รถบรรทุก และลานตาก ผ่าน AgroLink ด้วยตนเองหรือผ่านสหกรณ์</p>
+    <div class="tr-meta" data-i18n="guide-machinery-booking_12">เอกสารชุดที่ 1 · สำหรับเกษตรกร · AgroLink · ธันวาคม 2569</div>
+  </div>
+</section>
+
+<section class="infographic-wrap">
+  <div class="container">
+    <div class="gm-steps reveal in" role="list"><div class="gm-step"><div class="gm-num">1</div><i class="fa-solid fa-user-plus"></i><b data-i18n="guide-machinery-booking_1">สมัคร / เข้าสู่ระบบ</b><small data-i18n="guide-machinery-booking_2">บัญชีเกษตรกร AgroLink</small></div><div class="gm-step"><div class="gm-num">2</div><i class="fa-solid fa-magnifying-glass-location"></i><b data-i18n="guide-machinery-booking_3">ค้นหาผู้ให้บริการ</b><small data-i18n="guide-machinery-booking_4">กรองตามบริการ จังหวัด อำเภอ</small></div><div class="gm-step"><div class="gm-num">3</div><i class="fa-solid fa-calendar-check"></i><b data-i18n="guide-machinery-booking_5">ส่งคำขอจอง</b><small data-i18n="guide-machinery-booking_6">วันที่ ปริมาณงาน หมายเหตุ</small></div><div class="gm-step"><div class="gm-num">4</div><i class="fa-solid fa-circle-check"></i><b data-i18n="guide-machinery-booking_7">รอยืนยัน → รับบริการ</b><small data-i18n="guide-machinery-booking_8">ผู้ให้บริการยืนยันแล้วเข้าทำงาน</small></div></div>
+    <p class="gm-cap" data-i18n="guide-machinery-booking_13">เรียกใช้บริการเครื่องจักรกลการเกษตรใน 4 ขั้นตอน</p>
+  </div>
+</section>
+
+<section class="prose-section" style="padding-bottom:20px;"><div class="container"><nav class="tr-toc" aria-label="สารบัญ"><h2 data-i18n="guide-machinery-booking_14">สารบัญ</h2><ol><li><a href="#services"><span data-i18n="guide-machinery-booking_15">1. บริการที่เรียกใช้ได้</span></a></li><li><a href="#before"><span data-i18n="guide-machinery-booking_16">2. ก่อนเริ่มใช้งาน</span></a></li><li><a href="#self"><span data-i18n="guide-machinery-booking_17">3. วิธีเรียกใช้ด้วยตนเองผ่านมือถือ</span></a></li><li><a href="#status"><span data-i18n="guide-machinery-booking_18">4. ติดตามสถานะคำขอ</span></a></li><li><a href="#coop"><span data-i18n="guide-machinery-booking_19">5. เรียกใช้ผ่านสหกรณ์</span></a></li><li><a href="#fee"><span data-i18n="guide-machinery-booking_20">6. ค่าบริการและการชำระเงิน</span></a></li><li><a href="#tips"><span data-i18n="guide-machinery-booking_21">7. ข้อแนะนำให้ได้บริการตรงความต้องการ</span></a></li><li><a href="#faq"><span data-i18n="guide-machinery-booking_22">8. คำถามที่พบบ่อย</span></a></li></ol></nav></div></section>
+
+<section class="prose-section tr-sec" id="services"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-tractor"></i><span data-i18n="guide-machinery-booking_51"> หัวข้อที่ 1</span></div><h2 data-i18n="guide-machinery-booking_52">1. บริการที่เรียกใช้ได้</h2><p data-i18n="guide-machinery-booking_47">ผู้ให้บริการเครื่องจักรกลและลานตากที่ผ่านการตรวจสอบตัวตนธุรกิจ (KYB) ประกาศราคาไว้ในระบบ เกษตรกรเลือกเปรียบเทียบได้ก่อนจอง บริการที่มีให้เลือก ได้แก่</p><table class="gm-table"><thead><tr><th data-i18n="guide-machinery-booking_48">บริการ</th><th data-i18n="guide-machinery-booking_49">หน่วยราคา</th></tr></thead><tbody><tr><td data-i18n="guide-machinery-booking_23">ไถดะ</td><td data-i18n="guide-machinery-booking_24">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_25">ไถแปรและหว่าน</td><td data-i18n="guide-machinery-booking_26">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_27">ปั่นดิน</td><td data-i18n="guide-machinery-booking_28">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_29">ปรับพื้นที่แปลงนาด้วยระบบเลเซอร์</td><td data-i18n="guide-machinery-booking_30">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_31">ฉีดพ่นสารเคมี (โดรน/รถฉีดพ่น)</td><td data-i18n="guide-machinery-booking_32">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_33">เกี่ยวข้าว</td><td data-i18n="guide-machinery-booking_34">บาท/ไร่</td></tr><tr><td data-i18n="guide-machinery-booking_35">ขนส่งด้วยรถบรรทุก</td><td data-i18n="guide-machinery-booking_36">บาท/ตัน-กม.</td></tr><tr><td data-i18n="guide-machinery-booking_37">ลานตากข้าว/ตากผลผลิต</td><td data-i18n="guide-machinery-booking_38">บาท/ตัน</td></tr><tr><td data-i18n="guide-machinery-booking_39">อัดเม็ดฟางข้าว</td><td data-i18n="guide-machinery-booking_40">บาท/ตัน</td></tr><tr><td data-i18n="guide-machinery-booking_41">อัดก้อนฟางข้าว</td><td data-i18n="guide-machinery-booking_42">บาท/ก้อน</td></tr><tr><td data-i18n="guide-machinery-booking_43">ค่าเช่าเครื่องจักรกลการเกษตร</td><td data-i18n="guide-machinery-booking_44">บาท/วัน</td></tr><tr><td data-i18n="guide-machinery-booking_45">ให้เช่าเซนเซอร์วัดระดับน้ำนาเปียก/แห้ง (AWD)</td><td data-i18n="guide-machinery-booking_46">บาท/เดือน</td></tr></tbody></table><div style="background:#E8F3ED; border-left:4px solid #1B6B4A; border-radius:10px; padding:12px 16px; margin:8px 0 16px; font-size:14.5px;"><span data-i18n="guide-machinery-booking_50">ราคาและบริการที่มีจริงขึ้นกับผู้ให้บริการแต่ละรายและพื้นที่ — ดูราคาล่าสุดในหน้า "เช่า/จองบริการเครื่องจักรกล"</span></div></div></div></section>
+
+<section class="prose-section tr-sec alt" id="before"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-id-card"></i><span data-i18n="guide-machinery-booking_60"> หัวข้อที่ 2</span></div><h2 data-i18n="guide-machinery-booking_61">2. ก่อนเริ่มใช้งาน</h2><p data-i18n="guide-machinery-booking_53">ท่านต้องมีบัญชีเกษตรกร AgroLink ก่อน สมัครได้ที่หน้า "สมัครสมาชิกเกษตรกร" โดยกรอกข้อมูลต่อไปนี้</p><ul class="tr-list"><li data-i18n="guide-machinery-booking_54">ชื่อ-นามสกุล และเบอร์โทรศัพท์</li><li data-i18n="guide-machinery-booking_55">เลขประจำตัวประชาชน</li><li data-i18n="guide-machinery-booking_56">จังหวัดและอำเภอที่อยู่ — ระบบใช้แนะนำผู้ให้บริการในพื้นที่ของท่าน</li><li data-i18n="guide-machinery-booking_57">สหกรณ์ที่ท่านเป็นสมาชิก (ถ้ามี) — ใช้จองในนามสมาชิกสหกรณ์</li></ul><p><a class="btn btn-primary" href="register.html"><span data-i18n="guide-machinery-booking_58">สมัครสมาชิกเกษตรกร</span> <i class="fa-solid fa-arrow-right"></i></a> <a class="btn btn-outline" href="farmer-login.html"><span data-i18n="guide-machinery-booking_59">เข้าสู่ระบบเกษตรกร</span></a></p></div></div></section>
+
+<section class="prose-section tr-sec" id="self"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-mobile-screen"></i><span data-i18n="guide-machinery-booking_71"> หัวข้อที่ 3</span></div><h2 data-i18n="guide-machinery-booking_72">3. วิธีเรียกใช้ด้วยตนเองผ่านมือถือ</h2><p data-i18n="guide-machinery-booking_62">เกษตรกรเรียกใช้บริการเองได้ทันทีจากมือถือหรือคอมพิวเตอร์ ไม่ต้องรอผ่านใคร ทำตามขั้นตอนดังนี้</p><ol class="tr-list"><li data-i18n="guide-machinery-booking_63">เข้าสู่ระบบเกษตรกร แล้วกดปุ่ม "เช่า/จองบริการเครื่องจักรกล" ที่หน้าหลัก</li><li data-i18n="guide-machinery-booking_64">ดูหัวข้อ "แนะนำสำหรับท่าน" — ระบบจัดอันดับผู้ให้บริการจากพื้นที่ให้บริการที่ตรงกับจังหวัดของท่าน ราคาที่แข่งขันได้ และประวัติการให้บริการ</li><li data-i18n="guide-machinery-booking_65">หรือเลือกเองในหัวข้อ "ผู้ให้บริการที่เปิดรับ" กรองตามประเภทบริการ จังหวัด และอำเภอ แล้วเปรียบเทียบราคา</li><li data-i18n="guide-machinery-booking_66">กด "จอง" ที่บริการที่ต้องการ แล้วกรอก วันที่ต้องการใช้บริการ · ปริมาณงานโดยประมาณ (เช่น 15 ไร่) · หมายเหตุถึงผู้ให้บริการ (เช่น ทางเข้าแปลง)</li><li data-i18n="guide-machinery-booking_67">ถ้าเป็นสมาชิกหลายสหกรณ์ เลือกสหกรณ์ที่จะจองในนาม (สมาชิกสหกรณ์เดียวระบบผูกให้อัตโนมัติ)</li><li data-i18n="guide-machinery-booking_68">กด "ส่งคำขอจอง" — คำขอจะไปถึงผู้ให้บริการทันที</li></ol><div style="background:#E8F3ED; border-left:4px solid #1B6B4A; border-radius:10px; padding:12px 16px; margin:8px 0 16px; font-size:14.5px;"><span data-i18n="guide-machinery-booking_69">ราคาในคำขอจองถูกบันทึกไว้ ณ ตอนจอง ถ้าผู้ให้บริการเปลี่ยนราคาภายหลัง จะไม่กระทบคำขอที่ท่านส่งไปแล้ว</span></div><p><a class="btn btn-primary" href="machinery-marketplace.html"><span data-i18n="guide-machinery-booking_70">ไปหน้าเช่า/จองบริการเครื่องจักรกล</span> <i class="fa-solid fa-arrow-right"></i></a></p></div></div></section>
+
+<section class="prose-section tr-sec alt" id="status"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-list-check"></i><span data-i18n="guide-machinery-booking_87"> หัวข้อที่ 4</span></div><h2 data-i18n="guide-machinery-booking_88">4. ติดตามสถานะคำขอ</h2><p data-i18n="guide-machinery-booking_83">ดูคำขอทั้งหมดได้ที่หัวข้อ "คำขอจองของท่าน" ในหน้าเดียวกัน แต่ละคำขอมีสถานะดังนี้</p><table class="gm-table"><thead><tr><th data-i18n="guide-machinery-booking_84">สถานะ</th><th data-i18n="guide-machinery-booking_85">ความหมาย</th></tr></thead><tbody><tr><td><span class="gm-pill" style="background:#fff4e0; color:#9a5b00;" data-i18n="guide-machinery-booking_73">รอการยืนยัน</span></td><td data-i18n="guide-machinery-booking_74">ส่งคำขอแล้ว รอผู้ให้บริการตอบ — ยกเลิกเองได้ในสถานะนี้</td></tr><tr><td><span class="gm-pill" style="background:#e3f0fd; color:#1a5fb4;" data-i18n="guide-machinery-booking_75">รับจองแล้ว</span></td><td data-i18n="guide-machinery-booking_76">ผู้ให้บริการรับงาน — เตรียมแปลงและติดต่อนัดหมายหน้างาน</td></tr><tr><td><span class="gm-pill" style="background:#fde8e8; color:#a12a2a;" data-i18n="guide-machinery-booking_77">ปฏิเสธแล้ว</span></td><td data-i18n="guide-machinery-booking_78">ผู้ให้บริการรับงานไม่ได้ (เช่น คิวเต็ม) — เลือกผู้ให้บริการรายอื่นแล้วจองใหม่</td></tr><tr><td><span class="gm-pill" style="background:#eef1ee; color:#55615a;" data-i18n="guide-machinery-booking_79">ยกเลิกแล้ว</span></td><td data-i18n="guide-machinery-booking_80">ท่านหรือสหกรณ์ยกเลิกคำขอ</td></tr><tr><td><span class="gm-pill" style="background:#e6f6ea; color:#1f7a3a;" data-i18n="guide-machinery-booking_81">งานเสร็จแล้ว</span></td><td data-i18n="guide-machinery-booking_82">ผู้ให้บริการบันทึกว่าทำงานเสร็จ พร้อมค่าบริการที่เก็บจริง</td></tr></tbody></table><p data-i18n="guide-machinery-booking_86">ยกเลิกคำขอได้เองเฉพาะตอนที่ยังอยู่ในสถานะ "รอการยืนยัน" ถ้าผู้ให้บริการรับจองแล้วและต้องการเปลี่ยนแปลง ให้ติดต่อผู้ให้บริการโดยตรง</p></div></div></section>
+
+<section class="prose-section tr-sec" id="coop"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-people-roof"></i><span data-i18n="guide-machinery-booking_93"> หัวข้อที่ 5</span></div><h2 data-i18n="guide-machinery-booking_94">5. เรียกใช้ผ่านสหกรณ์</h2><p data-i18n="guide-machinery-booking_89">สมาชิกที่ไม่สะดวกใช้มือถือ แจ้งเจ้าหน้าที่สหกรณ์ให้จองแทนได้ — เจ้าหน้าที่ใช้เมนู "เรียกใช้เครื่องจักรกลเกษตร" ในพอร์ทัลสหกรณ์ เลือกสมาชิก บริการ และวันที่ แล้วส่งคำขอจองแทนท่าน</p><ul class="tr-list"><li data-i18n="guide-machinery-booking_90">คำขอที่สหกรณ์จองแทน จะอยู่ในรายการของสหกรณ์ — สหกรณ์ติดตามและยกเลิกให้ได้ขณะรอผู้ให้บริการตอบ</li><li data-i18n="guide-machinery-booking_91">คำขอที่ท่านจองเอง ท่านเป็นผู้ยกเลิกจากมือถือของท่าน</li><li data-i18n="guide-machinery-booking_92">ไม่ว่าจองเองหรือผ่านสหกรณ์ ท่านจ่ายค่าบริการตามราคาที่ผู้ให้บริการประกาศเท่ากัน</li></ul></div></div></section>
+
+<section class="prose-section tr-sec alt" id="fee"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-coins"></i><span data-i18n="guide-machinery-booking_99"> หัวข้อที่ 6</span></div><h2 data-i18n="guide-machinery-booking_100">6. ค่าบริการและการชำระเงิน</h2><ul class="tr-list"><li data-i18n="guide-machinery-booking_95">ชำระค่าบริการโดยตรงกับผู้ให้บริการที่หน้างาน ตามราคาที่ประกาศ — ไม่มีบวกเพิ่ม</li><li data-i18n="guide-machinery-booking_96">ค่าบริการคิดตามหน่วยที่ประกาศ เช่น บาท/ไร่ บาท/ตัน หรือบาท/วัน — ตกลงปริมาณงานจริงกับผู้ให้บริการหน้างาน</li><li data-i18n="guide-machinery-booking_97">เมื่องานเสร็จ ผู้ให้บริการบันทึกค่าบริการที่เก็บจริงในระบบ ท่านตรวจสอบได้ในรายการคำขอของท่าน</li><li data-i18n="guide-machinery-booking_98">ค่าธรรมเนียมแพลตฟอร์มเก็บจากผู้ให้บริการ ไม่ใช่จากเกษตรกร — สหกรณ์ที่ท่านจองในนามได้รับส่วนแบ่งจากค่าธรรมเนียมนี้</li></ul></div></div></section>
+
+<section class="prose-section tr-sec" id="tips"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-lightbulb"></i><span data-i18n="guide-machinery-booking_106"> หัวข้อที่ 7</span></div><h2 data-i18n="guide-machinery-booking_107">7. ข้อแนะนำให้ได้บริการตรงความต้องการ</h2><ul class="tr-list"><li data-i18n="guide-machinery-booking_101">จองล่วงหน้า โดยเฉพาะช่วงเตรียมดินและฤดูเก็บเกี่ยวที่คิวรถแน่น</li><li data-i18n="guide-machinery-booking_102">ระบุปริมาณงาน (ไร่/ตัน) ให้ใกล้เคียงความจริง เพื่อให้ผู้ให้บริการจัดรถและคนได้เหมาะสม</li><li data-i18n="guide-machinery-booking_103">เขียนหมายเหตุเรื่องทางเข้าแปลง สภาพดิน หรือข้อจำกัด เช่น รถใหญ่เข้าไม่ได้</li><li data-i18n="guide-machinery-booking_104">เปรียบเทียบราคาและพื้นที่ให้บริการก่อนจอง — ผู้ให้บริการที่ให้บริการในอำเภอของท่านมักเดินทางสะดวกกว่า</li><li data-i18n="guide-machinery-booking_105">ถ้าถูกปฏิเสธ เลือกผู้ให้บริการรายอื่นแล้วจองใหม่ได้ทันที</li></ul></div></div></section>
+
+<section class="prose-section tr-sec alt" id="faq"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-circle-question"></i><span data-i18n="guide-machinery-booking_118"> หัวข้อที่ 8</span></div><h2 data-i18n="guide-machinery-booking_119">8. คำถามที่พบบ่อย</h2><details class="gm-faq"><summary data-i18n="guide-machinery-booking_108">จองเองผ่านมือถือได้ทันทีเลยไหม ต้องรอสหกรณ์อนุมัติหรือเปล่า</summary><p data-i18n="guide-machinery-booking_109">จองเองได้ทันที ไม่ต้องรอสหกรณ์อนุมัติ คำขอส่งตรงถึงผู้ให้บริการ</p></details><details class="gm-faq"><summary data-i18n="guide-machinery-booking_110">ผู้ให้บริการน่าเชื่อถือไหม</summary><p data-i18n="guide-machinery-booking_111">ผู้ให้บริการที่แสดงในระบบต้องผ่านการตรวจสอบตัวตนธุรกิจ (KYB) โดยทีมงาน AgroLink และระบบแสดงประวัติการให้บริการประกอบการจัดอันดับ</p></details><details class="gm-faq"><summary data-i18n="guide-machinery-booking_112">ต้องจ่ายเงินผ่านแอปหรือเปล่า</summary><p data-i18n="guide-machinery-booking_113">ไม่ต้อง ชำระกับผู้ให้บริการโดยตรงที่หน้างาน</p></details><details class="gm-faq"><summary data-i18n="guide-machinery-booking_114">ไม่เป็นสมาชิกสหกรณ์ จองได้ไหม</summary><p data-i18n="guide-machinery-booking_115">ได้ เกษตรกรทุกคนที่มีบัญชี AgroLink จองได้ การเป็นสมาชิกสหกรณ์ไม่บังคับ</p></details><details class="gm-faq"><summary data-i18n="guide-machinery-booking_116">หาผู้ให้บริการในพื้นที่ไม่เจอ ทำอย่างไร</summary><p data-i18n="guide-machinery-booking_117">ลองเลือก "ทั้งหมด" ในตัวกรองอำเภอหรือจังหวัด ผู้ให้บริการบางรายให้บริการทั่วประเทศ หรือแจ้งสหกรณ์/ทีมงาน AgroLink เพื่อช่วยประสานผู้ให้บริการ</p></details></div></div></section>
+
+<section class="prose-section"><div class="container"><div class="section-head reveal"><h2 class="section-title" data-i18n="guide-machinery-booking_120">พร้อมเรียกใช้บริการแล้ว</h2><p class="section-sub" data-i18n="guide-machinery-booking_121">เข้าสู่ระบบเกษตรกรแล้วเลือกบริการเครื่องจักรกลที่ต้องการได้ทันที</p>
+<div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;"><a class="btn btn-primary" href="machinery-marketplace.html"><span data-i18n="guide-machinery-booking_122">เช่า/จองบริการเครื่องจักรกล</span> <i class="fa-solid fa-arrow-right"></i></a><a class="btn btn-outline" href="machinery-portal.html"><span data-i18n="guide-machinery-booking_123">ผู้ให้บริการเครื่องจักรกล: เข้าร่วมกับ AgroLink</span></a></div></div></div></section>
+
+<!-- ===== AgroLink shared site footer (same on every public page; styles css/site-footer.css, behaviour js/site-footer.js; generated by build_header.py) ===== -->
+<footer class="sf-footer">
+  <div class="sf-container sf-row">
+    <a class="sf-brand-logo" href="index.html"><img src="assets/agrolink-logo.png" width="284" height="220" alt="AgroLink" loading="lazy" /></a>
+    <nav class="sf-links" data-i18n="sh_nav_aria" data-i18n-attr="aria-label" aria-label="เมนูหลัก"><a href="index.html"><span data-i18n="sh2_home">หน้าหลัก</span></a><a href="about.html"><span data-i18n="sh2_about">เกี่ยวกับเรา</span></a><a href="index.html#platforms"><span data-i18n="sh2_platform">แพลตฟอร์ม</span></a><a href="member-portals.html"><span data-i18n="sh2_services">บริการ</span></a><a href="carbon-credit-article.html"><span data-i18n="sh2_news">ข่าวสาร</span></a><a href="contact.html"><span data-i18n="sh_m_contact">ติดต่อเรา</span></a></nav>
+    <div class="sf-bottom">
+      <span class="sf-copy" data-i18n="sh_copyright">© 2026 Pakdee Corporation Co.,Ltd. — สงวนลิขสิทธิ์</span>
+      <nav class="sf-legal" data-i18n="sh_legal_aria" data-i18n-attr="aria-label" aria-label="ข้อกฎหมาย"><a href="privacy-policy.html"><span data-i18n="sh_privacy">นโยบายความเป็นส่วนตัว</span></a><a href="terms-of-use.html"><span data-i18n="sh_terms">ข้อกำหนดการใช้งาน</span></a><a href="workos/index.html" rel="nofollow"><span data-i18n="sh_staff">สำหรับพนักงาน AgroLink</span></a></nav>
+    </div>
+  </div>
+</footer>
+<!-- ===== /shared site footer ===== -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js" crossorigin="anonymous"></script>
+<script src="js/i18n-common.js"></script>
+<script src="js/i18n-guide-machinery-booking.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/site-header.js"></script>
+<script src="js/site-footer.js"></script>
+<script>
+  // scroll reveal
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); });
+  }, { threshold: 0.12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+
+</script>
+<script src="js/track.js"></script>
+</body>
+</html>

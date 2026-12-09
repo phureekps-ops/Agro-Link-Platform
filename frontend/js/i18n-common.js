@@ -246,6 +246,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh2_n_platform": {"th": "AgroLink ทำจบครบวงจร: ซื้อขาย คุณภาพ โลจิสติกส์ ตรวจสอบย้อนกลับ", "en": "AgroLink end-to-end: trading, quality, logistics, traceability"},
   "sh2_n_video": {"th": "วิดีโอแนะนำ AgroLink", "en": "AgroLink introduction video"},
   "sh2_n_rice": {"th": "ราคาข้าว", "en": "Rice prices"},
+  "sh2_n_guide1": {"th": "เอกสารชุดที่ 1: การเรียกใช้เครื่องจักรกลการเกษตร", "en": "Guide 1: Booking agricultural machinery"},
   "sh2_mf_news_t": {"th": "ติดตามความเคลื่อนไหว", "en": "Stay up to date"},
   "sh2_mf_news_d": {"th": "บทความ วิดีโอ และข้อมูลจาก AgroLink", "en": "Articles, videos and data from AgroLink"},
   "sh2_mf_news_l": {"th": "ติดต่อทีมงาน", "en": "Contact the team"},

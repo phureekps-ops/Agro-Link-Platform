@@ -146,6 +146,7 @@ MENUS = [
          col('sh2_h_media', 'สื่อและข้อมูล', [
              item('about-video.html', 'fa-circle-play', 'sh2_n_video', 'วิดีโอแนะนำ AgroLink'),
              item('rice-prices.html', 'fa-chart-column', 'sh2_n_rice', 'ราคาข้าว'),
+             item('guide-machinery-booking.html', 'fa-tractor', 'sh2_n_guide1', 'เอกสารชุดที่ 1: การเรียกใช้เครื่องจักรกลการเกษตร'),
          ]) +
          feature('sh2_mf_news_t', 'ติดตามความเคลื่อนไหว', 'sh2_mf_news_d', 'บทความ วิดีโอ และข้อมูลจาก AgroLink',
                  'contact.html', 'sh2_mf_news_l', 'ติดต่อทีมงาน')),
