@@ -248,6 +248,8 @@ const coopPlanLib = require('./lib/coopPlan');
   ['/farmer360', 'farmer360'], ['/coop/finance', 'finance'], ['/coop/capital-topup', 'finance'],
   ['/coop/satellite', 'satellite'], ['/coop/plot-ai', 'plot_ai'], ['/coop-carbon', 'carbon'], ['/mushroom', 'mushroom'],
 ].forEach(([path, feature]) => app.use(path, coopPlanLib.gate(feature)));
+// เมนูแพลตฟอร์มบริหารโคนม: เฉพาะสหกรณ์ที่ทีมงานกำหนดเป็นสหกรณ์โคนม (grant_coop_dairy_flag.sql) — ครอบ /dairy และ /dairy/market-directory
+app.use('/dairy', coopPlanLib.gateDairy());
 app.use('/coop-plan', require('./routes/coopPlan'));
 app.use('/admin', require('./routes/adminCoopPlans'));
 // แพ็กเกจพอร์ทัลสหกรณ์ T2 — เรียกใช้เครื่องจักรกลเกษตร (ทุกแพ็กเกจ) + ค่าธรรมเนียมผู้ให้บริการ/ส่วนแบ่งสหกรณ์

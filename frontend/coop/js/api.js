@@ -119,6 +119,7 @@ const AgroLinkCoopAPI = (() => {
         plan_required: () => `${body.feature_label || "เมนูนี้"} อยู่ใน${body.required_tier === "addon" ? "โมดูลเสริม" : `แพ็กเกจ ${T[body.required_tier] || body.required_tier}`} — อัปเกรดได้ที่เมนู 📦 แพ็กเกจของสหกรณ์`,
         plan_read_only: () => `${body.feature_label || "เมนูนี้"}: แพ็กเกจหมดอายุ — ดูข้อมูลเดิมได้แต่เพิ่ม/แก้ไม่ได้ ต่ออายุได้ที่เมนู 📦 แพ็กเกจของสหกรณ์`,
         plan_staff_limit: () => `บัญชีเจ้าหน้าที่ครบ ${body.limit} คนของแพ็กเกจ ${T[body.tier] || body.tier} แล้ว — อัปเกรดหรือปิดบัญชีที่ไม่ใช้ก่อน`,
+        dairy_not_enabled: () => "แพลตฟอร์มบริหารโคนมแห่งชาติใช้ได้เฉพาะสหกรณ์โคนม — หากเป็นสหกรณ์โคนม กรุณาติดต่อทีมงาน AgroLink เพื่อเปิดใช้งาน",
         plan_lot_quota: () => `เปิดล็อตรับซื้อครบ ${body.limit} ล็อตของแพ็กเกจฟรีเดือนนี้แล้ว — อัปเกรดเป็น Pro เพื่อรับซื้อไม่จำกัด`,
       }[body.error];
       const err = new Error(msg ? msg() : body.error);

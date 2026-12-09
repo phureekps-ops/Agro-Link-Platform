@@ -47,12 +47,13 @@ router.get('/coop-plans', async (req, res, next) => {
       const s = await CP.settings(c);
       const rows = (await c.query(
         `SELECT o.org_id, o.org_name, o.region_code, p.tier, p.expires_at, p.is_trial, p.readonly_tier, p.mushroom_addon, p.mushroom_expires_at, p.mushroom_ever,
-                p.note, p.updated_at, p.updated_by, p.created_at,
+                p.note, p.updated_at, p.updated_by, p.created_at, COALESCE(d.enabled, false) AS dairy_enabled,
                 (SELECT count(*)::int FROM identity.organization_member m WHERE m.org_id = o.org_id AND m.status = 'Active') AS staff_used,
                 (SELECT count(*)::int FROM produce.lot l WHERE l.buyer_org_id = o.org_id AND l.created_at >= $2) AS lots_month,
                 (SELECT row_to_json(r) FROM (SELECT request_id, requested_tier, months, mushroom_addon, contact_name, contact_phone, note, created_at
                    FROM saas.coop_plan_request x WHERE x.org_id = o.org_id AND x.status = 'pending') r) AS pending_request
            FROM saas.coop_plan p JOIN identity.organization o ON o.org_id = p.org_id
+           LEFT JOIN saas.coop_dairy d ON d.org_id = p.org_id
           WHERE ($1 = '' OR o.org_name ILIKE '%' || $1 || '%')
           ORDER BY (SELECT 1 FROM saas.coop_plan_request x WHERE x.org_id = o.org_id AND x.status = 'pending') NULLS LAST, p.expires_at NULLS LAST, o.org_name
           LIMIT 500`, [q, CP.bkkMonthStart()],
@@ -101,6 +102,28 @@ router.put('/coop-plans/settings', async (req, res, next) => {
         [JSON.stringify(v.price), v.mushroom, JSON.stringify(v.staff), v.lots, v.trialTier, v.trialDays, v.note, by(req)],
       )).rows[0];
       await logAccess(c, 'write', 'saas.plan_setting', null);
+      return r;
+    });
+    res.json(out);
+  } catch (err) { send(res, next, err); }
+});
+
+// สหกรณ์โคนม: เปิด/ปิดเมนูแพลตฟอร์มบริหารโคนม (grant_coop_dairy_flag.sql) — ปิดแล้วข้อมูลเดิมไม่หาย
+router.put('/coop-plans/:orgId/dairy', async (req, res, next) => {
+  const b = req.body || {};
+  try {
+    if (!UUID_RE.test(str(req.params.orgId))) throw new CP.PlanError(404, 'cooperative_not_found');
+    if (typeof b.enabled !== 'boolean') bad('invalid_enabled');
+    const note = str(b.note) || null;
+    if (note && note.length > 500) bad('invalid_note');
+    const out = await db(req, async (c) => {
+      if (!(await CP.isCooperative(c, req.params.orgId))) throw new CP.PlanError(404, 'cooperative_not_found');
+      const r = (await c.query(
+        `INSERT INTO saas.coop_dairy (org_id, enabled, note, updated_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (org_id) DO UPDATE SET enabled = $2, note = $3, updated_by = $4, updated_at = now() RETURNING org_id, enabled, note, updated_by, updated_at`,
+        [req.params.orgId, b.enabled, note, by(req)],
+      )).rows[0];
+      await logAccess(c, 'write', 'saas.coop_dairy', req.params.orgId);
       return r;
     });
     res.json(out);

@@ -108,6 +108,7 @@ test('dairy pricing → settlement → LINE notifications (database)', { skip: S
     [coopId, `สหกรณ์โคนมทดสอบ ${tag}`, `T${Date.now()}${tag}`.slice(0, 20)],
   );
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1,'Cooperative','Verified')`, [coopId]);
+  await db.query(`INSERT INTO saas.coop_dairy (org_id, enabled, updated_by) VALUES ($1, true, 'test') ON CONFLICT (org_id) DO UPDATE SET enabled = true`, [coopId]); // สหกรณ์โคนม (grant_coop_dairy_flag.sql)
   await db.query(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization',$1,'org.admin')`, [coopId]);
   async function farmer(name, n) {
     const id = crypto.randomUUID();

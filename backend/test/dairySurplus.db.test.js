@@ -73,6 +73,7 @@ test('surplus milk: detect → recommend → approve → resolve → province (d
   };
   const coopId = await org('Cooperative', `สหกรณ์โคนมนมเกิน ${tag}`);
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1,'Cooperative','Verified')`, [coopId]);
+  await db.query(`INSERT INTO saas.coop_dairy (org_id, enabled, updated_by) VALUES ($1, true, 'test') ON CONFLICT (org_id) DO UPDATE SET enabled = true`, [coopId]); // สหกรณ์โคนม (grant_coop_dairy_flag.sql)
   await db.query(`INSERT INTO registry.cooperative_profile (org_id, province_code) VALUES ($1,'SARABURI')`, [coopId]);
   const COOP = jwt.sign({ subjectType: 'organization', subjectId: coopId }, JWT_SECRET);
 
@@ -231,6 +232,7 @@ test('surplus milk: detect → recommend → approve → resolve → province (d
     // a coop can never touch another coop's case
     const otherId = await org('Cooperative', `สหกรณ์อื่น ${tag}`);
     await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1,'Cooperative','Verified')`, [otherId]);
+    await db.query(`INSERT INTO saas.coop_dairy (org_id, enabled, updated_by) VALUES ($1, true, 'test') ON CONFLICT (org_id) DO UPDATE SET enabled = true`, [otherId]); // สหกรณ์โคนม (grant_coop_dairy_flag.sql)
     const OTHER = jwt.sign({ subjectType: 'organization', subjectId: otherId }, JWT_SECRET);
     await call(OTHER, 'POST', `/dairy/surplus-cases/${k2.case_id}/resolve`, {}, 404);
     assert.equal((await call(OTHER, 'GET', '/dairy/surplus-cases')).cases.length, 0);

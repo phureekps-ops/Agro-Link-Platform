@@ -29,6 +29,7 @@
   const lvl = (l) => `<span class="mh-lvl ${l}"></span>${{ green: "ปกติ", yellow: "เฝ้าระวัง", orange: "เตรียมระบาย", red: "วิกฤต" }[l] || l}`;
 
   const ERR = {
+    dairy_not_enabled: "แพลตฟอร์มบริหารโคนมแห่งชาติใช้ได้เฉพาะสหกรณ์โคนม — หากเป็นสหกรณ์โคนม กรุณาติดต่อทีมงาน AgroLink เพื่อเปิดใช้งาน",
     base_price_not_set: "ยังไม่ได้ตั้งราคาฐาน — ไปที่แท็บตั้งค่า", member_not_approved: "สมาชิกยังไม่ได้รับอนุมัติ", round_closed: "รอบนี้ปิดแล้ว",
     member_has_withdrawal_animals: "สมาชิกมีโคอยู่ในระยะหยุดยา", insufficient_stock: "สต็อกไม่พอ", over_credit_limit: "เกินวงเงินเชื่อของสมาชิก",
     item_price_not_set: "ยังไม่ได้ตั้งราคาขายของรายการนี้", missing_baac_account: "สมาชิกบางรายยังไม่มีเลขบัญชี ธ.ก.ส.", nothing_to_settle: "ไม่มียอดค้างสำหรับรอบนี้",
@@ -148,7 +149,7 @@
       set("#cntSurplus", o.proposals_waiting);
       set("#cntCases", o.surplus_cases_open);
       set("#cntAlerts", o.open_alerts);
-    } catch (e) { /* page shows its own error */ }
+    } catch (e) { cache.overviewErr = e; /* page shows its own error */ }
   }
 
   // ---------- pages ----------
@@ -157,6 +158,7 @@
   PAGES.overview = async (sec) => {
     await badges();
     const o = cache.overview;
+    if (!o) throw cache.overviewErr || new Error("load_failed"); // เช่น สหกรณ์ที่ไม่ได้เปิดเมนูโคนม (402 dairy_not_enabled)
     const f = o.forecast30;
     sec.innerHTML = `
       ${o.settings_incomplete ? '<div class="mh-card" style="background:var(--gold-100)">⚠️ ยังไม่ได้ตั้งราคาฐานน้ำนมและค่าบริการ — ไปที่ <a href="#settings" data-act="go" data-tab="settings">ตั้งค่า</a> (ปิดรอบรับนมไม่ได้จนกว่าจะตั้งราคาฐาน)</div>' : ""}

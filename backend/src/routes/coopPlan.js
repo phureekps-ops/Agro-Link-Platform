@@ -33,7 +33,7 @@ router.get('/', async (req, res, next) => {
       const request = (await c.query(`SELECT ${REQ_COLS} FROM saas.coop_plan_request WHERE org_id = $1 ORDER BY created_at DESC LIMIT 1`, [me])).rows[0] || null;
       await logAccess(c, 'read', 'saas.coop_plan', me);
       return {
-        ...eff, quotas: q, catalog: Object.fromEntries(Object.entries(CP.FEATURES).map(([k, f]) => [k, f])),
+        ...eff, quotas: q, dairy_enabled: await CP.dairyEnabled(c, me), catalog: Object.fromEntries(Object.entries(CP.FEATURES).map(([k, f]) => [k, f])),
         pricing: { monthly: s.price_monthly, mushroom_monthly: Number(s.mushroom_price_monthly), staff_limit: s.staff_limit, free_lot_quota: s.free_lot_quota,
           trial_tier: s.trial_tier, trial_days: s.trial_days, payment_note: s.payment_note,
           // T3: ค่าธรรมเนียมการขายข้าวตามแพ็กเกจ · ส่วนแบ่งรายได้คาร์บอน (Max)

@@ -43,8 +43,8 @@
       </div>
       <div id="cpaSettings" hidden></div>
       <div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;"><thead><tr>
-        ${["สหกรณ์", "แพ็กเกจที่มีผล", "หมดอายุ", "เห็ดฟาง", "เจ้าหน้าที่", "ล็อตเดือนนี้", "คำขอ", ""].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300); white-space:nowrap;">${h}</th>`).join("")}
-      </tr></thead><tbody>${DATA.coops.map(rowHtml).join("") || '<tr><td colspan="8" class="empty-state">ไม่พบสหกรณ์</td></tr>'}</tbody></table></div>`;
+        ${["สหกรณ์", "แพ็กเกจที่มีผล", "หมดอายุ", "เห็ดฟาง", "โคนม", "เจ้าหน้าที่", "ล็อตเดือนนี้", "คำขอ", ""].map((h) => `<th style="text-align:left; padding:6px; border-bottom:1px solid var(--gray-300); white-space:nowrap;">${h}</th>`).join("")}
+      </tr></thead><tbody>${DATA.coops.map(rowHtml).join("") || '<tr><td colspan="9" class="empty-state">ไม่พบสหกรณ์</td></tr>'}</tbody></table></div>`;
   }
   function rowHtml(r) {
     const td = (x) => `<td style="padding:6px; border-bottom:1px solid var(--gray-200); vertical-align:top;">${x}</td>`;
@@ -54,10 +54,11 @@
       `${pill(r.effective_tier)}${r.is_trial && r.active ? ' <span style="font-size:12px; color:#8a5a00;">ทดลอง</span>' : ""}${!r.active ? `<br><span style="font-size:12px; color:#b42318;">${T[r.tier]} หมดอายุ</span>` : ""}`,
       r.expires_at ? `${d(r.expires_at)}${r.active && r.days_left != null ? `<br><span style="font-size:12px; color:${r.days_left <= 14 ? "#b42318" : "var(--gray-500)"};">เหลือ ${r.days_left} วัน</span>` : ""}` : "ไม่มี",
       r.mushroom_active ? `✓${r.mushroom_expires_at ? ` ถึง ${d(r.mushroom_expires_at)}` : ""}` : "–",
+      r.dairy_enabled ? "🐄 ✓" : "–",
       `${r.staff_used}/${r.staff_limit}`, r.lot_limit != null ? `${r.lots_month}/${r.lot_limit}` : `${r.lots_month}`,
       pr ? `<span class="badge status-pending">${T[pr.requested_tier]} ${pr.months} เดือน${pr.mushroom_addon ? " + เห็ดฟาง" : ""}</span><br><span style="font-size:12px;">${escapeHtml(pr.contact_name)} ${escapeHtml(pr.contact_phone)}${pr.note ? ` · ${escapeHtml(pr.note)}` : ""}</span>` : "–",
       `<button type="button" class="btn btn-ghost btn-sm" data-cpa-edit="${r.org_id}">ตั้งแพ็กเกจ</button>`,
-    ].map(td).join("")}</tr>${OPEN === r.org_id ? `<tr><td colspan="8" style="padding:6px 6px 14px; border-bottom:1px solid var(--gray-300);">${editHtml(r)}</td></tr>` : ""}`;
+    ].map(td).join("")}</tr>${OPEN === r.org_id ? `<tr><td colspan="9" style="padding:6px 6px 14px; border-bottom:1px solid var(--gray-300);">${editHtml(r)}</td></tr>` : ""}`;
   }
   function editHtml(r) {
     const pr = r.pending_request;
@@ -76,7 +77,9 @@
       <div style="font-size:12px; color:var(--gray-500);">เว้นว่างทั้งจำนวนเดือนและวันหมดอายุ = ไม่มีวันหมดอายุ · แพ็กเกจฟรีไม่มีวันหมดอายุ · ลดแพ็กเกจแล้วสหกรณ์ยังดูข้อมูลเดิมของเมนูที่หลุดได้ (อ่านอย่างเดียว)</div>
       <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-cpa-save="${r.org_id}" data-req="${pr ? pr.request_id : ""}">${pr ? "อนุมัติคำขอ + บันทึกแพ็กเกจ" : "บันทึกแพ็กเกจ"}</button>
         ${pr ? `<button type="button" class="btn btn-decline btn-sm" data-cpa-reject="${pr.request_id}">ปฏิเสธคำขอ</button>` : ""}
-        <button type="button" class="btn btn-ghost btn-sm" data-cpa-hist="${r.org_id}">ประวัติ</button></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-cpa-hist="${r.org_id}">ประวัติ</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-cpa-dairy="${r.org_id}" data-on="${r.dairy_enabled ? "1" : ""}">${r.dairy_enabled ? "🐄 ปิดเมนูโคนม" : "🐄 เปิดเมนูโคนม (สหกรณ์โคนม)"}</button></div>
+      <div style="font-size:12px; color:var(--gray-500);">เมนู "แพลตฟอร์มบริหารโคนมแห่งชาติ" แสดงเฉพาะสหกรณ์โคนมที่ทีมงานเปิดให้ · ปิดแล้วข้อมูลโคนมเดิมไม่หาย</div>
       <div data-cpa-histbox="${r.org_id}"></div></div>`;
   }
   function settingsHtml() {
@@ -112,6 +115,13 @@
         toast(`บันทึกแล้ว — แพ็กเกจ ${T[r.effective.tier]}${r.expires_at ? ` ถึง ${d(r.expires_at)}` : ""}`);
         OPEN = null; await load();
       } catch (err) { toast(err.message, true); b.disabled = false; }
+      return;
+    }
+    if ((b = g("[data-cpa-dairy]"))) {
+      const on = !b.dataset.on;
+      if (!confirm(on ? "เปิดเมนูแพลตฟอร์มบริหารโคนมให้สหกรณ์นี้ (เฉพาะสหกรณ์โคนม)?" : "ปิดเมนูแพลตฟอร์มบริหารโคนมของสหกรณ์นี้? (ข้อมูลเดิมไม่หาย เปิดกลับได้)")) return;
+      b.disabled = true;
+      try { await AgroLinkAdminAPI.put(`/admin/coop-plans/${b.dataset.cpaDairy}/dairy`, { enabled: on }); toast(on ? "เปิดเมนูโคนมแล้ว" : "ปิดเมนูโคนมแล้ว"); await load(); } catch (err) { toast(err.message, true); b.disabled = false; }
       return;
     }
     if ((b = g("[data-cpa-reject]"))) {

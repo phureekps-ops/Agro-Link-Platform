@@ -138,6 +138,28 @@ function gate(feature) {
   };
 }
 
+/** สหกรณ์โคนม (grant_coop_dairy_flag.sql) — ทีมงานเป็นผู้เปิด · ไม่มีแถว = ปิด */
+async function dairyEnabled(c, orgId) {
+  return !!(await c.query('SELECT 1 FROM saas.coop_dairy WHERE org_id = $1 AND enabled', [orgId])).rows[0];
+}
+
+/** middleware: /dairy ของสหกรณ์ใช้ได้เฉพาะสหกรณ์โคนม → 402 dairy_not_enabled (องค์กรอื่น/ไม่มี token ปล่อยให้ router ตอบตามเดิม) */
+function gateDairy() {
+  return async (req, res, next) => {
+    try {
+      const [scheme, token] = (req.get('authorization') || '').split(' ');
+      if (scheme !== 'Bearer' || !token) return next();
+      let payload;
+      try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch (e) { return next(); }
+      const orgId = await orgOf({ subjectType: payload.subjectType, subjectId: payload.subjectId });
+      if (!orgId) return next();
+      const blocked = await withSessionContext('organization', orgId, async (c) => (await isCooperative(c, orgId)) && !(await dairyEnabled(c, orgId)));
+      if (!blocked) return next();
+      return res.status(402).json({ error: 'dairy_not_enabled', feature_label: 'แพลตฟอร์มบริหารโคนมแห่งชาติ' });
+    } catch (err) { return next(err); }
+  };
+}
+
 /** ทีมงานตั้งแพ็กเกจ — ลดแพ็กเกจ = เมนูเดิมยังดูได้ (readonly_tier) */
 async function setPlan(c, orgId, v, by) {
   const old = await loadPlan(c, orgId);
@@ -157,5 +179,5 @@ async function setPlan(c, orgId, v, by) {
 }
 
 module.exports = {
-  TIERS, RANK, TIER_TH, FEATURES, settings, loadPlan, effective, accessFor, quotas, assertQuota, gate, setPlan, PlanError, bkkMonthStart, isCooperative,
+  TIERS, RANK, TIER_TH, FEATURES, settings, loadPlan, effective, accessFor, quotas, assertQuota, gate, setPlan, PlanError, bkkMonthStart, isCooperative, dairyEnabled, gateDairy,
 };

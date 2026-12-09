@@ -64,6 +64,7 @@ test('import with validation → milk batch → shipment → trace (database)', 
   };
   const coopId = await org('Cooperative', `สหกรณ์โคนมทดสอบนำเข้า ${tag}`);
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1,'Cooperative','Verified')`, [coopId]);
+  await db.query(`INSERT INTO saas.coop_dairy (org_id, enabled, updated_by) VALUES ($1, true, 'test') ON CONFLICT (org_id) DO UPDATE SET enabled = true`, [coopId]); // สหกรณ์โคนม (grant_coop_dairy_flag.sql)
   await db.query(`INSERT INTO registry.cooperative_profile (org_id, province_code) VALUES ($1,'SARABURI')`, [coopId]);
   const COOP = jwt.sign({ subjectType: 'organization', subjectId: coopId }, JWT_SECRET);
   const factoryId = await org('Buyer', `โรงงานนมทดสอบ ${tag}`);
