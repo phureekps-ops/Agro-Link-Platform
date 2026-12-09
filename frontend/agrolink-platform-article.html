@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroLink ทำจบครบวงจร: แพลตฟอร์มซื้อขายผลผลิตการเกษตร คุณภาพ โลจิสติกส์ และตรวจสอบย้อนกลับ | AgroLink Platform</title>
+<meta name="description" content="AgroLink พัฒนาแพลตฟอร์มสนับสนุนการซื้อขายผลผลิตการเกษตรครบวงจร เชื่อมโยงมาตรฐานข้อมูลการซื้อขาย การตรวจวัดคุณภาพด้วย IoT และ AI โลจิสติกส์อัจฉริยะ และระบบตรวจสอบย้อนกลับไว้ในแพลตฟอร์มเดียว">
+<meta property="og:title" content="AgroLink ทำจบครบวงจร — แพลตฟอร์มซื้อขายผลผลิตการเกษตร">
+<meta property="og:description" content="AgroLink พัฒนาแพลตฟอร์มสนับสนุนการซื้อขายผลผลิตการเกษตรครบวงจร เชื่อมโยงมาตรฐานข้อมูลการซื้อขาย การตรวจวัดคุณภาพด้วย IoT และ AI โลจิสติกส์อัจฉริยะ และระบบตรวจสอบย้อนกลับไว้ในแพลตฟอร์มเดียว">
+<meta property="og:image" content="assets/agrolink-complete-platform.jpg">
+<meta property="og:type" content="article">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+  :root {
+    --navy: #1F3864;
+    --green: #1B6B4A;
+    --green-dark: #123D2B;
+    --green-light: #E8F3ED;
+    --gold: #C9A227;
+    --gold-light: #FBF3DA;
+    --cream: #FAF8F3;
+    --text: #22262B;
+    --muted: #6B7280;
+    --border: #E7E2D6;
+    --white: #FFFFFF;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Leelawadee UI', 'Sarabun', 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif;
+    color: var(--text);
+    background: var(--cream);
+    line-height: 1.6;
+  }
+  a { text-decoration: none; color: inherit; }
+  ul { list-style: none; }
+  .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--green); background: var(--green-light); padding: 6px 14px; border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  h1, h2, h3, h4 { font-weight: 800; color: var(--navy); line-height: 1.3; }
+  .section-title { font-size: 32px; margin-bottom: 12px; }
+  .section-sub { color: var(--muted); font-size: 16.5px; max-width: 720px; margin-bottom: 40px; }
+  .section-head { text-align: center; margin: 0 auto; }
+  .section-head .section-sub { margin-left: auto; margin-right: auto; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; justify-content: center;
+    padding: 13px 26px; border-radius: 10px; font-weight: 700; font-size: 15.5px;
+    cursor: pointer; border: none; transition: all .18s ease; white-space: nowrap;
+  }
+  .btn-primary { background: var(--green); color: #fff; box-shadow: 0 6px 18px rgba(27,107,74,.28); }
+  .btn-primary:hover { background: var(--green-dark); transform: translateY(-1px); }
+  .btn-outline { background: transparent; color: var(--navy); border: 1.5px solid var(--border); }
+  .btn-outline:hover { border-color: var(--navy); background: #fff; }
+  .btn-gold { background: var(--gold); color: var(--green-dark); }
+
+  /* NAV — identical across the whole site */
+  header.nav {
+    position: sticky; top: 0; z-index: 100; background: rgba(250,248,243,.94);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .nav-top { display: flex; align-items: center; justify-content: space-between; height: 78px; }
+  .nav-right { display: flex; align-items: center; gap: 14px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--navy); }
+  .logo-img { height: 40px; width: auto; max-width: none; display: block; }
+  .nav-links {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    font-size: 13.5px; font-weight: 600; color: var(--text);
+  }
+  .nav-links a { white-space: nowrap; }
+  .nav-links a:hover { color: var(--green); }
+  .nav-cta { display: flex; gap: 10px; align-items: center; }
+  .nav-toggle { display: none; font-size: 22px; background: none; border: none; cursor: pointer; color: var(--navy); }
+    .lang-toggle-btn { padding: 10px 14px; font-size: 13px; font-weight: 700; }
+  @media (max-width: 480px) { .btn { white-space: normal; text-align: center; } }
+  @media (max-width: 1180px) {
+    .nav-links {
+      display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch;
+      background: #fff; padding: 10px 24px 18px; border-bottom: 1px solid var(--border);
+      box-shadow: 0 12px 24px rgba(0,0,0,.08); gap: 0;
+    }
+    .nav-links.open { display: flex; }
+    .nav-links a { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .nav-toggle { display: block; }
+  }
+  .nav-item-dropdown { position: relative; }
+  .nav-item-dropdown > a { display: inline-flex; align-items: center; gap: 5px; }
+  .nav-item-dropdown > a .fa-chevron-down { font-size: 9px; transition: transform .15s ease; }
+  .nav-item-dropdown:hover > a .fa-chevron-down,
+  .nav-item-dropdown:focus-within > a .fa-chevron-down { transform: rotate(180deg); }
+  .nav-dropdown-menu {
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%) translateY(6px);
+    background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 24px rgba(0,0,0,.1); padding: 8px; min-width: 210px;
+    display: flex; flex-direction: column; gap: 2px;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
+    z-index: 50;
+  }
+  .nav-item-dropdown:hover .nav-dropdown-menu,
+  .nav-item-dropdown:focus-within .nav-dropdown-menu {
+    opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(-50%) translateY(0);
+  }
+  .nav-dropdown-menu a {
+    padding: 9px 12px !important; border-radius: 8px; border-bottom: none !important;
+    white-space: nowrap; color: var(--text);
+  }
+  .nav-dropdown-menu a:hover { background: var(--green-light); color: var(--green-dark); }
+  @media (max-width: 1180px) {
+    .nav-item-dropdown { position: static; }
+    .nav-dropdown-menu {
+      position: static; display: flex; opacity: 1; visibility: visible; pointer-events: auto;
+      transform: none; box-shadow: none; border: none; padding: 0 0 6px 16px; margin-top: 0; min-width: 0;
+    }
+    .nav-dropdown-menu a { padding: 10px 0 !important; border-bottom: 1px solid var(--border) !important; }
+  }
+  @media (max-width: 480px) {
+    .nav-top { flex-wrap: wrap; height: auto; row-gap: 10px; padding: 12px 0; }
+    .nav-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; row-gap: 8px; }
+    .lang-toggle-btn { padding: 8px 10px; font-size: 12px; }
+  }
+
+  /* PAGE HEADER (dark, matches .template-section in index.html) */
+  .page-header { background: var(--green-dark); color: #fff; padding: 64px 0 44px; text-align: center; }
+  .page-header .section-title, .page-header h1 { color: #fff; }
+  .page-header .section-sub { color: #C8DBD1; margin-left: auto; margin-right: auto; }
+  .page-header .eyebrow { background: rgba(255,255,255,.12); color: var(--gold); }
+
+  /* INFOGRAPHIC FIGURE */
+  .infographic-wrap { padding: 44px 0 4px; }
+  .infographic-figure { max-width: 1040px; margin: 0 auto; }
+  .infographic-figure img {
+    display: block; width: 100%; height: auto; border-radius: var(--radius);
+    border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(31,56,100,.12);
+  }
+  .infographic-figure figcaption {
+    margin-top: 14px; text-align: center; font-size: 13.5px; color: var(--muted);
+  }
+
+  /* INTRO / CLOSING BLOCKS */
+  .prose-section { padding: 60px 0; }
+  .prose-section.alt { background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .prose-block { max-width: 860px; margin: 0 auto; }
+  .prose-block p { font-size: 15.5px; color: var(--text); margin-bottom: 16px; }
+  .prose-block p:last-child { margin-bottom: 0; }
+  .prose-block h2 { font-size: 26px; margin-bottom: 18px; }
+
+  /* STAT ROW (AWD impact figures) */
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 8px; }
+  @media (max-width: 860px) { .stat-grid { grid-template-columns: 1fr; } }
+  .stat-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 22px; text-align: center; }
+  .stat-card .num { font-size: 32px; font-weight: 800; color: var(--green); display: block; margin-bottom: 8px; }
+  .stat-card .label { font-size: 13.8px; color: var(--muted); line-height: 1.5; }
+
+  /* T-VER INFO CARDS */
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .info-grid { grid-template-columns: 1fr; } }
+  .info-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 26px 26px; }
+  .info-card h4 { font-size: 15.5px; margin-bottom: 10px; color: var(--navy); }
+  .info-card p { font-size: 14.3px; color: var(--text); margin-bottom: 0; }
+
+  /* DISCLAIMER / NOTE BLOCK */
+  .note-block {
+    background: var(--gold-light); border: 1px solid #EBD98A; border-radius: var(--radius);
+    padding: 22px 26px; font-size: 14.3px; line-height: 1.75;
+  }
+  .note-block strong { color: #7A5E10; }
+
+  /* FOOTER — identical to index.html / coop-portal.html / auction-place.html / auction-intro.html */
+  footer { background: var(--green-dark); color: #C8DBD1; padding: 60px 0 30px; }
+  .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; margin-bottom: 40px; }
+  @media (max-width: 800px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
+  footer h5 { color: #fff; font-size: 14.5px; margin-bottom: 16px; }
+  footer ul li { margin-bottom: 10px; font-size: 13.8px; }
+  footer ul li a:hover { color: #fff; }
+  .footer-logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; color: #fff; margin-bottom: 14px; }
+  .footer-logo .mark { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--gold), #fff); display:flex;align-items:center;justify-content:center;color:var(--green-dark);font-size:16px;}
+  footer .desc { font-size: 13.5px; max-width: 320px; margin-bottom: 18px; }
+  .footer-bottom { border-top: 1px solid rgba(255,255,255,.12); padding-top: 22px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: #9BB5A9; }
+
+  .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: translateY(0); }
+  /* TRACEABILITY ARTICLE */
+  .tr-meta { margin-top: 14px; color: #C8DBD1; font-size: 13.5px; }
+  .tr-toc { max-width: 960px; margin: 0 auto; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 26px; }
+  .tr-toc h2 { font-size: 18px; margin-bottom: 12px; }
+  .tr-toc ol { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; font-size: 14.3px; }
+  @media (max-width: 860px) { .tr-toc ol { grid-template-columns: 1fr; } }
+  .tr-toc a { color: var(--green); font-weight: 600; } .tr-toc a:hover { text-decoration: underline; }
+  .tr-sec { scroll-margin-top: 90px; }
+  .tr-sec .prose-block h2 { display: flex; align-items: center; gap: 10px; }
+  .tr-h3 { font-size: 18px; margin: 26px 0 10px; color: var(--navy); }
+  .prose-block .tr-list { list-style: revert; margin: 0 0 16px 22px; font-size: 15.2px; }
+  .prose-block .tr-list li { margin-bottom: 6px; }
+  .tr-note { margin: 18px 0; } .tr-note i { color: #A07C12; margin-right: 4px; }
+  .tr-callout { border-left: 4px solid var(--gold); background: var(--green-light); border-radius: 12px; padding: 18px 22px; margin: 20px 0; }
+  .tr-callout p { font-weight: 600; color: var(--green-dark); margin: 0 !important; }
+  .tr-chain { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; padding: 0; }
+  .tr-chain li { background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 13.8px; font-weight: 600; color: var(--navy); position: relative; }
+  .tr-chain li:not(:last-child)::after { content: "\2192"; position: absolute; right: -9px; top: 50%; transform: translate(50%, -50%); color: var(--gold); font-weight: 800; }
+  .tr-chain li:not(:last-child) { margin-right: 14px; }
+  .tr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 20px; }
+  .tr-cards .info-card h4 { color: var(--green-dark); }
+  .tr-table-wrap { overflow-x: auto; margin: 14px 0 20px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  .tr-table { width: 100%; border-collapse: collapse; font-size: 14.3px; }
+  .tr-table th { background: var(--green-light); color: var(--green-dark); text-align: left; padding: 10px 14px; font-weight: 700; }
+  .tr-table td { padding: 9px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+  .tr-table td:first-child { font-weight: 600; color: var(--navy); white-space: nowrap; }
+  @media (max-width: 600px) { .tr-table td:first-child { white-space: normal; } }
+  .tr-arch { margin: 18px 0 24px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; display: grid; gap: 12px; }
+  .arch-title { text-align: center; font-weight: 800; color: var(--navy); font-size: 15px; }
+  .arch-row { display: grid; gap: 10px; } .arch-row.six { grid-template-columns: repeat(6, 1fr); } .arch-row.four { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 860px) { .arch-row.six { grid-template-columns: repeat(2, 1fr); } .arch-row.four { grid-template-columns: repeat(2, 1fr); } }
+  .arch-box, .arch-core, .arch-out { border-radius: 12px; padding: 10px 12px; text-align: center; }
+  .arch-box { background: var(--cream); border: 1px solid var(--border); }
+  .arch-box b, .arch-core b, .arch-out b { display: block; font-size: 13.5px; } .arch-box span, .arch-core span, .arch-out span { font-size: 12.5px; color: var(--muted); }
+  .arch-core { background: var(--green-dark); } .arch-core b { color: var(--gold); } .arch-core span { color: #C8DBD1; }
+  .arch-out { background: var(--gold-light); border: 1px solid #EBD98A; }
+  .tr-refs { list-style: none; display: grid; gap: 8px; font-size: 14.5px; }
+  .tr-refs a { color: var(--green); font-weight: 600; } .tr-refs a:hover { text-decoration: underline; }
+  .tr-try { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+  @media (max-width: 860px) { .tr-try { grid-template-columns: 1fr; } }
+  .tr-try a.info-card { display: block; transition: border-color .15s ease, transform .15s ease; }
+  .tr-try a.info-card:hover { border-color: var(--green); transform: translateY(-2px); }
+  .tr-try i { color: var(--green); font-size: 22px; margin-bottom: 10px; display: block; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site-header.css">
+<link rel="stylesheet" href="css/site-footer.css">
+</head>
+<body>
+
+<!-- ===== AgroLink shared site header (same on every public page; styles css/site-header.css, behaviour js/site-header.js; generated by build_header.py) ===== -->
+<a class="sh-skip" href="#sh-content" data-i18n="sh_skip">ข้ามไปยังเนื้อหาหลัก</a>
+<header class="sh-header" id="shHeader">
+  <div class="sh-container sh-row">
+    <a class="sh-brand" href="index.html"><img src="assets/agrolink-logo.png" width="284" height="220" alt="AgroLink" /></a>
+    <nav class="sh-nav" id="shNav" data-i18n="sh_nav_aria" data-i18n-attr="aria-label" aria-label="เมนูหลัก">
+      <ul class="sh-list"><li><a class="sh-link" href="index.html" data-sh-home><span data-i18n="sh2_home">หน้าหลัก</span></a></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-about"><span data-i18n="sh2_about">เกี่ยวกับเรา</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-about"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh_mh_about">บริษัท</h3><ul><li><a href="about.html"><span class="sh-mi"><i class="fa-solid fa-building" aria-hidden="true"></i></span><span><b data-i18n="sh_m_about">ข้อมูลบริษัท</b></span></a></li><li><a href="about-video.html"><span class="sh-mi"><i class="fa-solid fa-circle-play" aria-hidden="true"></i></span><span><b data-i18n="sh_m_about_video">เกี่ยวกับ AgroLink (วิดีโอ)</b></span></a></li><li><a href="business-model.html"><span class="sh-mi"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><span><b data-i18n="sh_m_investor">นักลงทุน</b><span class="sh-d" data-i18n="sh_md_investor">โมเดลธุรกิจและแผนการเติบโต</span></span></a></li><li><a href="contact.html"><span class="sh-mi"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><span><b data-i18n="sh_m_contact">ติดต่อเรา</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_eco_overview">ภาพรวม</h3><ul><li><a href="index.html#ecosystem"><span class="sh-mi"><i class="fa-solid fa-circle-nodes" aria-hidden="true"></i></span><span><b data-i18n="sh_m_eco">ภาพรวมระบบนิเวศ</b><span class="sh-d" data-i18n="sh_md_eco">AgroLink เชื่อมทุกฝ่ายด้วยข้อมูลเดียวกัน</span></span></a></li><li><a href="index.html#roadmap"><span class="sh-mi"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span><b data-i18n="sh_fl_roadmap">แผนขยายสินค้า</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_eco_t">เกษตรกรและสหกรณ์คือศูนย์กลาง</b><p data-i18n="sh_mf_eco_d">ทุกบริการทำงานบนโครงสร้างพื้นฐานข้อมูลเดียวกัน</p><a href="about-video.html"><span data-i18n="sh2_mf_video_l">ชมวิดีโอแนะนำ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-platform"><span data-i18n="sh2_platform">แพลตฟอร์ม</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-platform"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh_mh_tech">เทคโนโลยีและข้อมูล</h3><ul><li><a href="production-cycle-template.html"><span class="sh-mi"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><span><b data-i18n="sh_m_farmos">Farm OS</b><span class="sh-d" data-i18n="sh_md_farmos">แม่แบบวงจรการผลิตและการวางแผน</span></span></a></li><li><a href="ai-satellite-guide.html"><span class="sh-mi"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ai">AI และดาวเทียม</b><span class="sh-d" data-i18n="sh_md_ai">ข้อมูลดาวเทียมและ AI ภาคสนาม</span></span></a></li><li><a href="carbon-module-guide.html"><span class="sh-mi"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><span><b data-i18n="sh_m_verify">ข้อมูลการผลิตและการตรวจสอบ</b><span class="sh-d" data-i18n="sh_md_verify">กลไก MRV และการทวนสอบ</span></span></a></li><li><a href="traceability-article.html"><span class="sh-mi"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span><span><b data-i18n="sh_m_trace">การตรวจสอบย้อนกลับ (Traceability)</b><span class="sh-d" data-i18n="sh_md_trace">ติดตามสินค้าจากฟาร์มถึงผู้บริโภค</span></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_portal">พอร์ทัลและการใช้งาน</h3><ul><li><a href="member-portals.html"><span class="sh-mi"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i></span><span><b data-i18n="sh_m_portal">พอร์ทัลสมาชิก</b><span class="sh-d" data-i18n="sh_md_portal">พอร์ทัลของแต่ละกลุ่มและการเชื่อมโยง</span></span></a></li><li><a href="demo-preview.html"><span class="sh-mi"><i class="fa-solid fa-route" aria-hidden="true"></i></span><span><b data-i18n="sh_m_demo">ตัวอย่างการใช้งานทีละขั้นตอน</b><span class="sh-d" data-i18n="sh_md_demo">เดินเรื่องการใช้งานจริง 6 ขั้นตอน</span></span></a></li><li><a href="https://agrolink-dairy-platform.netlify.app/" target="_blank" rel="noopener"><span class="sh-mi"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span><span><b data-i18n="sh_m_dairy_dash">Dashboard โคนมแห่งชาติ</b><span class="sh-d" data-i18n="sh_md_dairy_dash">ภาพรวมข้อมูลโคนมทั้งประเทศ · เปิดแท็บใหม่</span></span></a></li><li><a href="auction-intro.html"><span class="sh-mi"><i class="fa-solid fa-gavel" aria-hidden="true"></i></span><span><b data-i18n="sh_m_auction">Auction Place ระบบประมูล</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_tech_t">AI + Satellite + IoT</b><p data-i18n="sh_mf_tech_d">เปลี่ยนกิจกรรมในแปลงให้เป็นข้อมูลที่ใช้งานได้จริง</p><a href="ai-satellite-guide.html"><span data-i18n="sh_mf_tech_l">เรียนรู้เทคโนโลยี</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-services"><span data-i18n="sh2_services">บริการ</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-services"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_market">ตลาดและบริการเกษตร</h3><ul><li><a href="marketplace-partners.html"><span class="sh-mi"><i class="fa-solid fa-store" aria-hidden="true"></i></span><span><b data-i18n="sh_m_market">ตลาดกลาง / ผู้ซื้อ-โรงงาน</b></span></a></li><li><a href="logistics-portal.html"><span class="sh-mi"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><span><b data-i18n="sh_m_logistics">ผู้ให้บริการขนส่ง</b></span></a></li><li><a href="machinery-portal.html"><span class="sh-mi"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><span><b data-i18n="sh_m_machinery">ผู้ให้บริการเครื่องจักรกลการเกษตร</b></span></a></li><li><a href="custom-fertilizer.html"><span class="sh-mi"><i class="fa-solid fa-flask" aria-hidden="true"></i></span><span><b data-i18n="sh_m_fert">ปุ๋ยสั่งตัด</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_fin">การเงินและประกันภัย</h3><ul><li><a href="finance-partners.html"><span class="sh-mi"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span><b data-i18n="sh_m_finance">การเงิน</b><span class="sh-d" data-i18n="sh_md_finance">เชื่อมข้อมูลการผลิตกับผู้ให้บริการทางการเงิน</span></span></a></li><li><a href="agri-insurance-ecosystem.html"><span class="sh-mi"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ins_eco">ภาพรวมระบบนิเวศประกันภัย</b></span></a></li><li><a href="insurance-marketplace.html"><span class="sh-mi"><i class="fa-solid fa-umbrella" aria-hidden="true"></i></span><span><b data-i18n="sh_m_ins_market">พอร์ทัลประกันภัยเกษตร</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_green">ความยั่งยืน</h3><ul><li><a href="carbon-credit-article.html"><span class="sh-mi"><i class="fa-solid fa-leaf" aria-hidden="true"></i></span><span><b data-i18n="sh_m_carbon">คาร์บอนเครดิต</b><span class="sh-d" data-i18n="sh_md_carbon">นาเปียกสลับแห้ง (AWD) และการทวนสอบ</span></span></a></li><li><a href="biomass-economy.html"><span class="sh-mi"><i class="fa-solid fa-recycle" aria-hidden="true"></i></span><span><b data-i18n="sh_m_bio">เศรษฐกิจชีวมวล</b><span class="sh-d" data-i18n="sh_md_bio">เปลี่ยนวัสดุเหลือใช้เป็นรายได้</span></span></a></li><li><a href="straw-mushroom-cooperative.html"><span class="sh-mi"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span><span><b data-i18n="sh_m_mushroom">เห็ดฟางครบวงจร</b><span class="sh-d" data-i18n="sh_md_mushroom">การผลิตเห็ดฟางแบบใหม่ แบบอานนท์ 2589</span></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_fin_t">AgroLink ไม่ใช่ผู้ให้สินเชื่อ</b><p data-i18n="sh_mf_fin_d">การอนุมัติ วงเงิน และอัตราดอกเบี้ย เป็นการพิจารณาของผู้ให้บริการทางการเงินแต่ละราย</p><a href="finance-partners.html"><span data-i18n="sh_mf_fin_l">ดูพันธมิตรการเงิน</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-foryou"><span data-i18n="sh2_foryou">สำหรับคุณ</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-foryou"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_users">สหกรณ์และเกษตรกร</h3><ul><li><a href="coop-portal.html"><span class="sh-mi"><i class="fa-solid fa-people-roof" aria-hidden="true"></i></span><span><b data-i18n="sh_m_coop">สำหรับสหกรณ์</b><span class="sh-d" data-i18n="sh_md_coop">Cooperative Digital Hub</span></span></a></li><li class="sh-sub"><a href="https://agrolink-coop-hub.netlify.app/#welcome" target="_blank" rel="noopener"><span class="sh-mi"><i class="fa-solid fa-flag" aria-hidden="true"></i></span><span><b data-i18n="sh_m_coop_pilot">Pilot Project 10 สหกรณ์</b><span class="sh-d" data-i18n="sh_md_coop_pilot">โครงการนำร่องสหกรณ์ · เปิดแท็บใหม่</span></span></a></li><li><a href="for-farmers.html"><span class="sh-mi"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span><span><b data-i18n="sh_m_farmer">สำหรับเกษตรกร</b><span class="sh-d" data-i18n="sh_md_farmer">ข้อมูลแปลง การเงิน ตลาด ในที่เดียว</span></span></a></li><li><a href="for-farmers-crop.html"><span class="sh-mi"><i class="fa-solid fa-wheat-awn" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_crop">เกษตรกรผู้ปลูกพืช</b></span></a></li><li><a href="for-farmers-livestock.html"><span class="sh-mi"><i class="fa-solid fa-cow" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_live">เกษตรกรผู้เลี้ยงสัตว์บก</b></span></a></li><li><a href="for-farmers-aquaculture.html"><span class="sh-mi"><i class="fa-solid fa-fish" aria-hidden="true"></i></span><span><b data-i18n="sh_m_f_aqua">เกษตรกรผู้เลี้ยงสัตว์น้ำ</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_sol_crops">พืชเศรษฐกิจครบวงจร</h3><ul><li><a class="sh-plain" href="integrated-rice-business.html"><span data-i18n="sh_m_rice">ธุรกิจข้าวครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-cassava-business.html"><span data-i18n="sh_m_cassava">มันสำปะหลังครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-corn-business.html"><span data-i18n="sh_m_corn">ข้าวโพดครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-sugarcane-business.html"><span data-i18n="sh_m_sugarcane">อ้อยน้ำตาล</span></a></li><li><a class="sh-plain" href="integrated-palmoil-business.html"><span data-i18n="sh_m_palm">ปาล์มน้ำมัน</span></a></li><li><a class="sh-plain" href="integrated-durian-business.html"><span data-i18n="sh_m_durian">ทุเรียนครบวงจร</span></a></li><li><a class="sh-plain" href="integrated-longan-business.html"><span data-i18n="sh_m_longan">ลำไย</span></a></li><li><a class="sh-plain" href="integrated-coconut-business.html"><span data-i18n="sh_m_coconut">มะพร้าวน้ำหอมครบวงจร</span></a></li><li><a class="sh-plain" href="rap-t-coffee.html"><span data-i18n="sh_m_coffee">กาแฟ</span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_sol_animal">ปศุสัตว์และประมง</h3><ul><li><a class="sh-plain" href="integrated-dairy-business.html"><span data-i18n="sh_m_dairy_full">โคนมครบวงจร</span></a></li><li><a class="sh-plain" href="for-farmers-livestock.html"><span data-i18n="sh_m_livestock">ปศุสัตว์</span></a></li><li><a class="sh-plain" href="integrated-shrimp-business.html"><span data-i18n="sh_m_shrimp">กุ้ง</span></a></li><li><a class="sh-plain" href="rap-t-tilapia.html"><span data-i18n="sh_m_tilapia">ปลานิล/ทับทิมกระชัง</span></a></li><li><a class="sh-plain" href="integrated-seabass-business.html"><span data-i18n="sh_m_seabass">ปลากระพง/เก๋ากระชัง</span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh_mf_sol_t">โครงการ RAP-T</b><p data-i18n="sh_mf_sol_d">ต่อยอดห่วงโซ่คุณค่าสินค้าเกษตรสำคัญของประเทศ</p><a href="rap-t-project.html"><span data-i18n="sh_mf_sol_l">ดูโครงการ RAP-T</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-partners"><span data-i18n="sh2_partners">พันธมิตร</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-partners"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_ptypes">ประเภทพันธมิตร</h3><ul><li><a href="finance-partners.html"><span class="sh-mi"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span><b data-i18n="sh_pc2">สถาบันการเงิน</b></span></a></li><li><a href="technology-partners.html"><span class="sh-mi"><i class="fa-solid fa-microchip" aria-hidden="true"></i></span><span><b data-i18n="sh_m_tech_partner">พันธมิตรเทคโนโลยี</b></span></a></li><li><a href="marketplace-partners.html"><span class="sh-mi"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i></span><span><b data-i18n="sh_fl_buyer">ผู้ซื้อ</b></span></a></li><li><a href="insurance-portal.html"><span class="sh-mi"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><span><b data-i18n="sh_pc7">ผู้ให้บริการประกันภัย</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh_mh_eco_partners">ผู้ให้บริการและผู้ซื้อ</h3><ul><li><a href="logistics-portal.html"><span class="sh-mi"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><span><b data-i18n="sh_pc4">ผู้ให้บริการขนส่ง</b></span></a></li><li><a href="machinery-portal.html"><span class="sh-mi"><i class="fa-solid fa-tractor" aria-hidden="true"></i></span><span><b data-i18n="sh_m_machinery">ผู้ให้บริการเครื่องจักรกลการเกษตร</b></span></a></li><li><a href="biomass-portal.html"><span class="sh-mi"><i class="fa-solid fa-recycle" aria-hidden="true"></i></span><span><b data-i18n="sh_pc6">ผู้รับซื้อชีวมวล</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh2_h_join">ร่วมเป็นพันธมิตร</h3><ul><li><a href="index.html#partners"><span class="sh-mi"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_status">สถานะความร่วมมือ</b></span></a></li><li><a href="register-provider.html"><span class="sh-mi"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_register">ลงทะเบียนผู้ให้บริการ</b></span></a></li><li><a href="contact.html"><span class="sh-mi"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span><span><b data-i18n="sh2_p_contact">ติดต่อเพื่อร่วมมือ</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh2_mf_pt_t">แสดงเฉพาะความร่วมมือที่ตรวจสอบได้</b><p data-i18n="sh2_mf_pt_d">รายชื่อและตราสัญลักษณ์ของหน่วยงานจะเผยแพร่เมื่อได้รับอนุญาตเป็นลายลักษณ์อักษร</p><a href="index.html#partners"><span data-i18n="sh2_mf_pt_l">ดูสถานะความร่วมมือ</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li><li class="sh-has-mega"><button type="button" class="sh-link sh-trigger" aria-expanded="false" aria-controls="sh-mega-news"><span data-i18n="sh2_news">ข่าวสาร</span> <i class="fa-solid fa-chevron-down sh-chev" aria-hidden="true"></i></button><div class="sh-mega" id="sh-mega-news"><div class="sh-container sh-mega-inner"><div class="sh-col"><h3 data-i18n="sh2_h_articles">บทความ</h3><ul><li><a href="agrolink-platform-article.html"><span class="sh-mi"><i class="fa-solid fa-handshake" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_platform">AgroLink ทำจบครบวงจร: ซื้อขาย คุณภาพ โลจิสติกส์ ตรวจสอบย้อนกลับ</b></span></a></li><li><a href="carbon-credit-article.html"><span class="sh-mi"><i class="fa-solid fa-leaf" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_carbon">คาร์บอนเครดิตจากนาเปียกสลับแห้ง</b></span></a></li><li><a href="traceability-article.html"><span class="sh-mi"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span><span><b data-i18n="sh_m_trace">การตรวจสอบย้อนกลับ (Traceability)</b></span></a></li><li><a href="ai-satellite-guide.html"><span class="sh-mi"><i class="fa-solid fa-satellite" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_ai">AI และดาวเทียมทำงานอย่างไร</b></span></a></li></ul></div><div class="sh-col"><h3 data-i18n="sh2_h_media">สื่อและข้อมูล</h3><ul><li><a href="about-video.html"><span class="sh-mi"><i class="fa-solid fa-circle-play" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_video">วิดีโอแนะนำ AgroLink</b></span></a></li><li><a href="rice-prices.html"><span class="sh-mi"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><span><b data-i18n="sh2_n_rice">ราคาข้าว</b></span></a></li></ul></div><div class="sh-feature"><small>AgroLink</small><b data-i18n="sh2_mf_news_t">ติดตามความเคลื่อนไหว</b><p data-i18n="sh2_mf_news_d">บทความ วิดีโอ และข้อมูลจาก AgroLink</p><a href="contact.html"><span data-i18n="sh2_mf_news_l">ติดต่อทีมงาน</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div></li></ul>
+      <div class="sh-mobile-cta"><a class="sh-btn sh-btn-ghost" href="login.html"><span data-i18n="sh_login">เข้าสู่ระบบ</span></a><a class="sh-btn sh-btn-gold" href="demo-preview.html"><span data-i18n="sh_demo">ขอชม Demo</span></a></div>
+    </nav>
+    <div class="sh-actions">
+      <button type="button" class="sh-search-btn" id="shSearchBtn" aria-expanded="false" aria-controls="shSearch" data-i18n="sh2_search_aria" data-i18n-attr="aria-label" aria-label="ค้นหา"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+      <button type="button" class="sh-lang" data-lang-toggle>EN</button>
+      <a class="sh-btn sh-btn-ghost" href="login.html"><span data-i18n="sh_login">เข้าสู่ระบบ</span></a>
+      <a class="sh-btn sh-btn-green" href="contact.html"><span data-i18n="sh_m_contact">ติดต่อเรา</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <button type="button" class="sh-toggle" id="shToggle" aria-expanded="false" aria-controls="shNav" data-i18n="sh_menu_aria" data-i18n-attr="aria-label" aria-label="เปิดเมนู"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+    </div>
+  </div>
+  <div class="sh-search" id="shSearch" hidden>
+    <div class="sh-container sh-search-inner">
+      <label class="sh-search-field"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="shSearchInput" autocomplete="off" data-i18n="sh2_search_ph" data-i18n-attr="placeholder,aria-label" placeholder="ค้นหาหน้าในเว็บไซต์ เช่น ข้าว สหกรณ์ ขนส่ง" aria-label="ค้นหาหน้าในเว็บไซต์ เช่น ข้าว สหกรณ์ ขนส่ง" /></label>
+      <ul class="sh-search-results" id="shSearchResults"></ul>
+      <p class="sh-search-none" id="shSearchNone" data-i18n="sh2_search_none" hidden>ไม่พบหน้าที่ตรงกับคำค้น</p>
+    </div>
+  </div>
+</header>
+<!-- ===== /shared site header ===== -->
+
+<section class="page-header">
+  <div class="container section-head reveal">
+    <div class="eyebrow"><i class="fa-solid fa-handshake"></i><span data-i18n="agrolink-platform-article_1"> บทความ · แพลตฟอร์ม AgroLink</span></div>
+    <h1 class="section-title" data-i18n="agrolink-platform-article_2">AgroLink พัฒนาแพลตฟอร์มสนับสนุนการซื้อขายผลผลิตการเกษตรครบวงจร เชื่อมโยงคุณภาพสินค้า โลจิสติกส์อัจฉริยะ และระบบตรวจสอบย้อนกลับ</h1>
+    <p class="section-sub" data-i18n="agrolink-platform-article_3">ยกระดับการซื้อขายสินค้าเกษตรด้วยมาตรฐานข้อมูลเดียวกัน ตั้งแต่การเจรจาซื้อขาย การตรวจวัดคุณภาพ การขนส่ง ไปจนถึงการส่งมอบสินค้าและสร้างความเชื่อมั่นให้ผู้ซื้อ</p>
+    <div class="tr-meta" data-i18n="agrolink-platform-article_4">บทความ · AgroLink · ธันวาคม 2569</div>
+  </div>
+</section>
+
+<section class="infographic-wrap">
+  <div class="container">
+    <figure class="infographic-figure reveal in">
+      <a href="assets/agrolink-complete-platform.jpg" target="_blank" rel="noopener"><img src="assets/agrolink-complete-platform.jpg" width="1672" height="941" data-i18n="agrolink-platform-article_5" data-i18n-attr="alt" alt="AgroLink ทำจบครบวงจร: แพลตฟอร์มกลาง AgroLink เชื่อมกลุ่มสหกรณ์ โรงสี โรงงานอาหารสัตว์ โรงงานผลิตอาหาร ผู้ส่งออกข้าวและผลผลิตการเกษตร ผู้ส่งออกอาหาร และ Modern Trade ด้วยระบบจัดซื้อ-ประมูล บริหารสต็อก โลจิสติกส์ ตรวจสอบย้อนกลับ วิเคราะห์ข้อมูล และเชื่อมต่อการค้า"></a>
+      <figcaption data-i18n="agrolink-platform-article_6">AgroLink ทำจบครบวงจร — เชื่อมโยงทุกภาคส่วน สร้างมูลค่าเกษตรไทยอย่างยั่งยืน (แตะภาพเพื่อขยาย)</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="prose-section" style="padding-bottom:20px;"><div class="container"><nav class="tr-toc" aria-label="สารบัญ"><h2 data-i18n="agrolink-platform-article_7">สารบัญ</h2><ol><li><a href="#intro"><span data-i18n="agrolink-platform-article_8">ภาพรวม</span></a></li><li><a href="#s1"><span data-i18n="agrolink-platform-article_9">เชื่อมโยงผู้ซื้อและผู้ขายด้วยมาตรฐานข้อมูลเดียวกัน</span></a></li><li><a href="#s2"><span data-i18n="agrolink-platform-article_10">ยกระดับการตรวจวัดคุณภาพด้วย IoT และ AI</span></a></li><li><a href="#s3"><span data-i18n="agrolink-platform-article_11">เชื่อมโยง Smart Logistics บริหารการขนส่งอย่างชาญฉลาด</span></a></li><li><a href="#s4"><span data-i18n="agrolink-platform-article_12">Traceability ตรวจสอบย้อนกลับ สร้างความเชื่อมั่นตลอดห่วงโซ่อุปทาน</span></a></li><li><a href="#s5"><span data-i18n="agrolink-platform-article_13">จากการซื้อขายสู่ระบบบริหารจัดการห่วงโซ่อุปทานแบบครบวงจร</span></a></li><li><a href="#closing"><span data-i18n="agrolink-platform-article_14">AgroLink: เชื่อมโยงทุกฝ่าย สร้างมาตรฐานใหม่ให้ธุรกิจเกษตรไทย</span></a></li></ol></nav></div></section>
+
+<section class="prose-section tr-sec" id="intro"><div class="container"><div class="prose-block">
+<p data-i18n="agrolink-platform-article_15">AgroLink เดินหน้าพัฒนาแพลตฟอร์มดิจิทัลเพื่อสนับสนุนการซื้อขายผลผลิตทางการเกษตรแบบครบวงจร โดยมุ่งแก้ไขปัญหาสำคัญในห่วงโซ่อุปทานสินค้าเกษตร ตั้งแต่ความแตกต่างของมาตรฐานการสื่อสารและการประเมินคุณภาพสินค้า การบริหารจัดการขนส่ง ต้นทุนโลจิสติกส์ ไปจนถึงการตรวจสอบแหล่งที่มาและประวัติของสินค้า</p>
+<p data-i18n="agrolink-platform-article_16">แพลตฟอร์ม AgroLink ถูกออกแบบให้ผู้ซื้อและผู้ขายสามารถสื่อสาร เจรจา และตกลงซื้อขายสินค้าโดยใช้ข้อมูลและมาตรฐานความเข้าใจร่วมกัน ลดความคลาดเคลื่อนในการประเมินสินค้า และช่วยให้กระบวนการซื้อขายมีความโปร่งใส ตรวจสอบได้ และมีประสิทธิภาพมากขึ้น</p>
+</div></div></section>
+
+<section class="prose-section tr-sec" id="s1"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-handshake"></i><span data-i18n="agrolink-platform-article_20"> หัวข้อที่ 1</span></div><h2 data-i18n="agrolink-platform-article_21">1. เชื่อมโยงผู้ซื้อและผู้ขายด้วยมาตรฐานข้อมูลเดียวกัน</h2><p data-i18n="agrolink-platform-article_17">ระบบสนับสนุนการซื้อขายของ AgroLink ช่วยให้ผู้ซื้อและผู้ขายสามารถประกาศความต้องการซื้อและเสนอขายสินค้า ระบุรายละเอียดสินค้า ปริมาณ ราคา เงื่อนไขการส่งมอบ และข้อกำหนดด้านคุณภาพไว้ในระบบเดียวกัน</p><p data-i18n="agrolink-platform-article_18">ผู้ซื้อสามารถกำหนดคุณลักษณะของสินค้าที่ต้องการได้อย่างชัดเจน ขณะที่ผู้ขายสามารถนำเสนอสินค้าและข้อมูลประกอบการตัดสินใจได้ตามมาตรฐานที่กำหนดร่วมกัน</p><p data-i18n="agrolink-platform-article_19">ไม่ว่าจะเป็นข้าวเปลือก ข้าวสาร ข้าวโพด มันสำปะหลัง วัตถุดิบอาหารสัตว์ ปุ๋ย หรือผลผลิตทางการเกษตรประเภทอื่น ๆ ระบบสามารถรองรับการกำหนดคุณลักษณะและเงื่อนไขการซื้อขายให้เหมาะสมกับสินค้าแต่ละประเภท</p></div></div></section>
+
+<section class="prose-section tr-sec alt" id="s2"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-microchip"></i><span data-i18n="agrolink-platform-article_31"> หัวข้อที่ 2</span></div><h2 data-i18n="agrolink-platform-article_32">2. ยกระดับการตรวจวัดคุณภาพด้วย IoT และ AI</h2><p data-i18n="agrolink-platform-article_22">AgroLink มุ่งนำเทคโนโลยี Internet of Things (IoT) และ Artificial Intelligence (AI) มาใช้สนับสนุนการตรวจวัดและประเมินคุณภาพผลผลิตทางการเกษตร</p><p data-i18n="agrolink-platform-article_23">อุปกรณ์ตรวจวัดและระบบวิเคราะห์ข้อมูลสามารถนำมาเชื่อมโยงกับกระบวนการรับซื้อและตรวจรับสินค้า เช่น</p><ul class="tr-list"><li data-i18n="agrolink-platform-article_24">การตรวจวัดความชื้นและคุณภาพข้าว</li><li data-i18n="agrolink-platform-article_25">การวิเคราะห์คุณลักษณะและสิ่งเจือปนของสินค้า</li><li data-i18n="agrolink-platform-article_26">การบันทึกผลการตรวจวัดและผลการตรวจรับสินค้าแบบดิจิทัล</li><li data-i18n="agrolink-platform-article_27">การเชื่อมโยงข้อมูลคุณภาพกับรายการซื้อขายและล็อตสินค้า</li><li data-i18n="agrolink-platform-article_28">การจัดเก็บหลักฐานเพื่อใช้ประกอบการตรวจสอบและชำระเงิน</li></ul><p data-i18n="agrolink-platform-article_29">ข้อมูลจากอุปกรณ์ตรวจวัดจะช่วยให้ผู้ซื้อและผู้ขายใช้ข้อมูลชุดเดียวกันในการพิจารณาคุณภาพ ลดข้อโต้แย้งจากการประเมินที่ไม่ตรงกัน และเพิ่มความรวดเร็วในขั้นตอนการรับมอบสินค้า</p><p data-i18n="agrolink-platform-article_30">ทั้งนี้ การประเมินคุณภาพจะเป็นไปตามวิธีการตรวจวัดและมาตรฐานที่เหมาะสมกับสินค้าแต่ละประเภท โดยสามารถกำหนดให้มีการตรวจสอบหรือรับรองเพิ่มเติมจากหน่วยงานหรือผู้ตรวจประเมินที่เกี่ยวข้องได้</p></div></div></section>
+
+<section class="prose-section tr-sec" id="s3"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-truck-fast"></i><span data-i18n="agrolink-platform-article_44"> หัวข้อที่ 3</span></div><h2 data-i18n="agrolink-platform-article_45">3. เชื่อมโยง Smart Logistics บริหารการขนส่งอย่างชาญฉลาด</h2><p data-i18n="agrolink-platform-article_33">การซื้อขายสินค้าเกษตรไม่ได้สิ้นสุดเพียงการตกลงราคา แต่ต้องสามารถขนส่งและส่งมอบสินค้าได้ตรงตามปริมาณ เวลา และเงื่อนไขที่ตกลงกัน</p><p data-i18n="agrolink-platform-article_34">AgroLink จึงพัฒนาระบบ Logistics อัจฉริยะเพื่อเชื่อมโยงผู้ซื้อ ผู้ขาย ผู้ให้บริการขนส่ง รถบรรทุก และจุดรับส่งสินค้าเข้าด้วยกัน</p><p data-i18n="agrolink-platform-article_35">ระบบช่วยสนับสนุนการดำเนินงาน เช่น</p><ul class="tr-list"><li data-i18n="agrolink-platform-article_36">ค้นหาและจับคู่รถขนส่งให้เหมาะสมกับสินค้าและเส้นทาง</li><li data-i18n="agrolink-platform-article_37">เปรียบเทียบค่าขนส่งและเงื่อนไขการให้บริการ</li><li data-i18n="agrolink-platform-article_38">วางแผนเที่ยวรถและกำหนดตารางรับส่งสินค้า</li><li data-i18n="agrolink-platform-article_39">ติดตามสถานะการขนส่งและการส่งมอบ</li><li data-i18n="agrolink-platform-article_40">บันทึกหลักฐานการรับและส่งสินค้า</li><li data-i18n="agrolink-platform-article_41">สนับสนุนการจัดการเที่ยวรถขากลับ (Backhaul) เพื่อลดเที่ยวรถเปล่า</li><li data-i18n="agrolink-platform-article_42">วิเคราะห์ต้นทุนและประสิทธิภาพการขนส่ง</li></ul><p data-i18n="agrolink-platform-article_43">ผู้ซื้อและผู้ขายสามารถเลือกแนวทางการขนส่งได้ตามความต้องการ ทั้งด้านราคา ความรวดเร็ว ระยะทาง และเงื่อนไขการให้บริการ ช่วยให้สามารถควบคุมต้นทุนโลจิสติกส์และวางแผนการรับมอบสินค้าได้อย่างมีประสิทธิภาพมากขึ้น</p></div></div></section>
+
+<section class="prose-section tr-sec alt" id="s4"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-qrcode"></i><span data-i18n="agrolink-platform-article_58"> หัวข้อที่ 4</span></div><h2 data-i18n="agrolink-platform-article_59">4. Traceability ตรวจสอบย้อนกลับ สร้างความเชื่อมั่นตลอดห่วงโซ่อุปทาน</h2><p data-i18n="agrolink-platform-article_46">AgroLink ให้ความสำคัญกับการตรวจสอบย้อนกลับ (Traceability) เพื่อให้ผู้ซื้อสามารถตรวจสอบข้อมูลสินค้าได้ตั้งแต่แหล่งที่มาไปจนถึงปลายทาง</p><p data-i18n="agrolink-platform-article_47">ระบบสามารถเชื่อมโยงข้อมูลสำคัญ ได้แก่</p><ul class="tr-list"><li data-i18n="agrolink-platform-article_48">แหล่งผลิตและข้อมูลเกษตรกรหรือสหกรณ์</li><li data-i18n="agrolink-platform-article_49">แหล่งที่มาและล็อตของผลผลิต</li><li data-i18n="agrolink-platform-article_50">รายละเอียดการซื้อขายและผู้เกี่ยวข้อง</li><li data-i18n="agrolink-platform-article_51">ผลการตรวจวัดและตรวจสอบคุณภาพ</li><li data-i18n="agrolink-platform-article_52">ข้อมูลการขนส่งและการรับมอบสินค้า</li><li data-i18n="agrolink-platform-article_53">ข้อมูลคลังสินค้าและกระบวนการแปรรูป</li><li data-i18n="agrolink-platform-article_54">ประวัติการเปลี่ยนแปลงและการเคลื่อนย้ายสินค้า</li></ul><p data-i18n="agrolink-platform-article_55">ข้อมูลเหล่านี้สามารถนำมาเชื่อมโยงเป็นประวัติของสินค้าแต่ละล็อต และรองรับการแสดงข้อมูลผ่าน QR Code หรือช่องทางดิจิทัลตามสิทธิ์การเข้าถึง</p><p data-i18n="agrolink-platform-article_56">ช่วยให้ผู้ซื้อ ผู้ส่งออก โรงงานแปรรูป และลูกค้าปลายทางมีข้อมูลประกอบการตัดสินใจ เพิ่มความโปร่งใส และสร้างความเชื่อมั่นต่อสินค้าและกระบวนการจัดส่ง โดยข้อมูลที่ต้องได้รับการรับรองจะต้องผ่านการตรวจสอบจากผู้มีอำนาจหรือหน่วยงานที่เกี่ยวข้องตามมาตรฐานที่กำหนด</p><p><a class="btn btn-outline" href="traceability-article.html" style="margin-top:6px;"><span data-i18n="agrolink-platform-article_57">อ่านรายงาน Traceability ฉบับเต็ม</span> <i class="fa-solid fa-arrow-right"></i></a></p></div></div></section>
+
+<section class="prose-section tr-sec" id="s5"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-diagram-project"></i><span data-i18n="agrolink-platform-article_63"> หัวข้อที่ 5</span></div><h2 data-i18n="agrolink-platform-article_64">5. จากการซื้อขายสู่ระบบบริหารจัดการห่วงโซ่อุปทานแบบครบวงจร</h2><p data-i18n="agrolink-platform-article_60">จุดเด่นของ AgroLink คือการออกแบบให้ระบบซื้อขาย ระบบตรวจวัดคุณภาพ ระบบ Logistics และระบบ Traceability ทำงานเชื่อมโยงกัน ไม่ใช่การแยกใช้งานเป็นระบบที่ไม่สามารถแลกเปลี่ยนข้อมูลกันได้</p><p data-i18n="agrolink-platform-article_61">ตัวอย่างเช่น เมื่อผู้ซื้อและผู้ขายตกลงซื้อขายสินค้าในระบบ ข้อมูลคำสั่งซื้อสามารถเชื่อมโยงไปยังการตรวจวัดคุณภาพ การจัดเตรียมสินค้า การจองรถขนส่ง การติดตามการจัดส่ง การตรวจรับสินค้า และการบันทึกประวัติการส่งมอบได้อย่างต่อเนื่อง</p><p data-i18n="agrolink-platform-article_62">ผลลัพธ์คือทุกฝ่ายสามารถทำงานบนข้อมูลที่เชื่อมโยงกัน ลดการบันทึกข้อมูลซ้ำ ลดความคลาดเคลื่อนในการประสานงาน และช่วยให้บริหารจัดการต้นทุนตลอดกระบวนการซื้อขายได้ดีขึ้น</p></div></div></section>
+
+<section class="prose-section tr-sec" id="closing"><div class="container"><div class="prose-block"><div class="eyebrow"><i class="fa-solid fa-seedling"></i><span data-i18n="agrolink-platform-article_68"> บทสรุป</span></div><h2 data-i18n="agrolink-platform-article_69">AgroLink: เชื่อมโยงทุกฝ่าย สร้างมาตรฐานใหม่ให้ธุรกิจเกษตรไทย</h2><p data-i18n="agrolink-platform-article_65">AgroLink มุ่งพัฒนาแพลตฟอร์มกลางที่เชื่อมโยงสหกรณ์การเกษตร เกษตรกร โรงสี โรงงานอาหารสัตว์ โรงงานผลิตอาหาร ผู้ส่งออก ผู้ซื้อในประเทศ ผู้ให้บริการโลจิสติกส์ และพันธมิตรทางการเงิน ให้สามารถทำงานร่วมกันผ่านโครงสร้างพื้นฐานดิจิทัลเดียวกัน</p><p data-i18n="agrolink-platform-article_66">เป้าหมายไม่ใช่เพียงการทำให้ซื้อขายสินค้าได้ผ่านระบบออนไลน์ แต่คือการพัฒนากระบวนการซื้อขายสินค้าเกษตรให้มีมาตรฐาน โปร่งใส ตรวจสอบได้ เชื่อมโยงข้อมูลตลอดห่วงโซ่อุปทาน และช่วยให้ทุกฝ่ายบริหารจัดการธุรกิจได้อย่างมีประสิทธิภาพ</p><p style="font-weight:800; color:var(--green); font-size:17px;"><span data-i18n="agrolink-platform-article_67">AgroLink ทำจบครบวงจร — เชื่อมโยงการซื้อขาย คุณภาพสินค้า โลจิสติกส์ และการตรวจสอบย้อนกลับไว้ในแพลตฟอร์มเดียว</span></p><p style="font-style:italic; color:var(--muted);">AgroLink – Connecting Agricultural Businesses, From Farm to Market.</p></div></div></section>
+
+<section class="prose-section alt"><div class="container"><div class="section-head reveal"><h2 class="section-title" data-i18n="agrolink-platform-article_70">เริ่มใช้งานแพลตฟอร์ม AgroLink</h2><p class="section-sub" data-i18n="agrolink-platform-article_71">ประกาศความต้องการซื้อ เปิดประมูลพร้อมมาตรฐานสินค้า เชื่อมการขนส่ง และตรวจสอบย้อนกลับได้ในที่เดียว</p>
+<div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;"><a class="btn btn-primary" href="demo-preview.html"><span data-i18n="agrolink-platform-article_72">ขอชม Demo</span> <i class="fa-solid fa-arrow-right"></i></a><a class="btn btn-outline" href="contact.html"><span data-i18n="agrolink-platform-article_73">ติดต่อทีมงาน</span></a></div></div></div></section>
+
+<!-- ===== AgroLink shared site footer (same on every public page; styles css/site-footer.css, behaviour js/site-footer.js; generated by build_header.py) ===== -->
+<footer class="sf-footer">
+  <div class="sf-container sf-row">
+    <a class="sf-brand-logo" href="index.html"><img src="assets/agrolink-logo.png" width="284" height="220" alt="AgroLink" loading="lazy" /></a>
+    <nav class="sf-links" data-i18n="sh_nav_aria" data-i18n-attr="aria-label" aria-label="เมนูหลัก"><a href="index.html"><span data-i18n="sh2_home">หน้าหลัก</span></a><a href="about.html"><span data-i18n="sh2_about">เกี่ยวกับเรา</span></a><a href="index.html#platforms"><span data-i18n="sh2_platform">แพลตฟอร์ม</span></a><a href="member-portals.html"><span data-i18n="sh2_services">บริการ</span></a><a href="carbon-credit-article.html"><span data-i18n="sh2_news">ข่าวสาร</span></a><a href="contact.html"><span data-i18n="sh_m_contact">ติดต่อเรา</span></a></nav>
+    <div class="sf-bottom">
+      <span class="sf-copy" data-i18n="sh_copyright">© 2026 Pakdee Corporation Co.,Ltd. — สงวนลิขสิทธิ์</span>
+      <nav class="sf-legal" data-i18n="sh_legal_aria" data-i18n-attr="aria-label" aria-label="ข้อกฎหมาย"><a href="privacy-policy.html"><span data-i18n="sh_privacy">นโยบายความเป็นส่วนตัว</span></a><a href="terms-of-use.html"><span data-i18n="sh_terms">ข้อกำหนดการใช้งาน</span></a><a href="workos/index.html" rel="nofollow"><span data-i18n="sh_staff">สำหรับพนักงาน AgroLink</span></a></nav>
+    </div>
+  </div>
+</footer>
+<!-- ===== /shared site footer ===== -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js" crossorigin="anonymous"></script>
+<script src="js/i18n-common.js"></script>
+<script src="js/i18n-agrolink-platform-article.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/site-header.js"></script>
+<script src="js/site-footer.js"></script>
+<script>
+  // scroll reveal
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); });
+  }, { threshold: 0.12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+
+</script>
+<script src="js/track.js"></script>
+</body>
+</html>

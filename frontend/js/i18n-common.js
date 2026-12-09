@@ -243,6 +243,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh2_h_media": {"th": "สื่อและข้อมูล", "en": "Media & data"},
   "sh2_n_carbon": {"th": "คาร์บอนเครดิตจากนาเปียกสลับแห้ง", "en": "Carbon credits from AWD rice"},
   "sh2_n_ai": {"th": "AI และดาวเทียมทำงานอย่างไร", "en": "How AI and satellite work"},
+  "sh2_n_platform": {"th": "AgroLink ทำจบครบวงจร: ซื้อขาย คุณภาพ โลจิสติกส์ ตรวจสอบย้อนกลับ", "en": "AgroLink end-to-end: trading, quality, logistics, traceability"},
   "sh2_n_video": {"th": "วิดีโอแนะนำ AgroLink", "en": "AgroLink introduction video"},
   "sh2_n_rice": {"th": "ราคาข้าว", "en": "Rice prices"},
   "sh2_mf_news_t": {"th": "ติดตามความเคลื่อนไหว", "en": "Stay up to date"},

@@ -138,6 +138,7 @@ MENUS = [
                  'index.html#partners', 'sh2_mf_pt_l', 'ดูสถานะความร่วมมือ')),
     mega('news', 'sh2_news', 'ข่าวสาร',
          col('sh2_h_articles', 'บทความ', [
+             item('agrolink-platform-article.html', 'fa-handshake', 'sh2_n_platform', 'AgroLink ทำจบครบวงจร: ซื้อขาย คุณภาพ โลจิสติกส์ ตรวจสอบย้อนกลับ'),
              item('carbon-credit-article.html', 'fa-leaf', 'sh2_n_carbon', 'คาร์บอนเครดิตจากนาเปียกสลับแห้ง'),
              item('traceability-article.html', 'fa-qrcode', 'sh_m_trace', 'การตรวจสอบย้อนกลับ (Traceability)'),
              item('ai-satellite-guide.html', 'fa-satellite', 'sh2_n_ai', 'AI และดาวเทียมทำงานอย่างไร'),
