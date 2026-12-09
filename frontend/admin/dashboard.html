@@ -983,10 +983,14 @@
     <div class="section-title">🔔 อนุมัติการเปิดตลาดประมูลของสหกรณ์</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
       สหกรณ์รายเดียวขอเปิดตลาดได้ 2 ทาง — ประกาศ RFQ › "ขอเปิดประมูล (e-Auction)" ในพอร์ทัลสหกรณ์ และ "ความต้องการซื้อ" (ปุ๋ย ข้าว อาหารสัตว์ ฯลฯ) ในพอร์ทัลตลาดข้าว/วัตถุดิบ —
-      ทุกคำขอต้องผ่านทีมงานก่อน ผู้ขายจึงเห็นและเสนอราคาได้ · <strong>อนุมัติ</strong> = เปิดตลาดทันที (หรือเวลาเริ่มที่สหกรณ์ขอ) นานตามที่สหกรณ์ขอ ·
+      ทุกคำขอต้องผ่านทีมงานก่อน ผู้ขายจึงเห็นและเสนอราคาได้ · <strong>ตั้งตลาดได้เมื่อข้อมูลครบ</strong>: สเปค มาตรฐานสินค้า เงื่อนไขเพิ่มเติมของผู้ซื้อ ภาพสินค้า และรายชื่อผู้ขายที่เชิญ (เลือกจากตารางผู้ขายที่มีสินค้า) ·
       <strong>ไม่อนุมัติ</strong> = ต้องระบุเหตุผล (สหกรณ์เห็น) — RFQ ยังรับใบเสนอราคาปกติและขอใหม่ได้ · ความต้องการซื้อถูกยกเลิก
       · รวมออเดอร์หลายสหกรณ์ใช้หน้า "🤝 รวมออเดอร์ประมูลร่วม" เหมือนเดิม · องค์กรที่ไม่ใช่สหกรณ์เปิดตลาดได้เองตามเดิม
     </p>
+    <details id="marketStandardsBox" style="margin-bottom:12px; border:1px solid #e5e7eb; border-radius:10px; padding:8px 12px; background:#fff;">
+      <summary style="cursor:pointer; font-weight:700;">📚 คลังมาตรฐานสินค้า (มอก. / มกษ. / ประกาศกระทรวง / กฎหมาย) — ระบบแนบให้ตลาดที่สินค้าตรงกันอัตโนมัติ</summary>
+      <div id="marketStandardsAdmin" style="margin-top:8px;"><div class="loading-line">กำลังโหลด…</div></div>
+    </details>
     <div id="marketApprovalAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
@@ -1339,6 +1343,8 @@
   <script src="js/coop-plans.js"></script>
   <script src="js/machinery-fees.js"></script>
   <script src="js/coop-fees.js"></script>
+  <script src="../js/market-terms.js" data-session="agrolink_admin_session"></script>
   <script src="js/market-approvals.js"></script>
+  <script src="js/market-standards.js"></script>
 </body>
 </html>

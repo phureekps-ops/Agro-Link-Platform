@@ -6,10 +6,13 @@
  *   ส่งทีละชุด (สูงสุด 50 ฉบับ/นาที) เมื่อตั้ง SMTP_HOST ชุดเดียวกับ WorkOS (lib/workosNotify.sendMail) · ส่งไม่สำเร็จลองใหม่ได้ 3 ครั้ง ·
  *   ตลาดปิดแล้วยังไม่ได้ส่ง = expired
  *   ผู้ขายในตลาดข้าว/วัตถุดิบไม่เห็นชื่อผู้ซื้อ (เหมือนหน้าเว็บ) · ประกาศ RFQ แสดงชื่อผู้ประกาศได้ (หน้าเว็บแสดงอยู่แล้ว)
+ *   แนบเอกสารประกอบตลาด (grant_market_terms.sql): PDF ข้อกำหนดสินค้า มาตรฐาน และเงื่อนไขของผู้ซื้อ + ไฟล์มาตรฐาน + ไฟล์ที่ผู้ซื้อแนบ
+ *   (รวมไม่เกิน 15 MB ต่อฉบับ — เกินแล้วให้ดาวน์โหลดในพอร์ทัล) · สรุปสเปค/มาตรฐาน/เงื่อนไขไว้ในเนื้ออีเมลด้วย
  */
 const mail = require('./workosNotify');
 
 const BATCH = 50;
+const MAX_ATTACH = 15 * 1024 * 1024;
 const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkthai.com').replace(/\/+$/, '');
 const thDT = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const num = (n) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -58,6 +61,28 @@ async function summary(c, requestId) {
 }
 
 /** เนื้อหาอีเมลจากข้อมูลตลาดตอนส่ง */
+function termsLines(v) {
+  if (!v) return [];
+  const out = ['', '— ข้อกำหนดสินค้า มาตรฐาน และเงื่อนไขของผู้ซื้อ —'];
+  const sp = v.spec || {};
+  out.push(`สเปค: ${sp.name || '-'}${sp.grade ? ` · เกรด ${sp.grade}` : ''}${sp.packaging ? ` · บรรจุ ${sp.packaging}` : ''}`);
+  (sp.parameters || []).slice(0, 12).forEach((p) => {
+    const u = p.unit ? ` ${p.unit}` : '';
+    const r = p.min !== null && p.max !== null ? `${p.min}–${p.max}${u}` : p.min !== null ? `≥ ${p.min}${u}` : p.max !== null ? `≤ ${p.max}${u}` : 'ระบุผลตรวจ';
+    out.push(`  • ${p.name}: ${r}${p.method ? ` (${p.method})` : ''}`);
+  });
+  if ((sp.parameters || []).length > 12) out.push(`  • … อีก ${sp.parameters.length - 12} รายการ (ดูในเอกสารแนบ)`);
+  if (v.standards.length) {
+    out.push('มาตรฐานที่ใช้:');
+    v.standards.forEach((x) => out.push(`  • ${x.code} — ${x.title}${x.url ? ` (${x.url})` : ''}`));
+  } else if (sp.standard_reference) out.push(`มาตรฐานอ้างอิง: ${sp.standard_reference}`);
+  if (v.conditions.length) {
+    out.push('เงื่อนไขเพิ่มเติม:');
+    v.conditions.forEach((x) => out.push(`  • ${x.topic_th}: ${x.text.length > 300 ? `${x.text.slice(0, 300)}…` : x.text}`));
+  }
+  return out;
+}
+
 function compose(n) {
   const when = `เปิดรับราคา ${thDT(n.opened_starts_at)} — ปิด ${thDT(n.opened_closes_at)}`;
   let what; let where = ''; let link; let buyerLine = '';
@@ -87,6 +112,8 @@ function compose(n) {
     where,
     when,
     invited,
+    ...termsLines(n.terms),
+    n.attach_note || '',
     '',
     `${n.recipient === 'buyer' ? 'ติดตามราคาที่ผู้ขายเสนอ' : 'เข้าสู่ระบบเพื่อเสนอราคา'}: ${link}`,
     '',
@@ -100,7 +127,7 @@ async function flush(c, { force = false } = {}) {
   await c.query(`UPDATE procurement.market_notice SET status = 'expired' WHERE status = 'pending' AND expires_at <= now()`);
   if (!force && !mail.mailConfigured()) return 0;
   const rows = (await c.query(
-    `SELECT n.notice_id, n.recipient, n.email, n.attempts, o.org_name, q.kind, q.opened_starts_at, q.opened_closes_at, b.org_name AS buyer_name,
+    `SELECT n.notice_id, n.request_id, n.recipient, n.email, n.attempts, o.org_name, q.kind, q.opened_starts_at, q.opened_closes_at, b.org_name AS buyer_name,
             cardinality(q.invited_org_ids) AS invited_count, cardinality(q.invited_org_ids) > 0 OR COALESCE(r.invite_only, false) AS invite_only,
             f.title, f.quantity AS rfq_quantity, f.quantity_unit, f.delivery_location,
             r.round_no, r.product_description, r.quantity AS round_tons, r.original_unit, r.original_quantity,
@@ -114,11 +141,14 @@ async function flush(c, { force = false } = {}) {
       WHERE n.status = 'pending' ORDER BY n.recipient, n.created_at LIMIT ${BATCH}`,
   )).rows;
   let sent = 0;
+  const cache = new Map();
   for (const n of rows) {
-    const msg = compose(n);
+    // eslint-disable-next-line no-await-in-loop
+    const pack = await packFor(c, cache, n.request_id, n.recipient === 'buyer' ? 'buyer' : 'seller');
+    const msg = compose({ ...n, terms: pack.view, attach_note: pack.note });
     try {
       // eslint-disable-next-line no-await-in-loop
-      await mail.sendMail({ to: n.email, subject: msg.subject, text: msg.text });
+      await mail.sendMail({ to: n.email, subject: msg.subject, text: msg.text, attachments: pack.attachments });
       // eslint-disable-next-line no-await-in-loop
       await c.query(`UPDATE procurement.market_notice SET status = 'sent', sent_at = now(), attempts = attempts + 1, last_error = NULL WHERE notice_id = $1`, [n.notice_id]);
       sent += 1;
@@ -131,6 +161,45 @@ async function flush(c, { force = false } = {}) {
     }
   }
   return sent;
+}
+
+/** เอกสารแนบต่อคำขอ+บทบาท (สร้างครั้งเดียวต่อรอบการส่ง) */
+async function packFor(c, cache, requestId, role) {
+  const key = `${requestId}:${role}`;
+  if (cache.has(key)) return cache.get(key);
+  // eslint-disable-next-line global-require
+  const MT = require('./marketTerms');
+  let out = { view: null, attachments: [], note: '' };
+  try {
+    const q = (await c.query('SELECT * FROM procurement.market_open_request WHERE request_id = $1', [requestId])).rows[0];
+    const v = await MT.view(c, q, role);
+    // eslint-disable-next-line global-require
+    const pdf = await require('./marketTermsPdf').render(v);
+    const attachments = [{ filename: 'ข้อกำหนดสินค้าและเงื่อนไขตลาด.pdf', content: pdf, contentType: 'application/pdf' }];
+    let size = pdf.length; const skipped = [];
+    const files = [
+      ...v.standards.filter((x) => x.file_id).map((x) => ({ file_id: x.file_id, name: x.file_name || `${x.code}.pdf` })),
+      ...v.attachments.map((a) => ({ file_id: a.file_id, name: a.name })),
+    ];
+    for (const f of files) {
+      // eslint-disable-next-line no-await-in-loop
+      const meta = (await c.query('SELECT content_type, storage_path, byte_size FROM storage.file_object WHERE file_id = $1', [f.file_id])).rows[0];
+      if (!meta || size + meta.byte_size > MAX_ATTACH) { skipped.push(f.name); continue; }
+      // eslint-disable-next-line global-require, no-await-in-loop
+      const buf = await require('./storage').readFile(meta.storage_path).catch(() => null);
+      if (!buf) { skipped.push(f.name); continue; }
+      attachments.push({ filename: f.name, content: buf, contentType: meta.content_type });
+      size += buf.length;
+    }
+    out = {
+      view: v, attachments,
+      note: `เอกสารแนบ: ข้อกำหนดสินค้าและเงื่อนไขตลาด (PDF)${attachments.length > 1 ? ` + ไฟล์มาตรฐาน/เอกสารของผู้ซื้อ ${attachments.length - 1} ไฟล์` : ''}${skipped.length ? ` · ดาวน์โหลดในพอร์ทัลอีก ${skipped.length} ไฟล์ (${skipped.join(', ')})` : ''}`,
+    };
+  } catch (e) {
+    console.error('[market-open-email] attachments', e.message);
+  }
+  cache.set(key, out);
+  return out;
 }
 
 function start() {

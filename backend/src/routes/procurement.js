@@ -100,19 +100,56 @@ const RFQ_SELECT_WITH_REQUESTER_NAME = `
  * lot_id on the RFQ would associate it with the wrong party (the buyer,
  * who never receives sale proceeds to redistribute).
  */
+/**
+ * GET /procurement/rfq-products — รายการสินค้าให้ผู้ซื้อเลือกตอนประกาศความต้องการ (grant_market_terms.sql)
+ * จัดกลุ่ม: ปุ๋ยเคมีสูตรผสม · แม่ปุ๋ย · ปุ๋ยอินทรีย์/ปรับปรุงดิน · เมล็ดพันธุ์ · สารเคมีเกษตร/ชีวภัณฑ์ · อาหารสัตว์ · วัสดุอุปกรณ์ · บริการ
+ */
+router.get('/rfq-products', async (req, res, next) => {
+  try {
+    const rows = await withSessionContext(req.subject.subjectType, req.subject.subjectId, async (client) => (await client.query(
+      `SELECT product_code, group_code, group_name_th, name_th, rfq_category, default_unit, npk_grade
+         FROM procurement.rfq_product WHERE active ORDER BY sort_order, name_th`,
+    )).rows);
+    const groups = [];
+    rows.forEach((r) => {
+      let g = groups.find((x) => x.group_code === r.group_code);
+      if (!g) { g = { group_code: r.group_code, group_name_th: r.group_name_th, items: [] }; groups.push(g); }
+      g.items.push({ product_code: r.product_code, name_th: r.name_th, rfq_category: r.rfq_category, default_unit: r.default_unit, npk_grade: r.npk_grade });
+    });
+    return res.json(groups);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/rfqs', async (req, res, next) => {
   const subject = req.subject;
   if (!isRequesterEligible(subject.subjectType)) {
     return res.status(403).json({ error: 'farmer_or_organization_subject_required' });
   }
 
+  const body = req.body || {};
   const {
-    title, category, description, quantity, quantity_unit: quantityUnit,
+    description, quantity, quantity_unit: quantityUnit,
     target_price: targetPrice, delivery_location: deliveryLocation,
     needed_by_date: neededByDate, quotes_deadline: quotesDeadline,
-  } = req.body || {};
+  } = body;
+  let { title, category } = body;
+  // สินค้าที่เลือกจากรายการ (product_code): ใช้ชื่อสินค้าเป็นหัวข้อ/หมวดของสินค้าเมื่อไม่ได้กรอก
+  const productCode = body.product_code ? String(body.product_code).trim() : null;
+  let product = null;
+  if (productCode) {
+    try {
+      product = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => (await client.query(
+        'SELECT product_code, name_th, rfq_category, default_unit FROM procurement.rfq_product WHERE product_code = $1 AND active', [productCode],
+      )).rows[0]);
+    } catch (err) { return next(err); }
+    if (!product) return res.status(400).json({ error: 'invalid_product_code' });
+    if (!title || !String(title).trim()) title = product.name_th;
+    if (!category) category = product.rfq_category;
+  }
 
-  if (!title || !title.trim()) {
+  if (!title || !String(title).trim()) {
     return res.status(400).json({ error: 'title_required' });
   }
   if (!category || !RFQ_CATEGORIES.includes(category)) {
@@ -133,15 +170,15 @@ router.post('/rfqs', async (req, res, next) => {
       const { rows } = await client.query(
         `INSERT INTO procurement.rfq
            (requester_subject_type, requester_subject_id, title, category, description,
-            quantity, quantity_unit, target_price, delivery_location, needed_by_date, quotes_deadline)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            quantity, quantity_unit, target_price, delivery_location, needed_by_date, quotes_deadline, product_code)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING rfq_id, requester_subject_type, requester_subject_id, title, category, description,
                    quantity, quantity_unit, target_price, delivery_location, needed_by_date,
-                   quotes_deadline, status, created_at, updated_at`,
+                   quotes_deadline, status, created_at, updated_at, product_code`,
         [
-          subject.subjectType, subject.subjectId, title.trim(), category, description || null,
-          quantity || null, quantityUnit || null, targetPrice || null,
-          deliveryLocation || null, neededByDate || null, quotesDeadline || null,
+          subject.subjectType, subject.subjectId, String(title).trim(), category, description || null,
+          quantity || null, quantityUnit || (product && product.default_unit) || null, targetPrice || null,
+          deliveryLocation || null, neededByDate || null, quotesDeadline || null, productCode,
         ],
       );
       await logAccess(client, 'write', 'procurement.rfq', rows[0].rfq_id);
@@ -907,7 +944,10 @@ router.post('/auctions', async (req, res, next) => {
       //   ระยะเวลาเปิดตลาด = closes_at ที่ขอ − ตอนนี้ (เริ่มนับใหม่ตอนทีมงานอนุมัติ)
       if (subject.subjectType === 'organization' && await MA.needsApproval(client, subject.subjectId)) {
         const minutes = Math.max(5, Math.min(43200, Math.round((closesAtDate.getTime() - Date.now()) / 60e3)));
-        const request = await MA.requestRfqAuction(client, { orgId: subject.subjectId, rfqId, durationMinutes: minutes, bidVisibility });
+        const conds = (req.body || {}).market_conditions;
+        const request = await MA.requestRfqAuction(client, {
+          orgId: subject.subjectId, rfqId, durationMinutes: minutes, bidVisibility, conditions: Array.isArray(conds) ? conds : undefined,
+        });
         await logAccess(client, 'write', 'procurement.market_open_request', request.request_id);
         return { request };
       }
@@ -1001,6 +1041,7 @@ router.get('/auctions', async (req, res, next) => {
 
       const result = await client.query(
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.created_at, a.invite_only,
+                (SELECT mq.request_id FROM procurement.market_open_request mq WHERE mq.auction_id = a.auction_id) AS market_request_id,
                 r.title, r.category, r.description, r.quantity, r.quantity_unit,
                 COALESCE(f.full_name, o.org_name) AS requester_name,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
@@ -1054,6 +1095,7 @@ router.get('/auctions/mine', async (req, res, next) => {
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
                 a.invite_only, (a.scheduled_by IS NOT NULL) AS admin_scheduled,
                 (SELECT count(*)::int FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id) AS invited_count,
+                (SELECT mq.request_id FROM procurement.market_open_request mq WHERE mq.auction_id = a.auction_id) AS market_request_id,
                 r.title, r.category,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
                 (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count,
@@ -1108,7 +1150,7 @@ router.get('/auctions/:id', async (req, res, next) => {
     const result = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const auctionRes = await client.query(
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
-                a.invite_only, (a.scheduled_by IS NOT NULL) AS admin_scheduled,
+                a.invite_only, (a.scheduled_by IS NOT NULL) AS admin_scheduled, (SELECT mq.request_id FROM procurement.market_open_request mq WHERE mq.auction_id = a.auction_id) AS market_request_id,
                 (r.requester_subject_type = $2 AND r.requester_subject_id::text = $3::text) AS is_requester,
                 ($2 = 'organization' AND EXISTS (SELECT 1 FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id AND ai.org_id::text = $3::text)) AS is_invited,
                 r.title, r.category, r.description, r.quantity, r.quantity_unit, r.target_price,

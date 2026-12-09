@@ -260,6 +260,8 @@ app.use('/coop-fees', require('./routes/coopFees'));
 app.use('/admin', require('./routes/adminCoopFees'));
 // ทีมงานอนุมัติการเปิดตลาดประมูลของสหกรณ์รายเดียว (grant_market_open_approval.sql)
 app.use('/admin', require('./routes/adminMarketApproval'));
+// สเปค มาตรฐานสินค้า เงื่อนไขของผู้ซื้อ ประกอบตลาดประมูล (grant_market_terms.sql)
+app.use('/market-terms', require('./routes/marketTerms'));
 app.use('/coop/plot-ai', plotAiRouters.coop);
 app.use('/admin/plot-ai', plotAiRouters.admin);
 // dairydirectory.js — ทะเบียนตลาดน้ำนมดิบระดับประเทศ (grant_dairy_market_directory.sql).

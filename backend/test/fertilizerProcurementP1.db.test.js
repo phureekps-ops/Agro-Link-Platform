@@ -60,6 +60,8 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
     return { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
   }
   const ADMIN = jwt.sign({ subjectType: 'platform' }, JWT_SECRET);
+  // eslint-disable-next-line global-require
+  const { approveReady } = require('./fixtures/marketReady');
   async function addRole(o, role) {
     await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, $2, 'Verified') ON CONFLICT DO NOTHING`, [o.id, role]);
   }
@@ -68,7 +70,8 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
   const openReq = async (o, body, expect = 201) => {
     const r = await call(o.tok, 'POST', '/ricetrade/requirements', body, expect);
     if (r && r.status === 'pending_approval') {
-      const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${r.approval_request.request_id}/approve`, {});
+      // ทีมงานต้องใส่ข้อมูลครบ (มาตรฐาน เงื่อนไข ภาพสินค้า) และเชิญผู้ขาย (grant_market_terms.sql)
+      const ok = await approveReady(call, ADMIN, r.approval_request.request_id, [S1.id, S2.id]);
       return { ...r, status: 'open', starts_at: ok.opened_starts_at, closes_at: ok.opened_closes_at };
     }
     return r;
@@ -125,7 +128,7 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
     assert.equal(d.commodity_domain, 'fertilizer');
     assert.equal((await call(F.tok, 'GET', '/ricetrade/market')).some((x) => x.round_id === rid), false);
     assert.ok((await call(S2.tok, 'GET', '/ricetrade/market')).some((x) => x.round_id === rid));
-    assert.equal((await call(F.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15000, max_qty: 100 }), 403)).error, 'supplier_type_not_invited');
+    assert.equal((await call(F.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15000, max_qty: 100 }), 403)).error, 'not_invited'); // ทีมงานเชิญเฉพาะผู้ขายปุ๋ย
     assert.equal((await call(C.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15000, max_qty: 100 }), 409)).error, 'cannot_offer_own_round');
     await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15800, max_qty: 1000, listing_id: L.listing_id, quality_declared: { N: 15.2, P2O5: 15.1, K2O: 15 }, registration_doc_id: REG[`${S1.id}:FERT-15-15-15`] }));
     await call(S2.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({ unit_price: 15900, max_qty: 1000, registration_doc_id: REG[`${S2.id}:FERT-15-15-15`] }));

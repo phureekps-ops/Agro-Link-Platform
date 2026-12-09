@@ -28,6 +28,8 @@ test('ทีมงานตั้งตลาด: กำหนดวัน-เ�
   const MN = require('../src/lib/marketNotify');
   // eslint-disable-next-line global-require
   const mail = require('../src/lib/workosNotify');
+  // eslint-disable-next-line global-require
+  const { readyTerms } = require('./fixtures/marketReady');
   const db = new Client();
   await db.connect();
   const JWT_SECRET = `mks-${crypto.randomBytes(8).toString('hex')}`;
@@ -100,6 +102,12 @@ test('ทีมงานตั้งตลาด: กำหนดวัน-เ�
     assert.ok((await call(ADMIN, 'GET', `/admin/market-open-requests/${A1.request_id}/sellers?all=1&q=${encodeURIComponent(tag)}`)).sellers.some((x) => x.org_id === M.id), 'all=1 = ทุกประเภทองค์กร');
 
     const ap = (b, code) => call(ADMIN, 'POST', `/admin/market-open-requests/${A1.request_id}/approve`, b, code);
+    // ข้อมูลต้องครบก่อนเปิดตลาด (grant_market_terms.sql): ยังไม่มีภาพสินค้า + ไม่ได้เชิญผู้ขาย
+    const miss = await ap({}, 409);
+    assert.equal(miss.error, 'market_setup_incomplete');
+    assert.deepEqual(miss.missing, ['product_image', 'invited_sellers']);
+    await readyTerms(call, C.tok, A1.request_id);
+    assert.deepEqual((await ap({ invite_org_ids: [] }, 409)).missing, ['invited_sellers']);
     assert.equal((await ap({ starts_at: iso(-60) }, 400)).error, 'invalid_starts_at');
     assert.equal((await ap({ starts_at: iso(10), closes_at: iso(12) }, 400)).error, 'invalid_closes_at');
     assert.equal((await ap({ closes_at: iso(60 * 24 * 40) }, 400)).error, 'invalid_closes_at');
@@ -130,17 +138,18 @@ test('ทีมงานตั้งตลาด: กำหนดวัน-เ�
   });
 
   let A2;
-  await t.test('RFQ เปิดทั่วไป + เวลาเริ่มล่วงหน้า: ผู้ขายทุกรายเห็นเป็นประกาศล่วงหน้า · ยังเสนอไม่ได้ · แจ้งผู้ขายที่มีคุณสมบัติทุกราย', async () => {
+  await t.test('RFQ เวลาเริ่มล่วงหน้า + เชิญ 3 ราย: ผู้ได้รับเชิญเห็นเป็นประกาศล่วงหน้า · ยังเสนอไม่ได้ · แจ้งผู้ได้รับเชิญทุกราย', async () => {
     A2 = await reqAuction();
-    const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${A2.request_id}/approve`, { starts_at: iso(30), closes_at: iso(240), invite_org_ids: [] });
-    assert.equal(ok.invited_count, 0);
+    await readyTerms(call, ADMIN, A2.request_id);
+    const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${A2.request_id}/approve`, { starts_at: iso(30), closes_at: iso(240), invite_org_ids: [S1.id, S2.id, S3.id] });
+    assert.equal(ok.invited_count, 3);
     const s2 = (await call(S2.tok, 'GET', '/procurement/auctions?status=open')).find((x) => x.auction_id === ok.auction_id);
-    assert.deepEqual([s2.is_scheduled, s2.invite_only], [true, false]);
+    assert.deepEqual([s2.is_scheduled, s2.invite_only], [true, true]);
     assert.equal((await call(S2.tok, 'POST', `/procurement/auctions/${ok.auction_id}/bids`, { bid_price: 870 }, 409)).error, 'auction_not_started');
     const n = await notices(A2.request_id);
     const by = Object.fromEntries(n.map((x) => [x.org_id, x.status]));
     assert.deepEqual([by[C.id], by[S1.id], by[S2.id], by[S3.id], by[M.id]], ['pending', 'pending', 'pending', 'no_email', undefined]);
-    assert.ok(ok.notices.sellers >= 3);
+    assert.equal(ok.notices.sellers, 3);
     const row = (await call(ADMIN, 'GET', '/admin/market-open-requests?status=approved')).requests.find((x) => x.request_id === A2.request_id);
     assert.ok(row.notices.total >= 4 && row.notices.no_email >= 1);
   });
@@ -155,6 +164,7 @@ test('ทีมงานตั้งตลาด: กำหนดวัน-เ�
     const cand = await call(ADMIN, 'GET', `/admin/market-open-requests/${q.request_id}/sellers?q=${encodeURIComponent(tag)}`);
     assert.ok(cand.sellers.some((x) => x.org_id === S2.id) && !cand.sellers.some((x) => x.org_id === M.id));
     assert.equal((await call(ADMIN, 'POST', `/admin/market-open-requests/${q.request_id}/approve`, { invite_org_ids: [M.id] }, 400)).error, 'invalid_invited_seller');
+    await readyTerms(call, ADMIN, q.request_id);
     const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${q.request_id}/approve`, { closes_at: iso(300), invite_org_ids: [S2.id] });
     assert.deepEqual([ok.invited_count, ok.notices.buyer, ok.notices.sellers], [1, 1, 1]);
     R.request_id = q.request_id;
@@ -177,6 +187,11 @@ test('ทีมงานตั้งตลาด: กำหนดวัน-เ�
     const buyerMail = mineMails.find((m) => m.to === `coop-${tag}@example.com` && /ปุ๋ย 16-20-0/.test(m.subject) && /เฉพาะผู้ขายที่ทีมงานเลือก 1 ราย/.test(m.text));
     assert.ok(buyerMail, 'ผู้ซื้อรู้ว่าเปิดเฉพาะผู้ขายที่เลือก');
     assert.match(buyerMail.subject, /ตลาดประมูลของท่านเปิดแล้ว/);
+    // แนบเอกสารประกอบตลาด: PDF ข้อกำหนด + ภาพสินค้า · สรุปมาตรฐาน/เงื่อนไขในเนื้ออีเมล
+    assert.deepEqual(buyerMail.attachments.map((a) => a.contentType), ['application/pdf', 'image/png']);
+    assert.equal(buyerMail.attachments[0].content.subarray(0, 4).toString(), '%PDF');
+    assert.match(buyerMail.text, /มาตรฐานที่ใช้:[\s\S]*พ\.ร\.บ\.ปุ๋ย/);
+    assert.match(buyerMail.text, /เงื่อนไขเพิ่มเติม:/);
     const s1Invite = mineMails.find((m) => m.to === `s1-${tag}@example.com` && /ได้รับเชิญ/.test(m.text));
     assert.ok(s1Invite);
     assert.match(s1Invite.subject, /เชิญเสนอราคา/);

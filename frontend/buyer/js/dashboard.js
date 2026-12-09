@@ -1311,6 +1311,7 @@ function auctionBrowseCard(a) {
       ${a.quantity ? `<div class="detail-line muted">จำนวน ${rfqMoney(a.quantity)} ${escapeHtml(a.quantity_unit || "")}</div>` : ""}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${lowestText}</div>
       <div class="detail-line muted">ปิดรับราคาภายใน ${thaiDate(a.closes_at)}</div>
+      ${a.market_request_id ? `<div class="detail-line">${a.invite_only ? "🔒 ท่านได้รับเชิญจากทีมงาน AgroLink · " : ""}<button type="button" class="btn btn-ghost btn-sm" data-mt-open="${a.market_request_id}">📋 สเปค มาตรฐานสินค้า เงื่อนไขผู้ซื้อ & ภาพสินค้า</button></div>` : ""}
       ${showBidForm ? `
         <div class="action-row">
           <button type="button" class="btn btn-ghost btn-sm" data-toggle-bid-form="${a.auction_id}">เสนอราคาแข่งขัน</button>

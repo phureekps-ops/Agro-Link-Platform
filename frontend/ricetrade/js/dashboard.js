@@ -111,6 +111,7 @@ function roundInfo(r) {
     ${r.status === "open" ? `<div class="detail-line">${r.is_scheduled ? `⏳ เริ่มรับข้อเสนอ ${dt(r.starts_at)} · ` : ""}ปิดรับข้อเสนอ <strong>${dt(r.closes_at)}</strong></div>` : ""}
     ${r.status === "pending_approval" ? `<div class="detail-line" style="color:#9a5b00;">⏳ ทีมงาน AgroLink ตรวจก่อนเปิดตลาด (สหกรณ์รายเดียวต้องได้รับอนุมัติทุกครั้ง) — ผู้ขายยังไม่เห็นรอบนี้ · ทีมงานเป็นผู้กำหนดวัน-เวลาเปิด/ปิดและผู้ขายที่เข้าร่วม (ขอไว้ ${esc(String(r.duration_minutes || ""))} นาที) แล้วแจ้งผู้ขายทางอีเมล</div>` : ""}
     ${r.invite_only && r.status !== "pending_approval" ? `<div class="detail-line muted">🔒 ตลาดเฉพาะผู้ขายที่ทีมงาน AgroLink เชิญ${r.my_role === "mill" ? " — ท่านได้รับเชิญ" : ""}</div>` : ""}
+    ${r.market_request_id && r.status !== "cancelled" && r.my_role !== "carrier" ? `<div class="detail-line"><button type="button" class="btn btn-ghost btn-sm" data-mt-open="${esc(r.market_request_id)}">📋 ${r.status === "pending_approval" ? "ใส่/แก้ สเปค มาตรฐาน เงื่อนไข & ภาพสินค้า (ต้องครบก่อนทีมงานเปิดตลาด)" : "สเปค มาตรฐานสินค้า เงื่อนไขผู้ซื้อ & ภาพสินค้า"}</button></div>` : ""}
     ${r.cancel_reason ? `<div class="detail-line muted">เหตุผล: ${esc(r.cancel_reason)}</div>` : ""}`;
 }
 

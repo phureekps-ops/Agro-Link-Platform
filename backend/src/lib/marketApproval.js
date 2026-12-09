@@ -4,28 +4,36 @@
  *   sourcing_round — POST /ricetrade/requirements ของสหกรณ์ = รอบสถานะ pending_approval · อนุมัติแล้วเปิดรับข้อเสนอ
  */
 const CP = require('./coopPlan');
+const MT = require('./marketTerms');
 
 const httpErr = (status, error, extra = {}) => Object.assign(new Error(error), { status, body: { error, ...extra } });
 
 /** สหกรณ์ (บทบาท Cooperative ที่ยืนยันแล้ว) ต้องขออนุมัติทุกครั้ง · องค์กรอื่นเปิดได้ตามเดิม */
 const needsApproval = (c, orgId) => CP.isCooperative(c, orgId);
 
-async function requestRfqAuction(c, { orgId, rfqId, durationMinutes, bidVisibility }) {
+// ทุกคำขอมีเอกสารประกอบตลาด (สเปค มาตรฐาน เงื่อนไขของผู้ซื้อ — lib/marketTerms.js) · conditions = เงื่อนไขเพิ่มเติมที่ผู้ซื้อกรอกมาพร้อมคำขอ
+async function requestRfqAuction(c, { orgId, rfqId, durationMinutes, bidVisibility, conditions }) {
+  if (conditions) MT.cleanConditions(conditions); // ตรวจก่อนบันทึกคำขอ
   const pending = (await c.query(`SELECT request_id FROM procurement.market_open_request WHERE rfq_id = $1 AND status = 'pending'`, [rfqId])).rows[0];
   if (pending) throw httpErr(409, 'auction_request_pending');
-  return (await c.query(
+  const row = (await c.query(
     `INSERT INTO procurement.market_open_request (kind, org_id, rfq_id, duration_minutes, bid_visibility)
-     VALUES ('rfq_auction', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, bid_visibility, created_at`,
+     VALUES ('rfq_auction', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, bid_visibility, created_at, rfq_id, org_id`,
     [orgId, rfqId, durationMinutes, bidVisibility],
   )).rows[0];
+  await MT.init(c, row, { conditions });
+  return row;
 }
 
-async function requestRound(c, { orgId, roundId, durationMinutes, requestedStartsAt }) {
-  return (await c.query(
+async function requestRound(c, { orgId, roundId, durationMinutes, requestedStartsAt, conditions }) {
+  if (conditions) MT.cleanConditions(conditions);
+  const row = (await c.query(
     `INSERT INTO procurement.market_open_request (kind, org_id, round_id, duration_minutes, requested_starts_at)
-     VALUES ('sourcing_round', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, created_at`,
+     VALUES ('sourcing_round', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, created_at, round_id, org_id`,
     [orgId, roundId, durationMinutes, requestedStartsAt],
   )).rows[0];
+  await MT.init(c, row, { conditions });
+  return row;
 }
 
 /** ประเภทผู้ขายที่ทีมงานเห็นเป็นตัวเลือกแรกตามหมวดของประกาศ RFQ (other = ทุกองค์กร) */
@@ -54,35 +62,89 @@ async function sellerRoles(c, q) {
   return RFQ_SELLER_ROLES[cat] === undefined ? null : RFQ_SELLER_ROLES[cat];
 }
 
+/** คำค้นสินค้า: เกรดปุ๋ย N-P-K (เช่น 46-0-0) หรือคำในชื่อสินค้า (ตัดคำทั่วไป) */
+const STOP = new Set(['สำหรับ', 'สมาชิก', 'จำนวน', 'ต้องการ', 'ล็อต', 'ประมูล', 'ซื้อ', 'ด่วน', 'ทดสอบ']);
+function productTerms(text) {
+  const t = String(text || '');
+  const npk = (t.match(/\b\d{1,2}-\d{1,2}-\d{1,2}\b/) || [null])[0];
+  const words = t.replace(/\b\d{1,2}-\d{1,2}-\d{1,2}\b/g, ' ').split(/[\s,()/·]+/)
+    .map((w) => w.trim()).filter((w) => w.length >= 3 && !/^[\d.]+$/.test(w) && !STOP.has(w)).slice(0, 4);
+  return { npk, words };
+}
+
 /**
- * ผู้ขายที่ทีมงานเลือกเชิญได้ (ยืนยันตัวตนแล้ว · ไม่ใช่ผู้ขอ) · q = ค้นชื่อ · all = ไม่กรองตามบทบาท (เฉพาะ RFQ)
- * ความต้องการซื้อ: เรียงผู้ที่ประกาศสินค้านี้ก่อน + บอกว่ามีเอกสารกำกับ (ใบอนุญาต) หรือยังถ้าสินค้าต้องมี
+ * ตารางผู้ขายที่ทีมงานเลือกเชิญ (ยืนยันตัวตนแล้ว · ไม่ใช่ผู้ขอ · บทบาทตรงกับตลาด) — เรียงผู้ที่ "มีสินค้าที่จะประมูล" ก่อน:
+ *   ประกาศขายสินค้านี้ในตลาดข้าว/วัตถุดิบ/ปุ๋ย (supply_listing) · สินค้าในแค็ตตาล็อก (marketplace.product_listing — เกรดปุ๋ย/ชื่อสินค้า) ·
+ *   ทะเบียนสินค้าที่ทีมงานตรวจแล้ว · พร้อมใบอนุญาตขาย จังหวัด และราคาประกาศ
+ *   q = ค้นชื่อ · all = ไม่กรองตามบทบาท (เฉพาะ RFQ) · onlyProduct = เฉพาะผู้ที่มีสินค้านี้
  */
-async function sellerCandidates(c, requestId, { q = '', all = false } = {}) {
+async function sellerCandidates(c, requestId, { q = '', all = false, onlyProduct = false } = {}) {
   const r = await loadRequest(c, requestId);
   const roles = all && r.kind === 'rfq_auction' ? null : await sellerRoles(c, r);
   let invited = r.invited_org_ids || [];
-  let commodityId = null;
+  let commodityId = null; let text = ''; let productKeywords = [];
   if (r.kind === 'sourcing_round') {
-    const rd = (await c.query('SELECT commodity_id FROM procurement.sourcing_round WHERE round_id = $1', [r.round_id])).rows[0];
+    const rd = (await c.query(
+      `SELECT r.commodity_id, r.product_description, cm.name_th, cm.code FROM procurement.sourcing_round r
+         LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id WHERE r.round_id = $1`, [r.round_id],
+    )).rows[0];
     commodityId = rd.commodity_id;
+    text = `${(rd.code || '').replace(/^FERT-/, '')} ${rd.name_th || rd.product_description || ''}`;
     if (!invited.length) invited = (await c.query('SELECT supplier_org_id FROM procurement.sourcing_round_invite WHERE round_id = $1', [r.round_id])).rows.map((x) => x.supplier_org_id);
+  } else {
+    const f = (await c.query(
+      `SELECT f.title, p.name_th, p.npk_grade, p.keywords, cm.commodity_id FROM procurement.rfq f
+         LEFT JOIN procurement.rfq_product p ON p.product_code = f.product_code
+         LEFT JOIN procurement.commodity cm ON cm.code = p.commodity_code WHERE f.rfq_id = $1`, [r.rfq_id],
+    )).rows[0];
+    text = f.npk_grade ? `${f.npk_grade} ${f.name_th}` : f.title;
+    commodityId = f.commodity_id || null; // สินค้าในรายการที่ผูกตลาดข้าว/วัตถุดิบ/ปุ๋ย → ผู้ประกาศขายสินค้านั้น
+    productKeywords = f.keywords || [];
   }
-  const hasListing = commodityId && (await c.query("SELECT to_regclass('procurement.supply_listing') IS NOT NULL AS ok")).rows[0].ok;
-  const hasDocs = (await c.query("SELECT to_regclass('procurement.supplier_compliance_doc') IS NOT NULL AS ok")).rows[0].ok;
+  const t = productTerms(text);
+  const npk = t.npk;
+  const words = [...new Set([...productKeywords.filter((k) => k.length >= 3 && k !== 'ปุ๋ย'), ...t.words])].slice(0, 6);
+  const has = async (t) => (await c.query('SELECT to_regclass($1) IS NOT NULL AS ok', [t])).rows[0].ok;
+  const hasListing = commodityId && await has('procurement.supply_listing');
+  const hasDocs = await has('procurement.supplier_compliance_doc');
+  const hasCatalog = (npk || words.length) && await has('marketplace.product_listing');
   const rows = (await c.query(
-    `SELECT o.org_id, o.org_name, o.region_code, array_agg(DISTINCT x.role_type) AS roles,
-            ${hasListing ? `COALESCE((SELECT SUM(l.available_tons) FROM procurement.supply_listing l WHERE l.org_id = o.org_id AND l.status = 'active' AND l.commodity_id = $4::uuid), 0)` : '($4::uuid IS NULL AND false)::int'} AS listed_tons,
-            ${hasDocs ? `EXISTS (SELECT 1 FROM procurement.supplier_compliance_doc d WHERE d.org_id = o.org_id AND d.kind = 'sales_license' AND d.status = 'verified')` : 'false'} AS has_license,
-            o.org_id = ANY($5::uuid[]) AS invited
-       FROM identity.organization o JOIN identity.organization_role x ON x.org_id = o.org_id AND x.status = 'Verified'
-      WHERE o.kyb_status = 'Verified' AND o.org_id <> $1 AND ($2::text[] IS NULL OR x.role_type = ANY($2::text[]))
-        AND ($3 = '' OR o.org_name ILIKE '%' || $3 || '%')
-      GROUP BY o.org_id, o.org_name, o.region_code
-      ORDER BY (o.org_id = ANY($5::uuid[])) DESC, listed_tons DESC, o.org_name LIMIT 200`,
-    [r.org_id, roles, String(q || '').slice(0, 80), commodityId, invited],
-  )).rows;
-  return { kind: r.kind, roles, invited_count: invited.length, sellers: rows.map((x) => ({ ...x, listed_tons: Number(x.listed_tons) })) };
+    `WITH base AS (
+       SELECT o.org_id, o.org_name, o.region_code, o.notify_email IS NOT NULL AS has_email, array_agg(DISTINCT x.role_type) AS roles
+         FROM identity.organization o JOIN identity.organization_role x ON x.org_id = o.org_id AND x.status = 'Verified'
+        WHERE o.kyb_status = 'Verified' AND o.org_id <> $1 AND ($2::text[] IS NULL OR x.role_type = ANY ($2::text[]))
+          AND ($3 = '' OR o.org_name ILIKE '%' || $3 || '%')
+        GROUP BY o.org_id, o.org_name, o.region_code, o.notify_email)
+     SELECT b.*, b.org_id = ANY ($5::uuid[]) AS invited,
+            ${hasListing ? `(SELECT json_build_object('tons', COALESCE(SUM(l.available_tons), 0), 'count', count(*), 'min_price', MIN(l.price_indication),
+                    'provinces', COALESCE(array_agg(DISTINCT l.province), '{}'), 'grades', COALESCE(array_agg(DISTINCT l.grade) FILTER (WHERE l.grade IS NOT NULL), '{}'))
+               FROM procurement.supply_listing l WHERE l.org_id = b.org_id AND l.status = 'active' AND l.commodity_id = $4::uuid)` : `json_build_object('tons', 0, 'count', ($4::uuid IS NULL AND false)::int)`} AS listing,
+            ${hasCatalog ? `(SELECT json_build_object('count', count(*), 'min_price', MIN(pl.unit_price), 'price_unit', MIN(pl.price_unit),
+                    'names', COALESCE((array_agg(pl.product_name || COALESCE(' · ' || pl.brand, '') ORDER BY pl.unit_price))[1:3], '{}'))
+               FROM marketplace.product_listing pl WHERE pl.org_id = b.org_id AND pl.is_active
+                AND (($6::text IS NOT NULL AND (pl.fertilizer_npk_grade = $6 OR pl.product_name ILIKE '%' || $6 || '%'))
+                  OR ($6::text IS NULL AND EXISTS (SELECT 1 FROM unnest($7::text[]) w WHERE pl.product_name ILIKE '%' || w || '%'))))`
+    : `json_build_object('count', ($6::text IS NULL AND $7::text[] IS NULL AND false)::int)`} AS catalog,
+            ${hasDocs ? `EXISTS (SELECT 1 FROM procurement.supplier_compliance_doc d WHERE d.org_id = b.org_id AND d.kind = 'sales_license' AND d.status = 'verified')` : 'false'} AS has_license,
+            ${hasDocs ? `EXISTS (SELECT 1 FROM procurement.supplier_compliance_doc d WHERE d.org_id = b.org_id AND d.kind = 'product_registration' AND d.status = 'verified' AND d.commodity_id = $4::uuid)` : 'false'} AS has_registration
+       FROM base b`,
+    [r.org_id, roles, String(q || '').slice(0, 80), commodityId, invited, npk, words],
+  )).rows.map((x) => {
+    const listing = x.listing || { tons: 0, count: 0 };
+    const catalog = x.catalog || { count: 0 };
+    const hasProduct = Number(listing.count) > 0 || Number(catalog.count) > 0 || x.has_registration;
+    return {
+      org_id: x.org_id, org_name: x.org_name, region_code: x.region_code, roles: x.roles, has_email: x.has_email, invited: x.invited,
+      has_license: x.has_license, has_registration: x.has_registration, has_product: hasProduct,
+      listed_tons: Number(listing.tons || 0), listing_count: Number(listing.count || 0), listing_min_price: listing.min_price === null || listing.min_price === undefined ? null : Number(listing.min_price),
+      listing_provinces: listing.provinces || [], listing_grades: listing.grades || [],
+      catalog_count: Number(catalog.count || 0), catalog_names: catalog.names || [], catalog_min_price: catalog.min_price === null || catalog.min_price === undefined ? null : Number(catalog.min_price), catalog_price_unit: catalog.price_unit || null,
+    };
+  }).filter((x) => !onlyProduct || x.has_product || x.invited)
+    .sort((a, b) => (b.invited - a.invited) || (b.has_product - a.has_product) || (b.listed_tons - a.listed_tons) || (b.catalog_count - a.catalog_count)
+      || (b.has_registration - a.has_registration) || a.org_name.localeCompare(b.org_name, 'th'))
+    .slice(0, 300);
+  return { kind: r.kind, roles, invited_count: invited.length, product_terms: { npk, words }, with_product: rows.filter((x) => x.has_product).length, sellers: rows };
 }
 
 /** ตรวจรายชื่อผู้ขายที่ทีมงานเลือก: ยืนยันแล้ว · ไม่ใช่ผู้ขอ · บทบาทตรงกับคำขอ (RFQ หมวด other/ทุกประเภท = องค์กรใดก็ได้) */
@@ -124,7 +186,7 @@ function schedule(q, startsAtRaw, closesAtRaw) {
 
 /**
  * ทีมงานอนุมัติ — client อยู่ในธุรกรรมแล้ว
- *   startsAt/closesAt: วัน-เวลาเปิด/ปิดตลาดที่ทีมงานกำหนด (ว่าง = ตามคำขอ) · inviteIds: ผู้ขายที่เข้าร่วมได้ (null/ว่าง = ทุกรายที่มีคุณสมบัติ)
+ *   startsAt/closesAt: วัน-เวลาเปิด/ปิดตลาดที่ทีมงานกำหนด (ว่าง = ตามคำขอ) · inviteIds: ผู้ขายที่เข้าร่วม (บังคับ — ยกเว้นรอบที่สหกรณ์เชิญไว้แล้ว)
  *   ประมูล RFQ ที่ทีมงานอนุมัติปิดตามเวลาที่ประกาศเท่านั้น (scheduled_by)
  */
 async function approve(c, requestId, { by, note, startsAt: sRaw, closesAt: cRaw, inviteIds }) {
@@ -132,6 +194,13 @@ async function approve(c, requestId, { by, note, startsAt: sRaw, closesAt: cRaw,
   if (q.status !== 'pending') throw httpErr(409, 'request_not_pending', { current_status: q.status });
   const { startsAt, closesAt } = schedule(q, sRaw, cRaw);
   const invites = await checkInvites(c, q, inviteIds && inviteIds.length === 0 ? null : inviteIds);
+  // ข้อมูลต้องครบก่อนเปิดตลาด: สเปค · มาตรฐานสินค้า · เงื่อนไขเพิ่มเติมของผู้ซื้อ · ภาพสินค้า · รายชื่อผู้ขายที่เชิญ
+  //   (ความต้องการซื้อแบบเชิญเฉพาะรายที่สหกรณ์เชิญไว้แล้ว ใช้รายชื่อเดิมได้) · บันทึกภาพนิ่งที่ประกาศ
+  let hasInvites = !!(invites && invites.length);
+  if (!hasInvites && q.kind === 'sourcing_round') {
+    hasInvites = (await c.query('SELECT count(*)::int AS n FROM procurement.sourcing_round_invite WHERE round_id = $1', [q.round_id])).rows[0].n > 0;
+  }
+  await MT.finalize(c, q, by, { extraMissing: hasInvites ? [] : ['invited_sellers'] });
   let auctionId = null;
   if (q.kind === 'rfq_auction') {
     const r = (await c.query('SELECT status FROM procurement.rfq WHERE rfq_id = $1 FOR UPDATE', [q.rfq_id])).rows[0];
@@ -204,4 +273,4 @@ async function withdraw(c, requestId, orgId) {
   return (await c.query(`UPDATE procurement.market_open_request SET status = 'withdrawn', decided_at = now(), decided_by = 'coop' WHERE request_id = $1 RETURNING *`, [requestId])).rows[0];
 }
 
-module.exports = { needsApproval, requestRfqAuction, requestRound, approve, reject, withdraw, sellerCandidates, httpErr };
+module.exports = { needsApproval, requestRfqAuction, requestRound, approve, reject, withdraw, sellerCandidates, sellerRolesOf: sellerRoles, httpErr };

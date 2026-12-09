@@ -8,7 +8,7 @@ const MA = require('../lib/marketApproval');
  * ทีมงานอนุมัติการเปิดตลาดประมูลของสหกรณ์รายเดียว (db/grant_market_open_approval.sql) · mount ที่ /admin
  *   GET  /admin/market-open-requests?status=pending|approved|rejected|withdrawn   (ว่าง = ทุกสถานะ)
  *        รายละเอียดครบสำหรับตัดสินใจ: สหกรณ์ แพ็กเกจ สินค้า ปริมาณ ราคาเป้าหมาย ช่วงส่งมอบ/สถานที่ วิธีจัดซื้อ ระยะเวลาเปิดตลาด รูปแบบราคา
- *   GET  /admin/market-open-requests/:id/sellers?q=&all=1  ผู้ขายที่เชิญได้
+ *   GET  /admin/market-open-requests/:id/sellers?q=&all=1&only_product=1  ตารางผู้ขายที่เชิญได้ (ผู้มีสินค้าที่จะประมูลขึ้นก่อน)
  *   POST /admin/market-open-requests/:id/approve { note?, starts_at?, closes_at?, invite_org_ids? }
  *        ทีมงานผู้ตั้งตลาดกำหนดวัน-เวลาเปิด/ปิด (ว่าง = ตามคำขอ) และเลือกผู้ขายที่เข้าร่วม (ว่าง = ทุกรายที่มีคุณสมบัติ)
  *        → อีเมลแจ้งผู้ซื้อ + ผู้ขายทุกราย (lib/marketNotify.js)
@@ -16,6 +16,7 @@ const MA = require('../lib/marketApproval');
  */
 const router = express.Router();
 router.use('/market-open-requests', requireAuth, requirePlatform);
+router.use('/market-standards', requireAuth, requirePlatform);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
@@ -68,12 +69,7 @@ router.get('/market-open-requests/:id/sellers', async (req, res, next) => {
   try {
     if (!UUID_RE.test(str(req.params.id))) throw MA.httpErr(404, 'request_not_found');
     const out = await db(req, async (c) => {
-      const r = await MA.sellerCandidates(c, req.params.id, { q: str(req.query.q), all: str(req.query.all) === '1' });
-      const ids = r.sellers.map((x) => x.org_id);
-      const em = ids.length ? (await c.query('SELECT org_id FROM identity.organization WHERE org_id = ANY($1::uuid[]) AND notify_email IS NOT NULL', [ids])).rows : [];
-      const has = new Set(em.map((x) => x.org_id));
-      r.sellers.forEach((x) => { x.has_email = has.has(x.org_id); });
-      return r;
+      return MA.sellerCandidates(c, req.params.id, { q: str(req.query.q), all: str(req.query.all) === '1', onlyProduct: str(req.query.only_product) === '1' });
     });
     res.json(out);
   } catch (err) { send(res, next, err); }
@@ -107,5 +103,49 @@ async function decide(req, res, next, action) {
 }
 router.post('/market-open-requests/:id/approve', (req, res, next) => decide(req, res, next, 'approve'));
 router.post('/market-open-requests/:id/reject', (req, res, next) => decide(req, res, next, 'reject'));
+
+/**
+ * คลังมาตรฐานสินค้า (grant_market_terms.sql) — ระบบแนบให้ตลาดที่สินค้าตรงกันอัตโนมัติ
+ *   GET  /admin/market-standards?q=&all=1 · POST /admin/market-standards · PUT /admin/market-standards/:id
+ *   POST /admin/market-standards/:id/file { filename, content_type, file_base64 } | { remove: true } · GET /admin/market-standards/:id/file
+ */
+// eslint-disable-next-line global-require
+const MT = require('../lib/marketTerms');
+const writeStd = async (req, fn) => db(req, async (c) => {
+  await c.query('BEGIN');
+  try {
+    const out = await fn(c);
+    await logAccess(c, 'write', 'procurement.market_standard', null);
+    await c.query('COMMIT');
+    return out;
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
+});
+router.get('/market-standards', async (req, res, next) => {
+  try { res.json(await db(req, (c) => MT.listStandards(c, { q: req.query.q, all: str(req.query.all) === '1' }))); } catch (err) { send(res, next, err); }
+});
+router.post('/market-standards', async (req, res, next) => {
+  try { res.status(201).json(await writeStd(req, (c) => MT.saveStandard(c, null, req.body, by(req)))); } catch (err) { send(res, next, err); }
+});
+router.put('/market-standards/:id', async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(str(req.params.id))) throw MA.httpErr(404, 'standard_not_found');
+    res.json(await writeStd(req, (c) => MT.saveStandard(c, req.params.id, req.body, by(req))));
+  } catch (err) { send(res, next, err); }
+});
+router.post('/market-standards/:id/file', async (req, res, next) => {
+  try { res.json({ file_id: await writeStd(req, (c) => MT.setStandardFile(c, req.params.id, req.body || {}, by(req))) }); } catch (err) { send(res, next, err); }
+});
+router.get('/market-standards/:id/file', async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(str(req.params.id))) throw MA.httpErr(404, 'standard_not_found');
+    const f = await db(req, async (c) => (await c.query(
+      `SELECT f.original_filename, f.content_type, f.storage_path FROM procurement.market_standard s JOIN storage.file_object f ON f.file_id = s.file_id WHERE s.standard_id = $1`, [req.params.id],
+    )).rows[0]);
+    if (!f) throw MA.httpErr(404, 'file_not_found');
+    // eslint-disable-next-line global-require
+    const buf = await require('../lib/storage').readFile(f.storage_path);
+    res.set('Content-Type', f.content_type).set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.original_filename)}`).send(buf);
+  } catch (err) { send(res, next, err); }
+});
 
 module.exports = router;

@@ -58,6 +58,8 @@ test('ทีมงานอนุมัติการเปิดตลาด�
     return { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
   }
   const ADMIN = jwt.sign({ subjectType: 'platform' }, JWT_SECRET);
+  // eslint-disable-next-line global-require
+  const { approveReady } = require('./fixtures/marketReady');
   async function addRole(o, role) {
     await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, $2, 'Verified') ON CONFLICT DO NOTHING`, [o.id, role]);
   }
@@ -91,7 +93,7 @@ test('ทีมงานอนุมัติการเปิดตลาด�
     assert.deepEqual([mine[0].status, mine[0].decision_note], ['rejected', 'ปริมาณไม่สอดคล้องกับยอดสมาชิก']);
     const a2 = await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: new Date(Date.now() + 3600e3).toISOString(), bid_visibility: 'live' }, 202);
     await new Promise((res) => { setTimeout(res, 1100); });
-    const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${a2.request_id}/approve`, { note: 'ตรวจแล้ว' });
+    const ok = await approveReady(call, ADMIN, a2.request_id, [S.id], { note: 'ตรวจแล้ว' });
     assert.equal(ok.status, 'approved');
     assert.ok(Math.abs(closesIn(ok.opened_closes_at) - 60) <= 1, 'ระยะเวลาเริ่มนับตอนอนุมัติ');
     const open = (await call(S.tok, 'GET', '/procurement/auctions?status=open')).find((x) => x.rfq_id === r.rfq_id);
@@ -123,7 +125,7 @@ test('ทีมงานอนุมัติการเปิดตลาด�
     const p = (await list()).find((x) => x.round_id === r.round_id);
     assert.deepEqual([p.kind, p.commodity_domain, Number(p.round_tons), p.original_unit, Number(p.original_quantity), Number(p.round_target_price), p.procurement_method, p.duration_minutes],
       ['sourcing_round', 'fertilizer', 200, 'bag50', 4000, 16000, 'reverse_auction', 120]);
-    const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${p.request_id}/approve`, {});
+    const ok = await approveReady(call, ADMIN, p.request_id, [S.id]);
     assert.ok(Math.abs(closesIn(ok.opened_closes_at) - 120) <= 1);
     const d = await call(C.tok, 'GET', `/ricetrade/rounds/${r.round_id}`);
     assert.equal(d.status, 'open');

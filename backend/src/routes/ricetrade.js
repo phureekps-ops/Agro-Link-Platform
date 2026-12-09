@@ -149,7 +149,8 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent,
   r.commodity_id, cm.code AS commodity_code, cm.name_th AS commodity_name, cm.domain AS commodity_domain, r.grade, r.original_unit,
   r.original_quantity, r.procurement_method, r.quality_requirements, r.technical_eval, r.auction_min_decrement, r.auction_extend_minutes,
-  r.forecast_id, COALESCE(cm.compliance_required, false) AS compliance_required, r.invite_only`;
+  r.forecast_id, COALESCE(cm.compliance_required, false) AS compliance_required, r.invite_only,
+  (SELECT mq.request_id FROM procurement.market_open_request mq WHERE mq.round_id = r.round_id ORDER BY mq.created_at DESC LIMIT 1) AS market_request_id`;
 const ROUND_FROM = `procurement.sourcing_round r
   LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
   LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
@@ -1219,6 +1220,7 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
   if (needApproval) {
     row.approval_request = await MA.requestRound(client, {
       orgId: me, roundId: row.round_id, durationMinutes: v.duration, requestedStartsAt: v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt.toISOString() : null,
+      conditions: Array.isArray(b.market_conditions) ? b.market_conditions : undefined,
     });
   }
   for (const org of p.invited) {

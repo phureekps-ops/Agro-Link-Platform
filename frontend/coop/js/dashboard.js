@@ -3630,6 +3630,7 @@ function rfqMineCard(r) {
       auctionBadgeOrButton = `<span class="badge ${aBadgeClass}">🏆 ประมูล: ${escapeHtml(AUCTION_STATUS_LABEL_TH[auction.status] || auction.status)}</span>`;
     } else if (auctionRequestByRfqId.get(r.rfq_id) && auctionRequestByRfqId.get(r.rfq_id).status === "pending") {
       auctionBadgeOrButton = `<span class="badge status-pending">⏳ รอทีมงานอนุมัติเปิดประมูล</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-mt-open="${auctionRequestByRfqId.get(r.rfq_id).request_id}">📋 สเปค มาตรฐาน เงื่อนไข & ภาพสินค้า</button>
         <button type="button" class="btn btn-ghost btn-sm" data-rfq-withdraw-auction="${auctionRequestByRfqId.get(r.rfq_id).request_id}">ถอนคำขอ</button>`;
     } else {
       auctionBadgeOrButton = `<button type="button" class="btn btn-ghost btn-sm" data-rfq-toggle-auction-form="${r.rfq_id}">🏆 ขอเปิดประมูล (e-Auction)</button>`;
@@ -3637,7 +3638,8 @@ function rfqMineCard(r) {
   }
   const areq = auctionRequestByRfqId.get(r.rfq_id);
   const areqLine = !areq || auction ? ""
-    : areq.status === "pending" ? `<div class="detail-line" style="color:#9a5b00;">ส่งคำขอเปิดประมูลเมื่อ ${thaiDate(areq.created_at)} · ขอเปิดตลาด ${AUCTION_DURATION_TH(areq.duration_minutes)} — ทีมงานเป็นผู้กำหนดวัน-เวลาเปิด/ปิดและผู้ขายที่เข้าร่วม · ${areq.bid_visibility === "sealed" ? "ปิดราคาจนปิดประมูล" : "เห็นราคาต่ำสุดแบบเรียลไทม์"}</div>`
+    : areq.status === "pending" ? `<div class="detail-line" style="color:#9a5b00;">ส่งคำขอเปิดประมูลเมื่อ ${thaiDate(areq.created_at)} · ขอเปิดตลาด ${AUCTION_DURATION_TH(areq.duration_minutes)} — ทีมงานเป็นผู้กำหนดวัน-เวลาเปิด/ปิดและผู้ขายที่เข้าร่วม · ${areq.bid_visibility === "sealed" ? "ปิดราคาจนปิดประมูล" : "เห็นราคาต่ำสุดแบบเรียลไทม์"}<br>
+        📋 ใส่สเปค มาตรฐานสินค้า เงื่อนไขเพิ่มเติม และภาพสินค้าให้ครบ — ทีมงานเปิดตลาดได้เมื่อข้อมูลครบ และส่งเอกสารนี้ให้ผู้ขายที่เชิญทางอีเมลและในพอร์ทัล</div>`
       : areq.status === "rejected" ? `<div class="detail-line" style="color:#b42318;">❌ ทีมงานไม่อนุมัติการเปิดประมูล: ${escapeHtml(areq.decision_note || "")} — แก้ไขแล้วขอใหม่ได้</div>` : "";
   return `
     <div class="item-card" data-rfq-id="${r.rfq_id}">
@@ -3803,7 +3805,7 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
         closes_at: closesAtDate.toISOString(),
         bid_visibility: visSel ? visSel.value : undefined,
       });
-      toast(out && out.pending_approval ? "ส่งคำขอเปิดประมูลแล้ว — รอทีมงาน AgroLink อนุมัติ" : "เปิดการประมูลเรียบร้อยแล้ว");
+      toast(out && out.pending_approval ? "ส่งคำขอเปิดประมูลแล้ว — กด \"📋 สเปค มาตรฐาน เงื่อนไข & ภาพสินค้า\" ใส่ข้อมูลให้ครบเพื่อให้ทีมงานเปิดตลาด" : "เปิดการประมูลเรียบร้อยแล้ว");
       await loadAuctionRequestsMine();
       await loadAuctionsMine();
       await loadRfqMine();
@@ -3819,6 +3821,7 @@ document.getElementById("rfqPostForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = document.getElementById("rfqPostSubmitBtn");
   const payload = {
+    product_code: document.getElementById("rfqProductSelect").value || undefined,
     category: document.getElementById("rfqCategorySelect").value,
     title: document.getElementById("rfqTitleInput").value.trim(),
     description: document.getElementById("rfqDescriptionInput").value.trim() || null,
@@ -3839,11 +3842,38 @@ document.getElementById("rfqPostForm").addEventListener("submit", async (e) => {
     document.getElementById("rfqPostForm").reset();
     await loadRfqMine();
   } catch (err) {
-    toast("ประกาศไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+    const code = (err.body && err.body.error) || err.message;
+    toast("ประกาศไม่สำเร็จ: " + (code === "invalid_product_code" ? "สินค้าที่เลือกไม่มีในรายการแล้ว — โหลดหน้าใหม่" : code), true);
   } finally {
     btn.disabled = false;
   }
 });
+
+// รายการสินค้าให้เลือก (ปุ๋ยสูตร แม่ปุ๋ย ปุ๋ยอินทรีย์ เมล็ดพันธุ์ สารเคมีเกษตร อาหารสัตว์ ฯลฯ — GET /procurement/rfq-products)
+const rfqProducts = new Map();
+async function loadRfqProducts() {
+  const sel = document.getElementById("rfqProductSelect");
+  if (!sel) return;
+  try {
+    const groups = await AgroLinkCoopAPI.get("/procurement/rfq-products");
+    sel.innerHTML = `<option value="">— เลือกสินค้าจากรายการ —</option>${groups.map((g) => `<optgroup label="${escapeHtml(g.group_name_th)}">${g.items.map((x) => {
+      rfqProducts.set(x.product_code, x);
+      return `<option value="${escapeHtml(x.product_code)}">${escapeHtml(x.name_th)}</option>`;
+    }).join("")}</optgroup>`).join("")}<option value="">อื่น ๆ (ไม่มีในรายการ — กรอกหัวข้อเอง)</option>`;
+  } catch (err) { /* ไม่มีรายการ = กรอกเองแบบเดิม */ }
+}
+document.getElementById("rfqProductSelect").addEventListener("change", (e) => {
+  const p = rfqProducts.get(e.target.value);
+  const title = document.getElementById("rfqTitleInput");
+  const unit = document.getElementById("rfqQuantityUnitInput");
+  if (!p) { if (title.dataset.auto) { title.value = ""; delete title.dataset.auto; } return; }
+  document.getElementById("rfqCategorySelect").value = p.rfq_category;
+  if (!title.value.trim() || title.dataset.auto) { title.value = p.name_th; title.dataset.auto = "1"; }
+  if (!unit.value.trim() || unit.dataset.auto) { unit.value = p.default_unit || ""; unit.dataset.auto = "1"; }
+});
+document.getElementById("rfqTitleInput").addEventListener("input", (e) => { delete e.target.dataset.auto; });
+document.getElementById("rfqQuantityUnitInput").addEventListener("input", (e) => { delete e.target.dataset.auto; });
+loadRfqProducts();
 
 function rfqBrowseCard(r) {
   const badgeClass = RFQ_STATUS_BADGE_CLASS[r.status] || "status-pending";
@@ -4034,6 +4064,7 @@ function auctionMineCard(a) {
       ${a.admin_scheduled ? `<div class="detail-line muted">🗓 ทีมงาน AgroLink ตั้งตลาด · ${a.invite_only ? `เฉพาะผู้ขายที่ได้รับเชิญ ${a.invited_count} ราย` : "ผู้ขายที่มีคุณสมบัติทุกราย"} · ระบบแจ้งผู้ขายทางอีเมล</div>` : ""}
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-auction-toggle-bids="${a.auction_id}">ดูผู้เสนอราคาทั้งหมด</button>
+        ${a.market_request_id ? `<button type="button" class="btn btn-ghost btn-sm" data-mt-open="${a.market_request_id}">📋 สเปค มาตรฐาน เงื่อนไข</button>` : ""}
         ${a.status === "open" && a.admin_scheduled && !a.group_buy_id ? `<span class="muted" style="font-size:12px;">ปิดอัตโนมัติตามเวลาที่ทีมงานประกาศ (${thaiDate(a.closes_at)}) — ผู้ขายทุกรายได้เวลาเสนอราคาเท่ากัน</span>` : ""}
         ${a.status === "open" && !a.group_buy_id && !a.admin_scheduled ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
         ${a.status === "open" && a.group_buy_id ? `<span class="muted" style="font-size:12px;">ประมูลรวมออเดอร์ปิดอัตโนมัติตามเวลาที่ประกาศ (${thaiDate(a.closes_at)}) — ปิดก่อนเวลาไม่ได้</span>` : ""}
@@ -4121,6 +4152,7 @@ function auctionBrowseCard(a) {
       ${a.quantity ? `<div class="detail-line muted">จำนวน ${rfqMoney(a.quantity)} ${escapeHtml(a.quantity_unit || "")}</div>` : ""}
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${lowestText}</div>
       <div class="detail-line muted">ปิดรับราคาภายใน ${thaiDate(a.closes_at)}</div>
+      ${a.market_request_id ? `<div class="detail-line">${a.invite_only ? "🔒 ท่านได้รับเชิญจากทีมงาน AgroLink · " : ""}<button type="button" class="btn btn-ghost btn-sm" data-mt-open="${a.market_request_id}">📋 สเปค มาตรฐานสินค้า เงื่อนไขผู้ซื้อ & ภาพสินค้า</button></div>` : ""}
       ${showBidForm ? `
         <div class="action-row">
           <button type="button" class="btn btn-ghost btn-sm" data-toggle-bid-form="${a.auction_id}">เสนอราคาแข่งขัน</button>

@@ -61,6 +61,8 @@ test('ระบบจัดซื้อปุ๋ย P2: เอกสารกำ
     return { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
   }
   const ADMIN = jwt.sign({ subjectType: 'platform' }, JWT_SECRET);
+  // eslint-disable-next-line global-require
+  const { approveReady } = require('./fixtures/marketReady');
   const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const upload = async (o) => (await call(o.tok, 'POST', '/storage/upload', { purpose: 'supplier_compliance', filename: 'doc.png', content_type: 'image/png', file_base64: PNG, uploaded_by: 'test' }, 201)).file_id;
   const C = await org('Cooperative', 'สหกรณ์ผู้ซื้อปุ๋ย');
@@ -68,7 +70,8 @@ test('ระบบจัดซื้อปุ๋ย P2: เอกสารกำ
   const openReq = async (o, body, expect = 201) => {
     const r = await call(o.tok, 'POST', '/ricetrade/requirements', body, expect);
     if (r && r.status === 'pending_approval') {
-      const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${r.approval_request.request_id}/approve`, {});
+      // ทีมงานต้องใส่ข้อมูลครบ (มาตรฐาน เงื่อนไข ภาพสินค้า) และเชิญผู้ขาย (grant_market_terms.sql)
+      const ok = await approveReady(call, ADMIN, r.approval_request.request_id, [S1.id, S2.id]);
       return { ...r, status: 'open', starts_at: ok.opened_starts_at, closes_at: ok.opened_closes_at };
     }
     return r;
