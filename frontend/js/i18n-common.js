@@ -112,7 +112,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh_footer_desc": {"th": "เชื่อมเกษตรกร สหกรณ์ บริการ การเงิน และตลาด ด้วยข้อมูลจากการผลิตจริง", "en": "Connecting farmers, cooperatives, services, finance and markets through real production data."},
   "sh_footer_slogan": {"th": "เกษตรไทยก้าวไกล ไปด้วยกัน", "en": "Thai agriculture, moving forward together"},
   "sh_legal_aria": {"th": "ข้อกฎหมาย", "en": "Legal"},
-  "sh_login": {"th": "เข้าสู่ระบบ", "en": "Log In"},
+  "sh_login": {"th": "เข้าสู่ระบบ", "en": "Login"},
   "sh_login_producer": {"th": "เข้าสู่ระบบผู้ผลิต", "en": "Producer Log In"},
   "sh_m_about": {"th": "ข้อมูลบริษัท", "en": "Company Profile"},
   "sh_m_about_video": {"th": "เกี่ยวกับ AgroLink (วิดีโอ)", "en": "About AgroLink (Video)"},

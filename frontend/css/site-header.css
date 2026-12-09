@@ -122,13 +122,20 @@
 
 body.sh-nav-open { overflow: hidden; }
 
-@media (max-width: 1365px) { .sh-actions .sh-btn-ghost { display: none; } }
+/* ปุ่มเข้าสู่ระบบแสดงถาวรทุกขนาดจอ (ขวาบน) — จอแคบลงใช้ขนาดกะทัดรัดแทนการซ่อน */
+.sh-actions .sh-btn-ghost { flex: none; }
+@media (max-width: 1365px) {
+  .sh-actions { gap: 6px; }
+  .sh-actions .sh-btn-ghost { padding: 8px 12px; }
+  .sh-actions .sh-btn-green { padding: 8px 14px; }
+}
 @media (max-width: 1179px) { .sh-search { position: fixed; top: var(--sh-h); bottom: auto; } }
 @media (max-width: 1279px) {
   .sh-link { padding: 0 9px; font-size: 14px; }
   html[lang="en"] .sh-link { padding: 0 7px; }
 }
 @media (max-width: 1179px) {
+  .sh-actions { margin-left: auto; }
   .sh-toggle { display: grid; place-items: center; }
   .sh-nav {
     position: fixed; left: 0; right: 0; top: var(--sh-h); bottom: 0; background: #fff; overflow-y: auto;
@@ -154,8 +161,19 @@ body.sh-nav-open { overflow: hidden; }
   .sh-header { --sh-h: 66px; }
   .sh-container { padding: 0 16px; }
   .sh-brand img { height: 46px; }
+  .sh-row { gap: 10px; }
   .sh-actions { gap: 4px; }
   .sh-actions .sh-btn-gold, .sh-actions .sh-btn-green { display: none; }
+  .sh-actions .sh-btn-ghost { min-height: 36px; padding: 6px 10px; font-size: 13px; border-radius: 10px; }
+}
+@media (max-width: 400px) {
+  .sh-brand img { height: 40px; }
+  .sh-search-btn { width: 34px; }
+  .sh-lang { padding: 0 6px !important; }
+  .sh-lang::after { margin-left: 6px; padding-left: 6px; }
+  .sh-toggle { width: 38px; }
+  /* ป้ายยาว (เช่น "เข้าสู่ระบบผู้ผลิต") ตัดเป็น 2 บรรทัดหลังคำว่า "เข้าสู่ระบบ" แทนการล้นจอ */
+  .sh-actions .sh-btn-ghost { padding: 6px 8px; font-size: 12.5px; white-space: normal; max-width: 76px; line-height: 1.15; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sh-mega, .sh-link .sh-chev, .sh-btn { transition: none; }
