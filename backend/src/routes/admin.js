@@ -330,6 +330,23 @@ router.get('/organizations', async (req, res, next) => {
         params,
       );
       await logAccess(client, 'read', 'identity.organization', null);
+      // สหกรณ์ที่สมัครเอง: เลขทะเบียน/จังหวัดที่แจ้ง + ผลจับคู่กับทะเบียนสหกรณ์ล่วงหน้า (registry.coop_directory) ให้ทีมงานตรวจก่อนอนุมัติ KYB
+      const coopIds = result.rows.filter((r) => r.org_type === 'Cooperative').map((r) => r.org_id);
+      if (coopIds.length) {
+        const hasDir = (await client.query("SELECT to_regclass('registry.coop_directory') IS NOT NULL AS ok")).rows[0].ok;
+        const info = (await client.query(
+          `SELECT cp.org_id, cp.cooperative_registration_no, cp.member_count_reported, pv.province_name_th,
+                  ${hasDir ? `(SELECT json_build_object('coop_name', d.coop_name, 'status', d.status, 'linked_org_id', d.org_id, 'coop_type', d.coop_type)
+                     FROM registry.coop_directory d
+                    WHERE lower(regexp_replace(coalesce(d.registration_no, ''), '[\\s.]', '', 'g'))
+                        = lower(regexp_replace(coalesce(cp.cooperative_registration_no, ''), '[\\s.]', '', 'g'))
+                      AND coalesce(cp.cooperative_registration_no, '') <> '' LIMIT 1)` : 'NULL'} AS directory_match
+             FROM registry.cooperative_profile cp LEFT JOIN registry.province pv ON pv.province_code = cp.province_code
+            WHERE cp.org_id = ANY($1::uuid[])`, [coopIds],
+        )).rows;
+        const byId = new Map(info.map((x) => [x.org_id, x]));
+        result.rows.forEach((r) => { if (byId.has(r.org_id)) r.coop = byId.get(r.org_id); });
+      }
       return result.rows;
     });
 

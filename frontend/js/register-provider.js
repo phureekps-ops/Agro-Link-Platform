@@ -43,6 +43,8 @@ const successBox = document.getElementById("successBox");
 const successDetail = document.getElementById("successDetail");
 const loginDivider = document.getElementById("loginDivider");
 const loginLenderLink = document.getElementById("loginLenderLink");
+const loginCoopLink = document.getElementById("loginCoopLink");
+const coopFields = document.getElementById("coopFields");
 const loginBuyerLink = document.getElementById("loginBuyerLink");
 const loginLogisticsLink = document.getElementById("loginLogisticsLink");
 const loginMachineryLink = document.getElementById("loginMachineryLink");
@@ -56,6 +58,7 @@ const continueBtn = document.getElementById("continueBtn");
 const backHomeLink = document.getElementById("backHomeLink");
 
 const ORG_TYPE_LABEL = {
+  Cooperative: "สหกรณ์การเกษตร",
   Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
@@ -143,6 +146,12 @@ function updateProviderLocationVisibility() {
   }
 }
 orgTypeSelect.addEventListener("change", updateProviderLocationVisibility);
+// สหกรณ์การเกษตร: เลขทะเบียนสหกรณ์ (บังคับ) + จำนวนสมาชิก
+orgTypeSelect.addEventListener("change", () => {
+  const isCoop = orgTypeSelect.value === "Cooperative";
+  coopFields.style.display = isCoop ? "" : "none";
+  document.getElementById("coopRegNoInput").required = isCoop;
+});
 
 function showError(message) {
   errorBox.textContent = message;
@@ -175,6 +184,13 @@ registerForm.addEventListener("submit", async (e) => {
     showError("กรุณาเลือกจังหวัดและอำเภอที่ตั้งธุรกิจ");
     return;
   }
+  const isCoop = orgType === "Cooperative";
+  const coopRegNo = isCoop ? document.getElementById("coopRegNoInput").value.trim() : "";
+  const coopMembers = isCoop ? document.getElementById("coopMemberCountInput").value.trim() : "";
+  if (isCoop && coopRegNo.length < 2) {
+    showError("กรุณากรอกเลขทะเบียนสหกรณ์");
+    return;
+  }
 
   registerBtn.disabled = true;
   try {
@@ -187,6 +203,8 @@ registerForm.addEventListener("submit", async (e) => {
         org_type: orgType,
         region_code: regionCode || undefined,
         district_code: districtCode || undefined,
+        cooperative_registration_no: coopRegNo || undefined,
+        member_count_reported: coopMembers === "" ? undefined : Number(coopMembers),
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -196,6 +214,9 @@ registerForm.addEventListener("submit", async (e) => {
         missing_required_fields: "กรุณากรอกข้อมูลให้ครบถ้วน",
         invalid_org_type: "ประเภทธุรกิจที่เลือกไม่ถูกต้อง",
         tax_id_already_registered: "เลขประจำตัวผู้เสียภาษีนี้ถูกใช้สมัครไปแล้ว",
+        coop_registration_no_taken: "เลขทะเบียนสหกรณ์นี้มีบัญชีในระบบแล้ว — หากเป็นสหกรณ์ของท่าน กรุณาติดต่อทีมงาน AgroLink",
+        invalid_member_count: "จำนวนสมาชิกไม่ถูกต้อง",
+        invalid_province_code: "กรุณาเลือกจังหวัดที่ตั้งสหกรณ์",
       };
       showError(messages[body.error] || "สมัครไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
       registerBtn.disabled = false;
@@ -214,6 +235,8 @@ registerForm.addEventListener("submit", async (e) => {
     // backend/src/routes/logistics.js) closed the "one remaining
     // self-registerable org_type with no portal" gap.
     const PORTAL_BY_ORG_TYPE = {
+      // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
+      Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
       Buyer: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
@@ -249,6 +272,7 @@ registerForm.addEventListener("submit", async (e) => {
     registerForm.style.display = "none";
     loginDivider.style.display = "none";
     loginLenderLink.style.display = "none";
+    if (loginCoopLink) loginCoopLink.style.display = "none";
     loginBuyerLink.style.display = "none";
     loginLogisticsLink.style.display = "none";
     loginMachineryLink.style.display = "none";
@@ -307,3 +331,12 @@ copyClaimBtn.addEventListener("click", async () => {
   }
   setTimeout(() => { copyClaimBtn.textContent = "คัดลอก"; }, 2500);
 });
+
+// ?type=Cooperative (ลิงก์จากหน้าเข้าสู่ระบบสหกรณ์) — เลือกประเภทให้ล่วงหน้า
+(() => {
+  const t = new URLSearchParams(window.location.search).get("type");
+  if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
+    orgTypeSelect.value = t;
+    orgTypeSelect.dispatchEvent(new Event("change"));
+  }
+})();

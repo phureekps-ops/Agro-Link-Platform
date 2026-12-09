@@ -26,7 +26,13 @@ router.get('/', async (req, res, next) => {
     const out = await db(req, async (c) => {
       const me = req.subject.subjectId;
       const p = await CP.loadPlan(c, me);
-      if (!p) throw new CP.PlanError(403, 'cooperative_subject_required');
+      if (!p) {
+        // สหกรณ์ที่สมัครเองและยังรอทีมงานอนุมัติ: ตอบรหัสเดียวกับพอร์ทัล (หน้าเว็บแสดง "รอตรวจสอบ" ไม่ออกจากระบบ)
+        const o = (await c.query(`SELECT org_name, org_type, kyb_status FROM identity.organization WHERE org_id = $1`, [me])).rows[0];
+        if (o && o.org_type === 'Cooperative' && o.kyb_status !== 'Verified') throw new CP.PlanError(403, 'kyb_not_verified', { kyb_status: o.kyb_status, org_name: o.org_name });
+        if (o && o.org_type === 'Cooperative') throw new CP.PlanError(403, 'role_not_verified', { role_status: 'Pending', org_name: o.org_name });
+        throw new CP.PlanError(403, 'cooperative_subject_required');
+      }
       const eff = CP.effective(p);
       const s = await CP.settings(c);
       const q = await CP.quotas(c, me, eff, s);

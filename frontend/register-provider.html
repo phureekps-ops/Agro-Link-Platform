@@ -14,7 +14,7 @@
       <span class="leaf">🤝</span>
       <h1>AgroLink Platform</h1>
     </div>
-    <p class="login-sub">สมัครเป็นผู้ให้บริการ — สำหรับผู้ปล่อยกู้ ผู้รับซื้อผลผลิตการเกษตร ผู้จำหน่ายปัจจัยการผลิต ผู้ให้บริการขนส่ง และผู้ให้บริการเครื่องจักรกลการเกษตร</p>
+    <p class="login-sub">สมัครเป็นผู้ให้บริการ — สำหรับสหกรณ์การเกษตร ผู้ปล่อยกู้ ผู้รับซื้อผลผลิตการเกษตร ผู้จำหน่ายปัจจัยการผลิต ผู้ให้บริการขนส่ง และผู้ให้บริการเครื่องจักรกลการเกษตร</p>
 
     <div id="errorBox" class="error-box"></div>
 
@@ -31,6 +31,7 @@
         <label for="orgTypeSelect">ประเภทธุรกิจ/บริการ</label>
         <select id="orgTypeSelect" required>
           <option value="">-- เลือกประเภท --</option>
+          <option value="Cooperative">สหกรณ์การเกษตร (พอร์ทัลสหกรณ์)</option>
           <option value="Lender">ผู้ปล่อยกู้</option>
           <option value="VillageFund">กองทุนหมู่บ้าน</option>
           <option value="Buyer">ผู้รับซื้อผลผลิตการเกษตร</option>
@@ -49,6 +50,18 @@
         </select>
         <div class="hint">
           หมายเหตุ: ใบสมัครของท่านจะเข้าสู่สถานะ "รอตรวจสอบ (KYB)" ทันที เจ้าหน้าที่ผู้ดูแลระบบจะตรวจสอบและอนุมัติก่อนจึงจะใช้งานได้เต็มรูปแบบ
+        </div>
+      </div>
+
+      <div id="coopFields" style="display:none;">
+        <div class="field">
+          <label for="coopRegNoInput">เลขทะเบียนสหกรณ์</label>
+          <input type="text" id="coopRegNoInput" maxlength="60" placeholder="ตามหนังสือสำคัญแสดงการจดทะเบียนสหกรณ์" autocomplete="off" />
+          <div class="hint">ทีมงานใช้ตรวจกับทะเบียนสหกรณ์ (กรมส่งเสริมสหกรณ์) ก่อนอนุมัติ — อนุมัติแล้วเข้าพอร์ทัลสหกรณ์ครั้งแรกได้ทดลองใช้แพ็กเกจ Pro ฟรี</div>
+        </div>
+        <div class="field">
+          <label for="coopMemberCountInput">จำนวนสมาชิก (โดยประมาณ ไม่บังคับ)</label>
+          <input type="number" id="coopMemberCountInput" min="0" step="1" inputmode="numeric" />
         </div>
       </div>
 
@@ -93,6 +106,7 @@
     </div>
 
     <div class="divider" id="loginDivider">มีบัญชีอยู่แล้ว?</div>
+    <a href="coop/index.html" class="btn btn-ghost" id="loginCoopLink" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">เข้าสู่ระบบสหกรณ์การเกษตร</a>
     <a href="lender/index.html" class="btn btn-ghost" id="loginLenderLink" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">เข้าสู่ระบบผู้ปล่อยกู้</a>
     <a href="buyer/index.html" class="btn btn-ghost" id="loginBuyerLink" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">เข้าสู่ระบบผู้รับซื้อผลผลิตการเกษตร</a>
     <a href="logistics/index.html" class="btn btn-ghost" id="loginLogisticsLink" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">เข้าสู่ระบบผู้ให้บริการขนส่ง</a>

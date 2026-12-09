@@ -80,7 +80,7 @@ function showKybPendingNotice(orgName, kybStatus) {
       <div style="font-size:17px; font-weight:700; color:var(--green-900); margin-bottom:8px;">
         สถานะสหกรณ์ของท่าน: ${escapeHtml(statusLabel)}
       </div>
-      <div style="font-size:14px;">กรุณาติดต่อผู้ดูแลระบบ (Platform Ops)</div>
+      <div style="font-size:14px;">${kybStatus === "Rejected" ? "กรุณาติดต่อผู้ดูแลระบบ (Platform Ops)" : "ทีมงาน AgroLink กำลังตรวจข้อมูลสหกรณ์ (เลขทะเบียนสหกรณ์) — เมื่ออนุมัติแล้ว เข้าหน้านี้อีกครั้งเพื่อเริ่มใช้งานได้ทันที"}</div>
     </div>
   `;
 }

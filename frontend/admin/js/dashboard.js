@@ -323,11 +323,23 @@ document.getElementById("kycQueueSection").addEventListener("click", async (e) =
 });
 
 // ---------- คิว KYB องค์กร ----------
+// สหกรณ์การเกษตรที่สมัครเอง: เลขทะเบียน/จังหวัด/สมาชิกที่แจ้ง + ผลจับคู่กับทะเบียนสหกรณ์ล่วงหน้า
+function coopKybLines(c) {
+  const m = c.directory_match;
+  const DIR_STATUS = { active: "ดำเนินการอยู่", dissolving: "อยู่ระหว่างชำระบัญชี", dissolved: "เลิกแล้ว" };
+  const match = !c.cooperative_registration_no ? '<span style="color:#b42318;">ไม่ได้แจ้งเลขทะเบียน</span>'
+    : !m ? '<span style="color:#b54708;">⚠️ ไม่พบเลขทะเบียนนี้ในทะเบียนสหกรณ์ล่วงหน้า — ตรวจเอกสารก่อนอนุมัติ</span>'
+      : m.linked_org_id ? `<span style="color:#b42318;">⚠️ ตรงกับ "${escapeHtml(m.coop_name)}" ซึ่งผูกกับบัญชีอื่นแล้ว — ระวังสมัครซ้ำ/สวมรอย</span>`
+        : `<span style="color:${m.status === "active" ? "#1f7a3a" : "#b42318"};">✓ ตรงกับทะเบียน: ${escapeHtml(m.coop_name)} (${escapeHtml(DIR_STATUS[m.status] || m.status)})</span>`;
+  return `<div class="detail-line">เลขทะเบียนสหกรณ์: <strong>${escapeHtml(c.cooperative_registration_no || "-")}</strong> · จ.${escapeHtml(c.province_name_th || "-")}${c.member_count_reported != null ? ` · สมาชิก ${Number(c.member_count_reported).toLocaleString("th-TH")} คน` : ""}</div>
+      <div class="detail-line">${match}</div>`;
+}
 function kybCard(o) {
   return `
     <div class="item-card" data-org-id="${o.org_id}">
       <div class="row"><span class="title">${escapeHtml(o.org_name)}</span>${kybStatusBadge(o.kyb_status)}</div>
       <div class="detail-line">ประเภท: ${escapeHtml(ORG_TYPE_LABEL[o.org_type] || o.org_type)}</div>
+      ${o.coop ? coopKybLines(o.coop) : ""}
       <div class="detail-line muted">สมัครเมื่อ ${thaiDate(o.created_at)}</div>
       <div class="action-row">
         <input type="text" class="reason-input" placeholder="เหตุผล (ถ้าปฏิเสธ)" />

@@ -75,6 +75,10 @@ const ORG_SELF_REGISTER_TYPES = [
   'RiceCollector',
   // Added 2026-12 — ระบบจัดซื้อวัตถุดิบอาหารสัตว์ F1 (grant_feed_procurement_f1.sql): ผู้ขายวัตถุดิบอาหารสัตว์ (บทบาทรวม)
   'FeedSupplier',
+  // Added 2026-12-09 — สหกรณ์การเกษตรสมัครเองได้อีกครั้ง (กลับคำตัดสินใจ 2026-07-24 ตามที่ผู้ใช้ขอ):
+  //   ต้องแจ้งเลขทะเบียนสหกรณ์ · รอทีมงานอนุมัติ KYB เหมือนประเภทอื่น (หน้า KYB แสดงผลจับคู่กับทะเบียนสหกรณ์ล่วงหน้า) ·
+  //   อนุมัติแล้วเข้าพอร์ทัลสหกรณ์ครั้งแรก = เริ่มทดลองตามแพ็กเกจ T1 · POST /admin/cooperatives (ทีมงานจัดตั้งเอง) ยังใช้ได้ตามเดิม
+  'Cooperative',
 ];
 
 // Added 2026-09-06, three explicit requests in sequence: first Buyer,
@@ -90,6 +94,9 @@ const ORG_SELF_REGISTER_TYPES = [
 // ORG_SELF_REGISTER_TYPES without a location requirement would just need
 // this line changed to name only the types that still need it.
 const ORG_TYPES_REQUIRING_LOCATION = ORG_SELF_REGISTER_TYPES;
+const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
+/** เลขทะเบียนสหกรณ์สำหรับเทียบซ้ำ: ตัดช่องว่าง/จุด ตัวพิมพ์เล็ก */
+const coopRegKey = (v) => String(v || '').replace(/[\s.]/g, '').toLowerCase();
 const ORG_REGISTER_CONSTRAINT_ERRORS = {
   uq_organization_tax_id: 'tax_id_already_registered',
   organization_auth_subject_id_key: 'subject_claim_collision',
@@ -405,7 +412,11 @@ router.post('/org-register', async (req, res, next) => {
     org_type: orgType,
     region_code: regionCode,
     district_code: districtCode,
+    cooperative_registration_no: coopRegNoRaw,
+    member_count_reported: memberCountRaw,
   } = req.body || {};
+  const coopRegNo = String(coopRegNoRaw || '').trim();
+  const memberCount = memberCountRaw === undefined || memberCountRaw === null || memberCountRaw === '' ? null : Number(memberCountRaw);
 
   if (!orgName || !taxId || !orgType) {
     return res.status(400).json({
@@ -424,52 +435,91 @@ router.post('/org-register', async (req, res, next) => {
     });
   }
 
+  // สหกรณ์การเกษตร: เลขทะเบียนสหกรณ์ (บังคับ) · จำนวนสมาชิก (ไม่บังคับ) · จังหวัดต้องอยู่ในทะเบียนจังหวัด
+  if (orgType === 'Cooperative') {
+    if (coopRegNo.length < 2 || coopRegNo.length > 60) {
+      return res.status(400).json({ error: 'missing_required_fields', required: ['cooperative_registration_no'] });
+    }
+    if (memberCount !== null && !(Number.isInteger(memberCount) && memberCount >= 0 && memberCount <= 1000000)) {
+      return res.status(400).json({ error: 'invalid_member_count' });
+    }
+    if (!TH_PROVINCE_NAME[regionCode]) return res.status(400).json({ error: 'invalid_province_code' });
+  }
+
   const authSubjectId = generateOrgAuthSubjectId();
 
   try {
     const orgId = await withServiceRole(async (client) => {
-      const { rows } = await client.query(
-        `INSERT INTO identity.organization (org_type, org_name, tax_id, kyb_status, auth_subject_id, region_code, district_code)
-         VALUES ($1, $2, $3, 'Pending', $4, $5, $6)
-         RETURNING org_id`,
-        [orgType, orgName, taxId, authSubjectId, regionCode || null, districtCode || null],
-      );
-      const newOrgId = rows[0].org_id;
+      // ทั้งหมดในธุรกรรมเดียว — สร้างไม่ครบ (เช่น ข้อมูลสหกรณ์ไม่ผ่าน) = ไม่เหลือบัญชีค้าง
+      await client.query('BEGIN');
+      try {
+        if (orgType === 'Cooperative') {
+          // สหกรณ์เดียวกันสมัครซ้ำ/สวมรอย: เลขทะเบียนนี้มีบัญชีสหกรณ์อยู่แล้ว
+          const dup = (await client.query(
+            `SELECT 1 FROM registry.cooperative_profile WHERE lower(regexp_replace(coalesce(cooperative_registration_no, ''), '[\\s.]', '', 'g')) = $1`,
+            [coopRegKey(coopRegNo)],
+          )).rows[0];
+          if (dup) throw Object.assign(new Error('coop_registration_no_taken'), { httpStatus: 409 });
+        }
+        const { rows } = await client.query(
+          `INSERT INTO identity.organization (org_type, org_name, tax_id, kyb_status, auth_subject_id, region_code, district_code)
+           VALUES ($1, $2, $3, 'Pending', $4, $5, $6)
+           RETURNING org_id`,
+          [orgType, orgName, taxId, authSubjectId, regionCode || null, districtCode || null],
+        );
+        const newOrgId = rows[0].org_id;
 
-      // Every subject needs a role grant before set_session_context() (and
-      // therefore RLS) will recognize them — 'org.admin' matches the role
-      // already used for every other seeded organization.
-      await client.query(
-        `INSERT INTO identity.subject_role (subject_type, subject_id, role_code)
-         VALUES ('organization', $1, 'org.admin')`,
-        [newOrgId],
-      );
+        // Every subject needs a role grant before set_session_context() (and
+        // therefore RLS) will recognize them — 'org.admin' matches the role
+        // already used for every other seeded organization.
+        await client.query(
+          `INSERT INTO identity.subject_role (subject_type, subject_id, role_code)
+           VALUES ('organization', $1, 'org.admin')`,
+          [newOrgId],
+        );
 
-      await client.query(
-        `INSERT INTO partner.vendor_profile (org_id, business_registration_no)
-         VALUES ($1, $2)`,
-        [newOrgId, taxId],
-      );
+        await client.query(
+          `INSERT INTO partner.vendor_profile (org_id, business_registration_no)
+           VALUES ($1, $2)`,
+          [newOrgId, taxId],
+        );
 
-      // This org's PRIMARY role — see grant_organization_roles.sql. Kept in
-      // lockstep with identity.organization.kyb_status by the admin
-      // kyb-status endpoint (src/routes/admin.js), so this row starts
-      // 'Pending' exactly like kyb_status does and both flip to
-      // 'Verified'/'Rejected' together in that one existing admin action —
-      // a brand-new org's first role needs no extra approval step beyond
-      // what already existed before multi-role support. Any ADDITIONAL
-      // role requested later (POST /organization/roles) gets its own,
-      // separate row and separate approval.
-      await client.query(
-        `INSERT INTO identity.organization_role (org_id, role_type, status)
-         VALUES ($1, $2, 'Pending')`,
-        [newOrgId, orgType],
-      );
+        // This org's PRIMARY role — see grant_organization_roles.sql. Kept in
+        // lockstep with identity.organization.kyb_status by the admin
+        // kyb-status endpoint (src/routes/admin.js), so this row starts
+        // 'Pending' exactly like kyb_status does and both flip to
+        // 'Verified'/'Rejected' together in that one existing admin action —
+        // a brand-new org's first role needs no extra approval step beyond
+        // what already existed before multi-role support. Any ADDITIONAL
+        // role requested later (POST /organization/roles) gets its own,
+        // separate row and separate approval.
+        await client.query(
+          `INSERT INTO identity.organization_role (org_id, role_type, status)
+           VALUES ($1, $2, 'Pending')`,
+          [newOrgId, orgType],
+        );
 
-      await client.query('SELECT security.set_session_context($1, $2)', ['organization', newOrgId]);
-      await logAccess(client, 'write', 'identity.organization', newOrgId);
+        if (orgType === 'Cooperative') {
+          // เหมือนสหกรณ์ที่ทีมงานจัดตั้ง (POST /admin/cooperatives): บทบาท coop.admin + ข้อมูลสหกรณ์ (จังหวัด/เลขทะเบียน)
+          await client.query(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'coop.admin')`, [newOrgId]);
+          const prov = (await client.query('SELECT province_code FROM registry.province WHERE province_name_th = $1', [TH_PROVINCE_NAME[regionCode]])).rows[0];
+          if (!prov) throw Object.assign(new Error('invalid_province_code'), { httpStatus: 400 });
+          await client.query(
+            `INSERT INTO registry.cooperative_profile (org_id, province_code, cooperative_registration_no, member_count_reported, notes)
+             VALUES ($1, $2, $3, $4, 'สมัครเองผ่านหน้าเว็บ — รอทีมงานตรวจ KYB')`,
+            [newOrgId, prov.province_code, coopRegNo, memberCount],
+          );
+        }
 
-      return newOrgId;
+        await client.query('SELECT security.set_session_context($1, $2)', ['organization', newOrgId]);
+        await logAccess(client, 'write', 'identity.organization', newOrgId);
+
+        await client.query('COMMIT');
+        return newOrgId;
+      } catch (txErr) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw txErr;
+      }
     });
 
     const token = jwt.sign(
@@ -505,6 +555,7 @@ router.post('/org-register', async (req, res, next) => {
       login_methods: A.methods(),
     });
   } catch (err) {
+    if (err.httpStatus) return res.status(err.httpStatus).json({ error: err.message });
     if (err.code === UNIQUE_VIOLATION) {
       const reason = ORG_REGISTER_CONSTRAINT_ERRORS[err.constraint] || 'duplicate_value';
       return res.status(409).json({ error: reason });
