@@ -19,6 +19,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   "group-order": "รวมออเดอร์ซื้อสินค้าเกษตร",
   carbon: "คาร์บอนเครดิต",
   plan: "แพ็กเกจของสหกรณ์",
+  machinery: "เรียกใช้เครื่องจักรกลเกษตร",
 };
 
 function showCoopPage(pageKey) {

@@ -250,6 +250,9 @@ const coopPlanLib = require('./lib/coopPlan');
 ].forEach(([path, feature]) => app.use(path, coopPlanLib.gate(feature)));
 app.use('/coop-plan', require('./routes/coopPlan'));
 app.use('/admin', require('./routes/adminCoopPlans'));
+// แพ็กเกจพอร์ทัลสหกรณ์ T2 — เรียกใช้เครื่องจักรกลเกษตร (ทุกแพ็กเกจ) + ค่าธรรมเนียมผู้ให้บริการ/ส่วนแบ่งสหกรณ์
+app.use('/coop-machinery', require('./routes/coopMachinery'));
+app.use('/admin', require('./routes/adminMachineryFees'));
 app.use('/coop/plot-ai', plotAiRouters.coop);
 app.use('/admin/plot-ai', plotAiRouters.admin);
 // dairydirectory.js — ทะเบียนตลาดน้ำนมดิบระดับประเทศ (grant_dairy_market_directory.sql).

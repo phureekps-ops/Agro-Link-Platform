@@ -183,13 +183,15 @@ const BOOKING_STATUS_LABEL_TH = {
   Requested: "รอการยืนยัน",
   Accepted: "รับจองแล้ว",
   Declined: "ปฏิเสธแล้ว",
-  Cancelled: "ยกเลิกโดยเกษตรกร",
+  Cancelled: "ยกเลิกแล้ว",
+  Completed: "งานเสร็จแล้ว",
 };
 const BOOKING_STATUS_BADGE_CLASS = {
   Requested: "status-pending",
   Accepted: "status-active",
   Declined: "status-declined",
   Cancelled: "status-declined",
+  Completed: "status-active",
 };
 
 function bookingCard(b) {
@@ -208,6 +210,22 @@ function bookingCard(b) {
       </div>
     `;
   }
+  // T2: รับจองแล้ว → บันทึกงานเสร็จ + ค่าบริการที่เก็บจริง (ออกยอดค่าธรรมเนียมการใช้แพลตฟอร์ม)
+  if (b.status === "Accepted") {
+    actions = `
+      <div class="action-row" style="flex-wrap:wrap;">
+        <input type="number" min="1" step="0.01" class="reject-reason-input" style="max-width:150px;" data-complete-amount-for="${b.booking_id}" placeholder="ค่าบริการจริง (บาท)" />
+        <input type="date" class="reject-reason-input" style="max-width:160px;" data-complete-date-for="${b.booking_id}" value="${todayBkk()}" max="${todayBkk()}" />
+        <input type="text" class="reject-reason-input" data-complete-note-for="${b.booking_id}" maxlength="500" placeholder="หมายเหตุ (ไม่บังคับ)" />
+        <button type="button" class="btn btn-approve btn-sm" data-complete-booking="${b.booking_id}">บันทึกงานเสร็จ</button>
+      </div>
+    `;
+  }
+  const money = (v) => Number(v || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 });
+  const coopLine = b.coop_name ? `<div class="detail-line">🤝 ${b.booked_by === "coop" ? "สหกรณ์จองให้สมาชิก" : "สมาชิกของ"}: ${escapeHtml(b.coop_name)}</div>` : "";
+  const doneLine = b.status === "Completed"
+    ? `<div class="detail-line">ค่าบริการที่เก็บจริง <strong>${money(b.completed_amount)}</strong> บาท · เสร็จ ${escapeHtml(dateOnly(b.completed_on))}${b.fee_charge_no ? ` · ค่าธรรมเนียม ${Number(b.fee_percent)}% = ${money(b.fee_amount)} บาท (${escapeHtml(FEE_STATUS_TH[b.fee_status] || b.fee_status)})` : ""}</div>`
+    : "";
 
   return `
     <div class="item-card" data-booking-id="${b.booking_id}">
@@ -218,10 +236,66 @@ function bookingCard(b) {
       <div class="detail-line muted">โทร: ${escapeHtml(b.farmer_phone || "-")}</div>
       ${b.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(b.decided_reason)}</div>` : ""}
       <div class="detail-line muted">ขอจองเมื่อ ${thaiDate(b.requested_at)}</div>
+      ${coopLine}${doneLine}
       ${actions}
     </div>
   `;
 }
+
+const FEE_STATUS_TH = { due: "รอชำระ", reported: "แจ้งโอนแล้ว รอทีมงานยืนยัน", paid: "ชำระแล้ว", waived: "ยกเว้น" };
+const FEE_ERR_TH = {
+  invalid_amount: "กรอกค่าบริการที่เก็บจริง (มากกว่า 0)", invalid_completed_on: "วันที่ทำงานเสร็จต้องไม่เกินวันนี้", booking_not_accepted: "งานนี้ไม่ได้อยู่ในสถานะรับจองแล้ว",
+  invalid_paid_on: "วันที่โอนต้องไม่เกินวันนี้", invalid_bank_ref: "กรอกเลขอ้างอิงการโอน", charge_not_due: "ยอดนี้แจ้งโอนไปแล้ว",
+};
+function todayBkk() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
+
+async function loadFees() {
+  const el = document.getElementById("machineryFeeSection");
+  if (!el) return;
+  const money = (v) => Number(v || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 });
+  try {
+    const f = await AgroLinkMachineryAPI.get("/machinery/fees");
+    const rows = f.charges.map((c) => `
+      <div class="item-card" data-fee-charge="${c.charge_id}">
+        <div class="row"><span class="title">${escapeHtml(c.charge_no)}</span><span class="badge ${c.status === "paid" || c.status === "waived" ? "status-active" : "status-pending"}">${escapeHtml(FEE_STATUS_TH[c.status] || c.status)}</span></div>
+        <div class="detail-line">${escapeHtml(c.label_th)} · ${escapeHtml(c.farmer_name)}${c.coop_name ? ` · ผ่าน ${escapeHtml(c.coop_name)}` : ""}</div>
+        <div class="detail-line">ค่าบริการ ${money(c.base_amount)} × ${Number(c.fee_percent)}% = <strong>${money(c.fee_amount)} บาท</strong> · ครบกำหนด ${escapeHtml(dateOnly(c.due_date))}</div>
+        ${c.bank_ref ? `<div class="detail-line muted">แจ้งโอน ${escapeHtml(dateOnly(c.paid_on))} · อ้างอิง ${escapeHtml(c.bank_ref)}</div>` : ""}
+        ${c.decision_note ? `<div class="detail-line muted">หมายเหตุทีมงาน: ${escapeHtml(c.decision_note)}</div>` : ""}
+        ${c.status === "due" ? `
+        <div class="action-row" style="flex-wrap:wrap;">
+          <input type="date" class="reject-reason-input" style="max-width:160px;" data-fee-paid-on="${c.charge_id}" value="${todayBkk()}" max="${todayBkk()}" />
+          <input type="text" class="reject-reason-input" data-fee-ref="${c.charge_id}" maxlength="120" placeholder="เลขอ้างอิงการโอน" />
+          <button type="button" class="btn btn-approve btn-sm" data-fee-report="${c.charge_id}">แจ้งโอน</button>
+        </div>` : ""}
+      </div>`).join("");
+    el.innerHTML = `
+      <div class="panel" style="margin-bottom:12px;">
+        <div><strong>ยอดค้างชำระ: ${money(f.outstanding)} บาท</strong> · อัตราปัจจุบัน ${Number(f.fee_percent)}% ของค่าบริการจริง · ชำระภายใน ${f.due_days} วันหลังงานเสร็จ</div>
+        <div style="font-size:13px; color:var(--gray-500); margin-top:6px; white-space:pre-line;">${f.payment_instructions ? escapeHtml(f.payment_instructions) : "ช่องทางชำระ: ติดต่อทีมงาน AgroLink"}</div>
+      </div>
+      <div class="card-list">${rows || `<div class="empty-state">ยังไม่มียอดค่าธรรมเนียม</div>`}</div>`;
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state">โหลดค่าธรรมเนียมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+  }
+}
+document.getElementById("machineryFeeSection") && document.getElementById("machineryFeeSection").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-fee-report]");
+  if (!btn) return;
+  const id = btn.dataset.feeReport;
+  btn.disabled = true;
+  try {
+    await AgroLinkMachineryAPI.post(`/machinery/fees/${id}/report`, {
+      paid_on: document.querySelector(`[data-fee-paid-on="${id}"]`).value,
+      bank_ref: document.querySelector(`[data-fee-ref="${id}"]`).value.trim(),
+    });
+    toast("แจ้งโอนแล้ว — รอทีมงานยืนยัน");
+    await loadFees();
+  } catch (err) {
+    toast(FEE_ERR_TH[err.message] || err.message, true);
+    btn.disabled = false;
+  }
+});
 
 async function loadBookingReviewQueue() {
   const el = document.getElementById("bookingReviewQueueSection");
@@ -254,7 +328,7 @@ async function loadBookingHistory() {
 }
 
 async function refreshBookingsAndSummary() {
-  await Promise.all([loadBookingReviewQueue(), loadBookingHistory(), refreshSummary()]);
+  await Promise.all([loadBookingReviewQueue(), loadBookingHistory(), refreshSummary(), loadFees()]);
 }
 
 document.getElementById("bookingStatusFilter").addEventListener("change", () => loadBookingHistory());
@@ -263,6 +337,25 @@ function handleBookingActionClick(container) {
   container.addEventListener("click", async (e) => {
     const acceptBtn = e.target.closest("[data-accept-booking]");
     const declineBtn = e.target.closest("[data-decline-booking]");
+    const completeBtn = e.target.closest("[data-complete-booking]");
+
+    if (completeBtn) {
+      const id = completeBtn.dataset.completeBooking;
+      completeBtn.disabled = true;
+      try {
+        const r = await AgroLinkMachineryAPI.post(`/machinery/bookings/${id}/complete`, {
+          amount: Number(container.querySelector(`[data-complete-amount-for="${id}"]`).value),
+          completed_on: container.querySelector(`[data-complete-date-for="${id}"]`).value,
+          note: container.querySelector(`[data-complete-note-for="${id}"]`).value.trim(),
+        });
+        toast(r.fee_charge ? `บันทึกงานเสร็จแล้ว — ค่าธรรมเนียม ${Number(r.fee_charge.fee_amount).toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท` : "บันทึกงานเสร็จแล้ว");
+        await refreshBookingsAndSummary();
+      } catch (err) {
+        toast("บันทึกงานเสร็จไม่สำเร็จ: " + (FEE_ERR_TH[err.message] || err.message), true);
+        completeBtn.disabled = false;
+      }
+      return;
+    }
 
     if (acceptBtn) {
       const bookingId = acceptBtn.dataset.acceptBooking;
@@ -468,6 +561,7 @@ async function init() {
   loadServiceRegions();
   loadBookingReviewQueue();
   loadBookingHistory();
+  loadFees();
   loadRateCard();
   loadPhotos();
 }

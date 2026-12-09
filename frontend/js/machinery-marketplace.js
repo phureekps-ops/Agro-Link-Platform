@@ -34,12 +34,14 @@ const BOOKING_STATUS_LABEL_TH = {
   Accepted: "รับจองแล้ว",
   Declined: "ปฏิเสธแล้ว",
   Cancelled: "ยกเลิกแล้ว",
+  Completed: "งานเสร็จแล้ว",
 };
 const BOOKING_STATUS_BADGE_CLASS = {
   Requested: "status-pending",
   Accepted: "status-active",
   Declined: "status-declined",
   Cancelled: "status-declined",
+  Completed: "status-active",
 };
 
 // ---------- จังหวัด (สำหรับตัวกรอง) ----------
@@ -183,6 +185,7 @@ document.getElementById("bookingForm").addEventListener("submit", async (e) => {
     preferred_date: preferredDate,
     quantity_note: document.getElementById("bookingQuantityNote").value.trim() || undefined,
     farmer_note: document.getElementById("bookingFarmerNote").value.trim() || undefined,
+    coop_org_id: document.getElementById("bookingCoop").value || undefined,
   };
 
   const btn = document.getElementById("bookingSubmitBtn");
@@ -195,7 +198,8 @@ document.getElementById("bookingForm").addEventListener("submit", async (e) => {
     document.getElementById("bookingForm").style.display = "none";
     await loadBookingHistory();
   } catch (err) {
-    toast("ส่งคำขอจองไม่สำเร็จ: " + (err.body && err.body.error ? err.body.error : err.message), true);
+    const code = err.body && err.body.error ? err.body.error : err.message;
+    toast("ส่งคำขอจองไม่สำเร็จ: " + (code === "not_coop_member" ? "ท่านไม่ใช่สมาชิกที่ยังใช้งานของสหกรณ์นี้" : code), true);
   } finally {
     btn.disabled = false;
   }
@@ -221,6 +225,8 @@ function bookingCard(b) {
       ${b.farmer_note ? `<div class="detail-line muted">หมายเหตุ: ${escapeHtml(b.farmer_note)}</div>` : ""}
       ${b.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(b.decided_reason)}</div>` : ""}
       <div class="detail-line muted">ขอจองเมื่อ ${thaiDate(b.requested_at)}</div>
+      ${b.coop_name ? `<div class="detail-line muted">🤝 ${b.booked_by === "coop" ? "สหกรณ์จองให้" : "จองในนามสมาชิก"}: ${escapeHtml(b.coop_name)}</div>` : ""}
+      ${b.status === "Completed" ? `<div class="detail-line">ค่าบริการตามที่ผู้ให้บริการบันทึก: <strong>${Number(b.completed_amount).toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท</strong> · เสร็จ ${escapeHtml(dateOnly(b.completed_on))}</div>` : ""}
       ${actions}
     </div>
   `;
@@ -256,8 +262,20 @@ document.getElementById("bookingHistorySection").addEventListener("click", async
 });
 
 // ---------- เริ่มต้น ----------
+// ---------- สหกรณ์ที่เป็นสมาชิก (T2) — สหกรณ์เดียวเลือกให้อัตโนมัติ · หลายสหกรณ์ให้เลือก ----------
+async function loadMemberCoops() {
+  try {
+    const coops = await AgroLinkAPI.get("/farmer/machinery-coops");
+    if (!coops.length) return;
+    const sel = document.getElementById("bookingCoop");
+    sel.innerHTML = (coops.length > 1 ? `<option value="">ไม่ระบุสหกรณ์</option>` : "")
+      + coops.map((c) => `<option value="${c.org_id}">${escapeHtml(c.org_name)}</option>`).join("");
+    document.getElementById("bookingCoopField").style.display = "";
+  } catch (e) { /* ไม่มีสหกรณ์ = จองแบบเดิม */ }
+}
+
 async function init() {
-  await Promise.all([loadProviders(), loadBookingHistory(), loadRecommendedProviders()]);
+  await Promise.all([loadProviders(), loadBookingHistory(), loadRecommendedProviders(), loadMemberCoops()]);
 }
 
 init();

@@ -82,6 +82,11 @@
           <label for="bookingFarmerNote">หมายเหตุถึงผู้ให้บริการ (ถ้ามี)</label>
           <input type="text" id="bookingFarmerNote" placeholder="เช่น ทางเข้าแปลงเป็นดินลูกรัง รถบรรทุกใหญ่เข้าไม่ได้" />
         </div>
+        <div class="field full" id="bookingCoopField" style="display:none;">
+          <label for="bookingCoop">จองในนามสมาชิกสหกรณ์</label>
+          <select id="bookingCoop"></select>
+          <div style="font-size:12px; color:var(--gray-500); margin-top:4px;">ท่านจ่ายค่าบริการตามราคาที่ผู้ให้บริการประกาศ ไม่มีบวกเพิ่ม — สหกรณ์ที่เลือกได้รับส่วนแบ่งจากค่าธรรมเนียมที่ผู้ให้บริการจ่ายให้แพลตฟอร์ม</div>
+        </div>
       </div>
       <button type="submit" class="btn btn-primary" id="bookingSubmitBtn" style="max-width:220px;">ส่งคำขอจอง</button>
       <button type="button" class="btn btn-ghost" id="bookingCancelBtn" style="max-width:160px;">ยกเลิก</button>

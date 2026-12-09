@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireFarmer } = require('../middleware/auth');
+const MF = require('../lib/machineryFee');
 
 const router = express.Router();
 
@@ -231,11 +232,18 @@ router.get('/machinery-providers/recommended', async (req, res, next) => {
  * tomorrow must not silently change what a farmer already booked today
  * (same reasoning as every other marketplace order/booking route here).
  */
+/** GET /farmer/machinery-coops — T2: สหกรณ์ที่เกษตรกรเป็นสมาชิก (เลือกจองผ่านสหกรณ์) */
+router.get('/machinery-coops', async (req, res, next) => {
+  try {
+    res.json(await withSessionContext('farmer', req.subject.subjectId, (client) => MF.memberCoops(client, req.subject.subjectId)));
+  } catch (err) { next(err); }
+});
+
 router.post('/machinery-bookings', async (req, res, next) => {
   const { subjectId } = req.subject;
   const {
     listing_id: listingId, preferred_date: preferredDate,
-    quantity_note: quantityNote, farmer_note: farmerNote,
+    quantity_note: quantityNote, farmer_note: farmerNote, coop_org_id: coopOrgId,
   } = req.body || {};
 
   if (!listingId || !preferredDate) {
@@ -255,18 +263,25 @@ router.post('/machinery-bookings', async (req, res, next) => {
       );
       if (listing.rows.length === 0) return { listingNotFound: true };
       const l = listing.rows[0];
+      // T2: จองผ่านสหกรณ์ที่เป็นสมาชิก (เลือกเอง หรือเป็นสมาชิกสหกรณ์เดียว = ผูกอัตโนมัติ) → สหกรณ์ได้ส่วนแบ่งค่าธรรมเนียมจากผู้ให้บริการ
+      const coops = await MF.memberCoops(client, subjectId);
+      let coopId = null;
+      if (coopOrgId) {
+        if (!coops.some((x) => x.org_id === String(coopOrgId))) return { notMember: true };
+        coopId = String(coopOrgId);
+      } else if (coops.length === 1) coopId = coops[0].org_id;
 
       const { rows } = await client.query(
         `INSERT INTO marketplace.machinery_booking
            (listing_id, org_id, farmer_id, service_key, label_th, service_type,
-            unit_price, price_unit, quantity_note, preferred_date, farmer_note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            unit_price, price_unit, quantity_note, preferred_date, farmer_note, coop_org_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING booking_id, listing_id, org_id, service_key, label_th, service_type,
                    unit_price, price_unit, quantity_note, preferred_date, farmer_note,
-                   status, requested_at`,
+                   status, requested_at, coop_org_id`,
         [
           listingId, l.org_id, subjectId, l.service_key, l.label_th, l.service_type,
-          l.unit_price, l.price_unit, quantityNote || null, preferredDate, farmerNote || null,
+          l.unit_price, l.price_unit, quantityNote || null, preferredDate, farmerNote || null, coopId,
         ],
       );
       await logAccess(client, 'write', 'marketplace.machinery_booking', rows[0].booking_id);
@@ -276,6 +291,7 @@ router.post('/machinery-bookings', async (req, res, next) => {
     if (result.listingNotFound) {
       return res.status(404).json({ error: 'machinery_listing_not_found' });
     }
+    if (result.notMember) return res.status(400).json({ error: 'not_coop_member' });
     return res.status(201).json(result.booking);
   } catch (err) {
     return next(err);
@@ -299,9 +315,11 @@ router.get('/machinery-bookings', async (req, res, next) => {
         `SELECT b.booking_id, b.listing_id, b.org_id, org.org_name,
                 b.service_key, b.label_th, b.service_type, b.unit_price, b.price_unit,
                 b.quantity_note, b.preferred_date, b.farmer_note,
-                b.status, b.decided_reason, b.requested_at, b.decided_at
+                b.status, b.decided_reason, b.requested_at, b.decided_at,
+                b.booked_by, b.coop_org_id, co.org_name AS coop_name, b.completed_amount, to_char(b.completed_on, 'YYYY-MM-DD') AS completed_on
            FROM marketplace.machinery_booking b
            JOIN identity.organization org ON org.org_id = b.org_id
+           LEFT JOIN identity.organization co ON co.org_id = b.coop_org_id
           WHERE b.farmer_id = $1 ${filter}
           ORDER BY b.requested_at DESC`,
         params,

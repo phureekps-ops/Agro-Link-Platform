@@ -224,7 +224,7 @@ router.get('/dashboard', async (req, res, next) => {
       await logAccess(client, 'read', 'marketplace.service_listing', subjectId);
 
       const pricedCount = listings.rows.filter((r) => r.is_active).length;
-      const bookingsByStatus = { Requested: 0, Accepted: 0, Declined: 0, Cancelled: 0 };
+      const bookingsByStatus = { Requested: 0, Accepted: 0, Declined: 0, Cancelled: 0, Completed: 0 };
       bookings.rows.forEach((r) => { bookingsByStatus[r.status] = r.count; });
 
       return {
@@ -519,9 +519,15 @@ router.get('/bookings', async (req, res, next) => {
         `SELECT b.booking_id, b.listing_id, b.service_key, b.label_th, b.service_type,
                 b.unit_price, b.price_unit, b.quantity_note, b.preferred_date, b.farmer_note,
                 b.status, b.decided_reason, b.requested_at, b.decided_at, b.farmer_id,
-                f.full_name AS farmer_name, f.phone AS farmer_phone
+                f.full_name AS farmer_name, f.phone AS farmer_phone,
+                -- T2: จองผ่านสหกรณ์ · งานเสร็จ + ค่าบริการจริง · ยอดค่าธรรมเนียม
+                b.booked_by, b.coop_org_id, co.org_name AS coop_name, b.coop_booked_by, b.completed_amount,
+                to_char(b.completed_on, 'YYYY-MM-DD') AS completed_on, b.completion_note, b.completed_at,
+                fc.charge_no AS fee_charge_no, fc.fee_amount, fc.fee_percent, fc.status AS fee_status
            FROM marketplace.machinery_booking b
            JOIN identity.farmer f ON f.farmer_id = b.farmer_id
+           LEFT JOIN identity.organization co ON co.org_id = b.coop_org_id
+           LEFT JOIN procurement.machinery_fee_charge fc ON fc.booking_id = b.booking_id
           WHERE b.org_id = $1 ${filter}
           ORDER BY b.requested_at DESC`,
         params,
@@ -686,6 +692,93 @@ router.put('/service-regions', async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+// ============================================================
+// แพ็กเกจพอร์ทัลสหกรณ์ T2 (grant_coop_machinery_t2.sql · lib/machineryFee.js)
+//   POST /machinery/bookings/:id/complete   { amount, completed_on, note? } — งานที่รับจองแล้ว → ทำเสร็จ + ค่าบริการที่เก็บจริง → ยอดค่าธรรมเนียม
+//   GET  /machinery/fees                      ยอดค่าธรรมเนียมการใช้บริการที่ต้องจ่าย AgroLink + วิธีชำระ
+//   POST /machinery/fees/:id/report           { paid_on, bank_ref, note? } — แจ้งโอน → ทีมงานยืนยัน
+// ============================================================
+const MF = require('../lib/machineryFee');
+const DATE_RE_T2 = /^\d{4}-\d{2}-\d{2}$/;
+const sendT2 = (res, next, err) => (err && err.body && Number.isInteger(err.status) ? res.status(err.status).json(err.body) : next(err));
+
+router.post('/bookings/:id/complete', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const b = req.body || {};
+  const amount = Number(b.amount);
+  const on = String(b.completed_on || '').trim();
+  const note = String(b.note || '').trim() || null;
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) throw MF.httpErr(404, 'booking_not_found');
+    if (!(amount > 0 && amount <= 10000000)) throw MF.httpErr(400, 'invalid_amount');
+    if (!DATE_RE_T2.test(on) || on > MF.todayBkk()) throw MF.httpErr(400, 'invalid_completed_on');
+    if (note && note.length > 500) throw MF.httpErr(400, 'invalid_note');
+    const out = await withSessionContext('organization', subjectId, async (client) => {
+      await client.query('BEGIN');
+      try {
+        const bk = (await client.query('SELECT * FROM marketplace.machinery_booking WHERE org_id = $1 AND booking_id = $2 FOR UPDATE', [subjectId, req.params.id])).rows[0];
+        if (!bk) throw MF.httpErr(404, 'booking_not_found');
+        if (bk.status !== 'Accepted') throw MF.httpErr(409, 'booking_not_accepted', { current_status: bk.status });
+        await client.query(
+          `UPDATE marketplace.machinery_booking SET status = 'Completed', completed_amount = $3, completed_on = $4, completion_note = $5, completed_at = now(), updated_at = now()
+            WHERE org_id = $1 AND booking_id = $2`, [subjectId, bk.booking_id, MF.r2(amount), on, note],
+        );
+        const charge = await MF.createCharge(client, bk, MF.r2(amount));
+        await logAccess(client, 'write', 'marketplace.machinery_booking', bk.booking_id);
+        await client.query('COMMIT');
+        return { booking_id: bk.booking_id, status: 'Completed', completed_amount: MF.r2(amount), fee_charge: charge };
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+    });
+    return res.json(out);
+  } catch (err) { return sendT2(res, next, err); }
+});
+
+router.get('/fees', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  try {
+    const out = await withSessionContext('organization', subjectId, async (client) => {
+      const s = await MF.settings(client);
+      const rows = (await client.query(
+        `SELECT c.charge_id, c.charge_no, c.booking_id, c.base_amount, c.fee_percent, c.fee_amount, c.status, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
+                to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref, c.report_note, c.reported_at, c.decision_note, c.created_at,
+                b.label_th, to_char(b.completed_on, 'YYYY-MM-DD') AS completed_on, f.full_name AS farmer_name, co.org_name AS coop_name
+           FROM procurement.machinery_fee_charge c JOIN marketplace.machinery_booking b ON b.booking_id = c.booking_id
+           JOIN identity.farmer f ON f.farmer_id = b.farmer_id LEFT JOIN identity.organization co ON co.org_id = c.coop_org_id
+          WHERE c.provider_org_id = $1 ORDER BY c.created_at DESC LIMIT 300`, [subjectId],
+      )).rows;
+      await logAccess(client, 'read', 'procurement.machinery_fee_charge', subjectId);
+      const due = rows.filter((r) => ['due', 'reported'].includes(r.status));
+      return { fee_percent: Number(s.fee_percent), payment_instructions: s.payment_instructions, due_days: s.due_days,
+        outstanding: MF.r2(due.reduce((x, r) => x + Number(r.fee_amount), 0)), charges: rows };
+    });
+    return res.json(out);
+  } catch (err) { return sendT2(res, next, err); }
+});
+
+router.post('/fees/:id/report', async (req, res, next) => {
+  const { subjectId } = req.subject;
+  const b = req.body || {};
+  const paidOn = String(b.paid_on || '').trim();
+  const ref = String(b.bank_ref || '').trim();
+  const note = String(b.note || '').trim() || null;
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) throw MF.httpErr(404, 'charge_not_found');
+    if (!DATE_RE_T2.test(paidOn) || paidOn > MF.todayBkk()) throw MF.httpErr(400, 'invalid_paid_on');
+    if (ref.length < 2 || ref.length > 120) throw MF.httpErr(400, 'invalid_bank_ref');
+    if (note && note.length > 500) throw MF.httpErr(400, 'invalid_note');
+    const out = await withSessionContext('organization', subjectId, async (client) => {
+      const r = (await client.query(
+        `UPDATE procurement.machinery_fee_charge SET status = 'reported', paid_on = $3, bank_ref = $4, report_note = $5, reported_at = now()
+          WHERE charge_id = $1 AND provider_org_id = $2 AND status = 'due' RETURNING charge_id, charge_no, status`, [req.params.id, subjectId, paidOn, ref, note],
+      )).rows[0];
+      if (!r) throw MF.httpErr(409, 'charge_not_due');
+      await logAccess(client, 'write', 'procurement.machinery_fee_charge', r.charge_id);
+      return r;
+    });
+    return res.json(out);
+  } catch (err) { return sendT2(res, next, err); }
 });
 
 module.exports = router;
