@@ -395,6 +395,8 @@ require('./lib/riceSourcing').start();
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)
 require('./lib/workosNotify').start();
+// อีเมลแจ้งเปิดตลาดประมูลถึงผู้ซื้อ + ผู้ขายทุกราย ทุก 1 นาทีเมื่อตั้ง SMTP_HOST (grant_market_open_schedule.sql · lib/marketNotify.js)
+require('./lib/marketNotify').start();
 // WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)
 require('./routes/workosPhase3').start();
 

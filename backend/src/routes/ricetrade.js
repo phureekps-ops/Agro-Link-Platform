@@ -122,7 +122,8 @@ const SUPPLIER_TYPES = ['Mill', 'Cooperative', 'RiceCollector', 'FeedSupplier', 
 const eligibleAs = (me, r) => (me.supplier_types || []).find((t) => (r.supplier_types || ['Mill']).includes(t)) || null;
 /** เสนอในรอบนี้ได้ด้วยบทบาทใด — รอบเชิญเฉพาะราย/ซื้อตรง: ต้องอยู่ในรายชื่อที่ผู้ซื้อเชิญ (grant_feed_procurement_f2.sql) */
 async function offerAs(client, who, r) {
-  if (['invited', 'direct', 'framework'].includes(r.procurement_method)) {
+  // invite_only = ทีมงานผู้ตั้งตลาดเลือกผู้ขายไว้ตอนอนุมัติ (grant_market_open_schedule.sql) — ใช้รายชื่อเชิญทุกวิธีจัดซื้อ
+  if (r.invite_only || ['invited', 'direct', 'framework'].includes(r.procurement_method)) {
     if (!(who.supplier_types || []).length) return null;
     const inv = (await client.query(
       'SELECT 1 FROM procurement.sourcing_round_invite WHERE round_id = $1 AND supplier_org_id = $2', [r.round_id, who.org.org_id],
@@ -148,7 +149,7 @@ const ROUND_COLS = `r.round_id, r.round_no, r.broker_org_id, r.exporter_org_id, 
   r.allocation_method, r.contract_kind, r.finance_required, r.notes, r.weight_tolerance_percent,
   r.commodity_id, cm.code AS commodity_code, cm.name_th AS commodity_name, cm.domain AS commodity_domain, r.grade, r.original_unit,
   r.original_quantity, r.procurement_method, r.quality_requirements, r.technical_eval, r.auction_min_decrement, r.auction_extend_minutes,
-  r.forecast_id, COALESCE(cm.compliance_required, false) AS compliance_required`;
+  r.forecast_id, COALESCE(cm.compliance_required, false) AS compliance_required, r.invite_only`;
 const ROUND_FROM = `procurement.sourcing_round r
   LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
   LEFT JOIN identity.organization b ON b.org_id = r.broker_org_id
@@ -833,8 +834,8 @@ router.get('/market', wrap(async (req, res) => {
          FROM ${ROUND_FROM}
          LEFT JOIN procurement.sourcing_offer o ON o.round_id = r.round_id AND o.mill_org_id = $1
         WHERE r.status = 'open' AND r.exporter_org_id <> $1
-          AND ((r.procurement_method IN ('open', 'reverse_auction') AND r.supplier_types && $2::text[])
-            OR (r.procurement_method = 'invited' AND EXISTS (SELECT 1 FROM procurement.sourcing_round_invite i WHERE i.round_id = r.round_id AND i.supplier_org_id = $1)))
+          AND ((r.procurement_method IN ('open', 'reverse_auction') AND NOT r.invite_only AND r.supplier_types && $2::text[])
+            OR ((r.procurement_method = 'invited' OR r.invite_only) AND EXISTS (SELECT 1 FROM procurement.sourcing_round_invite i WHERE i.round_id = r.round_id AND i.supplier_org_id = $1)))
         ORDER BY r.closes_at`, [me, who.supplier_types],
     )).rows;
     const out = [];
@@ -886,7 +887,7 @@ router.put('/rounds/:id/offer', wrap(async (req, res) => {
     if (new Date(r.closes_at).getTime() <= Date.now()) fail(409, 'round_closed');
     if (r.broker_org_id === me || r.exporter_org_id === me) fail(409, 'cannot_offer_own_round');
     const as = await offerAs(client, who, r);
-    if (!as) fail(403, ['invited', 'direct', 'framework'].includes(r.procurement_method) ? 'not_invited' : 'supplier_type_not_invited', { supplier_types: r.supplier_types });
+    if (!as) fail(403, (r.invite_only || ['invited', 'direct', 'framework'].includes(r.procurement_method)) ? 'not_invited' : 'supplier_type_not_invited', { supplier_types: r.supplier_types });
     const isRice = r.commodity_domain === 'rice' || !r.commodity_id
       || (await client.query(`SELECT domain FROM procurement.commodity WHERE commodity_id = $1`, [r.commodity_id])).rows[0].domain === 'rice';
     if (v.lotId && !isRice) fail(400, 'lot_not_for_commodity');

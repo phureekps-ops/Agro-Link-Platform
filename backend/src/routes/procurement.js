@@ -990,14 +990,17 @@ router.get('/auctions', async (req, res, next) => {
 
   try {
     const rows = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
-      const params = [];
-      const filters = [];
+      const params = [subject.subjectType, subject.subjectId];
+      // ทีมงานเลือกผู้ขายไว้ (invite_only) → เห็นเฉพาะผู้ที่ถูกเชิญ + ผู้ขอซื้อ
+      const filters = [`(NOT a.invite_only
+        OR (r.requester_subject_type = $1 AND r.requester_subject_id::text = $2::text)
+        OR ($1 = 'organization' AND EXISTS (SELECT 1 FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id AND ai.org_id::text = $2::text)))`];
       if (status) { params.push(status); filters.push(`a.status = $${params.length}`); }
       if (category) { params.push(category); filters.push(`r.category = $${params.length}`); }
       const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
 
       const result = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.created_at,
+        `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.created_at, a.invite_only,
                 r.title, r.category, r.description, r.quantity, r.quantity_unit,
                 COALESCE(f.full_name, o.org_name) AS requester_name,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
@@ -1049,6 +1052,8 @@ router.get('/auctions/mine', async (req, res, next) => {
     const rows = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const result = await client.query(
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
+                a.invite_only, (a.scheduled_by IS NOT NULL) AS admin_scheduled,
+                (SELECT count(*)::int FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id) AS invited_count,
                 r.title, r.category,
                 (SELECT MIN(bid_price) FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS current_lowest_bid,
                 (SELECT count(*)::int FROM procurement.auction_bid WHERE auction_id = a.auction_id) AS bid_count,
@@ -1103,6 +1108,9 @@ router.get('/auctions/:id', async (req, res, next) => {
     const result = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const auctionRes = await client.query(
         `SELECT a.auction_id, a.rfq_id, a.starts_at, a.closes_at, a.status, a.bid_visibility, a.winning_bid_id, a.closed_at, a.created_at,
+                a.invite_only, (a.scheduled_by IS NOT NULL) AS admin_scheduled,
+                (r.requester_subject_type = $2 AND r.requester_subject_id::text = $3::text) AS is_requester,
+                ($2 = 'organization' AND EXISTS (SELECT 1 FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id AND ai.org_id::text = $3::text)) AS is_invited,
                 r.title, r.category, r.description, r.quantity, r.quantity_unit, r.target_price,
                 r.delivery_location, r.needed_by_date,
                 COALESCE(f.full_name, o.org_name) AS requester_name,
@@ -1113,10 +1121,12 @@ router.get('/auctions/:id', async (req, res, next) => {
            LEFT JOIN identity.organization o ON r.requester_subject_type = 'organization' AND o.org_id = r.requester_subject_id
            LEFT JOIN procurement.group_buy gb ON gb.converted_rfq_id = r.rfq_id
           WHERE a.auction_id = $1`,
-        [id],
+        [id, subject.subjectType, subject.subjectId],
       );
       if (auctionRes.rows.length === 0) return { notFound: true };
       let auction = auctionRes.rows[0];
+      // ประมูลเฉพาะผู้ขายที่ทีมงานเชิญ — ผู้อื่นไม่เห็น
+      if (auction.invite_only && !auction.is_requester && !auction.is_invited) return { notFound: true };
 
       if (auction.status === 'open' && new Date(auction.closes_at).getTime() <= Date.now()) {
         const fresh = await ensureAuctionSettled(client, auction);
@@ -1217,16 +1227,19 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
       if (!gate.ok) return { gate };
 
       const auctionRes = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.status, a.starts_at, a.closes_at, a.bid_visibility, a.auction_mode,
+        `SELECT a.auction_id, a.rfq_id, a.status, a.starts_at, a.closes_at, a.bid_visibility, a.auction_mode, a.invite_only,
+                EXISTS (SELECT 1 FROM procurement.auction_invite ai WHERE ai.auction_id = a.auction_id AND ai.org_id = $2) AS is_invited,
                 r.category, r.quantity,
                 EXISTS (SELECT 1 FROM procurement.group_buy gb WHERE gb.converted_rfq_id = a.rfq_id) AS is_group_buy
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
           WHERE a.auction_id = $1`,
-        [id],
+        [id, subject.subjectId],
       );
       if (auctionRes.rows.length === 0) return { notFound: true };
       let auction = auctionRes.rows[0];
+      // ทีมงานผู้ตั้งตลาดเลือกผู้ขายไว้ — ผู้ที่ไม่ได้รับเชิญเสนอราคาไม่ได้
+      if (auction.invite_only && !auction.is_invited) return { notInvited: true };
 
       // Forward-mode (shrimp/Auction Place) auctions use a completely
       // different bid shape (multi-size-tier price matrix, no single
@@ -1326,6 +1339,7 @@ router.post('/auctions/:id/bids', async (req, res, next) => {
     if (result.wrongMode) return res.status(409).json({ error: 'forward_auction_use_aquaculture_bids_endpoint' });
     if (result.wrongStatus) return res.status(409).json({ error: 'auction_not_open', current_status: result.wrongStatus });
     if (result.notStarted) return res.status(409).json({ error: 'auction_not_started', starts_at: result.notStarted });
+    if (result.notInvited) return res.status(403).json({ error: 'not_invited_to_auction' });
     if (result.useSupplyOffers) return res.status(409).json({ error: 'multi_seller_round_use_supply_offers' });
     if (result.partialQty) return res.status(409).json({ error: 'group_buy_requires_full_quantity', quantity: result.partialQty });
     if (result.destNotAllowed) return res.status(400).json({ error: 'destination_prices_only_for_group_buy' });
@@ -1398,7 +1412,7 @@ router.post('/auctions/:id/close', async (req, res, next) => {
   try {
     const result = await withSessionContext(subject.subjectType, subject.subjectId, async (client) => {
       const auctionRes = await client.query(
-        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode, a.starts_at, a.closes_at,
+        `SELECT a.auction_id, a.rfq_id, a.status, a.auction_mode, a.starts_at, a.closes_at, a.scheduled_by,
                 EXISTS (SELECT 1 FROM procurement.group_buy gb WHERE gb.converted_rfq_id = a.rfq_id) AS is_group_buy
            FROM procurement.auction a
            JOIN procurement.rfq r ON r.rfq_id = a.rfq_id
@@ -1417,6 +1431,8 @@ router.post('/auctions/:id/close', async (req, res, next) => {
       if (auction.starts_at && new Date(auction.starts_at).getTime() > Date.now()) return { notStarted: auction.starts_at };
       // ประมูลรวมออเดอร์: ปิดตามเวลาที่ทีมงานตั้งเท่านั้น — ผู้ขายทุกรายต้องได้เวลาเสนอราคาเท่ากันตามที่ประกาศ
       if (auction.is_group_buy && new Date(auction.closes_at).getTime() > Date.now()) return { noEarlyClose: auction.closes_at };
+      // ทีมงานผู้ตั้งตลาดกำหนดวัน-เวลาปิดไว้ (grant_market_open_schedule.sql) — ปิดตามที่ประกาศเท่านั้น
+      if (auction.scheduled_by && new Date(auction.closes_at).getTime() > Date.now()) return { scheduledClose: auction.closes_at };
 
       const closeResult = await closeAndAwardAuction(client, auction);
       return { closeResult };
@@ -1429,6 +1445,7 @@ router.post('/auctions/:id/close', async (req, res, next) => {
     if (result.noEarlyClose) {
       return res.status(409).json({ error: 'group_buy_auction_closes_on_schedule', closes_at: result.noEarlyClose });
     }
+    if (result.scheduledClose) return res.status(409).json({ error: 'auction_closes_on_schedule', closes_at: result.scheduledClose });
     // Include contract_id when the close produced an award — mirrors POST
     // /rfqs/:id/quotes/:quoteId/accept's response shape (which returns the
     // RFQ row, contract_id included) so a caller never has to make a

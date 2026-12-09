@@ -109,7 +109,8 @@ function roundInfo(r) {
     ${r.deduction_terms ? `<div class="detail-line muted">หักราคา: ${esc(r.deduction_terms)}</div>` : ""}
     ${r.commission_type ? `<div class="detail-line muted">ค่านายหน้าหยง (โรงสีจ่าย): ${commText(r)}</div>` : ""}
     ${r.status === "open" ? `<div class="detail-line">${r.is_scheduled ? `⏳ เริ่มรับข้อเสนอ ${dt(r.starts_at)} · ` : ""}ปิดรับข้อเสนอ <strong>${dt(r.closes_at)}</strong></div>` : ""}
-    ${r.status === "pending_approval" ? `<div class="detail-line" style="color:#9a5b00;">⏳ ทีมงาน AgroLink ตรวจก่อนเปิดตลาด (สหกรณ์รายเดียวต้องได้รับอนุมัติทุกครั้ง) — ผู้ขายยังไม่เห็นรอบนี้ · อนุมัติแล้วเปิดรับข้อเสนอ ${esc(String(r.duration_minutes || ""))} นาที นับจากเวลาอนุมัติ</div>` : ""}
+    ${r.status === "pending_approval" ? `<div class="detail-line" style="color:#9a5b00;">⏳ ทีมงาน AgroLink ตรวจก่อนเปิดตลาด (สหกรณ์รายเดียวต้องได้รับอนุมัติทุกครั้ง) — ผู้ขายยังไม่เห็นรอบนี้ · ทีมงานเป็นผู้กำหนดวัน-เวลาเปิด/ปิดและผู้ขายที่เข้าร่วม (ขอไว้ ${esc(String(r.duration_minutes || ""))} นาที) แล้วแจ้งผู้ขายทางอีเมล</div>` : ""}
+    ${r.invite_only && r.status !== "pending_approval" ? `<div class="detail-line muted">🔒 ตลาดเฉพาะผู้ขายที่ทีมงาน AgroLink เชิญ${r.my_role === "mill" ? " — ท่านได้รับเชิญ" : ""}</div>` : ""}
     ${r.cancel_reason ? `<div class="detail-line muted">เหตุผล: ${esc(r.cancel_reason)}</div>` : ""}`;
 }
 

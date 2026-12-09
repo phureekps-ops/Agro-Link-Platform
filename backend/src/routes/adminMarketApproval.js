@@ -8,7 +8,10 @@ const MA = require('../lib/marketApproval');
  * ทีมงานอนุมัติการเปิดตลาดประมูลของสหกรณ์รายเดียว (db/grant_market_open_approval.sql) · mount ที่ /admin
  *   GET  /admin/market-open-requests?status=pending|approved|rejected|withdrawn   (ว่าง = ทุกสถานะ)
  *        รายละเอียดครบสำหรับตัดสินใจ: สหกรณ์ แพ็กเกจ สินค้า ปริมาณ ราคาเป้าหมาย ช่วงส่งมอบ/สถานที่ วิธีจัดซื้อ ระยะเวลาเปิดตลาด รูปแบบราคา
- *   POST /admin/market-open-requests/:id/approve { note? }   เปิดตลาดทันที (หรือเวลาเริ่มที่สหกรณ์ขอถ้ายังไม่ถึง)
+ *   GET  /admin/market-open-requests/:id/sellers?q=&all=1  ผู้ขายที่เชิญได้
+ *   POST /admin/market-open-requests/:id/approve { note?, starts_at?, closes_at?, invite_org_ids? }
+ *        ทีมงานผู้ตั้งตลาดกำหนดวัน-เวลาเปิด/ปิด (ว่าง = ตามคำขอ) และเลือกผู้ขายที่เข้าร่วม (ว่าง = ทุกรายที่มีคุณสมบัติ)
+ *        → อีเมลแจ้งผู้ซื้อ + ผู้ขายทุกราย (lib/marketNotify.js)
  *   POST /admin/market-open-requests/:id/reject  { note }    ต้องมีเหตุผล — สหกรณ์เห็นเหตุผล
  */
 const router = express.Router();
@@ -37,7 +40,12 @@ router.get('/market-open-requests', async (req, res, next) => {
                 cm.name_th AS commodity_name, cm.domain AS commodity_domain, r.target_price AS round_target_price,
                 to_char(r.delivery_from, 'YYYY-MM-DD') AS delivery_from, to_char(r.delivery_to, 'YYYY-MM-DD') AS delivery_to,
                 r.delivery_province, r.procurement_method, r.allocation_method, r.supplier_types, r.payment_terms, r.status AS round_status,
-                (SELECT count(*)::int FROM procurement.sourcing_round_invite i WHERE i.round_id = r.round_id) AS invited_count
+                (SELECT count(*)::int FROM procurement.sourcing_round_invite i WHERE i.round_id = r.round_id) AS invited_count,
+                cardinality(q.invited_org_ids) AS admin_invited_count,
+                (SELECT json_build_object('sent', count(*) FILTER (WHERE n.status = 'sent'), 'pending', count(*) FILTER (WHERE n.status = 'pending'),
+                        'no_email', count(*) FILTER (WHERE n.status = 'no_email'), 'failed', count(*) FILTER (WHERE n.status = 'failed'),
+                        'expired', count(*) FILTER (WHERE n.status = 'expired'), 'total', count(*))
+                   FROM procurement.market_notice n WHERE n.request_id = q.request_id) AS notices
            FROM procurement.market_open_request q
            JOIN identity.organization o ON o.org_id = q.org_id
            LEFT JOIN saas.coop_plan cp ON cp.org_id = q.org_id
@@ -55,6 +63,22 @@ router.get('/market-open-requests', async (req, res, next) => {
   } catch (err) { send(res, next, err); }
 });
 
+/** GET /admin/market-open-requests/:id/sellers?q=&all=1 — ผู้ขายที่เลือกเชิญได้ (all = ทุกประเภทองค์กร เฉพาะ RFQ) + มีอีเมลแจ้งเตือนหรือยัง */
+router.get('/market-open-requests/:id/sellers', async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(str(req.params.id))) throw MA.httpErr(404, 'request_not_found');
+    const out = await db(req, async (c) => {
+      const r = await MA.sellerCandidates(c, req.params.id, { q: str(req.query.q), all: str(req.query.all) === '1' });
+      const ids = r.sellers.map((x) => x.org_id);
+      const em = ids.length ? (await c.query('SELECT org_id FROM identity.organization WHERE org_id = ANY($1::uuid[]) AND notify_email IS NOT NULL', [ids])).rows : [];
+      const has = new Set(em.map((x) => x.org_id));
+      r.sellers.forEach((x) => { x.has_email = has.has(x.org_id); });
+      return r;
+    });
+    res.json(out);
+  } catch (err) { send(res, next, err); }
+});
+
 async function decide(req, res, next, action) {
   const note = str(req.body && req.body.note).slice(0, 500) || null;
   try {
@@ -63,10 +87,19 @@ async function decide(req, res, next, action) {
     const out = await db(req, async (c) => {
       await c.query('BEGIN');
       try {
-        const r = action === 'approve' ? await MA.approve(c, req.params.id, { by: by(req), note }) : await MA.reject(c, req.params.id, { by: by(req), note });
+        const b = req.body || {};
+        const r = action === 'approve'
+          ? await MA.approve(c, req.params.id, {
+            by: by(req), note, startsAt: str(b.starts_at) || null, closesAt: str(b.closes_at) || null,
+            inviteIds: Array.isArray(b.invite_org_ids) ? b.invite_org_ids : (b.invite_org_ids == null ? null : b.invite_org_ids),
+          })
+          : await MA.reject(c, req.params.id, { by: by(req), note });
         await logAccess(c, 'write', 'procurement.market_open_request', r.request_id);
         await c.query('COMMIT');
-        return { request_id: r.request_id, status: r.status, auction_id: r.auction_id, opened_starts_at: r.opened_starts_at, opened_closes_at: r.opened_closes_at };
+        return {
+          request_id: r.request_id, status: r.status, auction_id: r.auction_id, opened_starts_at: r.opened_starts_at, opened_closes_at: r.opened_closes_at,
+          invited_count: (r.invited_org_ids || []).length, notices: r.notices || null,
+        };
       } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
     });
     res.json(out);

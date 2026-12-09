@@ -187,6 +187,11 @@ registerForm.addEventListener("submit", async (e) => {
   const isCoop = orgType === "Cooperative";
   const coopRegNo = isCoop ? document.getElementById("coopRegNoInput").value.trim() : "";
   const coopMembers = isCoop ? document.getElementById("coopMemberCountInput").value.trim() : "";
+  const notifyEmail = (document.getElementById("notifyEmailInput") || { value: "" }).value.trim();
+  if (notifyEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(notifyEmail)) {
+    showError("รูปแบบอีเมลไม่ถูกต้อง");
+    return;
+  }
   if (isCoop && coopRegNo.length < 2) {
     showError("กรุณากรอกเลขทะเบียนสหกรณ์");
     return;
@@ -205,6 +210,7 @@ registerForm.addEventListener("submit", async (e) => {
         district_code: districtCode || undefined,
         cooperative_registration_no: coopRegNo || undefined,
         member_count_reported: coopMembers === "" ? undefined : Number(coopMembers),
+        notify_email: notifyEmail || undefined,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -216,6 +222,7 @@ registerForm.addEventListener("submit", async (e) => {
         tax_id_already_registered: "เลขประจำตัวผู้เสียภาษีนี้ถูกใช้สมัครไปแล้ว",
         coop_registration_no_taken: "เลขทะเบียนสหกรณ์นี้มีบัญชีในระบบแล้ว — หากเป็นสหกรณ์ของท่าน กรุณาติดต่อทีมงาน AgroLink",
         invalid_member_count: "จำนวนสมาชิกไม่ถูกต้อง",
+        invalid_email: "รูปแบบอีเมลไม่ถูกต้อง",
         invalid_province_code: "กรุณาเลือกจังหวัดที่ตั้งสหกรณ์",
       };
       showError(messages[body.error] || "สมัครไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");

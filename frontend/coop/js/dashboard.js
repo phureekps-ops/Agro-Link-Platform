@@ -3637,7 +3637,7 @@ function rfqMineCard(r) {
   }
   const areq = auctionRequestByRfqId.get(r.rfq_id);
   const areqLine = !areq || auction ? ""
-    : areq.status === "pending" ? `<div class="detail-line" style="color:#9a5b00;">ส่งคำขอเปิดประมูลเมื่อ ${thaiDate(areq.created_at)} · เปิดตลาด ${AUCTION_DURATION_TH(areq.duration_minutes)} นับจากทีมงานอนุมัติ · ${areq.bid_visibility === "sealed" ? "ปิดราคาจนปิดประมูล" : "เห็นราคาต่ำสุดแบบเรียลไทม์"}</div>`
+    : areq.status === "pending" ? `<div class="detail-line" style="color:#9a5b00;">ส่งคำขอเปิดประมูลเมื่อ ${thaiDate(areq.created_at)} · ขอเปิดตลาด ${AUCTION_DURATION_TH(areq.duration_minutes)} — ทีมงานเป็นผู้กำหนดวัน-เวลาเปิด/ปิดและผู้ขายที่เข้าร่วม · ${areq.bid_visibility === "sealed" ? "ปิดราคาจนปิดประมูล" : "เห็นราคาต่ำสุดแบบเรียลไทม์"}</div>`
       : areq.status === "rejected" ? `<div class="detail-line" style="color:#b42318;">❌ ทีมงานไม่อนุมัติการเปิดประมูล: ${escapeHtml(areq.decision_note || "")} — แก้ไขแล้วขอใหม่ได้</div>` : "";
   return `
     <div class="item-card" data-rfq-id="${r.rfq_id}">
@@ -4030,10 +4030,12 @@ function auctionMineCard(a) {
       </div>
       <div class="detail-line">${escapeHtml(RFQ_CATEGORY_LABEL_TH[a.category] || a.category)}</div>
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">${lowestText}</div>
-      <div class="detail-line muted">${a.status === "open" ? "ปิดรับราคาภายใน" : "ปิดเมื่อ"} ${thaiDate(a.status === "open" ? a.closes_at : a.closed_at)}</div>
+      <div class="detail-line muted">${a.status === "open" && new Date(a.starts_at) > new Date() ? `เริ่มรับราคา ${thaiDate(a.starts_at)} · ` : ""}${a.status === "open" ? "ปิดรับราคาภายใน" : "ปิดเมื่อ"} ${thaiDate(a.status === "open" ? a.closes_at : a.closed_at)}</div>
+      ${a.admin_scheduled ? `<div class="detail-line muted">🗓 ทีมงาน AgroLink ตั้งตลาด · ${a.invite_only ? `เฉพาะผู้ขายที่ได้รับเชิญ ${a.invited_count} ราย` : "ผู้ขายที่มีคุณสมบัติทุกราย"} · ระบบแจ้งผู้ขายทางอีเมล</div>` : ""}
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-auction-toggle-bids="${a.auction_id}">ดูผู้เสนอราคาทั้งหมด</button>
-        ${a.status === "open" && !a.group_buy_id ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
+        ${a.status === "open" && a.admin_scheduled && !a.group_buy_id ? `<span class="muted" style="font-size:12px;">ปิดอัตโนมัติตามเวลาที่ทีมงานประกาศ (${thaiDate(a.closes_at)}) — ผู้ขายทุกรายได้เวลาเสนอราคาเท่ากัน</span>` : ""}
+        ${a.status === "open" && !a.group_buy_id && !a.admin_scheduled ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
         ${a.status === "open" && a.group_buy_id ? `<span class="muted" style="font-size:12px;">ประมูลรวมออเดอร์ปิดอัตโนมัติตามเวลาที่ประกาศ (${thaiDate(a.closes_at)}) — ปิดก่อนเวลาไม่ได้</span>` : ""}
       </div>
       <div data-auction-bids-container="${a.auction_id}" style="display:none;"></div>
@@ -4097,7 +4099,7 @@ document.getElementById("auctionMineSection").addEventListener("click", async (e
       await loadContractsMine();
     } catch (err) {
       const code = (err.body && err.body.error) || err.message;
-      toast("ปิดประมูลไม่สำเร็จ: " + (code === "group_buy_auction_closes_on_schedule" ? "ประมูลรวมออเดอร์ปิดตามเวลาที่ประกาศเท่านั้น" : code), true);
+      toast("ปิดประมูลไม่สำเร็จ: " + (code === "group_buy_auction_closes_on_schedule" ? "ประมูลรวมออเดอร์ปิดตามเวลาที่ประกาศเท่านั้น" : code === "auction_closes_on_schedule" ? "ตลาดที่ทีมงานตั้งปิดตามเวลาที่ประกาศเท่านั้น" : code), true);
       closeBtn.disabled = false;
     }
   }

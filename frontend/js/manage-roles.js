@@ -36,7 +36,7 @@ const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
 const SESSION_KEYS = [
   "agrolink_lender_session", "agrolink_buyer_session", "agrolink_machinery_session",
   "agrolink_inputsupplier_session", "agrolink_fertilizermixing_session", "agrolink_marketvenue_session",
-  "agrolink_villagefund_session", "agrolink_ricetrade_session",
+  "agrolink_villagefund_session", "agrolink_ricetrade_session", "agrolink_coop_session",
 ];
 
 function findSession() {
@@ -118,6 +118,7 @@ async function loadRoles() {
       <div class="stat-card"><div class="label">สถานะยืนยันตัวตนธุรกิจ (KYB)</div><div class="value" style="font-size:16px;">${escapeHtml(d.entity_kyb_status)}</div></div>
     `;
 
+    document.getElementById("notifyEmailInput").value = d.notify_email || "";
     const heldEl = document.getElementById("heldRolesSection");
     heldEl.innerHTML = d.roles.length > 0
       ? d.roles.map(roleCard).join("")
@@ -155,6 +156,23 @@ document.getElementById("requestRoleBtn").addEventListener("click", async () => 
       role_already_requested: "ท่านเคยขอบทบาทนี้ไปแล้ว",
     };
     toast(messages[err.body && err.body.error] || "ส่งคำขอไม่สำเร็จ: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// อีเมลรับแจ้งเตือน (PUT /organization/notify-email · grant_market_open_schedule.sql)
+document.getElementById("saveNotifyEmailBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("saveNotifyEmailBtn");
+  const v = document.getElementById("notifyEmailInput").value.trim();
+  if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast("รูปแบบอีเมลไม่ถูกต้อง", true); return; }
+  btn.disabled = true;
+  try {
+    const r = await api("/organization/notify-email", { method: "PUT", body: JSON.stringify({ notify_email: v }) });
+    document.getElementById("notifyEmailInput").value = r.notify_email || "";
+    toast(r.notify_email ? `บันทึกแล้ว — แจ้งเตือนจะส่งไปที่ ${r.notify_email}` : "ยกเลิกการรับอีเมลแจ้งเตือนแล้ว");
+  } catch (err) {
+    toast(err.message === "invalid_email" ? "รูปแบบอีเมลไม่ถูกต้อง" : "บันทึกไม่สำเร็จ: " + err.message, true);
   } finally {
     btn.disabled = false;
   }

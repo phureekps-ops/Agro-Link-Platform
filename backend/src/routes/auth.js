@@ -414,7 +414,13 @@ router.post('/org-register', async (req, res, next) => {
     district_code: districtCode,
     cooperative_registration_no: coopRegNoRaw,
     member_count_reported: memberCountRaw,
+    notify_email: notifyEmailRaw,
   } = req.body || {};
+  // อีเมลรับแจ้งเตือน (ไม่บังคับ) เช่น แจ้งเปิดตลาดประมูล — grant_market_open_schedule.sql
+  const notifyEmail = String(notifyEmailRaw || '').trim().toLowerCase() || null;
+  if (notifyEmail && (notifyEmail.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(notifyEmail))) {
+    return res.status(400).json({ error: 'invalid_email' });
+  }
   const coopRegNo = String(coopRegNoRaw || '').trim();
   const memberCount = memberCountRaw === undefined || memberCountRaw === null || memberCountRaw === '' ? null : Number(memberCountRaw);
 
@@ -468,6 +474,7 @@ router.post('/org-register', async (req, res, next) => {
           [orgType, orgName, taxId, authSubjectId, regionCode || null, districtCode || null],
         );
         const newOrgId = rows[0].org_id;
+        if (notifyEmail) await client.query('UPDATE identity.organization SET notify_email = $2 WHERE org_id = $1', [newOrgId, notifyEmail]);
 
         // Every subject needs a role grant before set_session_context() (and
         // therefore RLS) will recognize them — 'org.admin' matches the role

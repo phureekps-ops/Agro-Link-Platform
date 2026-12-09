@@ -117,7 +117,7 @@ router.get('/roles', async (req, res, next) => {
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
       const org = await client.query(
-        'SELECT org_id, org_name, org_type, kyb_status FROM identity.organization WHERE org_id = $1',
+        'SELECT org_id, org_name, org_type, kyb_status, notify_email FROM identity.organization WHERE org_id = $1',
         [subjectId],
       );
       if (org.rows.length === 0) return { notFound: true };
@@ -138,6 +138,7 @@ router.get('/roles', async (req, res, next) => {
         org_name: org.rows[0].org_name,
         primary_org_type: org.rows[0].org_type,
         entity_kyb_status: org.rows[0].kyb_status,
+        notify_email: org.rows[0].notify_email,
         roles: roles.rows.map((r) => ({ ...r, label_th: ROLE_LABEL_TH[r.role_type] || r.role_type })),
         requestable_roles: requestable.map((t) => ({ role_type: t, label_th: ROLE_LABEL_TH[t] || t })),
       };
@@ -214,6 +215,42 @@ router.post('/roles', async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+/**
+ * อีเมลรับแจ้งเตือนขององค์กร (grant_market_open_schedule.sql) — ใช้ส่งแจ้งเปิดตลาดประมูลถึงผู้ซื้อ/ผู้ขาย
+ *   GET /organization/notify-email → { notify_email }
+ *   PUT /organization/notify-email { notify_email } (ว่าง = เลิกรับอีเมล)
+ */
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function normEmail(v) {
+  if (v === undefined || v === null) return null;
+  const e = String(v).trim().toLowerCase();
+  return e || null;
+}
+router.get('/notify-email', async (req, res, next) => {
+  try {
+    const row = await withSessionContext('organization', req.subject.subjectId, async (c) => (await c.query(
+      'SELECT notify_email FROM identity.organization WHERE org_id = $1', [req.subject.subjectId],
+    )).rows[0]);
+    if (!row) return res.status(404).json({ error: 'organization_not_found' });
+    return res.json({ notify_email: row.notify_email });
+  } catch (err) { return next(err); }
+});
+router.put('/notify-email', async (req, res, next) => {
+  const email = normEmail((req.body || {}).notify_email);
+  if (email && (email.length > 254 || !EMAIL_RE.test(email))) return res.status(400).json({ error: 'invalid_email' });
+  try {
+    const row = await withSessionContext('organization', req.subject.subjectId, async (c) => {
+      const r = (await c.query(
+        'UPDATE identity.organization SET notify_email = $2 WHERE org_id = $1 RETURNING notify_email', [req.subject.subjectId, email],
+      )).rows[0];
+      if (r) await logAccess(c, 'write', 'identity.organization', req.subject.subjectId);
+      return r;
+    });
+    if (!row) return res.status(404).json({ error: 'organization_not_found' });
+    return res.json({ notify_email: row.notify_email });
+  } catch (err) { return next(err); }
 });
 
 module.exports = router;
