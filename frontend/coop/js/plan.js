@@ -129,6 +129,8 @@ window.CoopPlan = (() => {
         ${row(FREE_MENUS.join(" · "), ["✓", "✓", "✓"])}
         ${row("บัญชีเจ้าหน้าที่", ["free", "pro", "max"].map((t) => `${pr.staff_limit[t]} คน`))}
         ${row("การรับซื้อ (ล็อต/เดือน)", [`${pr.free_lot_quota} ล็อต`, "ไม่จำกัด", "ไม่จำกัด"])}
+        ${pr.rice_sale_fee_percent ? row("ค่าธรรมเนียมการขายในตลาดข้าวสาร/ข้าวเปลือก<div style=\"font-size:11.5px; color:var(--gray-500);\">% ของยอดใบแจ้งหนี้ที่ชำระครบ · เสนอขายได้ทุกแพ็กเกจ</div>", ["free", "pro", "max"].map((t) => (Number(pr.rice_sale_fee_percent[t]) > 0 ? `${Number(pr.rice_sale_fee_percent[t])}%` : "ไม่มี"))) : ""}
+        ${pr.carbon_share_percent != null ? row("ส่วนแบ่งรายได้คาร์บอนเครดิตให้ AgroLink<div style=\"font-size:11.5px; color:var(--gray-500);\">% ของยอดขายเครดิต</div>", ["–", "–", `${Number(pr.carbon_share_percent)}%`]) : ""}
         ${feats.map(([k, x]) => row(`${esc(x.label)}${focusFeature === k ? ' <span style="color:#b54708;">← เมนูที่ท่านเลือก</span>' : ""}`, tierCells(x.tier))).join("")}
         ${row(`${esc(P.catalog.mushroom.label)}${focusFeature === "mushroom" ? ' <span style="color:#b54708;">← เมนูที่ท่านเลือก</span>' : ""}`, Array(3).fill(Number(pr.mushroom_monthly) > 0 ? `+${baht(pr.mushroom_monthly)} บาท/เดือน` : "เปิดแยก"))}
       </tbody></table></div>`;

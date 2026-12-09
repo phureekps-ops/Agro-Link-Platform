@@ -120,6 +120,9 @@
       return;
     }
     const { accessToken, apiPrefix } = session;
+    // แพ็กเกจพอร์ทัลสหกรณ์ T3: ส่วนแบ่งรายได้ AgroLink ของสหกรณ์ทีมงานเป็นผู้ตั้ง (แพ็กเกจ Max) — สหกรณ์ดูได้แต่แก้ไม่ได้
+    const CM_FEE_LOCKED = apiPrefix === '/coop-carbon';
+    const CM_FEE_LOCK_NOTE = CM_FEE_LOCKED ? ' — ทีมงานกำหนด' : '';
 
     async function cmFetchJson(url, options) {
       const res = await fetch(url, Object.assign({}, options, {
@@ -296,8 +299,10 @@
             <input type="number" id="cmFarmerPoolPct" min="0" max="100" step="0.01" value="80.00" />
           </div>
           <div class="cm-field">
-            <label for="cmPlatformFeePct">ค่าธรรมเนียม AgroLink (%)</label>
-            <input type="number" id="cmPlatformFeePct" min="0" max="100" step="0.01" value="10.00" />
+            <label for="cmPlatformFeePct">ค่าธรรมเนียม AgroLink (%)${CM_FEE_LOCK_NOTE}</label>
+            ${CM_FEE_LOCKED
+    ? '<input type="text" id="cmPlatformFeePct" value="" placeholder="ตามอัตราที่ทีมงานประกาศ" disabled />'
+    : '<input type="number" id="cmPlatformFeePct" min="0" max="100" step="0.01" value="10.00" />'}
           </div>
           <div class="cm-field cm-field-full">
             <label for="cmProjectNote">หมายเหตุ (ถ้ามี)</label>
@@ -480,8 +485,8 @@
               <input type="number" id="cmEditFarmerPoolPct" min="0" max="100" step="0.01" value="${cmEscapeHtml(p.farmer_pool_pct)}" />
             </div>
             <div class="cm-field">
-              <label>ค่าธรรมเนียม AgroLink (%)</label>
-              <input type="number" id="cmEditPlatformFeePct" min="0" max="100" step="0.01" value="${cmEscapeHtml(p.platform_fee_pct)}" />
+              <label>ค่าธรรมเนียม AgroLink (%)${CM_FEE_LOCK_NOTE}</label>
+              <input type="number" id="cmEditPlatformFeePct" min="0" max="100" step="0.01" value="${cmEscapeHtml(p.platform_fee_pct)}"${CM_FEE_LOCKED ? ' disabled' : ''} />
             </div>
             <div class="cm-field-full">
               <button type="submit" class="cm-btn cm-btn-secondary">บันทึกการตั้งค่าโครงการ</button>

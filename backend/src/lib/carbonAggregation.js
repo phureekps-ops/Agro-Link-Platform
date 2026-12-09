@@ -683,7 +683,7 @@ async function matchOrderToListing(client, { orderId, listingId, matchedCreditTc
   }
 
   const projectResult = await client.query(
-    `SELECT project_id, org_id, farmer_pool_pct, platform_fee_pct FROM carbon.carbon_project WHERE project_id = $1`,
+    `SELECT project_id, org_id, org_role_type, farmer_pool_pct, platform_fee_pct FROM carbon.carbon_project WHERE project_id = $1`,
     [listing.project_id],
   );
   const project = projectResult.rows[0];
@@ -691,6 +691,17 @@ async function matchOrderToListing(client, { orderId, listingId, matchedCreditTc
     const err = new Error('project_not_found');
     err.status = 404;
     throw err;
+  }
+  // แพ็กเกจพอร์ทัลสหกรณ์ T3: คาร์บอนของสหกรณ์ต้องอยู่แพ็กเกจ Max · ส่วนแบ่งรายได้ AgroLink = อัตราที่ทีมงานตั้ง (ไม่ใช่ค่าที่โครงการกรอก)
+  if (project.org_role_type === 'Cooperative') {
+    // eslint-disable-next-line global-require
+    const t3 = await require('./coopFees').carbonTerms(client, project.org_id);
+    if (t3.access !== 'full') {
+      const err = new Error('coop_plan_not_max');
+      err.status = 409;
+      throw err;
+    }
+    project.platform_fee_pct = t3.pct;
   }
 
   const grossRevenue = matchedCredit * matchedPrice;
@@ -736,9 +747,9 @@ async function matchOrderToListing(client, { orderId, listingId, matchedCreditTc
   await client.query(
     `UPDATE carbon.marketplace_order
         SET status = 'matched', listing_id = $1, matched_credit_tco2e = $2, matched_price_per_tco2e = $3,
-            project_cost_baht = $4, matched_by_subject_id = $5, matched_at = now(), updated_at = now()
+            project_cost_baht = $4, matched_by_subject_id = $5, matched_at = now(), updated_at = now(), platform_fee_pct = $7
       WHERE order_id = $6`,
-    [listingId, matchedCredit, matchedPrice, projectCost, matchedBySubjectId, orderId],
+    [listingId, matchedCredit, matchedPrice, projectCost, matchedBySubjectId, orderId, Number(project.platform_fee_pct)],
   );
   await client.query(
     `UPDATE carbon.marketplace_listing SET status = 'matched', updated_at = now() WHERE listing_id = $1`,
@@ -768,6 +779,7 @@ async function matchOrderToListing(client, { orderId, listingId, matchedCreditTc
   return {
     gross_revenue: Math.round(grossRevenue * 100) / 100,
     platform_fee: Math.round(platformFee * 100) / 100,
+    platform_fee_pct: Number(project.platform_fee_pct),
     net_revenue: Math.round(netRevenue * 100) / 100,
     farmer_pool_amount: roundedFarmerPoolAmount,
     org_amount: Math.round(orgAmount * 100) / 100,

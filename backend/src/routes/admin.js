@@ -1101,7 +1101,7 @@ router.post('/carbon/marketplace/match', async (req, res, next) => {
       const outcome = await carbonAggregation.matchOrderToListing(client, {
         orderId, listingId, matchedCreditTco2e, matchedPricePerTco2e, projectCostBaht, matchedBySubjectId: subjectId,
       });
-      await logAccess(client, 'update', 'carbon_marketplace_order', orderId);
+      await logAccess(client, 'write', 'carbon_marketplace_order', orderId);
       return outcome;
     });
     return res.status(201).json(result);
@@ -1119,7 +1119,7 @@ router.post('/carbon/marketplace/orders/:orderId/complete', async (req, res, nex
   try {
     const order = await withSessionContext('platform', subjectId, async (client) => {
       const updated = await carbonAggregation.completeOrder(client, { orderId });
-      await logAccess(client, 'update', 'carbon_marketplace_order', orderId);
+      await logAccess(client, 'write', 'carbon_marketplace_order', orderId);
       return updated;
     });
     return res.json({ order });

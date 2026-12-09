@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const carbonAggregation = require('../lib/carbonAggregation');
+const coopFees = require('../lib/coopFees');
 
 const router = express.Router();
 
@@ -97,14 +98,16 @@ router.get('/projects', async (req, res, next) => {
 // POST /coop-carbon/projects — create a new project
 router.post('/projects', async (req, res, next) => {
   const { subjectId } = req.subject;
-  const { project_name: projectName, methodology_ref: methodologyRef, farmer_pool_pct: farmerPoolPct, platform_fee_pct: platformFeePct, note } = req.body || {};
+  const { project_name: projectName, methodology_ref: methodologyRef, farmer_pool_pct: farmerPoolPct, note } = req.body || {};
   try {
     const project = await withSessionContext('organization', subjectId, async (client) => {
+      // T3: ส่วนแบ่งรายได้ AgroLink ของสหกรณ์ = อัตราที่ทีมงานตั้ง (ไม่รับค่าจากสหกรณ์)
+      const t3 = await coopFees.carbonTerms(client, subjectId);
       const created = await carbonAggregation.createProject(client, {
         orgId: subjectId, orgRoleType: ORG_ROLE_TYPE, createdBySubjectId: subjectId,
-        projectName, methodologyRef, farmerPoolPct, platformFeePct, note,
+        projectName, methodologyRef, farmerPoolPct, platformFeePct: t3.pct, note,
       });
-      await logAccess(client, 'create', 'carbon_project', created.project_id);
+      await logAccess(client, 'write', 'carbon_project', created.project_id);
       return created;
     });
     return res.status(201).json({ project });
@@ -136,13 +139,13 @@ router.post('/projects/:projectId/update', async (req, res, next) => {
     project_name: req.body && req.body.project_name,
     status: req.body && req.body.status,
     farmer_pool_pct: req.body && req.body.farmer_pool_pct,
-    platform_fee_pct: req.body && req.body.platform_fee_pct,
+    // T3: platform_fee_pct ทีมงานเป็นผู้ตั้ง — สหกรณ์แก้ไม่ได้
     note: req.body && req.body.note,
   };
   try {
     const updated = await withSessionContext('organization', subjectId, async (client) => {
       const row = await carbonAggregation.updateProject(client, { orgId: subjectId, projectId, fields });
-      if (row) await logAccess(client, 'update', 'carbon_project', projectId);
+      if (row) await logAccess(client, 'write', 'carbon_project', projectId);
       return row;
     });
     if (!updated) return res.status(404).json({ error: 'project_not_found' });
@@ -166,7 +169,7 @@ router.post('/projects/:projectId/members', async (req, res, next) => {
       const outcome = await carbonAggregation.addMembers(client, {
         orgId: subjectId, relationshipType: RELATIONSHIP_TYPE, projectId, assessmentIds, addedBySubjectId: subjectId,
       });
-      if (outcome.added.length > 0) await logAccess(client, 'update', 'carbon_project', projectId);
+      if (outcome.added.length > 0) await logAccess(client, 'write', 'carbon_project', projectId);
       return outcome;
     });
     return res.json(result);
@@ -183,7 +186,7 @@ router.post('/projects/:projectId/members/:memberId/remove', async (req, res, ne
   try {
     const removed = await withSessionContext('organization', subjectId, async (client) => {
       const ok = await carbonAggregation.removeMember(client, { orgId: subjectId, projectId, memberId });
-      if (ok) await logAccess(client, 'update', 'carbon_project', projectId);
+      if (ok) await logAccess(client, 'write', 'carbon_project', projectId);
       return ok;
     });
     if (!removed) return res.status(404).json({ error: 'member_not_found' });
@@ -227,7 +230,7 @@ router.post('/projects/:projectId/evidence', async (req, res, next) => {
       const created = await carbonAggregation.addEvidence(client, {
         orgId: subjectId, projectId, evidenceType, title, fileId, geoData, note, uploadedBySubjectId: subjectId,
       });
-      await logAccess(client, 'create', 'carbon_vvb_evidence', created.evidence_id);
+      await logAccess(client, 'write', 'carbon_vvb_evidence', created.evidence_id);
       return created;
     });
     return res.status(201).json({ evidence });
@@ -244,7 +247,7 @@ router.post('/projects/:projectId/evidence/:evidenceId/remove', async (req, res,
   try {
     const removed = await withSessionContext('organization', subjectId, async (client) => {
       const ok = await carbonAggregation.removeEvidence(client, { orgId: subjectId, projectId, evidenceId });
-      if (ok) await logAccess(client, 'delete', 'carbon_vvb_evidence', evidenceId);
+      if (ok) await logAccess(client, 'write', 'carbon_vvb_evidence', evidenceId);
       return ok;
     });
     if (!removed) return res.status(404).json({ error: 'evidence_not_found' });
@@ -308,7 +311,7 @@ router.post('/listings', async (req, res, next) => {
       const created = await carbonAggregation.createListing(client, {
         orgId: subjectId, projectId, listedCreditTco2e, askingPricePerTco2e, note, createdBySubjectId: subjectId,
       });
-      await logAccess(client, 'create', 'carbon_marketplace_listing', created.listing_id);
+      await logAccess(client, 'write', 'carbon_marketplace_listing', created.listing_id);
       return created;
     });
     return res.status(201).json({ listing });
@@ -325,7 +328,7 @@ router.post('/listings/:listingId/cancel', async (req, res, next) => {
   try {
     const cancelled = await withSessionContext('organization', subjectId, async (client) => {
       const ok = await carbonAggregation.cancelListing(client, { orgId: subjectId, listingId });
-      if (ok) await logAccess(client, 'update', 'carbon_marketplace_listing', listingId);
+      if (ok) await logAccess(client, 'write', 'carbon_marketplace_listing', listingId);
       return ok;
     });
     if (!cancelled) return res.status(404).json({ error: 'listing_not_found_or_not_cancellable' });
@@ -373,7 +376,7 @@ router.post('/revenue/:distributionId/mark-paid', async (req, res, next) => {
   try {
     const marked = await withSessionContext('organization', subjectId, async (client) => {
       const ok = await carbonAggregation.markDistributionPaid(client, { orgId: subjectId, distributionId, paidNote });
-      if (ok) await logAccess(client, 'update', 'carbon_revenue_distribution', distributionId);
+      if (ok) await logAccess(client, 'write', 'carbon_revenue_distribution', distributionId);
       return ok;
     });
     if (!marked) return res.status(404).json({ error: 'distribution_not_found_or_already_paid' });

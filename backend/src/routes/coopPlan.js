@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const CP = require('../lib/coopPlan');
+const CF = require('../lib/coopFees');
 
 /**
  * แพ็กเกจพอร์ทัลสหกรณ์ T1 (db/grant_coop_plans_t1.sql) — ฝั่งสหกรณ์ · mount ที่ /coop-plan
@@ -34,7 +35,9 @@ router.get('/', async (req, res, next) => {
       return {
         ...eff, quotas: q, catalog: Object.fromEntries(Object.entries(CP.FEATURES).map(([k, f]) => [k, f])),
         pricing: { monthly: s.price_monthly, mushroom_monthly: Number(s.mushroom_price_monthly), staff_limit: s.staff_limit, free_lot_quota: s.free_lot_quota,
-          trial_tier: s.trial_tier, trial_days: s.trial_days, payment_note: s.payment_note },
+          trial_tier: s.trial_tier, trial_days: s.trial_days, payment_note: s.payment_note,
+          // T3: ค่าธรรมเนียมการขายข้าวตามแพ็กเกจ · ส่วนแบ่งรายได้คาร์บอน (Max)
+          rice_sale_fee_percent: CF.rates(s), carbon_share_percent: Number(s.carbon_share_percent) },
         request,
       };
     });

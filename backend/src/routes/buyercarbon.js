@@ -92,7 +92,7 @@ router.post('/orders', async (req, res, next) => {
       const created = await carbonAggregation.createOrder(client, {
         buyerOrgId: subjectId, requestedCreditTco2e, offeredPricePerTco2e, note,
       });
-      await logAccess(client, 'create', 'carbon_marketplace_order', created.order_id);
+      await logAccess(client, 'write', 'carbon_marketplace_order', created.order_id);
       return created;
     });
     return res.status(201).json({ order });
@@ -109,7 +109,7 @@ router.post('/orders/:orderId/cancel', async (req, res, next) => {
   try {
     const cancelled = await withSessionContext('organization', subjectId, async (client) => {
       const ok = await carbonAggregation.cancelOrder(client, { buyerOrgId: subjectId, orderId });
-      if (ok) await logAccess(client, 'update', 'carbon_marketplace_order', orderId);
+      if (ok) await logAccess(client, 'write', 'carbon_marketplace_order', orderId);
       return ok;
     });
     if (!cancelled) return res.status(404).json({ error: 'order_not_found_or_not_cancellable' });

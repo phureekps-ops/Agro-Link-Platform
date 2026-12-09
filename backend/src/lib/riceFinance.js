@@ -181,6 +181,8 @@ async function invoicePaid(c, invoiceId) {
   if (x.status === 'issued' && out.received + 1e-9 >= out.net) {
     await c.query(`UPDATE procurement.rice_invoice SET status = 'paid', paid_at = now() WHERE invoice_id = $1`, [invoiceId]);
     out.status = 'paid';
+    // T3: สหกรณ์ขายข้าว → ค่าธรรมเนียมการขายตามแพ็กเกจ (อัตรา 0 = ไม่ออกยอด)
+    out.sale_fee = await require('./coopFees').onInvoicePaid(c, invoiceId); // eslint-disable-line global-require
   } else out.status = x.status;
   return out;
 }

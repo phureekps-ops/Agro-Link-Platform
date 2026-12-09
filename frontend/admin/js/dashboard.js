@@ -689,7 +689,7 @@ document.getElementById("carbonMarketplaceMatchBtn").addEventListener("click", a
       project_cost_baht: projectCostBaht,
     });
     resultEl.innerHTML = `
-      จับคู่สำเร็จ — รายได้รวม ${result.gross_revenue} บาท · ค่าธรรมเนียม AgroLink ${result.platform_fee} บาท ·
+      จับคู่สำเร็จ — รายได้รวม ${result.gross_revenue} บาท · ค่าธรรมเนียม AgroLink ${result.platform_fee} บาท${result.platform_fee_pct != null ? ` (${result.platform_fee_pct}%)` : ""} ·
       รายได้สุทธิ ${result.net_revenue} บาท · เข้ากองเกษตรกร ${result.farmer_pool_amount} บาท · เข้าองค์กร ${result.org_amount} บาท
       (บันทึกยอดจัดสรรแล้ว ${result.distributions.length} รายการ)
     `;
@@ -702,7 +702,8 @@ document.getElementById("carbonMarketplaceMatchBtn").addEventListener("click", a
     await Promise.all([loadCarbonMarketplaceListings(), loadCarbonMarketplaceOrders()]);
     updateCarbonMatchSelectionSummary();
   } catch (err) {
-    toast("จับคู่ไม่สำเร็จ: " + (err.body && err.body.error ? err.body.error : err.message), true);
+    const code = err.body && err.body.error ? err.body.error : err.message;
+    toast("จับคู่ไม่สำเร็จ: " + (code === "coop_plan_not_max" ? "สหกรณ์ผู้ขายไม่ได้อยู่แพ็กเกจ Max (คาร์บอนเครดิตใช้ได้เฉพาะ Max) — ต่ออายุ/อัปเกรดที่หน้าแพ็กเกจสหกรณ์ก่อน" : code), true);
   } finally {
     btn.disabled = false;
   }
