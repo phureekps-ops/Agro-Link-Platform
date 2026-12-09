@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterData');
 const RS = require('../lib/riceSourcing');
+const MA = require('../lib/marketApproval');
 const RL = require('../lib/riceLots');
 const RO = require('../lib/riceOps');
 const CM = require('../lib/commodity');
@@ -221,7 +222,7 @@ async function allocationRows(client, roundId, millOrgId = null) {
   )).rows;
 }
 
-const sealed = (r) => ['pending_exporter', 'open'].includes(r.status);
+const sealed = (r) => ['pending_approval', 'pending_exporter', 'open'].includes(r.status);
 
 /** ยอดส่งมอบของผลจัดสรร (ใช้ alias a) */
 const DELIVERY_SUMS = `(SELECT COALESCE(SUM(d.quantity), 0) FROM procurement.sourcing_delivery d
@@ -1188,6 +1189,9 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
   if (!pt) fail(400, 'receiving_point_not_found');
   const startsAt = v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt : new Date();
   const closesAt = new Date(startsAt.getTime() + v.duration * 60e3);
+  // สหกรณ์รายเดียว: ทีมงานต้องอนุมัติการเปิดตลาดทุกครั้ง (grant_market_open_approval.sql) — รอบรอที่ pending_approval
+  //   ผู้ขายยังไม่เห็น · อนุมัติแล้วเริ่มตอนอนุมัติ (หรือเวลาเริ่มที่ขอถ้ายังไม่ถึง) และเปิดนาน duration_minutes ตามที่ขอ
+  const needApproval = await MA.needsApproval(client, me);
   const row = (await client.query(
     `INSERT INTO procurement.sourcing_round
        (round_no, broker_org_id, exporter_org_id, spec_id, product_description, quantity, delivery_from, delivery_to,
@@ -1199,15 +1203,23 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
         auction_min_decrement, auction_extend_minutes, forecast_id)
      VALUES ('RQ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 5)),
              NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'per_ton', 0, $11, $12, $13, $14, $15,
-             $16, procurement.receiving_point_snapshot($16), $17, $18, 'open', $19, $20, now(), 'buyer',
+             $16, procurement.receiving_point_snapshot($16), $17, $18, CASE WHEN $42 THEN 'pending_approval' ELSE 'open' END,
+             CASE WHEN $42 THEN NULL ELSE $19::timestamptz END, CASE WHEN $42 THEN NULL ELSE $20::timestamptz END,
+             CASE WHEN $42 THEN NULL ELSE now() END, 'buyer',
              $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31,
              $32, $33, $34, $35, $36, $37, $38, $39, $40, $41)
      RETURNING round_id, round_no, status, starts_at, closes_at, quantity`,
     [me, specId, v.product, v.quantity, v.from, v.to, v.vessel, v.packaging, v.payment, v.deduction, v.minLot, v.maxMills,
       v.maxShare, v.duration, v.confirmHours, pt.point_id, pt.address, pt.province, startsAt.toISOString(), closesAt.toISOString(),
       x.buyerType, x.form, x.riceType, x.variety, x.target, x.basisPref, x.supplierTypes, x.method, x.contractKind, x.finance, x.notes,
-      p.com.commodity_id, p.grade, p.unit, p.originalQty, p.method, JSON.stringify(p.quality), p.technical, p.decrement, p.extend, forecastId],
+      p.com.commodity_id, p.grade, p.unit, p.originalQty, p.method, JSON.stringify(p.quality), p.technical, p.decrement, p.extend, forecastId,
+      needApproval],
   )).rows[0];
+  if (needApproval) {
+    row.approval_request = await MA.requestRound(client, {
+      orgId: me, roundId: row.round_id, durationMinutes: v.duration, requestedStartsAt: v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt.toISOString() : null,
+    });
+  }
   for (const org of p.invited) {
     // eslint-disable-next-line no-await-in-loop
     await client.query('INSERT INTO procurement.sourcing_round_invite (round_id, supplier_org_id) VALUES ($1, $2)', [row.round_id, org]);
@@ -1217,6 +1229,22 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
   await logAccess(client, 'write', 'procurement.sourcing_round', row.round_id);
   return row;
 }
+
+/** POST /ricetrade/rounds/:id/withdraw — สหกรณ์ถอนความต้องการซื้อที่ยังรอทีมงานอนุมัติเปิดตลาด */
+router.post('/rounds/:id/withdraw', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  needUuid(req.params.id, 'round_not_found');
+  const out = await db(req, async (client) => txn(client, async () => {
+    const q = (await client.query(
+      `SELECT request_id FROM procurement.market_open_request WHERE round_id = $1 AND org_id = $2 AND status = 'pending'`, [req.params.id, me],
+    )).rows[0];
+    if (!q) fail(409, 'round_not_pending_approval');
+    await MA.withdraw(client, q.request_id, me);
+    await logAccess(client, 'write', 'procurement.sourcing_round', req.params.id);
+    return { status: 'cancelled' };
+  }));
+  res.json(out);
+}));
 
 router.post('/requirements', wrap(async (req, res) => {
   const me = req.subject.subjectId;

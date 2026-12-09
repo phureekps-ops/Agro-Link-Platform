@@ -23,6 +23,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "dairy-directory": "ทะเบียนตลาดน้ำนม",
   "ldd-soil": "ข้อมูลดิน กพด. (ปุ๋ยสั่งตัด)",
   "featured-listings": "รายการแนะนำ",
+  "market-approvals": "อนุมัติเปิดตลาดประมูล",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",

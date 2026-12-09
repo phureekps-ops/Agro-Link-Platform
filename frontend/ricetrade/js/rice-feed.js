@@ -266,7 +266,7 @@ document.addEventListener("click", async (e) => {
       supplier_types: Array.from(document.querySelectorAll(`[data-pbs][data-k="${CSS.escape(k)}"]`)).filter((c) => c.checked).map((c) => c.dataset.pbs),
       ...readProcFields(k),
     };
-    const r = await run(b, () => API.post(`/ricetrade/forecasts/${id}/publish`, body), (x) => `เผยแพร่แล้ว ${x.round_no} — ดูที่เมนู "ความต้องการซื้อ"`, async () => {
+    const r = await run(b, () => API.post(`/ricetrade/forecasts/${id}/publish`, body), (x) => (x.status === "pending_approval" ? `ส่ง ${x.round_no} ให้ทีมงานอนุมัติเปิดตลาดแล้ว — ดูที่เมนู "ความต้องการซื้อ"` : `เผยแพร่แล้ว ${x.round_no} — ดูที่เมนู "ความต้องการซื้อ"`), async () => {
       document.getElementById("fcPublishBox").innerHTML = "";
       await loadForecasts();
       if (typeof loadExporter === "function") await loadExporter();

@@ -100,6 +100,7 @@
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">ตลาดและโปรโมท</div>
           <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
+          <button type="button" class="admin-nav-item" data-page="market-approvals">🔔 อนุมัติเปิดตลาดประมูล <span id="marketApprovalCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
@@ -978,6 +979,17 @@
     </div>
       </div>
 
+      <div class="admin-page" data-page-content="market-approvals" style="display:none;">
+    <div class="section-title">🔔 อนุมัติการเปิดตลาดประมูลของสหกรณ์</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      สหกรณ์รายเดียวขอเปิดตลาดได้ 2 ทาง — ประกาศ RFQ › "ขอเปิดประมูล (e-Auction)" ในพอร์ทัลสหกรณ์ และ "ความต้องการซื้อ" (ปุ๋ย ข้าว อาหารสัตว์ ฯลฯ) ในพอร์ทัลตลาดข้าว/วัตถุดิบ —
+      ทุกคำขอต้องผ่านทีมงานก่อน ผู้ขายจึงเห็นและเสนอราคาได้ · <strong>อนุมัติ</strong> = เปิดตลาดทันที (หรือเวลาเริ่มที่สหกรณ์ขอ) นานตามที่สหกรณ์ขอ ·
+      <strong>ไม่อนุมัติ</strong> = ต้องระบุเหตุผล (สหกรณ์เห็น) — RFQ ยังรับใบเสนอราคาปกติและขอใหม่ได้ · ความต้องการซื้อถูกยกเลิก
+      · รวมออเดอร์หลายสหกรณ์ใช้หน้า "🤝 รวมออเดอร์ประมูลร่วม" เหมือนเดิม · องค์กรที่ไม่ใช่สหกรณ์เปิดตลาดได้เองตามเดิม
+    </p>
+    <div id="marketApprovalAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="group-buys" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
       สหกรณ์เปิดรอบและเข้าร่วมกันเองในพอร์ทัลสหกรณ์ — หน้าที่ของทีมงาน AgroLink คือ เมื่อรอบใดปิดรับสมัคร (ถึงกำหนดเวลา หรือยอดรวมถึงขั้นต่ำที่ตั้งไว้แล้ว)
@@ -1327,5 +1339,6 @@
   <script src="js/coop-plans.js"></script>
   <script src="js/machinery-fees.js"></script>
   <script src="js/coop-fees.js"></script>
+  <script src="js/market-approvals.js"></script>
 </body>
 </html>

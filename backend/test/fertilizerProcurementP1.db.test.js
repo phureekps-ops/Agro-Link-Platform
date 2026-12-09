@@ -64,6 +64,15 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
     await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, $2, 'Verified') ON CONFLICT DO NOTHING`, [o.id, role]);
   }
   const C = await org('Cooperative', 'สหกรณ์การเกษตรอุตรดิตถ์');
+  // สหกรณ์รายเดียวเปิดตลาด = รอทีมงานอนุมัติ (grant_market_open_approval.sql) — ชุดนี้ทดสอบขั้นหลังเปิดตลาด จึงอนุมัติทันที
+  const openReq = async (o, body, expect = 201) => {
+    const r = await call(o.tok, 'POST', '/ricetrade/requirements', body, expect);
+    if (r && r.status === 'pending_approval') {
+      const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${r.approval_request.request_id}/approve`, {});
+      return { ...r, status: 'open', starts_at: ok.opened_starts_at, closes_at: ok.opened_closes_at };
+    }
+    return r;
+  };
   await addRole(C, 'Buyer'); // สหกรณ์เพิ่มบทบาทผู้ซื้อ (เมนูจัดการบทบาทธุรกิจ)
   const S1 = await org('InputSupplier', 'ผู้ผลิตปุ๋ย 1');
   const S2 = await org('InputSupplier', 'ผู้นำเข้าปุ๋ย 2');
@@ -106,7 +115,7 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
     assert.equal(me.roles.supplier, true);
     const L = await call(S1.tok, 'POST', '/ricetrade/supply', { warehouse_location: 'คลังปุ๋ย ลาดกระบัง', province: 'กรุงเทพมหานคร', commodity_id: cm('FERT-15-15-15').commodity_id, unit_code: 'bag50', available_qty: 30000 }, 201);
     assert.equal(Number(L.available_tons), 1500);
-    const r = await call(C.tok, 'POST', '/ricetrade/requirements', { commodity_id: cm('FERT-15-15-15').commodity_id, unit_code: 'bag50', quantity: 20000,
+    const r = await openReq(C, { commodity_id: cm('FERT-15-15-15').commodity_id, unit_code: 'bag50', quantity: 20000,
       delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id, procurement_method: 'reverse_auction', auction_min_decrement: 50 }, 201);
     rid = r.round_id;
     assert.equal(Number(r.quantity), 1000);
@@ -139,7 +148,7 @@ test('ระบบจัดซื้อปุ๋ย P1: ทะเบียนส
   });
 
   await t.test('ผู้ขายอันดับแรกกำลังไม่พอ = แบ่งให้รายถัดไปเฉพาะส่วนที่ขาด', async () => {
-    const r = await call(C.tok, 'POST', '/ricetrade/requirements', { commodity_id: cm('FERT-46-0-0').commodity_id, quantity: 500, allocation_method: 'landed_cost',
+    const r = await openReq(C, { commodity_id: cm('FERT-46-0-0').commodity_id, quantity: 500, allocation_method: 'landed_cost',
       delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
     await call(S1.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17000, max_qty: 300, registration_doc_id: REG[`${S1.id}:FERT-46-0-0`] }));
     await call(S2.tok, 'PUT', `/ricetrade/rounds/${r.round_id}/offer`, offer({ unit_price: 17500, max_qty: 500, registration_doc_id: REG[`${S2.id}:FERT-46-0-0`] }));

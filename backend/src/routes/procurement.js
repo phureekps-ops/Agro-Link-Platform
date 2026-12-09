@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { perBuyerGroupBuy, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
 const groupBuyMulti = require('../lib/groupBuyMulti');
+const MA = require('../lib/marketApproval');
 
 const router = express.Router();
 
@@ -902,6 +903,15 @@ router.post('/auctions', async (req, res, next) => {
       const existing = await client.query('SELECT auction_id FROM procurement.auction WHERE rfq_id = $1', [rfqId]);
       if (existing.rows.length > 0) return { alreadyExists: true };
 
+      // สหกรณ์รายเดียว: ทีมงานต้องอนุมัติการเปิดตลาดทุกครั้ง (grant_market_open_approval.sql) — บันทึกคำขอแทนการเปิดทันที
+      //   ระยะเวลาเปิดตลาด = closes_at ที่ขอ − ตอนนี้ (เริ่มนับใหม่ตอนทีมงานอนุมัติ)
+      if (subject.subjectType === 'organization' && await MA.needsApproval(client, subject.subjectId)) {
+        const minutes = Math.max(5, Math.min(43200, Math.round((closesAtDate.getTime() - Date.now()) / 60e3)));
+        const request = await MA.requestRfqAuction(client, { orgId: subject.subjectId, rfqId, durationMinutes: minutes, bidVisibility });
+        await logAccess(client, 'write', 'procurement.market_open_request', request.request_id);
+        return { request };
+      }
+
       const { rows } = await client.query(
         `INSERT INTO procurement.auction (rfq_id, closes_at, bid_visibility)
          VALUES ($1, $2, $3)
@@ -915,8 +925,45 @@ router.post('/auctions', async (req, res, next) => {
     if (result.rfqNotFound) return res.status(404).json({ error: 'rfq_not_found' });
     if (result.wrongStatus) return res.status(409).json({ error: 'rfq_not_open', current_status: result.wrongStatus });
     if (result.alreadyExists) return res.status(409).json({ error: 'auction_already_exists' });
+    if (result.request) return res.status(202).json({ pending_approval: true, ...result.request });
     return res.status(201).json(result.auction);
   } catch (err) {
+    if (err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+});
+
+/**
+ * GET /procurement/auction-requests/mine — คำขอเปิดประมูลของสหกรณ์ (ทีมงานอนุมัติ) · ทุกสถานะ ล่าสุดก่อน
+ * POST /procurement/auction-requests/:id/withdraw — ถอนคำขอที่ยังรออนุมัติ
+ */
+router.get('/auction-requests/mine', async (req, res, next) => {
+  if (req.subject.subjectType !== 'organization') return res.json([]);
+  try {
+    const rows = await withSessionContext('organization', req.subject.subjectId, async (client) => (await client.query(
+      `SELECT q.request_id, q.rfq_id, q.status, q.duration_minutes, q.bid_visibility, q.decision_note, q.decided_at, q.created_at,
+              q.auction_id, q.opened_closes_at
+         FROM procurement.market_open_request q
+        WHERE q.org_id = $1 AND q.kind = 'rfq_auction' ORDER BY q.created_at DESC LIMIT 300`, [req.subject.subjectId],
+    )).rows);
+    return res.json(rows);
+  } catch (err) { return next(err); }
+});
+router.post('/auction-requests/:id/withdraw', async (req, res, next) => {
+  if (req.subject.subjectType !== 'organization' || !/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return res.status(404).json({ error: 'request_not_found' });
+  try {
+    const out = await withSessionContext('organization', req.subject.subjectId, async (client) => {
+      await client.query('BEGIN');
+      try {
+        const r = await MA.withdraw(client, req.params.id, req.subject.subjectId);
+        await logAccess(client, 'write', 'procurement.market_open_request', r.request_id);
+        await client.query('COMMIT');
+        return { request_id: r.request_id, status: r.status };
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+    });
+    return res.json(out);
+  } catch (err) {
+    if (err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
     return next(err);
   }
 });

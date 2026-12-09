@@ -3567,6 +3567,16 @@ const PO_ISSUER_ROLES_CLIENT = ["farmer", "buyer"];
 
 let auctionMineCache = [];
 let auctionMineByRfqId = new Map();
+// คำขอเปิดประมูล (ทีมงานอนุมัติทุกครั้ง — grant_market_open_approval.sql) ล่าสุดต่อ RFQ
+let auctionRequestByRfqId = new Map();
+async function loadAuctionRequestsMine() {
+  try {
+    const list = await AgroLinkCoopAPI.get("/procurement/auction-requests/mine");
+    auctionRequestByRfqId = new Map();
+    list.forEach((q) => { if (!auctionRequestByRfqId.has(q.rfq_id)) auctionRequestByRfqId.set(q.rfq_id, q); });
+  } catch (e) { auctionRequestByRfqId = new Map(); }
+}
+const AUCTION_DURATION_TH = (m) => (m % 1440 === 0 ? `${m / 1440} วัน` : m % 60 === 0 ? `${m / 60} ชั่วโมง` : `${m} นาที`);
 let contractsMineCache = [];
 
 function rfqMoney(n) {
@@ -3618,10 +3628,17 @@ function rfqMineCard(r) {
     if (auction) {
       const aBadgeClass = AUCTION_STATUS_BADGE_CLASS[auction.status] || "status-pending";
       auctionBadgeOrButton = `<span class="badge ${aBadgeClass}">🏆 ประมูล: ${escapeHtml(AUCTION_STATUS_LABEL_TH[auction.status] || auction.status)}</span>`;
+    } else if (auctionRequestByRfqId.get(r.rfq_id) && auctionRequestByRfqId.get(r.rfq_id).status === "pending") {
+      auctionBadgeOrButton = `<span class="badge status-pending">⏳ รอทีมงานอนุมัติเปิดประมูล</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-rfq-withdraw-auction="${auctionRequestByRfqId.get(r.rfq_id).request_id}">ถอนคำขอ</button>`;
     } else {
-      auctionBadgeOrButton = `<button type="button" class="btn btn-ghost btn-sm" data-rfq-toggle-auction-form="${r.rfq_id}">🏆 เปิดประมูล (e-Auction)</button>`;
+      auctionBadgeOrButton = `<button type="button" class="btn btn-ghost btn-sm" data-rfq-toggle-auction-form="${r.rfq_id}">🏆 ขอเปิดประมูล (e-Auction)</button>`;
     }
   }
+  const areq = auctionRequestByRfqId.get(r.rfq_id);
+  const areqLine = !areq || auction ? ""
+    : areq.status === "pending" ? `<div class="detail-line" style="color:#9a5b00;">ส่งคำขอเปิดประมูลเมื่อ ${thaiDate(areq.created_at)} · เปิดตลาด ${AUCTION_DURATION_TH(areq.duration_minutes)} นับจากทีมงานอนุมัติ · ${areq.bid_visibility === "sealed" ? "ปิดราคาจนปิดประมูล" : "เห็นราคาต่ำสุดแบบเรียลไทม์"}</div>`
+      : areq.status === "rejected" ? `<div class="detail-line" style="color:#b42318;">❌ ทีมงานไม่อนุมัติการเปิดประมูล: ${escapeHtml(areq.decision_note || "")} — แก้ไขแล้วขอใหม่ได้</div>` : "";
   return `
     <div class="item-card" data-rfq-id="${r.rfq_id}">
       <div class="row">
@@ -3644,12 +3661,21 @@ function rfqMineCard(r) {
               <label>ปิดรับราคาเมื่อ (วัน-เวลา)</label>
               <input type="datetime-local" data-rfq-auction-closes-at="${r.rfq_id}" />
             </div>
+            <div class="field full">
+              <label>รูปแบบการประมูล</label>
+              <select data-rfq-auction-visibility="${r.rfq_id}">
+                <option value="sealed">ปิดราคาทั้งหมดจนกว่าจะปิดประมูล (แนะนำ)</option>
+                <option value="live">เห็นราคาต่ำสุดปัจจุบันแบบเรียลไทม์</option>
+              </select>
+            </div>
           </div>
+          <div class="detail-line muted" style="margin:4px 0;">ทีมงาน AgroLink ตรวจและอนุมัติก่อนเปิดตลาดทุกครั้ง — ระยะเวลาเปิดตลาด (ตอนนี้ถึงเวลาปิดที่เลือก) เริ่มนับตอนทีมงานอนุมัติ</div>
           <div class="action-row">
-            <button type="button" class="btn btn-primary btn-sm" data-rfq-submit-auction="${r.rfq_id}">เริ่มการประมูล</button>
+            <button type="button" class="btn btn-primary btn-sm" data-rfq-submit-auction="${r.rfq_id}">ส่งคำขอเปิดประมูล</button>
           </div>
         </div>
       ` : ""}
+      ${areqLine}
       <div data-rfq-quotes-container="${r.rfq_id}" style="display:none;"></div>
     </div>
   `;
@@ -3674,6 +3700,19 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
   const acceptBtn = e.target.closest("[data-rfq-accept-quote]");
   const toggleAuctionBtn = e.target.closest("[data-rfq-toggle-auction-form]");
   const submitAuctionBtn = e.target.closest("[data-rfq-submit-auction]");
+  const withdrawAuctionBtn = e.target.closest("[data-rfq-withdraw-auction]");
+
+  if (withdrawAuctionBtn) {
+    if (!confirm("ถอนคำขอเปิดประมูลนี้?")) return;
+    withdrawAuctionBtn.disabled = true;
+    try {
+      await AgroLinkCoopAPI.post(`/procurement/auction-requests/${withdrawAuctionBtn.dataset.rfqWithdrawAuction}/withdraw`, {});
+      toast("ถอนคำขอแล้ว");
+      await loadAuctionRequestsMine();
+      await loadRfqMine();
+    } catch (err) { toast("ถอนคำขอไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true); withdrawAuctionBtn.disabled = false; }
+    return;
+  }
 
   if (toggleAuctionBtn) {
     const rfqId = toggleAuctionBtn.dataset.rfqToggleAuctionForm;
@@ -3681,7 +3720,7 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
     if (!container) return;
     const isHidden = container.style.display === "none";
     container.style.display = isHidden ? "block" : "none";
-    toggleAuctionBtn.textContent = isHidden ? "ยกเลิก" : "🏆 เปิดประมูล (e-Auction)";
+    toggleAuctionBtn.textContent = isHidden ? "ยกเลิก" : "🏆 ขอเปิดประมูล (e-Auction)";
     return;
   }
 
@@ -3758,15 +3797,19 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
     }
     submitAuctionBtn.disabled = true;
     try {
-      await AgroLinkCoopAPI.post("/procurement/auctions", {
+      const visSel = document.querySelector(`[data-rfq-auction-visibility="${rfqId}"]`);
+      const out = await AgroLinkCoopAPI.post("/procurement/auctions", {
         rfq_id: rfqId,
         closes_at: closesAtDate.toISOString(),
+        bid_visibility: visSel ? visSel.value : undefined,
       });
-      toast("เปิดการประมูลเรียบร้อยแล้ว");
+      toast(out && out.pending_approval ? "ส่งคำขอเปิดประมูลแล้ว — รอทีมงาน AgroLink อนุมัติ" : "เปิดการประมูลเรียบร้อยแล้ว");
+      await loadAuctionRequestsMine();
       await loadAuctionsMine();
       await loadRfqMine();
     } catch (err) {
-      toast("เปิดประมูลไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      const code = (err.body && err.body.error) || err.message;
+      toast("ขอเปิดประมูลไม่สำเร็จ: " + ({ auction_request_pending: "มีคำขอที่รอทีมงานอนุมัติอยู่แล้ว", auction_already_exists: "ประกาศนี้เปิดประมูลแล้ว", rfq_not_open: "ประกาศนี้ไม่ได้เปิดรับใบเสนอราคาแล้ว" }[code] || code), true);
       submitAuctionBtn.disabled = false;
     }
   }
@@ -4005,7 +4048,7 @@ async function loadAuctionsMine() {
     auctionMineCache = list;
     auctionMineByRfqId = new Map(list.map((a) => [a.rfq_id, a]));
     el.innerHTML = list.length === 0
-      ? `<div class="empty-state">ท่านยังไม่เคยเปิดประมูล — เปิดได้จากปุ่ม "เปิดประมูล (e-Auction)" บนประกาศ RFQ ของท่านด้านบน (ต้องมีสถานะ "เปิดรับใบเสนอราคา")</div>`
+      ? `<div class="empty-state">ท่านยังไม่เคยเปิดประมูล — ขอเปิดได้จากปุ่ม "ขอเปิดประมูล (e-Auction)" บนประกาศ RFQ ของท่านด้านบน (ต้องมีสถานะ "เปิดรับใบเสนอราคา") · ทีมงาน AgroLink อนุมัติก่อนเปิดตลาดทุกครั้ง</div>`
       : list.map(auctionMineCard).join("");
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดรายการประมูลไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
@@ -4681,7 +4724,7 @@ async function refreshRfq() {
   }
   // auctionMineByRfqId must be populated BEFORE rfqMineCard() renders, so
   // load it first rather than folding it into the Promise.all below.
-  await loadAuctionsMine();
+  await Promise.all([loadAuctionsMine(), loadAuctionRequestsMine()]);
   await Promise.all([
     loadRfqMine(),
     loadRfqBrowse(),

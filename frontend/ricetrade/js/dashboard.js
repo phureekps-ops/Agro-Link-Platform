@@ -37,6 +37,7 @@ const ERR = {
   invalid_duration_minutes: "ระยะเวลารับข้อเสนอ 5 นาที – 30 วัน", invalid_mill_confirm_hours: "เวลาให้โรงสียืนยัน 1–336 ชั่วโมง",
   invalid_max_mills: "จำนวนโรงสีสูงสุด 1–100", invalid_max_share_percent: "สัดส่วนสูงสุดต่อโรงสี 1–100%",
   exporter_must_be_another_org: "ผู้ส่งออกต้องเป็นองค์กรอื่น", lines_required: "ใส่ปริมาณอย่างน้อย 1 โรงสี",
+  round_not_pending_approval: "รอบนี้ไม่ได้รอการอนุมัติแล้ว (ทีมงานอาจอนุมัติหรือไม่อนุมัติไปแล้ว)", request_not_pending: "คำขอนี้ไม่ได้รอการอนุมัติแล้ว",
   round_not_allocating: "รอบนี้ไม่อยู่ในขั้นจัดสรรแล้ว", round_not_pending_exporter: "รอบนี้ตอบรับ/ปฏิเสธไปแล้ว",
   not_broker: "องค์กรนี้ยังไม่มีบทบาทหยงที่ยืนยันแล้ว", not_exporter: "องค์กรนี้ยังไม่มีบทบาทผู้รับซื้อที่ยืนยันแล้ว",
   not_mill: "องค์กรนี้ยังไม่มีบทบาทโรงสีที่ยืนยันแล้ว", not_supplier: "องค์กรนี้ยังไม่มีบทบาทผู้ขายข้าว (โรงสี/สหกรณ์/ผู้รวบรวม) ที่ยืนยันแล้ว",
@@ -76,6 +77,7 @@ const run = async (btn, fn, ok, reload) => {
 };
 
 const STATUS = {
+  pending_approval: ["⏳ รอทีมงานอนุมัติเปิดตลาด", "status-pending"],
   pending_exporter: ["รอผู้ซื้อตอบรับ", "status-pending"], open: ["เปิดรับข้อเสนอ", "status-active"],
   allocating: ["รอผู้ซื้อยืนยันผลจัดสรร", "status-pending"], awaiting_mills: ["รอผู้ขายยืนยัน", "status-active"],
   completed: ["ออกเอกสารแล้ว", "status-approved"], cancelled: ["ยกเลิก", "status-declined"],
@@ -107,6 +109,7 @@ function roundInfo(r) {
     ${r.deduction_terms ? `<div class="detail-line muted">หักราคา: ${esc(r.deduction_terms)}</div>` : ""}
     ${r.commission_type ? `<div class="detail-line muted">ค่านายหน้าหยง (โรงสีจ่าย): ${commText(r)}</div>` : ""}
     ${r.status === "open" ? `<div class="detail-line">${r.is_scheduled ? `⏳ เริ่มรับข้อเสนอ ${dt(r.starts_at)} · ` : ""}ปิดรับข้อเสนอ <strong>${dt(r.closes_at)}</strong></div>` : ""}
+    ${r.status === "pending_approval" ? `<div class="detail-line" style="color:#9a5b00;">⏳ ทีมงาน AgroLink ตรวจก่อนเปิดตลาด (สหกรณ์รายเดียวต้องได้รับอนุมัติทุกครั้ง) — ผู้ขายยังไม่เห็นรอบนี้ · อนุมัติแล้วเปิดรับข้อเสนอ ${esc(String(r.duration_minutes || ""))} นาที นับจากเวลาอนุมัติ</div>` : ""}
     ${r.cancel_reason ? `<div class="detail-line muted">เหตุผล: ${esc(r.cancel_reason)}</div>` : ""}`;
 }
 
@@ -306,6 +309,9 @@ async function renderDetail(roundId, role) {
           <button type="button" class="btn btn-decline btn-sm" data-decline="${esc(roundId)}">ปฏิเสธรอบนี้</button>
         </div>`;
     }
+    if (d.my_role === "exporter" && d.status === "pending_approval") {
+      actions += `<div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-withdraw-round="${esc(roundId)}">ถอนคำขอเปิดตลาด</button></div>`;
+    }
     if (d.my_role === "broker" && ["pending_exporter", "open", "allocating"].includes(d.status)) {
       actions += `<div class="action-row">${d.status === "allocating" ? `<button type="button" class="btn btn-ghost btn-sm" data-alloc-auto="${esc(roundId)}">คำนวณผลจัดสรรใหม่</button>` : ""}<button type="button" class="btn btn-decline btn-sm" data-cancel-round="${esc(roundId)}">ยกเลิกรอบ</button></div>`;
     }
@@ -359,6 +365,9 @@ document.getElementById("mainContainer").addEventListener("click", async (e) => 
     const id = b.dataset.accept;
     const sel = document.querySelector(`[data-accept-point="${CSS.escape(id)}"]`);
     await run(b, () => API.post(`/ricetrade/rounds/${id}/accept`, { receiving_point_id: sel ? sel.value : null }), (r) => `ตอบรับแล้ว — เปิดรับข้อเสนอถึง ${dt(r.closes_at)}`, reloadRoundLists);
+  } else if ((b = t("[data-withdraw-round]"))) {
+    if (!confirm("ถอนคำขอเปิดตลาดของความต้องการซื้อนี้? (รอบจะถูกยกเลิก)")) return;
+    await run(b, () => API.post(`/ricetrade/rounds/${b.dataset.withdrawRound}/withdraw`, {}), "ถอนคำขอแล้ว", reloadRoundLists);
   } else if ((b = t("[data-decline]"))) {
     const note = prompt("เหตุผลที่ปฏิเสธรอบนี้ (หยงจะเห็น)");
     if (note === null) return;
@@ -642,7 +651,7 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
     weight_tolerance_percent: v("rqTol") === "" ? null : Number(v("rqTol")),
     ...reqFeedBody(),
   };
-  const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`, loadExporter);
+  const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => (x.status === "pending_approval" ? `ส่ง ${x.round_no} ให้ทีมงานอนุมัติเปิดตลาดแล้ว — ผู้ขายจะเห็นเมื่ออนุมัติ` : `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`), loadExporter);
   if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); await initReqFeed(); }
   if (e.submitter) e.submitter.disabled = false;
 });

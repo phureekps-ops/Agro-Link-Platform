@@ -64,6 +64,15 @@ test('ระบบจัดซื้อปุ๋ย P2: เอกสารกำ
   const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const upload = async (o) => (await call(o.tok, 'POST', '/storage/upload', { purpose: 'supplier_compliance', filename: 'doc.png', content_type: 'image/png', file_base64: PNG, uploaded_by: 'test' }, 201)).file_id;
   const C = await org('Cooperative', 'สหกรณ์ผู้ซื้อปุ๋ย');
+  // สหกรณ์รายเดียวเปิดตลาด = รอทีมงานอนุมัติ (grant_market_open_approval.sql) — ชุดนี้ทดสอบขั้นหลังเปิดตลาด จึงอนุมัติทันที
+  const openReq = async (o, body, expect = 201) => {
+    const r = await call(o.tok, 'POST', '/ricetrade/requirements', body, expect);
+    if (r && r.status === 'pending_approval') {
+      const ok = await call(ADMIN, 'POST', `/admin/market-open-requests/${r.approval_request.request_id}/approve`, {});
+      return { ...r, status: 'open', starts_at: ok.opened_starts_at, closes_at: ok.opened_closes_at };
+    }
+    return r;
+  };
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, 'Buyer', 'Verified') ON CONFLICT DO NOTHING`, [C.id]);
   const S1 = await org('InputSupplier', 'ผู้ผลิตปุ๋ยมีทะเบียน');
   const S2 = await org('InputSupplier', 'ผู้ขายปุ๋ยไม่มีเอกสาร');
@@ -78,7 +87,7 @@ test('ระบบจัดซื้อปุ๋ย P2: เอกสารกำ
   await t.test('สินค้ากลุ่มปุ๋ยต้องมีเอกสารกำกับ · ผู้ขายยื่นเอกสาร (ต้องแนบไฟล์) · รอทีมงานตรวจ', async () => {
     assert.equal(urea.compliance_required, true);
     assert.equal(cm('FEED-CORN').compliance_required, false);
-    const r = await call(C.tok, 'POST', '/ricetrade/requirements', { commodity_id: urea.commodity_id, quantity: 300, delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
+    const r = await openReq(C, { commodity_id: urea.commodity_id, quantity: 300, delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
     rid = r.round_id;
     assert.equal((await call(C.tok, 'GET', `/ricetrade/rounds/${rid}`)).compliance_required, true);
     assert.equal((await call(S1.tok, 'PUT', `/ricetrade/rounds/${rid}/offer`, offer({}), 409)).error, 'license_required');
@@ -174,7 +183,7 @@ test('ระบบจัดซื้อปุ๋ย P2: เอกสารกำ
     const d = await call(C.tok, 'GET', `/ricetrade/rounds/${dp.round_id}`);
     assert.equal(d.offers[0].registration.doc_id, reg.doc_id);
     await call(ADMIN, 'POST', `/admin/supplier-compliance/${lic.doc_id}/review`, { decision: 'revoke', note: 'ใบอนุญาตถูกพักใช้' });
-    const r2 = await call(C.tok, 'POST', '/ricetrade/requirements', { commodity_id: urea.commodity_id, quantity: 100, delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
+    const r2 = await openReq(C, { commodity_id: urea.commodity_id, quantity: 100, delivery_from: day(0), delivery_to: day(30), duration_minutes: 60, receiving_point_id: pt.point_id }, 201);
     assert.equal((await call(S1.tok, 'PUT', `/ricetrade/rounds/${r2.round_id}/offer`, offer({ registration_doc_id: reg.doc_id }), 409)).error, 'license_required');
     const exp = await call(ADMIN, 'GET', '/admin/supplier-compliance?status=all');
     assert.equal(exp.find((x) => x.doc_id === lic.doc_id).status, 'revoked');
