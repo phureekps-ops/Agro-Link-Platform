@@ -38,6 +38,8 @@ const ERR = {
   invalid_max_mills: "จำนวนโรงสีสูงสุด 1–100", invalid_max_share_percent: "สัดส่วนสูงสุดต่อโรงสี 1–100%",
   exporter_must_be_another_org: "ผู้ส่งออกต้องเป็นองค์กรอื่น", lines_required: "ใส่ปริมาณอย่างน้อย 1 โรงสี",
   round_not_pending_approval: "รอบนี้ไม่ได้รอการอนุมัติแล้ว (ทีมงานอาจอนุมัติหรือไม่อนุมัติไปแล้ว)", request_not_pending: "คำขอนี้ไม่ได้รอการอนุมัติแล้ว",
+  market_standard_required: "ต้องแนบมาตรฐานสินค้า — เลือกจากรายการมาตรฐาน หรือแนบไฟล์มาตรฐานของท่าน", invalid_standard_ids: "มาตรฐานที่เลือกไม่มีในคลังแล้ว — โหลดหน้าใหม่",
+  invalid_standard_files: "แนบไฟล์มาตรฐานได้ไม่เกิน 3 ไฟล์", unsupported_content_type: "ไฟล์รองรับเฉพาะ PDF/JPG/PNG/WEBP", file_too_large: "ไฟล์ต้องไม่เกิน 5 MB",
   round_not_allocating: "รอบนี้ไม่อยู่ในขั้นจัดสรรแล้ว", round_not_pending_exporter: "รอบนี้ตอบรับ/ปฏิเสธไปแล้ว",
   not_broker: "องค์กรนี้ยังไม่มีบทบาทหยงที่ยืนยันแล้ว", not_exporter: "องค์กรนี้ยังไม่มีบทบาทผู้รับซื้อที่ยืนยันแล้ว",
   not_mill: "องค์กรนี้ยังไม่มีบทบาทโรงสีที่ยืนยันแล้ว", not_supplier: "องค์กรนี้ยังไม่มีบทบาทผู้ขายข้าว (โรงสี/สหกรณ์/ผู้รวบรวม) ที่ยืนยันแล้ว",
@@ -653,6 +655,14 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
     weight_tolerance_percent: v("rqTol") === "" ? null : Number(v("rqTol")),
     ...reqFeedBody(),
   };
+  // สหกรณ์ (ต้องผ่านทีมงานอนุมัติ): ต้องแนบมาตรฐานสินค้า — เลือกจากคลัง/ที่ระบบแนะนำ หรือแนบไฟล์เอง
+  if (ME && ME.roles && ME.roles.cooperative && window.AgroLinkMarketTerms) {
+    try { Object.assign(body, await AgroLinkMarketTerms.readPicker(document.getElementById("rqStandards"))); } catch (e2) {
+      toast(e2.message === "file_too_large" ? "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" : AgroLinkMarketTerms.ERR_STANDARD, true);
+      if (e.submitter) e.submitter.disabled = false;
+      return;
+    }
+  }
   const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => (x.status === "pending_approval" ? `ส่ง ${x.round_no} ให้ทีมงานอนุมัติเปิดตลาดแล้ว — ผู้ขายจะเห็นเมื่ออนุมัติ` : `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`), loadExporter);
   if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); await initReqFeed(); }
   if (e.submitter) e.submitter.disabled = false;
@@ -770,3 +780,20 @@ document.getElementById("transportList").addEventListener("click", async (e) => 
 loadMe().catch((err) => {
   document.getElementById("overviewSection").innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`;
 });
+
+// ---------- มาตรฐานสินค้าในฟอร์มความต้องการซื้อ (สหกรณ์ — grant_market_terms.sql) ----------
+let rqStdTimer = null;
+function refreshReqStandards() {
+  const box = document.getElementById("rqStandardsBox");
+  if (!box || !window.AgroLinkMarketTerms || !ME || !ME.roles || !ME.roles.cooperative) return;
+  box.hidden = false;
+  clearTimeout(rqStdTimer);
+  rqStdTimer = setTimeout(() => {
+    const g = (id) => (document.getElementById(id) ? document.getElementById(id).value : "");
+    AgroLinkMarketTerms.standardsPicker(document.getElementById("rqStandards"),
+      `${g("rqCommodity") ? `commodity_id=${encodeURIComponent(g("rqCommodity"))}` : "domain=rice"}&text=${encodeURIComponent(`${g("rqProduct")} ${g("rqVariety")} ${g("rqRiceType")}`)}&buyer_type=${encodeURIComponent(g("rqBuyerType"))}`);
+  }, 400);
+}
+["rqCommodity", "rqBuyerType", "rqRiceType"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshReqStandards); });
+["rqProduct", "rqVariety"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshReqStandards); });
+document.querySelectorAll('[data-page="exporter"]').forEach((x) => x.addEventListener("click", () => setTimeout(refreshReqStandards, 800)));

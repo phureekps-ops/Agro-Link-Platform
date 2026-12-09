@@ -209,6 +209,31 @@ test('เอกสารประกอบตลาด: สเปค มาต�
     await call(C.tok, 'POST', `/procurement/auction-requests/${a.request_id}/withdraw`, {});
   });
 
+  await t.test('ผู้ซื้อต้องแนบมาตรฐานสินค้าตอนขอเปิดตลาด: ไม่มีมาตรฐานที่ตรงสินค้า = ต้องเลือกจากคลังหรือแนบไฟล์เอง', async () => {
+    const mk = async () => call(C.tok, 'POST', '/procurement/rfqs', { title: `ถุงมือยางสำหรับกรีดยาง ${tag}`, category: 'other', quantity: 500, quantity_unit: 'คู่', delivery_location: 'สหกรณ์' }, 201);
+    const r = await mk();
+    const closes = new Date(Date.now() + 3600e3).toISOString();
+    assert.equal((await call(C.tok, 'GET', `/market-terms/standards?rfq_id=${r.rfq_id}`)).some((x) => x.suggested), false, 'ไม่มีมาตรฐานแนะนำ');
+    assert.equal((await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes }, 400)).error, 'market_standard_required');
+    assert.equal((await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes, market_standard_ids: [crypto.randomUUID()] }, 400)).error, 'invalid_standard_ids');
+    assert.equal((await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes, market_standard_files: [{ filename: 'x.exe', content_type: 'application/x-msdownload', file_base64: 'AAAA' }] }, 400)).error, 'unsupported_content_type');
+    // แนบไฟล์มาตรฐานของผู้ซื้อเอง
+    const a = await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes,
+      market_standard_files: [{ filename: 'glove-spec.pdf', content_type: 'application/pdf', file_base64: Buffer.from('%PDF-1.4\n%glove\n').toString('base64'), label: 'มาตรฐานถุงมือยาง (สเปคผู้ซื้อ)' }] }, 202);
+    const v = await call(C.tok, 'GET', `/market-terms/${a.request_id}`);
+    assert.equal(v.checklist.standards, true);
+    assert.deepEqual(v.attachments.map((x) => [x.kind, x.is_standard, x.label]), [['standard', true, 'มาตรฐานถุงมือยาง (สเปคผู้ซื้อ)']]);
+    await call(C.tok, 'POST', `/procurement/auction-requests/${a.request_id}/withdraw`, {});
+    // เลือกจากคลังเอง (แทนที่ระบบแนะนำ)
+    const r2 = await mk();
+    const a2 = await call(C.tok, 'POST', '/procurement/auctions', { rfq_id: r2.rfq_id, closes_at: closes, market_standard_ids: [STD] }, 202);
+    assert.deepEqual((await call(C.tok, 'GET', `/market-terms/${a2.request_id}`)).standards.map((x) => x.standard_id), [STD]);
+    // ภาพสินค้าแยกจากเอกสารมาตรฐาน: ไฟล์ภาพที่ระบุเป็นมาตรฐานไม่นับเป็นภาพสินค้า
+    const up = await call(C.tok, 'POST', `/market-terms/${a2.request_id}/files`, { filename: 'std.png', content_type: 'image/png', file_base64: PNG, kind: 'standard' }, 201);
+    assert.equal(up.checklist.product_image, false);
+    await call(C.tok, 'POST', `/procurement/auction-requests/${a2.request_id}/withdraw`, {});
+  });
+
   await t.test('อีเมล: แนบ PDF ข้อกำหนด + ไฟล์มาตรฐาน + ภาพสินค้า · สรุปสเปค/มาตรฐาน/เงื่อนไขในเนื้อหา', async () => {
     const sent = [];
     mail.setSender(async (m) => { sent.push(m); });

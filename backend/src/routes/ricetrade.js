@@ -1221,6 +1221,7 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
     row.approval_request = await MA.requestRound(client, {
       orgId: me, roundId: row.round_id, durationMinutes: v.duration, requestedStartsAt: v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt.toISOString() : null,
       conditions: Array.isArray(b.market_conditions) ? b.market_conditions : undefined,
+      standardIds: b.market_standard_ids, standardFiles: b.market_standard_files,
     });
   }
   for (const org of p.invited) {

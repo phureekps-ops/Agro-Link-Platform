@@ -353,12 +353,26 @@ async function loadPriceQuotes() {
   const el = document.getElementById("priceQuoteFormSection");
   try {
     const d = await AgroLinkBuyerAPI.get("/buyer/price-quotes");
-    el.innerHTML = d.items.map((item) => `
+    // ข้าวเปลือก / ข้าวสาร แยกตามกลุ่ม (หอมมะลิ หอมปทุมธานี ข้าวขาว ข้าวนึ่ง ข้าวเหนียว ข้าวกล้อง/ข้าวสี) + มาตรฐานอ้างอิงตามประกาศกระทรวงพาณิชย์
+    const field = (item) => `
       <div class="field">
         <label for="grade-${escapeHtml(item.grade_code)}">${escapeHtml(item.name_th)} (${escapeHtml(item.price_unit)})</label>
         <input type="number" min="0" step="0.01" id="grade-${escapeHtml(item.grade_code)}" data-grade-code="${escapeHtml(item.grade_code)}" value="${item.quoted_price !== null ? item.quoted_price : ""}" placeholder="ยังไม่ประกาศราคา" />
-      </div>
-    `).join("");
+        ${item.standard_ref ? `<div style="font-size:11.5px; color:var(--gray-500); margin-top:3px;">📏 ${escapeHtml(item.standard_ref)}</div>` : ""}
+      </div>`;
+    const heading = (t, big) => `<div class="field full" style="margin:${big ? "14px" : "6px"} 0 0;"><div style="font-weight:700; font-size:${big ? "15px" : "13.5px"}; color:var(--green-900);">${t}</div></div>`;
+    let html = ""; let form = null; let group = null;
+    d.items.forEach((item) => {
+      const f = item.product_form || "paddy";
+      if (f !== form) {
+        form = f; group = null;
+        html += heading(f === "milled" ? "🍚 ข้าวสาร" : "🌾 ข้าวเปลือก", true);
+        if (f === "milled") html += `<div class="field full" style="font-size:12px; color:var(--gray-500); margin:0;">ชนิดข้าวสารตามตารางราคาที่ตลาดซื้อขาย · มาตรฐานอ้างอิงตามประกาศกระทรวงพาณิชย์ · ประกาศเฉพาะชนิดที่รับซื้อ (เว้นว่าง = ไม่ประกาศ)</div>`;
+      }
+      if (f === "milled" && item.group_th && item.group_th !== group) { group = item.group_th; html += heading(escapeHtml(group), false); }
+      html += field(item);
+    });
+    el.innerHTML = html;
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดราคารับซื้อไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }

@@ -566,7 +566,11 @@ router.get('/rice-prices', async (req, res, next) => {
   try {
     const grades = await withSessionContext('farmer', subjectId, async (client) => {
       const gradeRows = await client.query(
-        'SELECT grade_code, name_th FROM registry.rice_grade_ref ORDER BY sort_order',
+        // ข้าวเปลือกทุกชนิด + ข้าวสารเฉพาะชนิดที่มีผู้รับซื้อประกาศราคาอยู่ (grant_rice_milled_grades.sql)
+        `SELECT g.grade_code, g.name_th, g.product_form, g.group_th, g.standard_ref FROM registry.rice_grade_ref g
+          WHERE g.product_form = 'paddy'
+             OR EXISTS (SELECT 1 FROM marketplace.buy_price_quote q WHERE q.grade_code = g.grade_code AND q.is_active)
+          ORDER BY (g.product_form = 'milled'), g.sort_order`,
       );
       const quoteRows = await client.query(
         `SELECT q.grade_code, q.org_id, o.org_name, q.quoted_price, q.price_unit, q.updated_at
@@ -588,6 +592,9 @@ router.get('/rice-prices', async (req, res, next) => {
       return gradeRows.rows.map((g) => ({
         grade_code: g.grade_code,
         name_th: g.name_th,
+        product_form: g.product_form,
+        group_th: g.group_th,
+        standard_ref: g.standard_ref,
         quotes: quotesByGrade[g.grade_code] || [],
       }));
     });

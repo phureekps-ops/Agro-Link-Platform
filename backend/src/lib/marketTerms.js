@@ -59,12 +59,15 @@ function cleanConditions(list) {
   });
 }
 const specComplete = (s) => !!(s && s.name && ((s.parameters && s.parameters.length) || s.description || s.standard_reference));
-const isImage = (a) => /^image\//.test(a.content_type || '');
+const isImage = (a) => /^image\//.test(a.content_type || '') && a.kind !== 'standard';
+const isStdDoc = (a) => a.kind === 'standard';
+const FILE_KINDS = ['image', 'standard', 'other'];
 /** รายการที่ต้องครบก่อนทีมงานตั้งตลาด (นอกจากรายชื่อผู้ขายที่เชิญ — ตรวจใน marketApproval.approve) */
 function checklist(t) {
   return {
     spec: specComplete(t.spec),
-    standards: (t.standard_ids || []).length > 0,
+    // มาตรฐานจากคลัง หรือไฟล์มาตรฐานสินค้าที่ผู้ซื้อแนบเอง (เช่น มอก./สเปคโรงงาน)
+    standards: (t.standard_ids || []).length > 0 || (t.attachments || []).some(isStdDoc),
     conditions: (t.conditions || []).length > 0,
     product_image: (t.attachments || []).some(isImage),
   };
@@ -91,7 +94,7 @@ async function subjectOf(c, q) {
   )).rows[0];
   return {
     kind: q.kind, round: r, title: r.product_description, category: null, domain: r.commodity_domain || 'rice', commodity_code: r.commodity_code,
-    hay: `${r.product_description} ${r.commodity_name || ''} ${r.variety || ''} ${r.rice_type || ''}`,
+    hay: `${r.product_description} ${r.commodity_name || ''} ${r.variety || ''} ${r.rice_type || ''}${r.buyer_type === 'export' ? ' ส่งออก export' : ''}`,
   };
 }
 
@@ -153,7 +156,68 @@ async function initialContent(c, q, sub) {
 }
 
 /** สร้างเอกสารประกอบตลาดตอนขอเปิดตลาด (ธุรกรรมเดียวกัน) */
-async function init(c, q, { conditions } = {}) {
+async function validIds(c, list) {
+  if (!Array.isArray(list) || list.length > 20 || !list.every((x) => UUID_RE.test(str(x)))) throw httpErr(400, 'invalid_standard_ids');
+  const ids = [...new Set(list.map(String))];
+  const n = ids.length ? (await c.query('SELECT count(*)::int AS n FROM procurement.market_standard WHERE standard_id = ANY ($1::uuid[]) AND active', [ids])).rows[0].n : 0;
+  if (n !== ids.length) throw httpErr(400, 'invalid_standard_ids');
+  return ids;
+}
+function decodeFiles(files) {
+  // eslint-disable-next-line global-require
+  const storage = require('./storage');
+  if (files === undefined || files === null) return [];
+  if (!Array.isArray(files) || files.length > 3) throw httpErr(400, 'invalid_standard_files', { max: 3 });
+  return files.map((f) => {
+    const name = str(f && f.filename).slice(0, 200);
+    const contentType = str(f && f.content_type);
+    if (!name) throw httpErr(400, 'missing_filename');
+    let buf;
+    try { buf = storage.decodeBase64Payload(String((f && f.file_base64) || ''), contentType); } catch (e) { throw httpErr(400, e.message); }
+    return { name, contentType, buf, label: str(f.label).slice(0, 200) || `มาตรฐานสินค้า: ${name}` };
+  });
+}
+
+/**
+ * ผู้ซื้อต้องแนบมาตรฐานสินค้าตอนขอเปิดตลาด — ตรวจก่อนบันทึกคำขอ
+ *   standardIds = มาตรฐานจากคลังที่ผู้ซื้อเลือก (ไม่ส่ง = ใช้ที่ระบบแนะนำตามสินค้า) · standardFiles = ไฟล์มาตรฐานที่ผู้ซื้อแนบเอง (≤ 3)
+ *   ไม่มีทั้งสองอย่าง (และไม่มีชุดเดิมจากคำขอก่อนหน้า) = 400 market_standard_required
+ */
+async function checkRequestStandards(c, q, { standardIds, standardFiles } = {}) {
+  const files = decodeFiles(standardFiles);
+  let ids;
+  if (standardIds !== undefined && standardIds !== null) ids = await validIds(c, standardIds);
+  else ids = await matchStandards(c, await subjectOf(c, q));
+  if (!ids.length && !files.length) {
+    const key = q.kind === 'rfq_auction' ? 'rfq_id' : 'round_id';
+    const prev = (await c.query(
+      `SELECT 1 FROM procurement.market_terms t JOIN procurement.market_open_request r ON r.request_id = t.request_id
+        WHERE r.${key} = $1 AND (cardinality(t.standard_ids) > 0 OR t.attachments @> '[{"kind":"standard"}]') LIMIT 1`, [q[key]],
+    )).rows[0];
+    if (!prev) throw httpErr(400, 'market_standard_required');
+  }
+  return { ids: standardIds !== undefined && standardIds !== null ? ids : null, files };
+}
+
+async function saveFiles(c, files, { subjectType, subjectId, by, kind }) {
+  // eslint-disable-next-line global-require
+  const storage = require('./storage');
+  const out = [];
+  for (const f of files) {
+    // eslint-disable-next-line no-await-in-loop
+    const saved = await storage.saveFile(f.buf, { originalFilename: f.name, contentType: f.contentType });
+    // eslint-disable-next-line no-await-in-loop
+    const row = (await c.query(
+      `INSERT INTO storage.file_object (owner_subject_type, owner_subject_id, purpose, original_filename, content_type, byte_size, sha256_hash, storage_path, uploaded_by)
+       VALUES ($1, $2, 'market_terms', $3, $4, $5, $6, $7, $8) RETURNING file_id`,
+      [subjectType, subjectId || null, f.name, f.contentType, saved.byteSize, saved.sha256Hash, saved.storagePath, by],
+    )).rows[0];
+    out.push({ file_id: row.file_id, name: f.name, label: f.label, content_type: f.contentType, byte_size: saved.byteSize, added_by: subjectType === 'platform' ? 'admin' : 'buyer', kind });
+  }
+  return out;
+}
+
+async function init(c, q, { conditions, standards } = {}) {
   const extra = conditions ? cleanConditions(conditions) : [];
   const key = q.kind === 'rfq_auction' ? 'rfq_id' : 'round_id';
   const prev = (await c.query(
@@ -167,6 +231,11 @@ async function init(c, q, { conditions } = {}) {
     const sub = await subjectOf(c, q);
     const ini = await initialContent(c, q, sub);
     spec = ini.spec; conds = ini.conditions; stdIds = await matchStandards(c, sub);
+  }
+  // มาตรฐานที่ผู้ซื้อเลือก/แนบมากับคำขอ (checkRequestStandards)
+  if (standards && standards.ids) stdIds = standards.ids;
+  if (standards && standards.files && standards.files.length) {
+    atts = [...atts, ...await saveFiles(c, standards.files, { subjectType: 'organization', subjectId: q.org_id, by: `org:${q.org_id}`, kind: 'standard' })].slice(0, MAX_FILES);
   }
   await c.query(
     `INSERT INTO procurement.market_terms (request_id, spec, conditions, standard_ids, attachments, updated_by)
@@ -222,10 +291,7 @@ async function update(c, q, body, by) {
   const conditions = body.conditions !== undefined ? cleanConditions(body.conditions) : t.conditions;
   let ids = t.standard_ids;
   if (body.standard_ids !== undefined) {
-    if (!Array.isArray(body.standard_ids) || body.standard_ids.length > 20 || !body.standard_ids.every((x) => UUID_RE.test(str(x)))) throw httpErr(400, 'invalid_standard_ids');
-    ids = [...new Set(body.standard_ids.map(String))];
-    const n = ids.length ? (await c.query('SELECT count(*)::int AS n FROM procurement.market_standard WHERE standard_id = ANY ($1::uuid[]) AND active', [ids])).rows[0].n : 0;
-    if (n !== ids.length) throw httpErr(400, 'invalid_standard_ids');
+    ids = await validIds(c, body.standard_ids);
   }
   await c.query(
     'UPDATE procurement.market_terms SET spec = $2, conditions = $3, standard_ids = $4, updated_by = $5, updated_at = now() WHERE request_id = $1',
@@ -251,7 +317,9 @@ async function addFile(c, q, body, { subjectType, subjectId, by }) {
     [subjectType, subjectId || null, name, contentType, saved.byteSize, saved.sha256Hash, saved.storagePath, by],
   )).rows[0];
   const label = str(body.label).slice(0, 200) || name;
-  const att = { file_id: f.file_id, name, label, content_type: contentType, byte_size: saved.byteSize, added_by: subjectType === 'platform' ? 'admin' : 'buyer' };
+  // kind: image = ภาพสินค้า · standard = เอกสารมาตรฐานสินค้า · other = เอกสารอื่น (ไม่ระบุ = ตามชนิดไฟล์)
+  const kind = FILE_KINDS.includes(body.kind) ? body.kind : (/^image\//.test(contentType) ? 'image' : 'other');
+  const att = { file_id: f.file_id, name, label, content_type: contentType, byte_size: saved.byteSize, added_by: subjectType === 'platform' ? 'admin' : 'buyer', kind };
   await c.query(
     'UPDATE procurement.market_terms SET attachments = attachments || $2::jsonb, updated_by = $3, updated_at = now() WHERE request_id = $1',
     [q.request_id, JSON.stringify([att]), by],
@@ -318,7 +386,7 @@ async function view(c, q, role) {
   return {
     request_id: q.request_id, role, editable: role !== 'seller' && q.status === 'pending', status: q.status, kind: q.kind, market,
     spec: t.spec, conditions: t.conditions.map((x) => ({ ...x, topic_th: TOPICS[x.topic] || TOPICS.other })), standards: standards.map((s) => ({ ...s, kind_th: KIND_TH[s.kind] || s.kind })),
-    attachments: (t.attachments || []).map((a) => ({ ...a, is_image: isImage(a) })), finalized_at: t.finalized_at, content_sha256: t.content_sha256, updated_at: t.updated_at,
+    attachments: (t.attachments || []).map((a) => ({ ...a, is_image: isImage(a), is_standard: isStdDoc(a) })), finalized_at: t.finalized_at, content_sha256: t.content_sha256, updated_at: t.updated_at,
     checklist: checklist(t),
   };
 }
@@ -335,11 +403,26 @@ async function fileOf(c, q, fileId) {
 }
 
 /** คลังมาตรฐาน (ทุกบทบาทอ่านได้) · suggested = ตรงกับสินค้าของคำขอ */
-async function listStandards(c, { q = '', requestId = null, all = false } = {}) {
+async function listStandards(c, { q = '', requestId = null, all = false, rfqId = null, commodityId = null, text = '', buyerType = '', domain = '' } = {}) {
   let suggested = [];
   if (requestId && UUID_RE.test(requestId)) {
     const req = (await c.query('SELECT * FROM procurement.market_open_request WHERE request_id = $1', [requestId])).rows[0];
     if (req) suggested = await matchStandards(c, await subjectOf(c, req));
+  } else if (rfqId && UUID_RE.test(rfqId)) {
+    // ก่อนขอเปิดประมูล: แนะนำตามประกาศ RFQ
+    if ((await c.query('SELECT 1 FROM procurement.rfq WHERE rfq_id = $1', [rfqId])).rows[0]) suggested = await matchStandards(c, await subjectOf(c, { kind: 'rfq_auction', rfq_id: rfqId }));
+  } else if (commodityId && UUID_RE.test(commodityId)) {
+    // ก่อนเปิดความต้องการซื้อ: แนะนำตามสินค้าในตลาดข้าว/วัตถุดิบ/ปุ๋ย
+    const cm = (await c.query('SELECT code, name_th, domain FROM procurement.commodity WHERE commodity_id = $1', [commodityId])).rows[0];
+    if (cm) {
+      suggested = await matchStandards(c, {
+        commodity_code: cm.code, domain: cm.domain || 'rice', category: null,
+        hay: `${str(text).slice(0, 300)} ${cm.name_th}${buyerType === 'export' ? ' ส่งออก export' : ''}`,
+      });
+    }
+  } else if (['rice', 'feed', 'fertilizer'].includes(domain)) {
+    // ความต้องการซื้อข้าวที่ไม่ได้เลือกรหัสสินค้า (ข้าวเป็นค่าเริ่มต้นของตลาด)
+    suggested = await matchStandards(c, { commodity_code: null, domain, category: null, hay: `${str(text).slice(0, 300)} ข้าว${buyerType === 'export' ? ' ส่งออก export' : ''}` });
   }
   const rows = (await c.query(
     `SELECT ${STD_COLS}, s.commodity_codes, s.domains, s.rfq_categories, s.keywords, s.active, s.updated_at
@@ -416,5 +499,5 @@ async function setStandardFile(c, id, body, by) {
 }
 
 module.exports = {
-  TOPICS, KIND_TH, checklist, cleanConditions, init, access, update, addFile, removeFile, finalize, view, fileOf, listStandards, saveStandard, setStandardFile, httpErr, specComplete,
+  TOPICS, KIND_TH, checklist, cleanConditions, checkRequestStandards, init, access, update, addFile, removeFile, finalize, view, fileOf, listStandards, saveStandard, setStandardFile, httpErr, specComplete,
 };

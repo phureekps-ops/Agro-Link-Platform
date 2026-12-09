@@ -947,6 +947,7 @@ router.post('/auctions', async (req, res, next) => {
         const conds = (req.body || {}).market_conditions;
         const request = await MA.requestRfqAuction(client, {
           orgId: subject.subjectId, rfqId, durationMinutes: minutes, bidVisibility, conditions: Array.isArray(conds) ? conds : undefined,
+          standardIds: (req.body || {}).market_standard_ids, standardFiles: (req.body || {}).market_standard_files,
         });
         await logAccess(client, 'write', 'procurement.market_open_request', request.request_id);
         return { request };

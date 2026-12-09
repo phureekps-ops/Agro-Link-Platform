@@ -12,27 +12,30 @@ const httpErr = (status, error, extra = {}) => Object.assign(new Error(error), {
 const needsApproval = (c, orgId) => CP.isCooperative(c, orgId);
 
 // ทุกคำขอมีเอกสารประกอบตลาด (สเปค มาตรฐาน เงื่อนไขของผู้ซื้อ — lib/marketTerms.js) · conditions = เงื่อนไขเพิ่มเติมที่ผู้ซื้อกรอกมาพร้อมคำขอ
-async function requestRfqAuction(c, { orgId, rfqId, durationMinutes, bidVisibility, conditions }) {
+async function requestRfqAuction(c, { orgId, rfqId, durationMinutes, bidVisibility, conditions, standardIds, standardFiles }) {
   if (conditions) MT.cleanConditions(conditions); // ตรวจก่อนบันทึกคำขอ
   const pending = (await c.query(`SELECT request_id FROM procurement.market_open_request WHERE rfq_id = $1 AND status = 'pending'`, [rfqId])).rows[0];
   if (pending) throw httpErr(409, 'auction_request_pending');
+  // ผู้ซื้อต้องแนบมาตรฐานสินค้า (เลือกจากคลัง/ที่ระบบแนะนำ หรือแนบไฟล์เอง)
+  const standards = await MT.checkRequestStandards(c, { kind: 'rfq_auction', rfq_id: rfqId }, { standardIds, standardFiles });
   const row = (await c.query(
     `INSERT INTO procurement.market_open_request (kind, org_id, rfq_id, duration_minutes, bid_visibility)
      VALUES ('rfq_auction', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, bid_visibility, created_at, rfq_id, org_id`,
     [orgId, rfqId, durationMinutes, bidVisibility],
   )).rows[0];
-  await MT.init(c, row, { conditions });
+  await MT.init(c, row, { conditions, standards });
   return row;
 }
 
-async function requestRound(c, { orgId, roundId, durationMinutes, requestedStartsAt, conditions }) {
+async function requestRound(c, { orgId, roundId, durationMinutes, requestedStartsAt, conditions, standardIds, standardFiles }) {
   if (conditions) MT.cleanConditions(conditions);
+  const standards = await MT.checkRequestStandards(c, { kind: 'sourcing_round', round_id: roundId }, { standardIds, standardFiles });
   const row = (await c.query(
     `INSERT INTO procurement.market_open_request (kind, org_id, round_id, duration_minutes, requested_starts_at)
      VALUES ('sourcing_round', $1, $2, $3, $4) RETURNING request_id, kind, status, duration_minutes, created_at, round_id, org_id`,
     [orgId, roundId, durationMinutes, requestedStartsAt],
   )).rows[0];
-  await MT.init(c, row, { conditions });
+  await MT.init(c, row, { conditions, standards });
   return row;
 }
 

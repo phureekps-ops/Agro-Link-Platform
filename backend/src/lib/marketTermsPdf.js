@@ -83,7 +83,8 @@ function renderDoc(v, images) {
   }
 
   section('มาตรฐานสินค้าที่ใช้');
-  if (!v.standards.length) text('ไม่มีมาตรฐานจากหน่วยงานกำหนดเพิ่มเติม — ใช้สเปคและเงื่อนไขในเอกสารนี้', { size: 10.5, color: '#55605a' });
+  const stdDocs = (v.attachments || []).filter((x) => x.is_standard);
+  if (!v.standards.length && !stdDocs.length) text('ไม่มีมาตรฐานจากหน่วยงานกำหนดเพิ่มเติม — ใช้สเปคและเงื่อนไขในเอกสารนี้', { size: 10.5, color: '#55605a' });
   v.standards.forEach((st, i) => {
     if (doc.y > doc.page.height - 90) doc.addPage();
     text(`${i + 1}. ${st.code} — ${st.title}`, { bold: true, size: 10.5 });
@@ -92,6 +93,8 @@ function renderDoc(v, images) {
     if (st.url) text(`ข้อมูลเพิ่มเติม: ${st.url}`, { size: 9.5, color: '#1f5fa8', indent: 12 });
     if (st.file_id) text(`เอกสารมาตรฐานแนบ: ${st.file_name || 'ไฟล์ PDF'}`, { size: 9.5, color: '#55605a', indent: 12 });
   });
+
+  stdDocs.forEach((d, i) => text(`${v.standards.length + i + 1}. ${d.label || d.name} (เอกสารมาตรฐานที่ผู้ซื้อแนบ: ${d.name})`, { bold: true, size: 10.5 }));
 
   section('เงื่อนไขเพิ่มเติมของผู้ซื้อ');
   if (!v.conditions.length) text('ไม่มี', { size: 10.5, color: '#55605a' });

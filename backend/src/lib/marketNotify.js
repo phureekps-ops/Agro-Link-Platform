@@ -76,6 +76,8 @@ function termsLines(v) {
     out.push('มาตรฐานที่ใช้:');
     v.standards.forEach((x) => out.push(`  • ${x.code} — ${x.title}${x.url ? ` (${x.url})` : ''}`));
   } else if (sp.standard_reference) out.push(`มาตรฐานอ้างอิง: ${sp.standard_reference}`);
+  const stdDocs = (v.attachments || []).filter((a) => a.is_standard);
+  if (stdDocs.length) out.push(`เอกสารมาตรฐานที่ผู้ซื้อแนบ: ${stdDocs.map((a) => a.label || a.name).join(', ')} (แนบมากับอีเมลนี้)`);
   if (v.conditions.length) {
     out.push('เงื่อนไขเพิ่มเติม:');
     v.conditions.forEach((x) => out.push(`  • ${x.topic_th}: ${x.text.length > 300 ? `${x.text.slice(0, 300)}…` : x.text}`));

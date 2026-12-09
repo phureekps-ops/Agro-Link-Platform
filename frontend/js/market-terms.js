@@ -113,9 +113,12 @@
             <td><button class="mt-btn mt-del" data-pdel="${i}" title="ลบ">✕</button></td></tr>`).join("")}</table>
         <button class="mt-btn" data-padd style="margin-top:6px">+ เพิ่มค่าคุณภาพ</button>`;
     }
+    const stdDocs = () => v.attachments.filter((a) => a.is_standard);
+    const stdDocsHtml = () => stdDocs().map((a) => `<div class="mt-std"><strong>📄 ${esc(a.label || a.name)}</strong> <span class="mt-muted">· เอกสารมาตรฐานที่ผู้ซื้อแนบ</span>
+        <div class="mt-row"><button class="mt-btn" data-dl="${esc(a.file_id)}" data-name="${esc(a.name)}">ดาวน์โหลด ${esc(a.name)}</button>${v.editable ? `<a href="#" class="mt-del" data-fdel="${esc(a.file_id)}">ลบ</a>` : ""}</div></div>`).join("");
     function stdView(list) {
-      if (!list.length) return `<div class="mt-muted">ยังไม่มีมาตรฐานสินค้า</div>`;
-      return list.map((s) => `<div class="mt-std"><strong>${esc(s.code)}</strong> — ${esc(s.title)}
+      if (!list.length && !stdDocs().length) return `<div class="mt-muted">ยังไม่มีมาตรฐานสินค้า</div>`;
+      return stdDocsHtml() + list.map((s) => `<div class="mt-std"><strong>${esc(s.code)}</strong> — ${esc(s.title)}
         <div class="mt-muted">${esc(s.kind_th || "")}${s.issuer ? ` · ${esc(s.issuer)}` : ""}</div>
         ${s.summary ? `<div style="white-space:pre-wrap;font-size:13px">${esc(s.summary)}</div>` : ""}
         <div class="mt-row">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">ข้อมูลจากหน่วยงาน ↗</a>` : ""}
@@ -123,7 +126,7 @@
     }
     function stdEdit() {
       const rows = lib.slice().sort((a, b) => (picked.has(b.standard_id) - picked.has(a.standard_id)) || (b.suggested - a.suggested));
-      return `<div class="mt-muted">⭐ = ระบบแนะนำ (ตรงกับสินค้านี้) · ไม่มีในรายการ? ทีมงานเพิ่มได้ที่ "คลังมาตรฐานสินค้า"</div>
+      return `${stdDocsHtml()}<div class="mt-muted">⭐ = ระบบแนะนำ (ตรงกับสินค้านี้) · ไม่มีในรายการ? แนบไฟล์มาตรฐานของท่านในข้อ 4 (ประเภท "เอกสารมาตรฐานสินค้า") หรือแจ้งทีมงานเพิ่มในคลัง</div>
         <div style="max-height:220px;overflow:auto;border:1px solid #e5ece6;border-radius:8px;margin-top:4px">
         ${rows.map((s) => `<label style="display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #f1f4f2"><input type="checkbox" data-std="${esc(s.standard_id)}" ${picked.has(s.standard_id) ? "checked" : ""}>
           <span>${s.suggested ? "⭐ " : ""}<strong>${esc(s.code)}</strong> — ${esc(s.title)}<br><span class="mt-muted">${esc(s.kind_th || "")}${s.issuer ? ` · ${esc(s.issuer)}` : ""}${s.file_id ? " · 📄 มีไฟล์" : ""}</span></span></label>`).join("") || '<div class="mt-muted" style="padding:8px">คลังมาตรฐานยังว่าง</div>'}</div>`;
@@ -140,12 +143,13 @@
         <button class="mt-btn" data-cadd>+ เพิ่มเงื่อนไข</button>`;
     }
     function attView() {
-      const imgs = v.attachments.filter((a) => a.is_image); const docs = v.attachments.filter((a) => !a.is_image);
+      const imgs = v.attachments.filter((a) => a.is_image); const docs = v.attachments.filter((a) => !a.is_image && !a.is_standard);
       return `${imgs.length ? `<div class="mt-imgs">${imgs.map((a) => `<div class="mt-img"><img data-thumb="${esc(a.file_id)}" alt="${esc(a.label || a.name)}"><div class="mt-muted">${esc(a.label || a.name)}${v.editable ? ` <a href="#" class="mt-del" data-fdel="${esc(a.file_id)}">ลบ</a>` : ""}</div></div>`).join("")}</div>` : `<div class="mt-muted">ยังไม่มีภาพสินค้า</div>`}
         ${docs.length ? `<div style="margin-top:6px">${docs.map((a) => `<div class="mt-row"><button class="mt-btn" data-dl="${esc(a.file_id)}" data-name="${esc(a.name)}">📄 ${esc(a.label || a.name)}</button>${v.editable ? `<a href="#" class="mt-del" data-fdel="${esc(a.file_id)}">ลบ</a>` : ""}</div>`).join("")}</div>` : ""}
-        ${v.editable ? `<div class="mt-row" style="margin-top:8px"><input type="file" data-file accept="image/png,image/jpeg,image/webp,application/pdf">
+        ${v.editable ? `<div class="mt-row" style="margin-top:8px"><select class="mt-in" data-fkind><option value="image">ภาพสินค้า</option><option value="standard">เอกสารมาตรฐานสินค้า</option><option value="other">เอกสารอื่น</option></select>
+          <input type="file" data-file accept="image/png,image/jpeg,image/webp,application/pdf">
           <input class="mt-in" data-flabel placeholder="คำอธิบาย เช่น ภาพกระสอบด้านหน้า" maxlength="200" style="flex:1;min-width:200px"><button class="mt-btn" data-fup>อัปโหลด</button></div>
-          <div class="mt-muted">ภาพสินค้า (JPG/PNG/WEBP) อย่างน้อย 1 ภาพ · เอกสารสเปคของผู้ซื้อ (PDF) · ไฟล์ละไม่เกิน 5 MB · สูงสุด 10 ไฟล์</div>` : ""}`;
+          <div class="mt-muted">ภาพสินค้า (JPG/PNG/WEBP) อย่างน้อย 1 ภาพ · เอกสารมาตรฐานสินค้า เช่น มอก./สเปคโรงงาน (PDF) · เอกสารอื่น · ไฟล์ละไม่เกิน 5 MB · สูงสุด 10 ไฟล์</div>` : ""}`;
     }
 
     function render() {
@@ -218,15 +222,44 @@
           if (!f) { msg("เลือกไฟล์ก่อน", true); return; }
           if (f.size > 5 * 1024 * 1024) { msg(ERR.file_too_large, true); return; }
           const label = back.querySelector("[data-flabel]").value.trim();
+          const kind = back.querySelector("[data-fkind]").value;
           t.disabled = true; msg("กำลังอัปโหลด…");
           const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
           await save(true); // เก็บสิ่งที่แก้ไว้ก่อน
-          v = await req("POST", `/market-terms/${requestId}/files`, { filename: f.name, content_type: f.type, file_base64: b64, label: label || undefined });
+          v = await req("POST", `/market-terms/${requestId}/files`, { filename: f.name, content_type: f.type, file_base64: b64, label: label || undefined, kind });
           render(); msg("อัปโหลดแล้ว");
         }
       } catch (err) { msg(errText(err), true); if (t.disabled !== undefined) t.disabled = false; }
     });
     render();
+  }
+
+  // ---------- ตัวเลือก "แนบมาตรฐานสินค้า" ในฟอร์มขอเปิดตลาดของผู้ซื้อ (บังคับ) ----------
+  // query: "rfq_id=..." หรือ "commodity_id=...&text=...&buyer_type=..." · ที่ระบบแนะนำ (⭐) ติ๊กไว้ให้
+  async function standardsPicker(el, query) {
+    ensureCss();
+    el.innerHTML = '<div class="mt-muted">กำลังโหลดมาตรฐานสินค้า…</div>';
+    let list = [];
+    try { list = await req("GET", `/market-terms/standards?${query}`); } catch (e) { list = []; }
+    list.sort((a, b) => (b.suggested - a.suggested) || String(a.code).localeCompare(String(b.code), "th"));
+    const sug = list.filter((x) => x.suggested).length;
+    el.innerHTML = `
+      <div class="mt-muted" style="margin-bottom:4px">${sug ? `⭐ ระบบแนะนำ ${sug} รายการตามสินค้านี้ (ติ๊กไว้ให้แล้ว) — เพิ่ม/ลดได้` : "ไม่พบมาตรฐานที่ตรงกับสินค้านี้ในคลัง — เลือกจากรายการหรือแนบไฟล์มาตรฐานของท่าน"}</div>
+      <div style="max-height:180px;overflow:auto;border:1px solid #e5ece6;border-radius:8px;background:#fff">
+        ${list.map((x) => `<label style="display:flex;gap:8px;padding:5px 8px;border-bottom:1px solid #f1f4f2;font-size:13px"><input type="checkbox" data-pk-std="${esc(x.standard_id)}" ${x.suggested ? "checked" : ""}>
+          <span>${x.suggested ? "⭐ " : ""}<strong>${esc(x.code)}</strong> — ${esc(x.title)}<br><span class="mt-muted">${esc(x.kind_th || "")}${x.issuer ? ` · ${esc(x.issuer)}` : ""}</span></span></label>`).join("") || '<div class="mt-muted" style="padding:8px">คลังมาตรฐานยังว่าง</div>'}
+      </div>
+      <div class="mt-row" style="margin-top:6px"><span class="mt-muted">หรือแนบไฟล์มาตรฐานของท่าน (PDF/ภาพ ≤ 5 MB สูงสุด 3 ไฟล์ เช่น มอก. สเปคโรงงาน):</span>
+        <input type="file" data-pk-file multiple accept="application/pdf,image/png,image/jpeg,image/webp"></div>`;
+  }
+  /** อ่านค่าที่เลือก → { market_standard_ids, market_standard_files } · ไม่มีเลย = Error("market_standard_required") */
+  async function readPicker(el) {
+    const ids = [...el.querySelectorAll("[data-pk-std]:checked")].map((x) => x.dataset.pkStd);
+    const files = [...((el.querySelector("[data-pk-file]") || {}).files || [])].slice(0, 3);
+    for (const f of files) if (f.size > 5 * 1024 * 1024) throw new Error("file_too_large");
+    const enc = await Promise.all(files.map((f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ filename: f.name, content_type: f.type, file_base64: r.result }); r.onerror = rej; r.readAsDataURL(f); })));
+    if (!ids.length && !enc.length) throw new Error("market_standard_required");
+    return { market_standard_ids: ids, market_standard_files: enc.length ? enc : undefined };
   }
 
   async function checklist(requestId) {
@@ -240,5 +273,5 @@
     e.preventDefault();
     open(b.dataset.mtOpen, { onChange: () => b.dispatchEvent(new CustomEvent("mt-changed", { bubbles: true, detail: { requestId: b.dataset.mtOpen } })) });
   });
-  window.AgroLinkMarketTerms = { open, checklist, CHECK };
+  window.AgroLinkMarketTerms = { open, checklist, CHECK, standardsPicker, readPicker, ERR_STANDARD: "ต้องแนบมาตรฐานสินค้า — เลือกจากรายการมาตรฐาน หรือแนบไฟล์มาตรฐานของท่าน" };
 }());

@@ -447,18 +447,20 @@ router.get('/price-quotes', async (req, res, next) => {
   try {
     const items = await withSessionContext('organization', subjectId, async (client) => {
       const result = await client.query(
-        `SELECT g.grade_code, g.name_th, g.sort_order,
+        `SELECT g.grade_code, g.name_th, g.sort_order, g.product_form, g.group_th, g.standard_ref,
                 q.quoted_price, q.price_unit, q.is_active, q.updated_at
            FROM registry.rice_grade_ref g
            LEFT JOIN marketplace.buy_price_quote q
              ON q.grade_code = g.grade_code AND q.org_id = $1
-          ORDER BY g.sort_order`,
+          ORDER BY (g.product_form = 'milled'), g.sort_order`,
         [subjectId],
       );
       await logAccess(client, 'read', 'marketplace.buy_price_quote', subjectId);
       return result.rows.map((r) => ({
         grade_code: r.grade_code,
         name_th: r.name_th,
+        // ข้าวเปลือก/ข้าวสาร + กลุ่ม + มาตรฐานอ้างอิง (grant_rice_milled_grades.sql)
+        product_form: r.product_form, group_th: r.group_th, standard_ref: r.standard_ref,
         quoted_price: r.is_active === false ? null : (r.quoted_price === null ? null : r.quoted_price),
         price_unit: r.price_unit || 'บาท/ตัน',
         updated_at: r.updated_at,

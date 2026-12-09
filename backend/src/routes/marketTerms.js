@@ -6,7 +6,8 @@ const MT = require('../lib/marketTerms');
 
 /**
  * เอกสารประกอบตลาดประมูล: สเปค มาตรฐานสินค้า เงื่อนไขเพิ่มเติมของผู้ซื้อ (db/grant_market_terms.sql · lib/marketTerms.js) · mount ที่ /market-terms
- *   GET    /market-terms/standards?q=&request_id=      คลังมาตรฐาน (suggested = ตรงกับสินค้าของคำขอ)
+ *   GET    /market-terms/standards?q=&request_id=|rfq_id=|commodity_id=&text=&buyer_type=   คลังมาตรฐาน (suggested = ตรงกับสินค้า)
+ *          ผู้ซื้อใช้เลือกมาตรฐานตอนขอเปิดตลาด (ต้องแนบ — market_standard_ids / market_standard_files)
  *   GET    /market-terms/:requestId                    ผู้ซื้อ · ทีมงาน · ผู้ขายที่เห็นตลาด (หลังตั้งตลาด)
  *   PUT    /market-terms/:requestId                    { spec?, conditions?, standard_ids? } ผู้ซื้อ/ทีมงาน จนกว่าจะตั้งตลาด
  *   POST   /market-terms/:requestId/files              { filename, content_type, file_base64, label? } PDF/รูป ≤ 5 MB ไม่เกิน 10 ไฟล์
@@ -29,7 +30,10 @@ const disposition = (n) => `attachment; filename="${asciiName(n)}"; filename*=UT
 
 router.get('/standards', async (req, res, next) => {
   try {
-    res.json(await db(req, (c) => MT.listStandards(c, { q: req.query.q, requestId: String(req.query.request_id || '') })));
+    const g = (k) => String(req.query[k] || '');
+    res.json(await db(req, (c) => MT.listStandards(c, {
+      q: req.query.q, requestId: g('request_id'), rfqId: g('rfq_id'), commodityId: g('commodity_id'), text: g('text'), buyerType: g('buyer_type'), domain: g('domain'),
+    })));
   } catch (err) { send(res, next, err); }
 });
 

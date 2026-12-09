@@ -23,7 +23,8 @@ function gradeCard(grade) {
   if (grade.quotes.length === 0) {
     return `
       <div class="item-card">
-        <div class="row"><span class="title">${escapeHtml(grade.name_th)}</span></div>
+ <div class="row"><span class="title">${escapeHtml(grade.name_th)}</span></div>
+        ${grade.standard_ref ? `<div class="detail-line muted" style="font-size:12px;">📏 ${escapeHtml(grade.standard_ref)}</div>` : ""}
         <div class="empty-state" style="padding:16px 0;">ยังไม่มีผู้รับซื้อประกาศราคาสำหรับข้าวชนิดนี้</div>
       </div>
     `;
@@ -39,6 +40,7 @@ function gradeCard(grade) {
   return `
     <div class="item-card">
       <div class="row"><span class="title">${escapeHtml(grade.name_th)}</span><span class="badge status-active">${grade.quotes.length} ผู้รับซื้อ</span></div>
+      ${grade.standard_ref ? `<div class="detail-line muted" style="font-size:12px;">📏 ${escapeHtml(grade.standard_ref)}</div>` : ""}
       ${rows}
       <div class="detail-line muted" style="margin-top:6px;">อัปเดตล่าสุด: ${thaiDate(grade.quotes[0].updated_at)}</div>
     </div>
@@ -49,7 +51,16 @@ async function loadRicePrices() {
   const el = document.getElementById("ricePricesSection");
   try {
     const grades = await AgroLinkAPI.get("/farmer/rice-prices");
-    el.innerHTML = `<div class="card-list">${grades.map(gradeCard).join("")}</div>`;
+    // ข้าวเปลือก แล้วตามด้วยข้าวสาร (เฉพาะชนิดที่มีผู้รับซื้อประกาศราคา) แยกตามกลุ่ม
+    const paddy = grades.filter((g) => g.product_form !== "milled");
+    const milled = grades.filter((g) => g.product_form === "milled");
+    const byGroup = (list) => {
+      const out = [];
+      list.forEach((g) => { const k = g.group_th || ""; let x = out.find((y) => y.k === k); if (!x) { x = { k, items: [] }; out.push(x); } x.items.push(g); });
+      return out.map((x) => `${x.k ? `<div style="font-weight:700; margin:12px 0 6px; color:var(--green-900);">${escapeHtml(x.k)}</div>` : ""}<div class="card-list">${x.items.map(gradeCard).join("")}</div>`).join("");
+    };
+    el.innerHTML = `<div class="section-title" style="margin-top:0;">🌾 ข้าวเปลือก</div>${byGroup(paddy)}`
+      + (milled.length ? `<div class="section-title" style="margin-top:22px;">🍚 ข้าวสาร</div>${byGroup(milled)}` : "");
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดราคารับซื้อไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
