@@ -66,25 +66,43 @@ function serviceRegionsCheckboxesHtml(selected) {
   }).join("");
 }
 
+// "ทั่วประเทศ" = service_regions ว่าง (ความหมายเดิมของระบบ: ไม่จำกัดพื้นที่ — ทุกหน้าค้นหาร้านค้าถือว่าให้บริการทุกจังหวัด)
+// เลือกทั่วประเทศแล้วรายการจังหวัด/อำเภอถูกปิดไว้ · ยกเลิกทั่วประเทศแล้วต้องเลือกอย่างน้อย 1 จังหวัด/อำเภอ
+function setNationwide(on) {
+  const nw = document.getElementById("serviceRegionsNationwide");
+  const box = document.getElementById("serviceRegionsCheckboxes");
+  nw.checked = on;
+  box.style.opacity = on ? "0.45" : "";
+  box.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.disabled = on; if (on) cb.checked = false; });
+}
+
 async function loadServiceRegions() {
   const el = document.getElementById("serviceRegionsCheckboxes");
   try {
     const { service_regions: regions } = await AgroLinkInputSupplierAPI.get("/inputsupplier/service-regions");
     el.innerHTML = serviceRegionsCheckboxesHtml(regions);
+    setNationwide(!(regions || []).length);
   } catch (err) {
     el.innerHTML = `<div class="empty-state">โหลดพื้นที่ให้บริการไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   }
 }
 
+document.getElementById("serviceRegionsNationwide").addEventListener("change", (e) => setNationwide(e.target.checked));
+
 document.getElementById("serviceRegionsSaveBtn").addEventListener("click", async () => {
-  const checked = Array.from(
+  const nationwide = document.getElementById("serviceRegionsNationwide").checked;
+  const checked = nationwide ? [] : Array.from(
     document.querySelectorAll('#serviceRegionsCheckboxes input[type="checkbox"]:checked'),
   ).map((cb) => cb.value);
+  if (!nationwide && !checked.length) {
+    toast("เลือกจังหวัด/อำเภออย่างน้อย 1 แห่ง หรือเลือก \"ทั่วประเทศ\"", true);
+    return;
+  }
   const btn = document.getElementById("serviceRegionsSaveBtn");
   btn.disabled = true;
   try {
     await AgroLinkInputSupplierAPI.put("/inputsupplier/service-regions", { service_regions: checked });
-    toast("บันทึกพื้นที่ให้บริการเรียบร้อยแล้ว");
+    toast(nationwide ? "บันทึกแล้ว — ให้บริการทั่วประเทศ" : `บันทึกพื้นที่ให้บริการเรียบร้อยแล้ว (${checked.length} แห่ง)`);
   } catch (err) {
     toast("บันทึกไม่สำเร็จ: " + err.message, true);
   } finally {
