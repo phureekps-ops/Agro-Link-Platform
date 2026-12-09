@@ -5,6 +5,7 @@ const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { readReceivingPoint, POINT_COLUMNS } = require('../lib/collectiveMasterData');
 const RS = require('../lib/riceSourcing');
 const MA = require('../lib/marketApproval');
+const MT = require('../lib/marketTerms');
 const RL = require('../lib/riceLots');
 const RO = require('../lib/riceOps');
 const CM = require('../lib/commodity');
@@ -1217,6 +1218,15 @@ async function createRequirement(client, me, b, { forecastId = null } = {}) {
       p.com.commodity_id, p.grade, p.unit, p.originalQty, p.method, JSON.stringify(p.quality), p.technical, p.decrement, p.extend, forecastId,
       needApproval],
   )).rows[0];
+  if (!needApproval) {
+    // ผู้ซื้อที่เปิดเองได้ก็ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — ธุรกรรมเดียวกัน ไม่มีมาตรฐาน = ยกเลิกทั้งหมด
+    const std = await MT.checkRequestStandards(client, { kind: 'sourcing_round', round_id: row.round_id }, { standardIds: b.market_standard_ids, standardFiles: b.market_standard_files });
+    const q = await MA.recordDirectOpen(client, {
+      kind: 'sourcing_round', orgId: me, roundId: row.round_id, startsAt: row.starts_at, closesAt: row.closes_at,
+      conditions: Array.isArray(b.market_conditions) ? b.market_conditions : undefined, standards: std,
+    });
+    row.market_request_id = q.request_id;
+  }
   if (needApproval) {
     row.approval_request = await MA.requestRound(client, {
       orgId: me, roundId: row.round_id, durationMinutes: v.duration, requestedStartsAt: v.startsAt && v.startsAt.getTime() > Date.now() ? v.startsAt.toISOString() : null,

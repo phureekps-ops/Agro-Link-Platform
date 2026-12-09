@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const { perBuyerGroupBuy, priceDestinationBid, saveDestinationLines } = require('../lib/groupBuyBids');
 const groupBuyMulti = require('../lib/groupBuyMulti');
 const MA = require('../lib/marketApproval');
+const MT = require('../lib/marketTerms');
 
 const router = express.Router();
 
@@ -953,14 +954,33 @@ router.post('/auctions', async (req, res, next) => {
         return { request };
       }
 
-      const { rows } = await client.query(
-        `INSERT INTO procurement.auction (rfq_id, closes_at, bid_visibility)
-         VALUES ($1, $2, $3)
-         RETURNING auction_id, rfq_id, starts_at, closes_at, status, bid_visibility, created_at`,
-        [rfqId, closesAtDate.toISOString(), bidVisibility],
-      );
-      await logAccess(client, 'write', 'procurement.auction', rows[0].auction_id);
-      return { auction: rows[0] };
+      // องค์กรที่เปิดเองได้ก็ต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql) — ตรวจก่อนสร้างประมูล · เกษตรกรผู้ซื้อไม่บังคับ
+      const body = req.body || {};
+      const standards = subject.subjectType === 'organization'
+        ? await MT.checkRequestStandards(client, { kind: 'rfq_auction', rfq_id: rfqId }, { standardIds: body.market_standard_ids, standardFiles: body.market_standard_files })
+        : null;
+      await client.query('BEGIN');
+      try {
+        const { rows } = await client.query(
+          `INSERT INTO procurement.auction (rfq_id, closes_at, bid_visibility)
+           VALUES ($1, $2, $3)
+           RETURNING auction_id, rfq_id, starts_at, closes_at, status, bid_visibility, created_at`,
+          [rfqId, closesAtDate.toISOString(), bidVisibility],
+        );
+        await logAccess(client, 'write', 'procurement.auction', rows[0].auction_id);
+        if (standards) {
+          const q = await MA.recordDirectOpen(client, {
+            kind: 'rfq_auction', orgId: subject.subjectId, rfqId, auctionId: rows[0].auction_id, bidVisibility,
+            startsAt: rows[0].starts_at, closesAt: rows[0].closes_at, conditions: Array.isArray(body.market_conditions) ? body.market_conditions : undefined, standards,
+          });
+          rows[0].market_request_id = q.request_id;
+        }
+        await client.query('COMMIT');
+        return { auction: rows[0] };
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+      }
     });
 
     if (result.rfqNotFound) return res.status(404).json({ error: 'rfq_not_found' });

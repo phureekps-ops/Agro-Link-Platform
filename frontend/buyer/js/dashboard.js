@@ -899,6 +899,8 @@ function rfqMineCard(r) {
               <input type="datetime-local" data-rfq-auction-closes-at="${r.rfq_id}" />
             </div>
           </div>
+          <div class="detail-line" style="margin:6px 0 2px;"><strong>มาตรฐานสินค้า (บังคับ)</strong> <span class="muted" style="font-size:12px;">— ผู้ขายเห็นพร้อมประกาศประมูล</span></div>
+          <div data-rfq-auction-standards="${r.rfq_id}"></div>
           <div class="action-row">
             <button type="button" class="btn btn-primary btn-sm" data-rfq-submit-auction="${r.rfq_id}">เริ่มการประมูล</button>
           </div>
@@ -936,6 +938,9 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
     const isHidden = container.style.display === "none";
     container.style.display = isHidden ? "block" : "none";
     toggleAuctionBtn.textContent = isHidden ? "ยกเลิก" : "🏆 เปิดประมูล (e-Auction)";
+    // ผู้ซื้อทุกรายต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql)
+    const stdEl = container.querySelector(`[data-rfq-auction-standards="${rfqId}"]`);
+    if (isHidden && stdEl && !stdEl.dataset.loaded && window.AgroLinkMarketTerms) { stdEl.dataset.loaded = "1"; AgroLinkMarketTerms.standardsPicker(stdEl, `rfq_id=${encodeURIComponent(rfqId)}`); }
     return;
   }
 
@@ -1010,17 +1015,27 @@ document.getElementById("rfqMineSection").addEventListener("click", async (e) =>
       toast("วัน-เวลาปิดรับราคาต้องเป็นเวลาในอนาคต", true);
       return;
     }
+    let std = {};
+    const stdEl = document.querySelector(`[data-rfq-auction-standards="${rfqId}"]`);
+    if (stdEl && window.AgroLinkMarketTerms) {
+      try { std = await AgroLinkMarketTerms.readPicker(stdEl); } catch (e2) {
+        toast(e2.message === "file_too_large" ? "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" : AgroLinkMarketTerms.ERR_STANDARD, true);
+        return;
+      }
+    }
     submitAuctionBtn.disabled = true;
     try {
       await AgroLinkBuyerAPI.post("/procurement/auctions", {
         rfq_id: rfqId,
         closes_at: closesAtDate.toISOString(),
+        ...std,
       });
       toast("เปิดการประมูลเรียบร้อยแล้ว");
       await loadAuctionsMine();
       await loadRfqMine();
     } catch (err) {
-      toast("เปิดประมูลไม่สำเร็จ: " + ((err.body && err.body.error) || err.message), true);
+      const code = (err.body && err.body.error) || err.message;
+      toast("เปิดประมูลไม่สำเร็จ: " + ({ market_standard_required: "ต้องแนบมาตรฐานสินค้า (เลือกจากรายการ หรือแนบไฟล์)", invalid_standard_ids: "มาตรฐานที่เลือกไม่มีในคลังแล้ว — เปิดฟอร์มใหม่", unsupported_content_type: "ไฟล์มาตรฐานรองรับเฉพาะ PDF/JPG/PNG/WEBP", file_too_large: "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" }[code] || code), true);
       submitAuctionBtn.disabled = false;
     }
   }
@@ -1241,6 +1256,7 @@ function auctionMineCard(a) {
       <div class="detail-line muted">${a.status === "open" ? "ปิดรับราคาภายใน" : "ปิดเมื่อ"} ${thaiDate(a.status === "open" ? a.closes_at : a.closed_at)}</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-auction-toggle-bids="${a.auction_id}">ดูผู้เสนอราคาทั้งหมด</button>
+        ${a.market_request_id ? `<button type="button" class="btn btn-ghost btn-sm" data-mt-open="${a.market_request_id}">📋 สเปค มาตรฐาน เงื่อนไข</button>` : ""}
         ${a.status === "open" ? `<button type="button" class="btn btn-decline btn-sm" data-auction-close="${a.auction_id}">ปิดประมูลตอนนี้</button>` : ""}
       </div>
       <div data-auction-bids-container="${a.auction_id}" style="display:none;"></div>

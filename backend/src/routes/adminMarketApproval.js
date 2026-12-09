@@ -53,7 +53,7 @@ router.get('/market-open-requests', async (req, res, next) => {
            LEFT JOIN procurement.rfq f ON f.rfq_id = q.rfq_id
            LEFT JOIN procurement.sourcing_round r ON r.round_id = q.round_id
            LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id
-          WHERE ($1 = '' OR q.status = $1)
+          WHERE ($1 = '' OR q.status = $1) AND NOT q.auto_opened
           ORDER BY (q.status = 'pending') DESC, q.created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 300`, [status],
       )).rows;
       const pending = (await c.query(`SELECT count(*)::int AS n FROM procurement.market_open_request WHERE status = 'pending'`)).rows[0].n;

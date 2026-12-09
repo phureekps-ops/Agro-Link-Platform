@@ -363,6 +363,16 @@ async function finalize(c, q, by, { extraMissing = [] } = {}) {
   );
 }
 
+/** ตลาดที่ผู้ซื้อเปิดเอง (ไม่ผ่านทีมงาน): ตรวจแล้วว่ามีมาตรฐาน (checkRequestStandards) · บันทึกภาพนิ่งทันที */
+async function finalizeDirect(c, q, by) {
+  const t = await loadTerms(c, q, true);
+  const standards = await liveStandards(c, t.standard_ids);
+  await c.query(
+    `UPDATE procurement.market_terms SET standards_snapshot = $2, content_sha256 = $3, finalized_at = now(), finalized_by = $4 WHERE request_id = $1`,
+    [q.request_id, JSON.stringify(standards), fingerprint(t.spec, t.conditions, standards, t.attachments || []), by],
+  );
+}
+
 /** ข้อมูลตลาดสำหรับหัวเอกสาร */
 async function marketHeader(c, q) {
   const row = (await c.query(
@@ -499,5 +509,5 @@ async function setStandardFile(c, id, body, by) {
 }
 
 module.exports = {
-  TOPICS, KIND_TH, checklist, cleanConditions, checkRequestStandards, init, access, update, addFile, removeFile, finalize, view, fileOf, listStandards, saveStandard, setStandardFile, httpErr, specComplete,
+  TOPICS, KIND_TH, checklist, cleanConditions, checkRequestStandards, finalizeDirect, init, access, update, addFile, removeFile, finalize, view, fileOf, listStandards, saveStandard, setStandardFile, httpErr, specComplete,
 };

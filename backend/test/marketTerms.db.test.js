@@ -234,6 +234,34 @@ test('เอกสารประกอบตลาด: สเปค มาต�
     await call(C.tok, 'POST', `/procurement/auction-requests/${a2.request_id}/withdraw`, {});
   });
 
+  await t.test('ผู้ซื้อทุกราย (ไม่ใช่สหกรณ์ เปิดเองทันที) ต้องแนบมาตรฐานสินค้า · ผู้ขายเห็นเอกสารประกอบตลาด · ไม่เข้าคิวทีมงาน', async () => {
+    const X = await org('Buyer', 'โรงงานผู้ซื้อเปิดเอง');
+    const r = await call(X.tok, 'POST', '/procurement/rfqs', { title: `ถุงมือยางสำหรับโรงงาน ${tag}`, category: 'other', quantity: 1000, quantity_unit: 'คู่' }, 201);
+    const closes = new Date(Date.now() + 3600e3).toISOString();
+    assert.equal((await call(X.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes }, 400)).error, 'market_standard_required');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM procurement.auction WHERE rfq_id = $1', [r.rfq_id])).rows[0].n, 0, 'ไม่สร้างประมูล');
+    const a = await call(X.tok, 'POST', '/procurement/auctions', { rfq_id: r.rfq_id, closes_at: closes, market_standard_ids: [STD],
+      market_conditions: [{ topic: 'quality', text: 'สุ่มตรวจความหนาทุกล็อต' }] }, 201);
+    assert.equal(a.status, 'open');
+    assert.ok(a.market_request_id);
+    const v = await call(X.tok, 'GET', `/market-terms/${a.market_request_id}`);
+    assert.deepEqual([v.role, v.editable, v.standards.map((x) => x.standard_id), v.conditions.some((x) => x.text === 'สุ่มตรวจความหนาทุกล็อต')], ['buyer', false, [STD], true]);
+    assert.ok(v.finalized_at);
+    const sv = await call(S3.tok, 'GET', `/market-terms/${a.market_request_id}`);
+    assert.equal(sv.role, 'seller');
+    assert.equal((await call(S3.tok, 'GET', '/procurement/auctions?status=open')).find((x) => x.auction_id === a.auction_id).market_request_id, a.market_request_id);
+    const pend = await call(ADMIN, 'GET', '/admin/market-open-requests?status=approved');
+    assert.equal(pend.requests.some((x) => x.request_id === a.market_request_id), false, 'ไม่เข้าคิวทีมงาน');
+    // ความต้องการซื้อปุ๋ยของผู้ซื้อทั่วไป: มาตรฐานตรงสินค้าแนบให้ · เลือกเองได้
+    const pt = await call(X.tok, 'POST', '/ricetrade/receiving-points', { name: 'โรงงาน', address: '9 ถ.พหลโยธิน', province: 'กรุงเทพมหานคร', contact_name: 'คลัง', contact_phone: '0812345679' }, 201);
+    const rd = await call(X.tok, 'POST', '/ricetrade/requirements', { commodity_id: urea.commodity_id, quantity: 50, delivery_from: day(0), delivery_to: day(20), duration_minutes: 240, receiving_point_id: pt.point_id }, 201);
+    assert.equal(rd.status, 'open');
+    const rv = await call(X.tok, 'GET', `/market-terms/${rd.market_request_id}`);
+    assert.ok(rv.standards.some((x) => x.code === 'พ.ร.บ.ปุ๋ย พ.ศ. 2518'));
+    assert.equal((await call(X.tok, 'POST', '/ricetrade/requirements', { commodity_id: urea.commodity_id, quantity: 50, delivery_from: day(0), delivery_to: day(20), duration_minutes: 240,
+      receiving_point_id: pt.point_id, market_standard_ids: [] }, 400)).error, 'market_standard_required');
+  });
+
   await t.test('อีเมล: แนบ PDF ข้อกำหนด + ไฟล์มาตรฐาน + ภาพสินค้า · สรุปสเปค/มาตรฐาน/เงื่อนไขในเนื้อหา', async () => {
     const sent = [];
     mail.setSender(async (m) => { sent.push(m); });

@@ -39,6 +39,27 @@ async function requestRound(c, { orgId, roundId, durationMinutes, requestedStart
   return row;
 }
 
+/**
+ * ผู้ซื้อที่ไม่ต้องขออนุมัติ (ไม่ใช่สหกรณ์) เปิดตลาดเองทันที — ยังต้องแนบมาตรฐานสินค้า (grant_market_standard_all_buyers.sql)
+ *   บันทึกเป็นคำขอสถานะ approved + auto_opened พร้อมเอกสารประกอบตลาด (สเปค มาตรฐาน เงื่อนไข) ที่ล็อกตอนเปิด
+ *   kind = rfq_auction (rfqId, auctionId, bidVisibility) | sourcing_round (roundId) · client อยู่ในธุรกรรมแล้ว
+ */
+async function recordDirectOpen(c, {
+  kind, orgId, rfqId = null, roundId = null, auctionId = null, bidVisibility = null, startsAt, closesAt, conditions, standards,
+}) {
+  const minutes = Math.max(5, Math.min(43200, Math.round((new Date(closesAt).getTime() - new Date(startsAt).getTime()) / 60e3)));
+  const row = (await c.query(
+    `INSERT INTO procurement.market_open_request (kind, org_id, rfq_id, round_id, duration_minutes, bid_visibility, status, decided_at, decided_by,
+            auction_id, opened_starts_at, opened_closes_at, auto_opened)
+     VALUES ($1, $2, $3, $4, $5, $6, 'approved', now(), 'auto:direct', $7, $8, $9, true) RETURNING *`,
+    [kind, orgId, rfqId, roundId, minutes, kind === 'rfq_auction' ? bidVisibility || 'live' : null, auctionId,
+      new Date(startsAt).toISOString(), new Date(closesAt).toISOString()],
+  )).rows[0];
+  await MT.init(c, row, { conditions, standards });
+  await MT.finalizeDirect(c, row, `org:${orgId}`);
+  return row;
+}
+
 /** ประเภทผู้ขายที่ทีมงานเห็นเป็นตัวเลือกแรกตามหมวดของประกาศ RFQ (other = ทุกองค์กร) */
 const RFQ_SELLER_ROLES = {
   input_product: ['InputSupplier', 'FeedSupplier'],
@@ -276,4 +297,4 @@ async function withdraw(c, requestId, orgId) {
   return (await c.query(`UPDATE procurement.market_open_request SET status = 'withdrawn', decided_at = now(), decided_by = 'coop' WHERE request_id = $1 RETURNING *`, [requestId])).rows[0];
 }
 
-module.exports = { needsApproval, requestRfqAuction, requestRound, approve, reject, withdraw, sellerCandidates, sellerRolesOf: sellerRoles, httpErr };
+module.exports = { needsApproval, requestRfqAuction, requestRound, recordDirectOpen, approve, reject, withdraw, sellerCandidates, sellerRolesOf: sellerRoles, httpErr };

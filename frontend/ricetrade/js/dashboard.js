@@ -655,8 +655,8 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
     weight_tolerance_percent: v("rqTol") === "" ? null : Number(v("rqTol")),
     ...reqFeedBody(),
   };
-  // สหกรณ์ (ต้องผ่านทีมงานอนุมัติ): ต้องแนบมาตรฐานสินค้า — เลือกจากคลัง/ที่ระบบแนะนำ หรือแนบไฟล์เอง
-  if (ME && ME.roles && ME.roles.cooperative && window.AgroLinkMarketTerms) {
+  // ผู้ซื้อทุกรายต้องแนบมาตรฐานสินค้า — เลือกจากคลัง/ที่ระบบแนะนำ หรือแนบไฟล์เอง (grant_market_standard_all_buyers.sql)
+  if (window.AgroLinkMarketTerms && !document.getElementById("rqStandardsBox").hidden) {
     try { Object.assign(body, await AgroLinkMarketTerms.readPicker(document.getElementById("rqStandards"))); } catch (e2) {
       toast(e2.message === "file_too_large" ? "ไฟล์มาตรฐานต้องไม่เกิน 5 MB" : AgroLinkMarketTerms.ERR_STANDARD, true);
       if (e.submitter) e.submitter.disabled = false;
@@ -785,7 +785,7 @@ loadMe().catch((err) => {
 let rqStdTimer = null;
 function refreshReqStandards() {
   const box = document.getElementById("rqStandardsBox");
-  if (!box || !window.AgroLinkMarketTerms || !ME || !ME.roles || !ME.roles.cooperative) return;
+  if (!box || !window.AgroLinkMarketTerms || !ME) return;
   box.hidden = false;
   clearTimeout(rqStdTimer);
   rqStdTimer = setTimeout(() => {
