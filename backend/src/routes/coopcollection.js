@@ -1,4 +1,5 @@
 const express = require('express');
+const coopPlan = require('../lib/coopPlan');
 const crypto = require('crypto');
 
 const { withSessionContext, logAccess } = require('../db/pool');
@@ -612,6 +613,7 @@ router.post('/lots', async (req, res, next) => {
 
   try {
     const lotId = await withSessionContext('organization', subjectId, async (client) => {
+      await coopPlan.assertQuota(client, subjectId, 'lots'); // แพ็กเกจฟรี: จำกัดจำนวนล็อตต่อเดือน (grant_coop_plans_t1.sql)
       const { rows } = await client.query(
         'SELECT produce.create_lot($1, $2, $3, $4) AS lot_id',
         [subjectId, commodityCode, qualityGrade || null, lotNote || null],
@@ -623,6 +625,7 @@ router.post('/lots', async (req, res, next) => {
 
     return res.status(201).json({ lot_id: lotId, status: 'Open' });
   } catch (err) {
+    if (err instanceof coopPlan.PlanError) return res.status(err.status).json(err.body);
     return next(err);
   }
 });
@@ -3072,6 +3075,7 @@ router.post('/staff', async (req, res, next) => {
 
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
+      await coopPlan.assertQuota(client, subjectId, 'staff'); // จำนวนบัญชีเจ้าหน้าที่ตามแพ็กเกจ (ฟรี 2 · Pro 5 · Max 10)
       try {
         const { rows } = await client.query(
           'SELECT identity.register_staff_member($1, $2, $3, $4, $5, $6) AS member_id',
@@ -3088,6 +3092,7 @@ router.post('/staff', async (req, res, next) => {
     if (result.businessError) return res.status(409).json({ error: 'cannot_create_staff_member', detail: result.businessError });
     return res.status(201).json({ member_id: result.memberId, auth_subject_id: authSubjectId });
   } catch (err) {
+    if (err instanceof coopPlan.PlanError) return res.status(err.status).json(err.body);
     if (err.code === '23505') return res.status(409).json({ error: 'subject_claim_collision' });
     return next(err);
   }

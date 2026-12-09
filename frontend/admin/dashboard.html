@@ -84,6 +84,7 @@
         <div class="admin-nav-group">
           <div class="admin-nav-group-title">สหกรณ์และภาครัฐ</div>
           <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
+          <button type="button" class="admin-nav-item" data-page="coop-plans">📦 แพ็กเกจสหกรณ์ (ฟรี / Pro / Max)</button>
           <button type="button" class="admin-nav-item" data-page="gov-officers">🏛️ เจ้าหน้าที่ภาครัฐ</button>
           <button type="button" class="admin-nav-item" data-page="productive-alliance">🤝🏛️ พันธมิตรเพื่อการผลิต</button>
           <button type="button" class="admin-nav-item" data-page="dairy-directory">🥛 ทะเบียนตลาดน้ำนม</button>
@@ -367,6 +368,14 @@
     <div id="creditModelHistorySection" class="card-list">
       <div class="loading-line">กำลังโหลดประวัติ…</div>
     </div>
+      </div>
+
+      <div class="admin-page" data-page-content="coop-plans" style="display:none;">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
+      แพ็กเกจพอร์ทัลสหกรณ์: ฟรี (ใช้งานหลัก · เจ้าหน้าที่/ล็อตตามโควตา) · Pro (+ คลัง แปรรูป ขนส่ง ตรวจสอบย้อนกลับ Farmer 360° การเงิน) · Max (+ ดาวเทียม AI ติดตามแปลง คาร์บอนเครดิต) ·
+      โมดูลเห็ดฟางเปิดแยก · โคนมเฉพาะสหกรณ์โคนม · สหกรณ์ชำระค่าแพ็กเกจนอกระบบ — ทีมงานตรวจรับเงินแล้วตั้งแพ็กเกจ/อนุมัติคำขอที่นี่
+    </p>
+    <div id="coopPlanAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="cooperatives" style="display:none;">
@@ -1302,5 +1311,6 @@
   <script src="js/commodity-master.js"></script>
   <script src="js/supplier-compliance.js"></script>
   <script src="js/price-admin.js"></script>
+  <script src="js/coop-plans.js"></script>
 </body>
 </html>

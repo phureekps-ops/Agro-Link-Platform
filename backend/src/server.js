@@ -241,6 +241,15 @@ app.use('/buyer', buyerRouter);
 // db/grant_plot_ai.sql). Mounted BEFORE '/coop' and '/admin' so these
 // paths are answered here instead of first passing through those routers'
 // own middleware.
+// แพ็กเกจพอร์ทัลสหกรณ์ T1 (grant_coop_plans_t1.sql · lib/coopPlan.js): ล็อกเมนูตามแพ็กเกจ ก่อนถึง router ของเมนูนั้น
+// ตอบ 402 plan_required / plan_read_only · มีผลเฉพาะองค์กรที่เป็นสหกรณ์ (องค์กรอื่นที่ใช้ /farmer360 ผ่านตามเดิม)
+const coopPlanLib = require('./lib/coopPlan');
+[['/coop/warehouse', 'warehouse'], ['/coop/processing', 'processing'], ['/coop/logistics', 'logistics'], ['/coop/trace', 'trace'],
+  ['/farmer360', 'farmer360'], ['/coop/finance', 'finance'], ['/coop/capital-topup', 'finance'],
+  ['/coop/satellite', 'satellite'], ['/coop/plot-ai', 'plot_ai'], ['/coop-carbon', 'carbon'], ['/mushroom', 'mushroom'],
+].forEach(([path, feature]) => app.use(path, coopPlanLib.gate(feature)));
+app.use('/coop-plan', require('./routes/coopPlan'));
+app.use('/admin', require('./routes/adminCoopPlans'));
 app.use('/coop/plot-ai', plotAiRouters.coop);
 app.use('/admin/plot-ai', plotAiRouters.admin);
 // dairydirectory.js — ทะเบียนตลาดน้ำนมดิบระดับประเทศ (grant_dairy_market_directory.sql).

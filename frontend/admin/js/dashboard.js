@@ -31,6 +31,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
+  "coop-plans": "แพ็กเกจสหกรณ์",
   support: "ข้อความสนับสนุน",
 };
 

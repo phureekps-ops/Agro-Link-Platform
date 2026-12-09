@@ -18,6 +18,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   oae: "ข้อมูลเศรษฐกิจการเกษตร (สศก.)",
   "group-order": "รวมออเดอร์ซื้อสินค้าเกษตร",
   carbon: "คาร์บอนเครดิต",
+  plan: "แพ็กเกจของสหกรณ์",
 };
 
 function showCoopPage(pageKey) {
@@ -5848,16 +5849,20 @@ async function init() {
     return;
   }
 
+  // แพ็กเกจ T1 (js/plan.js): ล็อกเมนูตามแพ็กเกจ — ไม่โหลดข้อมูลของเมนูที่แพ็กเกจไม่ครอบคลุม (หลังบ้านตอบ 402 อยู่แล้ว)
+  const plan = window.CoopPlan ? await CoopPlan.load() : null;
+  const can = (f) => !plan || CoopPlan.can(f);
+
   await loadOpenLots();
   loadDeliveryReviewQueue();
   loadDeliveryHistory();
   loadProductionUnits();
   loadCommodities();
   loadLotList();
-  refreshWarehouse();
-  refreshFinance();
-  refreshProcessing();
-  refreshLogistics();
+  if (can("warehouse")) refreshWarehouse();
+  if (can("finance")) refreshFinance();
+  if (can("processing")) refreshProcessing();
+  if (can("logistics")) refreshLogistics();
   refreshGovGateway();
   loadOaeDatasets();
   loadStaffRoles();
@@ -5869,8 +5874,8 @@ async function init() {
   loadInputSupplierRoleStatus();
   refreshRfq();
   refreshGroupBuys();
-  loadFarmer360Roster();
-  refreshCapitalTopup();
+  if (can("farmer360")) loadFarmer360Roster();
+  if (can("finance")) refreshCapitalTopup();
 }
 
 init();

@@ -112,6 +112,22 @@ const AgroLinkCoopAPI = (() => {
     const isJson = (res.headers.get("content-type") || "").includes("application/json");
     const body = isJson ? await res.json().catch(() => null) : null;
 
+    // แพ็กเกจ T1: 402 = เมนู/โควตานอกแพ็กเกจ (ไม่ออกจากระบบ) — แปลงเป็นข้อความไทย · err.code เก็บรหัสเดิม
+    if (res.status === 402 && body && body.error) {
+      const T = { free: "ฟรี", pro: "Pro", max: "Max", addon: "โมดูลเสริม" };
+      const msg = {
+        plan_required: () => `${body.feature_label || "เมนูนี้"} อยู่ใน${body.required_tier === "addon" ? "โมดูลเสริม" : `แพ็กเกจ ${T[body.required_tier] || body.required_tier}`} — อัปเกรดได้ที่เมนู 📦 แพ็กเกจของสหกรณ์`,
+        plan_read_only: () => `${body.feature_label || "เมนูนี้"}: แพ็กเกจหมดอายุ — ดูข้อมูลเดิมได้แต่เพิ่ม/แก้ไม่ได้ ต่ออายุได้ที่เมนู 📦 แพ็กเกจของสหกรณ์`,
+        plan_staff_limit: () => `บัญชีเจ้าหน้าที่ครบ ${body.limit} คนของแพ็กเกจ ${T[body.tier] || body.tier} แล้ว — อัปเกรดหรือปิดบัญชีที่ไม่ใช้ก่อน`,
+        plan_lot_quota: () => `เปิดล็อตรับซื้อครบ ${body.limit} ล็อตของแพ็กเกจฟรีเดือนนี้แล้ว — อัปเกรดเป็น Pro เพื่อรับซื้อไม่จำกัด`,
+      }[body.error];
+      const err = new Error(msg ? msg() : body.error);
+      err.status = 402;
+      err.code = body.error;
+      err.body = body;
+      throw err;
+    }
+
     if (!res.ok) {
       const err = new Error((body && body.error) || `request_failed_${res.status}`);
       err.status = res.status;
