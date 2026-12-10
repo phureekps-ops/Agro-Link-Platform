@@ -16,8 +16,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "\n      These Terms govern the rights, obligations, and conditions applicable to the use of the AgroLink platform.\n      Please read them carefully before accessing the platform or registering as a member.\n    "
   },
   "terms-of-use_4": {
-    "th": "ปรับปรุงล่าสุด: กันยายน 2569 (ฉบับร่าง)",
-    "en": "Last Updated: September 2026 (Draft)"
+    "th": "ปรับปรุงล่าสุด: กันยายน 2569",
+    "en": "Last Updated: September 2026"
   },
   "terms-of-use_5": {
     "th": "หมายเหตุสำคัญ:",

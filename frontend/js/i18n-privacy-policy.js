@@ -16,8 +16,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "This Privacy Policy explains how AgroLink collects, uses, discloses, and safeguards users' personal data, in accordance with the Personal Data Protection Act B.E. 2562 (2019) (PDPA)."
   },
   "privacy-policy_4": {
-    "th": "ปรับปรุงล่าสุด: กันยายน 2569 (ฉบับร่าง)",
-    "en": "Last updated: September 2026 (Draft)"
+    "th": "ปรับปรุงล่าสุด: กันยายน 2569",
+    "en": "Last updated: September 2026"
   },
   "privacy-policy_5": {
     "th": "หมายเหตุสำคัญ:",
