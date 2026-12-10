@@ -104,16 +104,16 @@ MENUS = [
              plain('integrated-sugarcane-business.html', 'sh_m_sugarcane', 'อ้อยน้ำตาล'),
              plain('integrated-palmoil-business.html', 'sh_m_palm', 'ปาล์มน้ำมัน'),
              plain('integrated-durian-business.html', 'sh_m_durian', 'ทุเรียนครบวงจร'),
-             plain('integrated-longan-business.html', 'sh_m_longan', 'ลำไย'),
-             plain('integrated-coconut-business.html', 'sh_m_coconut', 'มะพร้าวน้ำหอมครบวงจร'),
-             plain('rap-t-coffee.html', 'sh_m_coffee', 'กาแฟ'),
+             # ซ่อนไว้ก่อน (2026-12): plain('integrated-longan-business.html', 'sh_m_longan', 'ลำไย'),
+             # ซ่อนไว้ก่อน (2026-12): plain('integrated-coconut-business.html', 'sh_m_coconut', 'มะพร้าวน้ำหอมครบวงจร'),
+             # ซ่อนไว้ก่อน (2026-12): plain('rap-t-coffee.html', 'sh_m_coffee', 'กาแฟ'),
          ]) +
          col('sh_mh_sol_animal', 'ปศุสัตว์และประมง', [
              plain('integrated-dairy-business.html', 'sh_m_dairy_full', 'โคนมครบวงจร'),
              plain('for-farmers-livestock.html', 'sh_m_livestock', 'ปศุสัตว์'),
              plain('integrated-shrimp-business.html', 'sh_m_shrimp', 'กุ้ง'),
-             plain('rap-t-tilapia.html', 'sh_m_tilapia', 'ปลานิล/ทับทิมกระชัง'),
-             plain('integrated-seabass-business.html', 'sh_m_seabass', 'ปลากระพง/เก๋ากระชัง'),
+             # ซ่อนไว้ก่อน (2026-12): plain('rap-t-tilapia.html', 'sh_m_tilapia', 'ปลานิล/ทับทิมกระชัง'),
+             # ซ่อนไว้ก่อน (2026-12): plain('integrated-seabass-business.html', 'sh_m_seabass', 'ปลากระพง/เก๋ากระชัง'),
          ]) +
          feature('sh_mf_sol_t', 'โครงการ RAP-T', 'sh_mf_sol_d', 'ต่อยอดห่วงโซ่คุณค่าสินค้าเกษตรสำคัญของประเทศ',
                  'rap-t-project.html', 'sh_mf_sol_l', 'ดูโครงการ RAP-T')),
