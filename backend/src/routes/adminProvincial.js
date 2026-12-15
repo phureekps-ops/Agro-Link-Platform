@@ -147,6 +147,12 @@ router.get('/provincial/pages', route((req) => db(req, async (c) => {
        LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
       WHERE ($1 = '' OR pg.status = $1) ORDER BY pg.submitted_at DESC NULLS LAST, p.province_name_th`, [status],
   )).rows;
+  // ระยะ 4: ชื่อสมาชิกเด่นในร่าง (เฉพาะรายที่ยังยินยอม)
+  for (const r of rows) {
+    const ids = (r.draft && r.draft.featured) || [];
+    // eslint-disable-next-line no-await-in-loop
+    r.featured_names = ids.length ? (await PV.consenting(c, (await PV.province(c, r.province_code)).iso_code, { ids })).map((x) => x.org_name) : [];
+  }
   return { pages: rows };
 })));
 

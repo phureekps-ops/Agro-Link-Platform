@@ -272,6 +272,7 @@ app.use('/agent', require('./routes/provincialPipeline')); // ระยะ 3: �
 const regionChange = require('./routes/regionChange');
 app.use('/region-change', regionChange.member);
 app.use('/admin', regionChange.admin);
+app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่วนที่ 2: ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (grant_provincial_agent_p6.sql)
 app.use('/admin', require('./routes/adminProvincial'));
 app.use('/public/provinces', require('./routes/publicProvince'));
 // สเปค มาตรฐานสินค้า เงื่อนไขของผู้ซื้อ ประกอบตลาดประมูล (grant_market_terms.sql)

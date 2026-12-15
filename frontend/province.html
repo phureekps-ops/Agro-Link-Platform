@@ -31,6 +31,12 @@
   .pv-news { border-left:3px solid #1f7a3a; padding:4px 0 4px 12px; margin-bottom:12px; }
   .pv-news .d { font-size:12.5px; color:#6b7280; }
   .pv-news .t { font-weight:700; }
+  /* ระยะ 4 ส่วนที่ 2: สมาชิกเด่น + รายชื่อที่ยินยอมแสดง */
+  .pv-feat { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+  .pv-feat > div { border:1px solid #d6e6db; border-radius:12px; padding:12px 14px; background:#fff; }
+  .pv-feat .n { font-weight:700; }
+  .pv-feat .s, .pv-dir .s { font-size:12.5px; color:#6b7280; }
+  .pv-dir div { padding:5px 0; border-bottom:1px solid #eef0ee; font-size:14px; }
 </style>
 </head>
 <body>
@@ -40,11 +46,13 @@
   </header>
   <div class="container" id="pv"><div class="loading-line">กำลังโหลด…</div></div>
   <script src="/js/api.js"></script>
+  <script src="/js/districts.js"></script>
   <script>
   (function () {
     const el = document.getElementById("pv");
     const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const num = (v) => Number(v || 0).toLocaleString("th-TH");
+    const dname = (c) => { const x = (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).find((r) => r[0] === c); return x ? x[1] : ""; };
     const m = window.location.pathname.match(/^\/province\/([a-z-]+)\/?$/);
     const slug = m ? m[1] : (new URLSearchParams(window.location.search).get("p") || "");
     const pretty = /^\/province(\/|$)/.test(window.location.pathname);
@@ -104,11 +112,25 @@
           ${card("สหกรณ์ในระบบ", `${num(d.stats.coops_joined)}${d.stats.coops_official ? ` / ${num(d.stats.coops_official)}` : ""}`, d.stats.coops_official ? "จากทะเบียนสหกรณ์ที่ยังดำเนินกิจการ" : "")}
           ${card("คำสั่งซื้อที่ส่งมอบแล้ว", num(d.stats.orders))}
         </div>
+        ${(d.featured || []).length ? `<div class="section-title" style="font-size:17px;">สมาชิกเด่น</div><div class="pv-feat" id="pvFeat">${d.featured.map((o) => `<div>
+          <div class="n">${esc(o.org_name)}</div><div class="s">${esc(o.org_type_th)}${dname(o.district_code) ? ` · อ.${esc(dname(o.district_code))}` : ""}</div>${o.tagline ? `<div style="margin-top:4px;">${esc(o.tagline)}</div>` : ""}</div>`).join("")}</div>` : ""}
         ${d.stats.by_type.length ? `<div class="section-title" style="font-size:17px;">เครือข่ายธุรกิจในจังหวัด</div>
           <div class="panel"><div class="pv-grid">${d.stats.by_type.map((r) => `<div><div style="font-weight:700;">${num(r.count)}</div><div class="detail-line muted" style="margin:0;">${esc(r.label)}</div></div>`).join("")}</div></div>` : ""}
         ${d.coops.length ? `<div class="section-title" style="font-size:17px;">สหกรณ์ที่ใช้ AgroLink (${num(d.coops_total)} แห่ง)</div><div class="panel"><div class="pv-coops">${d.coops.map((c) => `<div>🤝 ${esc(c)}</div>`).join("")}</div>
           ${d.coops_total > d.coops.length ? `<div class="detail-line muted" style="margin-top:6px;">แสดง ${num(d.coops.length)} แห่งที่เข้าร่วมล่าสุด และอีก ${num(d.coops_total - d.coops.length)} แห่ง</div>` : ""}</div>` : ""}
+        ${(d.directory || []).length ? `<div class="section-title" style="font-size:17px;">ค้นหาสมาชิกในจังหวัด <span class="muted" style="font-size:13px; font-weight:400;">(เฉพาะองค์กรที่ยินยอมแสดงชื่อ)</span></div>
+          <div class="panel"><input id="pvQ" placeholder="ค้นหาชื่อหรือประเภท" style="width:100%; box-sizing:border-box; margin-bottom:8px;"><div class="pv-dir" id="pvDir"></div></div>` : ""}
         <div class="detail-line muted" style="margin-top:18px;"><a href="${home}">← ดูทุกจังหวัด</a></div>`;
+      if ((d.directory || []).length) {
+        const draw = () => {
+          const q = document.getElementById("pvQ").value.trim().toLowerCase();
+          const list = d.directory.filter((o) => !q || `${o.org_name} ${o.org_type_th} ${o.tagline || ""}`.toLowerCase().includes(q));
+          document.getElementById("pvDir").innerHTML = list.map((o) => `<div>${esc(o.org_name)} <span class="s">· ${esc(o.org_type_th)}${dname(o.district_code) ? ` · อ.${esc(dname(o.district_code))}` : ""}${o.tagline ? ` · ${esc(o.tagline)}` : ""}</span></div>`).join("")
+            || '<div class="s">ไม่พบ</div>';
+        };
+        document.getElementById("pvQ").addEventListener("input", draw);
+        draw();
+      }
     }
 
     (slug ? detail() : list()).catch(() => { el.innerHTML = '<div class="empty-state">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง</div>'; });

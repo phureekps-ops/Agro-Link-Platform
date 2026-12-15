@@ -161,4 +161,43 @@ admin.get('/region-history', route((req) => adb(req, async (c) => {
   return { subject: s, history: await RG.history(c, type, s.id) };
 })));
 
-module.exports = { member, admin };
+/* ---------------------------------------------------------------- ความยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (ระยะ 4 ส่วนที่ 2 · p6)
+ *   GET /listing-consent · PUT /listing-consent { consented: bool, tagline? } — บัญชีองค์กรเท่านั้น (ผู้ดูแลบัญชี) · ถอนได้ทุกเมื่อ มีผลทันที
+ */
+const consent = express.Router();
+consent.use(requireAuth);
+function orgOnly(req) {
+  if (req.subject.subjectType === 'organization_member') fail(403, 'owner_only');
+  if (req.subject.subjectType !== 'organization') fail(403, 'organization_only');
+}
+consent.get('/', route((req) => { orgOnly(req); return mdb(req, async (c) => {
+  const o = (await c.query(
+    `SELECT o.org_name, o.org_type, o.region_code, o.kyb_status, p.province_name_th, p.slug
+       FROM identity.organization o LEFT JOIN registry.province p ON p.iso_code = o.region_code WHERE o.org_id = $1`, [req.subject.subjectId],
+  )).rows[0];
+  if (!o) fail(404, 'subject_not_found');
+  const lc = (await c.query('SELECT consented, tagline, consented_at, withdrawn_at FROM provincial.listing_consent WHERE org_id = $1', [req.subject.subjectId])).rows[0];
+  return { org_name: o.org_name, org_type_th: PV.ORG_TYPE_TH[o.org_type] || o.org_type, province_name_th: o.province_name_th, slug: o.slug, kyb_status: o.kyb_status,
+    consented: Boolean(lc && lc.consented), tagline: lc ? lc.tagline : null, consented_at: lc ? lc.consented_at : null, withdrawn_at: lc ? lc.withdrawn_at : null,
+    shows: ['ชื่อองค์กร', 'ประเภทองค์กร', 'อำเภอ', 'คำแนะนำสั้น ๆ (ถ้าใส่)'] };
+}); }));
+consent.put('/', route((req) => { orgOnly(req); return mdb(req, (c) => txn(c, async () => {
+  const b = req.body || {};
+  if (typeof b.consented !== 'boolean') fail(400, 'invalid_input', { field: 'consented' });
+  const tagline = PV.str(b.tagline) || null;
+  if (tagline && tagline.length > 120) fail(400, 'invalid_input', { field: 'tagline' });
+  const actor = `organization:${req.subject.subjectId}`;
+  await c.query(
+    `INSERT INTO provincial.listing_consent (org_id, consented, tagline, consented_at, withdrawn_at, updated_by)
+     VALUES ($1, $2, $3, CASE WHEN $2 THEN now() END, CASE WHEN NOT $2 THEN now() END, $4)
+     ON CONFLICT (org_id) DO UPDATE SET consented = EXCLUDED.consented, tagline = EXCLUDED.tagline,
+       consented_at = CASE WHEN EXCLUDED.consented AND NOT provincial.listing_consent.consented THEN now() ELSE provincial.listing_consent.consented_at END,
+       withdrawn_at = CASE WHEN NOT EXCLUDED.consented AND provincial.listing_consent.consented THEN now() ELSE provincial.listing_consent.withdrawn_at END,
+       updated_by = EXCLUDED.updated_by, updated_at = now()`, [req.subject.subjectId, b.consented, tagline, actor],
+  );
+  await c.query('INSERT INTO provincial.listing_consent_log (org_id, consented, tagline, actor) VALUES ($1, $2, $3, $4)', [req.subject.subjectId, b.consented, tagline, actor]);
+  await logAccess(c, 'write', 'provincial.listing_consent', req.subject.subjectId);
+  return { ok: true, consented: b.consented, tagline };
+})); }));
+
+module.exports = { member, admin, consent };

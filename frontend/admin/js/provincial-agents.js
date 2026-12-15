@@ -39,6 +39,7 @@
           <div class="detail-line"><strong>${escapeHtml(p.draft.headline || "")}</strong></div>
           <div class="detail-line" style="white-space:pre-line;">${escapeHtml(p.draft.about || "")}</div>
           <div class="detail-line muted">${["office_address", "phone", "email", "line_id", "facebook_url"].filter((k) => p.draft[k]).map((k) => escapeHtml(p.draft[k])).join(" · ")}</div>
+          ${(p.featured_names || []).length ? `<div class="detail-line"><strong>สมาชิกเด่น ${p.featured_names.length} ราย:</strong> ${p.featured_names.map((n) => escapeHtml(n)).join(" · ")}</div>` : ""}
           ${p.draft.cover_file_id ? `<div data-cover="${p.province_code}" class="detail-line muted">กำลังโหลดภาพปก…</div>` : ""}
           ${(p.draft.news || []).length ? `<div class="detail-line"><strong>ข่าว ${p.draft.news.length} รายการ:</strong> ${p.draft.news.map((n) => `${escapeHtml(n.date)} ${escapeHtml(n.title)}${n.url ? ` (<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">ลิงก์</a>)` : ""}`).join(" · ")}</div>` : ""}
           ${p.published ? `<div class="detail-line muted">ฉบับที่เผยแพร่อยู่: ${escapeHtml(p.published.headline || "")}</div>` : ""}

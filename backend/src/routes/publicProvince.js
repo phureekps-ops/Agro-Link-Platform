@@ -11,6 +11,8 @@ const PV = require('../lib/provincial');
  *   แสดงเฉพาะตัวเลขรวมและชื่อองค์กร — ไม่มีข้อมูลรายบุคคล
  */
 const router = express.Router();
+/** ข้อมูลที่แสดงสาธารณะของสมาชิกที่ยินยอม (ไม่มีรหัสภายใน) */
+const pub = (r) => ({ org_name: r.org_name, org_type_th: r.org_type_th, district_code: r.district_code, tagline: r.tagline || null });
 const send = (res, next, err) => (err && err.body && Number.isInteger(err.status) ? res.status(err.status).json(err.body) : next(err));
 
 router.get('/', async (req, res, next) => {
@@ -56,7 +58,11 @@ router.get('/:slug', async (req, res, next) => {
         province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
         open: Boolean(t),
         agent: t ? { org_name: t.org_name } : null,
-        page: page && page.published ? (({ cover_file_id: cf, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,
+        page: page && page.published ? (({ cover_file_id: cf, featured: _f, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,
+        // ระยะ 4: สมาชิกเด่น (ตัวแทนเลือก ส่วนกลางอนุมัติ) + รายชื่อองค์กรที่ยินยอมแสดงชื่อ — ตรวจความยินยอม ณ เวลาที่เปิดดู
+        featured: t && page && page.published && Array.isArray(page.published.featured) && page.published.featured.length
+          ? (await PV.consenting(c, p.iso_code, { ids: page.published.featured })).map(pub) : [],
+        directory: (await PV.consenting(c, p.iso_code)).map(pub),
         stats: {
           organizations: s.organizations.verified,
           by_type: s.organizations.by_type.filter((r) => r.verified > 0).map((r) => ({ label: r.label, count: r.verified })),

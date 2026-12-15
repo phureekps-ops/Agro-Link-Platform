@@ -72,7 +72,8 @@ router.get('/members', route((req) => db(req, async (c) => {
     `SELECT o.org_id, o.org_name, o.org_type, o.kyb_status, o.district_code, o.created_at,
             EXISTS (SELECT 1 FROM provincial.referral r WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS via_my_invite,
             (SELECT m.full_name FROM provincial.referral r JOIN provincial.invite i ON i.invite_id = r.invite_id JOIN identity.organization_member m ON m.member_id = i.member_id
-              WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS invited_by
+              WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS invited_by,
+            (SELECT lc.consented FROM provincial.listing_consent lc WHERE lc.org_id = o.org_id) AS listing_consent
        FROM identity.organization o WHERE ${where.join(' AND ')} ORDER BY o.created_at DESC LIMIT 300`, params,
   )).rows.map((r) => ({ ...r, org_type_th: PV.ORG_TYPE_TH[r.org_type] || r.org_type }));
   await logAccess(c, 'read', 'provincial.members', t.territory_id);
@@ -143,13 +144,20 @@ router.post('/qr', route((req) => db(req, async (c) => {
 router.get('/page', route((req) => db(req, async (c) => {
   const { t } = await scope(c, req);
   const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
-  return { province: t, page: p || { province_code: t.province_code, draft: {}, published: null, status: 'draft' }, fields: PV.PAGE_FIELDS };
+  // ระยะ 4: องค์กรที่ยินยอมแสดงชื่อ (เลือกเป็นสมาชิกเด่นได้)
+  return { province: t, page: p || { province_code: t.province_code, draft: {}, published: null, status: 'draft' }, fields: PV.PAGE_FIELDS,
+    consenting: await PV.consenting(c, t.iso_code), featured_max: PV.FEATURED_MAX };
 })));
 
 router.put('/page', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req, 'page');
   const prev = (await c.query('SELECT draft FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
   const draft = PV.cleanPage(req.body || {}, prev ? prev.draft : {});
+  if (draft.featured) {
+    const ok = new Set((await PV.consenting(c, t.iso_code, { ids: draft.featured })).map((x) => x.org_id));
+    const bad = draft.featured.filter((x) => !ok.has(x));
+    if (bad.length) fail(400, 'invalid_input', { field: 'featured', not_consenting: bad });
+  }
   const r = (await c.query(
     `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, $2, 'draft', $3)
      ON CONFLICT (province_code) DO UPDATE SET draft = EXCLUDED.draft, status = 'draft', edited_by = EXCLUDED.edited_by, updated_at = now()

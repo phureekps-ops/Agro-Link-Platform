@@ -145,7 +145,7 @@ async function members() {
     </div>
     <div class="detail-line muted">แสดง ${num(d.members.length)} รายการล่าสุด${d.members.length >= d.limit ? ` (สูงสุด ${d.limit} — ใช้ตัวกรองเพื่อหาเพิ่ม)` : ""} · ข้อมูลระดับองค์กรเท่านั้น</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>องค์กร</th><th>ประเภท</th><th>อำเภอ</th><th>สถานะ</th><th>สมัครเมื่อ</th></tr></thead>
-      <tbody>${d.members.map((m) => `<tr><td>${esc(m.org_name)}${m.via_my_invite ? ` <span class="badge status-approved">ผ่านลิงก์${m.invited_by ? `ของ ${esc(m.invited_by)}` : "ของท่าน"}</span>` : ""}</td><td>${esc(m.org_type_th)}</td>
+      <tbody>${d.members.map((m) => `<tr><td>${esc(m.org_name)}${m.via_my_invite ? ` <span class="badge status-approved">ผ่านลิงก์${m.invited_by ? `ของ ${esc(m.invited_by)}` : "ของท่าน"}</span>` : ""}${m.listing_consent ? ' <span class="badge status-active" title="ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด">แสดงชื่อได้</span>' : ""}</td><td>${esc(m.org_type_th)}</td>
         <td>${esc(districtName(m.district_code))}</td><td><span class="badge ${(KYB[m.kyb_status] || ["", "status-pending"])[1]}">${esc((KYB[m.kyb_status] || [m.kyb_status])[0])}</span></td><td>${day(m.created_at)}</td></tr>`).join("")
         || '<tr><td colspan="5" class="muted">ไม่พบองค์กรตามเงื่อนไข</td></tr>'}</tbody></table></div>`;
   const go = () => { memberFilter = { q: document.getElementById("mQ").value.trim(), type: document.getElementById("mType").value, kyb: document.getElementById("mKyb").value }; render(); };
@@ -241,6 +241,11 @@ async function page(t) {
       <div class="field"><label>${FIELD_TH.line_id}</label>${input("line_id")}</div>
       <div class="field"><label>${FIELD_TH.facebook_url}</label>${input("facebook_url")}</div>
     </div></div>
+    <div class="panel" id="featBox"><div class="section-title" style="font-size:15px; margin-top:0;">สมาชิกเด่น (เลือกได้ไม่เกิน ${d.featured_max || 12} ราย)</div>
+      <div class="detail-line muted">เลือกได้เฉพาะองค์กรในจังหวัดที่ยินยอมแสดงชื่อเองและผ่าน KYB (${num((d.consenting || []).length)} ราย) — ชวนองค์กรให้ความยินยอมที่
+        <span class="ag-link">${esc(`${SITE}account-province.html`)}</span> · ถ้าองค์กรถอนความยินยอม ชื่อจะหายจากหน้าเว็บทันที</div>
+      <div style="columns:2 260px; margin-top:6px;">${(d.consenting || []).map((o) => `<label style="display:block; break-inside:avoid; padding:3px 0;"><input type="checkbox" data-feat="${o.org_id}" ${(v.featured || []).includes(o.org_id) ? "checked" : ""} style="width:auto;">
+        ${esc(o.org_name)} <span class="muted" style="font-size:12px;">${esc(o.org_type_th)}${o.tagline ? ` · ${esc(o.tagline)}` : ""}</span></label>`).join("") || '<span class="muted">ยังไม่มีองค์กรที่ยินยอม</span>'}</div></div>
     <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ข่าวและกิจกรรม (สูงสุด 10 รายการ · เรียงใหม่ → เก่า)</div>
       <div id="newsList">${(v.news || []).map(newsRow).join("") || '<div class="muted" id="newsEmpty">ยังไม่มีข่าว</div>'}</div>
       ${ed ? '<button type="button" class="btn btn-ghost btn-sm" id="newsAdd" style="margin-top:8px;">+ เพิ่มข่าว</button>' : ""}</div>
@@ -251,13 +256,17 @@ async function page(t) {
       document.getElementById("coverBox").innerHTML = u ? `<img src="${u}" alt="ภาพปก" style="max-width:100%; max-height:260px; border-radius:10px;">` : "โหลดภาพไม่สำเร็จ";
     });
   }
-  if (!ed) { content.querySelectorAll("[data-pf], [data-n]").forEach((i) => { i.disabled = true; }); return; }
+  if (!ed) { content.querySelectorAll("[data-pf], [data-n], [data-feat]").forEach((i) => { i.disabled = true; }); return; }
   const read = () => ({
     ...Object.fromEntries([...content.querySelectorAll("[data-pf]")].map((i) => [i.dataset.pf, i.value.trim()])),
     news: [...content.querySelectorAll("[data-news]")].map((r) => Object.fromEntries([...r.querySelectorAll("[data-n]")].map((i) => [i.dataset.n, i.value.trim()])))
       .filter((n) => n.title || n.body || n.url),
+    featured: [...content.querySelectorAll("[data-feat]:checked")].map((i) => i.dataset.feat),
   });
-  const newsErr = (err) => { const b = (err && err.body) || {}; return b.field === "news" ? `ตรวจข่าวรายการที่ ${(b.index || 0) + 1} (${{ date: "วันที่", title: "หัวข้อ 2–120 ตัวอักษร", body: "รายละเอียด", url: "ลิงก์ต้องขึ้นต้นด้วย https://" }[b.part] || "สูงสุด 10 รายการ"})` : errText(err); };
+  content.querySelectorAll("[data-feat]").forEach((i) => i.addEventListener("change", () => {
+    if (content.querySelectorAll("[data-feat]:checked").length > (d.featured_max || 12)) { i.checked = false; toast(`เลือกได้ไม่เกิน ${d.featured_max || 12} ราย`, true); }
+  }));
+  const newsErr = (err) => { const b = (err && err.body) || {}; if (b.field === "featured") return "มีองค์กรที่ถอนความยินยอมแล้ว — โหลดหน้าใหม่แล้วเลือกอีกครั้ง"; return b.field === "news" ? `ตรวจข่าวรายการที่ ${(b.index || 0) + 1} (${{ date: "วันที่", title: "หัวข้อ 2–120 ตัวอักษร", body: "รายละเอียด", url: "ลิงก์ต้องขึ้นต้นด้วย https://" }[b.part] || "สูงสุด 10 รายการ"})` : errText(err); };
   document.getElementById("newsAdd").addEventListener("click", () => {
     if (content.querySelectorAll("[data-news]").length >= 10) { toast("ข่าวได้สูงสุด 10 รายการ", true); return; }
     const e = document.getElementById("newsEmpty"); if (e) e.remove();
