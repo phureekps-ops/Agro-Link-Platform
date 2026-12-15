@@ -1,5 +1,6 @@
 // พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (backend /agent · grant_provincial_agent_p1.sql)
 // ภาพรวมจังหวัด · องค์กรในจังหวัด (รายชื่อ + ยอดรวม) · สหกรณ์ที่ยังไม่เข้าระบบ · ลิงก์/QR ชวนสมัคร · หน้าเว็บจังหวัด (ส่วนกลางอนุมัติก่อนเผยแพร่)
+// ระยะ 2: ส่วนแบ่งรายได้ (อัตรา · ใบแจ้งยอดที่อนุมัติแล้ว · ประมาณการเดือนนี้ — ยอดรวมตามประเภท ไม่มีรายชื่อผู้จ่าย)
 const toastEl = document.getElementById("toast");
 function toast(message, isError = false) {
   toastEl.textContent = message;
@@ -49,7 +50,18 @@ async function init() {
     return null;
   }
   document.getElementById("orgName").textContent = me.org.org_name;
-  if (!me.territories.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาตัวแทน — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
+  if (!me.territories.length) {
+    // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
+    let rev = null;
+    try { rev = await AgroLinkAgentAPI.get("/agent/revenue"); } catch (err) { rev = null; }
+    if (!rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาตัวแทน — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
+    tab = "revenue";
+    document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === "revenue" ? "" : "none"; x.classList.toggle("active", x.dataset.tab === "revenue"); });
+    document.getElementById("tabs").style.display = "";
+    content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
+    try { await revenue(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    return null;
+  }
   const sel = document.getElementById("provinceSelect");
   sel.innerHTML = me.territories.map((t) => `<option value="${t.province_code}">${esc(t.province_name_th)}</option>`).join("");
   const live = me.territories.find((t) => ["pilot", "active"].includes(t.status));
@@ -69,6 +81,11 @@ async function init() {
 }
 
 async function render() {
+  if (tab === "revenue") {
+    content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
+    try { await revenue(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    return;
+  }
   const t = current();
   const badge = { pilot: "status-pending", active: "status-approved", suspended: "status-declined" }[t.status] || "status-pending";
   document.getElementById("territoryBadge").innerHTML = `<span class="badge ${badge}">${esc(t.status_th)}</span> <span class="detail-line muted" style="display:inline;">ตั้งแต่ ${day(t.starts_on)}${t.ends_on ? ` ถึง ${day(t.ends_on)}` : ""}${t.contract_no ? ` · สัญญา ${esc(t.contract_no)}` : ""}</span>`;
@@ -205,7 +222,65 @@ async function page(t) {
   });
 }
 
+// ---------------------------------------------------------------- ส่วนแบ่งรายได้ (ระยะ 2)
+const baht = (v) => `${Number(v || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`;
+const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const periodTh = (p) => { const [y, m] = String(p).split("-").map(Number); return `${TH_MONTHS[m - 1]} ${y + 543}`; };
+const STMT_ST = { approved: ["อนุมัติแล้ว รอโอน", "status-active"], paid: ["โอนแล้ว", "status-approved"] };
+function groupTable(groups) {
+  if (!groups.length) return '<div class="detail-line muted">ยังไม่มีรายการ</div>';
+  return `<table class="ag-tbl"><thead><tr><th>ประเภทรายได้</th><th class="ag-num">รายการ</th><th class="ag-num">ค่าธรรมเนียมที่ได้รับ (ฐาน)</th><th class="ag-num">ส่วนแบ่ง</th></tr></thead>
+    <tbody>${groups.map((g) => `<tr><td>${esc(g.label)}${g.reversals ? ` <span class="muted" style="font-size:12px;">(หักคืน ${num(g.reversals)} รายการ)</span>` : ""}</td>
+      <td class="ag-num">${g.revenue_type === "manual" ? "–" : num(g.count)}</td><td class="ag-num">${g.revenue_type === "manual" ? "–" : baht(g.base_amount)}</td>
+      <td class="ag-num ${g.share_amount < 0 ? "ag-neg" : ""}">${baht(g.share_amount)}</td></tr>`).join("")}</tbody></table>`;
+}
+let revDetail = null;
+async function revenue() {
+  const d = await AgroLinkAgentAPI.get("/agent/revenue");
+  const card = (label, value, sub) => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value" style="font-size:20px;">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  let detail = "";
+  if (revDetail) {
+    try {
+      const s = await AgroLinkAgentAPI.get(`/agent/revenue/statements/${revDetail}`);
+      const st = STMT_ST[s.statement.status] || ["", ""];
+      detail = `<div class="panel" id="stmtDetail" style="margin-top:12px;">
+        <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>ใบแจ้งยอด ${esc(s.statement.statement_no)} · ${esc(periodTh(s.statement.period))}</strong>
+          <span class="badge ${st[1]}">${esc(st[0])}</span></div>
+        ${groupTable(s.summary.groups)}
+        ${s.manual.length ? `<div class="detail-line" style="margin-top:8px;">ปรับยอดโดยส่วนกลาง: ${s.manual.map((m) => `${esc(m.note)} (${baht(m.amount)})`).join(" · ")}</div>` : ""}
+        ${s.provinces.length > 1 ? `<div class="detail-line muted">แยกจังหวัด: ${s.provinces.map((p) => `${esc(p.province_name_th)} ${baht(p.share_amount)}`).join(" · ")}</div>` : ""}
+        <div class="detail-line" style="margin-top:8px;"><strong>รวมส่วนแบ่ง ${baht(s.statement.share_total)}</strong>
+          ${s.statement.status === "paid" ? ` · โอนเมื่อ ${day(s.statement.paid_on)} · อ้างอิง ${esc(s.statement.bank_ref)}${s.statement.evidence_url ? ` · <a href="${esc(s.statement.evidence_url)}" target="_blank" rel="noopener">หลักฐาน</a>` : ""}` : ""}</div>
+      </div>`;
+    } catch (err) { revDetail = null; }
+  }
+  content.innerHTML = `
+    <div class="summary-grid">
+      ${card(`ประมาณการเดือนนี้ (${periodTh(d.preview.period)})`, baht(d.preview.share_total), "ยอดที่ยังไม่เข้าใบแจ้งยอด · อาจเปลี่ยนจนกว่าส่วนกลางจะอนุมัติ")}
+      ${card("อนุมัติแล้ว รอโอน", baht(d.totals.approved_unpaid))}
+      ${card("โอนแล้วทั้งหมด", baht(d.totals.paid))}
+    </div>
+    <div class="section-title" style="font-size:16px;">อัตราส่วนแบ่งปัจจุบัน</div>
+    <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภทรายได้ของ AgroLink</th><th class="ag-num">ส่วนแบ่งของท่าน</th></tr></thead>
+      <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}</td><td class="ag-num">${num(r.share_percent)}%</td></tr>`).join("")}</tbody></table>
+      <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต ·
+        ใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · ค่าธรรมเนียมที่ถูกยกเลิกภายหลังจะหักคืนในรอบถัดไป · ค่าแพ็กเกจสหกรณ์ยังไม่นับ</div></div>
+    <div class="section-title" style="font-size:16px;">ประมาณการเดือนนี้ แยกตามประเภท</div>
+    <div class="panel">${groupTable(d.preview.groups)}</div>
+    <div class="section-title" style="font-size:16px;">ใบแจ้งยอดรายเดือน</div>
+    <div class="panel">${d.statements.length ? `<table class="ag-tbl"><thead><tr><th>เดือน</th><th>เลขที่</th><th>สถานะ</th><th class="ag-num">ฐาน</th><th class="ag-num">ส่วนแบ่ง</th><th></th></tr></thead>
+      <tbody>${d.statements.map((s) => `<tr><td>${esc(periodTh(s.period))}</td><td>${esc(s.statement_no)}</td>
+        <td><span class="badge ${STMT_ST[s.status][1]}">${esc(STMT_ST[s.status][0])}</span>${s.status === "paid" ? `<div class="muted" style="font-size:12px;">โอน ${day(s.paid_on)}</div>` : ""}</td>
+        <td class="ag-num">${baht(s.base_total)}</td><td class="ag-num"><strong>${baht(s.share_total)}</strong></td>
+        <td><button type="button" class="btn btn-ghost btn-sm" data-stmt="${s.statement_id}">ดูรายละเอียด</button></td></tr>`).join("")}</tbody></table>`
+    : '<div class="detail-line muted">ยังไม่มีใบแจ้งยอดที่อนุมัติ — ส่วนกลางออกใบแจ้งยอดรายเดือนและอนุมัติก่อนโอน</div>'}</div>
+    ${detail}`;
+  if (detail) document.getElementById("stmtDetail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 content.addEventListener("click", async (e) => {
+  const sb = e.target.closest("[data-stmt]");
+  if (sb) { revDetail = sb.dataset.stmt; render(); return; }
   const c = e.target.closest("[data-copy]");
   if (c) {
     try { await navigator.clipboard.writeText(c.dataset.copy); toast("คัดลอกลิงก์แล้ว"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", c.dataset.copy); } // eslint-disable-line no-alert

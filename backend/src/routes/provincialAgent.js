@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const PP = require('../lib/promptpay');
+const PS = require('../lib/provincialShare');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -17,6 +18,9 @@ const PP = require('../lib/promptpay');
  *   GET  /agent/invites?province=                    ลิงก์ชวนสมัคร + จำนวนผู้สมัคร · POST { province, label } · POST /agent/invites/:id/active { active }
  *   POST /agent/qr { text }                          QR (svg) ของลิงก์ชวน — ข้อความต้องมีรหัสลิงก์ของตน
  *   GET  /agent/page?province= · PUT /agent/page { province, ...เนื้อหา } · POST /agent/page/submit { province }
+ * ระยะ 2 (db/grant_provincial_agent_p2.sql)
+ *   GET  /agent/revenue                              อัตราส่วนแบ่งปัจจุบัน + ใบแจ้งยอดที่อนุมัติแล้ว + ประมาณการเดือนนี้ (รวมตามประเภทรายได้)
+ *   GET  /agent/revenue/statements/:id               ใบแจ้งยอด (รวมตามประเภทรายได้ — ไม่มีชื่อผู้จ่ายรายตัว)
  */
 const router = express.Router();
 router.use(requireAuth, requireOrganization);
@@ -169,6 +173,47 @@ router.post('/page/submit', route((req) => db(req, async (c) => {
   if (p.status === 'published') fail(409, 'page_not_changed');
   await c.query(`UPDATE provincial.page SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now() WHERE province_code = $1`, [t.province_code]);
   return { ok: true, status: 'pending' };
+})));
+
+
+/* ---------------- ระยะ 2: ส่วนแบ่งรายได้ (ตัวแทนเห็นเฉพาะยอดรวมตามประเภท) ---------------- */
+const PUBLIC_STMT = `statement_id, statement_no, period, status, base_total::float AS base_total, share_total::float AS share_total,
+  approved_at, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, bank_ref, evidence_url`;
+
+router.get('/revenue', route((req) => db(req, async (c) => {
+  const org = await agent(c, req);
+  const month = PS.bkkMonth();
+  const statements = (await c.query(
+    `SELECT ${PUBLIC_STMT} FROM provincial.statement WHERE agent_org_id = $1 AND status IN ('approved', 'paid') ORDER BY period DESC LIMIT 36`, [org.org_id],
+  )).rows;
+  const preview = PS.summarize(await PS.compute(c, org.org_id, month));
+  const totals = (await c.query(
+    `SELECT COALESCE(sum(share_total) FILTER (WHERE status = 'paid'), 0)::float AS paid,
+            COALESCE(sum(share_total) FILTER (WHERE status = 'approved'), 0)::float AS approved_unpaid
+       FROM provincial.statement WHERE agent_org_id = $1`, [org.org_id],
+  )).rows[0];
+  await logAccess(c, 'read', 'provincial.revenue', null);
+  return { rates: await PS.currentRates(c, org.org_id), statements, totals, preview: { period: month, ...preview } };
+})));
+
+router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
+  const org = await agent(c, req);
+  if (!UUID_RE.test(req.params.id)) fail(400, 'invalid_input', { field: 'statement_id' });
+  const s = (await c.query(
+    `SELECT ${PUBLIC_STMT} FROM provincial.statement WHERE statement_id = $1 AND agent_org_id = $2 AND status IN ('approved', 'paid')`, [req.params.id, org.org_id],
+  )).rows[0];
+  if (!s) fail(404, 'statement_not_found');
+  const lines = (await c.query(
+    `SELECT kind, revenue_type, base_amount, share_amount, note FROM provincial.statement_line WHERE statement_id = $1 AND NOT voided`, [s.statement_id],
+  )).rows;
+  const manual = lines.filter((l) => l.kind === 'manual').map((l) => ({ amount: Number(l.share_amount), note: l.note }));
+  const byProvince = (await c.query(
+    `SELECT l.province_code, p.province_name_th, count(*) FILTER (WHERE l.kind = 'share')::int AS count, sum(l.share_amount)::float AS share_amount
+       FROM provincial.statement_line l JOIN registry.province p ON p.province_code = l.province_code
+      WHERE l.statement_id = $1 AND NOT l.voided AND l.kind <> 'manual' GROUP BY 1, 2 ORDER BY 2`, [s.statement_id],
+  )).rows;
+  await logAccess(c, 'read', 'provincial.statement', s.statement_id);
+  return { statement: s, summary: PS.summarize(lines), manual, provinces: byProvince };
 })));
 
 module.exports = router;

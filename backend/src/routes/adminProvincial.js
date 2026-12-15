@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const PV = require('../lib/provincial');
+const PS = require('../lib/provincialShare');
 
 /**
  * ส่วนกลาง: ตัวแทนจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /admin
@@ -12,6 +13,14 @@ const PV = require('../lib/provincial');
  *   POST /admin/provincial/territories/:id/status    { status: active|suspended|ended|pilot, note? }
  *   GET  /admin/provincial/pages?status=pending      หน้าเว็บจังหวัดที่รอตรวจ (ร่าง + ฉบับเผยแพร่)
  *   POST /admin/provincial/pages/:province/approve · /reject { note }
+ * ระยะ 2 ส่วนแบ่งรายได้ (db/grant_provincial_agent_p2.sql · lib/provincialShare.js)
+ *   GET  /admin/provincial/share-rules                        อัตราที่ใช้งาน (ทั่วไป + เฉพาะตัวแทน)
+ *   POST /admin/provincial/share-rules                        { revenue_type, share_percent, effective_from: YYYY-MM, agent_org_id?, note? }
+ *   POST /admin/provincial/share-rules/:id/deactivate         ปิดอัตรา (อัตราทั่วไปแถวแรกปิดไม่ได้)
+ *   POST /admin/provincial/statements/generate                { period: YYYY-MM, agent_org_id? } สร้าง/คำนวณใบร่างใหม่
+ *   GET  /admin/provincial/statements?period=&status=         · GET /admin/provincial/statements/:id (สรุป + รายการ)
+ *   POST /admin/provincial/statements/:id/adjust              { amount, note } ปรับยอด (ใบร่าง) · POST .../adjust/:lineId/remove
+ *   POST /admin/provincial/statements/:id/approve · /paid { paid_on, bank_ref, evidence_url? } · /void { reason }
  */
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
@@ -156,6 +165,199 @@ router.post('/provincial/pages/:province/reject', route((req) => db(req, (c) => 
   await c.query(`UPDATE provincial.page SET status = 'rejected', reviewed_at = now(), reviewed_by = $2, review_note = $3, updated_at = now()
                   WHERE province_code = $1`, [p.province_code, by(req), note]);
   return { ok: true, status: 'rejected' };
+}))));
+
+
+/* ---------------- ระยะ 2: ส่วนแบ่งรายได้ ---------------- */
+const AGENT_ORG = `SELECT o.org_id, o.org_name FROM identity.organization o WHERE o.org_id = $1 AND o.org_type = 'ProvincialAgent'`;
+const USED_RULE = `SELECT 1 FROM provincial.statement_line l JOIN provincial.statement s ON s.statement_id = l.statement_id
+                    WHERE l.rule_id = $1 AND NOT l.voided AND s.status IN ('approved', 'paid') LIMIT 1`;
+
+router.get('/provincial/share-rules', route((req) => db(req, async (c) => {
+  const rows = (await c.query(
+    `SELECT r.rule_id, r.revenue_type, r.agent_org_id, o.org_name AS agent_name, r.share_percent::float AS share_percent,
+            to_char(r.effective_from, 'YYYY-MM') AS effective_from, r.note, r.created_by, r.created_at,
+            EXISTS (${USED_RULE.replace('$1', 'r.rule_id')}) AS in_use,
+            r.effective_from = (SELECT min(x.effective_from) FROM provincial.share_rule x WHERE x.active AND x.agent_org_id IS NULL AND x.revenue_type = r.revenue_type)
+              AND r.agent_org_id IS NULL AS is_base
+       FROM provincial.share_rule r LEFT JOIN identity.organization o ON o.org_id = r.agent_org_id
+      WHERE r.active ORDER BY (r.agent_org_id IS NOT NULL), o.org_name NULLS FIRST, r.revenue_type, r.effective_from`,
+  )).rows;
+  const types = (await PS.available(c)).map((k) => ({ revenue_type: k, label: PS.TYPES[k].th }));
+  return { rules: rows, types, current_month: PS.bkkMonth() };
+})));
+
+router.post('/provincial/share-rules', route((req) => db(req, (c) => txn(c, async () => {
+  const b = req.body || {};
+  const type = PV.str(b.revenue_type);
+  if (!PS.TYPE_KEYS.includes(type)) fail(400, 'invalid_input', { field: 'revenue_type' });
+  const pct = Number(b.share_percent);
+  if (b.share_percent === '' || b.share_percent == null || !Number.isFinite(pct) || pct < 0 || pct > 100 || Math.abs(Math.round(pct * 100) - pct * 100) > 1e-6) fail(400, 'invalid_input', { field: 'share_percent' });
+  const from = PV.str(b.effective_from).slice(0, 7);
+  if (!PS.PERIOD_RE.test(from)) fail(400, 'invalid_input', { field: 'effective_from' });
+  const note = PV.str(b.note) || null;
+  if (note && note.length > 300) fail(400, 'invalid_input', { field: 'note' });
+  let agentId = null;
+  if (b.agent_org_id) {
+    if (!UUID_RE.test(String(b.agent_org_id))) fail(400, 'invalid_input', { field: 'agent_org_id' });
+    if (!(await c.query(AGENT_ORG, [b.agent_org_id])).rows[0]) fail(404, 'agent_not_found');
+    agentId = b.agent_org_id;
+  }
+  const old = (await c.query(
+    `SELECT rule_id, share_percent::float AS share_percent FROM provincial.share_rule
+      WHERE active AND revenue_type = $1 AND agent_org_id IS NOT DISTINCT FROM $2::uuid AND effective_from = ($3 || '-01')::date FOR UPDATE`,
+    [type, agentId, from],
+  )).rows[0];
+  if (old) {
+    if (old.share_percent === pct) return { ok: true, rule_id: old.rule_id, unchanged: true };
+    if ((await c.query(USED_RULE, [old.rule_id])).rows[0]) fail(409, 'rule_in_use');
+    await c.query('UPDATE provincial.share_rule SET active = false WHERE rule_id = $1', [old.rule_id]);
+  }
+  const r = (await c.query(
+    `INSERT INTO provincial.share_rule (revenue_type, agent_org_id, share_percent, effective_from, note, created_by)
+     VALUES ($1, $2, $3, ($4 || '-01')::date, $5, $6) RETURNING rule_id`, [type, agentId, pct, from, note, by(req)],
+  )).rows[0];
+  if (old) await c.query('UPDATE provincial.share_rule SET replaced_by = $2 WHERE rule_id = $1', [old.rule_id, r.rule_id]);
+  await logAccess(c, 'write', 'provincial.share_rule', r.rule_id);
+  return { ok: true, rule_id: r.rule_id, replaced: old ? old.rule_id : null };
+})), 201));
+
+router.post('/provincial/share-rules/:id/deactivate', route((req) => db(req, (c) => txn(c, async () => {
+  if (!UUID_RE.test(req.params.id)) fail(400, 'invalid_input', { field: 'rule_id' });
+  const r = (await c.query('SELECT * FROM provincial.share_rule WHERE rule_id = $1 AND active FOR UPDATE', [req.params.id])).rows[0];
+  if (!r) fail(404, 'rule_not_found');
+  if (!r.agent_org_id) {
+    const base = (await c.query(`SELECT min(effective_from) AS m FROM provincial.share_rule WHERE active AND agent_org_id IS NULL AND revenue_type = $1`, [r.revenue_type])).rows[0].m;
+    if (+base === +r.effective_from) fail(409, 'base_rule_required');
+  }
+  await c.query('UPDATE provincial.share_rule SET active = false WHERE rule_id = $1', [r.rule_id]);
+  await logAccess(c, 'write', 'provincial.share_rule', r.rule_id);
+  return { ok: true };
+}))));
+
+router.post('/provincial/statements/generate', route((req) => db(req, (c) => txn(c, async () => {
+  const b = req.body || {};
+  const period = PV.str(b.period);
+  if (!PS.PERIOD_RE.test(period) || period > PS.bkkMonth()) fail(400, 'invalid_input', { field: 'period' });
+  let agents;
+  if (b.agent_org_id) {
+    if (!UUID_RE.test(String(b.agent_org_id))) fail(400, 'invalid_input', { field: 'agent_org_id' });
+    agents = (await c.query(AGENT_ORG, [b.agent_org_id])).rows;
+    if (!agents.length) fail(404, 'agent_not_found');
+  } else {
+    agents = (await c.query(
+      `SELECT DISTINCT o.org_id, o.org_name FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id
+        WHERE t.starts_on < (($1 || '-01')::date + interval '1 month') ORDER BY o.org_name`, [period],
+    )).rows;
+  }
+  const results = [];
+  for (const a of agents) {
+    // eslint-disable-next-line no-await-in-loop
+    const g = await PS.generate(c, a.org_id, period, by(req), { keepEmpty: Boolean(b.agent_org_id) });
+    results.push({ agent_org_id: a.org_id, agent_name: a.org_name, locked: Boolean(g.locked), empty: Boolean(g.empty),
+      statement_id: g.statement ? g.statement.statement_id : null, statement_no: g.statement ? g.statement.statement_no : null,
+      status: g.statement ? g.statement.status : null, share_total: g.statement ? Number(g.statement.share_total) : 0, lines: g.lines || 0 });
+  }
+  await logAccess(c, 'write', 'provincial.statement', null);
+  return { period, results };
+}))));
+
+const STMT_COLS = `s.statement_id, s.statement_no, s.agent_org_id, o.org_name AS agent_name, s.period, s.status,
+  s.base_total::float AS base_total, s.share_total::float AS share_total, s.created_at, s.computed_at, s.approved_at, s.approved_by,
+  to_char(s.paid_on, 'YYYY-MM-DD') AS paid_on, s.bank_ref, s.evidence_url, s.paid_recorded_at, s.void_reason, s.voided_at, s.note`;
+
+router.get('/provincial/statements', route((req) => db(req, async (c) => {
+  const where = []; const args = [];
+  const period = PV.str(req.query.period); const status = PV.str(req.query.status);
+  if (period) { if (!PS.PERIOD_RE.test(period)) fail(400, 'invalid_input', { field: 'period' }); args.push(period); where.push(`s.period = $${args.length}`); }
+  if (status) { if (!['draft', 'approved', 'paid', 'void'].includes(status)) fail(400, 'invalid_input', { field: 'status' }); args.push(status); where.push(`s.status = $${args.length}`); }
+  const rows = (await c.query(
+    `SELECT ${STMT_COLS}, (SELECT count(*)::int FROM provincial.statement_line l WHERE l.statement_id = s.statement_id) AS line_count
+       FROM provincial.statement s JOIN identity.organization o ON o.org_id = s.agent_org_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY s.period DESC, o.org_name LIMIT 300`, args,
+  )).rows;
+  return { statements: rows };
+})));
+
+async function loadStatement(c, id, lock = false) {
+  if (!UUID_RE.test(id)) fail(400, 'invalid_input', { field: 'statement_id' });
+  const s = (await c.query(`SELECT * FROM provincial.statement WHERE statement_id = $1 ${lock ? 'FOR UPDATE' : ''}`, [id])).rows[0];
+  if (!s) fail(404, 'statement_not_found');
+  return s;
+}
+
+router.get('/provincial/statements/:id', route((req) => db(req, async (c) => {
+  await loadStatement(c, req.params.id);
+  const s = (await c.query(`SELECT ${STMT_COLS} FROM provincial.statement s JOIN identity.organization o ON o.org_id = s.agent_org_id WHERE s.statement_id = $1`, [req.params.id])).rows[0];
+  const lines = (await c.query(
+    `SELECT l.line_id, l.kind, l.revenue_type, l.source_no, l.payer_org_id, l.payer_name, l.province_code, p.province_name_th, l.recognized_at,
+            l.base_amount::float AS base_amount, l.share_percent::float AS share_percent, l.share_amount::float AS share_amount, l.note, l.voided, l.created_by
+       FROM provincial.statement_line l LEFT JOIN registry.province p ON p.province_code = l.province_code
+      WHERE l.statement_id = $1 ORDER BY (l.kind = 'manual'), l.revenue_type, l.recognized_at, l.line_id`, [s.statement_id],
+  )).rows;
+  await logAccess(c, 'read', 'provincial.statement', s.statement_id);
+  return { statement: s, summary: PS.summarize(lines), lines };
+})));
+
+router.post('/provincial/statements/:id/adjust', route((req) => db(req, (c) => txn(c, async () => {
+  const s = await loadStatement(c, req.params.id, true);
+  if (s.status !== 'draft') fail(409, 'statement_locked');
+  const amount = Number(req.body && req.body.amount);
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000000 || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) fail(400, 'invalid_input', { field: 'amount' });
+  const note = PV.str(req.body && req.body.note);
+  if (note.length < 2 || note.length > 300) fail(400, 'invalid_input', { field: 'note' });
+  await c.query(`INSERT INTO provincial.statement_line (statement_id, kind, share_amount, note, created_by) VALUES ($1, 'manual', $2, $3, $4)`,
+    [s.statement_id, Math.round(amount * 100) / 100, note, by(req)]);
+  const st = await PS.retotal(c, s.statement_id);
+  await logAccess(c, 'write', 'provincial.statement', s.statement_id);
+  return { ok: true, share_total: Number(st.share_total) };
+})), 201));
+
+router.post('/provincial/statements/:id/adjust/:lineId/remove', route((req) => db(req, (c) => txn(c, async () => {
+  const s = await loadStatement(c, req.params.id, true);
+  if (s.status !== 'draft') fail(409, 'statement_locked');
+  const del = await c.query(`DELETE FROM provincial.statement_line WHERE statement_id = $1 AND line_id = $2 AND kind = 'manual'`,
+    [s.statement_id, Number(req.params.lineId) || 0]);
+  if (!del.rowCount) fail(404, 'line_not_found');
+  const st = await PS.retotal(c, s.statement_id);
+  return { ok: true, share_total: Number(st.share_total) };
+}))));
+
+router.post('/provincial/statements/:id/approve', route((req) => db(req, (c) => txn(c, async () => {
+  const s = await loadStatement(c, req.params.id, true);
+  if (s.status !== 'draft') fail(409, 'statement_not_draft');
+  if (Number(s.share_total) < 0) fail(409, 'negative_total');
+  await c.query(`UPDATE provincial.statement SET status = 'approved', approved_at = now(), approved_by = $2 WHERE statement_id = $1`, [s.statement_id, by(req)]);
+  await logAccess(c, 'write', 'provincial.statement', s.statement_id);
+  return { ok: true, status: 'approved' };
+}))));
+
+router.post('/provincial/statements/:id/paid', route((req) => db(req, (c) => txn(c, async () => {
+  const s = await loadStatement(c, req.params.id, true);
+  if (s.status !== 'approved') fail(409, 'statement_not_approved');
+  if (!(Number(s.share_total) > 0)) fail(409, 'nothing_to_pay');
+  const b = req.body || {};
+  const paidOn = PV.str(b.paid_on);
+  if (!DATE_RE.test(paidOn) || Number.isNaN(Date.parse(paidOn)) || paidOn > new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) fail(400, 'invalid_input', { field: 'paid_on' });
+  const ref = PV.str(b.bank_ref);
+  if (ref.length < 2 || ref.length > 120) fail(400, 'invalid_input', { field: 'bank_ref' });
+  const ev = PV.str(b.evidence_url) || null;
+  if (ev && (!/^https:\/\/\S+$/i.test(ev) || ev.length > 500)) fail(400, 'invalid_input', { field: 'evidence_url' });
+  await c.query(`UPDATE provincial.statement SET status = 'paid', paid_on = $2, bank_ref = $3, evidence_url = $4, paid_recorded_at = now(), paid_recorded_by = $5
+                  WHERE statement_id = $1`, [s.statement_id, paidOn, ref, ev, by(req)]);
+  await logAccess(c, 'write', 'provincial.statement', s.statement_id);
+  return { ok: true, status: 'paid' };
+}))));
+
+router.post('/provincial/statements/:id/void', route((req) => db(req, (c) => txn(c, async () => {
+  const s = await loadStatement(c, req.params.id, true);
+  if (!['draft', 'approved'].includes(s.status)) fail(409, 'statement_not_voidable');
+  const reason = PV.str(req.body && req.body.reason);
+  if (reason.length < 2 || reason.length > 300) fail(400, 'invalid_input', { field: 'reason' });
+  await c.query('UPDATE provincial.statement_line SET voided = true WHERE statement_id = $1', [s.statement_id]);
+  await c.query(`UPDATE provincial.statement SET status = 'void', void_reason = $2, voided_at = now() WHERE statement_id = $1`, [s.statement_id, reason]);
+  await logAccess(c, 'write', 'provincial.statement', s.statement_id);
+  return { ok: true, status: 'void' };
 }))));
 
 module.exports = router;
