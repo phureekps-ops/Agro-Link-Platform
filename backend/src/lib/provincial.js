@@ -134,7 +134,29 @@ async function recordReferral(c, subjectType, subjectId, code, regionIso) {
 }
 
 /** เนื้อหาหน้าเว็บจังหวัด: ตัดช่องว่าง จำกัดความยาว ตรวจอีเมล/ลิงก์ */
-function cleanPage(b) {
+/**
+ * เนื้อหาหน้าเว็บจังหวัด (ร่าง) · prev = ร่างเดิม (เก็บภาพปกไว้ — ภาพปกเปลี่ยนผ่าน POST /agent/page/cover เท่านั้น)
+ * ระยะ 3 ส่วนที่ 2: ข่าว/กิจกรรม news[] สูงสุด 10 รายการ { date, title, body?, url? }
+ */
+const NEWS_MAX = 10;
+function cleanNews(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > NEWS_MAX) throw httpErr(400, 'invalid_input', { field: 'news', max: NEWS_MAX });
+  return list.map((n, i) => {
+    const item = { date: str(n && n.date), title: str(n && n.title), body: str(n && n.body), url: str(n && n.url) };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || Number.isNaN(Date.parse(item.date))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'date' });
+    if (item.title.length < 2 || item.title.length > 120) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'title' });
+    if (item.body.length > 1000) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'body' });
+    if (item.url && (item.url.length > 300 || !/^https:\/\/[^\s]+$/.test(item.url))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'url' });
+    if (!item.body) delete item.body;
+    if (!item.url) delete item.url;
+    return item;
+  }).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const COVER_MAX = 3 * 1024 * 1024;
+
+function cleanPage(b, prev = {}) {
   const out = {};
   for (const [k, max] of Object.entries(PAGE_FIELDS)) {
     const v = str(b && b[k]);
@@ -144,10 +166,45 @@ function cleanPage(b) {
   if (out.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) throw httpErr(400, 'invalid_input', { field: 'email' });
   if (out.phone && !/^\+?[0-9\s-]{9,20}$/.test(out.phone)) throw httpErr(400, 'invalid_input', { field: 'phone' });
   if (out.facebook_url && !/^https:\/\/[^\s]+$/.test(out.facebook_url)) throw httpErr(400, 'invalid_input', { field: 'facebook_url' });
+  const news = cleanNews(b && b.news);
+  if (news.length) out.news = news;
+  if (prev && prev.cover_file_id && !(b && b.remove_cover)) out.cover_file_id = prev.cover_file_id;
   return out;
 }
 
+/** บันทึกภาพปกหน้าเว็บจังหวัดลง storage.file_object (เจ้าของไฟล์ = ผู้ใช้ที่อัปโหลด) · คืน file_id */
+async function saveCover(c, subject, body) {
+  // eslint-disable-next-line global-require
+  const objectStorage = require('./storage');
+  const ct = str(body && body.content_type);
+  if (!COVER_TYPES.includes(ct)) throw httpErr(400, 'invalid_input', { field: 'content_type' });
+  let buffer;
+  try { buffer = objectStorage.decodeBase64Payload(str(body && body.file_base64), ct); } catch (e) { throw httpErr(400, 'invalid_input', { field: 'file', reason: e.message }); }
+  if (buffer.length > COVER_MAX) throw httpErr(413, 'file_too_large', { max: COVER_MAX });
+  const name = str(body && body.filename).slice(0, 120) || `cover.${ct.split('/')[1]}`;
+  const saved = await objectStorage.saveFile(buffer, { originalFilename: name, contentType: ct });
+  return (await c.query(
+    `INSERT INTO storage.file_object (owner_subject_type, owner_subject_id, purpose, original_filename, content_type, byte_size, sha256_hash, storage_path, uploaded_by)
+     VALUES ($1, $2, 'province_cover', $3, $4, $5, $6, $7, $8) RETURNING file_id`,
+    [subject.subjectType, subject.subjectId, name, ct, saved.byteSize, saved.sha256Hash, saved.storagePath, `${subject.subjectType}:${subject.subjectId}`],
+  )).rows[0].file_id;
+}
+/** ส่งไฟล์ภาพ (ใช้เฉพาะภาพปกที่อ้างจากหน้าเว็บจังหวัด) */
+async function sendImage(c, res, fileId, cache = 'private, max-age=60') {
+  // eslint-disable-next-line global-require
+  const objectStorage = require('./storage');
+  const f = /^[0-9a-f-]{36}$/i.test(String(fileId || '')) ? (await c.query('SELECT content_type, storage_path FROM storage.file_object WHERE file_id = $1', [fileId])).rows[0] : null;
+  if (!f || !COVER_TYPES.includes(f.content_type)) throw httpErr(404, 'cover_not_found');
+  const buf = await objectStorage.readFile(f.storage_path);
+  res.set('Content-Type', f.content_type);
+  res.set('Cache-Control', cache);
+  res.set('X-Content-Type-Options', 'nosniff');
+  return buf;
+}
+
 module.exports = {
+  saveCover, sendImage,
   ORG_TYPE_TH, LIVE, HOLDING, STATUS_TH, PAGE_FIELDS, httpErr, str,
-  province, provinceBySlug, provinceByIso, territories, stats, createInvite, defaultInvite, recordReferral, cleanPage,
+  province, provinceBySlug, provinceByIso, territories, stats, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
+  NEWS_MAX, COVER_TYPES, COVER_MAX,
 };

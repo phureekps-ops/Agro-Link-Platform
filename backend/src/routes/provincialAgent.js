@@ -6,6 +6,7 @@ const PV = require('../lib/provincial');
 const PP = require('../lib/promptpay');
 const PS = require('../lib/provincialShare');
 const AC = require('../lib/provincialAccess');
+const PK = require('../lib/provincialKpi');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -24,6 +25,10 @@ const AC = require('../lib/provincialAccess');
  *   GET  /agent/revenue/statements/:id               ใบแจ้งยอด (รวมตามประเภทรายได้ — ไม่มีชื่อผู้จ่ายรายตัว)
  * ระยะ 3 (db/grant_provincial_agent_p3.sql): ผู้ใช้เป็นพนักงานรายคนของตัวแทนได้ — สิทธิ์ตามบทบาท (lib/provincialAccess.js)
  *   ทีมและ Pipeline อยู่ใน routes/provincialPipeline.js (mount ที่ /agent เช่นกัน)
+ * ระยะ 3 ส่วนที่ 2 (db/grant_provincial_agent_p4.sql)
+ *   GET  /agent/kpi?province=&period=YYYY-MM          KPI ของจังหวัดเทียบเป้า + แนวโน้ม 6 เดือน (ค่าธรรมเนียม/ส่วนแบ่ง เฉพาะผู้มีสิทธิ์ส่วนแบ่งรายได้)
+ *   POST /agent/page/cover { province, content_type, file_base64, filename } · GET /agent/page/cover?province=&which=draft|published
+ *   หน้าเว็บจังหวัด: news[] (ข่าว/กิจกรรม สูงสุด 10) ใน PUT /agent/page · remove_cover: true = เอาภาพปกออก
  */
 const router = express.Router();
 router.use(requireAuth, requireOrganizationOrStaff);
@@ -143,7 +148,8 @@ router.get('/page', route((req) => db(req, async (c) => {
 
 router.put('/page', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req, 'page');
-  const draft = PV.cleanPage(req.body || {});
+  const prev = (await c.query('SELECT draft FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
+  const draft = PV.cleanPage(req.body || {}, prev ? prev.draft : {});
   const r = (await c.query(
     `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, $2, 'draft', $3)
      ON CONFLICT (province_code) DO UPDATE SET draft = EXCLUDED.draft, status = 'draft', edited_by = EXCLUDED.edited_by, updated_at = now()
@@ -202,6 +208,57 @@ router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
   )).rows;
   await logAccess(c, 'read', 'provincial.statement', s.statement_id);
   return { statement: s, summary: PS.summarize(lines), manual, provinces: byProvince };
+})));
+
+/* ---------------- ระยะ 3 ส่วนที่ 2: ภาพปกหน้าเว็บ + เป้าหมาย/KPI ---------------- */
+router.post('/page/cover', route((req) => db(req, async (c) => {
+  const { org, t } = await scope(c, req, 'page');
+  const fileId = await PV.saveCover(c, req.subject, req.body || {});
+  await c.query(
+    `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, jsonb_build_object('cover_file_id', $2::text), 'draft', $3)
+     ON CONFLICT (province_code) DO UPDATE SET draft = provincial.page.draft || jsonb_build_object('cover_file_id', $2::text), status = 'draft',
+       edited_by = EXCLUDED.edited_by, updated_at = now()`, [t.province_code, fileId, org.me.label],
+  );
+  await logAccess(c, 'write', 'provincial.page', t.territory_id);
+  return { ok: true, cover_file_id: fileId };
+})));
+
+router.get('/page/cover', async (req, res, next) => {
+  try {
+    const buf = await db(req, async (c) => {
+      const { t } = await scope(c, req);
+      const p = (await c.query('SELECT draft, published FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
+      const src = p && (req.query.which === 'published' ? p.published : p.draft);
+      return PV.sendImage(c, res, src && src.cover_file_id);
+    });
+    res.send(buf);
+  } catch (err) {
+    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+});
+
+router.get('/kpi', route((req) => db(req, async (c) => {
+  const { org, t } = await scope(c, req);
+  const now = PS.bkkMonth();
+  const period = PV.str(req.query.period) || now;
+  if (!PK.PERIOD_RE.test(period) || period > now) fail(400, 'invalid_input', { field: 'period' });
+  const showRevenue = org.me.perms.includes('revenue');
+  const keys = PK.KEYS.filter((k) => showRevenue || !PK.METRICS[k].revenue);
+  const pick = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => keys.includes(k)));
+  const cur = (await PK.withTargets(c, period, [t.province_code]))[t.province_code];
+  const trend = [];
+  for (const m of PK.months(period, 6)) {
+    // eslint-disable-next-line no-await-in-loop
+    const v = m === period ? cur.actual : (await PK.compute(c, m, [t.province_code]))[t.province_code];
+    trend.push({ period: m, ...pick(v) });
+  }
+  await logAccess(c, 'read', 'provincial.kpi', t.territory_id);
+  return {
+    province: t, period, periods: PK.months(now, 12).reverse(),
+    metrics: keys.map((k) => ({ key: k, ...PK.METRICS[k] })),
+    actual: pick(cur.actual), target: pick(cur.target), achievement: pick(cur.achievement), trend,
+  };
 })));
 
 module.exports = router;

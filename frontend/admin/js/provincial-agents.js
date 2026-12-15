@@ -39,6 +39,8 @@
           <div class="detail-line"><strong>${escapeHtml(p.draft.headline || "")}</strong></div>
           <div class="detail-line" style="white-space:pre-line;">${escapeHtml(p.draft.about || "")}</div>
           <div class="detail-line muted">${["office_address", "phone", "email", "line_id", "facebook_url"].filter((k) => p.draft[k]).map((k) => escapeHtml(p.draft[k])).join(" · ")}</div>
+          ${p.draft.cover_file_id ? `<div data-cover="${p.province_code}" class="detail-line muted">กำลังโหลดภาพปก…</div>` : ""}
+          ${(p.draft.news || []).length ? `<div class="detail-line"><strong>ข่าว ${p.draft.news.length} รายการ:</strong> ${p.draft.news.map((n) => `${escapeHtml(n.date)} ${escapeHtml(n.title)}${n.url ? ` (<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">ลิงก์</a>)` : ""}`).join(" · ")}</div>` : ""}
           ${p.published ? `<div class="detail-line muted">ฉบับที่เผยแพร่อยู่: ${escapeHtml(p.published.headline || "")}</div>` : ""}
           <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-approve="${p.province_code}">อนุมัติเผยแพร่</button>
             <input data-reject-note="${p.province_code}" maxlength="500" placeholder="เหตุผลที่ตีกลับ" style="max-width:280px;">
@@ -67,6 +69,13 @@
               <div class="field"><label>หมายเหตุ</label><input data-f="note" maxlength="500"></div></div>
               <button type="button" class="btn btn-primary btn-sm" data-assign-save="${p.province_code}">บันทึกการมอบเขต</button>
               ${ready.length ? "" : '<span class="detail-line muted"> ยังไม่มีตัวแทนที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+      // ภาพปกร่างที่รอตรวจ (ต้องส่ง token)
+      el.querySelectorAll("[data-cover]").forEach(async (box) => {
+        try {
+          const r = await fetch(`${API_BASE}/admin/provincial/pages/${box.dataset.cover}/cover?which=draft`, { headers: { Authorization: `Bearer ${AgroLinkAdminAPI.getSession().access_token}` } });
+          box.innerHTML = r.ok ? `<img src="${URL.createObjectURL(await r.blob())}" alt="ภาพปก" style="max-width:420px; max-height:200px; border-radius:8px;">` : "โหลดภาพปกไม่สำเร็จ";
+        } catch (e) { box.textContent = "โหลดภาพปกไม่สำเร็จ"; }
+      });
     } catch (err) { el.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
   }
 

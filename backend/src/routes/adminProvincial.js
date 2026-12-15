@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const PS = require('../lib/provincialShare');
+const PK = require('../lib/provincialKpi');
 
 /**
  * ส่วนกลาง: ตัวแทนจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /admin
@@ -21,6 +22,10 @@ const PS = require('../lib/provincialShare');
  *   GET  /admin/provincial/statements?period=&status=         · GET /admin/provincial/statements/:id (สรุป + รายการ)
  *   POST /admin/provincial/statements/:id/adjust              { amount, note } ปรับยอด (ใบร่าง) · POST .../adjust/:lineId/remove
  *   POST /admin/provincial/statements/:id/approve · /paid { paid_on, bank_ref, evidence_url? } · /void { reason }
+ * ระยะ 3 ส่วนที่ 2 (db/grant_provincial_agent_p4.sql · lib/provincialKpi.js)
+ *   GET  /admin/provincial/kpi?period=YYYY-MM                 เทียบผล 77 จังหวัด (ผลจริง เป้า % ความสำเร็จ)
+ *   PUT  /admin/provincial/targets                            { province_code, period, months?: 1–12, targets: { metric: ค่า | null } }
+ *   GET  /admin/provincial/pages/:province/cover?which=draft  ภาพปกที่รอตรวจ
  */
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
@@ -359,5 +364,64 @@ router.post('/provincial/statements/:id/void', route((req) => db(req, (c) => txn
   await logAccess(c, 'write', 'provincial.statement', s.statement_id);
   return { ok: true, status: 'void' };
 }))));
+
+
+/* ---------------- ระยะ 3 ส่วนที่ 2: KPI + เป้าหมายจังหวัด ---------------- */
+router.get('/provincial/kpi', route((req) => db(req, async (c) => {
+  const period = PV.str(req.query.period) || PS.bkkMonth();
+  if (!PK.PERIOD_RE.test(period) || period > PS.bkkMonth()) fail(400, 'invalid_input', { field: 'period' });
+  return PK.comparison(c, period);
+})));
+
+router.put('/provincial/targets', route((req) => db(req, (c) => txn(c, async () => {
+  const b = req.body || {};
+  const p = await PV.province(c, PV.str(b.province_code));
+  if (!p) fail(400, 'invalid_input', { field: 'province_code' });
+  const period = PV.str(b.period);
+  if (!PK.PERIOD_RE.test(period)) fail(400, 'invalid_input', { field: 'period' });
+  const n = b.months === undefined ? 1 : Number(b.months);
+  if (!Number.isInteger(n) || n < 1 || n > 12) fail(400, 'invalid_input', { field: 'months' });
+  const t = b.targets || {};
+  if (typeof t !== 'object' || Array.isArray(t)) fail(400, 'invalid_input', { field: 'targets' });
+  const note = PV.str(b.note).slice(0, 300) || null;
+  const set = {};
+  for (const [k, v] of Object.entries(t)) {
+    if (!PK.TARGET_KEYS.includes(k)) fail(400, 'invalid_input', { field: 'targets', metric: k });
+    if (v === null || v === '') { set[k] = null; continue; }
+    const x = Number(v);
+    if (!Number.isFinite(x) || x < 0 || x > 1e12) fail(400, 'invalid_input', { field: 'targets', metric: k });
+    set[k] = Math.round(x * 100) / 100;
+  }
+  const [y, m] = period.split('-').map(Number);
+  const periods = Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7));
+  for (const per of periods) {
+    for (const [k, v] of Object.entries(set)) {
+      // eslint-disable-next-line no-await-in-loop
+      if (v === null) await c.query('DELETE FROM provincial.target WHERE province_code = $1 AND period = $2 AND metric = $3', [p.province_code, per, k]);
+      // eslint-disable-next-line no-await-in-loop
+      else await c.query(
+        `INSERT INTO provincial.target (province_code, period, metric, target_value, note, set_by) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (province_code, period, metric) DO UPDATE SET target_value = EXCLUDED.target_value, note = EXCLUDED.note, set_by = EXCLUDED.set_by, updated_at = now()`,
+        [p.province_code, per, k, v, note, by(req)],
+      );
+    }
+  }
+  await logAccess(c, 'write', 'provincial.target', null);
+  return { ok: true, province_code: p.province_code, periods, targets: (await PK.targets(c, period, [p.province_code]))[p.province_code] || {} };
+}))));
+
+router.get('/provincial/pages/:province/cover', async (req, res, next) => {
+  try {
+    const buf = await db(req, async (c) => {
+      const pg = (await c.query('SELECT draft, published FROM provincial.page WHERE province_code = $1', [PV.str(req.params.province)])).rows[0];
+      const src = pg && (req.query.which === 'published' ? pg.published : pg.draft);
+      return PV.sendImage(c, res, src && src.cover_file_id);
+    });
+    res.send(buf);
+  } catch (err) {
+    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+});
 
 module.exports = router;

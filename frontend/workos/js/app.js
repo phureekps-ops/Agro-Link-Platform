@@ -1644,6 +1644,38 @@
   }
 
   // ===========================================================================
+  // ผลรายจังหวัด (Provincial Portal ระยะ 3) — ตัวแทน KPI เป้า · อ่านอย่างเดียว
+  // ===========================================================================
+  let provOnly = true;
+  async function viewProvinces() {
+    const nowP = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+    const per = st.period > nowP ? nowP : st.period;
+    const d = await WO.get(`/workos/dashboard/provinces?period=${per}`);
+    if (d.status !== "live") { view.innerHTML = head("Provinces", "ผลรายจังหวัดของตัวแทน AgroLink") + '<div class="wo-empty">ยังไม่ได้รัน grant_provincial_agent_p4.sql</div>'; return; }
+    const M = Object.fromEntries(d.metrics.map((m) => [m.key, m]));
+    const keys = ["new_orgs", "new_farmers", "active_orgs", "gmv", "fee_revenue", "activations", "agent_share"];
+    const rows = d.rows.filter((r) => !provOnly || r.status || Object.keys(r.target).length);
+    const val = (k, v) => (M[k].unit === "บาท" ? baht(v) : num(v));
+    const pct = (p) => (p == null ? "" : `<div class="s" style="font-weight:700;color:${p >= 100 ? "#15803d" : p >= 70 ? "#a16207" : "#b42318"}">${num(p, 1)}%</div>`);
+    view.innerHTML = head("Provinces", `ผลรายจังหวัดของตัวแทน AgroLink · รอบ ${per}${per !== st.period ? " (เดือนอนาคตแสดงเดือนปัจจุบัน)" : ""}`,
+      `<div class="wo-filters">${periodSelect()}<label><input type="checkbox" id="provOnly"${provOnly ? " checked" : ""}> เฉพาะจังหวัดที่มีตัวแทน/มีเป้า</label><button class="wo-btn ghost" data-print>พิมพ์ / PDF</button></div>`) + `
+      <div class="wo-grid wo-cards">
+        ${stat("จังหวัดที่มีตัวแทน", `${num(d.summary.provinces_with_agent)} / 77`, "นำร่อง ใช้งาน หรือระงับชั่วคราว")}
+        ${stat("ถึงเป้าทุกตัวชี้วัด", `${num(d.summary.provinces_on_target)} / ${num(d.summary.provinces_targeted)}`, "จากจังหวัดที่ส่วนกลางตั้งเป้า")}
+        ${stat("GMV ทุกจังหวัด", baht(d.totals.gmv), "นับที่จังหวัดของผู้ขาย · นิยามเดียวกับ Analytics")}
+        ${stat("ค่าธรรมเนียมที่ได้รับ", baht(d.totals.fee_revenue), `ส่วนแบ่งตัวแทน ${baht(d.totals.agent_share)}`)}
+      </div>
+      <div class="wo-card"><h2>เทียบผลรายจังหวัด <small>ผลจริง · เป้า · % ความสำเร็จ</small></h2><div class="wo-scroll"><table class="wo-table" id="provTable">
+        <thead><tr><th>จังหวัด</th><th>ตัวแทน</th>${keys.map((k) => `<th class="num" title="${esc(M[k].def)}">${esc(M[k].th)}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${esc(r.province_name_th)}<div class="s">${esc(r.region_th)}</div></td><td>${r.agent_name ? esc(r.agent_name) : "—"}</td>
+          ${keys.map((k) => `<td class="num">${val(k, r.actual[k])}${r.target[k] != null ? `<div class="s">เป้า ${val(k, r.target[k])}</div>` : ""}${pct(r.achievement[k])}</td>`).join("")}</tr>`).join("")
+          || `<tr><td colspan="${keys.length + 2}" class="wo-empty">ยังไม่มีจังหวัดที่มีตัวแทนหรือมีเป้า</td></tr>`}</tbody></table></div>
+        <p class="s" style="margin-top:8px">${d.metrics.map((m) => `<b>${esc(m.th)}</b>: ${esc(m.def)}`).join(" · ")} · ตั้งเป้าที่พอร์ทัลผู้ดูแลระบบ → ตัวแทนจังหวัด</p></div>`;
+    bindPeriod(viewProvinces);
+    $("#provOnly").addEventListener("change", (e) => { provOnly = e.target.checked; viewProvinces(); });
+  }
+
+  // ===========================================================================
   // เมนูและการนำทาง
   // ===========================================================================
   function nav() {
@@ -1656,6 +1688,7 @@
       ["work", "Projects & Tasks"],
       ["kpi", "KPI & OKR"],
       c.see_all && ["analytics", "Business Analytics"],
+      c.see_all && ["provinces", "Provinces"],
       c.pipeline && ["pipeline", "Business Pipeline"],
       ["finance", c.finance_view ? "Finance & Budget" : "เบิกจ่าย"],
       ["reports", "รายงาน"],
@@ -1686,6 +1719,7 @@
       else if (page === "kpi") await (parts[1] === "okr" ? viewOkr() : viewKpi());
       else if (page === "finance") await viewFinance(parts[1]);
       else if (page === "analytics" && c.see_all) await viewAnalytics();
+      else if (page === "provinces" && c.see_all) await viewProvinces();
       else if (page === "reports") await viewReports();
       else if (page === "pipeline" && c.pipeline) await viewPipeline();
       else if (page === "task" && parts[1]) { await viewWork(); history.replaceState(null, "", "#work"); openTask(parts[1], () => viewWork()); }

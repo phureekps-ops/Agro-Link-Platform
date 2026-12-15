@@ -7,6 +7,7 @@
  *   /workos/dashboard/brief                    Management Brief (กฎตายตัว ไม่ใช้ AI)
  *   /workos/dashboard/analytics                Business & Revenue Analytics 12 เดือน
  *   /workos/reports/options · /workos/reports/:type/:fmt (pdf | xlsx)
+ *   /workos/dashboard/provinces?period=        ผลรายจังหวัด (ตัวแทน KPI เป้า · lib/provincialKpi.js) — เฉพาะผู้เห็นทั้งบริษัท
  */
 const W = require('../lib/workos');
 const M = require('../lib/workosMetrics');
@@ -93,6 +94,21 @@ function install(router, h) {
   // =========================================================================
   // Management Brief + Analytics
   // =========================================================================
+  // =========================================================================
+  // ผลรายจังหวัด (Provincial Portal ระยะ 3) — อ่านอย่างเดียว ตัวเลขรวมเท่านั้น
+  // =========================================================================
+  router.get('/dashboard/provinces', wrap(async (req, res) => {
+    if (!W.seesAll(req.wu)) fail(403, 'forbidden');
+    const period = String(req.query.period || W.bangkokToday().slice(0, 7));
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period > W.bangkokToday().slice(0, 7)) fail(400, 'invalid_period');
+    res.json(await db(async (c) => {
+      if (!(await c.query(`SELECT to_regclass('provincial.territory') IS NOT NULL AS ok`)).rows[0].ok) return { period, status: 'not_connected', rows: [] };
+      // eslint-disable-next-line global-require
+      const PK = require('../lib/provincialKpi');
+      return { status: 'live', ...(await PK.comparison(c, period)) };
+    }));
+  }));
+
   router.get('/dashboard/brief', wrap(async (req, res) => {
     const u = req.wu;
     const period = req.query.period || W.currentPeriod();

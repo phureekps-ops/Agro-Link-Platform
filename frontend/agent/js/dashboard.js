@@ -78,7 +78,7 @@ async function init() {
   const live = me.territories.find((t) => ["pilot", "active"].includes(t.status));
   province = (live || me.territories[0]).province_code;
   sel.value = province;
-  sel.addEventListener("change", () => { province = sel.value; plOpen = null; plNew = false; render(); });
+  sel.addEventListener("change", () => { province = sel.value; plOpen = null; plNew = false; kpiPeriod = ""; render(); });
   document.getElementById("provinceBar").style.display = "";
   document.getElementById("tabs").style.display = "";
   document.getElementById("tabs").addEventListener("click", (e) => {
@@ -103,7 +103,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, members, prospects, invites, page, pipeline }[tab])(t);
+    await ({ overview, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 
@@ -201,17 +201,37 @@ async function invites() {
 }
 
 // ---------------------------------------------------------------- หน้าเว็บจังหวัด
+/** รูปที่ต้องส่ง token (ภาพปกร่าง) → blob URL */
+async function authImg(path) {
+  const sess = AgroLinkAgentAPI.getSession();
+  const r = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${sess.access_token}` } });
+  if (!r.ok) return null;
+  return URL.createObjectURL(await r.blob());
+}
+const fileB64 = (file) => new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = bad; fr.readAsDataURL(file); });
 async function page(t) {
   const d = await AgroLinkAgentAPI.get(`/agent/page?province=${province}`);
   const p = d.page;
   const v = p.draft || {};
   const st = PAGE_ST[p.status] || PAGE_ST.draft;
+  const ed = can("page");
   const input = (k, area) => (area ? `<textarea data-pf="${k}" maxlength="${d.fields[k]}" rows="5">${esc(v[k] || "")}</textarea>` : `<input data-pf="${k}" maxlength="${d.fields[k]}" value="${esc(v[k] || "")}">`);
+  const newsRow = (n) => `<div class="form-grid" data-news style="border-top:1px solid #eef0ee; padding-top:8px;">
+      <div class="field"><label>วันที่</label><input type="date" data-n="date" value="${esc(n.date || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))}"></div>
+      <div class="field"><label>หัวข้อ</label><input data-n="title" maxlength="120" value="${esc(n.title || "")}"></div>
+      <div class="field full"><label>รายละเอียด (ไม่บังคับ)</label><input data-n="body" maxlength="1000" value="${esc(n.body || "")}"></div>
+      <div class="field"><label>ลิงก์ (https://… ไม่บังคับ)</label><input data-n="url" maxlength="300" value="${esc(n.url || "")}"></div>
+      ${ed ? '<div class="field" style="align-self:end;"><button type="button" class="btn btn-ghost btn-sm" data-news-del>ลบข่าวนี้</button></div>' : ""}</div>`;
   content.innerHTML = `
     <div class="detail-line">สถานะ: <span class="badge ${st[1]}">${st[0]}</span>${p.published_at ? ` · เผยแพร่ล่าสุด ${day(p.published_at)}` : ""}
       · <a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">ดูหน้าเว็บจังหวัด</a></div>
     ${p.status === "rejected" && p.review_note ? `<div class="detail-line" style="color:#b42318;">ส่วนกลางตีกลับ: ${esc(p.review_note)}</div>` : ""}
     <div class="detail-line muted">แก้แล้วกด "บันทึกร่าง" แล้ว "ส่งตรวจ" — ส่วนกลางอนุมัติก่อนเผยแพร่ หน้าเว็บแสดงฉบับที่อนุมัติล่าสุดจนกว่าฉบับใหม่จะผ่าน</div>
+    <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ภาพปก</div>
+      <div id="coverBox" class="muted">${v.cover_file_id ? "กำลังโหลดภาพ…" : "ยังไม่มีภาพปก"}</div>
+      ${ed ? `<div class="action-row"><input type="file" id="coverFile" accept="image/jpeg,image/png,image/webp"> <button type="button" class="btn btn-ghost btn-sm" id="coverUp">อัปโหลดภาพปก</button>
+        ${v.cover_file_id ? '<button type="button" class="btn btn-ghost btn-sm" id="coverDel">เอาภาพปกออก</button>' : ""}</div>
+        <div class="detail-line muted">JPG/PNG/WebP ไม่เกิน 3 MB · ภาพแนวนอนจะแสดงสวยที่สุด · ใช้ภาพที่ท่านมีสิทธิ์เผยแพร่</div>` : ""}</div>
     <div class="panel"><div class="form-grid">
       <div class="field full"><label>${FIELD_TH.headline}</label>${input("headline")}</div>
       <div class="field full"><label>${FIELD_TH.about}</label>${input("about", true)}</div>
@@ -220,21 +240,77 @@ async function page(t) {
       <div class="field"><label>${FIELD_TH.email}</label>${input("email")}</div>
       <div class="field"><label>${FIELD_TH.line_id}</label>${input("line_id")}</div>
       <div class="field"><label>${FIELD_TH.facebook_url}</label>${input("facebook_url")}</div>
-    </div>
-    ${can("page") ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
-      <button type="button" class="btn btn-primary btn-sm" id="pgSubmit" ${p.status === "pending" ? "disabled" : ""}>ส่งตรวจ</button></div>` : '<div class="detail-line muted">แก้หน้าเว็บได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>'}</div>`;
-  if (!can("page")) { content.querySelectorAll("[data-pf]").forEach((i) => { i.disabled = true; }); return; }
-  const read = () => Object.fromEntries([...content.querySelectorAll("[data-pf]")].map((i) => [i.dataset.pf, i.value.trim()]));
+    </div></div>
+    <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ข่าวและกิจกรรม (สูงสุด 10 รายการ · เรียงใหม่ → เก่า)</div>
+      <div id="newsList">${(v.news || []).map(newsRow).join("") || '<div class="muted" id="newsEmpty">ยังไม่มีข่าว</div>'}</div>
+      ${ed ? '<button type="button" class="btn btn-ghost btn-sm" id="newsAdd" style="margin-top:8px;">+ เพิ่มข่าว</button>' : ""}</div>
+    ${ed ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
+      <button type="button" class="btn btn-primary btn-sm" id="pgSubmit" ${p.status === "pending" ? "disabled" : ""}>ส่งตรวจ</button></div>` : '<div class="detail-line muted">แก้หน้าเว็บได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>'}`;
+  if (v.cover_file_id) {
+    authImg(`/agent/page/cover?province=${province}`).then((u) => {
+      document.getElementById("coverBox").innerHTML = u ? `<img src="${u}" alt="ภาพปก" style="max-width:100%; max-height:260px; border-radius:10px;">` : "โหลดภาพไม่สำเร็จ";
+    });
+  }
+  if (!ed) { content.querySelectorAll("[data-pf], [data-n]").forEach((i) => { i.disabled = true; }); return; }
+  const read = () => ({
+    ...Object.fromEntries([...content.querySelectorAll("[data-pf]")].map((i) => [i.dataset.pf, i.value.trim()])),
+    news: [...content.querySelectorAll("[data-news]")].map((r) => Object.fromEntries([...r.querySelectorAll("[data-n]")].map((i) => [i.dataset.n, i.value.trim()])))
+      .filter((n) => n.title || n.body || n.url),
+  });
+  const newsErr = (err) => { const b = (err && err.body) || {}; return b.field === "news" ? `ตรวจข่าวรายการที่ ${(b.index || 0) + 1} (${{ date: "วันที่", title: "หัวข้อ 2–120 ตัวอักษร", body: "รายละเอียด", url: "ลิงก์ต้องขึ้นต้นด้วย https://" }[b.part] || "สูงสุด 10 รายการ"})` : errText(err); };
+  document.getElementById("newsAdd").addEventListener("click", () => {
+    if (content.querySelectorAll("[data-news]").length >= 10) { toast("ข่าวได้สูงสุด 10 รายการ", true); return; }
+    const e = document.getElementById("newsEmpty"); if (e) e.remove();
+    document.getElementById("newsList").insertAdjacentHTML("afterbegin", newsRow({}));
+  });
+  document.getElementById("newsList").addEventListener("click", (e) => { const b = e.target.closest("[data-news-del]"); if (b) b.closest("[data-news]").remove(); });
+  document.getElementById("coverUp").addEventListener("click", async () => {
+    const f = document.getElementById("coverFile").files[0];
+    if (!f) { toast("เลือกไฟล์ภาพก่อน", true); return; }
+    if (f.size > 3 * 1024 * 1024) { toast("ภาพใหญ่เกิน 3 MB", true); return; }
+    try {
+      await AgroLinkAgentAPI.put("/agent/page", { province, ...read() });
+      await AgroLinkAgentAPI.post("/agent/page/cover", { province, content_type: f.type, filename: f.name, file_base64: await fileB64(f) });
+      toast("อัปโหลดภาพปกแล้ว (ร่าง)"); render();
+    } catch (err) { toast(newsErr(err), true); }
+  });
+  if (document.getElementById("coverDel")) document.getElementById("coverDel").addEventListener("click", async () => {
+    try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read(), remove_cover: true }); toast("เอาภาพปกออกจากร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
+  });
   document.getElementById("pgSave").addEventListener("click", async () => {
-    try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read() }); toast("บันทึกร่างแล้ว"); render(); } catch (err) { toast(errText(err), true); }
+    try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read() }); toast("บันทึกร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
   });
   document.getElementById("pgSubmit").addEventListener("click", async () => {
     try {
       await AgroLinkAgentAPI.put("/agent/page", { province, ...read() });
       await AgroLinkAgentAPI.post("/agent/page/submit", { province });
       toast("ส่งตรวจแล้ว — ส่วนกลางจะอนุมัติก่อนเผยแพร่"); render();
-    } catch (err) { toast(errText(err), true); }
+    } catch (err) { toast(newsErr(err), true); }
   });
+}
+
+// ---------------------------------------------------------------- เป้าหมายและ KPI (ระยะ 3 ส่วนที่ 2)
+let kpiPeriod = "";
+const fmtMetric = (m, v) => (v === null || v === undefined ? "–" : m.unit === "บาท" ? `${Number(v).toLocaleString("th-TH", { maximumFractionDigits: 0 })} บาท` : `${num(v)} ${m.unit}`);
+async function kpi() {
+  const d = await AgroLinkAgentAPI.get(`/agent/kpi?province=${province}${kpiPeriod ? `&period=${kpiPeriod}` : ""}`);
+  kpiPeriod = d.period;
+  const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const pTh = (p) => `${TH_M[Number(p.slice(5, 7)) - 1]} ${Number(p.slice(0, 4)) + 543}`;
+  const bar = (pct) => `<div style="background:#eef0ee; border-radius:6px; height:8px; margin-top:6px;"><div style="width:${Math.min(100, pct)}%; height:8px; border-radius:6px; background:${pct >= 100 ? "#15803d" : pct >= 70 ? "#ca8a04" : "#b42318"};"></div></div>`;
+  content.innerHTML = `
+    <div class="filter-bar"><div class="field"><label>เดือน</label><select id="kpiPeriod">${d.periods.map((p) => `<option value="${p}" ${p === d.period ? "selected" : ""}>${pTh(p)}</option>`).join("")}</select></div>
+      <div class="field" style="align-self:end;"><span class="detail-line muted">เป้ารายเดือนตั้งโดยส่วนกลาง · ผลจริงคำนวณจากข้อมูลในระบบ (นับรวม ไม่มีข้อมูลรายบุคคล)</span></div></div>
+    <div class="summary-grid" id="kpiCards">${d.metrics.map((m) => {
+    const a = d.actual[m.key]; const tg = d.target[m.key]; const pct = d.achievement[m.key];
+    return `<div class="stat-card" data-kpi="${m.key}" title="${esc(m.def)}"><div class="label">${esc(m.th)}</div><div class="value" style="font-size:20px;">${fmtMetric(m, a)}</div>
+      <div class="sub">${tg !== undefined ? `เป้า ${fmtMetric(m, tg)} · <strong>${pct === null ? "–" : `${pct}%`}</strong>` : m.target ? "ยังไม่ได้ตั้งเป้า" : "ไม่มีเป้า"}</div>${pct !== null && pct !== undefined ? bar(pct) : ""}</div>`;
+  }).join("")}</div>
+    <div class="section-title" style="font-size:16px;">แนวโน้ม 6 เดือน</div>
+    <div class="panel" style="overflow-x:auto;"><table class="ag-tbl" id="kpiTrend"><thead><tr><th>ตัวชี้วัด</th>${d.trend.map((x) => `<th class="ag-num">${pTh(x.period)}</th>`).join("")}</tr></thead>
+      <tbody>${d.metrics.map((m) => `<tr><td>${esc(m.th)}</td>${d.trend.map((x) => `<td class="ag-num">${m.unit === "บาท" ? Number(x[m.key] || 0).toLocaleString("th-TH", { maximumFractionDigits: 0 }) : num(x[m.key])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="detail-line muted">${d.metrics.map((m) => `<strong>${esc(m.th)}</strong>: ${esc(m.def)}`).join(" · ")}</div>`;
+  document.getElementById("kpiPeriod").addEventListener("change", (e) => { kpiPeriod = e.target.value; render(); });
 }
 
 // ---------------------------------------------------------------- Pipeline ผู้มุ่งหวัง (ระยะ 3)

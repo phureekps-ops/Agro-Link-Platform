@@ -106,6 +106,27 @@ const METRICS = {
       )).rows[0].v) * 100) / 100 };
     },
   },
+  // ตัวแทนจังหวัด (Provincial Portal · grant_provincial_agent_p1–p4.sql) — ผลรายจังหวัดดูที่ WorkOS → Provinces
+  'provincial.provinces_live': {
+    label: 'จังหวัดที่มีตัวแทน (นำร่อง/ใช้งาน)', unit: 'จังหวัด', direction: 'higher', scope: 'company', group: 'platform',
+    definition: 'จังหวัดที่มีตัวแทนถือเขตอยู่ ณ สิ้นรอบ (เริ่มเขตแล้ว และยังไม่สิ้นสุด)',
+    async compute(c, r) {
+      return { value: (await c.query(
+        `SELECT count(DISTINCT province_code)::int AS v FROM provincial.territory
+          WHERE starts_on <= $1 AND (ended_at IS NULL OR ${bkk('ended_at')} > $1)`, [r.end],
+      )).rows[0].v };
+    },
+  },
+  'provincial.agent_share': {
+    label: 'ส่วนแบ่งรายได้ตัวแทนจังหวัด', unit: 'บาท', direction: 'lower', scope: 'company', group: 'platform',
+    definition: 'ส่วนแบ่งในใบแจ้งยอดตัวแทนที่ไม่ถูกยกเลิก ตามเดือนที่ AgroLink ได้รับค่าธรรมเนียม (หักคืนแล้ว · ไม่รวมรายการปรับยอดเอง)',
+    async compute(c, r) {
+      return { value: Math.round(Number((await c.query(
+        `SELECT coalesce(sum(l.share_amount), 0) AS v FROM provincial.statement_line l JOIN provincial.statement s ON s.statement_id = l.statement_id
+          WHERE s.status <> 'void' AND NOT l.voided AND l.kind <> 'manual' AND ${bkk('l.recognized_at')} BETWEEN $1 AND $2`, [r.start, r.end],
+      )).rows[0].v) * 100) / 100 };
+    },
+  },
   'workos.on_time_completion': {
     label: 'งานเสร็จตรงเวลา (On-time completion)', unit: '%', direction: 'higher', scope: 'department', group: 'workos',
     definition: 'งานที่ส่งมอบไม่เกินกำหนดและผ่านการตรวจรับ ÷ งานที่ครบกำหนดในรอบ × 100 (Spec §7) · ไม่นับงานที่ยกเลิก · ของฝ่ายเจ้าของ KPI (KPI องค์กร = ทุกฝ่าย)',

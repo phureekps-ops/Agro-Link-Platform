@@ -7,6 +7,7 @@ const PV = require('../lib/provincial');
  * หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · db/grant_provincial_agent_p1.sql) · mount ที่ /public/provinces · ไม่ต้องเข้าสู่ระบบ
  *   GET /public/provinces          77 จังหวัด + เปิดแล้วหรือยัง (มีตัวแทนนำร่อง/ใช้งาน)
  *   GET /public/provinces/:slug    ตัวแทน เนื้อหาที่ส่วนกลางอนุมัติแล้ว ตัวเลขรวม สหกรณ์ที่ผ่าน KYB (ล่าสุด 30 แห่ง + จำนวน) และรหัสลิงก์สมัครของหน้าเว็บ
+ *   GET /public/provinces/:slug/cover  ภาพปกของหน้าเว็บที่อนุมัติแล้ว (ระยะ 3 ส่วนที่ 2)
  *   แสดงเฉพาะตัวเลขรวมและชื่อองค์กร — ไม่มีข้อมูลรายบุคคล
  */
 const router = express.Router();
@@ -55,7 +56,7 @@ router.get('/:slug', async (req, res, next) => {
         province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
         open: Boolean(t),
         agent: t ? { org_name: t.org_name } : null,
-        page: page && page.published ? { ...page.published, published_at: page.published_at } : null,
+        page: page && page.published ? (({ cover_file_id: cf, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,
         stats: {
           organizations: s.organizations.verified,
           by_type: s.organizations.by_type.filter((r) => r.verified > 0).map((r) => ({ label: r.label, count: r.verified })),
@@ -68,6 +69,23 @@ router.get('/:slug', async (req, res, next) => {
         invite_code: invite ? invite.code : null,
       };
     }));
+  } catch (err) { return send(res, next, err); }
+});
+
+router.get('/:slug/cover', async (req, res, next) => {
+  const slug = PV.str(req.params.slug).toLowerCase();
+  if (!/^[a-z-]{2,40}$/.test(slug)) return res.status(404).json({ error: 'province_not_found' });
+  try {
+    const buf = await withServiceRole(async (c) => {
+      const p = await PV.provinceBySlug(c, slug);
+      if (!p) throw PV.httpErr(404, 'province_not_found');
+      const pg = (await c.query(
+        `SELECT pg.published FROM provincial.page pg JOIN provincial.territory t ON t.province_code = pg.province_code AND t.status IN ('pilot', 'active')
+          WHERE pg.province_code = $1`, [p.province_code],
+      )).rows[0];
+      return PV.sendImage(c, res, pg && pg.published && pg.published.cover_file_id, 'public, max-age=600');
+    });
+    return res.send(buf);
   } catch (err) { return send(res, next, err); }
 });
 
