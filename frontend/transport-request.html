@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — เรียกรถขนส่ง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🚚</span><span>AgroLink Platform — เรียกรถขนส่ง</span></div>
+    <div class="who">
+      <a href="dashboard.html" class="logout-btn" style="text-decoration:none;">กลับหน้าหลัก</a>
+    </div>
+  </header>
+
+  <div class="container" id="mainContainer">
+    <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
+      เรียกรถขนส่งผลผลิตหรือสินค้าจากผู้ขนส่งที่ผ่านการตรวจสอบแล้ว (KYB) — ระบบคำนวณค่าขนส่งจากระยะทางถนนก่อนยืนยัน ·
+      ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง ไม่มีค่าธรรมเนียมเพิ่มสำหรับผู้เรียกรถ · ส่งลิงก์ติดตามให้ผู้รับสินค้าดูทะเบียนรถ คนขับ และเวลาถึงโดยประมาณได้
+    </p>
+    <div id="transportRequest"><div class="loading-line">กำลังโหลด…</div></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="js/api.js"></script>
+  <script src="js/transport-request.js"></script>
+  <script>
+    AgroLinkAPI.requireSessionOrRedirect();
+    function farmerToast(msg, bad) {
+      const t = document.getElementById("toast");
+      t.textContent = msg; t.classList.toggle("error", Boolean(bad)); t.classList.add("show");
+      clearTimeout(farmerToast.timer); farmerToast.timer = setTimeout(() => { t.classList.remove("show"); }, 3500);
+    }
+    AgroLinkTransportRequest.mount(document.getElementById("transportRequest"), { api: AgroLinkAPI, trackPage: "transport-track.html", toast: farmerToast });
+  </script>
+<script src="js/track.js"></script>
+</body>
+</html>

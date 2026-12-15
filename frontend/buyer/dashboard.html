@@ -68,6 +68,7 @@
         <div class="buyer-nav-group">
           <div class="buyer-nav-group-title">การรับซื้อโดยตรง</div>
           <button type="button" class="buyer-nav-item" data-page="deliveries">🚚 การส่งมอบ</button>
+          <button type="button" class="buyer-nav-item" data-page="transport-request">🚛 เรียกรถขนส่ง</button>
           <button type="button" class="buyer-nav-item" data-page="prices">💰 ราคารับซื้อประจำวัน</button>
           <button type="button" class="buyer-nav-item" data-page="flash-buy">⚡ ประกาศรับซื้อด่วน</button>
           <button type="button" class="buyer-nav-item" data-page="procurement-contracts">📑 พอร์ตสัญญารับซื้อ</button>
@@ -168,6 +169,13 @@
       <div class="loading-line">กำลังโหลดประวัติการส่งมอบ…</div>
     </div>
 
+      </div>
+
+      <div class="buyer-page" data-page-content="transport-request" style="display:none;">
+        <div class="section-title">🚛 เรียกรถขนส่ง</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เรียกรถขนส่งสินค้าจากผู้ขนส่งที่ผ่านการตรวจสอบแล้ว — ระบบคำนวณค่าขนส่งจากระยะทางถนนก่อนยืนยัน ·
+          ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง (ผู้เรียกรถ หรือ ผู้รับสินค้าจ่าย) · ส่งลิงก์ติดตามให้ผู้รับสินค้าดูทะเบียนรถ คนขับ และเวลาถึงโดยประมาณ</p>
+        <div id="buyerTransportRequest"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="buyer-page" data-page-content="prices" style="display:none;">
@@ -423,6 +431,17 @@
   <script src="../js/offline-payment.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_buyer_session"></script>
   <script src="js/dashboard.js"></script>
+  <script src="../js/transport-request.js"></script>
+  <script>
+    // เรียกรถขนส่ง (Transport Network) — โหลดเมื่อเปิดหน้าครั้งแรก
+    (function () {
+      let done = false;
+      document.querySelectorAll('[data-page="transport-request"]').forEach((b) => b.addEventListener("click", () => {
+        if (done) return; done = true;
+        AgroLinkTransportRequest.mount(document.getElementById("buyerTransportRequest"), { api: AgroLinkBuyerAPI, trackPage: "../transport-track.html", toast });
+      }));
+    }());
+  </script>
   <script src="../js/support-widget.js"></script>
   <script src="../js/carbon-marketplace-buyer-widget.js"></script>
 </body>

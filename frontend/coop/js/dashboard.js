@@ -20,6 +20,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   carbon: "คาร์บอนเครดิต",
   plan: "แพ็กเกจของสหกรณ์",
   machinery: "เรียกใช้เครื่องจักรกลเกษตร",
+  "transport-request": "เรียกรถขนส่ง",
 };
 
 function showCoopPage(pageKey) {

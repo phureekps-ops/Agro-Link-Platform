@@ -80,6 +80,7 @@
           <button type="button" class="coop-nav-item" data-page="procurement">📢 จัดซื้อ &amp; ประมูล</button>
           <button type="button" class="coop-nav-item" data-page="group-order">🛒 รวมออเดอร์ซื้อสินค้าเกษตร</button>
           <button type="button" class="coop-nav-item" data-page="machinery">🚜 เรียกใช้เครื่องจักรกลเกษตร <span class="coop-nav-badge">ใหม่</span></button>
+          <button type="button" class="coop-nav-item" data-page="transport-request">🚚 เรียกรถขนส่ง <span class="coop-nav-badge">ใหม่</span></button>
           <button type="button" class="coop-nav-item" data-page="carbon">🌱 คาร์บอนเครดิต</button>
         </div>
         <div class="coop-nav-group">
@@ -127,6 +128,13 @@
       <div class="coop-page" data-page-content="plan" style="display:none;">
         <div class="section-title">📦 แพ็กเกจของสหกรณ์</div>
         <div id="coopPlanPage"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="coop-page" data-page-content="transport-request" style="display:none;">
+        <div class="section-title">🚚 เรียกรถขนส่ง</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เรียกรถขนส่งสินค้าจากผู้ขนส่งที่ผ่านการตรวจสอบแล้ว — ระบบคำนวณค่าขนส่งจากระยะทางถนนก่อนยืนยัน ·
+          ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง (ผู้เรียกรถ หรือ ผู้รับสินค้าจ่าย) · ส่งลิงก์ติดตามให้ผู้รับสินค้าดูทะเบียนรถ คนขับ และเวลาถึงโดยประมาณ</p>
+        <div id="coopTransportRequest"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="coop-page" data-page-content="machinery" style="display:none;">
@@ -1183,6 +1191,17 @@
   <script src="../js/offline-payment.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_coop_session"></script>
   <script src="js/dashboard.js"></script>
+  <script src="../js/transport-request.js"></script>
+  <script>
+    // เรียกรถขนส่ง (Transport Network) — โหลดเมื่อเปิดหน้าครั้งแรก
+    (function () {
+      let done = false;
+      document.querySelectorAll('[data-page="transport-request"]').forEach((b) => b.addEventListener("click", () => {
+        if (done) return; done = true;
+        AgroLinkTransportRequest.mount(document.getElementById("coopTransportRequest"), { api: AgroLinkCoopAPI, trackPage: "../transport-track.html", toast });
+      }));
+    }());
+  </script>
   <script src="../js/membership-claims-widget.js"></script>
   <script src="../js/support-widget.js"></script>
   <script src="../js/group-order-widget.js"></script>

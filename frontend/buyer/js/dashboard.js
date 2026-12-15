@@ -7,6 +7,7 @@
 const BUYER_PAGE_BREADCRUMB_TH = {
   overview: "ภาพรวม",
   deliveries: "การส่งมอบ",
+  "transport-request": "เรียกรถขนส่ง",
   prices: "ราคารับซื้อประจำวัน",
   "flash-buy": "ประกาศรับซื้อด่วน",
   "procurement-contracts": "พอร์ตสัญญารับซื้อ",

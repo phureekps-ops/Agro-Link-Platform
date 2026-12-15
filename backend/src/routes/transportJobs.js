@@ -1,0 +1,433 @@
+const express = require('express');
+const crypto = require('crypto');
+
+const { withSessionContext, withServiceRole, logAccess } = require('../db/pool');
+const { requireAuth } = require('../middleware/auth');
+const RD = require('../lib/roadDistance');
+const FP = require('../lib/freightPricing');
+
+/**
+ * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
+ *
+ * ผู้เรียกรถ (เกษตรกร หรือ องค์กรทุกประเภท)
+ *   POST /jobs                       { cargo_type, cargo_desc, quantity?, quantity_unit?, weight_tons, temp_min_c?, temp_max_c?, vehicle_class,
+ *                                      origin:{name?,address,province,lat,lng,contact_name,contact_phone}, destination:{name?,address,province,lat,lng,
+ *                                      receiver_name,receiver_phone}, pickup_date, pickup_time_from?, pickup_time_to?, requirements?, surcharges?,
+ *                                      payer: requester|receiver, payment_method: transfer|cash, pricing_mode: fixed|bidding, bid_hours? }
+ *                                    ระบบคำนวณราคาเอง (ระยะทางถนน + ตารางราคา) — ราคาที่ผู้ใช้เห็นก่อนยืนยันคือราคาเดียวกัน
+ *   GET  /jobs/mine                  งานของตน + ข้อเสนอราคา + รถ คนขับ เวลาถึงโดยประมาณ + ลิงก์ติดตาม
+ *   POST /jobs/:id/award             { bid_id } (เปิดให้เสนอราคา) · POST /jobs/:id/cancel { reason } (ก่อนรับสินค้า)
+ *   POST /jobs/:id/confirm-received  { received_by? } — ส่งถึงแล้ว → เสร็จสิ้น
+ * ผู้ขนส่งสมาชิก (องค์กรบทบาทผู้ขนส่ง ผ่าน KYB)
+ *   GET  /carrier/jobs               งานที่เปิดรับ (เห็นจังหวัด สินค้า น้ำหนัก ราคา — ยังไม่เห็นที่อยู่/เบอร์) + งานของตน + ข้อเสนอของตน
+ *   POST /carrier/jobs/:id/accept    ราคาระบบ: รายแรกที่กดได้งาน · PUT /carrier/jobs/:id/bid { price, note? } · POST .../bid/withdraw
+ *   POST /carrier/jobs/:id/assign    { carrier_vehicle_id, driver_id } รถ/คนขับของตน (ใบขับขี่ไม่หมดอายุ) · เตือนน้ำหนักเกิน/ไม่ใช่รถตู้เย็น
+ *   POST /carrier/jobs/:id/status    { status: picked_up | in_transit | delivered, note? } — ออกเดินทาง = เวลาถึงโดยประมาณจากระยะทางถนน
+ *   POST /carrier/jobs/:id/payment-received   ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว (ผู้จ่ายจ่ายตรงให้ผู้ขนส่ง)
+ * ผู้รับสินค้า (ไม่ต้องมีบัญชี — ลิงก์ติดตาม)
+ *   GET  /track/:token · POST /track/:token/confirm { received_by? }
+ * ค่าธรรมเนียม AgroLink ล็อก ณ ตอนได้งาน (lib/freightPricing.resolveFee · ประเภทงาน direct)
+ */
+const router = express.Router();
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const PHONE_RE = /^\+?[0-9]{9,12}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
+const CARGO = ['chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'other'];
+const STEP = { picked_up: 'assigned', in_transit: 'picked_up', delivered: 'in_transit' };
+const ACTIVE_DRIVER = ['assigned', 'picked_up', 'in_transit'];
+const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
+const fail = (status, error, extra) => { throw FP.httpErr(status, error, extra); };
+const bad = (field) => fail(400, 'invalid_input', { field });
+const todayBkk = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const n = (v) => (v === null || v === undefined ? null : Number(v));
+const send = (res, next, err) => (err && err.body && Number.isInteger(err.status) ? res.status(err.status).json(err.body) : next(err));
+const db = (req, fn) => withSessionContext(req.subject.subjectType, req.subject.subjectId, fn);
+async function txn(c, fn) {
+  await c.query('BEGIN');
+  try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; }
+}
+const route = (fn, code = 200) => async (req, res, next) => {
+  try { res.status(code).json(await fn(req)); } catch (err) { send(res, next, err); }
+};
+const event = (c, jobId, status, actor, note = null) => c.query(
+  'INSERT INTO procurement.transport_job_event (job_id, status, note, actor) VALUES ($1, $2, $3, $4)', [jobId, status, note, actor],
+);
+
+/** ผู้เรียกรถ: องค์กร (บัญชีองค์กร) หรือ เกษตรกร */
+function requester(req) {
+  const t = req.subject && req.subject.subjectType;
+  if (t === 'farmer') return { type: 'farmer', col: 'requester_farmer_id', id: req.subject.subjectId, actor: `farmer:${req.subject.subjectId}` };
+  if (t === 'organization') return { type: 'organization', col: 'requester_org_id', id: req.subject.subjectId, actor: `org:${req.subject.subjectId}` };
+  return fail(403, 'requester_account_required');
+}
+async function carrier(c, req, { provider = false } = {}) {
+  if (!req.subject || req.subject.subjectType !== 'organization') fail(403, 'not_transport_member');
+  const st = (await c.query('SELECT procurement.transport_member_status($1) AS s', [req.subject.subjectId])).rows[0].s;
+  if (st === 'not_provider') fail(403, 'not_transport_member');
+  if (!provider && st !== 'member') fail(403, 'transport_membership_required');
+  return req.subject.subjectId;
+}
+
+// ---------------------------------------------------------------- ข้อมูลงาน
+const JOB_COLS = `j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to_char(j.pickup_time_from, 'HH24:MI') AS time_from,
+  to_char(j.pickup_time_to, 'HH24:MI') AS time_to, ca.org_name AS carrier_name, ro.org_name AS requester_org_name, rf.full_name AS requester_farmer_name`;
+const JOB_FROM = `procurement.transport_job j
+  LEFT JOIN identity.organization ca ON ca.org_id = j.carrier_org_id
+  LEFT JOIN identity.organization ro ON ro.org_id = j.requester_org_id
+  LEFT JOIN identity.farmer rf ON rf.farmer_id = j.requester_farmer_id`;
+const firstName = (s) => str(s).split(/\s+/)[0] || '';
+const isOpen = (j) => j.status === 'open' && (j.pricing_mode === 'fixed' || !j.bid_closes_at || new Date(j.bid_closes_at).getTime() > Date.now());
+
+function base(j) {
+  return {
+    job_id: j.job_id, job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity),
+    quantity_unit: j.quantity_unit, weight_tons: n(j.weight_tons), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c),
+    vehicle_class: j.vehicle_class, vehicle_name: FP.VEHICLE_TH[j.vehicle_class], origin_province: j.origin_province, dest_province: j.dest_province,
+    pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
+    payer: j.payer, payment_method: j.payment_method, pricing_mode: j.pricing_mode, bid_closes_at: j.bid_closes_at,
+    distance_km: n(j.distance_km), duration_min: n(j.duration_min), distance_source: j.distance_source, system_price: n(j.system_price),
+    agreed_price: n(j.agreed_price), carrier_name: j.carrier_name, created_at: j.created_at,
+  };
+}
+const full = (j) => ({
+  ...base(j),
+  origin: { name: j.origin_name, address: j.origin_address, province: j.origin_province, lat: n(j.origin_lat), lng: n(j.origin_lng), contact_name: j.origin_contact_name, contact_phone: j.origin_contact_phone },
+  destination: { name: j.dest_name, address: j.dest_address, province: j.dest_province, lat: n(j.dest_lat), lng: n(j.dest_lng), receiver_name: j.receiver_name, receiver_phone: j.receiver_phone },
+  quote: j.quote, fee_percent: n(j.fee_percent), fee_amount: n(j.fee_amount), vehicle: j.vehicle_snapshot, driver: j.driver_snapshot,
+  warnings: j.warnings, assigned_at: j.assigned_at, picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at,
+  delivered_at: j.delivered_at, completed_at: j.completed_at, received_by: j.received_by, payment_received_at: j.payment_received_at,
+  cancel_reason: j.cancel_reason, cancelled_at: j.cancelled_at,
+});
+async function events(c, jobId) {
+  return (await c.query('SELECT status, note, created_at FROM procurement.transport_job_event WHERE job_id = $1 ORDER BY event_id', [jobId])).rows;
+}
+
+// ---------------------------------------------------------------- ผู้รับสินค้า (ลิงก์ติดตาม · ไม่ต้องมีบัญชี)
+async function byToken(c, token, lock = false) {
+  if (!TOKEN_RE.test(token)) fail(404, 'job_not_found');
+  const j = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.track_token = $1${lock ? ' FOR UPDATE OF j' : ''}`, [token])).rows[0];
+  if (!j) fail(404, 'job_not_found');
+  return j;
+}
+function trackView(j, ev) {
+  const showDriver = ACTIVE_DRIVER.includes(j.status);
+  return {
+    job_no: j.job_no, status: j.status, cargo_desc: j.cargo_desc, weight_tons: n(j.weight_tons), vehicle_name: FP.VEHICLE_TH[j.vehicle_class],
+    origin: { name: j.origin_name, province: j.origin_province }, destination: { name: j.dest_name, province: j.dest_province, receiver_name: j.receiver_name },
+    pickup_date: j.pickup_day, distance_km: n(j.distance_km), carrier_name: j.carrier_name,
+    vehicle: j.vehicle_snapshot ? { license_plate: j.vehicle_snapshot.license_plate, plate_province: j.vehicle_snapshot.plate_province, type: j.vehicle_snapshot.type_name, refrigerated: j.vehicle_snapshot.refrigerated } : null,
+    // ข้อมูลคนขับแสดงเฉพาะระหว่างงาน (PDPA)
+    driver: showDriver && j.driver_snapshot ? { name: firstName(j.driver_snapshot.name), phone: j.driver_snapshot.phone } : null,
+    picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at, delivered_at: j.delivered_at, completed_at: j.completed_at,
+    can_confirm: j.status === 'delivered', events: ev,
+  };
+}
+router.get('/track/:token', async (req, res, next) => {
+  try {
+    res.json(await withServiceRole(async (c) => { const j = await byToken(c, str(req.params.token)); return trackView(j, await events(c, j.job_id)); }));
+  } catch (err) { send(res, next, err); }
+});
+router.post('/track/:token/confirm', async (req, res, next) => {
+  const who = str(req.body && req.body.received_by).slice(0, 120) || null;
+  try {
+    res.json(await withServiceRole((c) => txn(c, async () => {
+      const j = await byToken(c, str(req.params.token), true);
+      if (j.status !== 'delivered') fail(409, 'not_delivered');
+      await c.query(`UPDATE procurement.transport_job SET status = 'completed', completed_at = now(), received_by = COALESCE($2, receiver_name), updated_at = now()
+                      WHERE job_id = $1`, [j.job_id, who]);
+      await event(c, j.job_id, 'completed', 'receiver_link', who ? `ผู้รับ: ${who}` : null);
+      return { ok: true, status: 'completed' };
+    })));
+  } catch (err) { send(res, next, err); }
+});
+
+router.use('/jobs', requireAuth);
+router.use('/carrier', requireAuth);
+
+// ---------------------------------------------------------------- ผู้เรียกรถ
+function cleanPlace(p, kind) {
+  const x = p || {};
+  const address = str(x.address);
+  if (address.length < 2 || address.length > 500) bad(`${kind}.address`);
+  const province = str(x.province);
+  if (province.length < 2 || province.length > 100) bad(`${kind}.province`);
+  const pt = RD.cleanPoint(x);
+  if (!pt) bad(`${kind}.lat`);
+  const name = str(x.name).slice(0, 150) || null;
+  const person = str(kind === 'origin' ? x.contact_name : x.receiver_name);
+  if (person.length < 2 || person.length > 120) bad(kind === 'origin' ? 'origin.contact_name' : 'destination.receiver_name');
+  const phone = str(kind === 'origin' ? x.contact_phone : x.receiver_phone).replace(/[\s-]/g, '');
+  if (!PHONE_RE.test(phone)) bad(kind === 'origin' ? 'origin.contact_phone' : 'destination.receiver_phone');
+  return { name, address, province, ...pt, person, phone };
+}
+
+router.post('/jobs', route(async (req) => {
+  const me = requester(req);
+  const b = req.body || {};
+  const cargoType = str(b.cargo_type);
+  if (!CARGO.includes(cargoType)) bad('cargo_type');
+  const cargoDesc = str(b.cargo_desc);
+  if (cargoDesc.length < 2 || cargoDesc.length > 300) bad('cargo_desc');
+  const weight = Number(b.weight_tons);
+  if (!(weight > 0 && weight <= 60)) bad('weight_tons');
+  const qty = b.quantity === undefined || b.quantity === null || b.quantity === '' ? null : Number(b.quantity);
+  if (qty !== null && !(qty > 0)) bad('quantity');
+  const unit = str(b.quantity_unit).slice(0, 30) || null;
+  const tmin = b.temp_min_c === undefined || b.temp_min_c === null || b.temp_min_c === '' ? null : Number(b.temp_min_c);
+  const tmax = b.temp_max_c === undefined || b.temp_max_c === null || b.temp_max_c === '' ? null : Number(b.temp_max_c);
+  if ((tmin === null) !== (tmax === null) || (tmin !== null && (!Number.isFinite(tmin) || !Number.isFinite(tmax) || tmin > tmax || tmin < -40 || tmax > 40))) bad('temp_min_c');
+  const vc = str(b.vehicle_class);
+  if (!FP.VEHICLE_CLASSES.includes(vc)) bad('vehicle_class');
+  const o = cleanPlace(b.origin, 'origin');
+  const d = cleanPlace(b.destination, 'destination');
+  const day = str(b.pickup_date);
+  if (!DATE_RE.test(day) || day < todayBkk()) bad('pickup_date');
+  const tf = str(b.pickup_time_from) || null;
+  const tt = str(b.pickup_time_to) || null;
+  if ((tf && !TIME_RE.test(tf)) || (tt && !TIME_RE.test(tt)) || (tf && tt && tt < tf)) bad('pickup_time_from');
+  const reqs = str(b.requirements);
+  if (reqs.length > 500) bad('requirements');
+  const payer = str(b.payer);
+  if (!['requester', 'receiver'].includes(payer)) bad('payer');
+  const method = str(b.payment_method);
+  if (!['transfer', 'cash'].includes(method)) bad('payment_method');
+  const mode = str(b.pricing_mode);
+  if (!['fixed', 'bidding'].includes(mode)) bad('pricing_mode');
+  const bidHours = mode === 'bidding' ? Number(b.bid_hours || 24) : null;
+  if (mode === 'bidding' && !(bidHours >= 1 && bidHours <= 168)) bad('bid_hours');
+
+  return db(req, (c) => txn(c, async () => {
+    const road = await RD.route(c, o, d);
+    const q = await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: b.surcharges, tons: weight, job_type: 'direct' });
+    const no = (await c.query(
+      `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
+    )).rows[0].no;
+    const token = crypto.randomBytes(24).toString('base64url');
+    const j = (await c.query(
+      `INSERT INTO procurement.transport_job (job_no, requester_type, ${me.col}, cargo_type, cargo_desc, quantity, quantity_unit, weight_tons,
+         temp_min_c, temp_max_c, vehicle_class, origin_name, origin_address, origin_province, origin_lat, origin_lng, origin_contact_name,
+         origin_contact_phone, dest_name, dest_address, dest_province, dest_lat, dest_lng, receiver_name, receiver_phone, pickup_date,
+         pickup_time_from, pickup_time_to, requirements, payer, payment_method, pricing_mode, bid_closes_at, distance_km, duration_min,
+         distance_source, quote, system_price, track_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+               $27, $28, $29, $30, $31, $32, CASE WHEN $33::numeric IS NULL THEN NULL ELSE now() + make_interval(hours => $33::int) END,
+               $34, $35, $36, $37, $38, $39)
+       RETURNING job_id, job_no, track_token`,
+      [no, me.type, me.id, cargoType, cargoDesc, qty, unit, weight, tmin, tmax, vc, o.name, o.address, o.province, o.lat, o.lng, o.person,
+        o.phone, d.name, d.address, d.province, d.lat, d.lng, d.person, d.phone, day, tf, tt, reqs || null, payer, method, mode, bidHours,
+        road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token],
+    )).rows[0];
+    await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `ราคาระบบ ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
+    await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
+    return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
+  }));
+}, 201));
+
+router.get('/jobs/mine', route(async (req) => {
+  const me = requester(req);
+  return db(req, async (c) => {
+    const rows = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.${me.col} = $1 ORDER BY j.created_at DESC LIMIT 200`, [me.id])).rows;
+    const out = [];
+    for (const j of rows) {
+      const x = { ...full(j), track_token: j.track_token, events: await events(c, j.job_id) }; // eslint-disable-line no-await-in-loop
+      if (j.pricing_mode === 'bidding') {
+        // eslint-disable-next-line no-await-in-loop
+        x.bids = (await c.query(
+          `SELECT b.bid_id, b.carrier_org_id, o.org_name AS carrier_name, b.price, b.note, b.status, b.created_at
+             FROM procurement.transport_job_bid b JOIN identity.organization o ON o.org_id = b.carrier_org_id
+            WHERE b.job_id = $1 AND b.status <> 'withdrawn' ORDER BY b.price, b.created_at`, [j.job_id],
+        )).rows.map((r) => ({ ...r, price: n(r.price) }));
+      }
+      x.accepting = isOpen(j);
+      out.push(x);
+    }
+    return out;
+  });
+}));
+
+async function myJob(c, req, id) {
+  const me = requester(req);
+  if (!UUID_RE.test(id)) fail(404, 'job_not_found');
+  const j = (await c.query(`SELECT * FROM procurement.transport_job WHERE job_id = $1 AND ${me.col} = $2 FOR UPDATE`, [id, me.id])).rows[0];
+  if (!j) fail(404, 'job_not_found');
+  return { j, me };
+}
+/** ล็อกค่าธรรมเนียม ณ ตอนได้งาน */
+async function award(c, j, carrierId, price, bidId, actor) {
+  const fee = await FP.resolveFee(c, { amount: price, jobType: 'direct', carrierOrgId: carrierId });
+  await c.query(
+    `UPDATE procurement.transport_job SET status = 'assigned', carrier_org_id = $2, agreed_price = $3, awarded_bid_id = $4, fee_rule_id = $5,
+            fee_percent = $6, fee_amount = $7, assigned_at = now(), updated_at = now() WHERE job_id = $1`,
+    [j.job_id, carrierId, price, bidId, fee.rule_id, fee.fee_percent, fee.fee_amount],
+  );
+  await event(c, j.job_id, 'assigned', actor, `ค่าขนส่ง ${price} บาท`);
+}
+
+router.post('/jobs/:id/award', route(async (req) => db(req, (c) => txn(c, async () => {
+  const { j, me } = await myJob(c, req, str(req.params.id));
+  if (j.pricing_mode !== 'bidding') fail(409, 'not_bidding_job');
+  if (j.status !== 'open') fail(409, 'job_not_open');
+  const bidId = str(req.body && req.body.bid_id);
+  if (!UUID_RE.test(bidId)) fail(404, 'bid_not_found');
+  const bid = (await c.query(`SELECT * FROM procurement.transport_job_bid WHERE bid_id = $1 AND job_id = $2 AND status = 'active'`, [bidId, j.job_id])).rows[0];
+  if (!bid) fail(404, 'bid_not_found');
+  if (!(await c.query('SELECT procurement.is_transport_provider($1) AS ok', [bid.carrier_org_id])).rows[0].ok) fail(409, 'carrier_not_eligible');
+  await award(c, j, bid.carrier_org_id, Number(bid.price), bid.bid_id, me.actor);
+  await c.query(`UPDATE procurement.transport_job_bid SET status = CASE WHEN bid_id = $2 THEN 'awarded' ELSE 'lost' END, updated_at = now()
+                  WHERE job_id = $1 AND status = 'active'`, [j.job_id, bid.bid_id]);
+  return { ok: true, status: 'assigned' };
+}))));
+
+router.post('/jobs/:id/cancel', route(async (req) => db(req, (c) => txn(c, async () => {
+  const { j, me } = await myJob(c, req, str(req.params.id));
+  const reason = str(req.body && req.body.reason);
+  if (reason.length < 2 || reason.length > 500) bad('reason');
+  if (!['open', 'assigned'].includes(j.status)) fail(409, 'cannot_cancel');
+  await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), cancelled_by = $3, updated_at = now()
+                  WHERE job_id = $1`, [j.job_id, reason, me.actor]);
+  await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [j.job_id]);
+  await event(c, j.job_id, 'cancelled', me.actor, reason);
+  return { ok: true, status: 'cancelled' };
+}))));
+
+router.post('/jobs/:id/confirm-received', route(async (req) => db(req, (c) => txn(c, async () => {
+  const { j, me } = await myJob(c, req, str(req.params.id));
+  if (j.status !== 'delivered') fail(409, 'not_delivered');
+  const who = str(req.body && req.body.received_by).slice(0, 120) || null;
+  await c.query(`UPDATE procurement.transport_job SET status = 'completed', completed_at = now(), received_by = COALESCE($2, receiver_name), updated_at = now()
+                  WHERE job_id = $1`, [j.job_id, who]);
+  await event(c, j.job_id, 'completed', me.actor, who ? `ผู้รับ: ${who}` : null);
+  return { ok: true, status: 'completed' };
+}))));
+
+// ---------------------------------------------------------------- ผู้ขนส่ง
+router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
+  const me = await carrier(c, req, { provider: true });
+  const memberOk = (await c.query('SELECT procurement.transport_member_status($1) AS s', [me])).rows[0].s === 'member';
+  const open = memberOk ? (await c.query(
+    `SELECT ${JOB_COLS}, (SELECT row_to_json(x) FROM (SELECT b.bid_id, b.price, b.note, b.status FROM procurement.transport_job_bid b
+                           WHERE b.job_id = j.job_id AND b.carrier_org_id = $1) x) AS my_bid
+       FROM ${JOB_FROM}
+      WHERE j.status = 'open' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
+        AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now())
+      ORDER BY j.pickup_date, j.created_at LIMIT 200`, [me],
+  )).rows : [];
+  const openOut = [];
+  for (const j of open) {
+    // eslint-disable-next-line no-await-in-loop
+    const fee = await FP.resolveFee(c, { amount: Number(j.system_price), jobType: 'direct', carrierOrgId: me });
+    openOut.push({
+      ...base(j),
+      requester_name: j.requester_org_name || firstName(j.requester_farmer_name),
+      fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
+      my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null,
+    });
+  }
+  const mine = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.carrier_org_id = $1 ORDER BY j.pickup_date DESC, j.created_at DESC LIMIT 200`, [me])).rows;
+  const mineOut = [];
+  for (const j of mine) {
+    // eslint-disable-next-line no-await-in-loop
+    mineOut.push({ ...full(j), requester_name: j.requester_org_name || j.requester_farmer_name, events: await events(c, j.job_id), net_amount: Math.round((Number(j.agreed_price) - Number(j.fee_amount)) * 100) / 100 });
+  }
+  return { member: memberOk, open: openOut, mine: mineOut };
+})));
+
+async function carrierJob(c, req, id, me) {
+  if (!UUID_RE.test(id)) fail(404, 'job_not_found');
+  const j = (await c.query('SELECT * FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE', [id])).rows[0];
+  if (!j) fail(404, 'job_not_found');
+  if (me && j.carrier_org_id !== me) fail(404, 'job_not_found');
+  return j;
+}
+
+router.post('/carrier/jobs/:id/accept', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req);
+  const j = await carrierJob(c, req, str(req.params.id), null);
+  if (j.pricing_mode !== 'fixed') fail(409, 'bidding_job');
+  if (j.status !== 'open') fail(409, 'job_taken');
+  await award(c, j, me, Number(j.system_price), null, `org:${me}`);
+  return { ok: true, status: 'assigned', agreed_price: Number(j.system_price) };
+}))));
+
+router.put('/carrier/jobs/:id/bid', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req);
+  const j = await carrierJob(c, req, str(req.params.id), null);
+  if (j.pricing_mode !== 'bidding') fail(409, 'not_bidding_job');
+  if (!isOpen(j)) fail(409, 'job_not_open');
+  const price = Number(req.body && req.body.price);
+  if (!(price > 0 && price <= 1e7)) bad('price');
+  const note = str(req.body && req.body.note);
+  if (note.length > 300) bad('note');
+  const r = (await c.query(
+    `INSERT INTO procurement.transport_job_bid (job_id, carrier_org_id, price, note) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (job_id, carrier_org_id) DO UPDATE SET price = EXCLUDED.price, note = EXCLUDED.note, status = 'active', updated_at = now()
+     RETURNING bid_id`, [j.job_id, me, Math.round(price * 100) / 100, note || null],
+  )).rows[0];
+  return { ok: true, bid_id: r.bid_id };
+}))));
+router.post('/carrier/jobs/:id/bid/withdraw', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  const j = await carrierJob(c, req, str(req.params.id), null);
+  if (j.status !== 'open') fail(409, 'job_not_open');
+  const r = await c.query(`UPDATE procurement.transport_job_bid SET status = 'withdrawn', updated_at = now() WHERE job_id = $1 AND carrier_org_id = $2 AND status = 'active'`, [j.job_id, me]);
+  if (!r.rowCount) fail(404, 'bid_not_found');
+  return { ok: true };
+}))));
+
+router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  const j = await carrierJob(c, req, str(req.params.id), me);
+  if (!['assigned', 'picked_up'].includes(j.status)) fail(409, 'job_not_assignable');
+  const vid = str(req.body && req.body.carrier_vehicle_id);
+  const did = str(req.body && req.body.driver_id);
+  if (!UUID_RE.test(vid)) fail(404, 'vehicle_not_found');
+  if (!UUID_RE.test(did)) fail(404, 'driver_not_found');
+  const v = (await c.query(`SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2 AND status = 'active'`, [vid, me])).rows[0];
+  if (!v) fail(404, 'vehicle_not_found');
+  const d = (await c.query(
+    `SELECT *, license_expires_on < (now() AT TIME ZONE 'Asia/Bangkok')::date AS expired FROM logistics.carrier_driver
+      WHERE driver_id = $1 AND org_id = $2 AND status = 'active'`, [did, me],
+  )).rows[0];
+  if (!d) fail(404, 'driver_not_found');
+  if (d.expired) fail(409, 'driver_license_expired');
+  const warn = [];
+  if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) warn.push({ code: 'overweight', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
+  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) warn.push({ code: 'not_refrigerated' });
+  const vehicle = { license_plate: v.license_plate, plate_province: v.plate_province || null, wheel_class: v.wheel_class || null,
+    type_name: { Truck: 'รถบรรทุก', Trailer: 'รถพ่วง', Pickup: 'รถกระบะ', Other: 'อื่น ๆ' }[v.vehicle_type] || v.vehicle_type,
+    capacity_ton: n(v.capacity_ton), refrigerated: Boolean(v.is_refrigerated) };
+  const driver = { name: d.full_name, phone: d.phone };
+  await c.query(`UPDATE procurement.transport_job SET carrier_vehicle_id = $2, driver_id = $3, vehicle_snapshot = $4, driver_snapshot = $5, warnings = $6,
+                  updated_at = now() WHERE job_id = $1`, [j.job_id, vid, did, JSON.stringify(vehicle), JSON.stringify(driver), JSON.stringify(warn)]);
+  await event(c, j.job_id, 'vehicle_assigned', `org:${me}`, `${v.license_plate} · ${d.full_name}`);
+  return { ok: true, vehicle, driver, warnings: warn };
+}))));
+
+router.post('/carrier/jobs/:id/status', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  const j = await carrierJob(c, req, str(req.params.id), me);
+  const to = str(req.body && req.body.status);
+  if (!STEP[to]) bad('status');
+  if (j.status !== STEP[to]) fail(409, 'invalid_transition', { from: j.status, to });
+  if (!j.carrier_vehicle_id) fail(409, 'vehicle_not_assigned');
+  const note = str(req.body && req.body.note).slice(0, 300) || null;
+  const set = { picked_up: 'picked_up_at = now()', in_transit: 'departed_at = now(), eta_at = now() + make_interval(mins => COALESCE(duration_min, 0)::int)', delivered: 'delivered_at = now()' }[to];
+  await c.query(`UPDATE procurement.transport_job SET status = $2, ${set}, updated_at = now() WHERE job_id = $1`, [j.job_id, to]);
+  await event(c, j.job_id, to, `org:${me}`, note);
+  return { ok: true, status: to };
+}))));
+
+router.post('/carrier/jobs/:id/payment-received', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  const j = await carrierJob(c, req, str(req.params.id), me);
+  if (['open', 'cancelled'].includes(j.status)) fail(409, 'job_not_active');
+  if (j.payment_received_at) return { ok: true, payment_received_at: j.payment_received_at };
+  const r = (await c.query('UPDATE procurement.transport_job SET payment_received_at = now(), updated_at = now() WHERE job_id = $1 RETURNING payment_received_at', [j.job_id])).rows[0];
+  await event(c, j.job_id, 'payment_received', `org:${me}`, `ได้รับค่าขนส่ง ${Number(j.agreed_price)} บาท`);
+  return { ok: true, payment_received_at: r.payment_received_at };
+}))));
+
+module.exports = router;

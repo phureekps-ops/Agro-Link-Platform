@@ -443,7 +443,7 @@ router.get('/vehicles', async (req, res, next) => {
  */
 const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
 const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,
-  wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on`;
+  wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, is_refrigerated`;
 const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function readVehicle(body) {
@@ -463,7 +463,9 @@ function readVehicle(body) {
   if (province && province.length > 100) return { error: 'invalid_plate_province' };
   const insurance = b.insurance_expires_on ? String(b.insurance_expires_on) : null;
   if (insurance && !DATE_RE.test(insurance)) return { error: 'invalid_insurance_expires_on' };
-  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance] };
+  // รถตู้เย็น (grant_transport_network_p2.sql) · ไม่ส่งมา = POST ไม่ใช่ตู้เย็น / PUT คงค่าเดิม
+  const reefer = b.is_refrigerated === undefined || b.is_refrigerated === null ? null : Boolean(b.is_refrigerated);
+  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer] };
 }
 
 /**
@@ -480,8 +482,8 @@ router.post('/vehicles', async (req, res, next) => {
     const row = await withSessionContext('organization', subjectId, async (client) => {
       const { rows } = await client.query(
         `INSERT INTO logistics.carrier_vehicle
-           (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on, is_refrigerated)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false))
          RETURNING ${VEHICLE_COLUMNS}`,
         [subjectId, ...v.value],
       );
@@ -505,7 +507,7 @@ router.put('/vehicles/:id', async (req, res, next) => {
       const { rows } = await client.query(
         `UPDATE logistics.carrier_vehicle
             SET vehicle_type = $3, license_plate = $4, capacity_ton = $5, wheel_class = $6, gvw_tons = $7,
-                plate_province = $8, insurance_expires_on = $9, updated_at = now()
+                plate_province = $8, insurance_expires_on = $9, is_refrigerated = COALESCE($10, is_refrigerated), updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
           RETURNING ${VEHICLE_COLUMNS}`,
         [req.params.id, subjectId, ...v.value],

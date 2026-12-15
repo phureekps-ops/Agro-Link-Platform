@@ -79,6 +79,7 @@
           <div class="logistics-nav-group-title">ตลาดงานขนส่ง</div>
           <button type="button" class="logistics-nav-item" data-page="rfq">📢 ประกาศงานขนส่ง / เสนอราคา</button>
           <button type="button" class="logistics-nav-item" data-page="gb-transport">📦 ประมูลรวมออเดอร์ (เสนอค่าขนส่ง) <span id="gbTransportBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
+          <button type="button" class="logistics-nav-item" data-page="transport-jobs">🚚 งานเรียกรถ (Transport Network) <span id="tnJobsBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
           <button type="button" class="logistics-nav-item" data-page="empty-legs">🔄 รถเที่ยวเปล่า</button>
         </div>
       </nav>
@@ -167,6 +168,9 @@
       <div class="field">
         <label for="vehicleGvwInput">น้ำหนักรวมสูงสุดตามทะเบียน (ตัน)</label>
         <input type="number" id="vehicleGvwInput" min="0.1" step="0.1" placeholder="เช่น 25" />
+      </div>
+      <div class="field">
+        <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400; margin-top:22px;"><input type="checkbox" id="vehicleReeferInput" style="width:auto; margin:0;" /> รถตู้เย็น/ควบคุมอุณหภูมิ</label>
       </div>
       <div class="field">
         <label for="vehicleProvinceInput">จังหวัดของทะเบียน</label>
@@ -317,6 +321,14 @@
     </div>
       </div>
 
+      <div class="logistics-page" data-page-content="transport-jobs" style="display:none;">
+        <div class="section-title">🚚 งานเรียกรถจากสมาชิก AgroLink</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เกษตรกร สหกรณ์ ร้านค้า โรงงาน ตลาด และผู้ซื้อ เรียกรถผ่าน AgroLink —
+          ราคาระบบ: ผู้ขนส่งรายแรกที่กดรับได้งาน · เปิดเสนอราคา: ผู้เรียกรถเลือกเอง · ค่าขนส่งผู้จ่ายจ่ายตรงให้ท่าน ·
+          ท่านชำระค่าธรรมเนียม AgroLink ตามอัตราที่แสดง · ที่อยู่และเบอร์ผู้ติดต่อเห็นหลังได้งาน</p>
+        <div id="tnJobsPage"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="logistics-page" data-page-content="empty-legs" style="display:none;">
     <div class="section-title">🔄 รถเที่ยวเปล่า</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
@@ -378,6 +390,7 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="../js/group-buy-shipment.js"></script>
   <script src="js/dashboard.js"></script>
+  <script src="js/transport-jobs.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>
 </html>

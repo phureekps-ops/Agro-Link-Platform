@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — ติดตามรถขนส่ง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  .trk-steps { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 14px; }
+  .trk-step { flex:1 1 110px; text-align:center; padding:8px 6px; border-radius:10px; background:#f1f5f2; color:#6b7280; font-size:13px; }
+  .trk-step.done { background:#e6f6ea; color:#1f7a3a; font-weight:700; }
+  .trk-step.now { background:#1f7a3a; color:#fff; font-weight:700; }
+  .trk-big { font-size:20px; font-weight:700; color:var(--green-900); }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🚚</span><span>AgroLink — ติดตามรถขนส่ง</span></div>
+  </header>
+  <div class="container" id="trk"><div class="loading-line">กำลังโหลด…</div></div>
+  <div id="toast" class="toast"></div>
+  <script src="js/api.js"></script>
+  <script>
+  (function () {
+    const el = document.getElementById("trk");
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
+    const STEPS = [["assigned", "ได้ผู้ขนส่งแล้ว"], ["picked_up", "รับสินค้าแล้ว"], ["in_transit", "กำลังขนส่ง"], ["delivered", "ส่งถึงแล้ว"], ["completed", "ยืนยันรับแล้ว"]];
+    const EV = { open: "เรียกรถ", assigned: "ได้ผู้ขนส่ง", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้าที่ต้นทาง", in_transit: "ออกเดินทาง",
+      delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก" };
+    function toast(m, bad) { const t = document.getElementById("toast"); t.textContent = m; t.classList.toggle("error", Boolean(bad)); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500); }
+    async function load() {
+      let j;
+      try {
+        const r = await fetch(`${API_BASE}/transport-network/track/${encodeURIComponent(token)}`);
+        if (!r.ok) throw new Error(r.status);
+        j = await r.json();
+      } catch (e) { el.innerHTML = '<div class="empty-state">ไม่พบงานขนส่งนี้ — ตรวจลิงก์อีกครั้ง หรือติดต่อผู้ส่งสินค้า</div>'; return; }
+      const idx = STEPS.findIndex(([k]) => k === j.status);
+      const steps = j.status === "cancelled" ? '<div class="badge status-declined">งานนี้ถูกยกเลิก</div>'
+        : j.status === "open" ? '<div class="badge status-pending">กำลังหาผู้ขนส่ง</div>'
+          : `<div class="trk-steps">${STEPS.map(([k, l], i) => `<div class="trk-step ${i < idx ? "done" : i === idx ? "now" : ""}">${l}</div>`).join("")}</div>`;
+      el.innerHTML = `
+        <div class="section-title">งานขนส่ง ${esc(j.job_no)}</div>
+        ${steps}
+        <div class="panel">
+          <div class="detail-line">📦 ${esc(j.cargo_desc)} · ${esc(j.weight_tons)} ตัน</div>
+          <div class="detail-line">📍 ${esc(j.origin.name || "")} (${esc(j.origin.province)}) → ${esc(j.destination.name || "")} (${esc(j.destination.province)}) · ${esc(j.distance_km)} กม.</div>
+          <div class="detail-line">ผู้รับสินค้า: ${esc(j.destination.receiver_name)} · วันรับสินค้า ${esc(j.pickup_date)}</div>
+          ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong></div>` : ""}
+          ${j.vehicle ? `<div class="trk-big">🚚 ${esc(j.vehicle.license_plate)} ${esc(j.vehicle.plate_province || "")}</div>
+            <div class="detail-line">${esc(j.vehicle.type || j.vehicle_name || "")}${j.vehicle.refrigerated ? " · ❄️ รถตู้เย็น" : ""}</div>` : ""}
+          ${j.driver ? `<div class="detail-line">คนขับ: <strong>${esc(j.driver.name)}</strong> · <a href="tel:${esc(j.driver.phone)}">📞 ${esc(j.driver.phone)}</a></div>` : ""}
+          ${j.status === "in_transit" && j.eta_at ? `<div class="trk-big" style="margin-top:8px;">⏱ ถึงโดยประมาณ ${dt(j.eta_at)}</div>
+            <div class="detail-line muted">คำนวณจากระยะทางถนน อาจคลาดเคลื่อนตามสภาพจราจร</div>` : ""}
+          ${j.delivered_at ? `<div class="detail-line">ส่งถึงเมื่อ ${dt(j.delivered_at)}</div>` : ""}
+          ${j.completed_at ? `<div class="detail-line">ยืนยันรับเมื่อ ${dt(j.completed_at)}</div>` : ""}
+        </div>
+        ${j.can_confirm ? `<div class="panel" style="margin-top:12px;"><div class="detail-line"><strong>ได้รับสินค้าครบแล้วใช่ไหม</strong></div>
+          <div class="form-grid"><div class="field"><label>ชื่อผู้รับ (ไม่บังคับ)</label><input id="trkWho" maxlength="120"></div></div>
+          <button type="button" class="btn btn-approve btn-sm" id="trkConfirm">ยืนยันได้รับสินค้า</button></div>` : ""}
+        <div class="section-title" style="font-size:16px; margin-top:16px;">ความเคลื่อนไหว</div>
+        ${j.events.map((e) => `<div class="detail-line">${dt(e.created_at)} · ${esc(EV[e.status] || e.status)}${e.note && e.status !== "assigned" && e.status !== "open" && e.status !== "payment_received" ? ` · ${esc(e.note)}` : ""}</div>`).join("")}`;
+      const btn = document.getElementById("trkConfirm");
+      if (btn) btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        const r = await fetch(`${API_BASE}/transport-network/track/${encodeURIComponent(token)}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ received_by: document.getElementById("trkWho").value.trim() }) });
+        if (r.ok) { toast("ขอบคุณ — บันทึกการรับสินค้าแล้ว"); load(); } else { btn.disabled = false; toast("บันทึกไม่สำเร็จ", true); }
+      });
+    }
+    load();
+    setInterval(() => { if (!document.getElementById("trkWho")) load(); }, 60000);
+  }());
+  </script>
+</body>
+</html>

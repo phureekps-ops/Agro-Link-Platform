@@ -12,6 +12,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   "service-area": "พื้นที่ให้บริการ",
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
   "empty-legs": "รถเที่ยวเปล่า",
+  "transport-jobs": "งานเรียกรถ (Transport Network)",
 };
 
 function showLogisticsPage(pageKey) {
@@ -329,7 +330,7 @@ function vehicleCard(v) {
         <span class="badge ${isActive ? "status-active" : "status-declined"}">${isActive ? "ใช้งานอยู่" : "ปิดใช้งาน"}</span>
       </div>
       ${v.capacity_ton ? `<div class="detail-line">น้ำหนักบรรทุก ${Number(v.capacity_ton).toLocaleString("th-TH")} ตัน</div>` : ""}
-      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
+      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.is_refrigerated ? " · ❄️ รถตู้เย็น" : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-edit="${v.carrier_vehicle_id}">แก้ไข</button>
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-toggle-status="${v.carrier_vehicle_id}" data-current-status="${v.status}">
@@ -370,6 +371,7 @@ function setVehicleForm(v) {
   set("vehiclePlateInput", x.license_plate); set("vehicleCapacityInput", x.capacity_ton == null ? "" : Number(x.capacity_ton));
   set("vehicleWheelSelect", x.wheel_class || ""); set("vehicleGvwInput", x.gvw_tons == null ? "" : Number(x.gvw_tons));
   set("vehicleProvinceInput", x.plate_province); set("vehicleInsuranceInput", x.insurance_expires_on);
+  document.getElementById("vehicleReeferInput").checked = Boolean(x.is_refrigerated);
   document.getElementById("vehicleAddBtn").textContent = x.carrier_vehicle_id ? "บันทึกการแก้ไขรถ" : "เพิ่มรถ";
   document.getElementById("vehicleCancelEditBtn").style.display = x.carrier_vehicle_id ? "" : "none"; // .btn ตั้ง display เอง ใช้ hidden ไม่ได้
 }
@@ -391,6 +393,7 @@ document.getElementById("vehicleAddBtn").addEventListener("click", async () => {
     gvw_tons: num("vehicleGvwInput"),
     plate_province: document.getElementById("vehicleProvinceInput").value.trim() || null,
     insurance_expires_on: document.getElementById("vehicleInsuranceInput").value || null,
+    is_refrigerated: document.getElementById("vehicleReeferInput").checked,
   };
   const btn = document.getElementById("vehicleAddBtn");
   btn.disabled = true;
