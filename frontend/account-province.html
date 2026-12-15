@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — จังหวัดของบัญชี</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* Provincial Portal ระยะ 4: ขอเปลี่ยนจังหวัดของบัญชี (backend /region-change · grant_provincial_agent_p5.sql) */
+  .sec-h { font-weight: 700; margin: 16px 0 6px; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick small { display: block; color: #5b6b63; }
+  .tip { font-size: 13px; color: #5b6b63; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; }
+  .cur { font-size: 18px; font-weight: 700; color: #14532d; }
+  .hist { list-style: none; padding: 0; margin: 6px 0; font-size: 13.5px; }
+  .hist li { padding: 6px 0; border-bottom: 1px solid #eef0ee; }
+  .pend { border: 1px solid #e3c46b; background: #fffaeb; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  #view .field { margin-bottom: 10px; }
+  #view select, #view input, #view textarea { width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body class="login-page">
+  <div class="login-card" style="max-width:520px;">
+    <div class="login-brand"><span class="leaf">📍</span><h1>จังหวัดของบัญชี</h1></div>
+    <p class="login-sub">จังหวัดใช้จัดบัญชีของท่านเข้าเครือข่ายจังหวัด (ตัวแทน AgroLink ประจำจังหวัด สถิติจังหวัด) — ขอเปลี่ยนได้เมื่อย้ายที่ตั้ง ทีมงาน AgroLink ตรวจและอนุมัติก่อนมีผล</p>
+    <div id="errorBox" class="error-box"></div>
+    <div id="view"><div class="loading-line">กำลังโหลด…</div></div>
+    <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-top:14px;">กลับไปหน้าเข้าสู่ระบบ</a>
+  </div>
+
+<script src="js/provinces.js"></script>
+<script src="js/districts.js"></script>
+<script src="js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth;
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $("view");
+  // provinces.js / districts.js ประกาศเป็น const ระดับสคริปต์ (ไม่อยู่บน window)
+  var PROVS = typeof TH_PROVINCES !== "undefined" ? TH_PROVINCES : [];
+  var DISTS = typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : [];
+  var esc = X.esc;
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน/องค์กร" };
+  var ST = { pending: "รอทีมงานตรวจ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ", cancelled: "ยกเลิกแล้ว" };
+  var ERR = {
+    pending_exists: "มีคำขอที่รอตรวจอยู่แล้ว — ยกเลิกคำขอเดิมก่อนถ้าต้องการแก้", no_change: "จังหวัด/อำเภอนี้เป็นค่าปัจจุบันอยู่แล้ว",
+    owner_only: "บัญชีพนักงานรายคนขอแทนองค์กรไม่ได้ — ให้ผู้ดูแลบัญชีองค์กรเข้าสู่ระบบแล้วขอ", invalid_input: "ข้อมูลไม่ถูกต้อง",
+  };
+  var FIELD = { to_region: "จังหวัด", to_district: "อำเภอ", reason: "เหตุผล (อย่างน้อย 5 ตัวอักษร)", evidence_url: "ลิงก์เอกสาร (ต้องขึ้นต้นด้วย https://)" };
+  function errText(e) { var b = (e && e.body) || {}; return b.field ? "ตรวจช่อง" + (FIELD[b.field] || b.field) : ERR[b.error] || X.msg(b); }
+  function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); }
+  var provName = function (c) { var p = PROVS.filter(function (x) { return x[0] === c; })[0]; return p ? p[1] : (c || "ยังไม่ได้ระบุ"); };
+  var distName = function (c) { var d = DISTS.filter(function (x) { return x[0] === c; })[0]; return d ? d[1] : ""; };
+  var dt = function (v) { return v ? new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "ตั้งแต่สมัคร"; };
+  function payload(tok) { try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; } }
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i);
+      if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session") continue;
+      var s; try { s = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      var p = s && s.access_token && payload(s.access_token);
+      if (!p || !KIND[p.subjectType] || (p.exp && p.exp * 1000 < Date.now())) continue;
+      var id = p.subjectType + ":" + p.subjectId;
+      if (seen[id]) continue;
+      seen[id] = true;
+      out.push({ key: k, session: s, type: p.subjectType, name: s.display_name || s.org_name || "" });
+    }
+    return out;
+  }
+
+  async function show(acc) {
+    showErr("");
+    var tok = acc.session.access_token;
+    var d;
+    try { d = await X.api("GET", "/region-change", undefined, tok); } catch (e) {
+      if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
+      showErr(errText(e)); view.innerHTML = ""; return;
+    }
+    var s = d.subject;
+    var html = '<div class="sec-h">' + esc(s.name) + ' <small style="font-weight:400;color:#5b6b63">· ' + KIND[s.type] + '</small></div>' +
+      '<div>จังหวัดปัจจุบัน: <span class="cur" id="curProv">' + esc(s.region_name || "ยังไม่ได้ระบุ") + '</span>' + (s.district_code ? " · อ." + esc(distName(s.district_code)) : "") + '</div>';
+    if (d.pending) {
+      var p = d.pending;
+      html += '<div class="pend" id="pendBox" style="margin-top:10px;">คำขอเปลี่ยนเป็น <b>' + esc(p.to_name) + '</b>' + (p.to_district ? " อ." + esc(distName(p.to_district)) : "") +
+        ' — ' + ST.pending + ' (ยื่นเมื่อ ' + dt(p.created_at) + ')<br><small>' + esc(p.reason) + '</small><br>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="cancelBtn" style="margin-top:6px;">ยกเลิกคำขอ</button></div>';
+    } else {
+      html += '<div class="sec-h">ขอเปลี่ยนจังหวัด</div>' +
+        '<div class="field"><label>จังหวัดใหม่</label><select id="toProv"><option value="">— เลือกจังหวัด —</option>' +
+        PROVS.map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + "</option>"; }).join("") + "</select></div>" +
+        '<div class="field"><label>อำเภอ (ไม่บังคับ)</label><select id="toDist"><option value="">— ไม่ระบุ —</option></select></div>' +
+        '<div class="field"><label>เหตุผล</label><textarea id="reason" rows="2" maxlength="500" placeholder="เช่น ย้ายสำนักงาน/ที่ตั้งกิจการ ย้ายที่อยู่"></textarea></div>' +
+        '<div class="field"><label>ลิงก์เอกสารประกอบ (ไม่บังคับ — เช่น หนังสือรับรองบริษัท ทะเบียนบ้าน ที่อัปโหลดไว้)</label><input id="evidence" maxlength="500" placeholder="https://"></div>' +
+        '<button type="button" class="btn btn-primary" id="submitBtn" style="width:100%;">ส่งคำขอให้ทีมงานตรวจ</button>' +
+        '<p class="tip" style="margin-top:10px;">มีผลตั้งแต่วันที่ทีมงานอนุมัติ — ธุรกรรมก่อนหน้านั้นยังนับเป็นของจังหวัดเดิม</p>';
+    }
+    if (d.requests.some(function (r) { return r.status !== "pending"; })) {
+      html += '<div class="sec-h">คำขอที่ผ่านมา</div><ul class="hist">' + d.requests.filter(function (r) { return r.status !== "pending"; }).map(function (r) {
+        return "<li>" + dt(r.created_at) + " → " + esc(r.to_name) + " · <b>" + ST[r.status] + "</b>" + (r.decision_note ? " · " + esc(r.decision_note) : "") + "</li>";
+      }).join("") + "</ul>";
+    }
+    if (d.history.length) {
+      html += '<div class="sec-h">ประวัติจังหวัด</div><ul class="hist" id="histList">' + d.history.map(function (h) {
+        return "<li>" + esc(h.province_name_th || "ไม่ระบุ") + (h.district_code ? " อ." + esc(distName(h.district_code)) : "") + " · " + dt(h.valid_from) + " – " + (h.valid_to ? dt(h.valid_to) : "ปัจจุบัน") + "</li>";
+      }).join("") + "</ul>";
+    }
+    view.innerHTML = html;
+    if ($("cancelBtn")) $("cancelBtn").addEventListener("click", async function () {
+      try { await X.api("POST", "/region-change/" + d.pending.request_id + "/cancel", {}, tok); show(acc); } catch (e) { showErr(errText(e)); }
+    });
+    if ($("toProv")) {
+      $("toProv").addEventListener("change", function () {
+        var v = $("toProv").value;
+        $("toDist").innerHTML = '<option value="">— ไม่ระบุ —</option>' + DISTS.filter(function (x) { return x[2] === v; })
+          .map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + "</option>"; }).join("");
+      });
+      $("submitBtn").addEventListener("click", async function () {
+        showErr("");
+        try {
+          await X.api("POST", "/region-change", { to_region: $("toProv").value, to_district: $("toDist").value || null, reason: $("reason").value.trim(), evidence_url: $("evidence").value.trim() || null }, tok);
+          show(acc);
+        } catch (e) { showErr(errText(e)); }
+      });
+    }
+  }
+
+  function pick(list) {
+    view.innerHTML = '<div class="sec-h">เลือกบัญชี</div>';
+    list.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "acc-pick";
+      b.innerHTML = "<b>" + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small>";
+      b.addEventListener("click", function () { show(a); });
+      view.appendChild(b);
+    });
+  }
+
+  var list = sessions();
+  var want = new URLSearchParams(window.location.search).get("k");
+  if (!list.length) {
+    view.innerHTML = '<p class="tip">ยังไม่ได้เข้าสู่ระบบด้วยบัญชีเกษตรกรหรือบัญชีองค์กรในเบราว์เซอร์นี้ — เข้าสู่ระบบที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้ (บัญชีพนักงานรายคนขอแทนองค์กรไม่ได้)</p>';
+  } else {
+    var chosen = list.filter(function (a) { return a.key === want; })[0];
+    if (chosen || list.length === 1) show(chosen || list[0]); else pick(list);
+  }
+})();
+</script>
+</body>
+</html>

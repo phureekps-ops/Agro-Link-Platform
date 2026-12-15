@@ -4,10 +4,11 @@
  *   อัตรา = share_rule ที่มีผล ณ ต้นเดือนที่ได้รับเงิน (อัตราเฉพาะตัวแทนก่อน แล้วจึงอัตราทั่วไป)
  *   ใบแจ้งยอดเดือน X = ทุกรายการที่ได้รับเงินก่อนสิ้นเดือน X และยังไม่เคยเข้าใบใด (รวมยอดยืนยันย้อนหลัง)
  *                     + หักคืนรายการที่เคยจ่ายส่วนแบ่งแล้วแต่สถานะเปลี่ยนเป็นไม่ชำระภายหลัง
- *   จังหวัดของผู้จ่าย = จังหวัดในข้อมูลองค์กร ณ วันคำนวณ (บันทึกไว้ในบรรทัด ไม่เปลี่ยนตามภายหลัง)
+ *   จังหวัดของผู้จ่าย = จังหวัด ณ เวลาที่ AgroLink ได้รับเงิน (provincial.region_at · grant_provincial_agent_p5.sql) บันทึกไว้ในบรรทัด
  *   ช่วงถือเขตไม่ซ้อนกัน: ตัวแทนรายใหม่เริ่มนับหลังเวลาที่รายเดิมสิ้นสุด (แม้วันเริ่มในสัญญาจะย้อนหลัง)
  */
 const PV = require('./provincial');
+const RG = require('./provincialRegion');
 
 const TYPES = {
   seller_fee: { th: 'ค่าธรรมเนียมการขาย (ประมูลรวมออเดอร์)', table: 'procurement.seller_fee_charge',
@@ -64,6 +65,7 @@ const RULE_LATERAL = (typeParam, agentParam, dateExpr) => `LEFT JOIN LATERAL (
 async function compute(c, agentOrgId, period, excludeStatement = null) {
   if (!PERIOD_RE.test(period)) throw PV.httpErr(400, 'invalid_input', { field: 'period' });
   const types = await available(c);
+  const hasRA = await RG.hasRegionAt(c); // ระยะ 4: จังหวัดของผู้จ่าย ณ เวลาที่ AgroLink ได้รับเงิน
   const lines = [];
   for (const k of types) {
     // eslint-disable-next-line no-await-in-loop
@@ -73,7 +75,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
               SELECT DISTINCT ON (src.source_id) src.source_id, src.source_no, src.payer, src.amount, src.at, o.org_name, p.province_code
                 FROM src
                 JOIN identity.organization o ON o.org_id = src.payer
-                JOIN registry.province p ON p.iso_code = o.region_code
+                JOIN registry.province p ON p.iso_code = ${RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code')}
                 JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = $1
                  AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
                WHERE src.ok AND src.amount > 0

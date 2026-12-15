@@ -248,7 +248,8 @@
       'หลังผูกแล้วให้เข้าด้วยเบอร์/LINE เท่านั้น · ช่องนี้ใช้กรอก<b>รหัสกู้บัญชี (RC-…)</b> ที่ได้จากผู้ดูแลได้ด้วย</div>');
     form.insertBefore(legacyHint, form.firstChild);
     var toggle = el('<a class="al-link">มีรหัสยืนยันตัวตนเดิม (oidc|…) หรือรหัสกู้บัญชี (RC-…)?</a>');
-    var manageLink = el('<a class="al-link" href="' + ROOT + 'account-security.html">จัดการช่องทางเข้าสู่ระบบ / ผูก LINE</a>');
+    var manageLink = el('<span><a class="al-link" href="' + ROOT + 'account-security.html">จัดการช่องทางเข้าสู่ระบบ / ผูก LINE</a>' +
+      '<a class="al-link" href="' + ROOT + 'account-province.html">จังหวัดของบัญชี / ขอเปลี่ยนจังหวัด</a></span>');
     if (methods.binding_required) {
       form.style.display = 'none';
       toggle.addEventListener('click', function () { form.style.display = ''; toggle.style.display = 'none'; claimInput.focus(); });

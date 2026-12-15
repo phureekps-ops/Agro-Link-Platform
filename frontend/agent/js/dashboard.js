@@ -28,7 +28,7 @@ const FIELD_TH = { headline: "หัวข้อหน้าเว็บ", about
   linked_org_id: "องค์กรที่สมัครแล้ว", note: "บันทึก", next_action_at: "วันนัดครั้งถัดไป", owner_member_id: "ผู้รับผิดชอบ", org_type: "ประเภท", kind: "ประเภทกิจกรรม", happened_at: "วันที่ทำ" };
 const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD_TH[b.field] || b.field}` : ERR[b.error || e.message] || e.message || "ไม่สำเร็จ"; };
 const PAGE_ST = { draft: ["ร่าง (ยังไม่ส่งตรวจ)", "status-pending"], pending: ["รอส่วนกลางอนุมัติ", "status-active"], published: ["เผยแพร่แล้ว", "status-approved"], rejected: ["ส่วนกลางตีกลับ", "status-declined"] };
-const districtName = (code) => { const d = (window.TH_DISTRICTS || []).find((x) => x[0] === code); return d ? d[1] : ""; };
+const districtName = (code) => { const d = (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).find((x) => x[0] === code); return d ? d[1] : ""; };
 const SITE = new URL("../", window.location.href).href;
 const provinceUrl = (slug) => (["localhost", "127.0.0.1"].includes(window.location.hostname) ? `${SITE}province.html?p=${slug}` : `${SITE}province/${slug}`);
 const joinUrls = (code) => ({ farmer: `${SITE}register.html?ref=${code}`, org: `${SITE}register-provider.html?ref=${code}` });

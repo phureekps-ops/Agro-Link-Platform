@@ -8,6 +8,7 @@
 const W = require('./workos');
 const MET = require('./workosMetrics');
 const PS = require('./provincialShare');
+const RG = require('./provincialRegion');
 
 const METRICS = {
   new_orgs: { th: 'องค์กรใหม่', unit: 'แห่ง', target: true, def: 'องค์กรที่สมัครในเดือน (ไม่รวมตัวแทน)' },
@@ -26,7 +27,8 @@ const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const bkk = (col) => `(${col} AT TIME ZONE 'Asia/Bangkok')::date`;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
 
-const ORG_JOIN = (col) => `JOIN identity.organization o ON o.org_id = ${col} JOIN registry.province p ON p.iso_code = o.region_code`;
+/** จังหวัดขององค์กร ณ เวลาที่เกิดรายการ (ระยะ 4 · provincial.region_at) — ยังไม่รัน p5 = จังหวัดปัจจุบัน */
+const orgJoin = (has) => (col, at) => `JOIN identity.organization o ON o.org_id = ${col} JOIN registry.province p ON p.iso_code = ${RG.regionSql(has, 'organization', col, at, 'o.region_code')}`;
 const P_FILTER = '($3::text[] IS NULL OR p.province_code = ANY($3::text[]))';
 
 async function exists(c, table) {
@@ -47,34 +49,37 @@ async function compute(c, period, codes = null) {
   if (!PERIOD_RE.test(period)) throw new Error('invalid_period');
   const r = W.periodRange(period);
   const cfg = await MET.metricConfig(c);
+  const has = await RG.hasRegionAt(c);
+  const ORG_JOIN = orgJoin(has);
+  const PERIOD_END = "(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok')";
   const ex = cfg.metric_exclude_orgs;
   const all = (await c.query(`SELECT province_code FROM registry.province p WHERE ${P_FILTER.replace(/\$3/g, '$1')}`, [codes])).rows.map((x) => x.province_code);
   const out = Object.fromEntries(all.map((k) => [k, Object.fromEntries(KEYS.map((m) => [m, 0]))]));
   const add = (metric, rows) => rows.forEach((x) => { if (out[x.province_code]) out[x.province_code][metric] = r2(out[x.province_code][metric] + Number(x.v || 0)); });
   const q = async (metric, sql, extra = []) => add(metric, (await c.query(sql, [r.start, r.end, codes, ...extra])).rows);
 
-  await q('new_orgs', `SELECT p.province_code, count(*) AS v FROM identity.organization o JOIN registry.province p ON p.iso_code = o.region_code
+  await q('new_orgs', `SELECT p.province_code, count(*) AS v FROM identity.organization o JOIN registry.province p ON p.iso_code = ${RG.regionSql(has, 'organization', 'o.org_id', 'o.created_at', 'o.region_code')}
      WHERE o.org_type <> 'ProvincialAgent' AND ${bkk('o.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND o.org_id <> ALL($4::uuid[]) GROUP BY 1`, [ex]);
-  await q('new_farmers', `SELECT p.province_code, count(*) AS v FROM identity.farmer f JOIN registry.province p ON p.iso_code = f.region_code
+  await q('new_farmers', `SELECT p.province_code, count(*) AS v FROM identity.farmer f JOIN registry.province p ON p.iso_code = ${RG.regionSql(has, 'farmer', 'f.farmer_id', 'f.created_at', 'f.region_code')}
      WHERE f.status <> 'closed' AND ${bkk('f.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
 
   // GMV — นับที่จังหวัดของผู้ขาย
   const gf = cfg.metric_gmv_flows;
   if (gf.includes('marketplace') && await exists(c, 'marketplace.product_order')) {
-    await q('gmv', `SELECT p.province_code, sum(x.total_price) AS v FROM marketplace.product_order x ${ORG_JOIN('x.org_id')}
+    await q('gmv', `SELECT p.province_code, sum(x.total_price) AS v FROM marketplace.product_order x ${ORG_JOIN('x.org_id', 'x.fulfilled_at')}
        WHERE x.status = 'fulfilled' AND ${bkk('x.fulfilled_at')} BETWEEN $1 AND $2 AND ${P_FILTER}
          AND x.org_id <> ALL($4::uuid[]) AND (x.buyer_org_id IS NULL OR x.buyer_org_id <> ALL($4::uuid[])) GROUP BY 1`, [ex]);
   }
   if (gf.includes('dairy_milk') && await exists(c, 'dairy.milk_intake')) {
-    await q('gmv', `SELECT p.province_code, sum(x.amount) AS v FROM dairy.milk_intake x ${ORG_JOIN('x.coop_org_id')}
+    await q('gmv', `SELECT p.province_code, sum(x.amount) AS v FROM dairy.milk_intake x ${ORG_JOIN('x.coop_org_id', 'x.recorded_at')}
        WHERE x.status = 'Accepted' AND ${bkk('x.recorded_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND x.coop_org_id <> ALL($4::uuid[]) GROUP BY 1`, [ex]);
   }
   if (gf.includes('produce') && await exists(c, 'produce.delivery')) {
-    await q('gmv', `SELECT p.province_code, sum(x.total_amount) AS v FROM produce.delivery x ${ORG_JOIN('x.buyer_org_id')}
+    await q('gmv', `SELECT p.province_code, sum(x.total_amount) AS v FROM produce.delivery x ${ORG_JOIN('x.buyer_org_id', 'x.delivered_at')}
        WHERE x.status IN ('accepted', 'settled') AND ${bkk('x.delivered_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND x.buyer_org_id <> ALL($4::uuid[]) GROUP BY 1`, [ex]);
   }
   if (gf.includes('mushroom') && await exists(c, 'mushroom.sales_order')) {
-    await q('gmv', `SELECT p.province_code, sum(x.amount) AS v FROM mushroom.sales_order x ${ORG_JOIN('x.coop_org_id')}
+    await q('gmv', `SELECT p.province_code, sum(x.amount) AS v FROM mushroom.sales_order x ${ORG_JOIN('x.coop_org_id', 'x.delivered_at')}
        WHERE x.status IN ('Delivered', 'Paid') AND ${bkk('x.delivered_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND x.coop_org_id <> ALL($4::uuid[]) GROUP BY 1`, [ex]);
   }
 
@@ -89,14 +94,14 @@ async function compute(c, period, codes = null) {
   if (af.includes('produce') && await exists(c, 'produce.delivery')) parts.push(`SELECT buyer_org_id FROM produce.delivery WHERE status IN ('accepted', 'settled') AND ${bkk('delivered_at')} BETWEEN $1 AND $2`);
   if (af.includes('mushroom') && await exists(c, 'mushroom.sales_order')) parts.push(`SELECT coop_org_id FROM mushroom.sales_order WHERE status IN ('Delivered', 'Paid') AND ${bkk('delivered_at')} BETWEEN $1 AND $2`);
   if (parts.length) {
-    await q('active_orgs', `SELECT p.province_code, count(DISTINCT o.org_id) AS v FROM (${parts.join(' UNION ')}) x ${ORG_JOIN('x.id')}
+    await q('active_orgs', `SELECT p.province_code, count(DISTINCT o.org_id) AS v FROM (${parts.join(' UNION ')}) x ${ORG_JOIN('x.id', PERIOD_END)}
        WHERE o.org_type <> 'ProvincialAgent' AND o.org_id <> ALL($4::uuid[]) AND ${P_FILTER} GROUP BY 1`, [ex]);
   }
 
   // ค่าธรรมเนียมที่ได้รับ (5 ประเภท)
   for (const k of await PS.available(c)) {
     // eslint-disable-next-line no-await-in-loop
-    await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${ORG_JOIN('s.payer')}
+    await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${ORG_JOIN('s.payer', 's.at')}
        WHERE s.ok AND s.amount > 0 AND ${bkk('s.at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
   }
   if (await exists(c, 'provincial.statement_line')) {
