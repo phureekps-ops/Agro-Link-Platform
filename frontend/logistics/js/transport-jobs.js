@@ -1,6 +1,7 @@
 // งานเรียกรถจากสมาชิก (Transport Network ระยะ 1 ส่วนที่ 2 · backend /transport-network/carrier/* · grant_transport_network_p2.sql)
 // งานที่เปิดรับ: ราคาระบบ = กดรับงาน (รายแรกได้) · เปิดเสนอราคา = ใส่ราคาของตน · เห็นค่าธรรมเนียม AgroLink และยอดสุทธิก่อนรับ
 // งานของฉัน: กำหนดรถ + คนขับ (ทะเบียนเดิม) → รับสินค้า → ออกเดินทาง → ส่งถึง · บันทึกว่าได้รับค่าขนส่งแล้ว
+// ลิงก์คนขับรายเที่ยว (grant_transport_network_p4.sql): ส่งให้คนขับทาง LINE/SMS → คนขับอัปเดตสถานะ อุณหภูมิ และแชร์ตำแหน่งเอง
 // โหลดหลัง js/dashboard.js (ใช้ AgroLinkLogisticsAPI, escapeHtml, toast)
 (function transportJobs() {
   const el = document.getElementById("tnJobsPage");
@@ -13,7 +14,7 @@
   const ERR = { job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
     not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง", driver_license_expired: "ใบขับขี่ของคนขับหมดอายุ",
     vehicle_not_assigned: "กำหนดรถและคนขับก่อน", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
-    vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง",
+    vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง", job_not_active: "งานนี้จบหรือยกเลิกแล้ว",
     transport_fee_overdue: "มีค่าธรรมเนียม AgroLink ค้างชำระเกินกำหนด — ชำระก่อนจึงรับงานใหม่ได้", charge_not_due: "มีรายการที่แจ้งโอน/ชำระไปแล้ว" };
   const FEE_ST = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอตรวจ", "status-active"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
   const thMonth = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" }); };
@@ -23,6 +24,25 @@
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
   const errText = (e) => ERR[(e && e.body && e.body.error) || (e && e.message)] || (e && e.message) || "ไม่สำเร็จ";
   let fleet = { vehicles: [], drivers: [] };
+  const driverUrl = (tok) => new URL(`../transport-driver.html?t=${encodeURIComponent(tok)}`, window.location.href).href;
+  const tm = (v) => new Date(v).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+  function driverLine(j) {
+    if (!j.driver_token) return "";
+    const url = driverUrl(j.driver_token);
+    const msg = `งานขนส่ง ${j.job_no} (${j.cargo_desc}) — เปิดลิงก์นี้เพื่อดูที่อยู่ นำทาง อัปเดตสถานะ และแชร์ตำแหน่ง: ${url}`;
+    return `<div class="detail-line" style="margin-top:6px;">📱 <strong>ลิงก์คนขับ</strong> ${j.driver_opened_at ? `<span class="badge status-approved">คนขับเปิดแล้ว ${tm(j.driver_opened_at)}</span>` : '<span class="badge status-pending">คนขับยังไม่เปิด</span>'}
+        <button type="button" class="btn btn-ghost btn-sm" data-dcopy="${escapeHtml(url)}">คัดลอก</button>
+        <a class="btn btn-ghost btn-sm" href="https://line.me/R/msg/text/?${encodeURIComponent(msg)}" target="_blank" rel="noopener">ส่งทาง LINE</a>
+        <a class="btn btn-ghost btn-sm" href="sms:${escapeHtml(j.driver ? j.driver.phone : "")}?body=${encodeURIComponent(msg)}">SMS</a>
+        <button type="button" class="btn btn-ghost btn-sm" data-dreset="${j.job_id}">ออกลิงก์ใหม่</button></div>`;
+  }
+  function trailLine(j) {
+    const temps = (j.events || []).filter((e) => e.temp_c !== null && e.temp_c !== undefined);
+    const T = { picked_up: "รับสินค้า", in_transit: "ออกเดินทาง", delivered: "ส่งถึง" };
+    return `${j.location ? `<div class="detail-line">📍 ตำแหน่งล่าสุด ${tm(j.location.at)} ·
+        <a href="https://www.google.com/maps?q=${j.location.lat},${j.location.lng}" target="_blank" rel="noopener">ดูบนแผนที่</a></div>` : ""}
+      ${temps.length ? `<div class="detail-line">🌡 อุณหภูมิที่คนขับบันทึก: ${temps.map((e) => `${escapeHtml(T[e.status] || e.status)} ${e.temp_c}°C`).join(" · ")}</div>` : ""}`;
+  }
 
   const when = (j) => `${escapeHtml(j.pickup_date)}${j.pickup_time_from ? ` ${escapeHtml(j.pickup_time_from)}${j.pickup_time_to ? `–${escapeHtml(j.pickup_time_to)}` : ""}` : ""}`;
   const temp = (j) => (j.temp_min_c !== null && j.temp_min_c !== undefined ? ` · ❄️ ${j.temp_min_c}–${j.temp_max_c}°C` : "");
@@ -65,6 +85,8 @@
       ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · คนขับ ${escapeHtml(j.driver ? j.driver.name : "")}</div>` : ""}
       ${(j.warnings || []).map((w) => `<div class="detail-line" style="color:#9a5b00;">⚠️ ${escapeHtml((W[w.code] || (() => w.code))(w))}</div>`).join("")}
       ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">ถึงโดยประมาณ ${dt(j.eta_at)}</div>` : ""}
+      ${trailLine(j)}
+      ${driverLine(j)}
       ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${escapeHtml(j.cancel_reason)}</div>` : ""}
       <div class="action-row">
         ${canAssign ? `<select data-veh="${j.job_id}" style="max-width:200px;"><option value="">— เลือกรถ —</option>${vOpts}</select>
@@ -170,7 +192,12 @@
 
   el.addEventListener("click", async (e) => {
     const t = e.target;
-    const a = t.closest("[data-accept], [data-bid], [data-withdraw], [data-assign], [data-step], [data-paid]");
+    const cp = t.closest("[data-dcopy]");
+    if (cp) {
+      try { await navigator.clipboard.writeText(cp.dataset.dcopy); toast("คัดลอกลิงก์คนขับแล้ว — ส่งให้คนขับทาง LINE/SMS"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", cp.dataset.dcopy); } // eslint-disable-line no-alert
+      return;
+    }
+    const a = t.closest("[data-accept], [data-bid], [data-withdraw], [data-assign], [data-step], [data-paid], [data-dreset]");
     if (!a) return;
     const P = "/transport-network/carrier/jobs";
     try {
@@ -191,7 +218,11 @@
         const d = el.querySelector(`[data-drv="${a.dataset.assign}"]`).value;
         if (!v || !d) { toast("เลือกรถและคนขับ", true); return; }
         const r = await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.assign}/assign`, { carrier_vehicle_id: v, driver_id: d });
-        toast(r.warnings && r.warnings.length ? `บันทึกแล้ว — ${r.warnings.map((w) => (W[w.code] || (() => w.code))(w)).join(" · ")}` : "บันทึกรถและคนขับแล้ว — ผู้รับสินค้าเห็นทะเบียนรถและคนขับ", r.warnings && r.warnings.length > 0);
+        toast(r.warnings && r.warnings.length ? `บันทึกแล้ว — ${r.warnings.map((w) => (W[w.code] || (() => w.code))(w)).join(" · ")}` : "บันทึกรถและคนขับแล้ว — ส่งลิงก์คนขับให้คนขับได้เลย", r.warnings && r.warnings.length > 0);
+      } else if (a.dataset.dreset) {
+        if (!confirm("ออกลิงก์คนขับใหม่? ลิงก์เดิมจะใช้ไม่ได้ทันที")) return; // eslint-disable-line no-alert
+        await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.dreset}/driver-link`, {});
+        toast("ออกลิงก์ใหม่แล้ว — ส่งลิงก์ใหม่ให้คนขับ");
       } else if (a.dataset.step) {
         await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.step}/status`, { status: a.dataset.to });
         toast("อัปเดตสถานะแล้ว");

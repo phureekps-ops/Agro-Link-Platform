@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — งานของคนขับ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* ลิงก์รายเที่ยวสำหรับคนขับ (Transport Network ระยะ 1 ส่วนที่ 4 · grant_transport_network_p4.sql) — ใช้บนมือถือ ไม่ต้องมีบัญชี */
+  body { background:#f4f7f5; }
+  .drv { max-width:560px; margin:0 auto; padding:12px 12px 40px; }
+  .drv-card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .drv-h { font-size:13px; color:#6b7280; margin-bottom:4px; }
+  .drv-big { font-size:20px; font-weight:700; color:var(--green-900, #14532d); }
+  .drv-steps { display:flex; gap:4px; margin:10px 0 4px; }
+  .drv-step { flex:1; text-align:center; padding:7px 2px; border-radius:8px; background:#eef2ef; color:#6b7280; font-size:12px; }
+  .drv-step.done { background:#e6f6ea; color:#1f7a3a; font-weight:700; }
+  .drv-step.now { background:#1f7a3a; color:#fff; font-weight:700; }
+  .drv-act { display:block; width:100%; padding:16px; font-size:18px; font-weight:700; border-radius:12px; border:0; background:#1f7a3a; color:#fff; margin-top:10px; }
+  .drv-act.arm { background:#b45309; }
+  .drv-act:disabled { opacity:.6; }
+  .drv-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .drv-btn { flex:1 1 130px; text-align:center; padding:11px 8px; border-radius:10px; background:#eef6f0; color:#14532d; font-weight:600; text-decoration:none; border:1px solid #cfe5d6; font-size:15px; }
+  .drv-cash { background:#fff7e6; border:1px solid #f5d48a; }
+  .drv-gps { display:flex; align-items:center; gap:10px; }
+  .drv-dot { width:12px; height:12px; border-radius:50%; background:#9ca3af; flex:none; }
+  .drv-dot.on { background:#16a34a; box-shadow:0 0 0 4px rgba(22,163,74,.2); }
+  .drv-dot.err { background:#dc2626; }
+  .drv input { width:100%; padding:11px; font-size:16px; border:1px solid #d1d5db; border-radius:10px; box-sizing:border-box; }
+  .drv label { font-size:13px; color:#374151; display:block; margin:8px 0 4px; }
+  .drv-ev { font-size:13px; color:#4b5563; padding:3px 0; }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🚚</span><span>AgroLink — งานของคนขับ</span></div>
+  </header>
+  <div class="drv" id="drv"><div class="loading-line">กำลังโหลด…</div></div>
+  <div id="toast" class="toast"></div>
+  <script src="js/api.js"></script>
+  <script>
+  (function () {
+    const el = document.getElementById("drv");
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const BASE = `${API_BASE}/transport-network/driver/${encodeURIComponent(token)}`;
+    const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
+    const tm = (v) => new Date(v).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const money = (v) => Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+    const STEPS = [["assigned", "ได้งาน"], ["picked_up", "รับสินค้า"], ["in_transit", "กำลังส่ง"], ["delivered", "ส่งถึง"]];
+    const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", in_transit: "🚚 ออกเดินทาง", delivered: "📍 ส่งถึงปลายทางแล้ว" };
+    const EV = { assigned: "ได้งาน", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้า", in_transit: "ออกเดินทาง", delivered: "ส่งถึงปลายทาง",
+      completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก", open: "เรียกรถ" };
+    const ERR = { invalid_transition: "สถานะเปลี่ยนไปแล้ว — โหลดหน้าใหม่", temp_c: "อุณหภูมิต้องอยู่ระหว่าง -40 ถึง 60°C", job_not_found: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากผู้ขนส่ง",
+      vehicle_not_assigned: "ผู้ขนส่งยังไม่ได้กำหนดรถ", not_tracking: "งานนี้หยุดแชร์ตำแหน่งแล้ว" };
+    let job = null;
+    let watchId = null;
+    let lastSent = 0;
+    let wake = null;
+    let gpsMsg = "ยังไม่ได้แชร์ตำแหน่ง";
+    let gpsState = "";
+    let armTimer = null;
+
+    function toast(m, bad) { const t = document.getElementById("toast"); t.textContent = m; t.classList.toggle("error", Boolean(bad)); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500); }
+    async function post(path, body) {
+      const r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { const e = new Error(j.field ? j.field : j.error || r.status); e.body = j; throw e; }
+      return j;
+    }
+    const nav = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+
+    function place(p, title, icon) {
+      if (!p.address) return `<div class="drv-card"><div class="drv-h">${icon} ${title}</div><div>${esc(p.name || "")} จ.${esc(p.province)}</div></div>`;
+      return `<div class="drv-card"><div class="drv-h">${icon} ${title}</div>
+        <div style="font-weight:700;">${esc(p.name || "")}</div>
+        <div>${esc(p.address)} จ.${esc(p.province)}</div>
+        <div style="margin-top:4px;">ติดต่อ ${esc(p.contact_name)} · ${esc(p.contact_phone)}</div>
+        <div class="drv-row"><a class="drv-btn" href="${nav(p)}" target="_blank" rel="noopener">🧭 นำทาง</a>
+          <a class="drv-btn" href="tel:${esc(p.contact_phone)}">📞 โทร</a></div></div>`;
+    }
+    function render() {
+      const j = job;
+      const idx = STEPS.findIndex(([k]) => k === j.status);
+      const temp = j.temp_min_c !== null ? `❄️ คุมอุณหภูมิ ${j.temp_min_c}–${j.temp_max_c}°C` : "";
+      const cashWhen = j.cash && (j.cash.from === "receiver" ? "จากผู้รับ เมื่อส่งถึง" : "จากผู้ส่ง เมื่อรับสินค้า");
+      el.innerHTML = `
+        <div class="drv-card">
+          <div class="drv-h">งาน ${esc(j.job_no)} · ${esc(j.carrier_name || "")}</div>
+          <div class="drv-big">${esc(j.cargo_desc)}</div>
+          <div>${j.weight_tons} ตัน${j.quantity ? ` · ${j.quantity} ${esc(j.quantity_unit || "")}` : ""} · ${esc(j.vehicle_name)}${j.vehicle ? ` · รถ ${esc(j.vehicle.license_plate)}` : ""}</div>
+          ${temp ? `<div style="color:#0369a1; font-weight:600;">${temp}</div>` : ""}
+          <div>รับสินค้า ${esc(j.pickup_date)}${j.pickup_time_from ? ` ${esc(j.pickup_time_from)}${j.pickup_time_to ? `–${esc(j.pickup_time_to)}` : ""}` : ""} · ${j.distance_km} กม.</div>
+          ${j.requirements ? `<div style="margin-top:4px;">📝 ${esc(j.requirements)}</div>` : ""}
+          ${j.status === "cancelled" ? '<div class="badge status-declined" style="margin-top:8px;">งานนี้ถูกยกเลิก — ไม่ต้องไปรับสินค้า</div>'
+    : `<div class="drv-steps">${STEPS.map(([k, l], i) => `<div class="drv-step ${i < idx || j.status === "completed" ? "done" : i === idx ? "now" : ""}">${l}</div>`).join("")}</div>`}
+          ${j.eta_at ? `<div style="margin-top:6px;">⏱ ถึงโดยประมาณ <strong>${dt(j.eta_at)}</strong></div>` : ""}
+        </div>
+        ${j.cash && j.tracking ? `<div class="drv-card drv-cash"><div class="drv-h">💵 เก็บเงินสดค่าขนส่ง</div><div class="drv-big">${money(j.cash.amount)} บาท</div><div>${cashWhen}</div></div>` : ""}
+        ${j.next ? `<div class="drv-card">
+          ${j.reefer ? `<label for="dTemp">🌡 อุณหภูมิในตู้ตอนนี้ (°C)${j.next === "in_transit" ? " — ไม่บังคับ" : ""}</label><input id="dTemp" type="number" step="0.1" inputmode="decimal" placeholder="เช่น 4">` : ""}
+          <label for="dNote">หมายเหตุ (ไม่บังคับ)</label><input id="dNote" maxlength="300" placeholder="${j.next === "picked_up" ? "เช่น ของครบ 30 ลัง" : j.next === "delivered" ? "เช่น ฝากไว้กับ รปภ." : ""}">
+          <button type="button" class="drv-act" id="dAct">${ACT[j.next]}</button></div>` : ""}
+        ${j.tracking ? `<div class="drv-card"><div class="drv-gps"><span class="drv-dot ${gpsState}" id="dDot"></span>
+            <div style="flex:1;"><div style="font-weight:700;">แชร์ตำแหน่งรถ</div><div class="drv-h" id="dGps" style="margin:0;">${esc(gpsMsg)}</div></div>
+            <button type="button" class="btn ${watchId === null ? "btn-primary" : "btn-ghost"} btn-sm" id="dShare">${watchId === null ? "เริ่มแชร์" : "หยุด"}</button></div>
+          <div class="drv-h" style="margin-top:8px;">ผู้รับสินค้าเห็นรถบนแผนที่ระหว่างขนส่ง · เปิดหน้านี้ค้างไว้ระหว่างขับ (ปิดหน้าจอ/สลับแอปแล้วจะหยุดส่ง) · ส่งถึงแล้วหยุดเอง</div></div>` : ""}
+        ${place(j.origin, "จุดรับสินค้า", "📍")}
+        ${place(j.destination, "จุดส่งสินค้า", "🏁")}
+        <div class="drv-card"><div class="drv-h">ความเคลื่อนไหว</div>
+          ${j.events.map((e) => `<div class="drv-ev">${dt(e.created_at)} · ${esc(EV[e.status] || e.status)}${e.temp_c !== null && e.temp_c !== undefined ? ` · 🌡 ${e.temp_c}°C` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</div>`).join("")}</div>`;
+      const act = document.getElementById("dAct");
+      if (act) act.addEventListener("click", () => step(act));
+      const sh = document.getElementById("dShare");
+      if (sh) sh.addEventListener("click", () => (watchId === null ? startGps() : stopGps("หยุดแชร์ตำแหน่งแล้ว")));
+    }
+    // กันกดพลาด: แตะครั้งแรก = เตรียม · แตะอีกครั้งภายใน 4 วินาที = ยืนยัน
+    async function step(btn) {
+      if (!btn.classList.contains("arm")) {
+        btn.classList.add("arm"); btn.textContent = `แตะอีกครั้งเพื่อยืนยัน: ${ACT[job.next]}`;
+        clearTimeout(armTimer);
+        armTimer = setTimeout(() => { btn.classList.remove("arm"); btn.textContent = ACT[job.next]; }, 4000);
+        return;
+      }
+      clearTimeout(armTimer);
+      const tEl = document.getElementById("dTemp");
+      const body = { status: job.next, note: document.getElementById("dNote").value.trim() };
+      if (tEl && tEl.value.trim() !== "") body.temp_c = Number(tEl.value);
+      btn.disabled = true;
+      try {
+        const to = job.next;
+        await post("/status", body);
+        toast(to === "delivered" ? "บันทึกส่งถึงแล้ว — ขอบคุณครับ" : "อัปเดตสถานะแล้ว");
+        if (to === "in_transit" && watchId === null) startGps();
+        await load();
+      } catch (e) { btn.disabled = false; toast(ERR[e.message] || "บันทึกไม่สำเร็จ ลองอีกครั้ง", true); }
+    }
+    function setGps(msg, state) {
+      gpsMsg = msg; gpsState = state || "";
+      const m = document.getElementById("dGps"); if (m) m.textContent = msg;
+      const d = document.getElementById("dDot"); if (d) d.className = `drv-dot ${gpsState}`;
+    }
+    async function send(pos) {
+      const now = Date.now();
+      if (now - lastSent < 25000) return;
+      lastSent = now;
+      const c = pos.coords;
+      try {
+        const r = await post("/location", { lat: c.latitude, lng: c.longitude, accuracy_m: Math.round(c.accuracy || 0),
+          speed_kmh: c.speed !== null && c.speed >= 0 ? Math.round(c.speed * 36) / 10 : undefined });
+        setGps(r.stored ? `ส่งตำแหน่งล่าสุด ${tm(new Date())}${r.eta_min !== null && r.eta_min !== undefined ? ` · อีกประมาณ ${r.eta_min} นาที` : ""}`
+          : r.reason === "inaccurate" ? "สัญญาณ GPS ยังไม่แม่น — กำลังรอ" : gpsMsg, "on");
+      } catch (e) {
+        if (e.message === "not_tracking" || e.message === "job_not_found") { stopGps(ERR[e.message]); load(); return; }
+        setGps("ส่งตำแหน่งไม่สำเร็จ — จะลองใหม่อัตโนมัติ", "err");
+      }
+    }
+    function startGps() {
+      if (!navigator.geolocation) { setGps("มือถือนี้ไม่รองรับการแชร์ตำแหน่ง", "err"); return; }
+      lastSent = 0;
+      watchId = navigator.geolocation.watchPosition(send, (err) => {
+        setGps(err.code === 1 ? "ไม่ได้อนุญาตตำแหน่ง — เปิดสิทธิ์ตำแหน่งให้เบราว์เซอร์ในการตั้งค่ามือถือ แล้วกดเริ่มแชร์อีกครั้ง" : "หาตำแหน่งไม่ได้ — ลองออกที่โล่ง", "err");
+        if (err.code === 1) stopGps();
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+      setGps("กำลังหาตำแหน่ง…", "on");
+      if (navigator.wakeLock) navigator.wakeLock.request("screen").then((w) => { wake = w; }).catch(() => {});
+      render();
+    }
+    function stopGps(msg) {
+      if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      if (wake) { wake.release().catch(() => {}); wake = null; }
+      if (msg) setGps(msg, "");
+      if (job) render();
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && watchId !== null && navigator.wakeLock && !wake) navigator.wakeLock.request("screen").then((w) => { wake = w; }).catch(() => {});
+    });
+    async function load() {
+      try {
+        const r = await fetch(BASE);
+        if (!r.ok) throw new Error(r.status);
+        job = await r.json();
+      } catch (e) {
+        stopGps();
+        el.innerHTML = '<div class="empty-state">ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากผู้ขนส่ง</div>';
+        return;
+      }
+      if (!job.tracking && watchId !== null) stopGps("หยุดแชร์ตำแหน่งแล้ว (งานจบ)");
+      if (job.last_located_at && gpsMsg === "ยังไม่ได้แชร์ตำแหน่ง") gpsMsg = `ตำแหน่งล่าสุดที่ส่ง ${tm(job.last_located_at)}`;
+      render();
+    }
+    load();
+    setInterval(() => { if (!document.activeElement || !["INPUT"].includes(document.activeElement.tagName)) load(); }, 120000);
+  }());
+  </script>
+</body>
+</html>

@@ -6,6 +6,7 @@
   const CARGO = { seafood: "อาหารทะเล", chicken: "ไก่สด/ชิ้นส่วนไก่", pork: "เนื้อหมู", vegetable_fruit: "ผักและผลไม้", frozen: "อาหารแช่แข็ง",
     rice_produce: "ข้าวสาร/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", other: "อื่น ๆ" };
   const COLD = ["seafood", "chicken", "pork", "frozen"];
+  const TEMP_AT = { picked_up: "รับสินค้า", in_transit: "ออกเดินทาง", delivered: "ส่งถึง" };
   const STATUS = { open: ["รอผู้ขนส่งรับงาน", "status-pending"], assigned: ["ได้ผู้ขนส่งแล้ว", "status-active"], picked_up: ["รับสินค้าแล้ว", "status-active"],
     in_transit: ["กำลังขนส่ง", "status-active"], delivered: ["ส่งถึงแล้ว — รอยืนยันรับ", "status-approved"], completed: ["เสร็จสิ้น", "status-approved"],
     cancelled: ["ยกเลิกแล้ว", "status-declined"] };
@@ -184,6 +185,8 @@
         ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong>${v ? ` · รถ ${esc(v.license_plate)}${v.plate_province ? ` ${esc(v.plate_province)}` : ""} (${esc(v.type_name || "")}${v.refrigerated ? " ตู้เย็น" : ""})` : " · รอผู้ขนส่งกำหนดรถ"}
           ${d && ["assigned", "picked_up", "in_transit"].includes(j.status) ? ` · คนขับ ${esc(d.name)} <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ""}</div>` : ""}
         ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">⏱ ถึงโดยประมาณ <strong>${dt(j.eta_at)}</strong></div>` : ""}
+        ${j.location ? `<div class="detail-line">📍 ตำแหน่งรถล่าสุด ${dt(j.location.at)} · <a href="https://www.google.com/maps?q=${j.location.lat},${j.location.lng}" target="_blank" rel="noopener">ดูบนแผนที่</a></div>` : ""}
+        ${(j.events || []).some((e) => e.temp_c !== null && e.temp_c !== undefined) ? `<div class="detail-line">🌡 อุณหภูมิที่คนขับบันทึก: ${(j.events || []).filter((e) => e.temp_c !== null && e.temp_c !== undefined).map((e) => `${esc(TEMP_AT[e.status] || e.status)} ${e.temp_c}°C`).join(" · ")}</div>` : ""}
         ${j.payment_received_at ? '<div class="detail-line muted">ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว</div>' : ""}
         ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${esc(j.cancel_reason)}</div>` : ""}
         ${bids}

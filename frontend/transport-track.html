@@ -32,6 +32,34 @@
     const STEPS = [["assigned", "ได้ผู้ขนส่งแล้ว"], ["picked_up", "รับสินค้าแล้ว"], ["in_transit", "กำลังขนส่ง"], ["delivered", "ส่งถึงแล้ว"], ["completed", "ยืนยันรับแล้ว"]];
     const EV = { open: "เรียกรถ", assigned: "ได้ผู้ขนส่ง", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้าที่ต้นทาง", in_transit: "ออกเดินทาง",
       delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก" };
+    let map = null;
+    async function loadLeaflet() {
+      if (window.L) return window.L;
+      await new Promise((resolve, reject) => {
+        const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(css);
+        const js = document.createElement("script"); js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; js.onload = resolve; js.onerror = reject; document.head.appendChild(js);
+      });
+      return window.L;
+    }
+    // ตำแหน่งรถจากมือถือคนขับ (เฉพาะช่วงกำลังขนส่ง) — แผนที่ OpenStreetMap · โหลดแผนที่ไม่ได้ = แสดงลิงก์ Google Maps แทน
+    async function drawMap(j) {
+      const box = document.getElementById("trkMap");
+      if (!box) return;
+      if (map) { map.remove(); map = null; }
+      try {
+        const L = await loadLeaflet();
+        map = L.map(box, { zoomControl: true, attributionControl: true });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+        const truck = L.marker([j.location.lat, j.location.lng], { icon: L.divIcon({ html: '<div style="font-size:28px; line-height:28px;">🚚</div>', className: "", iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(map);
+        truck.bindTooltip(`ตำแหน่งรถ ${new Date(j.location.at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`);
+        const pts = [[j.location.lat, j.location.lng]];
+        if (j.dest_point) { L.marker([j.dest_point.lat, j.dest_point.lng], { title: "ปลายทาง" }).addTo(map).bindTooltip("ปลายทาง", { permanent: true }); pts.push([j.dest_point.lat, j.dest_point.lng]); }
+        if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else map.setView(pts[0], 13);
+      } catch (e) {
+        box.style.height = "auto";
+        box.innerHTML = `<div class="detail-line">โหลดแผนที่ไม่ได้ — <a href="https://www.google.com/maps?q=${j.location.lat},${j.location.lng}" target="_blank" rel="noopener">ดูตำแหน่งรถบน Google Maps</a></div>`;
+      }
+    }
     function toast(m, bad) { const t = document.getElementById("toast"); t.textContent = m; t.classList.toggle("error", Boolean(bad)); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500); }
     async function load() {
       let j;
@@ -56,7 +84,9 @@
             <div class="detail-line">${esc(j.vehicle.type || j.vehicle_name || "")}${j.vehicle.refrigerated ? " · ❄️ รถตู้เย็น" : ""}</div>` : ""}
           ${j.driver ? `<div class="detail-line">คนขับ: <strong>${esc(j.driver.name)}</strong> · <a href="tel:${esc(j.driver.phone)}">📞 ${esc(j.driver.phone)}</a></div>` : ""}
           ${j.status === "in_transit" && j.eta_at ? `<div class="trk-big" style="margin-top:8px;">⏱ ถึงโดยประมาณ ${dt(j.eta_at)}</div>
-            <div class="detail-line muted">คำนวณจากระยะทางถนน อาจคลาดเคลื่อนตามสภาพจราจร</div>` : ""}
+            <div class="detail-line muted">${j.location ? "คำนวณจากตำแหน่งรถล่าสุด" : "คำนวณจากระยะทางถนน"} อาจคลาดเคลื่อนตามสภาพจราจร</div>` : ""}
+          ${j.location ? `<div id="trkMap" style="height:280px; border-radius:12px; margin-top:10px; overflow:hidden;"></div>
+            <div class="detail-line muted">ตำแหน่งรถล่าสุด ${dt(j.location.at)} — อัปเดตอัตโนมัติ</div>` : ""}
           ${j.delivered_at ? `<div class="detail-line">ส่งถึงเมื่อ ${dt(j.delivered_at)}</div>` : ""}
           ${j.completed_at ? `<div class="detail-line">ยืนยันรับเมื่อ ${dt(j.completed_at)}</div>` : ""}
         </div>
@@ -64,7 +94,8 @@
           <div class="form-grid"><div class="field"><label>ชื่อผู้รับ (ไม่บังคับ)</label><input id="trkWho" maxlength="120"></div></div>
           <button type="button" class="btn btn-approve btn-sm" id="trkConfirm">ยืนยันได้รับสินค้า</button></div>` : ""}
         <div class="section-title" style="font-size:16px; margin-top:16px;">ความเคลื่อนไหว</div>
-        ${j.events.map((e) => `<div class="detail-line">${dt(e.created_at)} · ${esc(EV[e.status] || e.status)}${e.note && e.status !== "assigned" && e.status !== "open" && e.status !== "payment_received" ? ` · ${esc(e.note)}` : ""}</div>`).join("")}`;
+        ${j.events.map((e) => `<div class="detail-line">${dt(e.created_at)} · ${esc(EV[e.status] || e.status)}${e.temp_c !== null && e.temp_c !== undefined ? ` · 🌡 ${e.temp_c}°C` : ""}${e.note && e.status !== "assigned" && e.status !== "open" && e.status !== "payment_received" ? ` · ${esc(e.note)}` : ""}</div>`).join("")}`;
+      if (j.location) drawMap(j); else if (map) { map.remove(); map = null; }
       const btn = document.getElementById("trkConfirm");
       if (btn) btn.addEventListener("click", async () => {
         btn.disabled = true;
@@ -74,7 +105,7 @@
       });
     }
     load();
-    setInterval(() => { if (!document.getElementById("trkWho")) load(); }, 60000);
+    setInterval(() => { if (!document.getElementById("trkWho")) load(); }, 30000);
   }());
   </script>
 </body>
