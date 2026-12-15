@@ -267,6 +267,7 @@ app.use('/transport-network', require('./routes/transportNetwork'));
 app.use('/order-delivery', require('./routes/orderDelivery'));
 // Provincial Portal ระยะ 1 — ตัวแทนจังหวัด · ส่วนกลาง · หน้าเว็บจังหวัด (grant_provincial_agent_p1.sql)
 app.use('/agent', require('./routes/provincialAgent'));
+app.use('/agent', require('./routes/provincialPipeline')); // ระยะ 3: ทีม + Pipeline (grant_provincial_agent_p3.sql)
 app.use('/admin', require('./routes/adminProvincial'));
 app.use('/public/provinces', require('./routes/publicProvince'));
 // สเปค มาตรฐานสินค้า เงื่อนไขของผู้ซื้อ ประกอบตลาดประมูล (grant_market_terms.sql)

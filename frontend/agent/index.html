@@ -14,14 +14,14 @@
       <span class="leaf">🗺️</span>
       <h1>AgroLink Platform</h1>
     </div>
-    <p class="login-sub">พอร์ทัลตัวแทน AgroLink ประจำจังหวัด — ภาพรวมเครือข่ายธุรกิจในจังหวัด ลิงก์/QR ชวนสมัคร และหน้าเว็บจังหวัด</p>
+    <p class="login-sub">พอร์ทัลตัวแทน AgroLink ประจำจังหวัดและทีม — ภาพรวมเครือข่ายธุรกิจในจังหวัด Pipeline ผู้มุ่งหวัง ลิงก์/QR ชวนสมัคร และหน้าเว็บจังหวัด</p>
 
     <div id="errorBox" class="error-box"></div>
 
     <form id="loginForm">
       <div class="field">
-        <label for="claimInput">รหัสยืนยันตัวตนองค์กร (จากระบบยืนยันตัวตนกลาง)</label>
-        <input type="text" id="claimInput" placeholder="เช่น oidc|org-..." autocomplete="off" required />
+        <label for="claimInput">รหัสยืนยันตัวตนองค์กร หรือรหัสพนักงานที่ได้รับจากตัวแทน</label>
+        <input type="text" id="claimInput" placeholder="เช่น oidc|org-... หรือ oidc|staff-..." autocomplete="off" required />
         <div class="hint">
           หมายเหตุ: ระบบยืนยันตัวตน (OIDC) จริงยังไม่ได้เชื่อมต่อในสภาพแวดล้อมนี้ —
           ช่องนี้จำลองค่า <code>sub claim</code> ขององค์กร ที่ปกติจะมาจากโทเค็นที่ยืนยันตัวตนแล้ว
@@ -37,7 +37,7 @@
     <a href="../register-provider.html?type=ProvincialAgent" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">สมัครเป็นตัวแทนจังหวัด</a>
   </div>
 
-  <script src="../js/agrolink-auth.js" data-session-key="agrolink_agent_session" data-subject-types="organization" data-next="dashboard.html"></script>
+  <script src="../js/agrolink-auth.js" data-session-key="agrolink_agent_session" data-subject-types="organization,organization_member" data-next="dashboard.html"></script>
   <script src="js/api.js"></script>
   <script src="js/login.js"></script>
 </body>

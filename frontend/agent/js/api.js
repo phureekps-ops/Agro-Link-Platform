@@ -100,7 +100,7 @@ const AgroLinkAgentAPI = (() => {
     }
     if (res.status === 403) {
       const body = await res.json().catch(() => ({}));
-      if (body.error === "kyb_not_verified" || body.error === "role_not_verified") {
+      if (body.error === "kyb_not_verified" || body.error === "role_not_verified" || body.error === "agent_permission_denied") {
         const err = new Error(body.error);
         err.status = 403;
         err.body = body;

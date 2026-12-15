@@ -88,13 +88,17 @@ function newCode() {
   const b = crypto.randomBytes(8);
   return Array.from(b, (x) => A[x % A.length]).join('');
 }
-async function createInvite(c, { agentOrgId, provinceCode, label, isDefault = false, by }) {
+/** memberId = ลิงก์ของพนักงานรายคน (ระยะ 3 · grant_provincial_agent_p3.sql) */
+async function createInvite(c, { agentOrgId, provinceCode, label, isDefault = false, by, memberId = null }) {
   for (let i = 0; i < 5; i += 1) {
     const code = newCode();
+    const args = [code, agentOrgId, provinceCode, label, isDefault, by];
+    if (memberId) args.push(memberId);
     // eslint-disable-next-line no-await-in-loop
     const r = await c.query(
-      `INSERT INTO provincial.invite (code, agent_org_id, province_code, label, is_default, created_by) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (code) DO NOTHING RETURNING *`, [code, agentOrgId, provinceCode, label, isDefault, by],
+      `INSERT INTO provincial.invite (code, agent_org_id, province_code, label, is_default, created_by${memberId ? ', member_id' : ''})
+       VALUES ($1, $2, $3, $4, $5, $6${memberId ? ', $7' : ''})
+       ON CONFLICT (code) DO NOTHING RETURNING *`, args,
     );
     if (r.rows[0]) return r.rows[0];
   }

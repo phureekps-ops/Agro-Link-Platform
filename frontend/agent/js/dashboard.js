@@ -1,6 +1,7 @@
 // พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (backend /agent · grant_provincial_agent_p1.sql)
 // ภาพรวมจังหวัด · องค์กรในจังหวัด (รายชื่อ + ยอดรวม) · สหกรณ์ที่ยังไม่เข้าระบบ · ลิงก์/QR ชวนสมัคร · หน้าเว็บจังหวัด (ส่วนกลางอนุมัติก่อนเผยแพร่)
 // ระยะ 2: ส่วนแบ่งรายได้ (อัตรา · ใบแจ้งยอดที่อนุมัติแล้ว · ประมาณการเดือนนี้ — ยอดรวมตามประเภท ไม่มีรายชื่อผู้จ่าย)
+// ระยะ 3: ทีม (เจ้าของ/ผู้จัดการ/ฝ่ายขาย/ดูอย่างเดียว — แท็บแสดงตามสิทธิ์) · Pipeline ผู้มุ่งหวัง
 const toastEl = document.getElementById("toast");
 function toast(message, isError = false) {
   toastEl.textContent = message;
@@ -15,9 +16,16 @@ const ERR = {
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
   page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
   default_invite_fixed: "ลิงก์ของหน้าเว็บจังหวัดปิดไม่ได้", invite_limit: "สร้างลิงก์ได้ไม่เกิน 200 ลิงก์", invalid_input: "ข้อมูลไม่ถูกต้อง",
+  agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้", role_not_allowed: "บทบาทของท่านกำหนดบทบาทนี้ไม่ได้", staff_exists: "มีพนักงานเลขบัตรนี้อยู่แล้ว",
+  team_limit: "จำนวนพนักงานครบตามที่กำหนด", cannot_change_self: "แก้บัญชีของตัวเองไม่ได้", staff_inactive: "พนักงานคนนี้ออกจากทีมแล้ว",
+  lead_exists: "สหกรณ์นี้อยู่ใน Pipeline แล้ว", already_registered: "สหกรณ์นี้สมัครเข้าระบบแล้ว", lead_not_yours: "ผู้มุ่งหวังนี้ไม่ได้อยู่ในความรับผิดชอบของท่าน",
+  cannot_assign: "มอบหมายได้เฉพาะเจ้าของบัญชี/ผู้จัดการ", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
+  reopen_to_lead_first: "รายการที่ไม่สำเร็จต้องเปิดใหม่เป็น \"ผู้มุ่งหวัง\" ก่อน", org_already_linked: "องค์กรนี้ผูกกับผู้มุ่งหวังรายอื่นแล้ว", lead_not_found: "ไม่พบผู้มุ่งหวัง",
 };
 const FIELD_TH = { headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับตัวแทน/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
-  email: "อีเมล", line_id: "LINE ID", facebook_url: "Facebook (https://…)", label: "ชื่อลิงก์" };
+  email: "อีเมล", line_id: "LINE ID", facebook_url: "Facebook (https://…)", label: "ชื่อลิงก์",
+  full_name: "ชื่อ-นามสกุล", national_id: "เลขบัตรประชาชน 13 หลัก", role_code: "บทบาท", name: "ชื่อผู้มุ่งหวัง", phone_lead: "โทรศัพท์", lost_reason: "เหตุผลที่ไม่สำเร็จ",
+  linked_org_id: "องค์กรที่สมัครแล้ว", note: "บันทึก", next_action_at: "วันนัดครั้งถัดไป", owner_member_id: "ผู้รับผิดชอบ", org_type: "ประเภท", kind: "ประเภทกิจกรรม", happened_at: "วันที่ทำ" };
 const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD_TH[b.field] || b.field}` : ERR[b.error || e.message] || e.message || "ไม่สำเร็จ"; };
 const PAGE_ST = { draft: ["ร่าง (ยังไม่ส่งตรวจ)", "status-pending"], pending: ["รอส่วนกลางอนุมัติ", "status-active"], published: ["เผยแพร่แล้ว", "status-approved"], rejected: ["ส่วนกลางตีกลับ", "status-declined"] };
 const districtName = (code) => { const d = (window.TH_DISTRICTS || []).find((x) => x[0] === code); return d ? d[1] : ""; };
@@ -26,6 +34,7 @@ const provinceUrl = (slug) => (["localhost", "127.0.0.1"].includes(window.locati
 const joinUrls = (code) => ({ farmer: `${SITE}register.html?ref=${code}`, org: `${SITE}register-provider.html?ref=${code}` });
 
 let me = null;
+const can = (perm) => Boolean(me && me.me && me.me.perms.includes(perm));
 let province = "";
 let tab = "overview";
 const content = document.getElementById("content");
@@ -49,12 +58,14 @@ async function init() {
     content.innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ: ${esc(err.message)}</div>`;
     return null;
   }
-  document.getElementById("orgName").textContent = me.org.org_name;
+  document.getElementById("orgName").textContent = me.me && me.me.kind === "staff" ? `${me.me.name} · ${me.me.role_th} · ${me.org.org_name}` : me.org.org_name;
+  // แท็บตามสิทธิ์ของบทบาท
+  document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
     let rev = null;
     try { rev = await AgroLinkAgentAPI.get("/agent/revenue"); } catch (err) { rev = null; }
-    if (!rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาตัวแทน — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
+    if (!can("revenue") || !rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาตัวแทน — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
     tab = "revenue";
     document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === "revenue" ? "" : "none"; x.classList.toggle("active", x.dataset.tab === "revenue"); });
     document.getElementById("tabs").style.display = "";
@@ -67,7 +78,7 @@ async function init() {
   const live = me.territories.find((t) => ["pilot", "active"].includes(t.status));
   province = (live || me.territories[0]).province_code;
   sel.value = province;
-  sel.addEventListener("change", () => { province = sel.value; render(); });
+  sel.addEventListener("change", () => { province = sel.value; plOpen = null; plNew = false; render(); });
   document.getElementById("provinceBar").style.display = "";
   document.getElementById("tabs").style.display = "";
   document.getElementById("tabs").addEventListener("click", (e) => {
@@ -81,9 +92,9 @@ async function init() {
 }
 
 async function render() {
-  if (tab === "revenue") {
+  if (tab === "revenue" || tab === "team") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-    try { await revenue(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    try { await (tab === "team" ? team() : revenue()); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
     return;
   }
   const t = current();
@@ -92,7 +103,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, members, prospects, invites, page }[tab])(t);
+    await ({ overview, members, prospects, invites, page, pipeline }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 
@@ -134,7 +145,7 @@ async function members() {
     </div>
     <div class="detail-line muted">แสดง ${num(d.members.length)} รายการล่าสุด${d.members.length >= d.limit ? ` (สูงสุด ${d.limit} — ใช้ตัวกรองเพื่อหาเพิ่ม)` : ""} · ข้อมูลระดับองค์กรเท่านั้น</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>องค์กร</th><th>ประเภท</th><th>อำเภอ</th><th>สถานะ</th><th>สมัครเมื่อ</th></tr></thead>
-      <tbody>${d.members.map((m) => `<tr><td>${esc(m.org_name)}${m.via_my_invite ? ' <span class="badge status-approved">ผ่านลิงก์ของท่าน</span>' : ""}</td><td>${esc(m.org_type_th)}</td>
+      <tbody>${d.members.map((m) => `<tr><td>${esc(m.org_name)}${m.via_my_invite ? ` <span class="badge status-approved">ผ่านลิงก์${m.invited_by ? `ของ ${esc(m.invited_by)}` : "ของท่าน"}</span>` : ""}</td><td>${esc(m.org_type_th)}</td>
         <td>${esc(districtName(m.district_code))}</td><td><span class="badge ${(KYB[m.kyb_status] || ["", "status-pending"])[1]}">${esc((KYB[m.kyb_status] || [m.kyb_status])[0])}</span></td><td>${day(m.created_at)}</td></tr>`).join("")
         || '<tr><td colspan="5" class="muted">ไม่พบองค์กรตามเงื่อนไข</td></tr>'}</tbody></table></div>`;
   const go = () => { memberFilter = { q: document.getElementById("mQ").value.trim(), type: document.getElementById("mType").value, kyb: document.getElementById("mKyb").value }; render(); };
@@ -145,10 +156,12 @@ async function members() {
 // ---------------------------------------------------------------- สหกรณ์ที่ยังไม่เข้าระบบ
 async function prospects() {
   const d = await AgroLinkAgentAPI.get(`/agent/coop-prospects?province=${province}`);
-  content.innerHTML = `<div class="detail-line muted">สหกรณ์ในทะเบียนทางการที่ยังดำเนินกิจการและยังไม่มีบัญชี AgroLink — ใช้เป็นรายชื่อเป้าหมายชวนเข้าระบบ (ส่งลิงก์ชวนสมัครจากแท็บ "ลิงก์ชวนสมัคร")</div>
-    <div class="panel"><table class="ag-tbl"><thead><tr><th>สหกรณ์</th><th>ประเภท</th><th>อำเภอ</th><th style="text-align:right;">สมาชิก</th><th>ก่อตั้ง</th></tr></thead>
-      <tbody>${d.prospects.map((r) => `<tr><td>${esc(r.coop_name)}</td><td>${esc(r.coop_type || "")}</td><td>${esc(r.district || "")}</td><td style="text-align:right;">${r.member_count ? num(r.member_count) : "–"}</td><td>${esc(r.established_year || "")}</td></tr>`).join("")
-        || '<tr><td colspan="5" class="muted">ไม่มีรายชื่อ (เข้าระบบครบแล้ว หรือยังไม่ได้นำเข้าทะเบียนของจังหวัดนี้)</td></tr>'}</tbody></table></div>`;
+  const canLead = can("lead_own") || can("lead_all");
+  content.innerHTML = `<div class="detail-line muted">สหกรณ์ในทะเบียนทางการที่ยังดำเนินกิจการและยังไม่มีบัญชี AgroLink — ใช้เป็นรายชื่อเป้าหมายชวนเข้าระบบ (ส่งลิงก์ชวนสมัครจากแท็บ "ลิงก์ชวนสมัคร")${canLead ? ' · กด "เพิ่มเข้า Pipeline" เพื่อติดตามการชวน' : ""}</div>
+    <div class="panel"><table class="ag-tbl"><thead><tr><th>สหกรณ์</th><th>ประเภท</th><th>อำเภอ</th><th style="text-align:right;">สมาชิก</th><th>ก่อตั้ง</th><th></th></tr></thead>
+      <tbody>${d.prospects.map((r) => `<tr><td>${esc(r.coop_name)}</td><td>${esc(r.coop_type || "")}</td><td>${esc(r.district || "")}</td><td style="text-align:right;">${r.member_count ? num(r.member_count) : "–"}</td><td>${esc(r.established_year || "")}</td>
+        <td>${r.lead_id ? `<button type="button" class="btn btn-ghost btn-sm" data-open-lead="${r.lead_id}">อยู่ใน Pipeline</button>` : canLead ? `<button type="button" class="btn btn-ghost btn-sm" data-dir-lead="${r.directory_id}">เพิ่มเข้า Pipeline</button>` : ""}</td></tr>`).join("")
+        || '<tr><td colspan="6" class="muted">ไม่มีรายชื่อ (เข้าระบบครบแล้ว หรือยังไม่ได้นำเข้าทะเบียนของจังหวัดนี้)</td></tr>'}</tbody></table></div>`;
 }
 
 // ---------------------------------------------------------------- ลิงก์ชวนสมัคร
@@ -156,25 +169,26 @@ async function invites() {
   const d = await AgroLinkAgentAPI.get(`/agent/invites?province=${province}`);
   content.innerHTML = `
     <div class="detail-line muted">ส่งลิงก์หรือ QR ให้เกษตรกรและองค์กรสมัคร — ระบบบันทึกว่าสมัครผ่านลิงก์ไหน ใช้วัดผลงานของทีม (ส่วนแบ่งรายได้คิดจากสมาชิกทุกรายในจังหวัด)</div>
-    <div class="panel" style="margin-bottom:12px;"><div class="form-grid">
+    ${can("invite") ? `<div class="panel" style="margin-bottom:12px;"><div class="form-grid">
       <div class="field"><label>ชื่อลิงก์ใหม่ (เช่น ชื่องาน/ทีม/พนักงาน)</label><input id="invLabel" maxlength="100" placeholder="เช่น งานเกษตรแฟร์ ม.ขอนแก่น"></div>
-      <div class="field" style="align-self:end;"><button type="button" class="btn btn-primary btn-sm" id="invAdd">สร้างลิงก์</button></div></div></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-primary btn-sm" id="invAdd">สร้างลิงก์</button></div></div>
+      ${me.me.kind === "staff" ? '<div class="detail-line muted">ลิงก์ที่ท่านสร้างนับผลงานเป็นของท่าน</div>' : ""}</div>` : ""}
     ${d.invites.map((i) => {
     const u = joinUrls(i.code);
     return `<div class="item-card" data-inv="${i.invite_id}">
       <div class="row"><span class="title">${esc(i.label)} · ${esc(i.code)}</span>
         <span class="badge ${i.active ? "status-approved" : "status-declined"}">${i.active ? "ใช้งาน" : "ปิดแล้ว"}</span></div>
-      <div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong> · เกษตรกร ${num(i.farmers)} · องค์กร ${num(i.organizations)} · สร้างเมื่อ ${day(i.created_at)}</div>
+      <div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong> · เกษตรกร ${num(i.farmers)} · องค์กร ${num(i.organizations)} · สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
         <div class="ag-qr" data-qr="${esc(u.farmer)}"></div>
         <div style="flex:1; min-width:240px;">
           <div class="detail-line">เกษตรกร: <span class="ag-link">${esc(u.farmer)}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.farmer)}">คัดลอก</button></div>
           <div class="detail-line">องค์กร/ร้านค้า: <span class="ag-link">${esc(u.org)}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.org)}">คัดลอก</button></div>
           ${i.is_default ? '<div class="detail-line muted">ลิงก์ของปุ่มสมัครบนหน้าเว็บจังหวัด</div>'
-    : `<button type="button" class="btn btn-ghost btn-sm" data-toggle="${i.invite_id}" data-on="${i.active ? 0 : 1}">${i.active ? "ปิดลิงก์" : "เปิดลิงก์อีกครั้ง"}</button>`}
+    : !(d.can_manage_all || i.mine) ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-toggle="${i.invite_id}" data-on="${i.active ? 0 : 1}">${i.active ? "ปิดลิงก์" : "เปิดลิงก์อีกครั้ง"}</button>`}
         </div></div></div>`;
   }).join("")}`;
-  document.getElementById("invAdd").addEventListener("click", async () => {
+  if (document.getElementById("invAdd")) document.getElementById("invAdd").addEventListener("click", async () => {
     try {
       await AgroLinkAgentAPI.post("/agent/invites", { province, label: document.getElementById("invLabel").value.trim() });
       toast("สร้างลิงก์แล้ว"); render();
@@ -207,8 +221,9 @@ async function page(t) {
       <div class="field"><label>${FIELD_TH.line_id}</label>${input("line_id")}</div>
       <div class="field"><label>${FIELD_TH.facebook_url}</label>${input("facebook_url")}</div>
     </div>
-    <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
-      <button type="button" class="btn btn-primary btn-sm" id="pgSubmit" ${p.status === "pending" ? "disabled" : ""}>ส่งตรวจ</button></div></div>`;
+    ${can("page") ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
+      <button type="button" class="btn btn-primary btn-sm" id="pgSubmit" ${p.status === "pending" ? "disabled" : ""}>ส่งตรวจ</button></div>` : '<div class="detail-line muted">แก้หน้าเว็บได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>'}</div>`;
+  if (!can("page")) { content.querySelectorAll("[data-pf]").forEach((i) => { i.disabled = true; }); return; }
   const read = () => Object.fromEntries([...content.querySelectorAll("[data-pf]")].map((i) => [i.dataset.pf, i.value.trim()]));
   document.getElementById("pgSave").addEventListener("click", async () => {
     try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read() }); toast("บันทึกร่างแล้ว"); render(); } catch (err) { toast(errText(err), true); }
@@ -220,6 +235,182 @@ async function page(t) {
       toast("ส่งตรวจแล้ว — ส่วนกลางจะอนุมัติก่อนเผยแพร่"); render();
     } catch (err) { toast(errText(err), true); }
   });
+}
+
+// ---------------------------------------------------------------- Pipeline ผู้มุ่งหวัง (ระยะ 3)
+const PL_OPEN = ["lead", "meeting", "proposal", "agreement", "activation"];
+const ORG_TYPES = { Cooperative: "สหกรณ์การเกษตร", AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร", InputSupplier: "ร้านปัจจัยการผลิตและปุ๋ย", Mill: "โรงสี",
+  RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", RiceBroker: "หยง/นายหน้าข้าวสาร", Buyer: "ผู้รับซื้อ โรงงาน ร้านอาหาร", MarketVenue: "ตลาดค้าส่ง/ตลาดสด",
+  MachineryService: "เครื่องจักรกลการเกษตร", Logistics: "ขนส่งและรถห้องเย็น", Bank: "ธนาคาร", Lender: "ผู้ปล่อยกู้", DryingYardService: "ลานตาก/โกดัง/ไซโล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์" };
+const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "");
+const localInput = (v) => (v ? new Date(new Date(v).getTime() + 7 * 3600e3).toISOString().slice(0, 16) : "");
+const fromLocal = (v) => (v ? new Date(`${v}:00+07:00`).toISOString() : null);
+let plFilter = { owner: "", q: "" };
+let plOpen = null;
+let plNew = false;
+async function pipeline() {
+  const qs = new URLSearchParams({ province, ...plFilter });
+  [...qs.keys()].forEach((k) => { if (!qs.get(k)) qs.delete(k); });
+  const d = await AgroLinkAgentAPI.get(`/agent/leads?${qs}`);
+  const nowMs = Date.now();
+  const card = (l) => `<div class="pl-card ${plOpen === l.lead_id ? "sel" : ""}" data-open-lead="${l.lead_id}">
+      <div class="t">${esc(l.name)}</div><div class="muted">${esc(l.org_type_th || "")}${l.owner_name ? ` · ${esc(l.owner_name)}` : ' · <em>ยังไม่มอบหมาย</em>'}</div>
+      ${l.stage === "activation" ? `<div>✅ ${esc(l.linked_org_name || "")}</div>` : l.next_action || l.next_action_at
+    ? `<div class="${l.next_action_at && new Date(l.next_action_at).getTime() < nowMs ? "pl-due" : ""}">⏰ ${esc(l.next_action || "นัดถัดไป")} ${dt(l.next_action_at)}</div>` : ""}</div>`;
+  const owners = d.staff.map((s) => `<option value="${s.member_id}" ${plFilter.owner === s.member_id ? "selected" : ""}>${esc(s.full_name)}</option>`).join("");
+  content.innerHTML = `
+    <div class="summary-grid">
+      ${PL_OPEN.map((s) => `<div class="stat-card"><div class="label">${esc(d.stages.find((x) => x.stage === s).stage_th)}</div><div class="value">${num(d.counts[s])}</div></div>`).join("")}
+      <div class="stat-card"><div class="label">นัดถึงกำหนดวันนี้</div><div class="value ${d.due_today ? "pl-due" : ""}">${num(d.due_today)}</div><div class="sub">ไม่สำเร็จ ${num(d.counts.lost)} ราย</div></div>
+    </div>
+    <div class="filter-bar">
+      ${d.staff.length ? `<div class="field"><label>ผู้รับผิดชอบ</label><select id="plOwner"><option value="">ทุกคน</option><option value="none" ${plFilter.owner === "none" ? "selected" : ""}>ยังไม่มอบหมาย</option>${owners}</select></div>` : ""}
+      <div class="field"><label>ค้นหา</label><input id="plQ" value="${esc(plFilter.q)}" placeholder="ชื่อ/ผู้ติดต่อ"></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-ghost btn-sm" id="plGo">ค้นหา</button>
+        ${d.can_create ? '<button type="button" class="btn btn-primary btn-sm" id="plNewBtn">+ เพิ่มผู้มุ่งหวัง</button>' : ""}</div>
+    </div>
+    ${plNew ? `<div class="panel" id="plNewForm" style="margin-bottom:12px;"><div class="section-title" style="font-size:15px; margin-top:0;">ผู้มุ่งหวังใหม่</div><div class="form-grid">
+      <div class="field"><label>ชื่อองค์กร/ร้าน</label><input data-nl="name" maxlength="200"></div>
+      <div class="field"><label>ประเภท</label><select data-nl="org_type"><option value="">— ไม่ระบุ —</option>${Object.entries(ORG_TYPES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
+      <div class="field"><label>ผู้ติดต่อ</label><input data-nl="contact_name" maxlength="120"></div>
+      <div class="field"><label>โทรศัพท์</label><input data-nl="phone" maxlength="20"></div>
+      <div class="field"><label>นัดครั้งถัดไป</label><input data-nl="next_action" maxlength="200" placeholder="เช่น โทรนัดเข้าพบ"></div>
+      <div class="field"><label>วันเวลา</label><input type="datetime-local" data-nl="next_action_at"></div>
+      ${d.can_assign ? `<div class="field"><label>ผู้รับผิดชอบ</label><select data-nl="owner_member_id"><option value="">— ยังไม่มอบหมาย —</option>${d.staff.map((s) => `<option value="${s.member_id}" ${me.me.member_id === s.member_id ? "selected" : ""}>${esc(s.full_name)}</option>`).join("")}</select></div>` : ""}
+      <div class="field full"><label>บันทึก</label><textarea data-nl="note" rows="2" maxlength="1000"></textarea></div></div>
+      <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="plCreate">บันทึก</button><button type="button" class="btn btn-ghost btn-sm" id="plCancel">ยกเลิก</button></div></div>` : ""}
+    <div class="pl-board">${PL_OPEN.map((s) => `<div class="pl-col"><h4><span>${esc(d.stages.find((x) => x.stage === s).stage_th)}</span><span class="muted">${num(d.leads.filter((l) => l.stage === s).length)}</span></h4>
+      ${d.leads.filter((l) => l.stage === s).map(card).join("") || '<div class="muted" style="font-size:12.5px; padding:4px;">–</div>'}</div>`).join("")}</div>
+    ${d.counts.lost ? `<details style="margin-top:8px;"><summary class="muted">ไม่สำเร็จ (${num(d.counts.lost)})</summary>${d.leads.filter((l) => l.stage === "lost").map((l) => `<div class="pl-card" data-open-lead="${l.lead_id}"><span class="t">${esc(l.name)}</span> <span class="muted">· ${esc(l.lost_reason || "")}</span></div>`).join("")}</details>` : ""}
+    <div id="plDetail"></div>`;
+  const go = () => { plFilter = { owner: document.getElementById("plOwner") ? document.getElementById("plOwner").value : "", q: document.getElementById("plQ").value.trim() }; render(); };
+  document.getElementById("plGo").addEventListener("click", go);
+  document.getElementById("plQ").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  if (document.getElementById("plOwner")) document.getElementById("plOwner").addEventListener("change", go);
+  if (document.getElementById("plNewBtn")) document.getElementById("plNewBtn").addEventListener("click", () => { plNew = true; render(); });
+  if (plNew) {
+    document.getElementById("plCancel").addEventListener("click", () => { plNew = false; render(); });
+    document.getElementById("plCreate").addEventListener("click", async () => {
+      const v = Object.fromEntries([...content.querySelectorAll("[data-nl]")].map((i) => [i.dataset.nl, i.value.trim()]));
+      v.next_action_at = fromLocal(v.next_action_at);
+      if ("owner_member_id" in v) v.owner_member_id = v.owner_member_id || null;
+      try { const r = await AgroLinkAgentAPI.post("/agent/leads", { province, ...v }); plNew = false; plOpen = r.lead_id; toast("เพิ่มผู้มุ่งหวังแล้ว"); render(); } catch (err) { toast(errText(err), true); }
+    });
+  }
+  if (plOpen) await leadDetail(plOpen, d);
+}
+
+async function leadDetail(id, list) {
+  const box = document.getElementById("plDetail");
+  let d;
+  try { d = await AgroLinkAgentAPI.get(`/agent/leads/${id}`); } catch (err) { plOpen = null; return; }
+  const l = d.lead;
+  const ed = l.can_edit;
+  const nextStages = l.stage === "lost" ? ["lead"] : l.stage === "activation" ? [] : ["lead", "meeting", "proposal", "agreement"].filter((s) => s !== l.stage);
+  const st = (s) => (list.stages.find((x) => x.stage === s) || {}).stage_th || s;
+  box.innerHTML = `<div class="panel" style="margin-top:14px;" id="plBox">
+    <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong style="font-size:16px;">${esc(l.name)}</strong>
+      <span class="badge ${l.stage === "activation" ? "status-approved" : l.stage === "lost" ? "status-declined" : "status-active"}">${esc(l.stage_th)}</span></div>
+    <div class="detail-line muted">${esc(l.org_type_th || "ไม่ระบุประเภท")} · ${esc(l.province_name_th)}${l.directory_id ? " · จากทะเบียนสหกรณ์" : ""} · ผู้รับผิดชอบ: ${esc(l.owner_name || "ยังไม่มอบหมาย")}
+      ${l.stage === "activation" ? ` · เปิดใช้งานเมื่อ ${day(l.activated_at)} → <strong>${esc(l.linked_org_name)}</strong>` : ""}${l.stage === "lost" ? ` · เหตุผล: ${esc(l.lost_reason)}` : ""}</div>
+    <div class="form-grid">
+      <div class="field"><label>ชื่อ</label><input data-le="name" value="${esc(l.name)}" maxlength="200"></div>
+      <div class="field"><label>ผู้ติดต่อ</label><input data-le="contact_name" value="${esc(l.contact_name || "")}" maxlength="120"></div>
+      <div class="field"><label>โทรศัพท์</label><input data-le="phone" value="${esc(l.phone || "")}" maxlength="20"></div>
+      <div class="field"><label>นัดครั้งถัดไป</label><input data-le="next_action" value="${esc(l.next_action || "")}" maxlength="200"></div>
+      <div class="field"><label>วันเวลา</label><input type="datetime-local" data-le="next_action_at" value="${localInput(l.next_action_at)}"></div>
+      ${list.can_assign ? `<div class="field"><label>ผู้รับผิดชอบ</label><select data-le="owner_member_id"><option value="">— ยังไม่มอบหมาย —</option>${list.staff.map((s) => `<option value="${s.member_id}" ${l.owner_member_id === s.member_id ? "selected" : ""}>${esc(s.full_name)}</option>`).join("")}</select></div>` : ""}
+      <div class="field full"><label>บันทึก</label><textarea data-le="note" rows="2" maxlength="1000">${esc(l.note || "")}</textarea></div>
+    </div>
+    ${ed ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="leSave">บันทึกข้อมูล</button></div>
+    ${nextStages.length ? `<div class="section-title" style="font-size:14.5px;">เปลี่ยนขั้น</div><div class="action-row">${nextStages.map((s) => `<button type="button" class="btn btn-ghost btn-sm" data-stage="${s}">→ ${esc(st(s))}</button>`).join("")}</div>` : ""}
+    ${l.stage !== "activation" && l.stage !== "lost" ? `<div class="form-grid">
+      <div class="field"><label>เปิดใช้งาน: ค้นหาองค์กรที่สมัครแล้วในจังหวัด</label><input id="actQ" placeholder="ชื่อองค์กร"></div>
+      <div class="field"><label>องค์กร</label><select id="actOrg"><option value="">— ค้นหาก่อน —</option></select></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-ghost btn-sm" id="actFind">ค้นหา</button> <button type="button" class="btn btn-approve btn-sm" id="actGo">✅ เปิดใช้งาน</button></div>
+      <div class="field"><label>ไม่สำเร็จ: เหตุผล</label><input id="lostWhy" maxlength="300"></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-decline btn-sm" id="lostGo">ไม่สำเร็จ</button></div></div>` : ""}
+    <div class="section-title" style="font-size:14.5px;">บันทึกกิจกรรม</div>
+    <div class="form-grid">
+      <div class="field"><label>ประเภท</label><select id="acKind"><option value="call">โทร</option><option value="visit">เยี่ยม</option><option value="meeting">ประชุม</option><option value="note">บันทึก</option></select></div>
+      <div class="field full"><label>รายละเอียด</label><input id="acNote" maxlength="1000" placeholder="เช่น โทรคุยกับผู้จัดการ สนใจเปิดร้านในตลาดกลาง"></div>
+    </div><div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="acAdd">บันทึกกิจกรรม</button></div>`
+    : '<div class="detail-line muted">ดูอย่างเดียว</div>'}
+    <div class="section-title" style="font-size:14.5px;">ประวัติ</div>
+    <div class="pl-tl">${d.activities.map((a) => `<div><strong>${esc(a.kind_th)}</strong>${a.kind === "stage" && a.to_stage ? ` ${a.from_stage ? `${esc(st(a.from_stage))} → ` : ""}${esc(st(a.to_stage))}` : ""}
+      ${a.note ? ` — ${esc(a.note)}` : ""}<div class="muted">${dt(a.happened_at)}${a.by ? ` · ${esc(a.by)}` : ""}</div></div>`).join("") || '<div class="muted">–</div>'}</div>
+  </div>`;
+  if (!ed) { box.querySelectorAll("[data-le]").forEach((i) => { i.disabled = true; }); return; }
+  const act = async (fn, msg) => { try { await fn(); toast(msg); render(); } catch (err) { toast(errText(err), true); } };
+  document.getElementById("leSave").addEventListener("click", () => {
+    const v = Object.fromEntries([...box.querySelectorAll("[data-le]")].map((i) => [i.dataset.le, i.value.trim()]));
+    v.next_action_at = fromLocal(v.next_action_at);
+    if ("owner_member_id" in v) v.owner_member_id = v.owner_member_id || null;
+    act(() => AgroLinkAgentAPI.put(`/agent/leads/${id}`, v), "บันทึกแล้ว");
+  });
+  box.querySelectorAll("[data-stage]").forEach((b) => b.addEventListener("click", () => act(() => AgroLinkAgentAPI.post(`/agent/leads/${id}/stage`, { stage: b.dataset.stage }), `ย้ายไปขั้น ${st(b.dataset.stage)} แล้ว`)));
+  if (document.getElementById("actFind")) {
+    const find = async () => {
+      const q = document.getElementById("actQ").value.trim();
+      const r = await AgroLinkAgentAPI.get(`/agent/members?province=${l.province_code}&q=${encodeURIComponent(q)}`);
+      document.getElementById("actOrg").innerHTML = r.members.length ? r.members.map((m) => `<option value="${m.org_id}">${esc(m.org_name)} (${esc(m.org_type_th)})</option>`).join("") : '<option value="">ไม่พบองค์กร</option>';
+    };
+    document.getElementById("actFind").addEventListener("click", () => find().catch((err) => toast(errText(err), true)));
+    document.getElementById("actQ").value = l.name;
+    document.getElementById("actGo").addEventListener("click", () => act(() => AgroLinkAgentAPI.post(`/agent/leads/${id}/stage`, { stage: "activation", linked_org_id: document.getElementById("actOrg").value }), "เปิดใช้งานแล้ว"));
+    document.getElementById("lostGo").addEventListener("click", () => act(() => AgroLinkAgentAPI.post(`/agent/leads/${id}/stage`, { stage: "lost", lost_reason: document.getElementById("lostWhy").value.trim() }), "บันทึกว่าไม่สำเร็จแล้ว"));
+  }
+  document.getElementById("acAdd").addEventListener("click", () => act(() => AgroLinkAgentAPI.post(`/agent/leads/${id}/activities`, {
+    kind: document.getElementById("acKind").value, note: document.getElementById("acNote").value.trim(),
+    next_action: box.querySelector('[data-le="next_action"]').value.trim(), next_action_at: fromLocal(box.querySelector('[data-le="next_action_at"]').value),
+  }), "บันทึกกิจกรรมแล้ว"));
+}
+
+// ---------------------------------------------------------------- ทีม (ระยะ 3)
+let newLogin = null;
+async function team() {
+  const d = await AgroLinkAgentAPI.get("/agent/team");
+  const loginUrl = new URL("index.html", window.location.href).href;
+  content.innerHTML = `
+    ${newLogin ? `<div class="panel" style="margin-bottom:12px; border:1px solid var(--green-700, #15803d);" id="newLogin">
+      <strong>เพิ่ม ${esc(newLogin.name)} แล้ว — ส่งรหัสเข้าสู่ระบบนี้ให้พนักงาน (แสดงครั้งเดียว)</strong>
+      <div class="code-box" style="margin:8px 0;">${esc(newLogin.code)}</div>
+      <div class="detail-line">พนักงานเปิด <span class="ag-link">${esc(loginUrl)}</span> แล้ววางรหัสนี้ · ครั้งแรกระบบให้ผูกเบอร์มือถือ/LINE หลังจากนั้นเข้าด้วยเบอร์หรือ LINE ได้เลย</div>
+      <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(newLogin.code)}">คัดลอกรหัส</button> <button type="button" class="btn btn-ghost btn-sm" id="nlDone">ปิด</button></div>` : ""}
+    <div class="detail-line muted">ผู้จัดการ = เห็นทุกส่วน จัดการฝ่ายขาย/ผู้ดู และ Pipeline ของทุกคน · ฝ่ายขาย = ดูข้อมูลจังหวัด ดูแลผู้มุ่งหวังของตน สร้างลิงก์ชวนของตน · ดูอย่างเดียว = ภาพรวม สมาชิก Pipeline (อ่าน)
+      · ทุกคนเห็นทุกจังหวัดในเขต · ส่วนแบ่งรายได้และหน้าเว็บจังหวัดแก้ได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>
+    <div class="panel" style="overflow-x:auto;"><table class="ag-tbl" id="teamTbl"><thead><tr><th>ชื่อ</th><th>บทบาท</th><th class="ag-num">ผู้สมัครผ่านลิงก์</th><th class="ag-num">ผู้มุ่งหวังที่เปิดอยู่</th>
+      <th class="ag-num">เปิดใช้งานแล้ว</th><th class="ag-num">กิจกรรม 30 วัน</th><th>สถานะ</th><th></th></tr></thead>
+      <tbody>${d.team.map((m) => {
+    const editable = m.status === "Active" && d.roles.some((r) => r.role_code === m.role_code) && m.member_id !== me.me.member_id;
+    return `<tr data-member="${m.member_id}"><td>${esc(m.full_name)}<div class="muted" style="font-size:12px;">เพิ่มเมื่อ ${day(m.created_at)}</div></td>
+        <td>${editable ? `<select data-role="${m.member_id}">${d.roles.map((r) => `<option value="${r.role_code}" ${r.role_code === m.role_code ? "selected" : ""}>${esc(r.role_th)}</option>`).join("")}</select>` : esc(m.role_th)}</td>
+        <td class="ag-num">${num(m.signups)}</td><td class="ag-num">${num(m.leads_open)}</td><td class="ag-num">${num(m.activations)}</td><td class="ag-num">${num(m.activities_30d)}</td>
+        <td><span class="badge ${m.status === "Active" ? "status-approved" : "status-declined"}">${m.status === "Active" ? "ใช้งาน" : "ออกแล้ว"}</span></td>
+        <td>${editable ? `<button type="button" class="btn btn-decline btn-sm" data-off="${m.member_id}">นำออกจากทีม</button>` : ""}</td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="muted">ยังไม่มีพนักงาน</td></tr>'}</tbody></table></div>
+    <div class="section-title" style="font-size:16px;">เพิ่มพนักงาน</div>
+    <div class="panel"><div class="form-grid">
+      <div class="field"><label>ชื่อ-นามสกุล</label><input id="tmName" maxlength="120"></div>
+      <div class="field"><label>เลขบัตรประชาชน 13 หลัก</label><input id="tmNid" maxlength="17" inputmode="numeric"></div>
+      <div class="field"><label>บทบาท</label><select id="tmRole">${d.roles.map((r) => `<option value="${r.role_code}" ${r.role_code === "agent.sales" ? "selected" : ""}>${esc(r.role_th)}</option>`).join("")}</select></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-primary btn-sm" id="tmAdd">เพิ่มพนักงาน</button></div></div>
+      <div class="detail-line muted">เก็บเฉพาะค่าแฮชของเลขบัตร (ไม่เก็บเลขจริง) ใช้กันเพิ่มคนซ้ำ · นำออกจากทีม = เข้าระบบไม่ได้ทันที ลิงก์ชวนของคนนั้นปิด ผู้มุ่งหวังที่เปิดอยู่กลับเป็น "ยังไม่มอบหมาย"</div></div>`;
+  if (newLogin) document.getElementById("nlDone").addEventListener("click", () => { newLogin = null; render(); });
+  document.getElementById("tmAdd").addEventListener("click", async () => {
+    const name = document.getElementById("tmName").value.trim();
+    try {
+      const r = await AgroLinkAgentAPI.post("/agent/team", { full_name: name, national_id: document.getElementById("tmNid").value, role_code: document.getElementById("tmRole").value });
+      newLogin = { name, code: r.login_code }; render();
+    } catch (err) { toast(errText(err), true); }
+  });
+  content.querySelectorAll("[data-role]").forEach((s) => s.addEventListener("change", async () => {
+    try { await AgroLinkAgentAPI.post(`/agent/team/${s.dataset.role}/role`, { role_code: s.value }); toast("เปลี่ยนบทบาทแล้ว"); render(); } catch (err) { toast(errText(err), true); render(); }
+  }));
+  content.querySelectorAll("[data-off]").forEach((b) => b.addEventListener("click", async () => {
+    if (!window.confirm("นำพนักงานคนนี้ออกจากทีม? เข้าระบบไม่ได้ทันที")) return; // eslint-disable-line no-alert
+    try { const r = await AgroLinkAgentAPI.post(`/agent/team/${b.dataset.off}/deactivate`, {}); toast(`นำออกแล้ว · ผู้มุ่งหวังกลับเป็นยังไม่มอบหมาย ${r.leads_unassigned} ราย`); render(); } catch (err) { toast(errText(err), true); }
+  }));
 }
 
 // ---------------------------------------------------------------- ส่วนแบ่งรายได้ (ระยะ 2)
@@ -281,6 +472,19 @@ async function revenue() {
 content.addEventListener("click", async (e) => {
   const sb = e.target.closest("[data-stmt]");
   if (sb) { revDetail = sb.dataset.stmt; render(); return; }
+  const ol = e.target.closest("[data-open-lead]");
+  if (ol && (tab === "pipeline" || tab === "prospects")) {
+    plOpen = plOpen === ol.dataset.openLead && tab === "pipeline" ? null : ol.dataset.openLead;
+    if (tab !== "pipeline") { tab = "pipeline"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === "pipeline")); }
+    await render();
+    if (plOpen && document.getElementById("plBox")) document.getElementById("plBox").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const dl = e.target.closest("[data-dir-lead]");
+  if (dl) {
+    try { const r = await AgroLinkAgentAPI.post("/agent/leads", { province, directory_id: dl.dataset.dirLead }); toast("เพิ่มเข้า Pipeline แล้ว"); dl.outerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-open-lead="${r.lead_id}">อยู่ใน Pipeline</button>`; } catch (err) { toast(errText(err), true); }
+    return;
+  }
   const c = e.target.closest("[data-copy]");
   if (c) {
     try { await navigator.clipboard.writeText(c.dataset.copy); toast("คัดลอกลิงก์แล้ว"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", c.dataset.copy); } // eslint-disable-line no-alert

@@ -171,6 +171,10 @@ const STAFF_ROLE_TO_BUSINESS_ROLES = {
   'coop.credit_officer': ['Lender', 'SavingsCooperative', 'CreditUnion'],
   'coop.member_officer': ['Cooperative'],
   'coop.warehouse_officer': ['DryingYardService'],
+  // ทีมของตัวแทนจังหวัด (grant_provincial_agent_p3.sql) — สิทธิ์ละเอียดตามบทบาทอยู่ใน lib/provincialAccess.js
+  'agent.manager': ['ProvincialAgent'],
+  'agent.sales': ['ProvincialAgent'],
+  'agent.viewer': ['ProvincialAgent'],
 };
 
 /**

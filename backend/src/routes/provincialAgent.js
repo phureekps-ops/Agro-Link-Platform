@@ -1,10 +1,11 @@
 const express = require('express');
 
-const { withSessionContext, logAccess } = require('../db/pool');
-const { requireAuth, requireOrganization } = require('../middleware/auth');
+const { logAccess } = require('../db/pool');
+const { requireAuth, requireOrganizationOrStaff } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const PP = require('../lib/promptpay');
 const PS = require('../lib/provincialShare');
+const AC = require('../lib/provincialAccess');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -21,43 +22,21 @@ const PS = require('../lib/provincialShare');
  * ระยะ 2 (db/grant_provincial_agent_p2.sql)
  *   GET  /agent/revenue                              อัตราส่วนแบ่งปัจจุบัน + ใบแจ้งยอดที่อนุมัติแล้ว + ประมาณการเดือนนี้ (รวมตามประเภทรายได้)
  *   GET  /agent/revenue/statements/:id               ใบแจ้งยอด (รวมตามประเภทรายได้ — ไม่มีชื่อผู้จ่ายรายตัว)
+ * ระยะ 3 (db/grant_provincial_agent_p3.sql): ผู้ใช้เป็นพนักงานรายคนของตัวแทนได้ — สิทธิ์ตามบทบาท (lib/provincialAccess.js)
+ *   ทีมและ Pipeline อยู่ใน routes/provincialPipeline.js (mount ที่ /agent เช่นกัน)
  */
 const router = express.Router();
-router.use(requireAuth, requireOrganization);
+router.use(requireAuth, requireOrganizationOrStaff);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const fail = (status, error, extra) => { throw PV.httpErr(status, error, extra); };
-const db = (req, fn) => withSessionContext('organization', req.subject.subjectId, fn);
-const route = (fn) => async (req, res, next) => {
-  try { res.json(await fn(req)); } catch (err) {
-    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
-    return next(err);
-  }
-};
-
-/** องค์กรตัวแทนที่ผ่าน KYB + บทบาทอนุมัติแล้ว (รหัส 403 เดียวกับพอร์ทัลอื่น ให้หน้าเว็บแสดงสถานะรออนุมัติ) */
-async function agent(c, req) {
-  const org = (await c.query('SELECT org_id, org_name, org_type, kyb_status FROM identity.organization WHERE org_id = $1', [req.subject.subjectId])).rows[0];
-  if (!org) fail(403, 'agent_subject_required');
-  if (org.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { kyb_status: org.kyb_status, org_name: org.org_name });
-  const role = (await c.query(`SELECT status FROM identity.organization_role WHERE org_id = $1 AND role_type = 'ProvincialAgent'`, [org.org_id])).rows[0];
-  if (!role || role.status !== 'Verified') fail(403, 'role_not_verified', { role_type: 'ProvincialAgent', role_status: role ? role.status : null, org_name: org.org_name });
-  return org;
-}
-/** จังหวัดที่ขอ ต้องอยู่ในเขตที่ทำงานได้ (404 ไม่ใช่ 403 — 403 ทำให้พอร์ทัลออกจากระบบ) */
-async function scope(c, req) {
-  const org = await agent(c, req);
-  const code = PV.str(req.query.province || (req.body && req.body.province));
-  const t = (await PV.territories(c, org.org_id)).find((x) => x.province_code === code);
-  if (!t) fail(404, 'province_not_assigned');
-  if (!PV.LIVE.includes(t.status)) fail(409, 'territory_suspended');
-  return { org, t };
-}
+const { fail, db, route, agent, scope } = AC;
 
 router.get('/me', route((req) => db(req, async (c) => {
   const org = await agent(c, req);
   const ts = await PV.territories(c, org.org_id);
-  return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })) };
+  const { me } = org;
+  return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })),
+    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms } };
 })));
 
 router.get('/overview', route((req) => db(req, async (c) => {
@@ -86,7 +65,9 @@ router.get('/members', route((req) => db(req, async (c) => {
   if (q) { params.push(`%${q.replace(/[%_\\]/g, '\\$&')}%`); where.push(`o.org_name ILIKE $${params.length}`); }
   const rows = (await c.query(
     `SELECT o.org_id, o.org_name, o.org_type, o.kyb_status, o.district_code, o.created_at,
-            EXISTS (SELECT 1 FROM provincial.referral r WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS via_my_invite
+            EXISTS (SELECT 1 FROM provincial.referral r WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS via_my_invite,
+            (SELECT m.full_name FROM provincial.referral r JOIN provincial.invite i ON i.invite_id = r.invite_id JOIN identity.organization_member m ON m.member_id = i.member_id
+              WHERE r.subject_type = 'organization' AND r.subject_id = o.org_id AND r.agent_org_id = $2) AS invited_by
        FROM identity.organization o WHERE ${where.join(' AND ')} ORDER BY o.created_at DESC LIMIT 300`, params,
   )).rows.map((r) => ({ ...r, org_type_th: PV.ORG_TYPE_TH[r.org_type] || r.org_type }));
   await logAccess(c, 'read', 'provincial.members', t.territory_id);
@@ -94,10 +75,12 @@ router.get('/members', route((req) => db(req, async (c) => {
 })));
 
 router.get('/coop-prospects', route((req) => db(req, async (c) => {
-  const { t } = await scope(c, req);
+  const { org, t } = await scope(c, req);
   const rows = (await c.query(
-    `SELECT directory_id, coop_name, coop_type, district, member_count, established_year FROM registry.coop_directory
-      WHERE province_code = $1 AND status = 'active' AND org_id IS NULL ORDER BY member_count DESC NULLS LAST, coop_name LIMIT 300`, [t.province_code],
+    `SELECT d.directory_id, d.coop_name, d.coop_type, d.district, d.member_count, d.established_year,
+            (SELECT l.lead_id FROM provincial.lead l WHERE l.agent_org_id = $2 AND l.directory_id = d.directory_id AND l.stage <> 'lost' LIMIT 1) AS lead_id
+       FROM registry.coop_directory d
+      WHERE d.province_code = $1 AND d.status = 'active' AND d.org_id IS NULL ORDER BY d.member_count DESC NULLS LAST, d.coop_name LIMIT 300`, [t.province_code, org.org_id],
   )).rows;
   return { province: t, prospects: rows };
 })));
@@ -105,33 +88,38 @@ router.get('/coop-prospects', route((req) => db(req, async (c) => {
 router.get('/invites', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req);
   await PV.defaultInvite(c, org.org_id, t.province_code, `org:${org.org_id}`);
+  const all = org.me.perms.includes('invite_all');
   const rows = (await c.query(
-    `SELECT i.invite_id, i.code, i.label, i.is_default, i.active, i.created_at,
+    `SELECT i.invite_id, i.code, i.label, i.is_default, i.active, i.created_at, i.member_id, m.full_name AS member_name,
+            (i.member_id IS NOT DISTINCT FROM $3::uuid) AS mine,
             count(r.referral_id)::int AS signups, count(r.referral_id) FILTER (WHERE r.subject_type = 'farmer')::int AS farmers,
             count(r.referral_id) FILTER (WHERE r.subject_type = 'organization')::int AS organizations
        FROM provincial.invite i LEFT JOIN provincial.referral r ON r.invite_id = i.invite_id
-      WHERE i.agent_org_id = $1 AND i.province_code = $2 GROUP BY i.invite_id ORDER BY i.is_default DESC, i.created_at DESC`, [org.org_id, t.province_code],
+       LEFT JOIN identity.organization_member m ON m.member_id = i.member_id
+      WHERE i.agent_org_id = $1 AND i.province_code = $2 AND ($4 OR i.is_default OR i.member_id = $3::uuid)
+      GROUP BY i.invite_id, m.full_name ORDER BY i.is_default DESC, i.created_at DESC`, [org.org_id, t.province_code, org.me.member_id, all],
   )).rows;
-  return { province: t, invites: rows };
+  return { province: t, invites: rows, can_manage_all: all };
 })));
 
 router.post('/invites', route((req) => db(req, async (c) => {
-  const { org, t } = await scope(c, req);
+  const { org, t } = await scope(c, req, 'invite');
   const label = PV.str(req.body && req.body.label);
   if (label.length < 1 || label.length > 100) fail(400, 'invalid_input', { field: 'label' });
   const n = (await c.query('SELECT count(*)::int AS n FROM provincial.invite WHERE agent_org_id = $1', [org.org_id])).rows[0].n;
   if (n >= 200) fail(409, 'invite_limit');
-  const inv = await PV.createInvite(c, { agentOrgId: org.org_id, provinceCode: t.province_code, label, by: `org:${org.org_id}` });
+  const inv = await PV.createInvite(c, { agentOrgId: org.org_id, provinceCode: t.province_code, label, by: org.me.label, memberId: org.me.member_id });
   await logAccess(c, 'write', 'provincial.invite', inv.invite_id);
   return { invite: inv };
 })));
 
 router.post('/invites/:id/active', route((req) => db(req, async (c) => {
-  const org = await agent(c, req);
+  const org = await agent(c, req, 'invite');
   const id = PV.str(req.params.id);
   if (!UUID_RE.test(id)) fail(404, 'invite_not_found');
   const inv = (await c.query('SELECT * FROM provincial.invite WHERE invite_id = $1 AND agent_org_id = $2', [id, org.org_id])).rows[0];
   if (!inv) fail(404, 'invite_not_found');
+  if (!org.me.perms.includes('invite_all') && inv.member_id !== org.me.member_id) fail(404, 'invite_not_found');
   if (inv.is_default) fail(409, 'default_invite_fixed');
   const active = Boolean(req.body && req.body.active);
   await c.query('UPDATE provincial.invite SET active = $2 WHERE invite_id = $1', [id, active]);
@@ -154,19 +142,19 @@ router.get('/page', route((req) => db(req, async (c) => {
 })));
 
 router.put('/page', route((req) => db(req, async (c) => {
-  const { org, t } = await scope(c, req);
+  const { org, t } = await scope(c, req, 'page');
   const draft = PV.cleanPage(req.body || {});
   const r = (await c.query(
     `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, $2, 'draft', $3)
      ON CONFLICT (province_code) DO UPDATE SET draft = EXCLUDED.draft, status = 'draft', edited_by = EXCLUDED.edited_by, updated_at = now()
-     RETURNING *`, [t.province_code, JSON.stringify(draft), `org:${org.org_id}`],
+     RETURNING *`, [t.province_code, JSON.stringify(draft), org.me.label],
   )).rows[0];
   await logAccess(c, 'write', 'provincial.page', t.territory_id);
   return { page: r };
 })));
 
 router.post('/page/submit', route((req) => db(req, async (c) => {
-  const { t } = await scope(c, req);
+  const { t } = await scope(c, req, 'page');
   const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1 FOR UPDATE', [t.province_code])).rows[0];
   if (!p || !p.draft || !p.draft.headline) fail(409, 'page_incomplete', { field: 'headline' });
   if (p.status === 'pending') fail(409, 'page_already_pending');
@@ -181,7 +169,7 @@ const PUBLIC_STMT = `statement_id, statement_no, period, status, base_total::flo
   approved_at, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, bank_ref, evidence_url`;
 
 router.get('/revenue', route((req) => db(req, async (c) => {
-  const org = await agent(c, req);
+  const org = await agent(c, req, 'revenue');
   const month = PS.bkkMonth();
   const statements = (await c.query(
     `SELECT ${PUBLIC_STMT} FROM provincial.statement WHERE agent_org_id = $1 AND status IN ('approved', 'paid') ORDER BY period DESC LIMIT 36`, [org.org_id],
@@ -197,7 +185,7 @@ router.get('/revenue', route((req) => db(req, async (c) => {
 })));
 
 router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
-  const org = await agent(c, req);
+  const org = await agent(c, req, 'revenue');
   if (!UUID_RE.test(req.params.id)) fail(400, 'invalid_input', { field: 'statement_id' });
   const s = (await c.query(
     `SELECT ${PUBLIC_STMT} FROM provincial.statement WHERE statement_id = $1 AND agent_org_id = $2 AND status IN ('approved', 'paid')`, [req.params.id, org.org_id],

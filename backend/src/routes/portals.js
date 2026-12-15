@@ -66,6 +66,7 @@ const STAFF_PORTALS = {
   coop: 'Cooperative', dairy: 'Cooperative', lender: 'Lender', logistics: 'Logistics', machinery: null, dryingyard: 'DryingYardService',
   biomassproducer: 'BiomassProducer', biomassbuyer: 'BiomassBuyer',
   savingscoop: null, // สหกรณ์ออมทรัพย์ หรือ สหกรณ์เครดิตยูเนี่ยน
+  agent: 'ProvincialAgent', // ทีมของตัวแทนจังหวัด (agent.*)
 };
 
 const STATUS_RANK = { Verified: 2, Pending: 1, Rejected: 0 };
