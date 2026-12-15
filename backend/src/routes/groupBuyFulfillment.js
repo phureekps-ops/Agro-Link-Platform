@@ -36,7 +36,7 @@ const router = express.Router();
  *   GET  /product-specs/:id                             สเปกรายเวอร์ชัน (ไม่รวมฉบับร่าง)
  *
  * เงื่อนไขการใช้ผู้ขนส่ง (2026-12-02):
- *   - ค่าธรรมเนียมแพลตฟอร์ม TRANSPORT_FEE_PERCENT (5%) ของค่าขนส่งที่ผู้ขนส่งเรียกเก็บ — บันทึกในแต่ละงาน
+ *   - ค่าธรรมเนียมแพลตฟอร์ม (ทีมงานตั้งอัตราได้ — transport_fee_rule · ค่าเริ่มต้น 5%) ของค่าขนส่งที่ผู้ขนส่งเรียกเก็บ — บันทึกในแต่ละงาน
  *   - ผู้ชนะต้องเรียกใช้ผู้ขนส่งที่เลือกไว้ตอนปิดประมูล (group_buy.committed_offer_id) ไม่น้อยกว่า
  *     transport_min_share_percent (80%) ของปริมาณที่ประมูลได้ ส่วนที่เหลือหารถเที่ยวเปล่า/ขนส่งเองได้
  *     หลังจากครอบคลุมครบ 80% แล้ว · ถ้าผู้ขนส่งรายนั้นปฏิเสธงาน เงื่อนไขสิ้นผล
@@ -44,7 +44,7 @@ const router = express.Router();
 router.use(requireAuth, requireOrganization);
 
 // ค่าธรรมเนียมแพลตฟอร์มที่เก็บจากผู้ให้บริการขนส่ง (% ของค่าขนส่งที่เรียกเก็บจากผู้ใช้บริการ)
-const TRANSPORT_FEE_PERCENT = 5;
+const FP = require('../lib/freightPricing');
 const ACTIVE_BOOKING = ['requested', 'accepted', 'in_transit', 'delivered'];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,7 +109,8 @@ async function loadAnnouncement(client, auctionId) {
   a.price_terms = a.pricing_mode === 'split'
     ? 'ราคากลาง + ค่าขนส่งแยก (Mode A): ราคาสินค้าราคาเดียวทุกผู้ซื้อ + ค่าขนส่งต่อหน่วยแยกรายปลายทาง · จัดอันดับจากต้นทุนรวมถึงปลายทาง'
     : 'ราคาที่เสนอเป็นราคาส่งถึงที่อยู่ของผู้ซื้อแต่ละราย (รวมค่าขนส่งแล้ว)';
-  a.platform_fee_percent = TRANSPORT_FEE_PERCENT;
+  // อัตราทั่วไปของงานประมูลรวมออเดอร์ (ทีมงานตั้ง — grant_transport_network_p1.sql) · อัตราพิเศษรายผู้ขนส่งคิดตอนเรียกใช้งานขนส่ง
+  a.platform_fee_percent = Number(((await FP.findFeeRule(client, { jobType: 'group_buy' })) || { fee_percent: 0 }).fee_percent);
   if (a.award_strategy === 'multi') {
     a.price_terms += ' · ผู้ขายหลายราย: เสนอเป็นรายคลัง (กำลังจัดส่ง + ราคาเฉพาะปลายทางที่ส่งได้) ระบบคำนวณแผนต้นทุนรวมต่ำสุด ปกติผู้ขายรายเดียวต่อปลายทาง (แบ่งเมื่อกำลังจัดส่งไม่พอ ให้น้อยที่สุด)';
   }
@@ -558,14 +559,15 @@ router.post('/group-buys/:id/transport-booking', wrap(async (req, res) => {
       'SELECT participant_id, price FROM procurement.transport_offer_line WHERE offer_id = $1', [offerId],
     )).rows.map((r) => [r.participant_id, Number(r.price)]));
     const total = Math.round(chosen.reduce((s2, n) => s2 + (prices.get(n.participant_id) || 0), 0) * 100) / 100;
-    const fee = Math.round(total * TRANSPORT_FEE_PERCENT) / 100;
+    const feeR = await FP.resolveFee(client, { amount: total, jobType: 'group_buy', carrierOrgId: offer.carrier_org_id });
+    const fee = feeR.fee_amount;
     const pickup = b.pickup_note ? String(b.pickup_note).trim().slice(0, 1000) : null;
     const booking = (await client.query(
       `INSERT INTO procurement.transport_booking
          (group_buy_id, offer_id, seller_org_id, carrier_org_id, total_price, pickup_note, quantity, platform_fee_percent, platform_fee_amount)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING booking_id, status, total_price, quantity, platform_fee_percent, platform_fee_amount, requested_at`,
-      [req.params.id, offerId, me, offer.carrier_org_id, total, pickup, thisQty, TRANSPORT_FEE_PERCENT, fee],
+      [req.params.id, offerId, me, offer.carrier_org_id, total, pickup, thisQty, feeR.fee_percent, fee],
     )).rows[0];
     for (const n of chosen) {
       // eslint-disable-next-line no-await-in-loop

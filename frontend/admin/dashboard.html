@@ -104,6 +104,7 @@
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
+          <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
           <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
@@ -1034,6 +1035,15 @@
     <div id="fairList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="transport-pricing" style="display:none;">
+    <div class="section-title">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง (Transport Network)</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      ผู้ว่าจ้างจ่ายค่าขนส่งตรงให้ผู้ขนส่ง · ผู้ขนส่งชำระค่าธรรมเนียมให้ AgroLink ตามอัตราในหน้านี้ ·
+      ราคาค่าขนส่งอัตโนมัติคำนวณจากระยะทางถนน (OSRM) ตามตารางราคา — ผู้ใช้เห็นราคาก่อนยืนยันงาน
+    </p>
+    <div id="transportPricingAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="seller-fees" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
       ค่าธรรมเนียมการขายจากผู้ขายในประมูลรวมออเดอร์ — ผู้ขายจ่ายหลังได้รับเงินจากผู้ซื้อ และ<strong>ไม่แสดงให้ผู้ซื้อเห็น</strong>
@@ -1346,5 +1356,6 @@
   <script src="../js/market-terms.js" data-session="agrolink_admin_session"></script>
   <script src="js/market-approvals.js"></script>
   <script src="js/market-standards.js"></script>
+  <script src="js/transport-pricing.js"></script>
 </body>
 </html>

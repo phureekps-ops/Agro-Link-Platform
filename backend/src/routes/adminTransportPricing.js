@@ -1,0 +1,267 @@
+const express = require('express');
+
+const { withSessionContext, logAccess } = require('../db/pool');
+const { requireAuth, requirePlatform } = require('../middleware/auth');
+const FP = require('../lib/freightPricing');
+
+/**
+ * ทีมงานตั้งราคาค่าขนส่งและค่าธรรมเนียมขนส่ง (db/grant_transport_network_p1.sql) · mount ที่ /admin
+ *   GET  /admin/transport-pricing?history=1        ช่วงราคา + ค่าบริการเพิ่มเติม + อัตราค่าธรรมเนียม (history=1 รวมแถวที่ปิดแล้ว)
+ *   POST /admin/freight-pricing-rules              { vehicle_class, min_km, max_km?, base_price, price_per_km, effective_from?, note? }
+ *   PUT  /admin/freight-pricing-rules/:id          แก้ = ปิดแถวเดิม (active=false · effective_to=วันนี้ · replaced_by) + เพิ่มแถวใหม่ (เก็บประวัติ)
+ *   POST /admin/freight-pricing-rules/:id/deactivate
+ *   POST /admin/freight-surcharges · PUT /admin/freight-surcharges/:id · POST .../:id/deactivate   { code, name_th, unit, amount, vehicle_class? }
+ *   POST /admin/transport-fee-rules · PUT /admin/transport-fee-rules/:id · POST .../:id/deactivate
+ *        { job_type: all|direct|procurement|group_buy, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
+ *   GET  /admin/transport-carriers?q=              ผู้ขนส่ง (สำหรับอัตราพิเศษตามสัญญา)
+ * อัตราที่ใช้กับงานที่ยืนยันแล้วถูกบันทึกไว้กับงาน — แก้อัตราไม่กระทบงานเดิม
+ */
+const router = express.Router();
+for (const p of ['/transport-pricing', '/freight-pricing-rules', '/freight-surcharges', '/transport-fee-rules', '/transport-carriers']) {
+  router.use(p, requireAuth, requirePlatform);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
+const db = (req, fn) => withSessionContext('platform', req.subject.subjectId, fn);
+const by = (req) => `admin:${req.subject.adminId || 'platform'}`;
+const send = (res, next, err) => (err && err.body && Number.isInteger(err.status) ? res.status(err.status).json(err.body) : next(err));
+const bad = (error, extra) => { throw FP.httpErr(400, error, extra); };
+const TODAY = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
+const n = (v) => (v === null || v === undefined ? null : Number(v));
+const optNum = (v, field, max) => {
+  if (v === undefined || v === null || v === '') return null;
+  const x = Number(v);
+  if (!Number.isFinite(x) || x < 0 || x > max) bad('invalid_input', { field });
+  return Math.round(x * 100) / 100;
+};
+const reqNum = (v, field, max) => { const x = optNum(v, field, max); if (x === null) bad('invalid_input', { field }); return x; };
+const optDate = (v) => {
+  const s = str(v);
+  if (!s) return null;
+  if (!DATE_RE.test(s)) bad('invalid_input', { field: 'effective_from' });
+  return s;
+};
+const note = (v) => { const s = str(v); if (s.length > 500) bad('invalid_input', { field: 'note' }); return s || null; };
+async function txn(c, fn) {
+  await c.query('BEGIN');
+  try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; }
+}
+
+// ------------------------------------------------------------------ อ่าน
+router.get('/transport-pricing', async (req, res, next) => {
+  const all = str(req.query.history) === '1';
+  try {
+    const out = await db(req, async (c) => {
+      const where = all ? '' : 'WHERE x.active';
+      const pricing = (await c.query(
+        `SELECT x.rule_id, x.vehicle_class, x.min_km, x.max_km, x.base_price, x.price_per_km, to_char(x.effective_from, 'YYYY-MM-DD') AS effective_from,
+                to_char(x.effective_to, 'YYYY-MM-DD') AS effective_to, x.active, x.note, x.created_by, x.created_at
+           FROM procurement.freight_pricing_rule x ${where} ORDER BY x.vehicle_class, x.min_km, x.created_at DESC`,
+      )).rows.map((r) => ({ ...r, min_km: n(r.min_km), max_km: n(r.max_km), base_price: n(r.base_price), price_per_km: n(r.price_per_km), vehicle_name: FP.VEHICLE_TH[r.vehicle_class] }));
+      const surcharges = (await c.query(
+        `SELECT x.surcharge_id, x.code, x.name_th, x.unit, x.amount, x.vehicle_class, x.active, x.created_by, x.created_at
+           FROM procurement.freight_surcharge x ${where} ORDER BY x.name_th, x.created_at DESC`,
+      )).rows.map((r) => ({ ...r, amount: n(r.amount) }));
+      const fees = (await c.query(
+        `SELECT x.rule_id, x.job_type, x.carrier_org_id, o.org_name AS carrier_name, x.fee_percent, x.min_fee, x.max_fee,
+                to_char(x.effective_from, 'YYYY-MM-DD') AS effective_from, to_char(x.effective_to, 'YYYY-MM-DD') AS effective_to,
+                x.active, x.note, x.created_by, x.created_at
+           FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
+           ${where} ORDER BY (x.carrier_org_id IS NOT NULL), x.job_type, x.created_at DESC`,
+      )).rows.map((r) => ({ ...r, fee_percent: n(r.fee_percent), min_fee: n(r.min_fee), max_fee: n(r.max_fee) }));
+      return { pricing_rules: pricing, surcharges, fee_rules: fees, vehicle_classes: FP.VEHICLE_TH, job_types: FP.JOB_TYPES, units: FP.UNITS };
+    });
+    res.json(out);
+  } catch (err) { send(res, next, err); }
+});
+
+router.get('/transport-carriers', async (req, res, next) => {
+  const q = str(req.query.q).slice(0, 100);
+  try {
+    const rows = await db(req, async (c) => (await c.query(
+      `SELECT o.org_id, o.org_name, o.region_code FROM identity.organization o
+        WHERE (o.org_type = 'Logistics' OR EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id = o.org_id AND r.role_type = 'Logistics' AND r.status = 'Verified'))
+          AND ($1 = '' OR o.org_name ILIKE '%' || $1 || '%')
+        ORDER BY o.org_name LIMIT 30`, [q],
+    )).rows);
+    res.json(rows);
+  } catch (err) { send(res, next, err); }
+});
+
+// ------------------------------------------------------------------ ช่วงราคาค่าขนส่ง
+function cleanBand(b) {
+  const vc = str(b.vehicle_class);
+  if (!FP.VEHICLE_CLASSES.includes(vc)) bad('invalid_input', { field: 'vehicle_class' });
+  const minKm = reqNum(b.min_km === undefined || b.min_km === '' ? 0 : b.min_km, 'min_km', 5000);
+  const maxKm = optNum(b.max_km, 'max_km', 5000);
+  if (maxKm !== null && maxKm <= minKm) bad('invalid_input', { field: 'max_km' });
+  const base = reqNum(b.base_price === undefined || b.base_price === '' ? 0 : b.base_price, 'base_price', 1e7);
+  const perKm = reqNum(b.price_per_km === undefined || b.price_per_km === '' ? 0 : b.price_per_km, 'price_per_km', 1e5);
+  if (!(base > 0 || perKm > 0)) bad('invalid_input', { field: 'base_price' });
+  return { vc, minKm, maxKm, base, perKm, from: optDate(b.effective_from), note: note(b.note) };
+}
+async function bandOverlap(c, x, exceptId) {
+  const hit = (await c.query(
+    `SELECT rule_id, min_km, max_km FROM procurement.freight_pricing_rule
+      WHERE active AND vehicle_class = $1 AND ($4::uuid IS NULL OR rule_id <> $4::uuid)
+        AND (max_km IS NULL OR $2 < max_km) AND ($3::numeric IS NULL OR min_km < $3)
+      LIMIT 1`, [x.vc, x.minKm, x.maxKm, exceptId || null],
+  )).rows[0];
+  if (hit) throw FP.httpErr(409, 'pricing_band_overlap', { rule_id: hit.rule_id, min_km: n(hit.min_km), max_km: n(hit.max_km) });
+}
+const insertBand = async (c, x, who) => (await c.query(
+  `INSERT INTO procurement.freight_pricing_rule (vehicle_class, min_km, max_km, base_price, price_per_km, effective_from, note, created_by)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8) RETURNING rule_id`,
+  [x.vc, x.minKm, x.maxKm, x.base, x.perKm, x.from, x.note, who],
+)).rows[0];
+
+router.post('/freight-pricing-rules', async (req, res, next) => {
+  try {
+    const out = await db(req, (c) => txn(c, async () => {
+      const x = cleanBand(req.body || {});
+      await bandOverlap(c, x, null);
+      const r = await insertBand(c, x, by(req));
+      await logAccess(c, 'write', 'procurement.freight_pricing_rule', r.rule_id);
+      return r;
+    }));
+    res.status(201).json(out);
+  } catch (err) { send(res, next, err); }
+});
+
+/** แก้แถว = ปิดแถวเดิม + เพิ่มแถวใหม่ (ประวัติยังอยู่) */
+async function replaceRow(req, res, next, table, idCol, clean, check, insert) {
+  const id = str(req.params.id);
+  try {
+    if (!UUID_RE.test(id)) throw FP.httpErr(404, 'not_found');
+    const out = await db(req, (c) => txn(c, async () => {
+      const old = (await c.query(`SELECT ${idCol}, active FROM procurement.${table} WHERE ${idCol} = $1 FOR UPDATE`, [id])).rows[0];
+      if (!old) throw FP.httpErr(404, 'not_found');
+      if (!old.active) throw FP.httpErr(409, 'already_inactive');
+      const x = clean(req.body || {});
+      if (check) await check(c, x, id);
+      await c.query(`UPDATE procurement.${table} SET active = false, updated_at = now() WHERE ${idCol} = $1`, [id]);
+      if (table !== 'freight_surcharge') {
+        await c.query(`UPDATE procurement.${table} SET effective_to = GREATEST(effective_from, ${TODAY}) WHERE ${idCol} = $1`, [id]);
+      }
+      const r = await insert(c, x, by(req));
+      await c.query(`UPDATE procurement.${table} SET replaced_by = $2 WHERE ${idCol} = $1`, [id, r[idCol]]);
+      await logAccess(c, 'write', `procurement.${table}`, id);
+      return r;
+    }));
+    res.json(out);
+  } catch (err) { send(res, next, err); }
+}
+async function deactivateRow(req, res, next, table, idCol) {
+  const id = str(req.params.id);
+  try {
+    if (!UUID_RE.test(id)) throw FP.httpErr(404, 'not_found');
+    const out = await db(req, async (c) => {
+      const r = (await c.query(
+        `UPDATE procurement.${table} SET active = false, updated_at = now() WHERE ${idCol} = $1 AND active RETURNING ${idCol}`, [id],
+      )).rows[0];
+      if (!r) throw FP.httpErr(404, 'not_found');
+      await logAccess(c, 'write', `procurement.${table}`, id);
+      return { ok: true };
+    });
+    res.json(out);
+  } catch (err) { send(res, next, err); }
+}
+
+router.put('/freight-pricing-rules/:id', (req, res, next) => replaceRow(req, res, next, 'freight_pricing_rule', 'rule_id', cleanBand, bandOverlap, insertBand));
+router.post('/freight-pricing-rules/:id/deactivate', (req, res, next) => deactivateRow(req, res, next, 'freight_pricing_rule', 'rule_id'));
+
+// ------------------------------------------------------------------ ค่าบริการเพิ่มเติม
+function cleanSurcharge(b) {
+  const code = str(b.code).toLowerCase();
+  if (!/^[a-z0-9_]{2,40}$/.test(code)) bad('invalid_input', { field: 'code' });
+  const name = str(b.name_th);
+  if (name.length < 2 || name.length > 120) bad('invalid_input', { field: 'name_th' });
+  const unit = str(b.unit);
+  if (!FP.UNITS.includes(unit)) bad('invalid_input', { field: 'unit' });
+  const vc = str(b.vehicle_class) || null;
+  if (vc && !FP.VEHICLE_CLASSES.includes(vc)) bad('invalid_input', { field: 'vehicle_class' });
+  return { code, name, unit, amount: reqNum(b.amount, 'amount', 1e6), vc };
+}
+async function surchargeDup(c, x, exceptId) {
+  const hit = (await c.query(
+    `SELECT 1 FROM procurement.freight_surcharge WHERE active AND code = $1 AND COALESCE(vehicle_class, '*') = COALESCE($2, '*')
+        AND ($3::uuid IS NULL OR surcharge_id <> $3::uuid)`, [x.code, x.vc, exceptId || null],
+  )).rows[0];
+  if (hit) throw FP.httpErr(409, 'surcharge_code_taken');
+}
+const insertSurcharge = async (c, x, who) => (await c.query(
+  `INSERT INTO procurement.freight_surcharge (code, name_th, unit, amount, vehicle_class, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING surcharge_id`,
+  [x.code, x.name, x.unit, x.amount, x.vc, who],
+)).rows[0];
+router.post('/freight-surcharges', async (req, res, next) => {
+  try {
+    const out = await db(req, (c) => txn(c, async () => {
+      const x = cleanSurcharge(req.body || {});
+      await surchargeDup(c, x, null);
+      const r = await insertSurcharge(c, x, by(req));
+      await logAccess(c, 'write', 'procurement.freight_surcharge', r.surcharge_id);
+      return r;
+    }));
+    res.status(201).json(out);
+  } catch (err) { send(res, next, err); }
+});
+router.put('/freight-surcharges/:id', (req, res, next) => replaceRow(req, res, next, 'freight_surcharge', 'surcharge_id', cleanSurcharge, surchargeDup, insertSurcharge));
+router.post('/freight-surcharges/:id/deactivate', (req, res, next) => deactivateRow(req, res, next, 'freight_surcharge', 'surcharge_id'));
+
+// ------------------------------------------------------------------ ค่าธรรมเนียมขนส่ง
+function cleanFee(b) {
+  const jobType = str(b.job_type) || 'all';
+  if (!FP.JOB_TYPES.includes(jobType)) bad('invalid_input', { field: 'job_type' });
+  const carrier = str(b.carrier_org_id) || null;
+  if (carrier && !UUID_RE.test(carrier)) bad('invalid_input', { field: 'carrier_org_id' });
+  const pct = reqNum(b.fee_percent, 'fee_percent', 20);
+  const minFee = optNum(b.min_fee, 'min_fee', 1e7);
+  const maxFee = optNum(b.max_fee, 'max_fee', 1e7);
+  if (minFee !== null && maxFee !== null && maxFee < minFee) bad('invalid_input', { field: 'max_fee' });
+  return { jobType, carrier, pct, minFee, maxFee, from: optDate(b.effective_from), note: note(b.note) };
+}
+async function feeDup(c, x, exceptId) {
+  if (x.carrier) {
+    const org = (await c.query('SELECT 1 FROM identity.organization WHERE org_id = $1', [x.carrier])).rows[0];
+    if (!org) throw FP.httpErr(400, 'invalid_input', { field: 'carrier_org_id' });
+  }
+  const hit = (await c.query(
+    `SELECT rule_id FROM procurement.transport_fee_rule WHERE active AND job_type = $1 AND carrier_org_id IS NOT DISTINCT FROM $2::uuid
+        AND ($3::uuid IS NULL OR rule_id <> $3::uuid)`, [x.jobType, x.carrier, exceptId || null],
+  )).rows[0];
+  if (hit) throw FP.httpErr(409, 'fee_rule_exists', { rule_id: hit.rule_id });
+}
+const insertFee = async (c, x, who) => (await c.query(
+  `INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, min_fee, max_fee, effective_from, note, created_by)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8) RETURNING rule_id`,
+  [x.jobType, x.carrier, x.pct, x.minFee, x.maxFee, x.from, x.note, who],
+)).rows[0];
+router.post('/transport-fee-rules', async (req, res, next) => {
+  try {
+    const out = await db(req, (c) => txn(c, async () => {
+      const x = cleanFee(req.body || {});
+      await feeDup(c, x, null);
+      const r = await insertFee(c, x, by(req));
+      await logAccess(c, 'write', 'procurement.transport_fee_rule', r.rule_id);
+      return r;
+    }));
+    res.status(201).json(out);
+  } catch (err) { send(res, next, err); }
+});
+router.put('/transport-fee-rules/:id', (req, res, next) => replaceRow(req, res, next, 'transport_fee_rule', 'rule_id', cleanFee, feeDup, insertFee));
+// ต้องมีอัตราทั่วไป (ทุกงาน · ไม่ระบุผู้ขนส่ง) อย่างน้อย 1 แถวเสมอ — ปิดไม่ได้ ให้แก้อัตราแทน (ตั้ง 0% ได้)
+router.post('/transport-fee-rules/:id/deactivate', async (req, res, next) => {
+  try {
+    if (UUID_RE.test(str(req.params.id))) {
+      const row = await db(req, async (c) => (await c.query(
+        'SELECT job_type, carrier_org_id FROM procurement.transport_fee_rule WHERE rule_id = $1 AND active', [req.params.id],
+      )).rows[0]);
+      if (row && row.job_type === 'all' && !row.carrier_org_id) throw FP.httpErr(409, 'default_fee_rule_required');
+    }
+  } catch (err) { send(res, next, err); return; }
+  deactivateRow(req, res, next, 'transport_fee_rule', 'rule_id');
+});
+
+module.exports = router;
