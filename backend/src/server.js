@@ -263,6 +263,8 @@ app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
+// ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
+app.use('/order-delivery', require('./routes/orderDelivery'));
 // สเปค มาตรฐานสินค้า เงื่อนไขของผู้ซื้อ ประกอบตลาดประมูล (grant_market_terms.sql)
 app.use('/market-terms', require('./routes/marketTerms'));
 app.use('/coop/plot-ai', plotAiRouters.coop);

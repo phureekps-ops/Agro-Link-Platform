@@ -248,6 +248,7 @@ function orderCard(o) {
       <div class="detail-line">💳 การชำระเงิน: <span class="badge ${PAYMENT_STATUS_BADGE_CLASS[o.payment_status] || "status-pending"}">${escapeHtml(PAYMENT_STATUS_LABEL_TH[o.payment_status] || o.payment_status || "รอชำระเงินนอกระบบ")}</span></div>
       ${o.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(o.decided_reason)}</div>` : ""}
       <div class="detail-line muted">สั่งซื้อเมื่อ ${thaiDate(o.requested_at)}</div>
+      ${window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.block(o, "seller") : ""}
       ${actions}
     </div>
   `;
@@ -303,7 +304,7 @@ function handleOrderActionClick(container) {
         toast("ยืนยันคำสั่งซื้อเรียบร้อยแล้ว");
         await refreshOrdersAndSummary();
       } catch (err) {
-        toast("ยืนยันคำสั่งซื้อไม่สำเร็จ: " + err.message, true);
+        toast("ยืนยันคำสั่งซื้อไม่สำเร็จ: " + (window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.errText(err) : err.message), true);
         confirmBtn.disabled = false;
       }
       return;
@@ -343,6 +344,12 @@ function handleOrderActionClick(container) {
 
 handleOrderActionClick(document.getElementById("orderReviewQueueSection"));
 handleOrderActionClick(document.getElementById("orderHistorySection"));
+// การจัดส่งของคำสั่งซื้อ: จุดรับสินค้า · ค่าส่ง · เรียกรถจากคำสั่งซื้อ (../js/order-delivery.js · grant_transport_network_p5.sql)
+if (window.AgroLinkOrderDelivery) {
+  ["orderReviewQueueSection", "orderHistorySection"].forEach((id) => AgroLinkOrderDelivery.bind(document.getElementById(id),
+    { api: AgroLinkInputSupplierAPI, toast, reload: refreshOrdersAndSummary, role: "seller" }));
+  AgroLinkOrderDelivery.pickupPoint(document.getElementById("pickupPointPanel"), { api: AgroLinkInputSupplierAPI, toast, onSaved: refreshOrdersAndSummary });
+}
 
 // ---------- แบบฟอร์มเพิ่ม/แก้ไขสินค้า ----------
 const productForm = document.getElementById("productForm");

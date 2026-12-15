@@ -1,6 +1,7 @@
 const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
+const OD = require('../lib/orderDelivery');
 const { requireAuth, requireFarmer } = require('../middleware/auth');
 const membership = require('../lib/membershipClaim');
 
@@ -921,6 +922,9 @@ router.post('/orders', async (req, res, next) => {
   if (!Number.isFinite(qty) || qty <= 0) {
     return res.status(400).json({ error: 'invalid_quantity' });
   }
+  // ตัวเลือกการจัดส่ง (grant_transport_network_p5.sql) — ไม่ส่งมา = รับเองที่ผู้ขาย
+  let delivery;
+  try { delivery = OD.parseDelivery((req.body || {}).delivery); } catch (err) { return res.status(err.status).json(err.body); }
 
   try {
     const result = await withSessionContext('farmer', subjectId, async (client) => {
@@ -946,16 +950,24 @@ router.post('/orders', async (req, res, next) => {
       const l = listing.rows[0];
       const totalPrice = Math.round(qty * Number(l.unit_price) * 100) / 100;
 
-      const { rows } = await client.query(
-        `INSERT INTO marketplace.product_order
-           (listing_id, org_id, farmer_id, product_name, category, unit_price, price_unit, quantity, total_price)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING order_id, listing_id, org_id, product_name, category, unit_price, price_unit,
-                   quantity, total_price, status, requested_at`,
-        [listingId, l.org_id, subjectId, l.product_name, l.category, l.unit_price, l.price_unit, qty, totalPrice],
-      );
-      await logAccess(client, 'write', 'marketplace.product_order', rows[0].order_id);
-      return { order: rows[0] };
+      // คำสั่งซื้อ + การจัดส่งบันทึกพร้อมกัน
+      await client.query('BEGIN');
+      let rows;
+      let estimate = null;
+      try {
+        ({ rows } = await client.query(
+          `INSERT INTO marketplace.product_order
+             (listing_id, org_id, farmer_id, product_name, category, unit_price, price_unit, quantity, total_price)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING order_id, listing_id, org_id, product_name, category, unit_price, price_unit,
+                     quantity, total_price, status, requested_at`,
+          [listingId, l.org_id, subjectId, l.product_name, l.category, l.unit_price, l.price_unit, qty, totalPrice],
+        ));
+        estimate = await OD.saveDelivery(client, rows[0].order_id, delivery, l.org_id);
+        await logAccess(client, 'write', 'marketplace.product_order', rows[0].order_id);
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK'); throw e; }
+      return { order: { ...rows[0], delivery_mode: delivery.mode, delivery_estimate: estimate } };
     });
 
     if (result.listingNotFound) {
@@ -984,15 +996,16 @@ router.get('/orders', async (req, res, next) => {
         `SELECT o.order_id, o.org_id, org.org_name, o.product_name, o.category, o.unit_price,
                 o.price_unit, o.quantity, o.total_price, o.status, o.decided_reason,
                 o.payment_status,
-                o.requested_at, o.decided_at, o.fulfilled_at
+                o.requested_at, o.decided_at, o.fulfilled_at, ${OD.COLS}
            FROM marketplace.product_order o
            JOIN identity.organization org ON org.org_id = o.org_id
+           ${OD.JOIN}
           WHERE o.farmer_id = $1 ${filter}
           ORDER BY o.requested_at DESC`,
         params,
       );
       await logAccess(client, 'read', 'marketplace.product_order', subjectId);
-      return result.rows;
+      return OD.scrub(result.rows, 'buyer');
     });
 
     return res.json(rows);

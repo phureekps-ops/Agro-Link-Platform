@@ -633,6 +633,10 @@ async function loadCoopCatalog() {
 document.getElementById("coopCatalogCategoryFilter").addEventListener("change", () => loadCoopCatalog());
 document.getElementById("coopCatalogSupplierFilter").addEventListener("change", () => loadCoopCatalog());
 
+// ตัวเลือกการจัดส่ง (รับเอง / สหกรณ์จัดส่ง / เรียกรถเอง) — ../js/order-delivery.js · grant_transport_network_p5.sql
+const coopDeliveryCheckout = window.AgroLinkOrderDelivery
+  ? AgroLinkOrderDelivery.checkout(document.getElementById("coopDeliveryCheckout")) : null;
+
 document.getElementById("coopCatalogSection").addEventListener("click", async (e) => {
   const orderBtn = e.target.closest("[data-coop-order]");
   if (!orderBtn) return;
@@ -643,9 +647,12 @@ document.getElementById("coopCatalogSection").addEventListener("click", async (e
     toast("กรุณากรอกจำนวนที่ต้องการสั่งซื้อ", true);
     return;
   }
+  let delivery;
+  try { delivery = coopDeliveryCheckout ? coopDeliveryCheckout.value() : undefined; } catch (err) { toast(err.message, true); return; }
   orderBtn.disabled = true;
   try {
-    await AgroLinkBuyerAPI.post("/buyer/coop-products/orders", { listing_id: listingId, quantity });
+    if (delivery && !(await AgroLinkOrderDelivery.confirmOrder(AgroLinkBuyerAPI, listingId, delivery))) return;
+    await AgroLinkBuyerAPI.post("/buyer/coop-products/orders", { listing_id: listingId, quantity, delivery });
     toast("สั่งซื้อเรียบร้อยแล้ว — รอสหกรณ์ยืนยัน");
     await loadCoopOrderHistory();
   } catch (err) {
@@ -667,6 +674,7 @@ function coopOrderCard(o) {
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">รวม ${Number(o.total_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท</div>
       ${o.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(o.decided_reason)}</div>` : ""}
       <div class="detail-line muted">สั่งซื้อเมื่อ ${thaiDate(o.requested_at)}</div>
+      ${window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.block(o, "buyer") : ""}
       ${canCancel ? `<div class="action-row"><button type="button" class="btn btn-decline btn-sm" data-coop-cancel-order="${o.order_id}">ยกเลิกคำสั่งซื้อ</button></div>` : ""}
     </div>
   `;
@@ -688,6 +696,9 @@ async function loadCoopOrderHistory() {
 
 document.getElementById("coopOrderStatusFilter").addEventListener("change", () => loadCoopOrderHistory());
 
+if (window.AgroLinkOrderDelivery) {
+  AgroLinkOrderDelivery.bind(document.getElementById("coopOrderHistorySection"), { api: AgroLinkBuyerAPI, toast, reload: () => loadCoopOrderHistory(), role: "buyer" });
+}
 document.getElementById("coopOrderHistorySection").addEventListener("click", async (e) => {
   const cancelBtn = e.target.closest("[data-coop-cancel-order]");
   if (!cancelBtn) return;

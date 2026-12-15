@@ -3,6 +3,7 @@ const coopPlan = require('../lib/coopPlan');
 const crypto = require('crypto');
 
 const { withSessionContext, logAccess } = require('../db/pool');
+const OD = require('../lib/orderDelivery');
 const media = require('../lib/media');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const sentinelHub = require('../lib/sentinelHub');
@@ -3547,15 +3548,16 @@ router.get('/products/orders', async (req, res, next) => {
       const result = await client.query(
         `SELECT o.order_id, o.listing_id, o.product_name, o.category, o.unit_price,
                 o.price_unit, o.quantity, o.total_price, o.status, o.decided_reason,
-                o.requested_at, o.decided_at, o.fulfilled_at, o.buyer_org_id, bo.org_name AS buyer_org_name
+                o.requested_at, o.decided_at, o.fulfilled_at, o.buyer_org_id, bo.org_name AS buyer_org_name, ${OD.COLS}
            FROM marketplace.product_order o
            JOIN identity.organization bo ON bo.org_id = o.buyer_org_id
+           ${OD.JOIN}
           WHERE o.org_id = $1 AND o.buyer_org_id IS NOT NULL ${filter}
           ORDER BY o.requested_at DESC`,
         params,
       );
       await logAccess(client, 'read', 'marketplace.product_order', subjectId);
-      return result.rows;
+      return OD.scrub(result.rows, 'seller');
     });
 
     return res.json(rows);
@@ -3613,6 +3615,9 @@ router.post('/products/orders/:id/confirm', async (req, res, next) => {
       );
       if (existing.rows.length === 0) return { notFound: true };
       if (existing.rows[0].status !== 'requested') return { wrongStatus: existing.rows[0].status };
+      // จัดส่ง/เรียกรถ: ต้องมีจุดรับสินค้า · ผู้ขายจัดส่งต้องระบุค่าส่งก่อน (grant_transport_network_p5.sql)
+      const blocker = await OD.confirmBlocker(client, subjectId, id);
+      if (blocker) return { blocker };
 
       const { rows } = await client.query(
         `UPDATE marketplace.product_order
@@ -3627,6 +3632,9 @@ router.post('/products/orders/:id/confirm', async (req, res, next) => {
 
     if (result.notFound) {
       return res.status(404).json({ error: 'order_not_found' });
+    }
+    if (result.blocker) {
+      return res.status(409).json({ error: result.blocker });
     }
     if (result.wrongStatus) {
       return res.status(409).json({ error: 'order_not_requested', current_status: result.wrongStatus });

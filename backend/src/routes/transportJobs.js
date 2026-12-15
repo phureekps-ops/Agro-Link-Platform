@@ -268,9 +268,8 @@ function cleanPlace(p, kind) {
   return { name, address, province, ...pt, person, phone };
 }
 
-router.post('/jobs', route(async (req) => {
-  const me = requester(req);
-  const b = req.body || {};
+/** ตรวจข้อมูลงานเรียกรถ (ใช้ร่วมกับการเรียกรถจากคำสั่งซื้อ — routes/orderDelivery.js) */
+function parseJob(b) {
   const cargoType = str(b.cargo_type);
   if (!CARGO.includes(cargoType)) bad('cargo_type');
   const cargoDesc = str(b.cargo_desc);
@@ -302,32 +301,41 @@ router.post('/jobs', route(async (req) => {
   if (!['fixed', 'bidding'].includes(mode)) bad('pricing_mode');
   const bidHours = mode === 'bidding' ? Number(b.bid_hours || 24) : null;
   if (mode === 'bidding' && !(bidHours >= 1 && bidHours <= 168)) bad('bid_hours');
+  return { cargoType, cargoDesc, weight, qty, unit, tmin, tmax, vc, o, d, day, tf, tt, reqs, payer, method, mode, bidHours, surcharges: b.surcharges };
+}
+/** บันทึกงานเรียกรถ (อยู่ในธุรกรรมของผู้เรียก) · source = { type: 'marketplace', ref } เมื่อมาจากคำสั่งซื้อ */
+async function insertJob(c, me, p, source = null) {
+  const { cargoType, cargoDesc, weight, qty, unit, tmin, tmax, vc, o, d, day, tf, tt, reqs, payer, method, mode, bidHours } = p;
+  const road = await RD.route(c, o, d);
+  const q = await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' });
+  const no = (await c.query(
+    `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
+  )).rows[0].no;
+  const token = crypto.randomBytes(24).toString('base64url');
+  const j = (await c.query(
+    `INSERT INTO procurement.transport_job (job_no, requester_type, ${me.col}, cargo_type, cargo_desc, quantity, quantity_unit, weight_tons,
+       temp_min_c, temp_max_c, vehicle_class, origin_name, origin_address, origin_province, origin_lat, origin_lng, origin_contact_name,
+       origin_contact_phone, dest_name, dest_address, dest_province, dest_lat, dest_lng, receiver_name, receiver_phone, pickup_date,
+       pickup_time_from, pickup_time_to, requirements, payer, payment_method, pricing_mode, bid_closes_at, distance_km, duration_min,
+       distance_source, quote, system_price, track_token, source_type, source_ref)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+             $27, $28, $29, $30, $31, $32, CASE WHEN $33::numeric IS NULL THEN NULL ELSE now() + make_interval(hours => $33::int) END,
+             $34, $35, $36, $37, $38, $39, $40, $41)
+     RETURNING job_id, job_no, track_token`,
+    [no, me.type, me.id, cargoType, cargoDesc, qty, unit, weight, tmin, tmax, vc, o.name, o.address, o.province, o.lat, o.lng, o.person,
+      o.phone, d.name, d.address, d.province, d.lat, d.lng, d.person, d.phone, day, tf, tt, reqs || null, payer, method, mode, bidHours,
+      road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token,
+      source ? source.type : 'direct', source ? source.ref : null],
+  )).rows[0];
+  await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `ราคาระบบ ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
+  await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
+  return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
+}
 
-  return db(req, (c) => txn(c, async () => {
-    const road = await RD.route(c, o, d);
-    const q = await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: b.surcharges, tons: weight, job_type: 'direct' });
-    const no = (await c.query(
-      `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
-    )).rows[0].no;
-    const token = crypto.randomBytes(24).toString('base64url');
-    const j = (await c.query(
-      `INSERT INTO procurement.transport_job (job_no, requester_type, ${me.col}, cargo_type, cargo_desc, quantity, quantity_unit, weight_tons,
-         temp_min_c, temp_max_c, vehicle_class, origin_name, origin_address, origin_province, origin_lat, origin_lng, origin_contact_name,
-         origin_contact_phone, dest_name, dest_address, dest_province, dest_lat, dest_lng, receiver_name, receiver_phone, pickup_date,
-         pickup_time_from, pickup_time_to, requirements, payer, payment_method, pricing_mode, bid_closes_at, distance_km, duration_min,
-         distance_source, quote, system_price, track_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
-               $27, $28, $29, $30, $31, $32, CASE WHEN $33::numeric IS NULL THEN NULL ELSE now() + make_interval(hours => $33::int) END,
-               $34, $35, $36, $37, $38, $39)
-       RETURNING job_id, job_no, track_token`,
-      [no, me.type, me.id, cargoType, cargoDesc, qty, unit, weight, tmin, tmax, vc, o.name, o.address, o.province, o.lat, o.lng, o.person,
-        o.phone, d.name, d.address, d.province, d.lat, d.lng, d.person, d.phone, day, tf, tt, reqs || null, payer, method, mode, bidHours,
-        road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token],
-    )).rows[0];
-    await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `ราคาระบบ ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
-    await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
-    return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
-  }));
+router.post('/jobs', route(async (req) => {
+  const me = requester(req);
+  const p = parseJob(req.body || {});
+  return db(req, (c) => txn(c, () => insertJob(c, me, p)));
 }, 201));
 
 router.get('/jobs/mine', route(async (req) => {
@@ -630,3 +638,6 @@ router.post('/carrier/fees/report', route(async (req) => db(req, (c) => txn(c, a
 }))));
 
 module.exports = router;
+module.exports.parseJob = parseJob;
+module.exports.insertJob = insertJob;
+module.exports.requesterOf = requester;

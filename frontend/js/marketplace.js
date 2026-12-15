@@ -339,6 +339,10 @@ document.getElementById("districtFilter").addEventListener("change", () => {
   loadProducts();
 });
 
+// ตัวเลือกการจัดส่ง (รับเอง / ผู้ขายจัดส่ง / เรียกรถเอง) — js/order-delivery.js · grant_transport_network_p5.sql
+const deliveryCheckout = window.AgroLinkOrderDelivery
+  ? AgroLinkOrderDelivery.checkout(document.getElementById("deliveryCheckout")) : null;
+
 async function handleOrderClick(e) {
   const orderBtn = e.target.closest("[data-order]");
   if (!orderBtn) return;
@@ -351,13 +355,16 @@ async function handleOrderClick(e) {
     return;
   }
 
+  let delivery;
+  try { delivery = deliveryCheckout ? deliveryCheckout.value() : undefined; } catch (err) { toast(err.message, true); return; }
   orderBtn.disabled = true;
   try {
-    await AgroLinkAPI.post("/farmer/orders", { listing_id: listingId, quantity });
+    if (delivery && !(await AgroLinkOrderDelivery.confirmOrder(AgroLinkAPI, listingId, delivery))) return;
+    await AgroLinkAPI.post("/farmer/orders", { listing_id: listingId, quantity, delivery });
     toast("สั่งซื้อเรียบร้อยแล้ว รอผู้จำหน่ายยืนยัน");
     await loadOrderHistory();
   } catch (err) {
-    toast("สั่งซื้อไม่สำเร็จ: " + (err.body && err.body.error ? err.body.error : err.message), true);
+    toast("สั่งซื้อไม่สำเร็จ: " + (window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.errText(err) : (err.body && err.body.error ? err.body.error : err.message)), true);
   } finally {
     orderBtn.disabled = false;
   }
@@ -395,6 +402,7 @@ function orderCard(o) {
       ${paidBadge}
       ${o.decided_reason ? `<div class="detail-line muted">เหตุผลจากผู้จำหน่าย: ${escapeHtml(o.decided_reason)}</div>` : ""}
       <div class="detail-line muted">สั่งซื้อเมื่อ ${thaiDate(o.requested_at)}</div>
+      ${window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.block(o, "buyer") : ""}
       ${cancelBtn}
       ${payWithCreditBlock}
     </div>
@@ -415,6 +423,9 @@ async function loadOrderHistory() {
   }
 }
 
+if (window.AgroLinkOrderDelivery) {
+  AgroLinkOrderDelivery.bind(document.getElementById("orderHistorySection"), { api: AgroLinkAPI, toast, reload: () => loadOrderHistory(), role: "buyer" });
+}
 document.getElementById("orderHistorySection").addEventListener("click", async (e) => {
   const cancelBtn = e.target.closest("[data-cancel-order]");
   const payBtn = e.target.closest("[data-pay-with-credit]");

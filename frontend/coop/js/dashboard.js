@@ -2750,6 +2750,7 @@ function coopOrderCard(o) {
       <div class="detail-line" style="font-weight:700; color:var(--green-900);">รวม ${Number(o.total_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท</div>
       ${o.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(o.decided_reason)}</div>` : ""}
       <div class="detail-line muted">สั่งซื้อเมื่อ ${thaiDate(o.requested_at)}</div>
+      ${window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.block(o, "seller") : ""}
       ${actions}
     </div>
   `;
@@ -2801,7 +2802,7 @@ function handleCoopOrderActionClick(container) {
         toast("ยืนยันคำสั่งซื้อเรียบร้อยแล้ว");
         await refreshCoopOrders();
       } catch (err) {
-        toast("ยืนยันคำสั่งซื้อไม่สำเร็จ: " + err.message, true);
+        toast("ยืนยันคำสั่งซื้อไม่สำเร็จ: " + (window.AgroLinkOrderDelivery ? AgroLinkOrderDelivery.errText(err) : err.message), true);
         confirmBtn.disabled = false;
       }
       return;
@@ -2841,6 +2842,12 @@ function handleCoopOrderActionClick(container) {
 
 handleCoopOrderActionClick(document.getElementById("coopOrderReviewQueueSection"));
 handleCoopOrderActionClick(document.getElementById("coopOrderHistorySection"));
+// การจัดส่งของคำสั่งซื้อ: จุดรับสินค้า · ค่าส่ง · เรียกรถจากคำสั่งซื้อ (../js/order-delivery.js · grant_transport_network_p5.sql)
+if (window.AgroLinkOrderDelivery) {
+  ["coopOrderReviewQueueSection", "coopOrderHistorySection"].forEach((id) => AgroLinkOrderDelivery.bind(document.getElementById(id),
+    { api: AgroLinkCoopAPI, toast, reload: refreshCoopOrders, role: "seller" }));
+  AgroLinkOrderDelivery.pickupPoint(document.getElementById("coopPickupPointPanel"), { api: AgroLinkCoopAPI, toast, onSaved: refreshCoopOrders });
+}
 
 // ============================================================
 // RFP/RFQ (Request for Proposal / Request for Quote) — cross-portal
