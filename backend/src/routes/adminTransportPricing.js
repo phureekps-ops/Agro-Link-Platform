@@ -14,10 +14,11 @@ const FP = require('../lib/freightPricing');
  *   POST /admin/transport-fee-rules · PUT /admin/transport-fee-rules/:id · POST .../:id/deactivate
  *        { job_type: all|direct|procurement|group_buy, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
  *   GET  /admin/transport-carriers?q=              ผู้ขนส่ง (สำหรับอัตราพิเศษตามสัญญา)
+ *   GET/PUT /admin/transport-fee-config            { promptpay_id?, promptpay_name?, overdue_grace_days, block_on_overdue } (grant_transport_network_p3.sql)
  * อัตราที่ใช้กับงานที่ยืนยันแล้วถูกบันทึกไว้กับงาน — แก้อัตราไม่กระทบงานเดิม
  */
 const router = express.Router();
-for (const p of ['/transport-pricing', '/freight-pricing-rules', '/freight-surcharges', '/transport-fee-rules', '/transport-carriers']) {
+for (const p of ['/transport-pricing', '/freight-pricing-rules', '/freight-surcharges', '/transport-fee-rules', '/transport-carriers', '/transport-fee-config']) {
   router.use(p, requireAuth, requirePlatform);
 }
 
@@ -262,6 +263,39 @@ router.post('/transport-fee-rules/:id/deactivate', async (req, res, next) => {
     }
   } catch (err) { send(res, next, err); return; }
   deactivateRow(req, res, next, 'transport_fee_rule', 'rule_id');
+});
+
+// ------------------------------------------------------------------ การชำระค่าธรรมเนียม (พร้อมเพย์ · ผ่อนผัน · ระงับงานใหม่)
+router.get('/transport-fee-config', async (req, res, next) => {
+  try {
+    res.json(await db(req, async (c) => (await c.query(
+      'SELECT promptpay_id, promptpay_name, overdue_grace_days, block_on_overdue, updated_by, updated_at FROM procurement.transport_fee_config WHERE id',
+    )).rows[0] || {}));
+  } catch (err) { send(res, next, err); }
+});
+router.put('/transport-fee-config', async (req, res, next) => {
+  const b = req.body || {};
+  try {
+    const pp = str(b.promptpay_id).replace(/[\s-]/g, '') || null;
+    if (pp && !/^(0[0-9]{9}|[0-9]{13})$/.test(pp)) bad('invalid_input', { field: 'promptpay_id' });
+    const name = str(b.promptpay_name) || null;
+    if (name && name.length > 200) bad('invalid_input', { field: 'promptpay_name' });
+    const grace = Number(b.overdue_grace_days);
+    if (!Number.isInteger(grace) || grace < 0 || grace > 90) bad('invalid_input', { field: 'overdue_grace_days' });
+    const block = b.block_on_overdue !== false;
+    const out = await db(req, async (c) => {
+      const r = (await c.query(
+        `INSERT INTO procurement.transport_fee_config (id, promptpay_id, promptpay_name, overdue_grace_days, block_on_overdue, updated_by, updated_at)
+         VALUES (true, $1, $2, $3, $4, $5, now())
+         ON CONFLICT (id) DO UPDATE SET promptpay_id = EXCLUDED.promptpay_id, promptpay_name = EXCLUDED.promptpay_name,
+           overdue_grace_days = EXCLUDED.overdue_grace_days, block_on_overdue = EXCLUDED.block_on_overdue, updated_by = EXCLUDED.updated_by, updated_at = now()
+         RETURNING promptpay_id, promptpay_name, overdue_grace_days, block_on_overdue, updated_at`, [pp, name, grace, block, by(req)],
+      )).rows[0];
+      await logAccess(c, 'write', 'procurement.transport_fee_config', null);
+      return r;
+    });
+    res.json(out);
+  } catch (err) { send(res, next, err); }
 });
 
 module.exports = router;

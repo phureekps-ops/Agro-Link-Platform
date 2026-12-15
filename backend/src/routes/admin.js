@@ -3067,16 +3067,20 @@ router.get('/transport-fees/charges', async (req, res, next) => {
   if (status && !['due', 'reported', 'paid', 'waived'].includes(status)) return res.status(400).json({ error: 'invalid_status' });
   try {
     const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
-      `SELECT c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, gb.product_description, c.carrier_org_id,
-              o.org_name AS carrier_name, s.org_name AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
+      `SELECT c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, c.job_id, j.job_no,
+              COALESCE(gb.product_description, 'งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc) AS product_description, c.carrier_org_id,
+              o.org_name AS carrier_name, COALESCE(s.org_name, ro.org_name, rf.full_name) AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
               c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on,
               c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at,
               bk.payment_method AS booking_payment_method
          FROM procurement.transport_fee_charge c
-         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
-         JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
+         LEFT JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         LEFT JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
+         LEFT JOIN procurement.transport_job j ON j.job_id = c.job_id
+         LEFT JOIN identity.organization ro ON ro.org_id = j.requester_org_id
+         LEFT JOIN identity.farmer rf ON rf.farmer_id = j.requester_farmer_id
          JOIN identity.organization o ON o.org_id = c.carrier_org_id
-         JOIN identity.organization s ON s.org_id = bk.seller_org_id
+         LEFT JOIN identity.organization s ON s.org_id = bk.seller_org_id
         WHERE ($1::text IS NULL OR c.status = $1)
         ORDER BY CASE c.status WHEN 'reported' THEN 0 WHEN 'due' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
         LIMIT 500`, [status],

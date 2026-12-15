@@ -87,6 +87,7 @@ window.AgroLinkGroupBuyUI = (() => {
     vehicle_class_required: "รถบางคันยังไม่ระบุประเภท (ปิกอัพ/6 ล้อ/10 ล้อ/รถพ่วง) — แก้ที่ทะเบียนรถก่อน", vehicles_required: "เลือกรถอย่างน้อย 1 คัน",
     invalid_periods: "จำนวนงวด 1–12", invalid_plan: "เลือกแผนค่าสมาชิก",
     transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่ง (ชำระค่าสมาชิก) ก่อนเสนองานใหม่",
+    transport_fee_overdue: "มีค่าธรรมเนียม AgroLink ค้างชำระเกินกำหนด — แจ้งโอนค่าธรรมเนียมก่อนจึงเสนองานใหม่ได้",
     booking_not_delivered: "จ่ายผ่านบัญชี AgroLink ได้เมื่องานขนส่งส่งถึงแล้ว", booking_already_paid: "งานนี้บันทึกการจ่ายค่าขนส่งแล้ว",
     insufficient_balance: "ยอดเงินในบัญชี AgroLink ไม่พอ — โอนนอกระบบแล้วกด \"บันทึกว่าโอนค่าขนส่งนอกระบบแล้ว\"",
     settlement_account_missing: "ยังไม่มีบัญชี AgroLink ของผู้ขาย/ผู้ขนส่ง", booking_not_payable: "งานนี้ยังบันทึกการจ่ายไม่ได้",

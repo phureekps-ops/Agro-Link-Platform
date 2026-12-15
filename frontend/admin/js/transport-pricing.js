@@ -20,9 +20,11 @@
   };
   const FIELD = { vehicle_class: "ประเภทรถ", min_km: "ต้นช่วง", max_km: "ปลายช่วง", base_price: "ราคาตั้งต้น", price_per_km: "ราคาต่อ กม.",
     code: "รหัส", name_th: "ชื่อ", unit: "หน่วย", amount: "ราคา", fee_percent: "อัตรา %", min_fee: "ขั้นต่ำ", max_fee: "สูงสุด",
-    effective_from: "วันเริ่มใช้", note: "หมายเหตุ", carrier_org_id: "ผู้ขนส่ง", job_type: "ประเภทงาน" };
+    effective_from: "วันเริ่มใช้", note: "หมายเหตุ", carrier_org_id: "ผู้ขนส่ง", job_type: "ประเภทงาน",
+    promptpay_id: "พร้อมเพย์ (เลข 13 หลัก หรือเบอร์มือถือ 10 หลัก)", promptpay_name: "ชื่อบัญชี", overdue_grace_days: "วันผ่อนผัน (0–90)" };
   let data = null;
   let opts = null;
+  let feeCfg = {};
   let history = false;
   let editing = null; // { kind, row }
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
@@ -35,9 +37,10 @@
 
   async function load() {
     try {
-      [data, opts] = await Promise.all([
+      [data, opts, feeCfg] = await Promise.all([
         AgroLinkAdminAPI.get(`/admin/transport-pricing${history ? "?history=1" : ""}`),
         AgroLinkAdminAPI.get("/transport-network/pricing-options"),
+        AgroLinkAdminAPI.get("/admin/transport-fee-config").catch(() => ({})),
       ]);
       render();
     } catch (err) { el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(errText(err))}</div>`; }
@@ -121,6 +124,17 @@
         งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
       ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
       ${editing && editing.kind === "fee" ? feeForm(editing.row) : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-add="fee">➕ เพิ่มอัตรา</button></div>`}
+      <div class="panel" id="tpFeeCfg" style="margin-top:10px;">
+        <div class="detail-line"><strong>การชำระค่าธรรมเนียมของผู้ขนส่ง</strong> — QR พร้อมเพย์ในใบแจ้งยอดรายเดือน · ค้างเกินกำหนด + วันผ่อนผัน → ระงับรับงานใหม่ ·
+          ยืนยัน/ปฏิเสธ/ยกเว้นยอดที่หน้า "💳 ค่าธรรมเนียม & ค่าสมาชิก"</div>
+        <div class="form-grid">
+          <div class="field"><label>พร้อมเพย์ของ AgroLink (เลขผู้เสียภาษี 13 หลัก หรือเบอร์มือถือ)</label><input data-g="promptpay_id" maxlength="13" value="${escapeHtml(feeCfg.promptpay_id || "")}"></div>
+          <div class="field"><label>ชื่อบัญชีที่แสดงใต้ QR</label><input data-g="promptpay_name" maxlength="200" value="${escapeHtml(feeCfg.promptpay_name || "")}"></div>
+          <div class="field"><label>ผ่อนผันหลังครบกำหนด (วัน)</label><input type="number" min="0" max="90" step="1" data-g="overdue_grace_days" value="${feeCfg.overdue_grace_days ?? 7}"></div>
+          <div class="field"><label style="display:inline-flex; align-items:center; gap:6px; font-weight:400; margin-top:22px;"><input type="checkbox" style="width:auto; margin:0;" data-g="block_on_overdue" ${feeCfg.block_on_overdue === false ? "" : "checked"}> ระงับการรับงานใหม่เมื่อค้างเกินกำหนด</label></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-save-cfg>บันทึกการตั้งค่าการชำระ</button></div>
+      </div>
       <div class="section-title" style="font-size:16px; margin-top:18px;">🚚 ตารางราคาค่าขนส่งตามระยะทาง</div>
       <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ราคา = ราคาตั้งต้นของช่วง + ราคาต่อ กม. × (ระยะทาง − ต้นช่วง) + ค่าบริการเพิ่มเติม ·
         ช่วงนับ "มากกว่าต้นช่วง ถึงปลายช่วง" (ช่วงแรกเริ่ม 0 กม.) · ช่วงของรถประเภทเดียวกันห้ามซ้อนกัน</p>
@@ -206,6 +220,15 @@
     if (off) {
       if (!confirm("ปิดแถวนี้? (ยังดูได้ในประวัติ)")) return;
       try { await AgroLinkAdminAPI.post(`${PATH[off.dataset.off]}/${off.dataset.id}/deactivate`, {}); toast("ปิดแล้ว"); await load(); } catch (err) { toast(errText(err), true); }
+      return;
+    }
+    if (t.closest("[data-save-cfg]")) {
+      const g = (k) => el.querySelector(`[data-g="${k}"]`);
+      try {
+        feeCfg = await AgroLinkAdminAPI.put("/admin/transport-fee-config", { promptpay_id: g("promptpay_id").value.trim(), promptpay_name: g("promptpay_name").value.trim(),
+          overdue_grace_days: Number(g("overdue_grace_days").value), block_on_overdue: g("block_on_overdue").checked });
+        toast("บันทึกการตั้งค่าการชำระแล้ว");
+      } catch (err) { toast(errText(err), true); }
       return;
     }
     const sv = t.closest("[data-save]");

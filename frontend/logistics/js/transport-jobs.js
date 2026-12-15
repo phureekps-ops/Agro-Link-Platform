@@ -13,7 +13,11 @@
   const ERR = { job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
     not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง", driver_license_expired: "ใบขับขี่ของคนขับหมดอายุ",
     vehicle_not_assigned: "กำหนดรถและคนขับก่อน", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
-    vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง" };
+    vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง",
+    transport_fee_overdue: "มีค่าธรรมเนียม AgroLink ค้างชำระเกินกำหนด — ชำระก่อนจึงรับงานใหม่ได้", charge_not_due: "มีรายการที่แจ้งโอน/ชำระไปแล้ว" };
+  const FEE_ST = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอตรวจ", "status-active"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
+  const thMonth = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" }); };
+  let feeMonth = "";
   const W = { overweight: (w) => `น้ำหนักสินค้า ${w.weight_tons} ตัน เกินความจุรถ ${w.capacity_ton} ตัน`, not_refrigerated: () => "งานนี้ต้องใช้รถตู้เย็น แต่รถที่เลือกไม่ใช่รถตู้เย็น" };
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
@@ -85,6 +89,7 @@
       const badge = document.getElementById("tnJobsBadge");
       if (badge) { badge.textContent = data.open.length; badge.style.display = data.open.length ? "" : "none"; }
       el.innerHTML = `
+        ${data.fee_blocked ? `<div class="empty-state" style="color:#b42318;">⛔ ค่าธรรมเนียม AgroLink ค้างชำระเกินกำหนด ${money(data.overdue_amount)} บาท — รับงานใหม่ไม่ได้จนกว่าจะชำระ (งานที่ได้รับแล้วทำต่อได้) · ดูหัวข้อค่าธรรมเนียมด้านล่าง</div>` : ""}
         ${data.member ? "" : '<div class="empty-state">บัญชียังรับงานใหม่ไม่ได้ (ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่) — งานที่ได้รับแล้วยังทำต่อได้</div>'}
         <div class="section-title" style="font-size:16px;">📢 งานที่เปิดรับ (${data.open.length})</div>
         ${data.open.map(openCard).join("") || '<div class="empty-state">ยังไม่มีงานเปิดรับ</div>'}
@@ -92,8 +97,75 @@
         ${fleet.vehicles.length && fleet.drivers.length ? "" : '<div class="detail-line muted">เพิ่มรถและคนขับที่หน้า "ทะเบียนรถบรรทุก/รถพ่วง" ก่อนกำหนดรถให้งาน</div>'}
         ${active.map(mineCard).join("") || '<div class="empty-state">ไม่มีงานที่กำลังทำ</div>'}
         <div class="section-title" style="font-size:16px; margin-top:18px;">📁 งานที่ผ่านมา</div>
-        ${past.map(mineCard).join("") || '<div class="empty-state">–</div>'}`;
+        ${past.map(mineCard).join("") || '<div class="empty-state">–</div>'}
+        <div class="section-title" style="font-size:16px; margin-top:18px;">💰 ค่าธรรมเนียม AgroLink</div>
+        <div id="tnFees"><div class="loading-line">กำลังโหลด…</div></div>`;
+      loadFees();
     } catch (err) { el.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
+  }
+
+  async function loadFees() {
+    const box = document.getElementById("tnFees");
+    if (!box) return;
+    try {
+      const f = await AgroLinkLogisticsAPI.get(`/transport-network/carrier/fees${feeMonth ? `?month=${feeMonth}` : ""}`);
+      const monthOpts = f.months.map((m) => `<option value="${m.month}"${m.month === feeMonth ? " selected" : ""}>${thMonth(m.month)} · ${money(m.total)} บาท${m.due ? ` (ค้าง ${money(m.due)})` : ""}</option>`).join("");
+      const rows = f.charges.map((c) => { const [l, cls] = FEE_ST[c.status] || [c.status, ""]; return `<tr>
+          <td style="padding:6px 8px;">${c.status === "due" ? `<input type="checkbox" data-fee="${c.charge_id}" data-amt="${c.fee_amount}" checked style="width:auto; margin:0;">` : ""}</td>
+          <td style="padding:6px 8px;">${escapeHtml(c.charge_no)}<div class="detail-line muted" style="margin:0;">${escapeHtml(c.description || "")}</div></td>
+          <td style="padding:6px 8px; text-align:right;">${money(c.base_amount)}</td><td style="padding:6px 8px; text-align:right;">${money(c.fee_percent)}%</td>
+          <td style="padding:6px 8px; text-align:right;"><strong>${money(c.fee_amount)}</strong></td>
+          <td style="padding:6px 8px;">${escapeHtml(c.due_date)}${c.past_due ? ' <span style="color:#b42318;">เกินกำหนด</span>' : ""}</td>
+          <td style="padding:6px 8px;"><span class="badge ${cls}">${l}</span>${c.decision_note ? `<div class="detail-line muted" style="margin:0;">${escapeHtml(c.decision_note)}</div>` : ""}</td></tr>`; }).join("");
+      box.innerHTML = `
+        <div class="detail-line">ค้างชำระ <strong>${money(f.outstanding_due)} บาท</strong> · แจ้งโอนแล้วรอตรวจ ${money(f.reported)} บาท
+          ${f.overdue ? ` · <strong style="color:#b42318;">เกินกำหนด ${money(f.overdue)} บาท</strong>` : ""} · ผ่อนผันหลังครบกำหนด ${escapeHtml(f.grace_days)} วัน
+          ${f.block_on_overdue ? "แล้วระงับการรับงานใหม่" : ""}</div>
+        <div class="action-row" style="margin:6px 0;"><label style="font-weight:400;">ใบแจ้งยอดเดือน</label>
+          <select id="tnFeeMonth" style="max-width:320px;"><option value="">ทุกเดือน</option>${monthOpts}</select></div>
+        <div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+          <thead><tr><th></th><th style="text-align:left; padding:6px 8px;">รายการ</th><th style="text-align:right; padding:6px 8px;">ค่าขนส่ง</th>
+            <th style="text-align:right; padding:6px 8px;">อัตรา</th><th style="text-align:right; padding:6px 8px;">ค่าธรรมเนียม</th>
+            <th style="text-align:left; padding:6px 8px;">ครบกำหนด</th><th style="text-align:left; padding:6px 8px;">สถานะ</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7" style="padding:8px; color:#6b7280;">ยังไม่มีค่าธรรมเนียม</td></tr>'}</tbody></table></div>
+        ${f.outstanding_due > 0 ? `<div class="panel" style="margin-top:10px; display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start;">
+          ${f.promptpay ? `<div style="text-align:center;"><div style="width:190px;">${f.promptpay.qr_svg}</div>
+            <div class="detail-line" style="margin:0;"><strong>พร้อมเพย์ ${escapeHtml(f.promptpay.id_masked)}</strong></div>
+            <div class="detail-line muted" style="margin:0;">${escapeHtml(f.promptpay.name || "")}</div>
+            <div class="detail-line" style="margin:0;">ยอดค้างทั้งหมด ${money(f.promptpay.amount)} บาท</div></div>`
+    : `<div class="detail-line">${escapeHtml(f.payment_instructions || "ติดต่อทีมงาน AgroLink เพื่อรับช่องทางชำระ")}</div>`}
+          <div style="flex:1; min-width:260px;">
+            <div class="detail-line"><strong>แจ้งโอนรายการที่เลือก</strong> — รวม <span id="tnFeeSel">0</span> บาท</div>
+            <div class="form-grid">
+              <div class="field"><label>วันที่โอน</label><input type="date" id="tnFeePaidOn" value="${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}"></div>
+              <div class="field"><label>เลขอ้างอิงการโอน</label><input id="tnFeeRef" maxlength="120" placeholder="เช่น เลขที่รายการจากสลิป"></div>
+              <div class="field full"><label>ลิงก์สลิป (https:// ไม่บังคับ)</label><input id="tnFeeUrl" maxlength="500"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="tnFeeReport">แจ้งโอน</button>
+          </div></div>` : ""}`;
+      const sel = () => { const s2 = Array.from(box.querySelectorAll("[data-fee]:checked")).reduce((t, c) => t + Number(c.dataset.amt), 0); const o = document.getElementById("tnFeeSel"); if (o) o.textContent = money(s2); };
+      sel();
+      if (!box.dataset.bound) {
+        box.dataset.bound = "1";
+        box.addEventListener("change", (e) => {
+          if (e.target.id === "tnFeeMonth") { feeMonth = e.target.value; loadFees(); }
+          if (e.target.matches("[data-fee]")) sel();
+        });
+      }
+      const btn = document.getElementById("tnFeeReport");
+      if (btn) btn.addEventListener("click", async () => {
+        const ids = Array.from(box.querySelectorAll("[data-fee]:checked")).map((c) => c.dataset.fee);
+        if (!ids.length) { toast("เลือกรายการที่โอนแล้ว", true); return; }
+        const ref = document.getElementById("tnFeeRef").value.trim();
+        if (ref.length < 2) { toast("กรอกเลขอ้างอิงการโอน", true); return; }
+        try {
+          const r = await AgroLinkLogisticsAPI.post("/transport-network/carrier/fees/report", { charge_ids: ids, paid_on: document.getElementById("tnFeePaidOn").value,
+            bank_ref: ref, evidence_url: document.getElementById("tnFeeUrl").value.trim() || undefined });
+          toast(`แจ้งโอน ${r.reported} รายการ รวม ${money(r.total)} บาทแล้ว — ทีมงานจะตรวจและยืนยัน`);
+          load();
+        } catch (err) { toast(errText(err), true); }
+      });
+    } catch (err) { box.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
   }
 
   el.addEventListener("click", async (e) => {

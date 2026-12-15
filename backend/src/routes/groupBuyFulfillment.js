@@ -78,10 +78,14 @@ async function isCarrier(client, orgId) {
  * งานใหม่ (ประกาศ/เสนอค่าขนส่ง) ต้องเป็นสมาชิก · งานที่ได้รับแล้ว (provider: true) แค่เป็นผู้ให้บริการขนส่ง
  * — เปิดเก็บค่าสมาชิกแล้วสมาชิกภาพหมดอายุ ไม่ตัดงานที่กำลังทำ (grant_carrier_membership.sql)
  */
-async function requireCarrier(client, orgId, { provider = false } = {}) {
+async function requireCarrier(client, orgId, { provider = false, feeCheck = true } = {}) {
   const st = (await client.query('SELECT procurement.transport_member_status($1) AS s', [orgId])).rows[0].s;
   if (st === 'not_provider') fail(403, 'not_transport_member');
   if (!provider && st !== 'member') fail(403, 'transport_membership_required');
+  if (!provider && feeCheck && (await client.query('SELECT procurement.transport_fee_blocked($1) AS b', [orgId])).rows[0].b) {
+    const amt = (await client.query('SELECT procurement.transport_fee_overdue($1) AS a', [orgId])).rows[0].a;
+    fail(403, 'transport_fee_overdue', { overdue_amount: Number(amt) });
+  }
 }
 
 /** ประกาศประมูลรวมออเดอร์ + ผู้ซื้อทุกราย */
@@ -358,7 +362,8 @@ router.get('/transport/announcements', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const out = await db(req, async (client) => {
     await verifiedOrg(client, me);
-    await requireCarrier(client, me);
+    // ดูประกาศได้แม้ค้างค่าธรรมเนียม (หน้าเดียวกันมีรายการค้างให้แจ้งโอน) · การเสนอราคาถูกระงับ
+    await requireCarrier(client, me, { feeCheck: false });
     const ids = (await client.query(
       `SELECT a.auction_id FROM procurement.auction a
          JOIN procurement.group_buy gb ON gb.converted_rfq_id = a.rfq_id
@@ -1100,7 +1105,8 @@ router.post('/transport/bookings/:id/pay', wrap(async (req, res) => {
   return res.json(out);
 }));
 
-const TFEE_COLS = `c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, gb.product_description, s.org_name AS seller_name,
+const TFEE_COLS = `c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, c.job_id, j.job_no,
+  COALESCE(gb.product_description, 'งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc) AS product_description, COALESCE(s.org_name, ro.org_name, rf.full_name) AS seller_name,
   c.base_amount, c.fee_percent, c.fee_amount, c.status, c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
   to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at,
   c.decision_note, c.created_at, bk.payment_method AS booking_payment_method, bk.paid_at AS booking_paid_at`;
@@ -1111,9 +1117,12 @@ router.get('/transport-fees/mine', wrap(async (req, res) => {
   const out = await db(req, async (client) => {
     const charges = (await client.query(
       `SELECT ${TFEE_COLS} FROM procurement.transport_fee_charge c
-         JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
-         JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
-         JOIN identity.organization s ON s.org_id = bk.seller_org_id
+         LEFT JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+         LEFT JOIN procurement.transport_booking bk ON bk.booking_id = c.booking_id
+         LEFT JOIN identity.organization s ON s.org_id = bk.seller_org_id
+         LEFT JOIN procurement.transport_job j ON j.job_id = c.job_id
+         LEFT JOIN identity.organization ro ON ro.org_id = j.requester_org_id
+         LEFT JOIN identity.farmer rf ON rf.farmer_id = j.requester_farmer_id
         WHERE c.carrier_org_id = $1
         ORDER BY CASE c.status WHEN 'due' THEN 0 WHEN 'reported' THEN 1 ELSE 2 END, c.due_date, c.created_at DESC
         LIMIT 200`, [me],

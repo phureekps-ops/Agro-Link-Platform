@@ -5,6 +5,7 @@ const { withSessionContext, withServiceRole, logAccess } = require('../db/pool')
 const { requireAuth } = require('../middleware/auth');
 const RD = require('../lib/roadDistance');
 const FP = require('../lib/freightPricing');
+const PP = require('../lib/promptpay');
 
 /**
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
@@ -24,6 +25,9 @@ const FP = require('../lib/freightPricing');
  *   POST /carrier/jobs/:id/assign    { carrier_vehicle_id, driver_id } รถ/คนขับของตน (ใบขับขี่ไม่หมดอายุ) · เตือนน้ำหนักเกิน/ไม่ใช่รถตู้เย็น
  *   POST /carrier/jobs/:id/status    { status: picked_up | in_transit | delivered, note? } — ออกเดินทาง = เวลาถึงโดยประมาณจากระยะทางถนน
  *   POST /carrier/jobs/:id/payment-received   ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว (ผู้จ่ายจ่ายตรงให้ผู้ขนส่ง)
+ *   GET  /carrier/fees?month=YYYY-MM  ใบแจ้งยอดค่าธรรมเนียม AgroLink รายเดือน (งานเรียกรถ + ประมูลรวมออเดอร์) + QR พร้อมเพย์ยอดค้างชำระ
+ *   POST /carrier/fees/report        { charge_ids[], paid_on, bank_ref, evidence_url?, note? } แจ้งโอนหลายรายการครั้งเดียว → ทีมงานยืนยัน
+ *   ค้างชำระเกินกำหนด + วันผ่อนผัน (grant_transport_network_p3.sql) → รับงาน/เสนอราคาใหม่ไม่ได้ (403 transport_fee_overdue) · งานเดิมทำต่อได้
  * ผู้รับสินค้า (ไม่ต้องมีบัญชี — ลิงก์ติดตาม)
  *   GET  /track/:token · POST /track/:token/confirm { received_by? }
  * ค่าธรรมเนียม AgroLink ล็อก ณ ตอนได้งาน (lib/freightPricing.resolveFee · ประเภทงาน direct)
@@ -68,6 +72,10 @@ async function carrier(c, req, { provider = false } = {}) {
   const st = (await c.query('SELECT procurement.transport_member_status($1) AS s', [req.subject.subjectId])).rows[0].s;
   if (st === 'not_provider') fail(403, 'not_transport_member');
   if (!provider && st !== 'member') fail(403, 'transport_membership_required');
+  if (!provider && (await c.query('SELECT procurement.transport_fee_blocked($1) AS b', [req.subject.subjectId])).rows[0].b) {
+    const amt = (await c.query('SELECT procurement.transport_fee_overdue($1) AS a', [req.subject.subjectId])).rows[0].a;
+    fail(403, 'transport_fee_overdue', { overdue_amount: Number(amt) });
+  }
   return req.subject.subjectId;
 }
 
@@ -307,7 +315,8 @@ router.post('/jobs/:id/confirm-received', route(async (req) => db(req, (c) => tx
 router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
   const me = await carrier(c, req, { provider: true });
   const memberOk = (await c.query('SELECT procurement.transport_member_status($1) AS s', [me])).rows[0].s === 'member';
-  const open = memberOk ? (await c.query(
+  const fees = (await c.query('SELECT procurement.transport_fee_blocked($1) AS blocked, procurement.transport_fee_overdue($1) AS overdue', [me])).rows[0];
+  const open = memberOk && !fees.blocked ? (await c.query(
     `SELECT ${JOB_COLS}, (SELECT row_to_json(x) FROM (SELECT b.bid_id, b.price, b.note, b.status FROM procurement.transport_job_bid b
                            WHERE b.job_id = j.job_id AND b.carrier_org_id = $1) x) AS my_bid
        FROM ${JOB_FROM}
@@ -332,7 +341,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
     // eslint-disable-next-line no-await-in-loop
     mineOut.push({ ...full(j), requester_name: j.requester_org_name || j.requester_farmer_name, events: await events(c, j.job_id), net_amount: Math.round((Number(j.agreed_price) - Number(j.fee_amount)) * 100) / 100 });
   }
-  return { member: memberOk, open: openOut, mine: mineOut };
+  return { member: memberOk, fee_blocked: fees.blocked, overdue_amount: Number(fees.overdue), open: openOut, mine: mineOut };
 })));
 
 async function carrierJob(c, req, id, me) {
@@ -428,6 +437,74 @@ router.post('/carrier/jobs/:id/payment-received', route(async (req) => db(req, (
   const r = (await c.query('UPDATE procurement.transport_job SET payment_received_at = now(), updated_at = now() WHERE job_id = $1 RETURNING payment_received_at', [j.job_id])).rows[0];
   await event(c, j.job_id, 'payment_received', `org:${me}`, `ได้รับค่าขนส่ง ${Number(j.agreed_price)} บาท`);
   return { ok: true, payment_received_at: r.payment_received_at };
+}))));
+
+// ---------------------------------------------------------------- ค่าธรรมเนียม AgroLink ของผู้ขนส่ง
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+router.get('/carrier/fees', route(async (req) => db(req, async (c) => {
+  const me = await carrier(c, req, { provider: true });
+  const month = str(req.query.month);
+  if (month && !MONTH_RE.test(month)) bad('month');
+  const charges = (await c.query(
+    `SELECT c.charge_id, c.charge_no, c.job_id, j.job_no, c.booking_id, c.group_buy_id,
+            COALESCE('งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc, 'ประมูลรวมออเดอร์ · ' || gb.product_description) AS description,
+            c.base_amount, c.fee_percent, c.fee_amount, c.status, c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
+            to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref, c.decision_note, c.created_at,
+            to_char(c.created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM') AS month,
+            (c.status = 'due' AND c.due_date < (now() AT TIME ZONE 'Asia/Bangkok')::date) AS past_due
+       FROM procurement.transport_fee_charge c
+       LEFT JOIN procurement.transport_job j ON j.job_id = c.job_id
+       LEFT JOIN procurement.group_buy gb ON gb.group_buy_id = c.group_buy_id
+      WHERE c.carrier_org_id = $1 AND ($2 = '' OR to_char(c.created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM') = $2)
+      ORDER BY c.created_at DESC LIMIT 500`, [me, month],
+  )).rows.map((r) => ({ ...r, base_amount: n(r.base_amount), fee_percent: n(r.fee_percent), fee_amount: n(r.fee_amount) }));
+  const months = (await c.query(
+    `SELECT to_char(created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM') AS month, sum(fee_amount) AS total,
+            sum(fee_amount) FILTER (WHERE status = 'due') AS due
+       FROM procurement.transport_fee_charge WHERE carrier_org_id = $1 GROUP BY 1 ORDER BY 1 DESC LIMIT 24`, [me],
+  )).rows.map((r) => ({ month: r.month, total: n(r.total), due: n(r.due) || 0 }));
+  const sum = (await c.query(
+    `SELECT COALESCE(sum(fee_amount) FILTER (WHERE status = 'due'), 0) AS due, COALESCE(sum(fee_amount) FILTER (WHERE status = 'reported'), 0) AS reported,
+            procurement.transport_fee_overdue($1) AS overdue, procurement.transport_fee_blocked($1) AS blocked
+       FROM procurement.transport_fee_charge WHERE carrier_org_id = $1`, [me],
+  )).rows[0];
+  const cfg = (await c.query('SELECT promptpay_id, promptpay_name, overdue_grace_days, block_on_overdue FROM procurement.transport_fee_config WHERE id')).rows[0] || {};
+  const instr = (await c.query('SELECT payment_instructions FROM procurement.seller_fee_config WHERE id')).rows[0];
+  const due = Math.round(Number(sum.due) * 100) / 100;
+  let promptpay = null;
+  if (cfg.promptpay_id && due > 0) {
+    const text = PP.payload(cfg.promptpay_id, due);
+    promptpay = { name: cfg.promptpay_name, id_masked: PP.mask(cfg.promptpay_id), amount: due, payload: text, qr_svg: PP.svg(text) };
+  }
+  return {
+    month: month || null, charges, months, outstanding_due: due, reported: Number(sum.reported), overdue: Number(sum.overdue), blocked: sum.blocked,
+    grace_days: cfg.overdue_grace_days, block_on_overdue: cfg.block_on_overdue, payment_instructions: instr ? instr.payment_instructions : null, promptpay,
+  };
+})));
+
+router.post('/carrier/fees/report', route(async (req) => db(req, (c) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  const b = req.body || {};
+  const ids = Array.isArray(b.charge_ids) ? [...new Set(b.charge_ids.map(str))] : [];
+  if (!ids.length || ids.length > 200 || ids.some((x) => !UUID_RE.test(x))) bad('charge_ids');
+  const bankRef = str(b.bank_ref);
+  if (bankRef.length < 2 || bankRef.length > 120) bad('bank_ref');
+  const paidOn = str(b.paid_on);
+  if (!DATE_RE.test(paidOn) || paidOn > todayBkk()) bad('paid_on');
+  const url = str(b.evidence_url) || null;
+  if (url && !/^https:\/\//i.test(url)) bad('evidence_url');
+  const note = str(b.note).slice(0, 500) || null;
+  const rows = (await c.query('SELECT charge_id, status FROM procurement.transport_fee_charge WHERE charge_id = ANY($1::uuid[]) AND carrier_org_id = $2 FOR UPDATE', [ids, me])).rows;
+  if (rows.length !== ids.length) fail(404, 'charge_not_found');
+  const notDue = rows.filter((r) => r.status !== 'due').map((r) => r.charge_id);
+  if (notDue.length) fail(409, 'charge_not_due', { charge_ids: notDue });
+  const r = await c.query(
+    `UPDATE procurement.transport_fee_charge SET status = 'reported', paid_on = $2, bank_ref = $3, evidence_url = $4, report_note = $5,
+            reported_at = now(), decision_note = NULL
+      WHERE charge_id = ANY($1::uuid[]) RETURNING fee_amount`, [ids, paidOn, bankRef, url, note],
+  );
+  for (const id of ids) await logAccess(c, 'write', 'procurement.transport_fee_charge', id); // eslint-disable-line no-await-in-loop
+  return { ok: true, reported: r.rowCount, total: Math.round(r.rows.reduce((t, x) => t + Number(x.fee_amount), 0) * 100) / 100 };
 }))));
 
 module.exports = router;
