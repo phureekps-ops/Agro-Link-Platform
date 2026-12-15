@@ -53,11 +53,17 @@
     const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const num = (v) => Number(v || 0).toLocaleString("th-TH");
     const dname = (c) => { const x = (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).find((r) => r[0] === c); return x ? x[1] : ""; };
+    // ระยะ 4: โดเมนย่อยรายจังหวัด https://<ชื่อจังหวัด>.agrolinkthai.com (index.html ส่งมาที่หน้านี้) — ลิงก์สมัคร/เข้าสู่ระบบ/ทุกจังหวัดไปที่ www
+    const sub = /^([a-z]+(?:-[a-z]+)*)\.(agrolinkthai\.com|localhost)$/.exec(window.location.hostname);
+    const onSub = Boolean(sub && sub[1] !== "www");
+    const devMain = sub && sub[2] === "localhost";
+    const MAIN = onSub ? (devMain ? `${window.location.protocol}//localhost:${window.location.port}` : "https://www.agrolinkthai.com") : "";
     const m = window.location.pathname.match(/^\/province\/([a-z-]+)\/?$/);
-    const slug = m ? m[1] : (new URLSearchParams(window.location.search).get("p") || "");
-    const pretty = /^\/province(\/|$)/.test(window.location.pathname);
-    const link = (s) => (pretty ? `/province/${s}` : `/province.html?p=${s}`);
-    const home = pretty ? "/province" : "/province.html";
+    const slug = onSub ? sub[1] : (m ? m[1] : (new URLSearchParams(window.location.search).get("p") || ""));
+    const pretty = onSub ? !devMain : /^\/province(\/|$)/.test(window.location.pathname);
+    const link = (s) => `${MAIN}${pretty ? `/province/${s}` : `/province.html?p=${s}`}`;
+    const home = `${MAIN}${pretty ? "/province" : "/province.html"}`;
+    if (onSub) document.querySelectorAll('a[href^="/"]').forEach((a) => { a.href = MAIN + a.getAttribute("href"); });
 
     async function getJson(path) {
       const r = await fetch(`${API_BASE}${path}`);
@@ -82,8 +88,11 @@
     async function detail() {
       let d;
       try { d = await getJson(`/public/provinces/${encodeURIComponent(slug)}`); } catch (e) {
+        if (onSub) { window.location.replace(`${MAIN}/`); return; }
         el.innerHTML = `<div class="empty-state">ไม่พบจังหวัดนี้ — <a href="${home}">ดูทุกจังหวัด</a></div>`; return;
       }
+      // โดเมนย่อยยังไม่เปิด (หรือไม่มีตัวแทน) → หน้าแบบ path บน www
+      if (onSub && !d.subdomain_url) { window.location.replace(link(slug)); return; }
       const name = d.province.name_th;
       document.title = `AgroLink ${name}`;
       document.getElementById("crumb").innerHTML = ` — <a href="${home}" style="color:inherit;">ประจำจังหวัด</a> — ${esc(name)}`;
@@ -99,8 +108,9 @@
         ${pg.has_cover ? `<img class="pv-cover" src="${API_BASE}/public/provinces/${encodeURIComponent(slug)}/cover" alt="ภาพปก AgroLink ${esc(name)}">` : ""}
         <div class="pv-hero"><h1>${esc(pg.headline || `AgroLink ${name}`)}</h1>
           <p>${d.open ? `ตัวแทน AgroLink ประจำจังหวัด${esc(name)}: <strong>${esc(d.agent.org_name)}</strong>` : `จังหวัด${esc(name)} ยังไม่มีตัวแทน AgroLink — สมัครใช้งานกับส่วนกลางได้ตามปกติ`}</p>
-          <div class="pv-join"><a href="/register.html${ref}">สมัครสมาชิกเกษตรกร</a><a href="/register-provider.html${ref}">สมัครองค์กร/ร้านค้า/สหกรณ์</a>
-            ${d.open ? "" : '<a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a>'}</div></div>
+          ${!onSub && d.subdomain_url ? `<p style="margin-top:6px;">เว็บไซต์จังหวัด: <a href="${esc(d.subdomain_url)}" style="color:#fff; font-weight:700;" id="pvSite">${esc(d.subdomain_url.replace("https://", ""))}</a></p>` : ""}
+          <div class="pv-join"><a href="${MAIN}/register.html${ref}">สมัครสมาชิกเกษตรกร</a><a href="${MAIN}/register-provider.html${ref}">สมัครองค์กร/ร้านค้า/สหกรณ์</a>
+            ${d.open ? "" : `<a href="${MAIN}/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a>`}</div></div>
         ${pg.about || contacts.length ? `<div class="panel" style="margin-bottom:16px;">${pg.about ? `<div class="pv-about">${esc(pg.about)}</div>` : ""}
           ${contacts.length ? `<div class="detail-line" style="margin-top:8px;">${contacts.join(" · ")}</div>` : ""}</div>` : ""}
         ${(pg.news || []).length ? `<div class="section-title" style="font-size:17px;">ข่าวและกิจกรรม</div><div class="panel" id="pvNews">${pg.news.map((n) => `<div class="pv-news">

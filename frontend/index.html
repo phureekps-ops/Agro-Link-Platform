@@ -2,6 +2,18 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
+<script>
+/* โดเมนย่อยรายจังหวัด (Provincial Portal ระยะ 4 · grant_provincial_agent_p8.sql): https://<ชื่อจังหวัด>.agrolinkthai.com/
+   ทุกโดเมนย่อยชี้มาที่เว็บเดียวกัน (DNS wildcard) — หน้าแรกของโดเมนย่อยแสดงหน้าเว็บจังหวัดแทน โดย URL ยังเป็นโดเมนของจังหวัด */
+(function () {
+  var m = /^([a-z]+(?:-[a-z]+)*)\.(agrolinkthai\.com|localhost)$/.exec(location.hostname);
+  if (!m || m[1] === "www") return;
+  document.documentElement.style.visibility = "hidden";
+  fetch("/province.html", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(function (t) { document.open(); document.write(t); document.close(); })
+    .catch(function () { location.replace("https://www.agrolinkthai.com/"); });
+}());
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AgroLink | โครงสร้างพื้นฐานดิจิทัลสำหรับภาคเกษตร</title>
 <meta name="description" content="AgroLink เชื่อมเกษตรกร สหกรณ์ บริการเกษตร ปัจจัยการผลิต การเงิน และผู้ซื้อ ด้วยข้อมูลจากการผลิตจริง เทคโนโลยี AI และดาวเทียม">

@@ -120,7 +120,7 @@ async function overview(t) {
       ${card("สหกรณ์เข้าระบบแล้ว", `${num(s.coops.joined)} / ${num(s.coops.official)}`, "จากทะเบียนสหกรณ์ทางการ (ยังดำเนินกิจการ)")}
       ${card("คำสั่งซื้อส่งมอบแล้ว (30 วัน)", num(s.marketplace.orders_30d), `มูลค่า ${money(s.marketplace.value_30d)} บาท · ทั้งหมด ${num(s.marketplace.orders)} รายการ`)}
       ${card("สมัครผ่านลิงก์ของท่าน", num(d.referrals.total), `เกษตรกร ${num(d.referrals.farmers)} · องค์กร ${num(d.referrals.organizations)} · 30 วัน ${num(d.referrals.new_30d)}`)}
-      ${card("หน้าเว็บจังหวัด", `<span class="badge ${pg[1]}">${pg[0]}</span>`, `<a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">เปิดหน้าเว็บ</a>`)}
+      ${card("หน้าเว็บจังหวัด", `<span class="badge ${pg[1]}">${pg[0]}</span>`, `<a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">เปิดหน้าเว็บ</a>${t.subdomain_url ? ` · <a href="${esc(t.subdomain_url)}" target="_blank" rel="noopener">${esc(t.subdomain_url.replace("https://", ""))}</a>` : ""}`)}
     </div>
     <div class="section-title" style="font-size:16px;">องค์กรแยกตามประเภท</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภท</th><th style="text-align:right;">ทั้งหมด</th><th style="text-align:right;">ผ่าน KYB</th><th style="text-align:right;">ใหม่ 30 วัน</th></tr></thead>

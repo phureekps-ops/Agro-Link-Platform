@@ -5,7 +5,7 @@
  * see ../backend). Change API_BASE if the gateway runs somewhere other than
  * localhost:4000 (e.g. once deployed).
  */
-const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
+const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname) || window.location.hostname.endsWith(".localhost"))
   ? "http://localhost:4000"
   : "https://agrolink-backend-vhv6.onrender.com";
 // Local dev talks to the backend on localhost:4000. Any other hostname

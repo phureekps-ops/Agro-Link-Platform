@@ -54,7 +54,9 @@
           <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:6px;">จังหวัด</th><th>ตัวแทน / สถานะ</th><th style="text-align:right;">องค์กร</th>
             <th style="text-align:right;">เกษตรกร</th><th style="text-align:right;">สมัครผ่านลิงก์</th><th>หน้าเว็บ</th><th>จัดการ</th></tr></thead>
           <tbody>${rows.map((p) => `<tr style="border-top:1px solid #eef0ee;" data-pv="${p.province_code}">
-            <td style="padding:6px;"><a href="${provinceUrl(p.slug)}" target="_blank" rel="noopener">${escapeHtml(p.province_name_th)}</a><div class="muted" style="font-size:12px;">${escapeHtml(p.region_th)}</div></td>
+            <td style="padding:6px;"><a href="${provinceUrl(p.slug)}" target="_blank" rel="noopener">${escapeHtml(p.province_name_th)}</a><div class="muted" style="font-size:12px;">${escapeHtml(p.region_th)}</div>
+              ${p.territory_id || p.subdomain_enabled ? `<label class="muted" style="font-size:12px; display:flex; gap:4px; align-items:center;" title="เปิดโดเมนย่อยของจังหวัด (ต้องตั้ง DNS wildcard ก่อน — DEPLOY.md ข้อ 68)"><input type="checkbox" data-sub="${p.province_code}" ${p.subdomain_enabled ? "checked" : ""} style="width:auto;"> โดเมนย่อย</label>
+                ${p.subdomain_enabled ? `<a href="${escapeHtml(p.subdomain_url)}" target="_blank" rel="noopener" style="font-size:12px;">${escapeHtml(p.subdomain_url.replace("https://", ""))}</a>` : ""}` : ""}</td>
             <td>${p.territory_id ? `${escapeHtml(p.agent_name)} <span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span><div class="muted" style="font-size:12px;">ตั้งแต่ ${escapeHtml(p.starts_on)}${p.ends_on ? ` ถึง ${escapeHtml(p.ends_on)}` : ""}${p.contract_no ? ` · ${escapeHtml(p.contract_no)}` : ""}</div>` : '<span class="muted">–</span>'}</td>
             <td style="text-align:right;">${num(p.organizations)}</td><td style="text-align:right;">${num(p.farmers)}</td><td style="text-align:right;">${p.territory_id ? num(p.referrals) : "–"}</td>
             <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}</td>
@@ -82,6 +84,13 @@
 
   el.addEventListener("change", async (e) => {
     if (e.target.id === "pvFilter") { filter = e.target.value; load(); return; }
+    if (e.target.dataset.sub) {
+      try {
+        const r = await AgroLinkAdminAPI.post(`/admin/provincial/provinces/${e.target.dataset.sub}/subdomain`, { enabled: e.target.checked });
+        toast(r.enabled ? `เปิดโดเมนย่อยแล้ว: ${r.url.replace("https://", "")}` : "ปิดโดเมนย่อยแล้ว — กลับไปใช้หน้าแบบ path"); load();
+      } catch (err) { toast(errText(err), true); e.target.checked = !e.target.checked; }
+      return;
+    }
     const s = e.target.closest("[data-next]");
     if (!s || !s.value) return;
     const to = s.value;

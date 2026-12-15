@@ -26,6 +26,8 @@ const PK = require('../lib/provincialKpi');
  *   GET  /admin/provincial/kpi?period=YYYY-MM                 เทียบผล 77 จังหวัด (ผลจริง เป้า % ความสำเร็จ)
  *   PUT  /admin/provincial/targets                            { province_code, period, months?: 1–12, targets: { metric: ค่า | null } }
  *   GET  /admin/provincial/pages/:province/cover?which=draft  ภาพปกที่รอตรวจ
+ * ระยะ 4 ส่วนที่ 4 (db/grant_provincial_agent_p8.sql)
+ *   POST /admin/provincial/provinces/:province/subdomain       { enabled } เปิด/ปิดโดเมนย่อย https://<ชื่อจังหวัด>.agrolinkthai.com
  */
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
@@ -62,7 +64,9 @@ router.get('/provincial/provinces', route((req) => db(req, async (c) => {
        LEFT JOIN provincial.page pg ON pg.province_code = p.province_code
       ORDER BY p.region_th, p.province_name_th`,
   )).rows;
-  return { provinces: rows.map((r) => ({ ...r, status_th: r.status ? PV.STATUS_TH[r.status] : null })) };
+  const sub = await PV.subdomains(c);
+  return { provinces: rows.map((r) => ({ ...r, status_th: r.status ? PV.STATUS_TH[r.status] : null,
+    subdomain_enabled: sub.has(r.province_code), subdomain_url: PV.subdomainUrl(r.slug) })) };
 })));
 
 router.get('/provincial/agents', route((req) => db(req, async (c) => {
@@ -415,6 +419,19 @@ router.put('/provincial/targets', route((req) => db(req, (c) => txn(c, async () 
   await logAccess(c, 'write', 'provincial.target', null);
   return { ok: true, province_code: p.province_code, periods, targets: (await PK.targets(c, period, [p.province_code]))[p.province_code] || {} };
 }))));
+
+router.post('/provincial/provinces/:province/subdomain', route((req) => db(req, async (c) => {
+  const p = await PV.province(c, PV.str(req.params.province));
+  if (!p) fail(404, 'province_not_found');
+  if (typeof (req.body && req.body.enabled) !== 'boolean') fail(400, 'invalid_input', { field: 'enabled' });
+  await c.query(
+    `INSERT INTO provincial.subdomain (province_code, enabled, updated_by) VALUES ($1, $2, $3)
+     ON CONFLICT (province_code) DO UPDATE SET enabled = EXCLUDED.enabled, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [p.province_code, req.body.enabled, by(req)],
+  );
+  await logAccess(c, 'write', 'provincial.subdomain', null);
+  return { ok: true, enabled: req.body.enabled, url: PV.subdomainUrl(p.slug) };
+})));
 
 router.get('/provincial/pages/:province/cover', async (req, res, next) => {
   try {

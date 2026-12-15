@@ -5,7 +5,8 @@
  *   ค่าเริ่มต้น: www.agrolinkthai.com, agrolinkthai.com, agrolink-dairy-platform.netlify.app, agrolink-coop-hub.netlify.app
  *   CORS_ALLOWED_ORIGINS=https://a.example,https://b.example   เพิ่มโดเมน (ใช้กับปุ่ม LINE Login ด้วย)
  *   CORS_ALLOWED_ORIGINS=*                                     ทางหนีไฟ: เปิดทุกเว็บชั่วคราว
- *   ตอนพัฒนา (NODE_ENV ไม่ใช่ production) อนุญาต localhost / 127.0.0.1 ทุกพอร์ต
+ *   โดเมนย่อยรายจังหวัด https://<ชื่อจังหวัด>.agrolinkthai.com (77 ชื่อจริงเท่านั้น · lib/provinceSubdomain.js · PROVINCE_SUBDOMAIN_BASE)
+ *   ตอนพัฒนา (NODE_ENV ไม่ใช่ production) อนุญาต localhost / 127.0.0.1 / *.localhost ทุกพอร์ต
  *   คำขอที่ไม่มี Origin (LINE webhook, อุปกรณ์ IoT, server-to-server) ไม่ถูกกระทบ
  *
  * IP ผู้ใช้ (ใช้จำกัดจำนวนคำขอ/OTP): Render อยู่หลัง Cloudflare — ใช้ CF-Connecting-IP ซึ่ง Cloudflare เขียนทับเอง
@@ -46,7 +47,7 @@ function isLocalDev(origin, env = process.env) {
   if (isProduction(env)) return false;
   try {
     const u = new URL(origin);
-    return ['localhost', '127.0.0.1'].includes(u.hostname) && ['http:', 'https:'].includes(u.protocol);
+    return (['localhost', '127.0.0.1'].includes(u.hostname) || u.hostname.endsWith('.localhost')) && ['http:', 'https:'].includes(u.protocol);
   } catch (e) { return false; }
 }
 /** origin ที่เว็บเรียก API ได้ (ใช้กับ CORS และหน้าที่ LINE Login ส่งผู้ใช้กลับ) */
@@ -55,7 +56,8 @@ function isAllowedOrigin(origin, env = process.env) {
   if (isLocalDev(origin, env)) return true;
   let o;
   try { o = new URL(origin).origin; } catch (e) { return false; }
-  return o.startsWith('https://') && originList(env).has(o);
+  // eslint-disable-next-line global-require
+  return o.startsWith('https://') && (originList(env).has(o) || require('./provinceSubdomain').isProvinceOrigin(o, env));
 }
 
 /** ตัวเลือกให้ package cors */

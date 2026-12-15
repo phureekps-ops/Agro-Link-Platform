@@ -19,14 +19,15 @@ router.get('/', async (req, res, next) => {
   try {
     res.set('Cache-Control', 'public, max-age=300');
     res.json(await withServiceRole(async (c) => {
+      const sub = await PV.subdomains(c);
       const rows = (await c.query(
-        `SELECT p.slug, p.province_name_th, p.region_th, (t.territory_id IS NOT NULL) AS open, a.org_name AS agent_name
+        `SELECT p.province_code, p.slug, p.province_name_th, p.region_th, (t.territory_id IS NOT NULL) AS open, a.org_name AS agent_name
            FROM registry.province p
            LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND t.status IN ('pilot', 'active')
            LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
           ORDER BY p.region_th, p.province_name_th`,
       )).rows;
-      return { provinces: rows };
+      return { provinces: rows.map(({ province_code: code, ...r }) => ({ ...r, subdomain_url: r.open && sub.has(code) ? PV.subdomainUrl(r.slug) : null })) };
     }));
   } catch (err) { send(res, next, err); }
 });
@@ -56,6 +57,8 @@ router.get('/:slug', async (req, res, next) => {
       )).rows[0] : null;
       return {
         province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
+        // ระยะ 4: โดเมนย่อยของจังหวัด (เปิดโดยส่วนกลาง + มีตัวแทน) — null = ใช้หน้าแบบ path
+        subdomain_url: t && (await PV.subdomains(c)).has(p.province_code) ? PV.subdomainUrl(p.slug) : null,
         open: Boolean(t),
         agent: t ? { org_name: t.org_name } : null,
         page: page && page.published ? (({ cover_file_id: cf, featured: _f, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,

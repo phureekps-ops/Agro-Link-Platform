@@ -41,13 +41,21 @@ async function provinceByIso(c, iso) {
 }
 
 /** เขตของตัวแทน (ยังไม่สิ้นสุด) */
+/** จังหวัดที่เปิดโดเมนย่อย (ระยะ 4 · grant_provincial_agent_p8.sql) — ยังไม่รัน p8 = ว่าง */
+async function subdomains(c) {
+  if (!(await c.query(`SELECT to_regclass('provincial.subdomain') IS NOT NULL AS ok`)).rows[0].ok) return new Set();
+  return new Set((await c.query('SELECT province_code FROM provincial.subdomain WHERE enabled')).rows.map((r) => r.province_code));
+}
+const subdomainUrl = (slug) => require('./provinceSubdomain').url(slug); // eslint-disable-line global-require
+
 async function territories(c, orgId) {
+  const sub = await subdomains(c);
   return (await c.query(
     `SELECT t.territory_id, t.province_code, t.status, t.contract_no, to_char(t.starts_on, 'YYYY-MM-DD') AS starts_on,
             to_char(t.ends_on, 'YYYY-MM-DD') AS ends_on, p.province_name_th, p.region_th, p.iso_code, p.slug
        FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code
       WHERE t.agent_org_id = $1 AND t.status <> 'ended' ORDER BY p.province_name_th`, [orgId],
-  )).rows;
+  )).rows.map((t) => ({ ...t, subdomain_url: sub.has(t.province_code) ? subdomainUrl(t.slug) : null }));
 }
 
 /** ตัวเลขรวมของจังหวัด — ใช้ทั้งพอร์ทัลตัวแทน หน้าเว็บสาธารณะ และส่วนกลาง (ไม่มีข้อมูลรายบุคคล) */
@@ -232,7 +240,7 @@ async function sendImage(c, res, fileId, cache = 'private, max-age=60') {
 }
 
 module.exports = {
-  saveCover, sendImage,
+  saveCover, sendImage, subdomains, subdomainUrl,
   ORG_TYPE_TH, LIVE, HOLDING, STATUS_TH, PAGE_FIELDS, httpErr, str,
   province, provinceBySlug, provinceByIso, territories, stats, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
   NEWS_MAX, COVER_TYPES, COVER_MAX, FEATURED_MAX, cleanFeatured, consenting,

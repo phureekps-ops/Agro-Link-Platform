@@ -266,6 +266,29 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2026-12-15 (68): Provincial Portal ระยะ 4 ส่วนที่ 4 — โดเมนย่อยรายจังหวัด เช่น `https://khon-kaen.agrolinkthai.com`** —
+ลำดับ: **1) รัน SQL (ต่อจากข้อ 67) → 2) push → 3) ตั้งโดเมนบน Render + DNS → 4) เปิดโดเมนย่อยรายจังหวัดในหน้าแอดมิน** (ไม่มีตัวแปร Render ใหม่)
+```
+grant_provincial_agent_p8.sql
+```
+- **Render** → agrolink-frontend (static site) → Settings → **Custom Domains** → Add `*.agrolinkthai.com`
+  (Render ออกใบรับรอง HTTPS ให้เองรวมโดเมน wildcard · โดเมนหลัก agrolinkthai.com ต้องชี้มาที่ Render อยู่แล้วด้วย ไม่อย่างนั้น wildcard ใช้ไม่ได้)
+- **DNS** (ที่ผู้ให้บริการโดเมน) เพิ่ม CNAME 3 รายการตามที่หน้า Custom Domains ของ Render แสดง (ใช้ชื่อบริการ .onrender.com ตามที่ Render แสดงจริง):
+
+  | Name | Type | Target |
+  |---|---|---|
+  | `*` | CNAME | `<ชื่อบริการ>.onrender.com` |
+  | `_acme-challenge` | CNAME | `<ชื่อบริการ>.verify.renderdns.com` |
+  | `_cf-custom-hostname` | CNAME | `<ชื่อบริการ>.hostname.renderdns.com` |
+
+  · ลบระเบียน `AAAA` ของโดเมนระหว่างตั้งค่า · ถ้ามีระเบียน CAA ให้เพิ่ม `issue`/`issuewild` สำหรับ `letsencrypt.org` และ `pki.goog`
+  · ถ้าใช้ Cloudflare: ตั้ง Proxy status เป็น **DNS only (เมฆสีเทา)** จน Render ยืนยันและออกใบรับรองแล้ว · SSL/TLS mode = **Full**
+  · โดเมนย่อยที่ตั้ง DNS ไว้แยกอยู่แล้ว (เช่น www) ไม่ได้รับผลกระทบ — ระเบียนที่ระบุชื่อตรงมีผลก่อน wildcard
+- **แอดมิน** → "🗺️ ตัวแทนจังหวัด" → ตาราง 77 จังหวัด → ติ๊ก "โดเมนย่อย" ของจังหวัดที่ต้องการ
+  · เปิดแล้ว + มีตัวแทน: `https://<ชื่อจังหวัด>.agrolinkthai.com` แสดงหน้าเว็บจังหวัด · ปิด/ไม่มีตัวแทน: พาไปหน้า `/province/<ชื่อจังหวัด>` บน www
+  · ปุ่มสมัคร/เข้าสู่ระบบบนโดเมนย่อยพาไป www (บัญชีอยู่ที่โดเมนหลักที่เดียว) · ชื่อที่ไม่ใช่จังหวัด → หน้าแรก www
+- backend อนุญาต CORS เฉพาะโดเมนย่อยที่เป็นชื่อจังหวัดจริง 77 ชื่อ (ไม่ต้องเพิ่ม CORS_ALLOWED_ORIGINS)
+
 **เพิ่มเมื่อ 2026-12-15 (67): Provincial Portal ระยะ 4 ส่วนที่ 3 — ประเภทองค์กรใหม่: ผู้จำหน่ายอาหารทะเล / เนื้อสัตว์ / ผักผลไม้ · บริษัทประกันภัย** —
 ลำดับ: **1) รัน SQL (ต่อจากข้อ 66) → 2) push** (ไม่มีตัวแปร Render ใหม่)
 ```
