@@ -103,6 +103,8 @@ const ROLE_LABEL_TH = {
   Mill: 'โรงสีข้าว',
   RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ',
   FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์',
+  // grant_provincial_agent_p7.sql — ประเภทองค์กรหลัก (ป้ายสำหรับบทบาทที่องค์กรถืออยู่)
+  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
 };
 
 /**

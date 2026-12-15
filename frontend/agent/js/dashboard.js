@@ -326,7 +326,8 @@ async function kpi() {
 const PL_OPEN = ["lead", "meeting", "proposal", "agreement", "activation"];
 const ORG_TYPES = { Cooperative: "สหกรณ์การเกษตร", AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร", InputSupplier: "ร้านปัจจัยการผลิตและปุ๋ย", Mill: "โรงสี",
   RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", RiceBroker: "หยง/นายหน้าข้าวสาร", Buyer: "ผู้รับซื้อ โรงงาน ร้านอาหาร", MarketVenue: "ตลาดค้าส่ง/ตลาดสด",
-  MachineryService: "เครื่องจักรกลการเกษตร", Logistics: "ขนส่งและรถห้องเย็น", Bank: "ธนาคาร", Lender: "ผู้ปล่อยกู้", DryingYardService: "ลานตาก/โกดัง/ไซโล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์" };
+  MachineryService: "เครื่องจักรกลการเกษตร", Logistics: "ขนส่งและรถห้องเย็น", Bank: "ธนาคาร", Lender: "ผู้ปล่อยกู้", DryingYardService: "ลานตาก/โกดัง/ไซโล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์",
+  SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้", InsuranceCompany: "บริษัทประกันภัย" };
 const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "");
 const localInput = (v) => (v ? new Date(new Date(v).getTime() + 7 * 3600e3).toISOString().slice(0, 16) : "");
 const fromLocal = (v) => (v ? new Date(`${v}:00+07:00`).toISOString() : null);

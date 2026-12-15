@@ -34,6 +34,8 @@ const ORG_KYB_STATUSES = ['Pending', 'Verified', 'Rejected'];
 const ORG_TYPE_ROLE_BUNDLE = {
   FarmerAidFund: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
   AgriCommunityEnterprise: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
+  // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — รับซื้อจากเกษตรกร/สหกรณ์ผ่านพอร์ทัลผู้รับซื้อ
+  SeafoodSupplier: ['Buyer'], MeatSupplier: ['Buyer'], ProduceSupplier: ['Buyer'],
 };
 
 // P2 (RAP-T readiness roadmap) — "พันธมิตรเพื่อการผลิต" (Productive
@@ -432,10 +434,7 @@ router.post('/organizations/:id/kyb-status', async (req, res, next) => {
       // kyb_status value, not just 'Verified') so a later reversal (e.g.
       // Verified -> Rejected) revokes all 4 bundled roles together too,
       // rather than leaving a rejected org with live role access.
-      const BUNDLE_ROLE_TYPES_BY_ORG_TYPE = {
-        FarmerAidFund: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
-        AgriCommunityEnterprise: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
-      };
+      const BUNDLE_ROLE_TYPES_BY_ORG_TYPE = ORG_TYPE_ROLE_BUNDLE;
       const bundleRoleTypes = BUNDLE_ROLE_TYPES_BY_ORG_TYPE[rows[0].org_type];
       if (bundleRoleTypes) {
         for (const roleType of bundleRoleTypes) {

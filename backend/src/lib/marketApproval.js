@@ -86,8 +86,8 @@ async function copyTermsToRound(c, parentRoundId, child) {
 /** ประเภทผู้ขายที่ทีมงานเห็นเป็นตัวเลือกแรกตามหมวดของประกาศ RFQ (other = ทุกองค์กร) */
 const RFQ_SELLER_ROLES = {
   input_product: ['InputSupplier', 'FeedSupplier'],
-  produce: ['Mill', 'Cooperative', 'RiceCollector'],
-  processed_good: ['Mill', 'Cooperative', 'InputSupplier', 'FeedSupplier', 'AgriCommunityEnterprise'],
+  produce: ['Mill', 'Cooperative', 'RiceCollector', 'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier'],
+  processed_good: ['Mill', 'Cooperative', 'InputSupplier', 'FeedSupplier', 'AgriCommunityEnterprise', 'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier'],
   machinery_service: ['MachineryService', 'DryingYardService', 'TractorService', 'DroneService', 'HarvesterService', 'TruckService'],
   logistics_transport: ['Logistics'],
   other: null,

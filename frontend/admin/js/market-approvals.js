@@ -19,7 +19,8 @@
   const ERR = { note_required: "ต้องระบุเหตุผลที่ไม่อนุมัติ", invalid_starts_at: "วัน-เวลาเปิดต้องไม่ย้อนหลัง และไม่เกิน 90 วันข้างหน้า", invalid_closes_at: "วัน-เวลาปิดต้องหลังเวลาเปิดอย่างน้อย 5 นาที และเปิดไม่เกิน 30 วัน",
     invalid_invite_org_ids: "เลือกผู้ขายได้ 1–100 ราย", invalid_invited_seller: "มีผู้ขายที่ยังไม่ยืนยันตัวตนหรือบทบาทไม่ตรงกับตลาดนี้", cannot_invite_requester: "เชิญสหกรณ์ผู้ขอเป็นผู้ขายไม่ได้", invite_choose: "เลือกผู้ขายที่จะเชิญอย่างน้อย 1 รายจากตาราง",
     market_setup_incomplete: "ข้อมูลยังไม่ครบ", standard_code_taken: "รหัสมาตรฐานนี้มีอยู่แล้ว", invalid_standard: "ข้อมูลมาตรฐานไม่ถูกต้อง (รหัส/ชื่อ · ลิงก์ต้องขึ้นต้น https://)", request_not_pending: "คำขอนี้ถูกดำเนินการไปแล้ว — โหลดใหม่", rfq_not_open: "ประกาศ RFQ ปิดไปแล้ว อนุมัติไม่ได้", auction_already_exists: "ประกาศนี้มีประมูลอยู่แล้ว", round_not_pending_approval: "รอบนี้ไม่ได้รออนุมัติแล้ว" };
-  const ROLE = { InputSupplier: "ผู้ขายปัจจัยการผลิต", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม/ลาน", AgriCommunityEnterprise: "วิสาหกิจชุมชน", MachineryService: "บริการเครื่องจักร", DryingYardService: "ลานตาก", Logistics: "ขนส่ง", Buyer: "ผู้ซื้อ" };
+  const ROLE = { InputSupplier: "ผู้ขายปัจจัยการผลิต", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม/ลาน", AgriCommunityEnterprise: "วิสาหกิจชุมชน", MachineryService: "บริการเครื่องจักร", DryingYardService: "ลานตาก", Logistics: "ขนส่ง", Buyer: "ผู้ซื้อ",
+    SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์", ProduceSupplier: "ผู้จำหน่ายผักผลไม้" };
   let SEQ = 0;
   const pad = (n) => String(n).padStart(2, "0");
   /** ค่าสำหรับ input datetime-local (เวลาเครื่องผู้ใช้ = เวลาไทยของทีมงาน) */

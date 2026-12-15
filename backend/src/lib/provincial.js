@@ -13,6 +13,8 @@ const ORG_TYPE_TH = {
   MarketVenue: 'ตลาดค้าส่ง/ตลาดสด', MachineryService: 'เครื่องจักรกลการเกษตร', TractorService: 'บริการรถไถ', DroneService: 'บริการโดรน',
   HarvesterService: 'บริการรถเกี่ยว', TruckService: 'บริการรถบรรทุก', DryingYardService: 'ลานตาก/โกดัง/ไซโล', Logistics: 'ขนส่งและรถห้องเย็น',
   ProvincialAgent: 'ตัวแทน AgroLink ประจำจังหวัด',
+  // ระยะ 4 (grant_provincial_agent_p7.sql)
+  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
 };
 const LIVE = ['pilot', 'active'];            // เห็นข้อมูลและทำงานได้
 const HOLDING = ['pilot', 'active', 'suspended'];

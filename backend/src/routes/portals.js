@@ -60,7 +60,11 @@ const ROLE_PORTALS = {
   SavingsCooperative: ['savingscoop'],
   CreditUnion: ['savingscoop'],
   ProvincialAgent: ['agent'],
+  // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — พอร์ทัลผู้รับซื้อ (ได้บทบาท Buyer พร้อม KYB) · บริษัทประกันภัยยังไม่มีพอร์ทัลเฉพาะ
+  SeafoodSupplier: ['buyer'], MeatSupplier: ['buyer'], ProduceSupplier: ['buyer'],
 };
+/** ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ — หน้าเข้าสู่ระบบแสดงข้อความที่ถูกต้องแทน "รออนุมัติ" */
+const NO_PORTAL_TYPES = ['InsuranceCompany'];
 // portals whose backend accepts a staff (organization_member) login
 const STAFF_PORTALS = {
   coop: 'Cooperative', dairy: 'Cooperative', lender: 'Lender', logistics: 'Logistics', machinery: null, dryingyard: 'DryingYardService',
@@ -121,7 +125,7 @@ router.get('/', async (req, res, next) => {
       }
       if (subjectType === 'organization') {
         const { org, portals } = await orgPortals(c, subjectId);
-        return { display_name: org ? org.org_name : null, kyb_status: org ? org.kyb_status : null, portals };
+        return { display_name: org ? org.org_name : null, kyb_status: org ? org.kyb_status : null, org_type: org ? org.org_type : null, portals };
       }
       if (subjectType === 'organization_member') {
         const m = (await c.query(
@@ -148,7 +152,8 @@ router.get('/', async (req, res, next) => {
     const portals = Object.entries(result.portals)
       .sort((a, b) => STATUS_RANK[b[1] === 'ready' ? 'Verified' : 'Pending'] - STATUS_RANK[a[1] === 'ready' ? 'Verified' : 'Pending'])
       .map(([key, status]) => ({ key, status, ...PORTALS[key] }));
-    return res.json({ subject_type: subjectType, display_name: result.display_name, org_name: result.org_name || null, kyb_status: result.kyb_status || null, portals });
+    return res.json({ subject_type: subjectType, display_name: result.display_name, org_name: result.org_name || null, kyb_status: result.kyb_status || null,
+      org_type: result.org_type || null, no_portal_type: NO_PORTAL_TYPES.includes(result.org_type), portals });
   } catch (err) {
     return next(err);
   }

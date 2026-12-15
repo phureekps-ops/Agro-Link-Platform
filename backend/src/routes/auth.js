@@ -82,6 +82,9 @@ const ORG_SELF_REGISTER_TYPES = [
   // Added 2026-12-15 — ตัวแทน AgroLink ประจำจังหวัด (grant_provincial_agent_p1.sql, routes/provincialAgent.js):
   //   สมัครและผ่าน KYB แบบองค์กรอื่น · ทีมงานมอบเขตจังหวัดในหน้าแอดมินก่อนใช้พอร์ทัลตัวแทน
   'ProvincialAgent',
+  // Added 2026-12-15 — 12 กลุ่มธุรกิจของ Provincial Portal SDS (grant_provincial_agent_p7.sql):
+  //   ผู้จำหน่ายอาหารทะเล / เนื้อสัตว์ / ผักผลไม้ (อนุมัติแล้วได้บทบาทผู้รับซื้อด้วย — ดู admin.js ORG_TYPE_ROLE_BUNDLE) · บริษัทประกันภัย
+  'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier', 'InsuranceCompany',
 ];
 
 // Added 2026-09-06, three explicit requests in sequence: first Buyer,
