@@ -104,6 +104,7 @@
           <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
+          <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ ตัวแทนจังหวัด (Provincial Portal)</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
@@ -1035,6 +1036,15 @@
     <div id="fairList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="provincial-agents" style="display:none;">
+    <div class="section-title">🗺️ ตัวแทน AgroLink ประจำจังหวัด</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      1 จังหวัดมีตัวแทน 1 ราย ตัวแทน 1 รายถือได้หลายจังหวัด · ตัวแทนต้องผ่าน KYB และบทบาท "ตัวแทน AgroLink ประจำจังหวัด" ก่อน (หน้า KYC / KYB) ·
+      สิ้นสุดเขต = ลิงก์ชวนของจังหวัดปิด และหน้าเว็บจังหวัดถูกล้างให้ตัวแทนรายใหม่
+    </p>
+    <div id="provincialAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="transport-pricing" style="display:none;">
     <div class="section-title">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง (Transport Network)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1357,5 +1367,6 @@
   <script src="js/market-approvals.js"></script>
   <script src="js/market-standards.js"></script>
   <script src="js/transport-pricing.js"></script>
+  <script src="js/provincial-agents.js"></script>
 </body>
 </html>

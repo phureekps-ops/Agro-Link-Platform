@@ -79,6 +79,9 @@ const ORG_SELF_REGISTER_TYPES = [
   //   ต้องแจ้งเลขทะเบียนสหกรณ์ · รอทีมงานอนุมัติ KYB เหมือนประเภทอื่น (หน้า KYB แสดงผลจับคู่กับทะเบียนสหกรณ์ล่วงหน้า) ·
   //   อนุมัติแล้วเข้าพอร์ทัลสหกรณ์ครั้งแรก = เริ่มทดลองตามแพ็กเกจ T1 · POST /admin/cooperatives (ทีมงานจัดตั้งเอง) ยังใช้ได้ตามเดิม
   'Cooperative',
+  // Added 2026-12-15 — ตัวแทน AgroLink ประจำจังหวัด (grant_provincial_agent_p1.sql, routes/provincialAgent.js):
+  //   สมัครและผ่าน KYB แบบองค์กรอื่น · ทีมงานมอบเขตจังหวัดในหน้าแอดมินก่อนใช้พอร์ทัลตัวแทน
+  'ProvincialAgent',
 ];
 
 // Added 2026-09-06, three explicit requests in sequence: first Buyer,
@@ -95,6 +98,7 @@ const ORG_SELF_REGISTER_TYPES = [
 // this line changed to name only the types that still need it.
 const ORG_TYPES_REQUIRING_LOCATION = ORG_SELF_REGISTER_TYPES;
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
+const provincial = require('../lib/provincial');
 /** เลขทะเบียนสหกรณ์สำหรับเทียบซ้ำ: ตัดช่องว่าง/จุด ตัวพิมพ์เล็ก */
 const coopRegKey = (v) => String(v || '').replace(/[\s.]/g, '').toLowerCase();
 const ORG_REGISTER_CONSTRAINT_ERRORS = {
@@ -263,6 +267,8 @@ router.post('/register', async (req, res, next) => {
     // ไม่บังคับ: [{ org_id, member_no?, farmer_note? }] สูงสุด 5 — เกษตรกรแจ้งว่าเป็นสมาชิกสหกรณ์/หน่วยงาน
     // (สถานะ "รอหน่วยงานยืนยัน" — ดู grant_membership_claim.sql)
     memberships,
+    // ไม่บังคับ: รหัสลิงก์ชวนสมัครของตัวแทนจังหวัด (grant_provincial_agent_p1.sql) — รหัสผิด/ปิดแล้ว = ข้าม ไม่ทำให้การสมัครล้ม
+    referral_code: referralCode,
   } = req.body || {};
 
   if (!fullName || !phone || !nationalId || !regionCode || !districtCode) {
@@ -319,6 +325,7 @@ router.post('/register', async (req, res, next) => {
         const row = await membership.createClaim(client, newFarmerId, claim, 'registration');
         await logAccess(client, 'write', 'identity.membership_claim', row.claim_id);
       }
+      await provincial.recordReferral(client, 'farmer', newFarmerId, referralCode, regionCode);
       await client.query('COMMIT');
       return newFarmerId;
       } catch (e) {
@@ -415,6 +422,7 @@ router.post('/org-register', async (req, res, next) => {
     cooperative_registration_no: coopRegNoRaw,
     member_count_reported: memberCountRaw,
     notify_email: notifyEmailRaw,
+    referral_code: referralCode,
   } = req.body || {};
   // อีเมลรับแจ้งเตือน (ไม่บังคับ) เช่น แจ้งเปิดตลาดประมูล — grant_market_open_schedule.sql
   const notifyEmail = String(notifyEmailRaw || '').trim().toLowerCase() || null;
@@ -520,6 +528,8 @@ router.post('/org-register', async (req, res, next) => {
 
         await client.query('SELECT security.set_session_context($1, $2)', ['organization', newOrgId]);
         await logAccess(client, 'write', 'identity.organization', newOrgId);
+        // ลิงก์ชวนสมัครของตัวแทนจังหวัด (ไม่บังคับ · ตัวแทนชวนตัวแทนด้วยกันไม่นับ)
+        if (orgType !== 'ProvincialAgent') await provincial.recordReferral(client, 'organization', newOrgId, referralCode, regionCode);
 
         await client.query('COMMIT');
         return newOrgId;

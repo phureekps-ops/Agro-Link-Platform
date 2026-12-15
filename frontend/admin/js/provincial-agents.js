@@ -1,0 +1,116 @@
+// ตัวแทน AgroLink ประจำจังหวัด — ส่วนกลาง (backend /admin/provincial/* · grant_provincial_agent_p1.sql)
+// มอบเขต (1 จังหวัด 1 ราย · 1 รายหลายจังหวัด) · เปลี่ยนสถานะ นำร่อง/ใช้งาน/ระงับ/สิ้นสุด · อนุมัติ/ตีกลับหน้าเว็บจังหวัด
+// โหลดหลัง js/dashboard.js (ใช้ AgroLinkAdminAPI, escapeHtml, toast)
+(function provincialAgents() {
+  const el = document.getElementById("provincialAdmin");
+  if (!el) return;
+  const ST = { pilot: ["นำร่อง", "status-pending"], active: ["ใช้งาน", "status-approved"], suspended: ["ระงับชั่วคราว", "status-declined"] };
+  const NEXT = { pilot: [["active", "เปิดใช้งาน"], ["suspended", "ระงับ"], ["ended", "สิ้นสุด"]], active: [["suspended", "ระงับ"], ["ended", "สิ้นสุด"]],
+    suspended: [["active", "เปิดคืน"], ["ended", "สิ้นสุด"]] };
+  const PAGE = { draft: "ร่าง", pending: "รอตรวจ", published: "เผยแพร่", rejected: "ตีกลับ" };
+  const ERR = { province_taken: "จังหวัดนี้มีตัวแทนแล้ว — สิ้นสุดเขตเดิมก่อน", agent_not_verified: "ตัวแทนยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
+    invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
+  const FIELD = { province_code: "จังหวัด", agent_org_id: "ตัวแทน", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
+  const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
+  const num = (v) => Number(v || 0).toLocaleString("th-TH");
+  const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const SITE = new URL("../", window.location.href).href;
+  const provinceUrl = (slug) => (["localhost", "127.0.0.1"].includes(window.location.hostname) ? `${SITE}province.html?p=${slug}` : `${SITE}province/${slug}`);
+  let filter = "";
+
+  async function load() {
+    try {
+      const [pv, ag, pages] = await Promise.all([
+        AgroLinkAdminAPI.get("/admin/provincial/provinces"),
+        AgroLinkAdminAPI.get("/admin/provincial/agents"),
+        AgroLinkAdminAPI.get("/admin/provincial/pages?status=pending"),
+      ]);
+      const ready = ag.agents.filter((a) => a.ready);
+      const assigned = pv.provinces.filter((p) => p.territory_id);
+      const rows = pv.provinces.filter((p) => (filter === "open" ? p.territory_id : filter === "none" ? !p.territory_id : true));
+      el.innerHTML = `
+        <div class="summary-grid" style="margin-bottom:14px;">
+          <div class="stat-card"><div class="label">จังหวัดที่มีตัวแทน</div><div class="value">${num(assigned.length)} / ${num(pv.provinces.length)}</div></div>
+          <div class="stat-card"><div class="label">ตัวแทนพร้อมรับเขต</div><div class="value">${num(ready.length)}</div><div class="sub">ผ่าน KYB + บทบาท · รอตรวจอีก ${num(ag.agents.length - ready.length)}</div></div>
+          <div class="stat-card"><div class="label">หน้าเว็บรอตรวจ</div><div class="value">${num(pages.pages.length)}</div></div>
+        </div>
+        ${pages.pages.length ? `<div class="section-title" style="font-size:16px;">🌐 หน้าเว็บจังหวัดรอตรวจ</div>${pages.pages.map((p) => `<div class="item-card">
+          <div class="row"><span class="title">${escapeHtml(p.province_name_th)} · ${escapeHtml(p.agent_name || "")}</span><span class="badge status-active">รอตรวจ</span></div>
+          <div class="detail-line"><strong>${escapeHtml(p.draft.headline || "")}</strong></div>
+          <div class="detail-line" style="white-space:pre-line;">${escapeHtml(p.draft.about || "")}</div>
+          <div class="detail-line muted">${["office_address", "phone", "email", "line_id", "facebook_url"].filter((k) => p.draft[k]).map((k) => escapeHtml(p.draft[k])).join(" · ")}</div>
+          ${p.published ? `<div class="detail-line muted">ฉบับที่เผยแพร่อยู่: ${escapeHtml(p.published.headline || "")}</div>` : ""}
+          <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-approve="${p.province_code}">อนุมัติเผยแพร่</button>
+            <input data-reject-note="${p.province_code}" maxlength="500" placeholder="เหตุผลที่ตีกลับ" style="max-width:280px;">
+            <button type="button" class="btn btn-decline btn-sm" data-reject="${p.province_code}">ตีกลับ</button></div></div>`).join("")}` : ""}
+        <div class="section-title" style="font-size:16px;">📍 77 จังหวัด</div>
+        <div class="filter-bar"><div class="field"><label>แสดง</label><select id="pvFilter">
+          <option value="" ${filter === "" ? "selected" : ""}>ทุกจังหวัด</option><option value="open" ${filter === "open" ? "selected" : ""}>มีตัวแทนแล้ว</option>
+          <option value="none" ${filter === "none" ? "selected" : ""}>ยังไม่มีตัวแทน</option></select></div></div>
+        <div class="panel" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13.5px;">
+          <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:6px;">จังหวัด</th><th>ตัวแทน / สถานะ</th><th style="text-align:right;">องค์กร</th>
+            <th style="text-align:right;">เกษตรกร</th><th style="text-align:right;">สมัครผ่านลิงก์</th><th>หน้าเว็บ</th><th>จัดการ</th></tr></thead>
+          <tbody>${rows.map((p) => `<tr style="border-top:1px solid #eef0ee;" data-pv="${p.province_code}">
+            <td style="padding:6px;"><a href="${provinceUrl(p.slug)}" target="_blank" rel="noopener">${escapeHtml(p.province_name_th)}</a><div class="muted" style="font-size:12px;">${escapeHtml(p.region_th)}</div></td>
+            <td>${p.territory_id ? `${escapeHtml(p.agent_name)} <span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span><div class="muted" style="font-size:12px;">ตั้งแต่ ${escapeHtml(p.starts_on)}${p.ends_on ? ` ถึง ${escapeHtml(p.ends_on)}` : ""}${p.contract_no ? ` · ${escapeHtml(p.contract_no)}` : ""}</div>` : '<span class="muted">–</span>'}</td>
+            <td style="text-align:right;">${num(p.organizations)}</td><td style="text-align:right;">${num(p.farmers)}</td><td style="text-align:right;">${p.territory_id ? num(p.referrals) : "–"}</td>
+            <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}</td>
+            <td>${p.territory_id
+    ? `<select data-next="${p.territory_id}" style="max-width:130px;"><option value="">เปลี่ยนสถานะ…</option>${NEXT[p.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`
+    : `<button type="button" class="btn btn-ghost btn-sm" data-assign="${p.province_code}">มอบเขต</button>`}</td></tr>
+            <tr data-form="${p.province_code}" style="display:none;"><td colspan="7" style="padding:8px 6px 14px;"><div class="form-grid">
+              <div class="field"><label>ตัวแทน</label><select data-f="agent_org_id"><option value="">— เลือกตัวแทน —</option>${ready.map((a) => `<option value="${a.org_id}">${escapeHtml(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>
+              <div class="field"><label>สถานะเริ่มต้น</label><select data-f="status"><option value="pilot">นำร่อง</option><option value="active">ใช้งาน</option></select></div>
+              <div class="field"><label>วันเริ่ม</label><input type="date" data-f="starts_on" value="${today()}"></div>
+              <div class="field"><label>วันสิ้นสุดสัญญา (ไม่บังคับ)</label><input type="date" data-f="ends_on"></div>
+              <div class="field"><label>เลขที่สัญญา</label><input data-f="contract_no" maxlength="60"></div>
+              <div class="field"><label>หมายเหตุ</label><input data-f="note" maxlength="500"></div></div>
+              <button type="button" class="btn btn-primary btn-sm" data-assign-save="${p.province_code}">บันทึกการมอบเขต</button>
+              ${ready.length ? "" : '<span class="detail-line muted"> ยังไม่มีตัวแทนที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+    } catch (err) { el.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
+  }
+
+  el.addEventListener("change", async (e) => {
+    if (e.target.id === "pvFilter") { filter = e.target.value; load(); return; }
+    const s = e.target.closest("[data-next]");
+    if (!s || !s.value) return;
+    const to = s.value;
+    let note = null;
+    if (to === "ended") {
+      note = window.prompt("เหตุผลที่สิ้นสุดเขต (ลิงก์ชวนของจังหวัดนี้จะปิด และหน้าเว็บจังหวัดจะถูกล้าง)"); // eslint-disable-line no-alert
+      if (!note) { s.value = ""; return; }
+    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?`)) { s.value = ""; return; } // eslint-disable-line no-alert
+    try {
+      await AgroLinkAdminAPI.post(`/admin/provincial/territories/${s.dataset.next}/status`, { status: to, note });
+      toast("เปลี่ยนสถานะแล้ว"); load();
+    } catch (err) { toast(errText(err), true); s.value = ""; }
+  });
+  el.addEventListener("click", async (e) => {
+    const t = e.target;
+    const a = t.closest("[data-assign]");
+    if (a) { const f = el.querySelector(`[data-form="${a.dataset.assign}"]`); f.style.display = f.style.display === "none" ? "" : "none"; return; }
+    const sv = t.closest("[data-assign-save]");
+    const ap = t.closest("[data-approve]");
+    const rj = t.closest("[data-reject]");
+    try {
+      if (sv) {
+        const code = sv.dataset.assignSave;
+        const f = el.querySelector(`[data-form="${code}"]`);
+        const body = { province_code: code };
+        f.querySelectorAll("[data-f]").forEach((i) => { if (i.value.trim()) body[i.dataset.f] = i.value.trim(); });
+        await AgroLinkAdminAPI.post("/admin/provincial/territories", body);
+        toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้ตัวแทน");
+      } else if (ap) {
+        await AgroLinkAdminAPI.post(`/admin/provincial/pages/${ap.dataset.approve}/approve`, {});
+        toast("อนุมัติแล้ว — หน้าเว็บจังหวัดเผยแพร่ฉบับใหม่");
+      } else if (rj) {
+        const note = el.querySelector(`[data-reject-note="${rj.dataset.reject}"]`).value.trim();
+        if (note.length < 2) { toast("กรอกเหตุผลที่ตีกลับ", true); return; }
+        await AgroLinkAdminAPI.post(`/admin/provincial/pages/${rj.dataset.reject}/reject`, { note });
+        toast("ตีกลับแล้ว");
+      } else return;
+      load();
+    } catch (err) { toast(errText(err), true); }
+  });
+  document.querySelectorAll('[data-page="provincial-agents"]').forEach((b) => b.addEventListener("click", load));
+}());

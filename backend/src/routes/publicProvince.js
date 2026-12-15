@@ -1,0 +1,74 @@
+const express = require('express');
+
+const { withServiceRole } = require('../db/pool');
+const PV = require('../lib/provincial');
+
+/**
+ * หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · db/grant_provincial_agent_p1.sql) · mount ที่ /public/provinces · ไม่ต้องเข้าสู่ระบบ
+ *   GET /public/provinces          77 จังหวัด + เปิดแล้วหรือยัง (มีตัวแทนนำร่อง/ใช้งาน)
+ *   GET /public/provinces/:slug    ตัวแทน เนื้อหาที่ส่วนกลางอนุมัติแล้ว ตัวเลขรวม สหกรณ์ที่ผ่าน KYB (ล่าสุด 30 แห่ง + จำนวน) และรหัสลิงก์สมัครของหน้าเว็บ
+ *   แสดงเฉพาะตัวเลขรวมและชื่อองค์กร — ไม่มีข้อมูลรายบุคคล
+ */
+const router = express.Router();
+const send = (res, next, err) => (err && err.body && Number.isInteger(err.status) ? res.status(err.status).json(err.body) : next(err));
+
+router.get('/', async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(await withServiceRole(async (c) => {
+      const rows = (await c.query(
+        `SELECT p.slug, p.province_name_th, p.region_th, (t.territory_id IS NOT NULL) AS open, a.org_name AS agent_name
+           FROM registry.province p
+           LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND t.status IN ('pilot', 'active')
+           LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
+          ORDER BY p.region_th, p.province_name_th`,
+      )).rows;
+      return { provinces: rows };
+    }));
+  } catch (err) { send(res, next, err); }
+});
+
+router.get('/:slug', async (req, res, next) => {
+  const slug = PV.str(req.params.slug).toLowerCase();
+  if (!/^[a-z-]{2,40}$/.test(slug)) return res.status(404).json({ error: 'province_not_found' });
+  try {
+    res.set('Cache-Control', 'public, max-age=120');
+    return res.json(await withServiceRole(async (c) => {
+      const p = await PV.provinceBySlug(c, slug);
+      if (!p) throw PV.httpErr(404, 'province_not_found');
+      const t = (await c.query(
+        `SELECT t.agent_org_id, a.org_name FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
+          WHERE t.province_code = $1 AND t.status IN ('pilot', 'active')`, [p.province_code],
+      )).rows[0] || null;
+      const page = t ? (await c.query('SELECT published, published_at FROM provincial.page WHERE province_code = $1', [p.province_code])).rows[0] : null;
+      const s = await PV.stats(c, p);
+      // ชื่อสหกรณ์ที่ใช้ AgroLink — แสดงล่าสุด 30 แห่ง + จำนวนทั้งหมด
+      const coops = (await c.query(
+        `SELECT org_name FROM identity.organization WHERE region_code = $1 AND org_type = 'Cooperative' AND kyb_status = 'Verified'
+          ORDER BY created_at DESC, org_name LIMIT 30`, [p.iso_code],
+      )).rows.map((r) => r.org_name);
+      const coopRow = s.organizations.by_type.find((r) => r.org_type === 'Cooperative');
+      const invite = t ? (await c.query(
+        'SELECT code FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default AND active', [t.agent_org_id, p.province_code],
+      )).rows[0] : null;
+      return {
+        province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
+        open: Boolean(t),
+        agent: t ? { org_name: t.org_name } : null,
+        page: page && page.published ? { ...page.published, published_at: page.published_at } : null,
+        stats: {
+          organizations: s.organizations.verified,
+          by_type: s.organizations.by_type.filter((r) => r.verified > 0).map((r) => ({ label: r.label, count: r.verified })),
+          farmers: s.farmers.total,
+          coops_official: s.coops.official, coops_joined: s.coops.joined,
+          orders: s.marketplace.orders,
+        },
+        coops,
+        coops_total: coopRow ? coopRow.verified : 0,
+        invite_code: invite ? invite.code : null,
+      };
+    }));
+  } catch (err) { return send(res, next, err); }
+});
+
+module.exports = router;

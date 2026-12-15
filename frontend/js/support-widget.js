@@ -44,6 +44,7 @@
     "agrolink_machinery_session",
     "agrolink_marketvenue_session",
     "agrolink_villagefund_session",
+    "agrolink_agent_session",
   ];
 
   function getSupportAccessToken() {

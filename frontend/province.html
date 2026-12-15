@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink ประจำจังหวัด</title>
+<meta name="description" content="AgroLink ประจำจังหวัด — เครือข่ายสหกรณ์ เกษตรกร ร้านค้า โรงสี ตลาด และผู้ให้บริการในจังหวัด" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<!-- หน้าเดียวรองรับทั้ง /province และ /province/<ชื่อจังหวัด> (rewrite บน Render) จึงใช้ path แบบเต็มจากราก -->
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+  /* หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · backend /public/provinces · grant_provincial_agent_p1.sql) */
+  .pv-hero { background:linear-gradient(135deg, #14532d, #1f7a3a); color:#fff; border-radius:16px; padding:28px 24px; margin-bottom:18px; }
+  .pv-hero h1 { margin:0 0 6px; font-size:26px; }
+  .pv-hero p { margin:0; opacity:.92; }
+  .pv-join { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  .pv-join a { background:#fff; color:#14532d; padding:10px 16px; border-radius:10px; font-weight:700; text-decoration:none; }
+  .pv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
+  .pv-prov { display:block; padding:12px 14px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; text-decoration:none; color:#1f2937; }
+  .pv-prov.open { border-color:#1f7a3a; box-shadow:0 0 0 1px #1f7a3a inset; }
+  .pv-prov .nm { font-weight:700; }
+  .pv-prov .sub { font-size:12.5px; color:#6b7280; }
+  .pv-coops { columns:2 260px; font-size:14px; }
+  .pv-coops div { break-inside:avoid; padding:3px 0; }
+  .pv-about { white-space:pre-line; }
+  #pv .summary-grid { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
+  #pv .panel .pv-grid { grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🗺️</span><a href="/index.html" style="color:inherit; text-decoration:none;">AgroLink</a><span id="crumb"> — ประจำจังหวัด</span></div>
+    <div class="who"><a href="/login.html" class="logout-btn" style="text-decoration:none;">เข้าสู่ระบบ</a></div>
+  </header>
+  <div class="container" id="pv"><div class="loading-line">กำลังโหลด…</div></div>
+  <script src="/js/api.js"></script>
+  <script>
+  (function () {
+    const el = document.getElementById("pv");
+    const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const num = (v) => Number(v || 0).toLocaleString("th-TH");
+    const m = window.location.pathname.match(/^\/province\/([a-z-]+)\/?$/);
+    const slug = m ? m[1] : (new URLSearchParams(window.location.search).get("p") || "");
+    const pretty = /^\/province(\/|$)/.test(window.location.pathname);
+    const link = (s) => (pretty ? `/province/${s}` : `/province.html?p=${s}`);
+    const home = pretty ? "/province" : "/province.html";
+
+    async function getJson(path) {
+      const r = await fetch(`${API_BASE}${path}`);
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }
+
+    async function list() {
+      document.title = "AgroLink ประจำจังหวัด — 77 จังหวัด";
+      const d = await getJson("/public/provinces");
+      const regions = [...new Set(d.provinces.map((p) => p.region_th))];
+      const open = d.provinces.filter((p) => p.open).length;
+      el.innerHTML = `
+        <div class="pv-hero"><h1>AgroLink ประจำจังหวัด</h1>
+          <p>เครือข่ายสหกรณ์ เกษตรกร ร้านค้า โรงสี ตลาด และผู้ให้บริการขนส่งในแต่ละจังหวัด · เปิดแล้ว ${num(open)} จาก ${num(d.provinces.length)} จังหวัด</p>
+          <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a></div></div>
+        ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
+          <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${link(p.slug)}">
+            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div></a>`).join("")}</div>`).join("")}`;
+    }
+
+    async function detail() {
+      let d;
+      try { d = await getJson(`/public/provinces/${encodeURIComponent(slug)}`); } catch (e) {
+        el.innerHTML = `<div class="empty-state">ไม่พบจังหวัดนี้ — <a href="${home}">ดูทุกจังหวัด</a></div>`; return;
+      }
+      const name = d.province.name_th;
+      document.title = `AgroLink ${name}`;
+      document.getElementById("crumb").innerHTML = ` — <a href="${home}" style="color:inherit;">ประจำจังหวัด</a> — ${esc(name)}`;
+      const pg = d.page || {};
+      const ref = d.invite_code ? `?ref=${encodeURIComponent(d.invite_code)}` : "";
+      const contacts = [pg.office_address ? `📍 ${esc(pg.office_address)}` : "", pg.phone ? `📞 <a href="tel:${esc(pg.phone.replace(/[\s-]/g, ""))}">${esc(pg.phone)}</a>` : "",
+        pg.email ? `✉️ <a href="mailto:${esc(pg.email)}">${esc(pg.email)}</a>` : "", pg.line_id ? `LINE: ${esc(pg.line_id)}` : "",
+        pg.facebook_url ? `<a href="${esc(pg.facebook_url)}" target="_blank" rel="noopener">Facebook</a>` : ""].filter(Boolean);
+      const card = (label, value, sub) => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+      el.innerHTML = `
+        <div class="pv-hero"><h1>${esc(pg.headline || `AgroLink ${name}`)}</h1>
+          <p>${d.open ? `ตัวแทน AgroLink ประจำจังหวัด${esc(name)}: <strong>${esc(d.agent.org_name)}</strong>` : `จังหวัด${esc(name)} ยังไม่มีตัวแทน AgroLink — สมัครใช้งานกับส่วนกลางได้ตามปกติ`}</p>
+          <div class="pv-join"><a href="/register.html${ref}">สมัครสมาชิกเกษตรกร</a><a href="/register-provider.html${ref}">สมัครองค์กร/ร้านค้า/สหกรณ์</a>
+            ${d.open ? "" : '<a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a>'}</div></div>
+        ${pg.about || contacts.length ? `<div class="panel" style="margin-bottom:16px;">${pg.about ? `<div class="pv-about">${esc(pg.about)}</div>` : ""}
+          ${contacts.length ? `<div class="detail-line" style="margin-top:8px;">${contacts.join(" · ")}</div>` : ""}</div>` : ""}
+        <div class="summary-grid">
+          ${card("องค์กรที่ผ่านการตรวจสอบ", num(d.stats.organizations))}
+          ${card("เกษตรกรที่ลงทะเบียน", num(d.stats.farmers))}
+          ${card("สหกรณ์ในระบบ", `${num(d.stats.coops_joined)}${d.stats.coops_official ? ` / ${num(d.stats.coops_official)}` : ""}`, d.stats.coops_official ? "จากทะเบียนสหกรณ์ที่ยังดำเนินกิจการ" : "")}
+          ${card("คำสั่งซื้อที่ส่งมอบแล้ว", num(d.stats.orders))}
+        </div>
+        ${d.stats.by_type.length ? `<div class="section-title" style="font-size:17px;">เครือข่ายธุรกิจในจังหวัด</div>
+          <div class="panel"><div class="pv-grid">${d.stats.by_type.map((r) => `<div><div style="font-weight:700;">${num(r.count)}</div><div class="detail-line muted" style="margin:0;">${esc(r.label)}</div></div>`).join("")}</div></div>` : ""}
+        ${d.coops.length ? `<div class="section-title" style="font-size:17px;">สหกรณ์ที่ใช้ AgroLink (${num(d.coops_total)} แห่ง)</div><div class="panel"><div class="pv-coops">${d.coops.map((c) => `<div>🤝 ${esc(c)}</div>`).join("")}</div>
+          ${d.coops_total > d.coops.length ? `<div class="detail-line muted" style="margin-top:6px;">แสดง ${num(d.coops.length)} แห่งที่เข้าร่วมล่าสุด และอีก ${num(d.coops_total - d.coops.length)} แห่ง</div>` : ""}</div>` : ""}
+        <div class="detail-line muted" style="margin-top:18px;"><a href="${home}">← ดูทุกจังหวัด</a></div>`;
+    }
+
+    (slug ? detail() : list()).catch(() => { el.innerHTML = '<div class="empty-state">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง</div>'; });
+  }());
+  </script>
+</body>
+</html>

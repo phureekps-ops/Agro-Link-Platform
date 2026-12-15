@@ -26,6 +26,25 @@
  * added on 2026-12-04 for the export-rice market (หยงดิจิทัล) — both land on
  * frontend/ricetrade/, see backend/src/routes/ricetrade.js.)
  */
+// รหัสลิงก์ชวนสมัครของตัวแทน AgroLink ประจำจังหวัด (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
+const REFERRAL_CODE = (() => {
+  const q = (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase();
+  try {
+    if (/^[A-Z0-9]{6,12}$/.test(q)) sessionStorage.setItem("agrolink_ref", q);
+    return sessionStorage.getItem("agrolink_ref") || "";
+  } catch (e) { return /^[A-Z0-9]{6,12}$/.test(q) ? q : ""; }
+})();
+(() => {
+  const form = document.getElementById("registerForm");
+  if (!REFERRAL_CODE || !form) return;
+  const note = document.createElement("div");
+  note.className = "hint";
+  note.style.margin = "0 0 12px";
+  note.textContent = `สมัครผ่านลิงก์ของตัวแทน AgroLink ประจำจังหวัด (รหัส ${REFERRAL_CODE})`;
+  form.prepend(note);
+})();
+
+
 const API_BASE = (["localhost", "127.0.0.1"].includes(window.location.hostname))
   ? "http://localhost:4000"
   : "https://agrolink-backend-vhv6.onrender.com";
@@ -72,6 +91,7 @@ const ORG_TYPE_LABEL = {
   AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร",
   SavingsCooperative: "สหกรณ์ออมทรัพย์",
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
+  ProvincialAgent: "ตัวแทน AgroLink ประจำจังหวัด",
 };
 
 // The role_types that share the machinery portal's rate card/routes —
@@ -211,6 +231,7 @@ registerForm.addEventListener("submit", async (e) => {
         cooperative_registration_no: coopRegNo || undefined,
         member_count_reported: coopMembers === "" ? undefined : Number(coopMembers),
         notify_email: notifyEmail || undefined,
+        referral_code: REFERRAL_CODE || undefined,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -271,6 +292,8 @@ registerForm.addEventListener("submit", async (e) => {
       // สินเชื่อระหว่างสหกรณ์ (backend/src/routes/coopLending.js /savings/*)
       SavingsCooperative: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
       CreditUnion: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
+      // ตัวแทนจังหวัด (grant_provincial_agent_p1.sql) — ทีมงานอนุมัติ KYB แล้วมอบเขตจังหวัด
+      ProvincialAgent: { sessionKey: "agrolink_agent_session", dashboardUrl: "agent/dashboard.html" },
     };
     const portal = PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }

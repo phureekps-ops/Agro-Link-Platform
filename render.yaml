@@ -126,6 +126,14 @@ services:
     rootDir: frontend
     buildCommand: echo "no build step needed"
     staticPublishPath: .
+    # หน้าเว็บจังหวัด /province และ /province/<ชื่อจังหวัด> ใช้ไฟล์เดียว province.html (grant_provincial_agent_p1.sql)
+    routes:
+      - type: rewrite
+        source: /province
+        destination: /province.html
+      - type: rewrite
+        source: /province/*
+        destination: /province.html
     # security headers ของหน้าเว็บ (2026-11-30) — ไม่ใส่ CSP เพราะหน้าเว็บใช้สคริปต์ inline จำนวนมาก
     headers:
       - path: /*

@@ -35,6 +35,7 @@ const PORTALS = {
   savingscoop: { name_th: 'สหกรณ์ออมทรัพย์ / เครดิตยูเนี่ยน', desc_th: 'ตลาดสินเชื่อระหว่างสหกรณ์ — ยื่นข้อเสนอให้กู้ จ่ายตรงถึงผู้ขายตามหลักฐาน', icon: '🏦', url: 'savingscoop/dashboard.html', storage_key: 'agrolink_savingscoop_session' },
   biomassbuyer: { name_th: 'ผู้รับซื้อชีวมวล', desc_th: 'ระบุชนิดชีวมวลและสเปคที่ต้องการ', icon: '🏭', url: 'biomassbuyer/dashboard.html', storage_key: 'agrolink_biomassbuyer_session' },
   dairypartner: { name_th: 'คู่ค้าโคนม', desc_th: 'โรงงานแปรรูปนม ตลาดนมส่วนเกิน ผู้ขายอาหารสัตว์ สัตวแพทย์', icon: '🥛', url: 'dairy-partner.html', storage_key: 'agrolink_dairy_partner_session' },
+  agent: { name_th: 'ตัวแทน AgroLink ประจำจังหวัด', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
   gov: { name_th: 'เจ้าหน้าที่ภาครัฐ', desc_th: 'ติดตามข้อมูลระดับพื้นที่และนโยบาย', icon: '🏛️', url: 'gov/dashboard.html', storage_key: 'agrolink_gov_session' },
   oae: { name_th: 'สำนักงานเศรษฐกิจการเกษตร (สศก.)', desc_th: 'ข้อมูลเศรษฐกิจการเกษตรและราคาสินค้า', icon: '📊', url: 'oae/dashboard.html', storage_key: 'agrolink_oae_session' },
 };
@@ -58,6 +59,7 @@ const ROLE_PORTALS = {
   BiomassBuyer: ['biomassbuyer'],
   SavingsCooperative: ['savingscoop'],
   CreditUnion: ['savingscoop'],
+  ProvincialAgent: ['agent'],
 };
 // portals whose backend accepts a staff (organization_member) login
 const STAFF_PORTALS = {

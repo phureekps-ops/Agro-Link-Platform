@@ -23,6 +23,8 @@ const MIME = {
 const server = http.createServer((req, res) => {
   let reqPath = decodeURIComponent(req.url.split('?')[0]);
   if (reqPath === '/') reqPath = '/index.html';
+  // หน้าเว็บจังหวัด — เหมือน rewrite ใน render.yaml (/province, /province/<ชื่อจังหวัด> → province.html)
+  if (/^\/province(\/[a-z-]+)?\/?$/.test(reqPath)) reqPath = '/province.html';
 
   const filePath = path.join(ROOT, reqPath);
   // Prevent path traversal outside the frontend directory.

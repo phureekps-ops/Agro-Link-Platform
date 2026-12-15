@@ -1,3 +1,21 @@
+// รหัสลิงก์ชวนสมัครของตัวแทน AgroLink ประจำจังหวัด (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
+const REFERRAL_CODE = (() => {
+  const q = (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase();
+  try {
+    if (/^[A-Z0-9]{6,12}$/.test(q)) sessionStorage.setItem("agrolink_ref", q);
+    return sessionStorage.getItem("agrolink_ref") || "";
+  } catch (e) { return /^[A-Z0-9]{6,12}$/.test(q) ? q : ""; }
+})();
+(() => {
+  const form = document.getElementById("registerForm");
+  if (!REFERRAL_CODE || !form) return;
+  const note = document.createElement("div");
+  note.className = "hint";
+  note.style.margin = "0 0 12px";
+  note.textContent = `สมัครผ่านลิงก์ของตัวแทน AgroLink ประจำจังหวัด (รหัส ${REFERRAL_CODE})`;
+  form.prepend(note);
+})();
+
 const errorBox = document.getElementById("errorBox");
 const registerForm = document.getElementById("registerForm");
 const fullNameInput = document.getElementById("fullNameInput");
@@ -74,7 +92,7 @@ registerForm.addEventListener("submit", async (e) => {
   try {
     // Backend auto-issues a session token on success (same shape as login)
     // and stores it via AgroLinkAPI.register() itself — see js/api.js.
-    const body = await AgroLinkAPI.register({ fullName, phone, nationalId, regionCode, districtCode, memberships: membershipPicker.value() });
+    const body = await AgroLinkAPI.register({ fullName, phone, nationalId, regionCode, districtCode, memberships: membershipPicker.value(), referralCode: REFERRAL_CODE });
     // เปิด OTP แล้ว = ครั้งต่อไปเข้าด้วยเบอร์ที่สมัครได้เลย · มีแค่ LINE = พาไปผูก LINE ก่อน (ไม่งั้นเข้าครั้งหน้าไม่ได้)
     const m = (body && body.login_methods) || {};
     window.location.href = m.line && !m.phone_otp ? "account-security.html?k=agrolink_farmer_session" : "dashboard.html";
