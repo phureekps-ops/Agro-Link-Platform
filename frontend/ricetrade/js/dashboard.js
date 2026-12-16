@@ -59,6 +59,7 @@ const ALLOC_ERR = {
   over_offer_max: (e) => `เกินปริมาณที่โรงสีเสนอ (สูงสุด ${num(e.max)})`, below_min: (e) => `ต่ำกว่าขั้นต่ำ ${num(e.need)}`,
   over_share_cap: (e) => `เกินสัดส่วนสูงสุดต่อโรงสี (${num(e.max)})`, over_max_mills: (e) => `เกินจำนวนโรงสีสูงสุด ${e.max} ราย`,
   over_round_quantity: (e) => `รวม ${num(e.total)} เกินปริมาณรอบ ${num(e.quantity)}`, invalid_quantity: () => "ปริมาณไม่ถูกต้อง",
+  offer_not_found: () => "ข้อเสนอถอนแล้ว/ไม่อยู่ในรอบ", quality_failed: () => "ล็อตของผู้ขายไม่ผ่านคุณภาพ", technical_failed: () => "ข้อเสนอไม่ผ่านประเมินเทคนิค", technical_pending: () => "ข้อเสนอยังไม่ผ่านประเมินเทคนิค",
 };
 const errText = (err) => {
   const b = (err && err.body) || {};
@@ -70,7 +71,7 @@ const errText = (err) => {
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
     || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
     || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error])
-    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || (typeof NG_ERR !== "undefined" && NG_ERR[b.error]) || (typeof MPO_ERR !== "undefined" && MPO_ERR[b.error]) || (typeof ST_ERR !== "undefined" && ST_ERR[b.error]) || null;
+    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || (typeof NG_ERR !== "undefined" && NG_ERR[b.error]) || (typeof MPO_ERR !== "undefined" && MPO_ERR[b.error]) || (typeof ST_ERR !== "undefined" && ST_ERR[b.error]) || (typeof RO_ERR !== "undefined" && RO_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -128,7 +129,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), masterpo: () => loadMasterPos(), settlement: () => loadSettlements(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), masterpo: () => loadMasterPos(), settlement: () => loadSettlements(), inspection: () => loadInspections(), team: () => loadTeam(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -136,14 +137,18 @@ document.getElementById("logoutBtn").addEventListener("click", () => API.logout(
 
 async function loadMe() {
   ME = await API.get("/ricetrade/me");
-  document.getElementById("orgName").textContent = ME.org.org_name;
+  document.getElementById("orgName").textContent = ME.org.org_name + (ME.staff ? ` · ${ME.staff.name || "พนักงาน"} (${STAFF_ROLE_TH[ME.staff.role_code] || ME.staff.role_code})` : "");
   ME.roles.billing = !!(ME.roles.supplier || ME.roles.carrier || ME.roles.exporter || ME.roles.lender);
   ME.roles.framework = !!(ME.roles.supplier || ME.roles.exporter); // P3: สัญญาระยะยาว (rice-fa.js)
   ME.roles.prices = !!ME.kyb_verified; // F4: ราคาตลาด (rice-prices.js) — สมาชิกที่ผ่าน KYB
   ME.roles.nego = !!(ME.roles.supplier || ME.roles.exporter || ME.roles.broker); // R1: ศูนย์ต่อรอง (rice-nego.js)
   ME.roles.shipping = !!(ME.roles.supplier || ME.roles.exporter); // L1: คำสั่งขนส่ง (rice-transport.js) — ผู้จ่ายค่าขนส่งตามเงื่อนไขราคา
-  document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
-  const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้" };
+  ME.roles.inspect = !!(ME.roles.supplier || ME.roles.exporter || ME.roles.inspector); // R4: ผู้ตรวจคุณภาพภายนอก (rice-roles.js)
+  ME.roles.owner = !ME.staff && !!ME.kyb_verified; // R4: ทีมงาน — บัญชีองค์กรเท่านั้น
+  const WH = isWarehouse(); // R4: ผู้ดูแลคลังเห็นเฉพาะงานคลัง
+  document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role] || (WH && !WH_PAGES.includes(b.dataset.page)); });
+  if (ME.staff) { const ml = document.getElementById("manageRolesLink"); if (ml) ml.style.display = "none"; }
+  const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้", inspector: "ผู้ตรวจคุณภาพภายนอก" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);
   const m = ME.membership;
   document.getElementById("overviewSection").innerHTML = `
@@ -151,7 +156,9 @@ async function loadMe() {
     ${!ME.kyb_verified ? '<div class="detail-line" style="color:#b42318;">องค์กรของท่านยังไม่ผ่านการตรวจสอบ (KYB) — รอทีมงาน AgroLink อนุมัติ</div>' : ""}
     ${ME.roles.broker ? `<div class="detail-line">สมาชิกภาพหยง: ${m && m.active ? `<span class="badge status-approved">ใช้งานได้</span> ถึง ${dOnly(m.paid_until)} · ค่าสมาชิก ${money(m.monthly_fee)} บาท/เดือน` : '<span class="badge status-pending">ยังไม่ใช้งาน/หมดอายุ</span> — ติดต่อทีม AgroLink เพื่อชำระค่าสมาชิก (เปิดรอบได้เมื่อสมาชิกภาพใช้งานได้)'}</div>` : ""}
     <div class="detail-line muted" style="margin-top:8px;">ต้องการบทบาทเพิ่มขอได้ที่ "จัดการบทบาทธุรกิจ" · ผู้ซื้อ (ส่งออกหรือในประเทศ) ใช้บทบาทผู้รับซื้อผลผลิต · ผู้ขายใช้บทบาทโรงสี / สหกรณ์ / ผู้รวบรวมข้าว · ผู้ขนส่งใช้บทบาทโลจิสติกส์ที่ผ่านการยืนยัน · ผู้ให้กู้ใช้บทบาทสถาบันการเงิน (Lender)</div>
+    ${ME.staff ? `<div class="detail-line">เข้าระบบในฐานะพนักงาน: <strong>${esc(ME.staff.name || "")}</strong> · บทบาท <span class="rt-chip">${esc(STAFF_ROLE_TH[ME.staff.role_code] || ME.staff.role_code)}</span>${ME.staff.role_code === "rice.viewer" ? " — ดูได้ทุกหน้า แก้ไขไม่ได้" : " — สต็อก จุดรวบรวม ผลตรวจ และการส่งมอบ"}</div>` : ""}
     <div id="roleSummary"></div>`;
+  if (WH) { await Promise.all([loadCenters().then(loadLots), loadAllocations(), loadInspections()]); return; }
   const reloads = [];
   if (ME.roles.broker) reloads.push(initBroker());
   if (ME.roles.exporter) reloads.push(loadPoints().then(initReqForm).then(initForecast).then(initReqFeed), loadExporter());
@@ -163,6 +170,8 @@ async function loadMe() {
   if (ME.roles.lender) reloads.push(loadLending());
   if (ME.roles.billing) reloads.push(loadBilling(), loadRoleSummary());
   if (ME.roles.nego) reloads.push(loadNegotiations(), loadMasterPos(), loadSettlements());
+  if (ME.roles.inspect) reloads.push(initInspectionForm(), loadInspections());
+  if (ME.roles.owner) reloads.push(loadTeam());
   await Promise.all(reloads);
 }
 
@@ -328,11 +337,13 @@ async function renderDetail(roundId, role) {
         <div class="detail-line" style="font-weight:700; margin-top:6px;">ข้อเสนอผู้ขาย</div>
         ${offersTable(d)}
         ${feedOffersPanel(d)}
+        ${d.my_role === "exporter" && d.status === "allocating" ? `<div data-rec-box="${esc(roundId)}"></div>` : ""}
         ${allocationView(d, d.my_role === "exporter")}
         ${deliveriesView(d, d.my_role === "exporter" || d.my_role === "broker")}
         ${actions}
       </div>`;
     refreshAllocSum(roundId, d.quantity);
+    if (d.my_role === "exporter" && d.status === "allocating") loadRecBox(roundId); // R4: ผลจัดสรรแนะนำจากเจ้าหน้าที่จัดซื้อ
   } catch (err) {
     box.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`;
   }

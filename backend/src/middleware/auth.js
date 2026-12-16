@@ -34,6 +34,12 @@ function requireAuth(req, res, next) {
     if (!payload.subjectType || (payload.subjectType !== 'platform' && !payload.subjectId)) {
       return res.status(401).json({ error: 'malformed_token' });
     }
+    // ระบบจัดซื้อ R4 (lib/riceStaff.js): พนักงานที่ gate ตรวจบทบาทและเส้นทางแล้ว ทำงานในนามองค์กรต้นสังกัด
+    if (req.resolvedStaff && payload.subjectType === 'organization_member' && payload.subjectId === req.resolvedStaff.memberId) {
+      req.subject = { subjectType: 'organization', subjectId: req.resolvedStaff.orgId };
+      req.actingStaff = { memberId: req.resolvedStaff.memberId, roleCode: req.resolvedStaff.roleCode, name: req.resolvedStaff.name };
+      return next();
+    }
     req.subject = { subjectType: payload.subjectType, subjectId: payload.subjectId || null };
     if (payload.subjectType === 'platform') req.subject.adminId = payload.adminId || null;
     return next();

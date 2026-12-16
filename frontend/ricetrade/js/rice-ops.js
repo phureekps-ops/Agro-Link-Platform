@@ -31,7 +31,7 @@ const OPS_ERR = {
   invalid_weight_tolerance: "เกณฑ์น้ำหนักต่างได้ 0–10%", delivery_not_found: "ไม่พบรายการส่งมอบ",
 };
 
-const FILE_KIND = { loading_photo: "ภาพขึ้นรถ", weigh_photo: "ภาพใบชั่ง", pod_photo: "ภาพรับสินค้า (POD)", quality_photo: "ภาพตรวจคุณภาพ", lab_report: "ผลแล็บ", disbursement_evidence: "หลักฐานการเบิก", payment_slip: "สลิปการโอน" };
+const FILE_KIND = { loading_photo: "ภาพขึ้นรถ", weigh_photo: "ภาพใบชั่ง", pod_photo: "ภาพรับสินค้า (POD)", quality_photo: "ภาพตรวจคุณภาพ", lab_report: "ผลแล็บ", disbursement_evidence: "หลักฐานการเบิก", payment_slip: "สลิปการโอน", inspection_evidence: "หลักฐานผู้ตรวจ" };
 const QP = {
   paddy: [["moisture", "ความชื้น"], ["foreign_matter", "สิ่งเจือปน"], ["shrunken", "เมล็ดลีบ"], ["damaged", "เมล็ดเสีย"], ["red_kernel", "ข้าวแดง"], ["purity", "ความบริสุทธิ์"]],
   milled: [["moisture", "ความชื้น"], ["broken", "ข้าวหัก"], ["whole", "ต้นข้าว"], ["yellow", "เมล็ดเหลือง"], ["foreign_matter", "สิ่งเจือปน"], ["chalky", "ท้องไข่"], ["damaged", "เมล็ดเสีย"], ["purity", "ความบริสุทธิ์"]],
@@ -369,7 +369,7 @@ function lotExtras(l) {
   const k = esc(l.lot_id);
   return {
     chips: `${l.origin_kind && l.origin_kind !== "declared" ? `<span class="rt-chip">${esc(ORIGIN_TH[l.origin_kind])}</span>` : ""}${l.center_id ? `<span class="rt-chip">🏬 ${esc(centerName(l.center_id) || "จุดรวบรวม")}</span>` : ""}${l.quality_status === "passed" ? '<span class="badge status-approved">ผ่านคุณภาพ</span>' : ""}`,
-    buttons: `<button type="button" class="btn btn-ghost btn-sm" data-lot-qt="${k}">🧪 ผลตรวจ</button><button type="button" class="btn btn-ghost btn-sm" data-lot-trace="${k}">🧬 สายล็อต</button>`,
+    buttons: `<button type="button" class="btn btn-ghost btn-sm" data-lot-qt="${k}">🧪 ผลตรวจ</button><button type="button" class="btn btn-ghost btn-sm" data-lot-trace="${k}">🧬 สายล็อต</button><a class="btn btn-ghost btn-sm" href="passport.html?lot=${k}" target="_blank" rel="noopener">🛂 Quality Passport</a>`,
     box: `<div data-lot-ops-box="${k}"></div>`,
   };
 }

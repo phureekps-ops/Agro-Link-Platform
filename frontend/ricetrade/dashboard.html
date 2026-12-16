@@ -61,6 +61,7 @@
         <button type="button" class="rt-nav-item" data-page="negotiation" data-role="nego" hidden>💬 ศูนย์ต่อรอง <span id="ngBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="masterpo" data-role="nego" hidden>📑 ใบสั่งซื้อหลัก (Master PO) <span id="mpoBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="settlement" data-role="nego" hidden>🧮 สรุปยอดชำระ (Settlement) <span id="stBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
+        <button type="button" class="rt-nav-item" data-page="inspection" data-role="inspect" hidden>🔬 ตรวจคุณภาพ (ผู้ตรวจภายนอก) <span id="inspBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="shipping" data-role="shipping" hidden>🚛 คำสั่งขนส่ง</button>
         <button type="button" class="rt-nav-item" data-page="dock" data-role="exporter" hidden>🕒 คิวลงสินค้า / รถเข้าโรงงาน</button>
@@ -68,6 +69,7 @@
         <button type="button" class="rt-nav-item" data-page="finance" data-role="supplier" hidden>💰 สินเชื่อเพื่อรับซื้อ</button>
         <button type="button" class="rt-nav-item" data-page="lending" data-role="lender" hidden>🏦 คำขอสินเชื่อ (ผู้ให้กู้)</button>
         <button type="button" class="rt-nav-item" data-page="billing" data-role="billing" hidden>🧾 ใบแจ้งหนี้ / ชำระเงิน</button>
+        <button type="button" class="rt-nav-item" data-page="team" data-role="owner" hidden>👥 ทีมงาน</button>
       </nav>
     </aside>
     <div class="rt-main">
@@ -75,7 +77,7 @@
         <div class="brand"><span>ระบบจัดซื้อสินค้าเกษตร — ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย</span></div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
-          <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
+          <a href="../manage-roles.html" class="logout-btn" id="manageRolesLink" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
           <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
         </div>
       </header>
@@ -505,6 +507,43 @@
           <div id="mpoDetail"></div>
         </div>
 
+        <div data-page-content="inspection" style="display:none;">
+          <div class="section-title">🔬 ตรวจคุณภาพโดยผู้ตรวจภายนอก</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ผู้ขายขอตรวจล็อตของตน · ผู้ซื้อขอตรวจล็อตที่ได้รับจัดสรรหรือเที่ยวที่ส่งถึง · ผู้ตรวจรับงาน → บันทึกค่าที่วัด เครื่องมือ การสอบเทียบ ตัวอย่าง และหลักฐาน ·
+            ผลกับล็อต: ไม่ผ่าน = เสนอขาย/จอง/ส่งไม่ได้ · ผลกับเที่ยว: ไม่ผ่านหรือต้องตรวจซ้ำ = ผู้ซื้อรับเต็มไม่ได้ (รับแบบหักราคา/ปฏิเสธได้) · ผลทั้งหมดอยู่ใน Quality Passport ของล็อต
+          </p>
+          <div class="panel" data-insp-form-wrap="1">
+            <form id="inspForm" class="form-grid">
+              <div class="field"><label>ตรวจอะไร</label><select id="inspKind"><option value="lot">ล็อตสินค้า</option><option value="delivery">เที่ยวส่งมอบ</option></select></div>
+              <div class="field"><label>รายการ</label><select id="inspTarget"></select></div>
+              <div class="field"><label>ผู้ตรวจ</label><select id="inspWho"></select></div>
+              <div class="field"><label>สถานที่ตรวจ</label><input id="inspLoc" type="text" maxlength="300" placeholder="เช่น โกดังหลัก / จุดรับสินค้า"></div>
+              <div class="field full"><label>ขอบเขตการตรวจ *</label><input id="inspScope" type="text" maxlength="1000" placeholder="เช่น สุ่มตัวอย่างตรวจความชื้น ข้าวหัก ต้นข้าว ก่อนส่งมอบ"></div>
+              <div class="field full"><button type="submit" class="btn btn-primary">ส่งคำขอตรวจ</button></div>
+            </form>
+          </div>
+          <div id="inspList"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
+        <div data-page-content="team" style="display:none;">
+          <div class="section-title">👥 ทีมงาน</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            เพิ่มพนักงานให้เข้าระบบในนามองค์กรด้วยรหัสของตนเอง · ผู้ดูแลคลัง: รับเข้า/ปรับยอดสต็อก จุดรวบรวม ผลตรวจล็อต บันทึกเที่ยวส่ง/ใบชั่ง — ไม่เห็นงานการค้าและการเงิน ·
+            ดูอย่างเดียว: เห็นทุกหน้า แก้ไขไม่ได้ · การเสนอราคา ต่อรอง อนุมัติ และการเงิน ทำได้เฉพาะบัญชีองค์กร
+          </p>
+          <div class="panel">
+            <form id="teamForm" class="form-grid">
+              <div class="field"><label>ชื่อ-นามสกุล *</label><input id="tmName" type="text" maxlength="120" required></div>
+              <div class="field"><label>เลขบัตรประชาชน *</label><input id="tmNid" type="text" inputmode="numeric" maxlength="17" required></div>
+              <div class="field"><label>บทบาท</label><select id="tmRole"><option value="rice.warehouse">ผู้ดูแลคลัง</option><option value="rice.viewer">ดูอย่างเดียว</option></select></div>
+              <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">เพิ่มพนักงาน</button></div>
+            </form>
+            <div id="tmCode"></div>
+          </div>
+          <div id="teamList"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="settlement" style="display:none;">
           <div class="section-title">🧮 สรุปยอดชำระ (Settlement)</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -624,6 +663,7 @@
   <script src="js/rice-nego.js"></script>
   <script src="js/rice-mpo.js"></script>
   <script src="js/rice-settle.js"></script>
+  <script src="js/rice-roles.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
   <script src="js/dashboard.js"></script>
 </body>

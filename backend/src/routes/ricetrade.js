@@ -110,6 +110,8 @@ async function loadMe(client, orgId) {
       supplier: supplierTypes.length > 0,
       carrier: !!carrier,
       lender: verified && roles.includes('Lender'),
+      // SDS R4: ผู้ตรวจคุณภาพภายนอก (grant_rice_roles_r4.sql)
+      inspector: verified && roles.includes('QualityInspector'),
     },
     supplier_types: supplierTypes,
     membership: m ? { ...m, active: membershipActive } : null,
@@ -303,6 +305,8 @@ async function auctionView(client, roundId, me) {
 
 router.get('/me', wrap(async (req, res) => {
   const out = await db(req, (client) => loadMe(client, req.subject.subjectId));
+  // SDS R4: พนักงาน (ผู้ดูแลคลัง/ดูอย่างเดียว) ทำงานในนามองค์กร — หน้าเว็บซ่อนเมนูที่บทบาทใช้ไม่ได้
+  out.staff = req.actingStaff ? { member_id: req.actingStaff.memberId, name: req.actingStaff.name || null, role_code: req.actingStaff.roleCode } : null;
   res.json(out);
 }));
 
@@ -1655,6 +1659,13 @@ router.post('/deliveries/:id/decision', wrap(async (req, res) => {
       )).rows[0];
       if (!d) fail(404, 'delivery_not_found');
       if (d.status !== 'recorded') fail(409, 'delivery_already_decided', { status: d.status });
+      // SDS R4: ผู้ตรวจภายนอกให้ผล FAIL / RETEST_REQUIRED (ผลล่าสุดของเที่ยว) = รับเต็มไม่ได้ (รับแบบหักราคา/ปฏิเสธ/โต้แย้งได้)
+      if (decision === 'accept' && (await client.query(`SELECT to_regclass('procurement.inspection_request') IS NOT NULL AS ok`)).rows[0].ok) {
+        const tp = (await client.query(
+          `SELECT request_no, result FROM procurement.inspection_request WHERE delivery_id = $1 AND status = 'completed' ORDER BY completed_at DESC LIMIT 1`, [d.delivery_id],
+        )).rows[0];
+        if (tp && ['FAIL', 'RETEST_REQUIRED'].includes(tp.result)) fail(409, 'third_party_inspection_failed', { request_no: tp.request_no, result: tp.result });
+      }
       // e-POD: รับสินค้า (เต็มหรือมีเงื่อนไข) ต้องระบุชื่อผู้รับสินค้าปลายทาง
       if (receives && (!receivedBy || receivedBy.length < 2)) fail(400, 'received_by_required');
       // น้ำหนักต้นทาง-ปลายทางต่างกันเกินเกณฑ์: ทีมงานต้องตรวจก่อนจึงรับได้ (ปฏิเสธ/โต้แย้งได้ทันที) — ระบบไม่ปรับยอดเอง

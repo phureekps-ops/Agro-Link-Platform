@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const ORG_TYPE_TH = {
   Cooperative: 'สหกรณ์การเกษตร', AgriCommunityEnterprise: 'วิสาหกิจชุมชนด้านการเกษตร', Bank: 'ธนาคาร', Lender: 'ผู้ปล่อยกู้',
   SavingsCooperative: 'สหกรณ์ออมทรัพย์', CreditUnion: 'สหกรณ์เครดิตยูเนี่ยน', VillageFund: 'กองทุนหมู่บ้าน', FarmerAidFund: 'กองทุนสงเคราะห์เกษตรกร',
-  InputSupplier: 'ร้านปัจจัยการผลิตและปุ๋ย', FertilizerMixingService: 'ผสมปุ๋ยสั่งตัด', FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์',
+  InputSupplier: 'ร้านปัจจัยการผลิตและปุ๋ย', FertilizerMixingService: 'ผสมปุ๋ยสั่งตัด', FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์', QualityInspector: 'ผู้ตรวจคุณภาพภายนอก',
   Mill: 'โรงสี', RiceBroker: 'หยง/นายหน้าข้าวสาร', RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ', Buyer: 'ผู้รับซื้อ โรงงาน ร้านอาหาร',
   MarketVenue: 'ตลาดค้าส่ง/ตลาดสด', MachineryService: 'เครื่องจักรกลการเกษตร', TractorService: 'บริการรถไถ', DroneService: 'บริการโดรน',
   HarvesterService: 'บริการรถเกี่ยว', TruckService: 'บริการรถบรรทุก', DryingYardService: 'ลานตาก/โกดัง/ไซโล', Logistics: 'ขนส่งและรถห้องเย็น',

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quality Passport — AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  body { font-family: "Noto Sans Thai", system-ui, sans-serif; color: #1d2a22; margin: 0; background: #f3f5f2; }
+  .sheet { max-width: 980px; margin: 24px auto; background: #fff; padding: 36px 40px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .bar { max-width: 980px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
+  .bar button { font-family: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid #c9d3cb; background: #fff; cursor: pointer; }
+  .bar .primary { background: #1f6b38; color: #fff; border-color: #1f6b38; }
+  h1 { font-size: 22px; margin: 0; }
+  .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f6b38; padding-bottom: 14px; margin-bottom: 16px; }
+  .muted { color: #5d6a62; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; font-size: 14px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #d5ddd7; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eef4ea; }
+  td.n { text-align: right; white-space: nowrap; }
+  .tot td { font-weight: 700; background: #f7faf5; }
+  .cancel td { color: #8a8f8b; text-decoration: line-through; }
+  .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; font-size: 13px; }
+  .sig div { border-top: 1px solid #8a948d; padding-top: 6px; text-align: center; }
+  .stamp { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: #fff4d6; color: #8a5a00; }
+  @media print { body { background: #fff; } .bar { display: none; } .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; } @page { size: A4; margin: 12mm; } }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: #1f6b38; }
+  .res { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .r-pass { background: #dff3e4; color: #13622f; } .r-fail { background: #fde4e1; color: #a1241a; } .r-cond { background: #fff4d6; color: #8a5a00; }
+  .empty { color: #8a948d; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="bar"><button type="button" onclick="window.close()">ปิด</button><button type="button" class="primary" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF</button></div>
+  <div class="sheet" id="sheet">กำลังโหลด…</div>
+  <script src="js/api.js"></script>
+  <script>
+    // Rice Procurement SDS R4 — Quality Passport ของล็อต (GET /ricetrade/lots/:id/passport): ข้อมูลล็อต · ผลตรวจทุกครั้ง · ผู้ตรวจภายนอก · เที่ยวส่ง + การรับของผู้ซื้อ · เหตุการณ์คุณภาพ
+    (async () => {
+      const API = AgroLinkRiceAPI;
+      API.requireSessionOrRedirect();
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const num = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+      const dOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "-");
+      const dt = (d) => (d ? new Date(d).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+      const FORM = { paddy: "ข้าวเปลือก", milled: "ข้าวสาร", brown: "ข้าวกล้อง", broken: "ปลายข้าว" };
+      const PARAM = { moisture: "ความชื้น %", foreign_matter: "สิ่งเจือปน %", whole_kernel: "ต้นข้าว %", broken: "ข้าวหัก %", yellow: "เมล็ดเหลือง %", damaged: "เมล็ดเสีย %",
+        chalky: "ท้องไข่ %", red: "ข้าวแดง %", whiteness: "ความขาว", purity: "ความบริสุทธิ์ %" };
+      const RES = { PASS: ["ผ่าน (PASS)", "r-pass"], CONDITIONAL_PASS: ["ผ่านแบบมีเงื่อนไข", "r-cond"], FAIL: ["ไม่ผ่าน (FAIL)", "r-fail"], RETEST_REQUIRED: ["ต้องตรวจซ้ำ", "r-cond"],
+        pass: ["ผ่าน", "r-pass"], fail: ["ไม่ผ่าน", "r-fail"], passed: ["ผ่านคุณภาพ", "r-pass"], failed: ["ไม่ผ่านคุณภาพ", "r-fail"], pending: ["ยังไม่สรุป", "r-cond"] };
+      const res = (k) => (RES[k] ? `<span class="res ${RES[k][1]}">${RES[k][0]}</span>` : esc(k || "-"));
+      const ROLE = { mill: "ผู้ขายตรวจเอง", buyer: "ผู้ซื้อ", agrolink: "ทีมงาน AgroLink", inspector: "ผู้ตรวจภายนอก", lab: "ห้องปฏิบัติการ" };
+      const ACC = { accepted: "รับเต็ม", conditional: "รับแบบหักราคา", rejected: "ปฏิเสธ" };
+      const EV = { open: "เปิดล็อต", verify: "ทีมงานตรวจยืนยัน", quality: "เปลี่ยนสถานะคุณภาพ", consume: "ใช้แปรรูป", close: "ปิดล็อต" };
+      const params = (o) => Object.entries(o || {}).map(([k, v]) => `${esc(PARAM[k] || k)} ${num(v)}`).join(" · ") || "-";
+      const id = new URLSearchParams(location.search).get("lot");
+      const el = document.getElementById("sheet");
+      try {
+        const x = await API.get(`/ricetrade/lots/${encodeURIComponent(id)}/passport`);
+        const l = x.lot;
+        document.title = `Quality Passport ${l.lot_no} — AgroLink`;
+        el.innerHTML = `
+          <div class="head">
+            <div><h1>🛂 Quality Passport</h1>
+              <div class="muted">ประวัติคุณภาพของล็อตจากระบบจัดซื้อ AgroLink — ข้อมูลจากผู้ขาย ผู้ซื้อ ผู้ตรวจภายนอก และทีมงาน ตามที่บันทึกในระบบ</div></div>
+            <div style="text-align:right;"><div style="font-size:18px; font-weight:700;">${esc(l.lot_no)}</div>
+              <div>${res(l.quality_status)} ${l.verification === "verified" ? '<span class="res r-pass">ทีมงานตรวจยืนยัน</span>' : ""}</div>
+              <div class="muted">ออกเมื่อ ${dt(x.generated_at)}</div></div>
+          </div>
+          <div class="grid">
+            <div><strong>ผู้ขาย:</strong> ${esc(l.supplier_name)}</div><div><strong>สินค้า:</strong> ${esc(FORM[l.product_form] || l.product_form)} ${esc(l.rice_type_th || l.rice_type || "")}${l.variety ? ` (${esc(l.variety)})` : ""}</div>
+            <div><strong>ฤดูการผลิต:</strong> ${esc(l.harvest_season || "-")}</div><div><strong>คลัง:</strong> ${esc(l.warehouse_name)} — ${esc(l.warehouse_address)} จ.${esc(l.province)}${l.center_name ? ` · ${esc(l.center_name)}` : ""}</div>
+            <div><strong>คงเหลือ / จองแล้ว:</strong> ${num(l.on_hand)} / ${num(l.reserved)} ตัน</div><div><strong>ผู้ขายแจ้ง:</strong> ${l.moisture_percent != null ? `ความชื้น ${num(l.moisture_percent)}%` : ""}${l.declared_quality && Object.keys(l.declared_quality).length ? ` · ${params(l.declared_quality)}` : ""}</div>
+          </div>
+          <h2>🧪 ผลตรวจคุณภาพ (${x.tests.length})</h2>
+          ${x.tests.length ? `<table><tr><th>วันที่ตรวจ</th><th>ผู้ตรวจ</th><th>ค่าที่วัด</th><th>เครื่องมือ / ห้องปฏิบัติการ</th><th>ผล</th></tr>
+            ${x.tests.map((t) => `<tr><td>${dt(t.tested_at)}</td><td>${esc(ROLE[t.inspector_role] || t.inspector_role)}${t.inspector_org ? `<br><span class="muted">${esc(t.inspector_org)}</span>` : ""}${t.inspector_name ? `<br><span class="muted">${esc(t.inspector_name)}</span>` : ""}</td>
+              <td>${params(t.parameters)}</td><td>${esc(t.instrument || "-")}${t.lab_name ? `<br><span class="muted">${esc(t.lab_name)}</span>` : ""}</td><td>${res(t.result)}${t.note ? `<br><span class="muted">${esc(t.note)}</span>` : ""}</td></tr>`).join("")}</table>` : '<div class="empty">ยังไม่มีผลตรวจ</div>'}
+          <h2>🔬 รายงานผู้ตรวจภายนอก (${x.inspections.length})</h2>
+          ${x.inspections.length ? `<table><tr><th>เลขที่</th><th>ผู้ขอ / ผู้ตรวจ</th><th>ขอบเขต</th><th>ตัวอย่าง · เครื่องมือ · สอบเทียบ</th><th>ผล</th></tr>
+            ${x.inspections.map((q) => `<tr><td>${esc(q.request_no)}<br><span class="muted">${dt(q.inspected_at)}</span></td><td>${esc(q.requester_name)} (${q.requester_side === "buyer" ? "ผู้ซื้อ" : "ผู้ขาย"})<br><span class="muted">${esc(q.inspector_org_name)} · ${esc(q.inspector_name || "")}</span></td>
+              <td>${esc(q.scope)}${q.inspection_location ? `<br><span class="muted">ที่ ${esc(q.inspection_location)}</span>` : ""}</td>
+              <td>ตัวอย่าง ${esc(q.sample_ref || "-")}${q.sample_qty ? ` (${esc(q.sample_qty)})` : ""}<br>${esc(q.equipment || "")}<br><span class="muted">สอบเทียบ: ${esc(q.calibration || "-")}</span>${q.lab_name ? `<br><span class="muted">${esc(q.lab_name)}</span>` : ""}</td>
+              <td>${res(q.result)}<br><span class="muted">${params(q.measurements)}</span>${q.result_note ? `<br><span class="muted">${esc(q.result_note)}</span>` : ""}</td></tr>`).join("")}</table>` : '<div class="empty">ยังไม่มีรายงานจากผู้ตรวจภายนอก</div>'}
+          <h2>🚚 เที่ยวส่งมอบจากล็อตนี้ (${x.deliveries.length})</h2>
+          ${x.deliveries.length ? `<table><tr><th>วันที่ส่ง</th><th>ใบสั่งซื้อ / ผู้ซื้อ</th><th class="n">ปริมาณ</th><th>ตรวจรับ</th><th>ผู้ตรวจภายนอก</th><th>ผลการรับ</th></tr>
+            ${x.deliveries.map((d) => `<tr><td>${dOnly(d.delivered_on)}</td><td>${esc(d.po_number || d.round_no)}<br><span class="muted">${esc(d.buyer_name)}</span></td><td class="n">${num(d.quantity)}</td>
+              <td>${(d.inspections || []).map((i) => `${i.side === "buyer" ? "ผู้ซื้อ" : "ผู้ขาย"}: ${esc(i.quality_class || "-")}${Number(i.deduction_percent) ? ` หัก ${num(i.deduction_percent)}%` : ""}`).join("<br>") || "-"}</td>
+              <td>${(d.third_party || []).map((t) => `${esc(t.request_no)} ${res(t.result)}<br><span class="muted">${esc(t.inspector)}</span>`).join("<br>") || "-"}</td>
+              <td>${esc(ACC[d.acceptance] || (d.status === "recorded" ? "รอผู้ซื้อตรวจรับ" : d.status))}${Number(d.quality_deduction_percent) ? ` · หัก ${num(d.quality_deduction_percent)}%` : ""}${d.reject_reason ? `<br><span class="muted">${esc(d.reject_reason)}</span>` : ""}</td></tr>`).join("")}</table>` : '<div class="empty">ยังไม่มีเที่ยวส่งมอบที่ท่านเห็นได้</div>'}
+          <h2>🧾 เหตุการณ์ของล็อต</h2>
+          ${x.events.length ? `<table><tr><th>เวลา</th><th>เหตุการณ์</th><th>รายละเอียด</th></tr>${x.events.map((e) => `<tr><td>${dt(e.at)}</td><td>${esc(EV[e.kind] || e.kind)}</td><td>${esc(e.reason || "")}${Number(e.qty_delta) ? ` (${num(e.qty_delta)} ตัน)` : ""}</td></tr>`).join("")}</table>` : '<div class="empty">-</div>'}
+          <p class="muted" style="margin-top:22px;">เอกสารนี้สร้างจากข้อมูลในระบบ ณ เวลาที่ออก · ผู้ตรวจภายนอกรับผิดชอบผลตรวจของตน · AgroLink เป็นผู้ให้บริการระบบ ไม่ใช่ผู้รับรองคุณภาพสินค้า</p>`;
+      } catch (err) {
+        el.innerHTML = `<div class="empty">${err.message === "lot_not_found" || (err.body && err.body.error === "lot_not_found") ? "ไม่พบล็อต หรือท่านไม่มีสิทธิ์ดู Quality Passport ของล็อตนี้" : "โหลดไม่สำเร็จ"}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

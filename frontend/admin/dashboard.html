@@ -113,6 +113,7 @@
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
           <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
           <button type="button" class="admin-nav-item" data-page="procurement-fees">💼 ค่าธรรมเนียมระบบจัดซื้อ (ข้อตกลง · สรุปยอด)</button>
+          <button type="button" class="admin-nav-item" data-page="procurement-desk">🧑‍💼 เจ้าหน้าที่จัดซื้อ (ดูรอบ · ร่างผลจัดสรร)</button>
           <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
         </div>
         <div class="admin-nav-group">
@@ -1214,6 +1215,15 @@
     <div id="procFeeAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="procurement-desk" style="display:none;">
+    <div class="section-title">🧑‍💼 เจ้าหน้าที่จัดซื้อ AgroLink — ดูรอบจัดซื้อ · ร่างผลจัดสรรแนะนำ</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      ดูข้อเสนอ การต่อรอง ผลจัดสรร ใบสั่งซื้อหลัก และสรุปยอดของทุกรอบ · ช่วยผู้ซื้อเตรียมผลจัดสรรได้ แต่ผู้ซื้อเป็นผู้ตัดสินใจ:
+      ร่างที่ส่งไปจะแสดงในรายละเอียดรอบของผู้ซื้อ → ผู้ซื้อเลือก "ใช้ร่างนี้" หรือ "ไม่ใช้" → ถ้าใช้ ผู้ซื้อยังต้องกดยืนยันผลจัดสรรเอง · ร่างตรวจตามกติกาของรอบเหมือนการจัดสรรปกติ
+    </p>
+    <div id="procDesk"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="rice-control" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
       ภาพรวมระบบรวบรวมข้าวทั้งประเทศจากธุรกรรมจริง: ความต้องการ → จับคู่ → ส่งมอบ → สต็อก/คุณภาพ → สินเชื่อ → การชำระเงิน (ค่าข้าวและค่าขนส่งแยกบัญชี) ·
@@ -1409,6 +1419,7 @@
   <script src="js/dashboard.js"></script>
   <script src="js/rice-control-tower.js"></script>
   <script src="js/procurement-fees.js"></script>
+  <script src="js/procurement-desk.js"></script>
   <script src="js/commodity-master.js"></script>
   <script src="js/supplier-compliance.js"></script>
   <script src="js/price-admin.js"></script>

@@ -78,6 +78,8 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
   'RiceCollector',
   // 2026-12 ระบบจัดซื้อวัตถุดิบอาหารสัตว์ F1 (grant_feed_procurement_f1.sql) — ผู้นำเข้า ผู้ค้าส่ง โรงงานแปรรูป กลุ่มเกษตรกร (บทบาทรวม)
   'FeedSupplier',
+  // 2026-12 ระบบจัดซื้อข้าว R4 — ผู้ตรวจคุณภาพภายนอก
+  'QualityInspector',
 ];
 
 // Kept covering ALL of TractorService/DroneService/HarvesterService/
@@ -103,6 +105,7 @@ const ROLE_LABEL_TH = {
   Mill: 'โรงสีข้าว',
   RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ',
   FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์',
+  QualityInspector: 'ผู้ตรวจคุณภาพภายนอก (บริษัทตรวจสอบ/ห้องปฏิบัติการ)',
   // grant_provincial_agent_p7.sql — ประเภทองค์กรหลัก (ป้ายสำหรับบทบาทที่องค์กรถืออยู่)
   SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
 };

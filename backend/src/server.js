@@ -337,6 +337,8 @@ app.use('/oae', oaeRouter);
 // storage.js — generic object storage upload/download (M01, see
 // backend/db/grant_object_storage.sql). Its own prefix since it is
 // subject-type agnostic and not owned by any one portal.
+// Rice Procurement SDS R4: พนักงานผู้ดูแลคลังของระบบจัดซื้ออัปโหลดหลักฐานในนามองค์กร (lib/riceStaff.js)
+app.use('/storage/upload', require('./lib/riceStaff').gate({ uploadOnly: true }));
 app.use('/storage', storageRouter);
 app.use('/procurement', procurementRouter);
 app.use('/procurement', offlinePaymentRouter);
@@ -344,6 +346,8 @@ app.use('/procurement', groupBuyFulfillmentRouter);
 app.use('/procurement', groupBuyShipmentRouter);
 app.use('/procurement', groupBuyQualityRouter);
 app.use('/procurement', groupBuyDisputeRouter);
+// Rice Procurement SDS R4: บัญชีพนักงาน (rice.warehouse / rice.viewer) — ตรวจบทบาท+เส้นทาง แล้วทำงานในนามองค์กร
+app.use('/ricetrade', require('./lib/riceStaff').gate());
 app.use('/ricetrade', ricetradeRouter);
 // ระบบรวบรวมข้าว ระยะ 3: สินเชื่อเพื่อรับซื้อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง · การชำระเงิน (grant_rice_procurement_phase3.sql)
 app.use('/ricetrade', require('./routes/ricefinance'));
@@ -373,6 +377,9 @@ app.use('/ricetrade', require('./routes/riceMasterPo'));
 // Rice Procurement SDS R3: ใบสรุปยอดชำระ + ข้อตกลงค่าธรรมเนียมระบบจัดซื้อ (grant_rice_settlement_r3.sql)
 app.use('/ricetrade', require('./routes/riceSettlement'));
 app.use('/admin', require('./routes/riceSettlement').admin);
+// Rice Procurement SDS R4: ทีมพนักงาน · ผลจัดสรรแนะนำจากเจ้าหน้าที่จัดซื้อ · ผู้ตรวจคุณภาพภายนอก · Quality Passport (grant_rice_roles_r4.sql)
+app.use('/ricetrade', require('./routes/riceRoles'));
+app.use('/admin', require('./routes/riceRoles').admin);
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
