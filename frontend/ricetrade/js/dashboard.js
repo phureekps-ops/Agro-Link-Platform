@@ -129,7 +129,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), masterpo: () => loadMasterPos(), settlement: () => loadSettlements(), inspection: () => loadInspections(), team: () => loadTeam(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), masterpo: () => loadMasterPos(), settlement: () => loadSettlements(), reports: () => openReports(), inspection: () => loadInspections(), team: () => loadTeam(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -145,6 +145,7 @@ async function loadMe() {
   ME.roles.shipping = !!(ME.roles.supplier || ME.roles.exporter); // L1: คำสั่งขนส่ง (rice-transport.js) — ผู้จ่ายค่าขนส่งตามเงื่อนไขราคา
   ME.roles.inspect = !!(ME.roles.supplier || ME.roles.exporter || ME.roles.inspector); // R4: ผู้ตรวจคุณภาพภายนอก (rice-roles.js)
   ME.roles.owner = !ME.staff && !!ME.kyb_verified; // R4: ทีมงาน — บัญชีองค์กรเท่านั้น
+  ME.roles.reports = !!(ME.roles.exporter || ME.roles.broker || ME.roles.supplier) && (!ME.staff || ME.staff.role_code === "rice.viewer"); // R5: รายงาน & KPI
   const WH = isWarehouse(); // R4: ผู้ดูแลคลังเห็นเฉพาะงานคลัง
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role] || (WH && !WH_PAGES.includes(b.dataset.page)); });
   if (ME.staff) { const ml = document.getElementById("manageRolesLink"); if (ml) ml.style.display = "none"; }
@@ -831,3 +832,13 @@ function refreshRoundStandards() {
 ["rfProduct", "rfSpec"].forEach((id) => { const x = document.getElementById(id); if (x) x.addEventListener("change", refreshRoundStandards); });
 document.querySelectorAll('[data-page="broker"]').forEach((x) => x.addEventListener("click", () => setTimeout(refreshRoundStandards, 600)));
 setTimeout(refreshRoundStandards, 1500);
+
+// ---------------------------------------------------------------- R5: รายงาน & KPI (../js/procurement-reports-ui.js)
+let REPORTS_UI = null;
+function openReports() {
+  if (!REPORTS_UI) {
+    REPORTS_UI = AgroLinkProcReports.mount(document.getElementById("reportsBox"), { base: "/ricetrade/reports", get: (p) => API.get(p), getBlob: (p) => API.getBlob(p), toast });
+    return REPORTS_UI.init();
+  }
+  return REPORTS_UI.refresh();
+}

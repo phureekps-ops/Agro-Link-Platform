@@ -380,6 +380,9 @@ app.use('/admin', require('./routes/riceSettlement').admin);
 // Rice Procurement SDS R4: ทีมพนักงาน · ผลจัดสรรแนะนำจากเจ้าหน้าที่จัดซื้อ · ผู้ตรวจคุณภาพภายนอก · Quality Passport (grant_rice_roles_r4.sql)
 app.use('/ricetrade', require('./routes/riceRoles'));
 app.use('/admin', require('./routes/riceRoles').admin);
+// Rice Procurement SDS R5 — KPI + รายงาน 10 ชุด + ส่งออก CSV/Excel (ไม่มี SQL ใหม่)
+app.use('/ricetrade', require('./routes/riceReports'));
+app.use('/admin', require('./routes/riceReports').admin);
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);

@@ -69,6 +69,7 @@
         <button type="button" class="rt-nav-item" data-page="finance" data-role="supplier" hidden>💰 สินเชื่อเพื่อรับซื้อ</button>
         <button type="button" class="rt-nav-item" data-page="lending" data-role="lender" hidden>🏦 คำขอสินเชื่อ (ผู้ให้กู้)</button>
         <button type="button" class="rt-nav-item" data-page="billing" data-role="billing" hidden>🧾 ใบแจ้งหนี้ / ชำระเงิน</button>
+        <button type="button" class="rt-nav-item" data-page="reports" data-role="reports" hidden>📊 รายงาน &amp; KPI</button>
         <button type="button" class="rt-nav-item" data-page="team" data-role="owner" hidden>👥 ทีมงาน</button>
       </nav>
     </aside>
@@ -526,6 +527,15 @@
           <div id="inspList"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
+        <div data-page-content="reports" style="display:none;">
+          <div class="section-title">📊 รายงาน &amp; KPI ระบบจัดซื้อ</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ตัวเลขคำนวณจากรายการจริงที่ท่านเกี่ยวข้อง · แยกปริมาณทุกขั้น: ต้องการ → เสนอขาย → จับคู่ → ทำสัญญา → ส่งออกจากต้นทาง → ถึงปลายทาง → รับ/ปฏิเสธ ·
+            รายงาน 10 ชุดดาวน์โหลดเป็น CSV หรือ Excel ได้
+          </p>
+          <div id="reportsBox"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="team" style="display:none;">
           <div class="section-title">👥 ทีมงาน</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -664,6 +674,7 @@
   <script src="js/rice-mpo.js"></script>
   <script src="js/rice-settle.js"></script>
   <script src="js/rice-roles.js"></script>
+  <script src="../js/procurement-reports-ui.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
   <script src="js/dashboard.js"></script>
 </body>

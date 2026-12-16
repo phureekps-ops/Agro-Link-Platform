@@ -40,6 +40,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "supplier-plans": "แพ็กเกจผู้จำหน่ายสินค้า",
   "procurement-fees": "ค่าธรรมเนียมระบบจัดซื้อ",
   "procurement-desk": "เจ้าหน้าที่จัดซื้อ",
+  "procurement-reports": "รายงานระบบจัดซื้อ",
   support: "ข้อความสนับสนุน",
 };
 
