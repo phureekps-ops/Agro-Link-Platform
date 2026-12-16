@@ -225,6 +225,27 @@ test('ตัวแทนจังหวัด ระยะ 2: อัตรา �
   pv = (await call(D.tok, 'GET', '/agent/revenue')).preview;
   assert.deepEqual(pv.groups.map((x) => [x.revenue_type, x.count, x.base_amount]), [['seller_fee', 1, 1000]], 'D เห็นเฉพาะรายการหลัง A สิ้นสุด');
 
+  // ---- 7b) เขตถูกระงับ → ค่าธรรมเนียมที่ได้รับเงินระหว่างระงับไม่นับ · เปิดคืนแล้วนับต่อ (ไม่นับย้อนช่วงระงับ)
+  const terrD = (await db.query(`SELECT territory_id FROM provincial.territory WHERE province_code = $1 AND agent_org_id = $2 AND status <> 'ended'`, [MHS, D.id])).rows[0].territory_id;
+  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const setEvt = (status, h) => db.query(`UPDATE provincial.territory_event SET created_at = now() - make_interval(hours => $3)
+                                            WHERE event_id = (SELECT max(event_id) FROM provincial.territory_event WHERE territory_id = $1 AND status = $2)`, [terrD, status, h]);
+  await fee('seller_fee', S1, 111, 'paid', ago(60)); // ก่อนระงับ → นับ
+  await call(ADMIN, 'POST', `/admin/provincial/territories/${terrD}/status`, { status: 'suspended', note: 'ตรวจสอบเอกสาร' });
+  await setEvt('suspended', 48);
+  await fee('seller_fee', S1, 222, 'paid', ago(36)); // ระหว่างระงับ → ไม่นับ
+  pv = (await call(D.tok, 'GET', '/agent/revenue')).preview;
+  assert.deepEqual(pv.groups.map((x) => [x.revenue_type, x.count, x.base_amount]), [['seller_fee', 1, 111]], 'ระหว่างระงับ: ค่าธรรมเนียมหลังเวลาระงับไม่นับ (รวมรายการวันนี้)');
+  await call(ADMIN, 'POST', `/admin/provincial/territories/${terrD}/status`, { status: 'active', note: 'เปิดคืน' });
+  await setEvt('active', 24);
+  await fee('seller_fee', S1, 333, 'paid', ago(12)); // หลังเปิดคืน → นับ
+  pv = (await call(D.tok, 'GET', '/agent/revenue')).preview;
+  assert.deepEqual(pv.groups.map((x) => [x.revenue_type, x.count, x.base_amount]), [['seller_fee', 3, 1444]], 'เปิดคืน: นับก่อนระงับ + หลังเปิดคืน ไม่นับช่วงระงับ');
+  const gD = (await call(ADMIN, 'POST', '/admin/provincial/statements/generate', { period: M0, agent_org_id: D.id })).results[0];
+  d = await call(ADMIN, 'GET', `/admin/provincial/statements/${gD.statement_id}`);
+  assert.ok(!d.lines.some((l) => Number(l.base_amount) === 222), 'ใบแจ้งยอดไม่มีรายการช่วงระงับ');
+  await call(ADMIN, 'POST', `/admin/provincial/statements/${gD.statement_id}/void`, { reason: 'ทดสอบ' });
+
   // ---- 8) ปิดอัตราเฉพาะตัวแทน → กลับไปใช้อัตราทั่วไป
   rules = (await call(ADMIN, 'GET', '/admin/provincial/share-rules')).rules.filter((r) => r.agent_org_id === A.id);
   assert.equal(rules.length, 4);

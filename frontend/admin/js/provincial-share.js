@@ -35,7 +35,7 @@
         <td>${r.is_base ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-off="${r.rule_id}">ปิด</button>`}</td></tr>`;
       el.innerHTML = `
         <div class="section-title" style="font-size:16px;">💰 อัตราส่วนแบ่งรายได้ตัวแทน</div>
-        <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายในจังหวัด ระหว่างที่ตัวแทนถือเขต ·
+        <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายในจังหวัด ระหว่างที่ตัวแทนถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
           แต่ละรายการใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · อัตราเฉพาะตัวแทน (ตามสัญญา) ใช้แทนอัตราทั่วไป · ค่าแพ็กเกจสหกรณ์ยังไม่มีบันทึกยอดเงินในระบบ จึงยังไม่นับ</p>
         <div class="summary-grid" style="margin-bottom:10px;">${rs.types.map((x) => { const r = nowRate(x.revenue_type); return `<div class="stat-card"><div class="label">${escapeHtml(x.label)}</div><div class="value">${r ? r.share_percent : 0}%</div><div class="sub">อัตราทั่วไปเดือนนี้</div></div>`; }).join("")}</div>
         <div class="panel" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13.5px;" id="psRules">

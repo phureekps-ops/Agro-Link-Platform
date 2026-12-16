@@ -6,6 +6,8 @@
  *                     + หักคืนรายการที่เคยจ่ายส่วนแบ่งแล้วแต่สถานะเปลี่ยนเป็นไม่ชำระภายหลัง
  *   จังหวัดของผู้จ่าย = จังหวัด ณ เวลาที่ AgroLink ได้รับเงิน (provincial.region_at · grant_provincial_agent_p5.sql) บันทึกไว้ในบรรทัด
  *   ช่วงถือเขตไม่ซ้อนกัน: ตัวแทนรายใหม่เริ่มนับหลังเวลาที่รายเดิมสิ้นสุด (แม้วันเริ่มในสัญญาจะย้อนหลัง)
+ *   เขตที่ถูกระงับไม่ได้ส่วนแบ่ง: ค่าธรรมเนียมที่ได้รับเงินระหว่างที่เขตมีสถานะ "ระงับชั่วคราว" ไม่นับ
+ *   (สถานะ ณ เวลานั้นอ่านจาก provincial.territory_event · เปิดคืนแล้วนับต่อ แต่ไม่นับย้อนช่วงที่ระงับ)
  */
 const PV = require('./provincial');
 const RG = require('./provincialRegion');
@@ -52,6 +54,13 @@ const WINDOW_START = `GREATEST(t.starts_on::timestamp AT TIME ZONE 'Asia/Bangkok
 const WINDOW_END = `LEAST(COALESCE(t.ended_at, 'infinity'::timestamptz),
     COALESCE((t.ends_on + 1)::timestamp AT TIME ZONE 'Asia/Bangkok', 'infinity'::timestamptz))`;
 
+/** สถานะของเขต ณ เวลา at (เหตุการณ์ล่าสุดก่อนหรือ ณ เวลานั้น · ก่อนเหตุการณ์ใด ๆ = สถานะตอนมอบเขต คือเหตุการณ์แรกที่บันทึก) */
+const STATUS_AT = (at) => `COALESCE(
+    (SELECT e.status FROM provincial.territory_event e WHERE e.territory_id = t.territory_id AND e.created_at <= ${at}
+      ORDER BY e.created_at DESC, e.event_id DESC LIMIT 1),
+    (SELECT e.status FROM provincial.territory_event e WHERE e.territory_id = t.territory_id ORDER BY e.event_id LIMIT 1),
+    t.status)`;
+
 /** อัตราที่มีผล ณ วันที่ (ตัวแทนรายนั้นก่อน แล้วอัตราทั่วไป) */
 const RULE_LATERAL = (typeParam, agentParam, dateExpr) => `LEFT JOIN LATERAL (
     SELECT r.rule_id, r.share_percent FROM provincial.share_rule r
@@ -78,6 +87,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
                 JOIN registry.province p ON p.iso_code = ${RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code')}
                 JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = $1
                  AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
+                 AND ${STATUS_AT('src.at')} <> 'suspended'
                WHERE src.ok AND src.amount > 0
                  AND src.at < ((($2 || '-01')::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Bangkok')
                  AND NOT EXISTS (SELECT 1 FROM provincial.statement_line l

@@ -98,7 +98,7 @@
     if (to === "ended") {
       note = window.prompt("เหตุผลที่สิ้นสุดเขต (ลิงก์ชวนของจังหวัดนี้จะปิด และหน้าเว็บจังหวัดจะถูกล้าง)"); // eslint-disable-line no-alert
       if (!note) { s.value = ""; return; }
-    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?`)) { s.value = ""; return; } // eslint-disable-line no-alert
+    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?${to === "suspended" ? "\nระหว่างระงับ ค่าธรรมเนียมที่ได้รับในจังหวัดนี้จะไม่นับส่วนแบ่งให้ตัวแทน (เปิดคืนแล้วนับต่อ ไม่นับย้อนหลัง)" : ""}`)) { s.value = ""; return; } // eslint-disable-line no-alert
     try {
       await AgroLinkAdminAPI.post(`/admin/provincial/territories/${s.dataset.next}/status`, { status: to, note });
       toast("เปลี่ยนสถานะแล้ว"); load();

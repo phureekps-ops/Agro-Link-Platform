@@ -540,7 +540,7 @@ async function revenue() {
     <div class="section-title" style="font-size:16px;">อัตราส่วนแบ่งปัจจุบัน</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภทรายได้ของ AgroLink</th><th class="ag-num">ส่วนแบ่งของท่าน</th></tr></thead>
       <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}</td><td class="ag-num">${num(r.share_percent)}%</td></tr>`).join("")}</tbody></table>
-      <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต ·
+      <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
         ใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · ค่าธรรมเนียมที่ถูกยกเลิกภายหลังจะหักคืนในรอบถัดไป · ค่าแพ็กเกจสหกรณ์ยังไม่นับ</div></div>
     <div class="section-title" style="font-size:16px;">ประมาณการเดือนนี้ แยกตามประเภท</div>
     <div class="panel">${groupTable(d.preview.groups)}</div>
