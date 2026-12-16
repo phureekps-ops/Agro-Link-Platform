@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/css/style.css" />
 <style>
   /* หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · backend /public/provinces · grant_provincial_agent_p1.sql) */
+  .pv-info { display:block; margin:0 0 20px; }
+  .pv-info img { display:block; width:100%; height:auto; border-radius:16px; box-shadow:0 4px 18px rgba(20,83,45,.12); }
   .pv-hero { background:linear-gradient(135deg, #14532d, #1f7a3a); color:#fff; border-radius:16px; padding:28px 24px; margin-bottom:18px; }
   .pv-hero h1 { margin:0 0 6px; font-size:26px; }
   .pv-hero p { margin:0; opacity:.92; }
@@ -80,6 +82,8 @@
         <div class="pv-hero"><h1>สำนักงานส่วนภูมิภาค</h1><p style="font-weight:700; margin-bottom:6px;">AgroLink Provincial Ecosystem Partner — ตัวแทน AgroLink ประจำจังหวัด</p>
           <p>เครือข่ายสหกรณ์ เกษตรกร ร้านค้า โรงสี ตลาด และผู้ให้บริการขนส่งในแต่ละจังหวัด · เปิดแล้ว ${num(open)} จาก ${num(d.provinces.length)} จังหวัด</p>
           <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a></div></div>
+        <a class="pv-info" href="/assets/provincial-ecosystem-partner-infographic.jpg" target="_blank" rel="noopener"><img src="/assets/provincial-ecosystem-partner-infographic.jpg" width="1536" height="1024"
+          alt="ตัวแทนจังหวัด AgroLink — Provincial Ecosystem Partner: พันธมิตรผู้บริหารระบบ AgroLink ระดับจังหวัด เชื่อมสหกรณ์ เกษตรกร ไก่ หมู อาหารทะเล ข้าวส่งออก เศรษฐกิจชีวมวล และโลจิสติกส์ ผ่าน AgroLink Digital Hub"></a>
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${p.subdomain_url || link(p.slug)}">
             <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div>${p.subdomain_url ? `<div class="sub">🌐 ${esc(p.subdomain_url.replace("https://", ""))}</div>` : ""}</a>`).join("")}</div>`).join("")}`;
