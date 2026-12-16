@@ -368,6 +368,8 @@ app.use('/ricetrade', require('./routes/ricetracking'));
 app.use('/ricetrade', require('./routes/ricescore'));
 // Rice Procurement SDS R1: ศูนย์ต่อรองรายข้อเสนอ — เสนอ/โต้กลับ/ยอมรับ พร้อมประวัติ (grant_rice_negotiation_n1.sql)
 app.use('/ricetrade', require('./routes/riceNegotiation'));
+// Rice Procurement SDS R2: ใบสั่งซื้อหลัก (Master PO) · การแก้ไขแบบมีเวอร์ชัน · การจองสต็อกมีวันหมดอายุ (grant_rice_master_po_r2.sql)
+app.use('/ricetrade', require('./routes/riceMasterPo'));
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
@@ -430,6 +432,7 @@ require('./lib/coopLending').start();
 require('./lib/groupBuyJobs').start();
 // หยงดิจิทัล: ปิดรับข้อเสนอโรงสีตามเวลา + หมดเวลายืนยันของโรงสี ทุก 1 นาที (src/lib/riceSourcing.js; skipped in NODE_ENV=test)
 require('./lib/riceSourcing').start();
+require('./lib/riceMasterPo').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)

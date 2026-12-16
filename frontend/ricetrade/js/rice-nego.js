@@ -199,12 +199,13 @@ document.addEventListener("click", async (ev) => {
     await openNegotiation(open.dataset.ngOpen);
     return;
   }
+  // ปุ่มยกเลิกในกล่องยืนยัน/ฟอร์ม ใช้ร่วมกับหน้าใบสั่งซื้อหลัก (rice-mpo.js)
+  if (t.closest("[data-ng-cancel]")) { NG_DRAFT = null; const sub = t.closest(".rt-sub"); if (sub) sub.remove(); return; }
   if (!NG_CUR) return;
   const d = NG_CUR;
   const unit = d.round.quantity_unit;
   const reload = async () => { await openNegotiation(d.offer_id); loadNegotiations(); };
   if (t.closest("[data-ng-close]")) { NG_CUR = null; document.getElementById("ngThread").innerHTML = ""; return; }
-  if (t.closest("[data-ng-cancel]")) { NG_DRAFT = null; t.closest(".rt-sub").remove(); return; }
   if (t.id === "ngSendMsg") {
     const msg = document.getElementById("ngMsg").value.trim();
     await run(t, async () => {

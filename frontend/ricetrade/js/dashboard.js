@@ -70,7 +70,7 @@ const errText = (err) => {
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
     || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
     || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error])
-    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || (typeof NG_ERR !== "undefined" && NG_ERR[b.error]) || null;
+    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || (typeof NG_ERR !== "undefined" && NG_ERR[b.error]) || (typeof MPO_ERR !== "undefined" && MPO_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -128,7 +128,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), masterpo: () => loadMasterPos(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -162,7 +162,7 @@ async function loadMe() {
   if (ME.roles.exporter) reloads.push(initSources());
   if (ME.roles.lender) reloads.push(loadLending());
   if (ME.roles.billing) reloads.push(loadBilling(), loadRoleSummary());
-  if (ME.roles.nego) reloads.push(loadNegotiations());
+  if (ME.roles.nego) reloads.push(loadNegotiations(), loadMasterPos());
   await Promise.all(reloads);
 }
 

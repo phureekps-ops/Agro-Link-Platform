@@ -59,6 +59,7 @@
         <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
         <button type="button" class="rt-nav-item" data-page="negotiation" data-role="nego" hidden>💬 ศูนย์ต่อรอง <span id="ngBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
+        <button type="button" class="rt-nav-item" data-page="masterpo" data-role="nego" hidden>📑 ใบสั่งซื้อหลัก (Master PO) <span id="mpoBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="shipping" data-role="shipping" hidden>🚛 คำสั่งขนส่ง</button>
         <button type="button" class="rt-nav-item" data-page="dock" data-role="exporter" hidden>🕒 คิวลงสินค้า / รถเข้าโรงงาน</button>
@@ -492,6 +493,17 @@
           <div id="ngThread"></div>
         </div>
 
+        <div data-page-content="masterpo" style="display:none;">
+          <div class="section-title">📑 ใบสั่งซื้อหลัก (Master PO)</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            ใบสั่งซื้อหลัก 1 ใบต่อความต้องการ รวมใบสั่งซื้อรายผู้ขายพร้อมเงื่อนไขที่ตกลงในศูนย์ต่อรอง · ออกอัตโนมัติเมื่อผู้ขายยืนยันปริมาณครบ ·
+            แก้ไขหลังออกใบ (ปริมาณ ราคา ช่วงส่งมอบ บรรจุ ขนส่ง คุณภาพ หรือยกเลิกรายการ) ต้องให้อีกฝ่ายอนุมัติ และได้เวอร์ชันใหม่ทุกครั้ง ·
+            ผู้ขายเห็นเฉพาะรายการของตน · พิมพ์/บันทึกเป็น PDF ได้ทุกเวอร์ชัน
+          </p>
+          <div id="mpoList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+          <div id="mpoDetail"></div>
+        </div>
+
         <div data-page-content="finance" style="display:none;">
           <div class="section-title">💰 สินเชื่อเพื่อรับซื้อข้าว</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -596,6 +608,7 @@
   <script src="js/rice-tracking.js"></script>
   <script src="js/rice-score.js"></script>
   <script src="js/rice-nego.js"></script>
+  <script src="js/rice-mpo.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
   <script src="js/dashboard.js"></script>
 </body>

@@ -261,6 +261,10 @@ async function finalizeIfDone(client, roundId) {
     `UPDATE procurement.sourcing_round SET status = 'completed', completed_at = now(), updated_at = now()
       WHERE round_id = $1 AND status = 'awaiting_mills'`, [roundId],
   );
+  // SDS R2: ใบสั่งซื้อหลักรวมทุกผู้ขาย + v1 (grant_rice_master_po_r2.sql) — ยังไม่รัน SQL = ข้าม (งานตั้งเวลาสร้างย้อนหลังให้)
+  const hasMaster = (await client.query(`SELECT to_regclass('procurement.master_po') IS NOT NULL AS ok`)).rows[0].ok;
+  // eslint-disable-next-line global-require
+  if (hasMaster) await require('./riceMasterPo').ensureMaster(client, roundId);
   return { completed: true, documents: n };
 }
 

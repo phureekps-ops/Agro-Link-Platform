@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ใบสั่งซื้อหลัก — AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  body { font-family: "Noto Sans Thai", system-ui, sans-serif; color: #1d2a22; margin: 0; background: #f3f5f2; }
+  .sheet { max-width: 980px; margin: 24px auto; background: #fff; padding: 36px 40px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .bar { max-width: 980px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
+  .bar button { font-family: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid #c9d3cb; background: #fff; cursor: pointer; }
+  .bar .primary { background: #1f6b38; color: #fff; border-color: #1f6b38; }
+  h1 { font-size: 22px; margin: 0; }
+  .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f6b38; padding-bottom: 14px; margin-bottom: 16px; }
+  .muted { color: #5d6a62; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; font-size: 14px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #d5ddd7; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eef4ea; }
+  td.n { text-align: right; white-space: nowrap; }
+  .tot td { font-weight: 700; background: #f7faf5; }
+  .cancel td { color: #8a8f8b; text-decoration: line-through; }
+  .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; font-size: 13px; }
+  .sig div { border-top: 1px solid #8a948d; padding-top: 6px; text-align: center; }
+  .stamp { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: #fff4d6; color: #8a5a00; }
+  @media print { body { background: #fff; } .bar { display: none; } .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; } @page { size: A4 landscape; margin: 12mm; } }
+</style>
+</head>
+<body>
+  <div class="bar"><button type="button" onclick="window.close()">ปิด</button><button type="button" class="primary" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF</button></div>
+  <div class="sheet" id="sheet">กำลังโหลด…</div>
+  <script src="js/api.js"></script>
+  <script>
+    (async () => {
+      const API = AgroLinkRiceAPI;
+      API.requireSessionOrRedirect();
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const num = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+      const money = (n) => Number(n || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const dOnly = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }) : "-");
+      const dt = (d) => (d ? new Date(d).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+      const q = new URLSearchParams(location.search);
+      const id = q.get("id");
+      const el = document.getElementById("sheet");
+      try {
+        const head = await API.get(`/ricetrade/master-pos/${encodeURIComponent(id)}`);
+        const v = Number(q.get("v")) || head.version;
+        const x = await API.get(`/ricetrade/master-pos/${encodeURIComponent(id)}/versions/${v}`);
+        const s = x.snapshot;
+        const unit = s.quantity_unit || "ตัน";
+        document.title = `${s.master_no} v${v} — AgroLink`;
+        el.innerHTML = `
+          <div class="head">
+            <div><h1>ใบสั่งซื้อหลัก (Master Purchase Order)</h1>
+              <div class="muted">ออกผ่านแพลตฟอร์ม AgroLink — บจ.ภักดี คอร์ปอเรชั่น เป็นผู้ให้บริการระบบ ไม่ใช่คู่สัญญาซื้อขาย</div></div>
+            <div style="text-align:right;"><div style="font-size:18px; font-weight:700;">${esc(s.master_no)}</div>
+              <div>เวอร์ชัน ${v}${v !== head.version ? ` <span class="stamp">ไม่ใช่เวอร์ชันล่าสุด (ล่าสุด v${head.version})</span>` : ""}${head.status !== "active" ? ' <span class="stamp">ยกเลิก</span>' : ""}</div>
+              <div class="muted">${dt(x.created_at)}</div></div>
+          </div>
+          <div class="grid">
+            <div><strong>ผู้ซื้อ:</strong> ${esc(s.buyer_name)}</div>
+            <div><strong>ความต้องการ:</strong> ${esc(s.round_no)} — ${esc(s.product_description)} (${num(s.required_quantity)} ${esc(unit)})</div>
+            <div><strong>สถานที่ส่งมอบ:</strong> ${esc(s.delivery_address || "")}${s.delivery_province ? ` จ.${esc(s.delivery_province)}` : ""}</div>
+            <div><strong>เงื่อนไขชำระเงิน:</strong> ${esc(s.payment_terms || "-")}</div>
+            ${x.change_note ? `<div style="grid-column:1/-1;"><strong>การเปลี่ยนแปลงในเวอร์ชันนี้:</strong> ${esc(x.change_note)}</div>` : ""}
+            ${s.totals.own_only ? '<div style="grid-column:1/-1;" class="muted">แสดงเฉพาะรายการของผู้ขายที่เปิดดู</div>' : ""}
+          </div>
+          <table>
+            <thead><tr><th>#</th><th>ใบสั่งซื้อ</th><th>ผู้ขาย</th><th>ปริมาณ (${esc(unit)})</th><th>ราคา/หน่วย (บาท)</th><th>มูลค่า (บาท)</th><th>เงื่อนไขที่ตกลง</th></tr></thead>
+            <tbody>${s.lines.map((l, i) => `<tr class="${l.po_status === "cancelled" ? "cancel" : ""}">
+              <td>${i + 1}</td><td>${esc(l.po_number)}${l.po_status === "cancelled" ? " (ยกเลิก)" : ""}</td><td>${esc(l.supplier_name)}${l.lot_no ? `<br><span class="muted">ล็อต ${esc(l.lot_no)}</span>` : ""}</td>
+              <td class="n">${num(l.quantity)}</td><td class="n">${money(l.unit_price)}<br><span class="muted">${l.price_basis === "delivered" ? "ราคาส่งถึง" : "หน้าคลัง"}</span></td><td class="n">${money(l.amount)}</td>
+              <td>ส่ง ${dOnly(l.terms.delivery_from)} – ${dOnly(l.terms.delivery_to)}${l.terms.packaging ? `<br>บรรจุ: ${esc(l.terms.packaging)}` : ""}${l.terms.quality_terms ? `<br>คุณภาพ: ${esc(l.terms.quality_terms)}` : ""}${l.terms.transport_terms ? `<br>ขนส่ง: ${esc(l.terms.transport_terms)}` : ""}</td></tr>`).join("")}
+              <tr class="tot"><td colspan="3">รวม (${s.totals.suppliers} รายการที่มีผล)</td><td class="n">${num(s.totals.quantity)}</td><td></td><td class="n">${money(s.totals.amount)}</td><td></td></tr>
+            </tbody>
+          </table>
+          <div class="muted" style="margin-top:8px;">ราคาไม่รวมภาษีมูลค่าเพิ่ม (ถ้ามี) · การแก้ไขใบสั่งซื้อทุกครั้งต้องได้รับอนุมัติจากคู่สัญญาอีกฝ่ายและบันทึกเป็นเวอร์ชันใหม่ในระบบ</div>
+          <div class="sig"><div>ผู้ซื้อ<br><br>${esc(s.buyer_name)}</div><div>ผู้ขาย</div></div>`;
+      } catch (err) { el.innerHTML = `ไม่พบใบสั่งซื้อ หรือไม่มีสิทธิ์เปิด (${esc((err.body && err.body.error) || err.message)})`; }
+    })();
+  </script>
+</body>
+</html>

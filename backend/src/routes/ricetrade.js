@@ -1574,6 +1574,8 @@ router.post('/allocations/:id/deliveries', wrap(async (req, res) => {
       )).rows[0];
       if (!a) fail(404, 'allocation_not_found');
       if (a.state !== 'accepted' || !a.po_id) fail(409, 'allocation_not_ordered', { state: a.state });
+      // SDS R2: รายการที่ยกเลิกผ่านการแก้ไขใบสั่งซื้อแล้ว ส่งมอบไม่ได้
+      if ((await client.query('SELECT status FROM procurement.purchase_order WHERE po_id = $1', [a.po_id])).rows[0].status === 'cancelled') fail(409, 'po_cancelled');
       const reqLot = (await client.query(
         `SELECT COALESCE(cm.compliance_required, false) AS req FROM procurement.sourcing_round r
            LEFT JOIN procurement.commodity cm ON cm.commodity_id = r.commodity_id WHERE r.round_id = $1`, [a.round_id],
