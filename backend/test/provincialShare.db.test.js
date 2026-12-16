@@ -115,7 +115,7 @@ test('ตัวแทนจังหวัด ระยะ 2: อัตรา �
 
   // ---- 1) อัตรา: ค่าเริ่มต้น 0% · อัตราเฉพาะตัวแทน · เปลี่ยนอัตรามีผลตั้งแต่เดือนที่ระบุ
   let rules = await call(ADMIN, 'GET', '/admin/provincial/share-rules');
-  assert.equal(rules.types.length, 5);
+  assert.ok(rules.types.length >= 5); // + ค่าธรรมเนียมประกันภัย เมื่อรัน grant_insurance_i1.sql
   const baseSeller = rules.rules.find((r) => r.revenue_type === 'seller_fee' && !r.agent_org_id && r.is_base);
   assert.ok(baseSeller, 'มีอัตราทั่วไปแถวแรก');
   assert.equal((await call(ADMIN, 'POST', `/admin/provincial/share-rules/${baseSeller.rule_id}/deactivate`, {}, 409)).error, 'base_rule_required');

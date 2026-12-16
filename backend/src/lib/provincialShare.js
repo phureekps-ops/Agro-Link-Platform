@@ -29,7 +29,14 @@ const TYPES = {
   carrier_membership: { th: 'ค่าสมาชิกผู้ขนส่ง', table: 'procurement.carrier_membership_payment',
     sql: `SELECT payment_id AS source_id, payment_no AS source_no, org_id AS payer, amount, COALESCE(decided_at, created_at) AS at, status = 'confirmed' AS ok
             FROM procurement.carrier_membership_payment` },
+  // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql) — ผู้จ่าย = บริษัทประกัน แต่นับจังหวัดของผู้เอาประกัน ณ วันออกกรมธรรม์ (region)
+  insurance_fee: { th: 'ค่าธรรมเนียมประกันภัย (% ของเบี้ย)', table: 'insurance.fee_charge', region: 'src.region_iso',
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, insurer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok,
+                 region_code AS region_iso
+            FROM insurance.fee_charge` },
 };
+/** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
+const regionOf = (k, hasRA) => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code');
 const TYPE_KEYS = Object.keys(TYPES);
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -84,7 +91,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
               SELECT DISTINCT ON (src.source_id) src.source_id, src.source_no, src.payer, src.amount, src.at, o.org_name, p.province_code
                 FROM src
                 JOIN identity.organization o ON o.org_id = src.payer
-                JOIN registry.province p ON p.iso_code = ${RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code')}
+                JOIN registry.province p ON p.iso_code = ${regionOf(k, hasRA)}
                 JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = $1
                  AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
                  AND ${STATUS_AT('src.at')} <> 'suspended'
@@ -191,4 +198,5 @@ async function retotal(c, statementId) {
   )).rows[0];
 }
 
-module.exports = { TYPES, TYPE_KEYS, PERIOD_RE, bkkMonth, available, compute, summarize, currentRates, generate, retotal };
+module.exports = {
+  regionOf, TYPES, TYPE_KEYS, PERIOD_RE, bkkMonth, available, compute, summarize, currentRates, generate, retotal };

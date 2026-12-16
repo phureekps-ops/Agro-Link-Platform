@@ -98,10 +98,11 @@ async function compute(c, period, codes = null) {
        WHERE o.org_type <> 'ProvincialAgent' AND o.org_id <> ALL($4::uuid[]) AND ${P_FILTER} GROUP BY 1`, [ex]);
   }
 
-  // ค่าธรรมเนียมที่ได้รับ (5 ประเภท)
+  // ค่าธรรมเนียมที่ได้รับ (ทุกประเภทที่ติดตั้ง · ค่าธรรมเนียมประกันภัยนับตามจังหวัดของผู้เอาประกัน)
   for (const k of await PS.available(c)) {
     // eslint-disable-next-line no-await-in-loop
-    await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${ORG_JOIN('s.payer', 's.at')}
+    const join = PS.TYPES[k].region ? `JOIN registry.province p ON p.iso_code = s.region_iso` : ORG_JOIN('s.payer', 's.at');
+    await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${join}
        WHERE s.ok AND s.amount > 0 AND ${bkk('s.at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
   }
   if (await exists(c, 'provincial.statement_line')) {

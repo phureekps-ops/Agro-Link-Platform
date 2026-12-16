@@ -354,6 +354,34 @@
 </section>
 
 
+<!-- แบบประกันที่เปิดรับจริงจากบริษัทประกันภัยในระบบ (backend /public/insurance/products · grant_insurance_i1.sql) -->
+<section class="prose-section" id="liveInsurance" style="display:none;">
+  <div class="container">
+    <div class="section-head">
+      <div class="eyebrow"><i class="fa-solid fa-shield-halved"></i><span> เปิดรับแล้ว</span></div>
+      <h2 class="section-title">แบบประกันที่เปิดรับใน AgroLink</h2>
+      <p class="section-sub">เกษตรกรและสหกรณ์ยื่นขอได้หลังเข้าสู่ระบบ — <a href="account-insurance.html">ยื่นขอประกันภัย</a></p>
+    </div>
+    <div id="liveInsuranceList" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;"></div>
+  </div>
+</section>
+<script>
+(function () {
+  var base = (["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0) ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com";
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  fetch(base + "/public/insurance/products").then(function (r) { return r.ok ? r.json() : { products: [] }; }).then(function (d) {
+    if (!d.products || !d.products.length) return;
+    document.getElementById("liveInsuranceList").innerHTML = d.products.map(function (p) {
+      return '<div style="border:1px solid #e2e8e4; border-radius:14px; padding:14px 16px; background:#fff;"><b>' + esc(p.name) + '</b><div style="font-size:13px; color:#5b6b63;">' + esc(p.insurer_name) +
+        " · " + esc(p.category_th) + " · " + p.term_months + ' เดือน</div><div style="font-size:14px; margin-top:6px;">' + esc(p.perils) + "</div>" +
+        (p.premium_note ? '<div style="font-size:13px; margin-top:4px;">เบี้ยโดยประมาณ: ' + esc(p.premium_note) + "</div>" : "") +
+        '<div style="font-size:12.5px; color:#5b6b63; margin-top:4px;">' + (p.province_names.length ? "จังหวัด: " + esc(p.province_names.join(", ")) : "ทั่วประเทศ") + "</div></div>";
+    }).join("");
+    document.getElementById("liveInsurance").style.display = "";
+  }).catch(function () {});
+})();
+</script>
+
 <section class="prose-section">
   <div class="container">
     <div class="section-head reveal">

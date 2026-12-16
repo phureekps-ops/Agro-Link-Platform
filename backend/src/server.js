@@ -275,6 +275,12 @@ app.use('/admin', regionChange.admin);
 app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่วนที่ 2: ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (grant_provincial_agent_p6.sql)
 app.use('/admin', require('./routes/adminProvincial'));
 app.use('/public/provinces', require('./routes/publicProvince'));
+// พอร์ทัลบริษัทประกันภัย ระยะ 1 (grant_insurance_i1.sql) — บริษัท /insurance · ผู้ยื่น (เกษตรกร/สหกรณ์) /insure · ทีมงาน /admin/insurance
+app.use('/insurance', require('./routes/insurance'));
+app.use('/insure', require('./routes/insure'));
+const insuranceRouters = require('./routes/adminInsurance');
+app.use('/admin', insuranceRouters.admin);
+app.use('/public/insurance', insuranceRouters.pub);
 // สเปค มาตรฐานสินค้า เงื่อนไขของผู้ซื้อ ประกอบตลาดประมูล (grant_market_terms.sql)
 app.use('/market-terms', require('./routes/marketTerms'));
 app.use('/coop/plot-ai', plotAiRouters.coop);

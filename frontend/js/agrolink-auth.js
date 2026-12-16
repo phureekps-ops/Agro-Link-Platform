@@ -364,7 +364,7 @@
   }
 
   window.AgroLinkAuth = {
-    api: api, msg: msg, esc: esc, el: el, injectStyle: injectStyle,
+    api: api, apiBase: API_BASE, msg: msg, esc: esc, el: el, injectStyle: injectStyle,
     phoneFlow: phoneFlow, lineButton: lineButton, lineStart: lineStart, handleReturn: handleReturn,
     methods: function () { return api('GET', '/auth/methods'); },
   };

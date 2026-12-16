@@ -32,6 +32,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "provincial-agents": "ตัวแทนจังหวัด",
+  insurance: "บริษัทประกันภัย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   "coop-plans": "แพ็กเกจสหกรณ์",

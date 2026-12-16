@@ -62,7 +62,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
     orgs[type] = { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
     // ก่อนอนุมัติ: ประเภทอาหารสดเห็นพอร์ทัลผู้รับซื้อแบบรออนุมัติ
     const before = await call(orgs[type].tok, 'GET', '/auth/my-portals');
-    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [] : [['buyer', 'pending']]);
+    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [['insurance', 'pending']] : [['buyer', 'pending']]);
     await call(ADMIN, 'POST', `/admin/organizations/${id}/kyb-status`, { kyb_status: 'Verified' });
   }
   await call(null, 'POST', '/auth/org-register', { org_name: `ประเภทผิด ${tag}`, tax_id: taxId(), org_type: 'Bank', region_code: 'TH-51', district_code: 'TH-51-01' }, 400);
@@ -78,9 +78,9 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
     if (lbl) assert.ok(JSON.stringify(lbl).includes(TYPES[type].split(' ')[0]));
   }
 
-  // ---- 2) บริษัทประกันภัย: ไม่มีพอร์ทัลเฉพาะ · ใช้หน้าจังหวัด/แสดงชื่อได้
+  // ---- 2) บริษัทประกันภัย: พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql) · ใช้หน้าจังหวัด/แสดงชื่อได้
   const ins = await call(orgs.InsuranceCompany.tok, 'GET', '/auth/my-portals');
-  assert.deepEqual([ins.portals, ins.org_type, ins.no_portal_type], [[], 'InsuranceCompany', true]);
+  assert.deepEqual([ins.portals.map((p) => [p.key, p.status]), ins.org_type, ins.no_portal_type], [[['insurance', 'ready']], 'InsuranceCompany', false]);
   await call(orgs.InsuranceCompany.tok, 'GET', '/buyer/dashboard', undefined, 403);
   assert.equal((await call(orgs.InsuranceCompany.tok, 'GET', '/listing-consent')).org_type_th, 'บริษัทประกันภัย');
   await call(orgs.InsuranceCompany.tok, 'PUT', '/listing-consent', { consented: true, tagline: 'ประกันภัยพืชผลและปศุสัตว์' });

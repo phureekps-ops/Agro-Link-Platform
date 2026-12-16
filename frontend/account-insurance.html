@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — ประกันภัยเกษตร</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* ประกันภัยเกษตร — ผู้ยื่นขอ: เกษตรกร / สหกรณ์ (แบบกลุ่ม) · backend /insure · grant_insurance_i1.sql */
+  .wrap { max-width: 860px; margin: 24px auto; padding: 0 16px 40px; }
+  .card { background: #fff; border: 1px solid #e2e8e4; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .sec-h { font-weight: 700; margin: 14px 0 8px; font-size: 16px; }
+  .tip { font-size: 13px; color: #5b6b63; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick small { display: block; color: #5b6b63; }
+  .tabs { display: flex; gap: 6px; margin: 6px 0 14px; flex-wrap: wrap; }
+  .tab { padding: 8px 14px; border-radius: 999px; border: 1px solid #d9e2dc; background: #fff; cursor: pointer; font: inherit; font-size: 14px; }
+  .tab.active { background: #14532d; color: #fff; border-color: transparent; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: #eef4f0; color: #1f5f3f; margin-right: 4px; }
+  .st { display: inline-block; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; background: #fff4d6; color: #7a5a00; font-weight: 600; }
+  .st.ok { background: #dcf3e4; color: #14532d; } .st.bad { background: #fde2e2; color: #9b1c1c; } .st.muted { background: #eef0ee; color: #5b6b63; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .field { margin-bottom: 10px; } .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .field input, .field select, .field textarea { width: 100%; box-sizing: border-box; }
+  .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 6px 0; } .chk input { width: auto; margin-top: 3px; }
+  .muted { color: #5b6b63; font-size: 13px; }
+  .offer { border: 1px solid #9bd3b0; background: #f0faf4; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+  .ask { border: 1px solid #e3c46b; background: #fffaeb; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+  .claim { border-top: 1px dashed #d9e2dc; padding-top: 8px; margin-top: 8px; font-size: 14px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .mem { max-height: 260px; overflow: auto; border: 1px solid #e2e8e4; border-radius: 10px; padding: 6px 10px; }
+  .mem .m { display: grid; grid-template-columns: 1fr 140px; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #f0f2f0; }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🛡️</span><span>AgroLink — ประกันภัยเกษตร</span></div>
+    <div class="who"><span class="name" id="who"></span></div>
+  </header>
+  <div class="wrap">
+    <p class="tip">เลือกแบบประกันจากบริษัทประกันภัยที่ผ่านการตรวจสอบของ AgroLink แล้วยื่นขอได้ที่นี่ — บริษัทพิจารณาและเสนอเบี้ย ท่านโอนเบี้ยให้บริษัทโดยตรงตามช่องทางในข้อเสนอ
+      เมื่อบริษัทยืนยันรับเบี้ย กรมธรรม์จะแสดงในหน้านี้ และแจ้งเคลมได้จากหน้านี้ · สหกรณ์ยื่นแบบกลุ่มแทนสมาชิกได้</p>
+    <div id="errorBox" class="error-box"></div>
+    <div id="okBox" class="offer" style="display:none;"></div>
+    <div id="view"><div class="loading-line">กำลังโหลด…</div></div>
+  </div>
+
+<script src="js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = X.esc;
+  var view = $("view");
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีองค์กร (สหกรณ์)" };
+  var ERR = {
+    applicant_not_allowed: "บัญชีนี้ยื่นขอประกันไม่ได้ — ใช้บัญชีเกษตรกร หรือบัญชีสหกรณ์ที่ผ่านการตรวจสอบแล้ว", owner_only: "บัญชีพนักงานรายคนยื่นแทนสหกรณ์ไม่ได้ — ให้ผู้ดูแลบัญชีองค์กรเข้าสู่ระบบ",
+    kyb_not_verified: "บัญชีสหกรณ์ยังไม่ผ่านการตรวจสอบ (KYB)", application_exists: "ท่านมีใบสมัครแบบประกันนี้ที่ยังดำเนินการอยู่แล้ว",
+    province_not_covered: "แบบประกันนี้ไม่ครอบคลุมจังหวัดของท่าน", applicant_type_not_accepted: "แบบประกันนี้ไม่รับผู้ยื่นประเภทนี้",
+    policy_not_active: "กรมธรรม์นี้ไม่อยู่ในสถานะคุ้มครอง", too_many_files: "แนบไฟล์ได้สูงสุด 6 ไฟล์", file_too_large: "ไฟล์ใหญ่เกิน 5 MB", status_conflict: "สถานะเปลี่ยนไปแล้ว — โหลดหน้าใหม่",
+  };
+  var FIELD = { sum_insured: "ทุนประกัน (อยู่ในช่วงที่แบบประกันกำหนด)", area_rai: "พื้นที่ (ไร่)", desired_start: "วันที่ต้องการเริ่มคุ้มครอง", note: "หมายเหตุ", unit_ids: "แปลงที่ขอเอาประกัน",
+    members: "สมาชิกที่ขอเอาประกัน", consent_data: "ความยินยอม", message: "ข้อความ", loss_date: "วันที่เกิดความเสียหาย (ต้องอยู่ในช่วงคุ้มครอง)", loss_type: "ประเภทความเสียหาย",
+    description: "รายละเอียด (อย่างน้อย 10 ตัวอักษร)", estimated_loss: "มูลค่าความเสียหายโดยประมาณ", member_farmer_id: "สมาชิกที่เสียหาย", content_type: "ชนิดไฟล์ (ภาพ JPG/PNG/WEBP หรือ PDF)" };
+  function errText(e) { var b = (e && e.body) || {}; return b.field ? "ตรวจช่อง" + (FIELD[b.field] || b.field) : ERR[b.error] || X.msg(b); }
+  function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); if (t) window.scrollTo(0, 0); }
+  var baht = function (v) { return v == null ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }) + " บาท"; };
+  var dt = function (v) { return v ? new Date(v.length === 10 ? v + "T00:00:00" : v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "–"; };
+  var today = function () { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); };
+  var APP_CLS = { submitted: "", info_requested: "", approved: "ok", issued: "ok", rejected: "bad", cancelled: "muted" };
+  var CLAIM_CLS = { submitted: "", info_requested: "", approved: "ok", paid: "ok", rejected: "bad", withdrawn: "muted" };
+  function payload(tok) { try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; } }
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i);
+      if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session") continue;
+      var s; try { s = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      var p = s && s.access_token && payload(s.access_token);
+      if (!p || !KIND[p.subjectType] || (p.exp && p.exp * 1000 < Date.now())) continue;
+      var id = p.subjectType + ":" + p.subjectId;
+      if (seen[id]) continue;
+      seen[id] = true;
+      out.push({ key: k, session: s, type: p.subjectType, name: s.display_name || s.org_name || "" });
+    }
+    return out;
+  }
+
+  var tok = null; var me = null; var tab = "products"; var products = [];
+  var api = function (m, p, b) { return X.api(m, p, b, tok); };
+
+  async function start(acc) {
+    tok = acc.session.access_token;
+    showErr("");
+    try { me = await api("GET", "/insure/me"); } catch (e) {
+      view.innerHTML = '<div class="card">' + esc(e.status === 401 ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน" : errText(e)) + "</div>";
+      return;
+    }
+    $("who").textContent = me.applicant.name + " · " + (me.applicant.kind === "coop" ? "สหกรณ์" : "เกษตรกร") + (me.applicant.province_name_th ? " · จ." + me.applicant.province_name_th : "");
+    render();
+  }
+
+  function render() {
+    $("okBox").style.display = "none";
+    view.innerHTML = '<div class="tabs"><button class="tab' + (tab === "products" ? " active" : "") + '" data-t="products">🛡️ แบบประกันที่เปิดรับ</button>' +
+      '<button class="tab' + (tab === "mine" ? " active" : "") + '" data-t="mine">📄 ใบสมัคร กรมธรรม์ และเคลมของฉัน</button></div><div id="pane"><div class="loading-line">กำลังโหลด…</div></div>';
+    view.querySelectorAll(".tab").forEach(function (b) { b.addEventListener("click", function () { tab = b.dataset.t; render(); }); });
+    (tab === "products" ? renderProducts : renderMine)().catch(function (e) { $("pane").innerHTML = '<div class="card">' + esc(errText(e)) + "</div>"; });
+  }
+
+  async function renderProducts() {
+    products = (await api("GET", "/insure/products")).products;
+    var pane = $("pane");
+    if (!products.length) { pane.innerHTML = '<div class="card muted">ยังไม่มีแบบประกันที่เปิดรับสำหรับจังหวัดและประเภทบัญชีของท่าน</div>'; return; }
+    pane.innerHTML = products.map(function (p) {
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><b style="font-size:16px;">' + esc(p.name) + '</b><div class="muted">' +
+        esc(p.insurer_name) + "</div></div><div><span class=\"pill\">" + esc(p.category_th) + '</span><span class="pill">คุ้มครอง ' + p.term_months + " เดือน</span></div></div>" +
+        (p.commodity_note ? '<div style="margin-top:6px;">พืช/สัตว์: ' + esc(p.commodity_note) + "</div>" : "") +
+        '<div style="margin-top:4px;">ความคุ้มครอง: ' + esc(p.perils) + "</div>" + (p.description ? '<div class="muted" style="margin-top:4px;">' + esc(p.description) + "</div>" : "") +
+        '<div style="margin-top:4px;">' + (p.premium_note ? "เบี้ยโดยประมาณ: " + esc(p.premium_note) + " · " : "") + "ทุนประกัน " +
+        (p.sum_insured_min ? baht(p.sum_insured_min) : "–") + " ถึง " + (p.sum_insured_max ? baht(p.sum_insured_max) : "ไม่จำกัด") + "</div>" +
+        '<div class="btns"><button class="btn btn-primary btn-sm" data-apply="' + p.product_id + '">ยื่นขอประกันแบบนี้</button></div><div id="form-' + p.product_id + '"></div></div>';
+    }).join("");
+    pane.querySelectorAll("[data-apply]").forEach(function (b) { b.addEventListener("click", function () { applyForm(b.dataset.apply); }); });
+  }
+
+  function unitLabel(u) { return (u.commodity_th || u.commodity_code) + " · " + u.area_rai + " ไร่ · ฤดู " + u.season_id; }
+
+  function applyForm(pid) {
+    var box = $("form-" + pid);
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    var coop = me.applicant.kind === "coop";
+    var units = me.units || [];
+    var html = '<div class="sec-h">ใบสมัคร</div><div class="row">' +
+      '<div class="field"><label>ทุนประกันรวม (บาท)</label><input type="number" min="1" step="0.01" id="fSum"></div>' +
+      '<div class="field"><label>พื้นที่รวม (ไร่) — ไม่บังคับ</label><input type="number" min="0" step="0.01" id="fArea"></div>' +
+      '<div class="field"><label>วันที่ต้องการเริ่มคุ้มครอง — ไม่บังคับ</label><input type="date" id="fStart"></div></div>';
+    if (coop) {
+      html += '<div class="field"><label>สมาชิกที่ขอเอาประกัน (ระบุทุนประกันรายคนได้ — ไม่บังคับ)</label><div class="mem">' +
+        (me.members.length ? me.members.map(function (m) {
+          return '<div class="m"><label class="chk" style="margin:0;"><input type="checkbox" data-mem="' + m.farmer_id + '"> ' + esc(m.full_name) + (m.member_no ? ' <span class="muted">(' + esc(m.member_no) + ")</span>" : "") +
+            '</label><input type="number" min="1" placeholder="ทุนประกัน" data-msum="' + m.farmer_id + '"></div>';
+        }).join("") : '<div class="muted">ยังไม่มีสมาชิกที่ยืนยันแล้วในระบบ</div>') + "</div></div>";
+    }
+    html += '<div class="field"><label>แปลง/หน่วยผลิตที่ขอเอาประกัน' + (coop ? " (ของสมาชิกที่เลือก)" : "") + "</label>" +
+      (units.length ? units.map(function (u) {
+        var owner = coop ? (me.members.filter(function (m) { return m.farmer_id === u.owner_farmer_id; })[0] || {}).full_name : "";
+        return '<label class="chk"><input type="checkbox" data-unit="' + u.unit_id + '" data-owner="' + u.owner_farmer_id + '"> ' + (owner ? esc(owner) + " — " : "") + esc(unitLabel(u)) + "</label>";
+      }).join("") : '<div class="muted">ยังไม่มีแปลงที่ขึ้นทะเบียน — ยื่นได้ บริษัทอาจขอข้อมูลเพิ่ม</div>') + "</div>" +
+      '<div class="field"><label>หมายเหตุถึงบริษัท — ไม่บังคับ</label><textarea id="fNote" rows="2" maxlength="1000"></textarea></div>' +
+      '<label class="chk"><input type="checkbox" id="fConsent"> <span>ยินยอมให้บริษัทประกันภัยนี้เห็น<b>พิกัดแปลงและผลประเมินจากดาวเทียม/AI</b> ของแปลงที่เลือก เพื่อใช้พิจารณารับประกันและเคลม' +
+      (coop ? " (สหกรณ์ยืนยันว่าได้รับความยินยอมจากสมาชิกที่เลือกแล้ว)" : "") + ' — ถอนความยินยอมได้ทุกเมื่อ ถ้าไม่ยินยอม บริษัทเห็นเฉพาะข้อมูลในใบสมัคร</span></label>' +
+      '<div class="btns"><button class="btn btn-primary" id="fSend-' + pid + '">ส่งใบสมัคร</button></div>';
+    box.innerHTML = html;
+    $("fSend-" + pid).addEventListener("click", async function () {
+      showErr("");
+      var body = { product_id: pid, sum_insured: Number(box.querySelector("#fSum").value) || null, area_rai: Number(box.querySelector("#fArea").value) || null,
+        desired_start: box.querySelector("#fStart").value || null, note: box.querySelector("#fNote").value.trim() || null, consent_data: box.querySelector("#fConsent").checked,
+        unit_ids: Array.prototype.map.call(box.querySelectorAll("[data-unit]:checked"), function (x) { return x.dataset.unit; }) };
+      if (coop) {
+        body.members = Array.prototype.map.call(box.querySelectorAll("[data-mem]:checked"), function (x) {
+          var s = Number(box.querySelector('[data-msum="' + x.dataset.mem + '"]').value);
+          return { farmer_id: x.dataset.mem, sum_insured: s > 0 ? s : null };
+        });
+      }
+      try {
+        var r = await api("POST", "/insure/applications", body);
+        tab = "mine"; render();
+        $("okBox").textContent = "ส่งใบสมัครแล้ว เลขที่ " + r.application_no + " — รอบริษัทพิจารณา";
+        $("okBox").style.display = "";
+      } catch (e) { showErr(errText(e)); }
+    });
+  }
+
+  async function renderMine() {
+    var apps = (await api("GET", "/insure/applications")).applications;
+    var pane = $("pane");
+    if (!apps.length) { pane.innerHTML = '<div class="card muted">ยังไม่มีใบสมัคร — เลือกแบบประกันในแท็บ "แบบประกันที่เปิดรับ"</div>'; return; }
+    pane.innerHTML = apps.map(appCard).join("");
+    bindMine(apps);
+  }
+
+  function appCard(a) {
+    var pol = a.policy;
+    var h = '<div class="card" data-app="' + a.application_id + '"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><b>' + esc(a.product_name) + '</b><div class="muted">' +
+      esc(a.insurer_name) + " · ใบสมัคร " + esc(a.application_no) + " · ยื่นเมื่อ " + dt(a.created_at) + '</div></div><div><span class="st ' + (APP_CLS[a.status] || "") + '">' + esc(a.status_th) + "</span></div></div>" +
+      '<div style="margin-top:6px;font-size:14px;">ทุนประกัน ' + baht(a.sum_insured) + (a.area_rai ? " · " + a.area_rai + " ไร่" : "") +
+      (a.units.length ? " · แปลง " + a.units.length + " แปลง" : "") + (a.members.length ? " · สมาชิก " + a.members.length + " ราย" : "") + "</div>";
+    if (a.status === "info_requested") {
+      h += '<div class="ask"><b>บริษัทขอข้อมูลเพิ่ม:</b> ' + esc(a.info_request) + '<div class="field" style="margin-top:6px;"><textarea rows="2" maxlength="1000" data-reply placeholder="ตอบบริษัท"></textarea></div>' +
+        '<button class="btn btn-primary btn-sm" data-act="reply">ส่งคำตอบ</button></div>';
+    }
+    if (a.status === "approved") {
+      h += '<div class="offer"><b>บริษัทอนุมัติ — เบี้ยประกัน ' + baht(a.premium) + "</b>" + (a.offer_terms ? "<br>" + esc(a.offer_terms) : "") + (a.decision_note ? "<br>" + esc(a.decision_note) : "") +
+        '<br><span class="muted">โอนเบี้ยให้บริษัทประกันภัยโดยตรงตามช่องทางที่บริษัทแจ้ง — AgroLink ไม่รับเงินเบี้ยแทน เมื่อบริษัทยืนยันรับเบี้ย กรมธรรม์จะแสดงที่นี่</span></div>';
+    }
+    if (a.status === "rejected") h += '<div class="ask" style="border-color:#f3b4b4;background:#fff5f5;"><b>ไม่อนุมัติ:</b> ' + esc(a.decision_note || "") + "</div>";
+    if (pol) {
+      h += '<div class="offer"><b>กรมธรรม์ ' + esc(pol.policy_no) + "</b> · " + esc(pol.shown_status_th) + "<br>คุ้มครอง " + dt(pol.starts_on) + " – " + dt(pol.ends_on) +
+        " · ทุนประกัน " + baht(pol.sum_insured) + " · เบี้ย " + baht(pol.premium) + "</div>";
+      h += pol.claims.map(claimRow).join("");
+      if (pol.shown_status === "active") h += '<div class="btns"><button class="btn btn-ghost btn-sm" data-act="claim">🧾 แจ้งเคลม</button></div><div data-claimform></div>';
+    }
+    var acts = [];
+    if (["submitted", "info_requested", "approved", "issued"].indexOf(a.status) >= 0 && a.units.length) {
+      acts.push('<label class="chk" style="margin:0;"><input type="checkbox" data-consent' + (a.consent_active ? " checked" : "") + "> ให้บริษัทเห็นพิกัดแปลงและผลประเมินดาวเทียม</label>");
+    }
+    if (["submitted", "info_requested", "approved"].indexOf(a.status) >= 0) acts.push('<button class="btn btn-ghost btn-sm" data-act="cancel">ยกเลิกใบสมัคร</button>');
+    if (acts.length) h += '<div class="btns" style="align-items:center;">' + acts.join("") + "</div>";
+    return h + "</div>";
+  }
+
+  function claimRow(c) {
+    var h = '<div class="claim" data-claim="' + c.claim_id + '"><b>เคลม ' + esc(c.claim_no) + '</b> <span class="st ' + (CLAIM_CLS[c.status] || "") + '">' + esc(c.status_th) + "</span> · " +
+      esc(c.loss_type_th) + " เมื่อ " + dt(c.loss_date) + (c.member_name ? " · สมาชิก " + esc(c.member_name) : "") + (c.estimated_loss ? " · ประเมิน " + baht(c.estimated_loss) : "") +
+      '<div class="muted">' + esc(c.description) + "</div>";
+    if (c.approved_amount) h += "<div>อนุมัติ " + baht(c.approved_amount) + (c.paid_on ? " · จ่ายแล้ว " + dt(c.paid_on) + " (อ้างอิง " + esc(c.payment_ref) + ")" : "") + (c.decision_note ? " · " + esc(c.decision_note) : "") + "</div>";
+    if (c.status === "rejected") h += "<div>ไม่อนุมัติ: " + esc(c.decision_note || "") + "</div>";
+    if (c.status === "info_requested") h += '<div class="ask"><b>บริษัทขอข้อมูลเพิ่ม:</b> ' + esc(c.info_request) + '<textarea rows="2" maxlength="1000" data-creply style="width:100%;margin-top:6px;"></textarea>' +
+      '<button class="btn btn-primary btn-sm" data-cact="reply">ส่งคำตอบ</button></div>';
+    h += '<div class="muted">หลักฐาน ' + c.files + " ไฟล์</div>";
+    if (["submitted", "info_requested"].indexOf(c.status) >= 0) {
+      h += '<div class="btns"><label class="btn btn-ghost btn-sm" style="cursor:pointer;">📎 แนบภาพ/PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-cfile style="display:none;"></label>' +
+        '<button class="btn btn-ghost btn-sm" data-cact="withdraw">ถอนเรื่อง</button></div>';
+    }
+    return h + "</div>";
+  }
+
+  function bindMine(apps) {
+    apps.forEach(function (a) {
+      var card = view.querySelector('[data-app="' + a.application_id + '"]');
+      var act = async function (fn) { showErr(""); try { await fn(); renderMine(); } catch (e) { showErr(errText(e)); } };
+      card.querySelectorAll("[data-act]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var k = b.dataset.act;
+          if (k === "reply") act(function () { return api("POST", "/insure/applications/" + a.application_id + "/reply", { message: card.querySelector("[data-reply]").value.trim() }); });
+          if (k === "cancel" && window.confirm("ยกเลิกใบสมัครนี้?")) act(function () { return api("POST", "/insure/applications/" + a.application_id + "/cancel", {}); }); // eslint-disable-line no-alert
+          if (k === "claim") claimForm(card, a);
+        });
+      });
+      var cs = card.querySelector("[data-consent]");
+      if (cs) cs.addEventListener("change", function () { act(function () { return api("POST", "/insure/applications/" + a.application_id + "/consent", { consent: cs.checked }); }); });
+      card.querySelectorAll("[data-claim]").forEach(function (row) {
+        var id = row.dataset.claim;
+        row.querySelectorAll("[data-cact]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            if (b.dataset.cact === "reply") act(function () { return api("POST", "/insure/claims/" + id + "/reply", { message: row.querySelector("[data-creply]").value.trim() }); });
+            if (b.dataset.cact === "withdraw" && window.confirm("ถอนเรื่องเคลมนี้?")) act(function () { return api("POST", "/insure/claims/" + id + "/withdraw", {}); }); // eslint-disable-line no-alert
+          });
+        });
+        var f = row.querySelector("[data-cfile]");
+        if (f) f.addEventListener("change", function () {
+          var file = f.files[0]; if (!file) return;
+          if (file.size > 5 * 1024 * 1024) { showErr("ไฟล์ใหญ่เกิน 5 MB"); return; }
+          var rd = new FileReader();
+          rd.onload = function () { act(function () { return api("POST", "/insure/claims/" + id + "/files", { content_type: file.type, filename: file.name, file_base64: String(rd.result).split(",")[1] }); }); };
+          rd.readAsDataURL(file);
+        });
+      });
+    });
+  }
+
+  function claimForm(card, a) {
+    var box = card.querySelector("[data-claimform]");
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    var types = Object.keys(me.loss_types).map(function (k) { return '<option value="' + k + '">' + esc(me.loss_types[k]) + "</option>"; }).join("");
+    box.innerHTML = '<div class="sec-h">แจ้งเคลม</div><div class="row"><div class="field"><label>วันที่เกิดความเสียหาย</label><input type="date" data-k="loss_date" max="' + today() + '"></div>' +
+      '<div class="field"><label>ประเภทความเสียหาย</label><select data-k="loss_type">' + types + "</select></div>" +
+      '<div class="field"><label>มูลค่าความเสียหายโดยประมาณ (บาท) — ไม่บังคับ</label><input type="number" min="1" data-k="estimated_loss"></div></div>' +
+      (a.members.length ? '<div class="field"><label>สมาชิกที่เสียหาย</label><select data-k="member_farmer_id"><option value="">— ทั้งกลุ่ม/ไม่ระบุ —</option>' +
+        a.members.map(function (m) { return '<option value="' + m.farmer_id + '">' + esc(m.full_name) + "</option>"; }).join("") + "</select></div>" : "") +
+      '<div class="field"><label>รายละเอียด</label><textarea rows="3" maxlength="2000" data-k="description" placeholder="เกิดอะไรขึ้น ความเสียหายมากน้อยเพียงใด"></textarea></div>' +
+      '<p class="muted">ส่งแล้วแนบภาพถ่ายความเสียหาย/เอกสารได้ที่รายการเคลม</p><button class="btn btn-primary btn-sm" data-send>ส่งเรื่องเคลม</button>';
+    box.querySelector("[data-send]").addEventListener("click", async function () {
+      showErr("");
+      var v = function (k) { var el = box.querySelector('[data-k="' + k + '"]'); return el ? el.value.trim() : ""; };
+      try {
+        await api("POST", "/insure/claims", { policy_id: a.policy.policy_id, loss_date: v("loss_date"), loss_type: v("loss_type"), description: v("description"),
+          estimated_loss: Number(v("estimated_loss")) || null, member_farmer_id: v("member_farmer_id") || null });
+        renderMine();
+      } catch (e) { showErr(errText(e)); }
+    });
+  }
+
+  function pick(list) {
+    view.innerHTML = '<div class="card"><div class="sec-h">เลือกบัญชี</div></div>';
+    list.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "acc-pick";
+      b.innerHTML = "<b>" + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small>";
+      b.addEventListener("click", function () { start(a); });
+      view.firstChild.appendChild(b);
+    });
+  }
+
+  var list = sessions();
+  var want = new URLSearchParams(window.location.search).get("k");
+  if (!list.length) {
+    view.innerHTML = '<div class="card">ยังไม่ได้เข้าสู่ระบบด้วยบัญชีเกษตรกรหรือบัญชีสหกรณ์ในเบราว์เซอร์นี้ — <a href="login.html">เข้าสู่ระบบ</a>ที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้</div>';
+  } else {
+    var chosen = list.filter(function (a) { return a.key === want; })[0];
+    if (chosen || list.length === 1) start(chosen || list[0]); else pick(list);
+  }
+})();
+</script>
+</body>
+</html>

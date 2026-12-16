@@ -1,15 +1,4 @@
-/**
- * AgroLink Insurance Portal — DEMO login.
- *
- * Unlike the other provider portals (logistics/, buyer/, coop/, ...) this
- * portal is a frontend-only concept preview: there is no backend/src/routes
- * file, no org_type, and no database row behind it. This file intentionally
- * does NOT call any backend API — it simulates a session entirely in
- * localStorage so the rest of the dashboard can render as if logged in.
- * See frontend/insurance-portal.html for the real marketing/partner page.
- */
-const AUTH_STORAGE_KEY = "agrolink_insurance_demo_session";
-
+// พอร์ทัลบริษัทประกันภัย — เข้าสู่ระบบ (backend /auth/login · grant_insurance_i1.sql)
 const errorBox = document.getElementById("errorBox");
 const loginForm = document.getElementById("loginForm");
 const claimInput = document.getElementById("claimInput");
@@ -19,41 +8,32 @@ function showError(message) {
   errorBox.textContent = message;
   errorBox.classList.add("show");
 }
-function hideError() {
+
+async function doLogin(claim) {
   errorBox.classList.remove("show");
-}
-
-function getSession() {
+  loginBtn.disabled = true;
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
+    await AgroLinkInsuranceAPI.login(claim);
+    window.location.href = "dashboard.html";
+  } catch (err) {
+    const messages = {
+      external_subject_claim_required: "กรุณากรอกรหัสยืนยันตัวตน",
+      unrecognized_subject_claim: "ไม่พบบัญชีที่ตรงกับรหัสยืนยันตัวตนนี้ในระบบ",
+    };
+    showError(messages[err.message] || "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+  } finally {
+    loginBtn.disabled = false;
   }
-}
-
-function setSession(orgName) {
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ orgName, loginAt: Date.now() }));
 }
 
 loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  hideError();
   const claim = claimInput.value.trim();
-  if (!claim) {
-    showError("กรุณากรอกชื่อหรือรหัสองค์กร");
-    return;
-  }
-  loginBtn.disabled = true;
-  loginBtn.textContent = "กำลังเข้าสู่ระบบ…";
-  // Simulated delay so the demo feels like a real login round-trip.
-  setTimeout(() => {
-    setSession(claim);
-    window.location.href = "dashboard.html";
-  }, 450);
+  if (claim) doLogin(claim);
 });
 
-// If a demo session already exists, skip straight to the dashboard.
-if (getSession()) {
-  window.location.href = "dashboard.html";
-}
+const params = new URLSearchParams(window.location.search);
+if (params.get("reason") === "session_expired") showError("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง");
+else if (params.get("reason") === "not_an_insurer_org") showError("บัญชีนี้ไม่ใช่บัญชีบริษัทประกันภัย กรุณาเข้าสู่ระบบด้วยบัญชีที่ถูกต้อง");
+
+if (AgroLinkInsuranceAPI.getSession()) window.location.href = "dashboard.html";

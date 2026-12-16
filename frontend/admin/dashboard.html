@@ -105,6 +105,7 @@
           <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
           <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
           <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ ตัวแทนจังหวัด (Provincial Portal)</button>
+          <button type="button" class="admin-nav-item" data-page="insurance">🛡️ บริษัทประกันภัย</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
@@ -1048,6 +1049,15 @@
     <div id="provincialShare" style="margin-top:22px;"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="insurance" style="display:none;">
+    <div class="section-title">🛡️ บริษัทประกันภัย</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      บริษัทประกันภัย (ผ่าน KYB) ลงแบบประกันและรับใบสมัครจากเกษตรกร/สหกรณ์ในพอร์ทัลของตน · เบี้ยโอนให้บริษัทโดยตรง ·
+      AgroLink คิดค่าธรรมเนียม % ของเบี้ยเมื่อบริษัทออกกรมธรรม์ — บริษัทแจ้งโอน ทีมงานยืนยันในหน้านี้ (นับเป็นรายได้ "ค่าธรรมเนียมประกันภัย" ของจังหวัดผู้เอาประกันสำหรับส่วนแบ่งตัวแทน)
+    </p>
+    <div id="insuranceAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="transport-pricing" style="display:none;">
     <div class="section-title">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง (Transport Network)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1374,5 +1384,6 @@
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/region-changes.js"></script>
+  <script src="js/insurance-admin.js"></script>
 </body>
 </html>

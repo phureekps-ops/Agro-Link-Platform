@@ -37,6 +37,7 @@ const PORTALS = {
   dairypartner: { name_th: 'คู่ค้าโคนม', desc_th: 'โรงงานแปรรูปนม ตลาดนมส่วนเกิน ผู้ขายอาหารสัตว์ สัตวแพทย์', icon: '🥛', url: 'dairy-partner.html', storage_key: 'agrolink_dairy_partner_session' },
   agent: { name_th: 'ตัวแทน AgroLink ประจำจังหวัด', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
   gov: { name_th: 'เจ้าหน้าที่ภาครัฐ', desc_th: 'ติดตามข้อมูลระดับพื้นที่และนโยบาย', icon: '🏛️', url: 'gov/dashboard.html', storage_key: 'agrolink_gov_session' },
+  insurance: { name_th: 'บริษัทประกันภัย', desc_th: 'แบบประกัน ใบสมัคร กรมธรรม์ และเคลม จากเกษตรกรและสหกรณ์', icon: '🛡️', url: 'insurance/dashboard.html', storage_key: 'agrolink_insurance_session' },
   oae: { name_th: 'สำนักงานเศรษฐกิจการเกษตร (สศก.)', desc_th: 'ข้อมูลเศรษฐกิจการเกษตรและราคาสินค้า', icon: '📊', url: 'oae/dashboard.html', storage_key: 'agrolink_oae_session' },
 };
 
@@ -62,9 +63,10 @@ const ROLE_PORTALS = {
   ProvincialAgent: ['agent'],
   // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — พอร์ทัลผู้รับซื้อ (ได้บทบาท Buyer พร้อม KYB) · บริษัทประกันภัยยังไม่มีพอร์ทัลเฉพาะ
   SeafoodSupplier: ['buyer'], MeatSupplier: ['buyer'], ProduceSupplier: ['buyer'],
+  InsuranceCompany: ['insurance'], // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql)
 };
 /** ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ — หน้าเข้าสู่ระบบแสดงข้อความที่ถูกต้องแทน "รออนุมัติ" */
-const NO_PORTAL_TYPES = ['InsuranceCompany'];
+const NO_PORTAL_TYPES = []; // บริษัทประกันภัยมีพอร์ทัลแล้ว (grant_insurance_i1.sql)
 // portals whose backend accepts a staff (organization_member) login
 const STAFF_PORTALS = {
   coop: 'Cooperative', dairy: 'Cooperative', lender: 'Lender', logistics: 'Logistics', machinery: null, dryingyard: 'DryingYardService',
