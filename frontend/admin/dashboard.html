@@ -85,6 +85,7 @@
           <div class="admin-nav-group-title">สหกรณ์และภาครัฐ</div>
           <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
           <button type="button" class="admin-nav-item" data-page="coop-plans">📦 แพ็กเกจสหกรณ์ (ฟรี / Pro / Max)</button>
+          <button type="button" class="admin-nav-item" data-page="supplier-plans">🌱 แพ็กเกจผู้จำหน่ายสินค้า (ฟรี / Pro / Max) <span id="supplierPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
           <button type="button" class="admin-nav-item" data-page="farmer-plans">⭐ แพ็กเกจเกษตรกร (ฟรี / Pro / Max) <span id="farmerPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
           <button type="button" class="admin-nav-item" data-page="gov-officers">🏛️ เจ้าหน้าที่ภาครัฐ</button>
           <button type="button" class="admin-nav-item" data-page="productive-alliance">🤝🏛️ พันธมิตรเพื่อการผลิต</button>
@@ -373,6 +374,16 @@
     <div id="creditModelHistorySection" class="card-list">
       <div class="loading-line">กำลังโหลดประวัติ…</div>
     </div>
+      </div>
+
+      <div class="admin-page" data-page-content="supplier-plans" style="display:none;">
+    <div class="section-title">🌱 แพ็กเกจพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (ฟรี / Pro / Max)</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      ใช้กับองค์กรประเภทผู้จำหน่ายสินค้า/ปัจจัยการผลิต อาหารทะเล เนื้อสัตว์ ผักผลไม้ (สหกรณ์ กองทุน วิสาหกิจชุมชน โรงสี ที่มีบทบาทผู้จำหน่ายเพิ่มไม่ถูกจำกัด) ·
+      ผู้จำหน่ายขออัปเกรดในพอร์ทัลแล้วโอนเงินนอกระบบ · ทีมงานยืนยันรับเงิน = เปิดแพ็กเกจทันที · หมดอายุ = กลับเป็นฟรี แต่ยังดูข้อมูลเดิมได้ ·
+      งานต่อเนื่องของเอกสารที่มีอยู่แล้ว (รับใบสั่งซื้อ วางบิล ส่งสินค้า) ไม่ถูกล็อก
+    </p>
+    <div id="supplierPlansAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="farmer-plans" style="display:none;">
@@ -1403,5 +1414,6 @@
   <script src="js/region-changes.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>
+  <script src="js/supplier-plans.js"></script>
 </body>
 </html>

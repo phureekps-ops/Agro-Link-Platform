@@ -117,6 +117,19 @@ const AgroLinkInputSupplierAPI = (() => {
     const body = isJson ? await res.json().catch(() => null) : null;
 
     if (!res.ok) {
+      // 402 = เมนู/โควตาตามแพ็กเกจ (grant_supplier_plans.sql) — ข้อความภาษาไทยให้ทุกส่วนที่แสดง err.message
+      if (res.status === 402 && body && /^plan_/.test(body.error || "")) {
+        const tierTh = { free: "ฟรี", pro: "Pro", max: "Max" };
+        const msg = body.error === "plan_product_limit"
+          ? `แพ็กเกจ ${tierTh[body.tier] || body.tier} เปิดขายสินค้าได้ ${body.limit} รายการ (ใช้แล้ว ${body.used}) — อัปเกรดได้ที่เมนู "แพ็กเกจของฉัน"`
+          : body.error === "plan_read_only"
+            ? `${body.feature_label || "เมนูนี้"} ดูข้อมูลเดิมได้อย่างเดียว — ต่ออายุแพ็กเกจ ${tierTh[body.required_tier] || ""} ได้ที่เมนู "แพ็กเกจของฉัน"`
+            : `${body.feature_label || "เมนูนี้"} ใช้ได้ในแพ็กเกจ ${tierTh[body.required_tier] || body.required_tier} ขึ้นไป — อัปเกรดได้ที่เมนู "แพ็กเกจของฉัน"`;
+        const err = new Error(msg);
+        err.status = 402;
+        err.body = body;
+        throw err;
+      }
       const err = new Error((body && body.error) || `request_failed_${res.status}`);
       err.status = res.status;
       err.body = body;

@@ -18,6 +18,7 @@ router.use(requireAuth, requireOrganization);
 const MAX_PHOTO_DATA_URL_LENGTH = 4 * 1024 * 1024;
 
 const { PRODUCT_CATEGORIES } = require('../lib/productCategories'); // grant_product_categories_v2.sql
+const SP = require('../lib/supplierPlan'); // โควตาสินค้าตามแพ็กเกจ (grant_supplier_plans.sql)
 
 /**
  * Confirms the authenticated organization actually HOLDS a Verified
@@ -204,6 +205,7 @@ router.post('/products', async (req, res, next) => {
 
   try {
     const row = await withSessionContext('organization', subjectId, async (client) => {
+      await SP.assertProductQuota(client, subjectId, 1);
       const { rows } = await client.query(
         `INSERT INTO marketplace.product_listing
            (org_id, category, product_name, brand, description, unit_price, price_unit, fertilizer_npk_grade, fertilizer_kg_per_unit)
@@ -222,6 +224,7 @@ router.post('/products', async (req, res, next) => {
 
     return res.status(201).json(row);
   } catch (err) {
+    if (err instanceof SP.PlanError) return res.status(err.status).json(err.body);
     return next(err);
   }
 });
@@ -261,10 +264,12 @@ router.put('/products/:id', async (req, res, next) => {
   try {
     const result = await withSessionContext('organization', subjectId, async (client) => {
       const owned = await client.query(
-        'SELECT listing_id FROM marketplace.product_listing WHERE org_id = $1 AND listing_id = $2',
+        'SELECT listing_id, is_active FROM marketplace.product_listing WHERE org_id = $1 AND listing_id = $2',
         [subjectId, id],
       );
       if (owned.rows.length === 0) return { notFound: true };
+      // เปิดขายสินค้าที่ปิดไว้ = นับโควตาแพ็กเกจ
+      if (isActive !== undefined && Boolean(isActive) && !owned.rows[0].is_active) await SP.assertProductQuota(client, subjectId, 1);
 
       const { rows } = await client.query(
         `UPDATE marketplace.product_listing SET
@@ -303,6 +308,7 @@ router.put('/products/:id', async (req, res, next) => {
     }
     return res.json(result.product);
   } catch (err) {
+    if (err instanceof SP.PlanError) return res.status(err.status).json(err.body);
     return next(err);
   }
 });

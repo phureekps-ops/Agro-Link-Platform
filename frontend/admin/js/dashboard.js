@@ -37,6 +37,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   "coop-plans": "แพ็กเกจสหกรณ์",
   "farmer-plans": "แพ็กเกจเกษตรกร",
+  "supplier-plans": "แพ็กเกจผู้จำหน่ายสินค้า",
   support: "ข้อความสนับสนุน",
 };
 
