@@ -34,8 +34,8 @@ const ORG_KYB_STATUSES = ['Pending', 'Verified', 'Rejected'];
 const ORG_TYPE_ROLE_BUNDLE = {
   FarmerAidFund: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
   AgriCommunityEnterprise: ['Lender', 'MachineryService', 'InputSupplier', 'Buyer'],
-  // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — รับซื้อจากเกษตรกร/สหกรณ์ผ่านพอร์ทัลผู้รับซื้อ
-  SeafoodSupplier: ['Buyer'], MeatSupplier: ['Buyer'], ProduceSupplier: ['Buyer'],
+  // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (grant_food_supplier_portal.sql)
+  SeafoodSupplier: ['InputSupplier'], MeatSupplier: ['InputSupplier'], ProduceSupplier: ['InputSupplier'],
 };
 
 // P2 (RAP-T readiness roadmap) — "พันธมิตรเพื่อการผลิต" (Productive

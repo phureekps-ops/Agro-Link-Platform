@@ -39,7 +39,7 @@ const params = new URLSearchParams(window.location.search);
 if (params.get("reason") === "session_expired") {
   showError("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง");
 } else if (params.get("reason") === "not_an_input_supplier_org") {
-  showError("บัญชีนี้ไม่ใช่บัญชีผู้จำหน่ายปัจจัยการผลิต กรุณาเข้าสู่ระบบด้วยบัญชีที่ถูกต้อง");
+  showError("บัญชีนี้ไม่ใช่บัญชีผู้จำหน่ายสินค้า/ปัจจัยการผลิต กรุณาเข้าสู่ระบบด้วยบัญชีที่ถูกต้อง");
 }
 
 // If already logged in, skip straight to the dashboard.

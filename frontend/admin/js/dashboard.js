@@ -125,7 +125,7 @@ const KYB_STATUS_LABEL = { Pending: "รอตรวจสอบ", Verified: "�
 // KYB/role queues below, including pre-consolidation rows that were never
 // migrated.
 const ORG_TYPE_LABEL = {
-  Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
+  Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   RiceBroker: "หยง/นายหน้าข้าวสาร", RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้", InsuranceCompany: "บริษัทประกันภัย", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",

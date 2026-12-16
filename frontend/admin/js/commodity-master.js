@@ -57,7 +57,7 @@
       el.innerHTML = `
         <div class="summary-grid" style="margin-bottom:10px;">
           <div class="stat-card"><div class="label">ผู้ซื้อที่ส่งพยากรณ์</div><div class="value" style="font-size:20px;">${d.counts.buyers}</div><div class="sub">โรงงานที่กรอกข้อมูล ${d.counts.factories} แห่ง</div></div>
-          <div class="stat-card"><div class="label">ผู้ขายที่ประกาศสินค้า</div><div class="value" style="font-size:20px;">${d.counts.suppliers}</div><div class="sub">ผู้ขายวัตถุดิบอาหารสัตว์ที่ยืนยันแล้ว ${d.counts.feed_suppliers} ราย · ผู้จำหน่ายปัจจัยการผลิต ${d.counts.input_suppliers || 0} ราย</div></div>
+          <div class="stat-card"><div class="label">ผู้ขายที่ประกาศสินค้า</div><div class="value" style="font-size:20px;">${d.counts.suppliers}</div><div class="sub">ผู้ขายวัตถุดิบอาหารสัตว์ที่ยืนยันแล้ว ${d.counts.feed_suppliers} ราย · ผู้จำหน่ายสินค้า/ปัจจัยการผลิต ${d.counts.input_suppliers || 0} ราย</div></div>
         </div>
         ${tbl(["สินค้า", "พยากรณ์ทั้งปี", "ผู้ซื้อ", "ประกาศซื้อ", "ทำสัญญา", "ส่งมอบจริง", "คุณภาพการรับ", "พร้อมขายตอนนี้", "คาดว่าจะมีเพิ่ม", "ผู้ขาย", "ส่วนต่าง (พร้อมขาย + คาดว่าจะมี − พยากรณ์)"], d.by_commodity
     .filter((c) => Number(c.forecast_tons) || Number(c.available_tons) || Number(c.expected_tons) || Number(c.published_tons))

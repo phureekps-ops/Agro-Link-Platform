@@ -89,7 +89,7 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
 // consolidation.sql). Dropping their labels here would just replace a
 // correct Thai label with a raw enum string for those existing orgs.
 const ROLE_LABEL_TH = {
-  InputSupplier: 'ผู้จำหน่ายปัจจัยการผลิต',
+  InputSupplier: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต',
   Lender: 'ผู้ปล่อยกู้', Logistics: 'โลจิสติกส์/ขนส่งทั่วไป', Buyer: 'ผู้รับซื้อผลผลิต',
   VillageFund: 'กองทุนหมู่บ้าน',
   MachineryService: 'ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)',

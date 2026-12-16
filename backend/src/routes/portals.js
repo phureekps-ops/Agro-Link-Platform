@@ -26,7 +26,7 @@ const PORTALS = {
   machinery: { name_th: 'เครื่องจักรกล', desc_th: 'รถไถ โดรน รถเกี่ยว และรถบรรทุก', icon: '🚜', url: 'machinery/dashboard.html', storage_key: 'agrolink_machinery_session' },
   logistics: { name_th: 'ผู้ให้บริการขนส่ง', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
   dryingyard: { name_th: 'ลานตาก/โกดังและไซโล', desc_th: 'บริการลานตากและเก็บผลผลิต', icon: '🌞', url: 'dryingyard/dashboard.html', storage_key: 'agrolink_dryingyard_session' },
-  inputsupplier: { name_th: 'ผู้จำหน่ายปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย และปัจจัยการผลิต', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
+  inputsupplier: { name_th: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย ปัจจัยการผลิต และสินค้าเกษตร/อาหารสด (อาหารทะเล เนื้อสัตว์ ผักผลไม้)', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
   marketvenue: { name_th: 'ตลาดค้าส่งพืชผัก', desc_th: 'พื้นที่ซื้อขายและกระจายสินค้า', icon: '🏪', url: 'marketvenue/dashboard.html', storage_key: 'agrolink_marketvenue_session' },
   fertilizermixing: { name_th: 'ผสมปุ๋ยสั่งตัด', desc_th: 'บริการผสมปุ๋ยตามค่าวิเคราะห์ดิน', icon: '🧪', url: 'fertilizermixing/dashboard.html', storage_key: 'agrolink_fertilizermixing_session' },
   farmeraidfund: { name_th: 'กองทุนสงเคราะห์เกษตรกร', desc_th: 'สินเชื่อ เครื่องจักรกล ปัจจัยการผลิต รับซื้อผลผลิต', icon: '🤲', url: 'farmeraidfund/dashboard.html', storage_key: 'agrolink_farmeraidfund_session' },
@@ -61,8 +61,8 @@ const ROLE_PORTALS = {
   SavingsCooperative: ['savingscoop'],
   CreditUnion: ['savingscoop'],
   ProvincialAgent: ['agent'],
-  // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — พอร์ทัลผู้รับซื้อ (ได้บทบาท Buyer พร้อม KYB) · บริษัทประกันภัยยังไม่มีพอร์ทัลเฉพาะ
-  SeafoodSupplier: ['buyer'], MeatSupplier: ['buyer'], ProduceSupplier: ['buyer'],
+  // ผู้จำหน่ายอาหารสด — อาหารทะเล เนื้อสัตว์ (ไก่ หมู) ผักผลไม้: พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (ได้บทบาท InputSupplier พร้อม KYB · grant_food_supplier_portal.sql)
+  SeafoodSupplier: ['inputsupplier'], MeatSupplier: ['inputsupplier'], ProduceSupplier: ['inputsupplier'],
   InsuranceCompany: ['insurance'], // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql)
 };
 /** ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ — หน้าเข้าสู่ระบบแสดงข้อความที่ถูกต้องแทน "รออนุมัติ" */

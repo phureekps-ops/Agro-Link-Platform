@@ -65,7 +65,7 @@ async function loadInviteList(k, commodityId) {
   box.innerHTML = '<div class="loading-line">กำลังโหลดรายชื่อผู้ขาย…</div>';
   try {
     const list = await API.get(`/ricetrade/suppliers?commodity_id=${encodeURIComponent(commodityId || "")}`);
-    const ROLE = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบ", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต" };
+    const ROLE = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบ", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" };
     box.innerHTML = `<div class="detail-line" style="font-weight:600;">เลือกผู้ขายที่จะเชิญ (ผู้ที่ประกาศสินค้านี้อยู่แสดงก่อน)</div>
       <div style="max-height:220px; overflow:auto; border:1px solid var(--gray-200); border-radius:8px; padding:6px 10px;">
       ${list.map((x) => `<label style="display:flex; gap:8px; align-items:center; font-size:13px; padding:2px 0;"><input type="checkbox" data-inv="${esc(x.org_id)}" data-k="${esc(k)}" style="width:auto;">
@@ -238,7 +238,7 @@ function publishForm(f) {
         <div class="field"><label>เปิดรับข้อเสนอนาน</label><select data-pb="dur" data-k="${esc(k)}"><option value="240">4 ชั่วโมง</option><option value="1440" selected>1 วัน</option><option value="4320">3 วัน</option><option value="10080">7 วัน</option></select></div>
         <div class="field"><label>วิธีจัดสรร</label><select data-pb="alloc" data-k="${esc(k)}"><option value="score">คะแนนจับคู่</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
         <div class="field"><label>เงื่อนไขชำระเงิน</label><input type="text" maxlength="500" data-pb="pay" data-k="${esc(k)}"></div>
-        <div class="field full"><label>รับข้อเสนอจาก</label><div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px;">${[["FeedSupplier", "ผู้ขายวัตถุดิบอาหารสัตว์"], ["InputSupplier", "ผู้จำหน่ายปัจจัยการผลิต"], ["Cooperative", "สหกรณ์"], ["RiceCollector", "ผู้รวบรวม"], ["Mill", "โรงสี"]]
+        <div class="field full"><label>รับข้อเสนอจาก</label><div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px;">${[["FeedSupplier", "ผู้ขายวัตถุดิบอาหารสัตว์"], ["InputSupplier", "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต"], ["Cooperative", "สหกรณ์"], ["RiceCollector", "ผู้รวบรวม"], ["Mill", "โรงสี"]]
     .map(([v, l]) => `<label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-pbs="${v}" data-k="${esc(k)}" style="width:auto;"${defaultSupTypes(com).includes(v) ? " checked" : ""}> ${l}</label>`).join("")}</div></div>
       </div>
       ${procFields(k, com && com.domain !== "rice" ? com : null)}

@@ -78,7 +78,7 @@ const backHomeLink = document.getElementById("backHomeLink");
 
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์การเกษตร",
-  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต",
+  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",
@@ -296,10 +296,10 @@ registerForm.addEventListener("submit", async (e) => {
       CreditUnion: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
       // ตัวแทนจังหวัด (grant_provincial_agent_p1.sql) — ทีมงานอนุมัติ KYB แล้วมอบเขตจังหวัด
       ProvincialAgent: { sessionKey: "agrolink_agent_session", dashboardUrl: "agent/dashboard.html" },
-      // ผู้จำหน่ายอาหารสด (grant_provincial_agent_p7.sql) — อนุมัติ KYB แล้วได้บทบาทผู้รับซื้อ ใช้พอร์ทัลผู้รับซื้อ
-      SeafoodSupplier: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
-      MeatSupplier: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
-      ProduceSupplier: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
+      // ผู้จำหน่ายอาหารสด — อนุมัติ KYB แล้วได้บทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (grant_food_supplier_portal.sql)
+      SeafoodSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
+      MeatSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
+      ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
     };
     const portal = PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }

@@ -124,8 +124,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Tractors, drones, rice/corn harvesters, balers, cane harvesters — bookings and schedules"
   },
   "member-portals_32": {
-    "th": "ผู้จำหน่ายปัจจัยการผลิต",
-    "en": "Input suppliers"
+    "th": "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
+    "en": "Product & input suppliers"
   },
   "member-portals_33": {
     "th": "เมล็ดพันธุ์ ปุ๋ย ยา ประกาศราคา และเข้าร่วมประมูลซื้อของสหกรณ์",

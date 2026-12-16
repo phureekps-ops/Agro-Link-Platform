@@ -19,7 +19,7 @@ const SUBTYPE_TH = { importer: "ผู้นำเข้า", wholesaler: "ผ�
 const FACTORY_TH = { feed_mill: "โรงงานอาหารสัตว์", integrated_livestock: "ปศุสัตว์ครบวงจร", farm_feed: "ฟาร์มผลิตอาหารสัตว์ใช้เอง", rice_packing: "โรงงานบรรจุข้าว", processing_plant: "โรงงานแปรรูป", export_warehouse: "คลังส่งออก", other: "อื่น ๆ" };
 const FCSTATE = { draft: ["ร่าง", "status-pending"], approved: ["อนุมัติแล้ว", "status-approved"], published: ["เผยแพร่แล้ว", "status-active"], closed: ["ปิดแล้ว", "status-declined"] };
 const LSTATE = { active: ["เปิดอยู่", "status-approved"], paused: ["พักไว้", "status-pending"], closed: ["ปิดแล้ว", "status-declined"] };
-const SUPROLE_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวมข้าว", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายปัจจัยการผลิต" };
+const SUPROLE_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวมข้าว", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" };
 // กลุ่มสินค้า (ทะเบียนสินค้า F1 · ปุ๋ย P1) — ใช้ต่อท้ายชื่อในรายการเลือกสินค้า
 const DOMAIN_SUFFIX = { rice: " (ข้าว)", feed: " (วัตถุดิบอาหารสัตว์)", fertilizer: " (ปุ๋ย)", other: "" };
 const tons = (n) => `${num(n, 3)} ตัน`;

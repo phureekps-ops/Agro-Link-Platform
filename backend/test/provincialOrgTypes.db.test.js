@@ -1,7 +1,7 @@
 /*
  * End-to-end: Provincial Portal ระยะ 4 ส่วนที่ 3 — ประเภทองค์กรใหม่ (grant_provincial_agent_p7.sql)
- *  - ผู้จำหน่ายอาหารทะเล / เนื้อสัตว์ / ผักผลไม้: สมัครเอง → อนุมัติ KYB → ได้บทบาทผู้รับซื้อด้วย → พอร์ทัลผู้รับซื้อใช้ได้
- *  - บริษัทประกันภัย: สมัครเอง → อนุมัติ KYB → ไม่มีพอร์ทัลเฉพาะ (หน้าเข้าสู่ระบบแจ้งถูกต้อง) · ใช้หน้า "จังหวัดของบัญชี" ได้
+ *  - ผู้จำหน่ายอาหารทะเล / เนื้อสัตว์ / ผักผลไม้: สมัครเอง → อนุมัติ KYB → ได้บทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิตด้วย → พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิตใช้ได้ (grant_food_supplier_portal.sql)
+ *  - บริษัทประกันภัย: สมัครเอง → อนุมัติ KYB → พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql) · ใช้หน้า "จังหวัดของบัญชี" ได้
  *  - ป้ายภาษาไทยในพอร์ทัลตัวแทน / หน้าเว็บจังหวัด · ผู้มุ่งหวังระบุประเภทใหม่ได้
  * รันเฉพาะ DAIRY_DB_TEST=1 กับฐานข้อมูลในเครื่อง
  */
@@ -60,20 +60,21 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
     const r = await call(null, 'POST', '/auth/org-register', { org_name: `${TYPES[type]} ทดสอบ ${tag}`, tax_id: taxId(), org_type: type, region_code: 'TH-51', district_code: 'TH-51-01' }, 201);
     const id = r.org_id || r.subject_id;
     orgs[type] = { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
-    // ก่อนอนุมัติ: ประเภทอาหารสดเห็นพอร์ทัลผู้รับซื้อแบบรออนุมัติ
+    // ก่อนอนุมัติ: ประเภทอาหารสดเห็นพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิตแบบรออนุมัติ
     const before = await call(orgs[type].tok, 'GET', '/auth/my-portals');
-    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [['insurance', 'pending']] : [['buyer', 'pending']]);
+    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [['insurance', 'pending']] : [['inputsupplier', 'pending']]);
     await call(ADMIN, 'POST', `/admin/organizations/${id}/kyb-status`, { kyb_status: 'Verified' });
   }
   await call(null, 'POST', '/auth/org-register', { org_name: `ประเภทผิด ${tag}`, tax_id: taxId(), org_type: 'Bank', region_code: 'TH-51', district_code: 'TH-51-01' }, 400);
 
-  // ---- 1) ผู้จำหน่ายอาหารสด: บทบาทหลัก + ผู้รับซื้อ (อนุมัติพร้อม KYB) → พอร์ทัลผู้รับซื้อใช้ได้
+  // ---- 1) ผู้จำหน่ายอาหารสด: บทบาทหลัก + ผู้จำหน่ายสินค้า/ปัจจัยการผลิต (อนุมัติพร้อม KYB) → พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิตใช้ได้ · พอร์ทัลผู้รับซื้อไม่ได้
   for (const type of ['SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier']) {
     const roles = (await db.query('SELECT role_type, status FROM identity.organization_role WHERE org_id = $1 ORDER BY role_type', [orgs[type].id])).rows;
-    assert.deepEqual(roles.map((r) => [r.role_type, r.status]).sort(), [['Buyer', 'Verified'], [type, 'Verified']].sort());
+    assert.deepEqual(roles.map((r) => [r.role_type, r.status]).sort(), [['InputSupplier', 'Verified'], [type, 'Verified']].sort());
     const my = await call(orgs[type].tok, 'GET', '/auth/my-portals');
-    assert.deepEqual([my.portals.map((p) => [p.key, p.status]), my.org_type, my.no_portal_type], [[['buyer', 'ready']], type, false]);
-    await call(orgs[type].tok, 'GET', '/buyer/dashboard');
+    assert.deepEqual([my.portals.map((p) => [p.key, p.status]), my.org_type, my.no_portal_type], [[['inputsupplier', 'ready']], type, false]);
+    await call(orgs[type].tok, 'GET', '/inputsupplier/dashboard');
+    await call(orgs[type].tok, 'GET', '/buyer/dashboard', undefined, 403);
     const lbl = (await call(orgs[type].tok, 'GET', '/organization/roles')).roles || null;
     if (lbl) assert.ok(JSON.stringify(lbl).includes(TYPES[type].split(' ')[0]));
   }

@@ -3037,7 +3037,7 @@ async function refreshInputCatalog() {
 
 // ============================================================
 // ขายปัจจัยการผลิตให้เกษตรกร (Cooperative-as-InputSupplier) — 2026-08-27
-// สหกรณ์ที่ได้รับอนุมัติบทบาทเพิ่มเติม "ผู้จำหน่ายปัจจัยการผลิต"
+// สหกรณ์ที่ได้รับอนุมัติบทบาทเพิ่มเติม "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต"
 // (identity.organization_role, ยื่นขอผ่าน POST /organization/roles — ดู
 // grant_organization_roles.sql) สามารถใช้เอนด์พอยต์ /inputsupplier/*
 // เดิมที่มีอยู่แล้วทั้งหมดได้ทันที เพราะ requireInputSupplierOrg ใน
@@ -3072,7 +3072,7 @@ const INPUT_SELL_ORDER_STATUS_BADGE_CLASS = {
   cancelled: "status-declined",
 };
 
-// ---------- สถานะบทบาท "ผู้จำหน่ายปัจจัยการผลิต" ----------
+// ---------- สถานะบทบาท "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" ----------
 async function loadInputSupplierRoleStatus() {
   const el = document.getElementById("inputSupplierRoleStatusSection");
   const wrap = document.getElementById("inputSellManagementWrap");
@@ -3083,9 +3083,9 @@ async function loadInputSupplierRoleStatus() {
     if (!held) {
       const canRequest = data.requestable_roles.some((r) => r.role_type === "InputSupplier");
       el.innerHTML = canRequest
-        ? `<div class="detail-line">สหกรณ์ยังไม่ได้ยื่นขอบทบาท "ผู้จำหน่ายปัจจัยการผลิต" — ต้องยื่นขอและรอ Platform Ops อนุมัติก่อนจึงจะเปิดขายปัจจัยการผลิตให้เกษตรกรได้</div>
-             <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="requestInputSupplierRoleBtn">ขอรับบทบาทผู้จำหน่ายปัจจัยการผลิต</button></div>`
-        : `<div class="empty-state">สหกรณ์นี้ไม่สามารถขอบทบาท "ผู้จำหน่ายปัจจัยการผลิต" ได้ในขณะนี้</div>`;
+        ? `<div class="detail-line">สหกรณ์ยังไม่ได้ยื่นขอบทบาท "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" — ต้องยื่นขอและรอ Platform Ops อนุมัติก่อนจึงจะเปิดขายปัจจัยการผลิตให้เกษตรกรได้</div>
+             <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="requestInputSupplierRoleBtn">ขอรับบทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต</button></div>`
+        : `<div class="empty-state">สหกรณ์นี้ไม่สามารถขอบทบาท "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" ได้ในขณะนี้</div>`;
       wrap.style.display = "none";
       const btn = document.getElementById("requestInputSupplierRoleBtn");
       if (btn) {
@@ -3112,7 +3112,7 @@ async function loadInputSupplierRoleStatus() {
     }
 
     if (held.status === "Pending") {
-      el.innerHTML = `<div class="detail-line"><span class="badge status-pending">รอการอนุมัติ</span> คำขอบทบาท "ผู้จำหน่ายปัจจัยการผลิต" อยู่ระหว่างการพิจารณาโดย Platform Ops ยื่นขอเมื่อ ${thaiDate(held.requested_at)}</div>`;
+      el.innerHTML = `<div class="detail-line"><span class="badge status-pending">รอการอนุมัติ</span> คำขอบทบาท "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" อยู่ระหว่างการพิจารณาโดย Platform Ops ยื่นขอเมื่อ ${thaiDate(held.requested_at)}</div>`;
       wrap.style.display = "none";
       return;
     }

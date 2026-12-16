@@ -1,5 +1,5 @@
 /**
- * AgroLink InputSupplier (ผู้จำหน่ายปัจจัยการผลิต) Portal — shared API client.
+ * AgroLink InputSupplier (ผู้จำหน่ายสินค้า/ปัจจัยการผลิต) Portal — shared API client.
  *
  * Same shape as ../../machinery/js/api.js and the other organization
  * portals' own copies — its own localStorage key so a lender/buyer/
