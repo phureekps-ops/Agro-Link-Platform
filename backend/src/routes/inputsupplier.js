@@ -17,7 +17,7 @@ router.use(requireAuth, requireOrganization);
 // limit (src/server.js) already accommodates this.
 const MAX_PHOTO_DATA_URL_LENGTH = 4 * 1024 * 1024;
 
-const PRODUCT_CATEGORIES = ['fertilizer_hormone', 'chemical_pesticide', 'equipment', 'other'];
+const { PRODUCT_CATEGORIES } = require('../lib/productCategories'); // grant_product_categories_v2.sql
 
 /**
  * Confirms the authenticated organization actually HOLDS a Verified
@@ -103,7 +103,7 @@ router.get('/dashboard', async (req, res, next) => {
       );
       await logAccess(client, 'read', 'marketplace.product_listing', subjectId);
 
-      const byCategory = { fertilizer_hormone: 0, chemical_pesticide: 0, equipment: 0, other: 0 };
+      const byCategory = Object.fromEntries(PRODUCT_CATEGORIES.map((k) => [k, 0]));
       let totalActive = 0;
       products.rows.forEach((r) => {
         byCategory[r.category] = Number(r.active_count);

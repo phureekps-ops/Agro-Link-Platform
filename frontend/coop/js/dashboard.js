@@ -2868,9 +2868,16 @@ if (window.AgroLinkOrderDelivery) {
 // เอนด์พอยต์ /coop/input-* ที่ backend/src/routes/coopcollection.js เพิ่มไว้
 // ============================================================
 const INPUT_PRODUCT_CATEGORY_LABEL_TH = {
-  fertilizer_hormone: "ปุ๋ย/ฮอร์โมน",
-  chemical_pesticide: "สารเคมีและยาปราบศัตรูพืช",
-  equipment: "อุปกรณ์การเกษตร",
+  fertilizer_hormone: "ปุ๋ย",
+  hormone: "ฮอร์โมน",
+  chemical_pesticide: "สารเคมี",
+  equipment: "อุปกรณ์",
+  seafood: "อาหารทะเล",
+  chicken: "ไก่",
+  pork: "หมู",
+  vegetable_fruit: "ผัก/ผลไม้",
+  egg: "ไข่ไก่",
+  packaging: "บรรจุภัณฑ์",
   other: "อื่นๆ",
 };
 
@@ -3051,9 +3058,16 @@ async function refreshInputCatalog() {
 // ============================================================
 
 const INPUT_SELL_CATEGORY_LABEL_TH = {
-  fertilizer_hormone: "ปุ๋ย/ฮอร์โมน",
-  chemical_pesticide: "สารเคมีและยาปราบศัตรูพืช",
-  equipment: "อุปกรณ์การเกษตร",
+  fertilizer_hormone: "ปุ๋ย",
+  hormone: "ฮอร์โมน",
+  chemical_pesticide: "สารเคมี",
+  equipment: "อุปกรณ์",
+  seafood: "อาหารทะเล",
+  chicken: "ไก่",
+  pork: "หมู",
+  vegetable_fruit: "ผัก/ผลไม้",
+  egg: "ไข่ไก่",
+  packaging: "บรรจุภัณฑ์",
   other: "อื่นๆ",
 };
 

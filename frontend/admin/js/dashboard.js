@@ -1998,9 +1998,16 @@ async function initAgrimap() {
 // js/featured-listings.js แยกหน้า — รวมเข้ามาที่นี่)
 // ============================================================
 const PRODUCT_CATEGORY_LABEL = {
-  fertilizer_hormone: "ปุ๋ย/ฮอร์โมน",
-  chemical_pesticide: "สารเคมี/ยาปราบศัตรูพืช",
-  equipment: "อุปกรณ์การเกษตร",
+  fertilizer_hormone: "ปุ๋ย",
+  hormone: "ฮอร์โมน",
+  chemical_pesticide: "สารเคมี",
+  equipment: "อุปกรณ์",
+  seafood: "อาหารทะเล",
+  chicken: "ไก่",
+  pork: "หมู",
+  vegetable_fruit: "ผัก/ผลไม้",
+  egg: "ไข่ไก่",
+  packaging: "บรรจุภัณฑ์",
   produce: "ผลผลิตทางการเกษตร (สหกรณ์)",
   processed_good: "สินค้าแปรรูป (สหกรณ์)",
   other: "อื่นๆ",

@@ -4113,7 +4113,7 @@ router.get('/capital-topup/governance', async (req, res, next) => {
 // เป็นเรื่องระหว่างสหกรณ์กับผู้จำหน่ายปัจจัยการผลิตโดยตรง (payment_status
 // เริ่มที่ 'unpaid' เหมือนคำสั่งซื้อทุกประเภท ยังไม่เชื่อมช่องทางชำระเงินจริง)
 // ============================================================
-const INPUT_PRODUCT_CATEGORIES = ['fertilizer_hormone', 'chemical_pesticide', 'equipment', 'other'];
+const { PRODUCT_CATEGORIES: INPUT_PRODUCT_CATEGORIES } = require('../lib/productCategories'); // grant_product_categories_v2.sql
 
 /**
  * GET /coop/input-suppliers — ผู้จำหน่ายปัจจัยการผลิต (InputSupplier) ที่

@@ -14,9 +14,16 @@ function escapeHtml(str) {
 }
 
 const CATEGORY_LABEL_TH = {
-  fertilizer_hormone: "ปุ๋ย/ฮอร์โมน",
-  chemical_pesticide: "สารเคมีและยาปราบศัตรูพืช",
-  equipment: "อุปกรณ์การเกษตร",
+  fertilizer_hormone: "ปุ๋ย",
+  hormone: "ฮอร์โมน",
+  chemical_pesticide: "สารเคมี",
+  equipment: "อุปกรณ์",
+  seafood: "อาหารทะเล",
+  chicken: "ไก่",
+  pork: "หมู",
+  vegetable_fruit: "ผัก/ผลไม้",
+  egg: "ไข่ไก่",
+  packaging: "บรรจุภัณฑ์",
   other: "อื่นๆ",
 };
 
@@ -166,9 +173,7 @@ function renderSummary(d) {
   document.getElementById("summarySection").innerHTML = `
     <div class="stat-card"><div class="label">สถานะ KYB</div><div class="value" style="font-size:16px;">${escapeHtml(d.kyb_status)}</div></div>
     <div class="stat-card"><div class="label">สินค้าที่ลงขายทั้งหมด</div><div class="value">${d.total_active_products}</div></div>
-    <div class="stat-card"><div class="label">ปุ๋ย/ฮอร์โมน</div><div class="value">${byCat.fertilizer_hormone || 0}</div></div>
-    <div class="stat-card"><div class="label">สารเคมี/ยาปราบศัตรูพืช</div><div class="value">${byCat.chemical_pesticide || 0}</div></div>
-    <div class="stat-card"><div class="label">อุปกรณ์การเกษตร</div><div class="value">${byCat.equipment || 0}</div></div>
+    ${Object.entries(CATEGORY_LABEL_TH).filter(([k]) => byCat[k]).map(([k, t]) => `<div class="stat-card"><div class="label">${escapeHtml(t)}</div><div class="value">${byCat[k]}</div></div>`).join("")}
     <div class="stat-card"><div class="label">รูปภาพที่อัปโหลด</div><div class="value">${d.photo_count}</div></div>
   `;
 }

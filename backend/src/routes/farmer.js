@@ -606,7 +606,7 @@ router.get('/rice-prices', async (req, res, next) => {
   }
 });
 
-const PRODUCT_CATEGORIES = ['fertilizer_hormone', 'chemical_pesticide', 'equipment', 'other'];
+const { PRODUCT_CATEGORIES } = require('../lib/productCategories'); // grant_product_categories_v2.sql
 
 /**
  * Builds the "does this org's service_regions cover the requested area"

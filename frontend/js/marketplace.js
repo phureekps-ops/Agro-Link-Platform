@@ -38,9 +38,16 @@ function thb(n) {
 }
 
 const CATEGORY_LABEL_TH = {
-  fertilizer_hormone: "ปุ๋ย/ฮอร์โมน",
-  chemical_pesticide: "สารเคมีและยาปราบศัตรูพืช",
-  equipment: "อุปกรณ์การเกษตร",
+  fertilizer_hormone: "ปุ๋ย",
+  hormone: "ฮอร์โมน",
+  chemical_pesticide: "สารเคมี",
+  equipment: "อุปกรณ์",
+  seafood: "อาหารทะเล",
+  chicken: "ไก่",
+  pork: "หมู",
+  vegetable_fruit: "ผัก/ผลไม้",
+  egg: "ไข่ไก่",
+  packaging: "บรรจุภัณฑ์",
   other: "อื่นๆ",
 };
 

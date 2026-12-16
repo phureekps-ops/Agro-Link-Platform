@@ -40,8 +40,8 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 const ppOut = (p) => (p ? { name: p.name, address: p.address, province: p.province, lat: num(p.lat), lng: num(p.lng),
   contact_name: p.contact_name, contact_phone: p.contact_phone, updated_at: p.updated_at } : null);
 // หมวดสินค้า → ประเภทสินค้าของงานเรียกรถ (ผู้เรียกรถเปลี่ยนได้)
-const CARGO_OF = { fertilizer_hormone: 'fertilizer_input', chemical_pesticide: 'fertilizer_input', equipment: 'other', produce: 'vegetable_fruit',
-  processed_good: 'other', other: 'other' };
+const CARGO_OF = { fertilizer_hormone: 'fertilizer_input', hormone: 'fertilizer_input', chemical_pesticide: 'fertilizer_input', equipment: 'other', produce: 'vegetable_fruit',
+  processed_good: 'other', seafood: 'seafood', chicken: 'chicken', pork: 'pork', vegetable_fruit: 'vegetable_fruit', egg: 'other', packaging: 'other', other: 'other' };
 
 router.get('/pickup-point', route(async (req) => {
   if (!isOrg(req)) fail(403, 'organization_required');
