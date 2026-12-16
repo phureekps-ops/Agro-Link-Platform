@@ -72,17 +72,17 @@
     }
 
     async function list() {
-      document.title = "AgroLink ประจำจังหวัด — 77 จังหวัด";
+      document.title = "สำนักงานส่วนภูมิภาค — AgroLink Provincial Ecosystem Partner";
       const d = await getJson("/public/provinces");
       const regions = [...new Set(d.provinces.map((p) => p.region_th))];
       const open = d.provinces.filter((p) => p.open).length;
       el.innerHTML = `
-        <div class="pv-hero"><h1>AgroLink ประจำจังหวัด</h1>
+        <div class="pv-hero"><h1>สำนักงานส่วนภูมิภาค</h1><p style="font-weight:700; margin-bottom:6px;">AgroLink Provincial Ecosystem Partner — ตัวแทน AgroLink ประจำจังหวัด</p>
           <p>เครือข่ายสหกรณ์ เกษตรกร ร้านค้า โรงสี ตลาด และผู้ให้บริการขนส่งในแต่ละจังหวัด · เปิดแล้ว ${num(open)} จาก ${num(d.provinces.length)} จังหวัด</p>
           <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a></div></div>
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
-          <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${link(p.slug)}">
-            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div></a>`).join("")}</div>`).join("")}`;
+          <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${p.subdomain_url || link(p.slug)}">
+            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div>${p.subdomain_url ? `<div class="sub">🌐 ${esc(p.subdomain_url.replace("https://", ""))}</div>` : ""}</a>`).join("")}</div>`).join("")}`;
     }
 
     async function detail() {
