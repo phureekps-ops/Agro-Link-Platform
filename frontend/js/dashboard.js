@@ -15,6 +15,8 @@ const FARMER_PAGE_BREADCRUMB_TH = {
   "group-order": "รวมออเดอร์ซื้อสินค้าเกษตร",
   oae: "ข้อมูลเศรษฐกิจการเกษตร (สศก.)",
   fertilizer: "ปุ๋ยสั่งตัด (ข้อมูลดิน กพด.)",
+  agrimap: "เตือนภัยน้ำ/ภูมิอากาศ (Agri-Map)",
+  plan: "แพ็กเกจของฉัน",
 };
 
 function showFarmerPage(pageKey) {

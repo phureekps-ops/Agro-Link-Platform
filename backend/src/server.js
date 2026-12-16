@@ -202,6 +202,13 @@ app.use('/auth', authRouter);
 // Mounted before '/farmer' and '/admin' for the same reason as plotai.js.
 const lddRouters = require('./routes/ldd');
 
+// แพ็กเกจพอร์ทัลเกษตรกร ฟรี/Pro/Max (grant_farmer_plans.sql) — ล็อกเมนูตามแพ็กเกจ (402) ก่อน router ของ /farmer และ /insure
+const farmerPlan = require('./lib/farmerPlan');
+const farmerPlanRouters = require('./routes/farmerPlan');
+app.use('/farmer/plan', farmerPlanRouters.farmer);
+app.use('/admin', farmerPlanRouters.admin);
+app.use('/farmer', farmerPlan.gate('/farmer'));
+app.use('/insure', farmerPlan.gate('/insure'));
 app.use('/farmer/ldd', lddRouters.farmer);
 app.use('/admin/ldd', lddRouters.admin);
 

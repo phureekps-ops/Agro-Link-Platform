@@ -38,6 +38,20 @@
   .farmer-nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
   .farmer-nav-item.active { background: rgba(255,255,255,0.16); color: #fff; font-weight: 600; }
   .farmer-main { flex: 1; min-width: 0; }
+  /* แพ็กเกจ ฟรี/Pro/Max (js/farmer-plan.js · grant_farmer_plans.sql) */
+  .fp-tag { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px; background: rgba(255,255,255,0.16); color: #fff; white-space: nowrap; }
+  .fp-tag.pro { background: #2563eb; } .fp-tag.max { background: #b45309; }
+  .farmer-nav-item.fp-locked { color: rgba(255,255,255,0.5); }
+  .farmer-nav-group-title.fp-pro { color: #93c5fd; } .farmer-nav-group-title.fp-max { color: #fcd34d; }
+  .fp-cur { display:flex; flex-wrap:wrap; gap:14px; align-items:center; background:#fff; border:1px solid #d6e6db; border-radius:14px; padding:16px 18px; margin-bottom:16px; }
+  .fp-cur .t { font-size:22px; font-weight:800; color:var(--green-900); }
+  .fp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin-bottom:18px; }
+  .fp-card { background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:16px; }
+  .fp-card.on { border:2px solid var(--green-700, #15803d); }
+  .fp-card h3 { margin:0 0 2px; font-size:18px; } .fp-card .price { font-size:15px; font-weight:700; margin-bottom:8px; color:var(--green-900); }
+  .fp-card ul { margin:0; padding-left:18px; font-size:13.5px; } .fp-card li { margin-bottom:3px; }
+  .fp-card .inc { font-size:12.5px; color:var(--gray-500); margin-bottom:4px; }
+  .fp-note { background:#fffaeb; border:1px solid #e3c46b; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px; }
   .farmer-breadcrumb { font-size: 14.5px; padding: 16px 24px 0; color: var(--gray-500); }
   .farmer-breadcrumb-sep { opacity: 0.5; margin: 0 6px; }
   @media (max-width: 860px) {
@@ -78,6 +92,7 @@
         <div class="farmer-nav-group">
           <div class="farmer-nav-group-title">ภาพรวม</div>
           <button type="button" class="farmer-nav-item active" data-page="overview">📊 ภาพรวมบัญชี</button>
+          <button type="button" class="farmer-nav-item" data-page="plan">⭐ แพ็กเกจของฉัน <span id="farmerPlanBadge" class="fp-tag"></span></button>
         </div>
         <div class="farmer-nav-group">
           <div class="farmer-nav-group-title">สมาชิกภาพและคะแนน</div>
@@ -267,6 +282,11 @@
     </div>
       </div>
 
+      <div class="farmer-page" data-page-content="plan" style="display:none;">
+    <div class="section-title">⭐ แพ็กเกจของฉัน</div>
+    <div id="farmerPlanSection"><div class="loading-line">กำลังโหลดแพ็กเกจ…</div></div>
+      </div>
+
       <div class="farmer-page" data-page-content="notifications" style="display:none;">
     <div class="section-title">🔔 การแจ้งเตือนที่ยังไม่อ่าน</div>
     <div id="notificationsSection" class="card-list">
@@ -285,6 +305,7 @@
   <script src="js/api.js"></script>
   <script src="js/membership-picker.js"></script>
   <script src="js/dashboard.js"></script>
+  <script src="js/farmer-plan.js"></script>
   <script src="js/farmer-fertilizer.js"></script>
   <script src="js/support-widget.js"></script>
   <script src="js/group-order-widget.js"></script>

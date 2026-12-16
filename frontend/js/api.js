@@ -133,6 +133,16 @@ const AgroLinkAPI = (() => {
     const body = isJson ? await res.json().catch(() => null) : null;
 
     if (!res.ok) {
+      // 402 = เมนูอยู่ในแพ็กเกจที่สูงกว่า (grant_farmer_plans.sql) — ข้อความภาษาไทยให้ทุกหน้าที่แสดง err.message
+      if (res.status === 402 && body && /^plan_/.test(body.error || "")) {
+        const tierTh = { free: "ฟรี", pro: "Pro", max: "Max" }[body.required_tier] || body.required_tier;
+        const err = new Error(body.error === "plan_read_only"
+          ? `${body.feature_label || "เมนูนี้"} ดูข้อมูลเดิมได้อย่างเดียว — ต่ออายุแพ็กเกจ ${tierTh} ได้ที่ "แพ็กเกจของฉัน" ในหน้าหลักเกษตรกร`
+          : `${body.feature_label || "เมนูนี้"} ใช้ได้ในแพ็กเกจ ${tierTh} ขึ้นไป — อัปเกรดได้ที่ "แพ็กเกจของฉัน" ในหน้าหลักเกษตรกร`);
+        err.status = 402;
+        err.body = body;
+        throw err;
+      }
       const err = new Error((body && body.error) || `request_failed_${res.status}`);
       err.status = res.status;
       err.body = body;

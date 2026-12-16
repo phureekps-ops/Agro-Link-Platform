@@ -36,6 +36,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
   "coop-plans": "แพ็กเกจสหกรณ์",
+  "farmer-plans": "แพ็กเกจเกษตรกร",
   support: "ข้อความสนับสนุน",
 };
 
