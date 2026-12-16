@@ -1304,6 +1304,7 @@ router.get('/suppliers', wrap(async (req, res) => {
                          AND ($2 = '' OR l.commodity_id::text = $2)) AS provinces
          FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id
         WHERE o.kyb_status = 'Verified' AND r.status = 'Verified' AND r.role_type = ANY($3::text[]) AND o.org_id <> $1
+          AND procurement.is_demo_org(o.org_id) = procurement.is_demo_org($1) -- องค์กรตัวอย่าง (DEMO) เห็นกันเองเท่านั้น
         GROUP BY o.org_id, o.org_name ORDER BY listed_tons DESC, o.org_name LIMIT 300`, [me, cid, SUPPLIER_TYPES],
     )).rows;
   });

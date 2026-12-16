@@ -57,6 +57,7 @@ const OBS_SQL = `
   ), f AS (
     SELECT * FROM obs
      WHERE price IS NOT NULL AND price > 0 AND commodity_id = $1
+       AND NOT procurement.is_demo_org(seller_id) AND NOT procurement.is_demo_org(buyer_id) -- ไม่นับธุรกรรมตัวอย่าง (DEMO)
        AND ($2::text IS NULL OR province = $2) AND ($3::text IS NULL OR lower(grade) = lower($3))
        AND at >= $4::timestamptz AND at < $5::timestamptz
   )`;

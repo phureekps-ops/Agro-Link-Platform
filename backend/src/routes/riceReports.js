@@ -133,20 +133,30 @@ router.get('/reports/:key', wrap(async (req, res) => {
 // ---------------------------------------------------------------- ทีมงาน
 const adb = (req, fn) => withSessionContext('platform', req.subject.subjectId, fn);
 const adminF = (req) => { const f = RP.readFilters(req.query); f.side = 'admin'; f.me = null; return f; };
+/** ทีมงาน: ไม่นับธุรกรรมตัวอย่าง (DEMO) เว้นแต่ขอ include_demo=1 หรือกรองผู้ซื้อ/ผู้ขายที่เป็นองค์กรตัวอย่าง */
+async function demoScope(c, req, f) {
+  const party = (await c.query('SELECT procurement.is_demo_org($1::uuid) OR procurement.is_demo_org($2::uuid) AS d', [f.buyerId, f.supplierId])).rows[0].d;
+  f.excludeDemo = !party && String(req.query.include_demo || '') !== '1';
+  return f;
+}
 admin.get('/procurement-reports/options', wrap(async (req, res) => {
   res.json(await adb(req, (c) => options(c, adminF(req))));
 }));
 admin.get('/procurement-reports/kpi', wrap(async (req, res) => {
   const f = adminF(req);
-  res.json(await adb(req, async (c) => ({ ...(await RP.kpi(c, f)), filters: RP.filterText(f, await partyNames(c, f)) })));
+  res.json(await adb(req, async (c) => {
+    await demoScope(c, req, f);
+    return { ...(await RP.kpi(c, f)), filters: `${RP.filterText(f, await partyNames(c, f))}${f.excludeDemo ? '' : ' · รวมข้อมูลตัวอย่าง (DEMO)'}`, include_demo: !f.excludeDemo };
+  }));
 }));
 admin.get('/procurement-reports/:key', wrap(async (req, res) => {
   const format = readFormat(req.query);
   const f = adminF(req);
   await adb(req, async (c) => {
     if (!RP.REPORTS[req.params.key]) throw new RP.ReportError(404, 'report_not_found', { allowed: RP.REPORT_KEYS });
+    await demoScope(c, req, f);
     await logAccess(c, 'read', 'procurement.report', null);
-    return send(res, c, req.params.key, f, format, 'ทีมงาน AgroLink (ทุกองค์กร)');
+    return send(res, c, req.params.key, f, format, `ทีมงาน AgroLink (ทุกองค์กร${f.excludeDemo ? ' · ไม่รวมข้อมูลตัวอย่าง' : ' · รวมข้อมูลตัวอย่าง DEMO'})`);
   });
 }));
 

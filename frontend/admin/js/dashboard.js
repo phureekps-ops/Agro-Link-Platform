@@ -41,6 +41,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "procurement-fees": "ค่าธรรมเนียมระบบจัดซื้อ",
   "procurement-desk": "เจ้าหน้าที่จัดซื้อ",
   "procurement-reports": "รายงานระบบจัดซื้อ",
+  "procurement-demo": "ธุรกรรมตัวอย่าง (DEMO)",
   support: "ข้อความสนับสนุน",
 };
 

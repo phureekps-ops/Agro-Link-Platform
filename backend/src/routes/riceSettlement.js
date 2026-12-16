@@ -268,15 +268,20 @@ router.post('/settlements/:id/decision', wrap(async (req, res) => {
     // อนุมัติ: ค่าธรรมเนียมตามข้อตกลงที่มีผลวันนี้ (คิดจากยอดที่ล็อกแล้ว)
     const t = { taxable_amount: Number(st.taxable_amount), accepted_qty: Number(st.accepted_qty) };
     const fees = await ST.feesPreview(c, ctx, t, todayBkk());
+    // SDS R7: รายการของธุรกรรมตัวอย่าง (DEMO) — คำนวณค่าธรรมเนียมให้เห็น แต่บันทึกเป็น "ยกเว้น" (ไม่เรียกเก็บ ไม่นับรายได้/ส่วนแบ่ง)
+    const demo = (await c.query(
+      `SELECT to_regprocedure('procurement.is_demo_org(uuid)') IS NOT NULL AND (procurement.is_demo_org($1) OR procurement.is_demo_org($2)) AS d`,
+      [ctx.buyer_org_id, ctx.supplier_org_id],
+    ).catch(() => ({ rows: [{ d: false }] }))).rows[0].d;
     for (const f of fees) {
       // eslint-disable-next-line no-await-in-loop
       await c.query(
         `INSERT INTO procurement.procurement_fee_charge
            (charge_no, settlement_id, agreement_id, payer_side, payer_org_id, fee_type, rate, basis_amount, basis_qty, fee_amount, status, due_date)
          VALUES ('AGL-PFC-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY') || '-' || lpad(nextval('procurement.procurement_fee_seq')::text, 6, '0'),
-                 $1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::numeric > 0 THEN 'due' ELSE 'waived' END, (now() AT TIME ZONE 'Asia/Bangkok')::date + $10::int)`,
+                 $1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::numeric > 0 AND NOT $11 THEN 'due' ELSE 'waived' END, (now() AT TIME ZONE 'Asia/Bangkok')::date + $10::int)`,
         [st.settlement_id, f.agreement_id, f.payer, f.payer === 'buyer' ? ctx.buyer_org_id : ctx.supplier_org_id, f.fee_type, f.rate,
-          f.basis_amount, f.basis_qty, f.fee_amount, ST.FEE_DUE_DAYS],
+          f.basis_amount, f.basis_qty, f.fee_amount, ST.FEE_DUE_DAYS, demo],
       );
     }
     await c.query(

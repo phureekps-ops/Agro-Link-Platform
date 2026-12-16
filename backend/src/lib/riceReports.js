@@ -5,6 +5,7 @@
  *                         'supplier' ผู้ขาย — เฉพาะข้อเสนอ/ผลจัดสรร/เที่ยว/ล็อตของตน
  *                         'admin'    ทีมงาน — ทุกองค์กร
  *   ตัวกรอง:  from/to (YYYY-MM-DD, เวลาไทย) · rice_type · province (จังหวัดต้นทางของสินค้า) · buyer_id · supplier_id
+ *            excludeDemo (ทีมงาน): ไม่นับธุรกรรมตัวอย่าง (DEMO, SDS R7) — ค่าเริ่มต้น เว้นแต่ include_demo=1 หรือกรองคู่ค้าที่เป็นองค์กรตัวอย่าง
  *
  *   ปริมาณแต่ละขั้นแยกกันเสมอ (SDS Part 10): ความต้องการ → เสนอขาย → จับคู่ → ทำสัญญา (ผู้ขายยืนยัน/ออก PO) →
  *   ตรวจคุณภาพ → ส่งออกจากต้นทาง → ถึงปลายทาง → รับ / ปฏิเสธ — ไม่มีช่องปริมาณช่องเดียวแทนทุกขั้น
@@ -70,6 +71,7 @@ function sqlCtx(f) {
     if (f.side === 'supplier') c.push(`EXISTS (SELECT 1 FROM procurement.sourcing_offer xo WHERE xo.round_id = ${r}.round_id AND xo.mill_org_id = ${P(f.me)})`);
     if (f.buyerId) c.push(`${r}.exporter_org_id = ${P(f.buyerId)}`);
     if (f.riceType) c.push(`${r}.rice_type = ${P(f.riceType)}`);
+    if (f.excludeDemo) c.push(`NOT procurement.is_demo_org(${r}.exporter_org_id)`);
     return c;
   };
   /** ขอบเขตผู้ขาย: ผู้ขายเห็นเฉพาะของตน · ตัวกรองผู้ขาย · จังหวัดต้นทาง */
@@ -78,6 +80,7 @@ function sqlCtx(f) {
     if (f.side === 'supplier') c.push(`${col} = ${P(f.me)}`);
     if (f.supplierId) c.push(`${col} = ${P(f.supplierId)}`);
     if (f.province && provExpr) c.push(`${provExpr} = ${P(f.province)}`);
+    if (f.excludeDemo) c.push(`NOT procurement.is_demo_org(${col})`);
     return c;
   };
   const where = (conds) => (conds.length ? conds.join(' AND ') : 'TRUE');
@@ -97,6 +100,7 @@ async function kpi(c, f) {
   // สต็อก: ผู้ขาย = ของตน · ทีมงาน = ทั้งหมด (กรองผู้ซื้อ = ล็อตที่จัดสรรให้ผู้ซื้อนั้น) · ผู้ซื้อ = ไม่แสดง (ไม่ใช่สต็อกของผู้ซื้อ)
   const ll = [`l.status = 'active'`];
   if (f.side === 'supplier') ll.push(`l.supplier_org_id = ${x.P(f.me)}`);
+  if (f.excludeDemo) ll.push('NOT procurement.is_demo_org(l.supplier_org_id)');
   if (f.supplierId) ll.push(`l.supplier_org_id = ${x.P(f.supplierId)}`);
   if (f.buyerId) ll.push(`EXISTS (SELECT 1 FROM procurement.sourcing_allocation ba JOIN procurement.sourcing_round br ON br.round_id = ba.round_id
     WHERE ba.lot_id = l.lot_id AND ba.state IN ('proposed', 'pending_mill', 'accepted') AND br.exporter_org_id = ${x.P(f.buyerId)})`);
@@ -258,6 +262,7 @@ const REPORTS = {
         conds.push(`EXISTS (SELECT 1 FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id
           WHERE a.lot_id = l.lot_id AND a.state IN ('proposed', 'pending_mill', 'accepted') AND (r.exporter_org_id = ${me} OR r.broker_org_id = ${me}))`);
       }
+      if (f.excludeDemo) conds.push('NOT procurement.is_demo_org(l.supplier_org_id)');
       if (f.supplierId) conds.push(`l.supplier_org_id = ${x.P(f.supplierId)}`);
       if (f.buyerId) conds.push(`EXISTS (SELECT 1 FROM procurement.sourcing_allocation ba JOIN procurement.sourcing_round br ON br.round_id = ba.round_id
     WHERE ba.lot_id = l.lot_id AND ba.state IN ('proposed', 'pending_mill', 'accepted') AND br.exporter_org_id = ${x.P(f.buyerId)})`);
@@ -292,6 +297,7 @@ const REPORTS = {
       }
       if (f.buyerId) lc.push(`EXISTS (SELECT 1 FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id WHERE a.lot_id = l.lot_id AND r.exporter_org_id = ${x.P(f.buyerId)})`);
       if (f.supplierId) lc.push(`l.supplier_org_id = ${x.P(f.supplierId)}`);
+      if (f.excludeDemo) lc.push('NOT procurement.is_demo_org(l.supplier_org_id)');
       if (f.riceType) lc.push(`l.rice_type = ${x.P(f.riceType)}`);
       if (f.province) lc.push(`l.province = ${x.P(f.province)}`);
       // (2)(3) ผลตรวจระดับเที่ยว (ผู้ขาย/ผู้ซื้อ · ผู้ตรวจภายนอก)
@@ -403,6 +409,7 @@ const REPORTS = {
       const x = sqlCtx(f);
       const conds = [...x.date('fc.created_at')];
       if (f.side !== 'admin') conds.push(`fc.payer_org_id = ${x.P(f.me)}`);
+      if (f.excludeDemo) conds.push('NOT procurement.is_demo_org(s.buyer_org_id) AND NOT procurement.is_demo_org(s.supplier_org_id)');
       if (f.buyerId) conds.push(`s.buyer_org_id = ${x.P(f.buyerId)}`);
       if (f.supplierId) conds.push(`s.supplier_org_id = ${x.P(f.supplierId)}`);
       if (f.riceType) conds.push(`r.rice_type = ${x.P(f.riceType)}`);

@@ -208,7 +208,8 @@ router.get('/inspectors', wrap(async (req, res) => {
   const out = await db(req, async (c) => (await c.query(
     `SELECT o.org_id, o.org_name, o.region_code FROM identity.organization o
        JOIN identity.organization_role r ON r.org_id = o.org_id AND r.role_type = 'QualityInspector' AND r.status = 'Verified'
-      WHERE o.kyb_status = 'Verified' AND o.org_id <> $1 ORDER BY o.org_name LIMIT 200`, [req.subject.subjectId],
+      WHERE o.kyb_status = 'Verified' AND o.org_id <> $1 AND procurement.is_demo_org(o.org_id) = procurement.is_demo_org($1)
+      ORDER BY o.org_name LIMIT 200`, [req.subject.subjectId],
   )).rows);
   res.json(out);
 }));

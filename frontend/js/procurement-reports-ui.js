@@ -61,6 +61,8 @@
       const p = new URLSearchParams();
       if (v("side")) p.set("side", v("side"));
       ["from", "to", "rice_type", "province"].forEach((k) => { if (v(k)) p.set(k, v(k)); });
+      const demo = el.querySelector('[data-pr="include_demo"]');
+      if (demo && demo.checked) p.set("include_demo", "1");
       const party = v("party");
       if (party) { const [k, id] = party.split(":"); p.set(k === "b" ? "buyer_id" : "supplier_id", id); }
       return p;
@@ -91,6 +93,7 @@
             <div class="field"><label>ชนิดข้าว</label><select data-pr="rice_type"><option value="">ทั้งหมด</option>${OPT.rice_types.map((r) => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join("")}</select></div>
             <div class="field"><label>จังหวัดต้นทางสินค้า</label><select data-pr="province"><option value="">ทั้งหมด</option>${Object.entries(regions).map(([rg, ps]) => `<optgroup label="${esc(rg)}">${ps.map((p) => `<option>${esc(p)}</option>`).join("")}</optgroup>`).join("")}</select></div>
             <div class="field" style="min-width:220px;"><label>${opt.admin ? "ผู้ซื้อ / ผู้ขาย" : "คู่ค้า"}</label><select data-pr="party">${partyOptions(OPT.side)}</select></div>
+            ${opt.admin ? '<label class="pr-muted" style="display:flex; gap:6px; align-items:center; padding-bottom:8px;"><input type="checkbox" data-pr="include_demo" style="width:auto;"> รวมข้อมูลตัวอย่าง (DEMO)</label>' : ""}
             <button type="button" class="btn btn-primary btn-sm" data-pr-go="1">แสดง</button>
             <button type="button" class="btn btn-ghost btn-sm" data-pr-clear="1">ล้างตัวกรอง</button>
           </div>

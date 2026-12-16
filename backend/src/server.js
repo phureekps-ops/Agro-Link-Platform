@@ -383,6 +383,8 @@ app.use('/admin', require('./routes/riceRoles').admin);
 // Rice Procurement SDS R5 — KPI + รายงาน 10 ชุด + ส่งออก CSV/Excel (ไม่มี SQL ใหม่)
 app.use('/ricetrade', require('./routes/riceReports'));
 app.use('/admin', require('./routes/riceReports').admin);
+// Rice Procurement SDS R7 — ธุรกรรมตัวอย่าง (DEMO) ข้าวหอมมะลิ 5,000 ตัน (grant_rice_demo_r7.sql)
+app.use('/admin', require('./routes/riceDemo').admin);
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);
