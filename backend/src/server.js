@@ -366,6 +366,8 @@ app.use('/ricetrade-driver', require('./routes/ricetracking').driver);
 app.use('/ricetrade', require('./routes/ricetracking'));
 // ระบบขนส่งกลาง L4: คะแนนผู้ขนส่ง (grant_logistics_l4.sql)
 app.use('/ricetrade', require('./routes/ricescore'));
+// Rice Procurement SDS R1: ศูนย์ต่อรองรายข้อเสนอ — เสนอ/โต้กลับ/ยอมรับ พร้อมประวัติ (grant_rice_negotiation_n1.sql)
+app.use('/ricetrade', require('./routes/riceNegotiation'));
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);

@@ -58,6 +58,7 @@
         <button type="button" class="rt-nav-item" data-page="centers" data-role="supplier" hidden>🏬 จุดรวบรวม / คลัง</button>
         <button type="button" class="rt-nav-item" data-page="lots" data-role="supplier" hidden>📦 สต็อกข้าวรายล็อต</button>
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
+        <button type="button" class="rt-nav-item" data-page="negotiation" data-role="nego" hidden>💬 ศูนย์ต่อรอง <span id="ngBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="shipping" data-role="shipping" hidden>🚛 คำสั่งขนส่ง</button>
         <button type="button" class="rt-nav-item" data-page="dock" data-role="exporter" hidden>🕒 คิวลงสินค้า / รถเข้าโรงงาน</button>
@@ -481,6 +482,16 @@
           <div id="supList" style="margin-top:12px;"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
+        <div data-page-content="negotiation" style="display:none;">
+          <div class="section-title">💬 ศูนย์ต่อรอง (Negotiation Center)</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            หลังปิดรับข้อเสนอ ผู้ซื้อกับผู้ขายแต่ละรายคุยและเสนอเปลี่ยนเงื่อนไขได้ก่อนผู้ซื้อยืนยันผลจัดสรร: ราคา · ปริมาณ · ช่วงส่งมอบ · บรรจุภัณฑ์ · เงื่อนไขขนส่ง · ข้อกำหนดคุณภาพ ·
+            ข้อเสนอมีผลเมื่ออีกฝ่ายยอมรับเท่านั้น (ต้องกดยืนยันทุกครั้ง) · ยอมรับแล้วราคา/ปริมาณในผลจัดสรรเปลี่ยนตาม · ทุกรายการเก็บค่าเดิม ค่าใหม่ ผู้บันทึก และเวลา แก้ไขย้อนหลังไม่ได้
+          </p>
+          <div id="ngList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
+          <div id="ngThread"></div>
+        </div>
+
         <div data-page-content="finance" style="display:none;">
           <div class="section-title">💰 สินเชื่อเพื่อรับซื้อข้าว</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -584,6 +595,7 @@
   <script src="js/rice-transport.js"></script>
   <script src="js/rice-tracking.js"></script>
   <script src="js/rice-score.js"></script>
+  <script src="js/rice-nego.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
   <script src="js/dashboard.js"></script>
 </body>

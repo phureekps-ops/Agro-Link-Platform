@@ -70,7 +70,7 @@ const errText = (err) => {
     || (typeof COM_ERR !== "undefined" && COM_ERR[b.error]) || (typeof FEED_ERR !== "undefined" && FEED_ERR[b.error])
     || (typeof QC_ERR !== "undefined" && QC_ERR[b.error]) || (typeof COMP_ERR !== "undefined" && COMP_ERR[b.error]) || (typeof FA_ERR !== "undefined" && FA_ERR[b.error])
     || (typeof TR_ERR !== "undefined" && TR_ERR[b.error]) || (typeof TRK_ERR !== "undefined" && TRK_ERR[b.error])
-    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || null;
+    || (typeof SC_ERR !== "undefined" && SC_ERR[b.error]) || (typeof NG_ERR !== "undefined" && NG_ERR[b.error]) || null;
   return ERR[b.error] || (typeof ops === "function" ? ops(b) : ops) || b.error || (err && err.message) || "เกิดข้อผิดพลาด";
 };
 const run = async (btn, fn, ok, reload) => {
@@ -128,7 +128,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
   // ระยะ 3: หน้าที่ตัวเลขเปลี่ยนจากการกระทำของอีกฝ่าย โหลดใหม่ทุกครั้งที่เปิด
   const fresh = {
     overview: () => ME && ME.roles.billing && loadRoleSummary(), finance: () => loadFinance(), lending: () => loadLending(), billing: () => loadBilling(),
-    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
+    forecast: () => loadForecasts(), supply: () => loadListings(), compliance: () => loadCompliance(), frameworks: () => initFaForm().then(loadFrameworks), prices: () => initPrices(), negotiation: () => loadNegotiations(), shipping: () => loadShipping(), dock: () => initDock(), transport: () => loadCarrierJobs().then(loadTransport),
   }[b.dataset.page];
   if (fresh && ME) fresh();
 }));
@@ -140,6 +140,7 @@ async function loadMe() {
   ME.roles.billing = !!(ME.roles.supplier || ME.roles.carrier || ME.roles.exporter || ME.roles.lender);
   ME.roles.framework = !!(ME.roles.supplier || ME.roles.exporter); // P3: สัญญาระยะยาว (rice-fa.js)
   ME.roles.prices = !!ME.kyb_verified; // F4: ราคาตลาด (rice-prices.js) — สมาชิกที่ผ่าน KYB
+  ME.roles.nego = !!(ME.roles.supplier || ME.roles.exporter || ME.roles.broker); // R1: ศูนย์ต่อรอง (rice-nego.js)
   ME.roles.shipping = !!(ME.roles.supplier || ME.roles.exporter); // L1: คำสั่งขนส่ง (rice-transport.js) — ผู้จ่ายค่าขนส่งตามเงื่อนไขราคา
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role]; });
   const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้" };
@@ -161,6 +162,7 @@ async function loadMe() {
   if (ME.roles.exporter) reloads.push(initSources());
   if (ME.roles.lender) reloads.push(loadLending());
   if (ME.roles.billing) reloads.push(loadBilling(), loadRoleSummary());
+  if (ME.roles.nego) reloads.push(loadNegotiations());
   await Promise.all(reloads);
 }
 
@@ -223,7 +225,7 @@ function offersTable(d) {
     const t = o.price_basis === "delivered" ? 0 : o.best_transport;
     const landed = o.price_basis === "delivered" ? Number(o.unit_price) : (t == null ? null : Number(o.unit_price) + Number(t));
     return [
-      `<strong>${esc(o.mill_name)}</strong><br><span class="muted">${esc(o.origin_address)} จ.${esc(o.origin_province)}</span>`,
+      `<strong>${esc(o.mill_name)}</strong><br><span class="muted">${esc(o.origin_address)} จ.${esc(o.origin_province)}</span>${d.status === "allocating" ? `<br><button type="button" class="btn btn-ghost btn-sm" data-ng-open="${esc(o.offer_id)}">💬 ต่อรอง</button>` : ""}`,
       `${money(o.unit_price)}<br><span class="muted">${o.price_basis === "delivered" ? "ราคาส่งถึง" : "หน้าโรงสี/คลัง"}</span>`,
       `${num(o.max_qty)}${Number(o.min_qty) ? `<br><span class="muted">ขั้นต่ำ ${num(o.min_qty)}</span>` : ""}`,
       o.price_basis === "delivered" ? '<span class="muted">รวมในราคาแล้ว</span>' : (t == null ? '<span style="color:#b54708;">ยังไม่มีผู้เสนอ</span>' : `${money(t)}<br><span class="muted">${esc(o.best_carrier || "")} · ${o.transport_quotes} ราย</span>`),

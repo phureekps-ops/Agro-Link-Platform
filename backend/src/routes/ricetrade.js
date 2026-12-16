@@ -1835,7 +1835,10 @@ router.get('/files/:id', wrap(async (req, res) => {
                        SELECT 1 FROM procurement.rice_finance_disbursement d WHERE d.app_id = f.app_id AND a.lot_id = ANY(d.lot_ids))))
          OR EXISTS (SELECT 1 FROM procurement.rice_payment_file pf JOIN procurement.rice_payment p ON p.payment_id = pf.payment_id
                      JOIN procurement.rice_invoice i ON i.invoice_id = p.invoice_id
-                     WHERE pf.file_id = a.file_id AND (p.payee_org_id = $2 OR i.issuer_org_id = $2 OR i.payer_org_id = $2)))`, [req.params.id, me],
+                     WHERE pf.file_id = a.file_id AND (p.payee_org_id = $2 OR i.issuer_org_id = $2 OR i.payer_org_id = $2))
+         -- R1 ศูนย์ต่อรอง: ผู้ขายเห็นไฟล์ในห้องต่อรองของข้อเสนอตน (ฝั่งผู้ซื้อ/หยงเห็นผ่านรอบอยู่แล้ว)
+         OR EXISTS (SELECT 1 FROM procurement.offer_negotiation n JOIN procurement.sourcing_offer so ON so.offer_id = n.offer_id
+                     WHERE a.file_id = ANY(n.file_ids) AND so.mill_org_id = $2))`, [req.params.id, me],
   )).rows[0]);
   if (!f) fail(404, 'file_not_found');
   const buf = await objectStorage.readFile(f.storage_path);
