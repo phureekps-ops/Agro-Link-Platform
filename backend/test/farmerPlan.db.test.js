@@ -75,7 +75,7 @@ test('แพ็กเกจเกษตรกร: ล็อกเมนู → �
   const set = await call(ADMIN, 'GET', '/admin/farmer-plans/settings');
   assert.deepEqual(Object.fromEntries(set.features.map((f) => [f.key, f.tier])), {
     memberships: 'free', units: 'free', contracts: 'free', notifications: 'free', group_order: 'free', insurance: 'free', oae: 'free',
-    credit_score: 'pro', loans: 'pro', fertilizer: 'pro', agrimap: 'max',
+    fertilizer: 'free', credit_score: 'pro', loans: 'pro', agrimap: 'max',
   });
 
   // ---- 1) ฟรี
@@ -87,7 +87,7 @@ test('แพ็กเกจเกษตรกร: ล็อกเมนู → �
   let e = await call(F, 'GET', '/farmer/credit-score', undefined, 402);
   assert.deepEqual([e.error, e.feature, e.required_tier, e.tier], ['plan_required', 'credit_score', 'pro', 'free']);
   assert.equal((await call(F, 'GET', '/farmer/agrimap/alerts', undefined, 402)).required_tier, 'max');
-  assert.equal((await call(F, 'GET', '/farmer/soil-tests', undefined, 402)).feature, 'fertilizer');
+  assert.equal((await call(F, 'GET', '/farmer/soil-tests', undefined, 400)).error, 'missing_required_query_param'); // ปุ๋ยสั่งตัดอยู่ในแพ็กเกจฟรี — ผ่านการล็อกแพ็กเกจ
   assert.equal((await call(F, 'GET', '/farmer/lenders', undefined, 402)).feature, 'loans');
 
   // ---- 2) ขออัปเกรด → ตีกลับ → ขอใหม่ → อนุมัติ

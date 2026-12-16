@@ -24,7 +24,7 @@ const FEATURES = {
   oae: { tier: 'free', label: 'ข้อมูลเศรษฐกิจการเกษตร (สศก.)', page: 'oae', mount: '/farmer', paths: ['/oae'] },
   credit_score: { tier: 'pro', label: 'คะแนนความน่าเชื่อถือ', page: 'credit-score', mount: '/farmer', paths: ['/credit-score'] },
   loans: { tier: 'pro', label: 'คำขอสินเชื่อ', page: 'loans', mount: '/farmer', paths: ['/loan-applications', '/lenders'] },
-  fertilizer: { tier: 'pro', label: 'ปุ๋ยสั่งตัด (ข้อมูลดิน กพด.)', page: 'fertilizer', mount: '/farmer',
+  fertilizer: { tier: 'free', label: 'ปุ๋ยสั่งตัด (ข้อมูลดิน กพด.)', page: 'fertilizer', mount: '/farmer',
     paths: ['/soil-tests', '/ldd', '/fertilizer-formula', '/fertilizer-mixing-providers', '/fertilizer-mixing-orders', '/fertilizer-mixing-groups'] },
   agrimap: { tier: 'max', label: 'เตือนภัยน้ำ/ภูมิอากาศ (Agri-Map)', page: 'agrimap', mount: '/farmer', paths: ['/agrimap'] },
 };
