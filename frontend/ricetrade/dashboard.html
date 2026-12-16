@@ -60,6 +60,7 @@
         <button type="button" class="rt-nav-item" data-page="market" data-role="supplier" hidden>🏭 ความต้องการที่เปิดรับข้อเสนอ</button>
         <button type="button" class="rt-nav-item" data-page="negotiation" data-role="nego" hidden>💬 ศูนย์ต่อรอง <span id="ngBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="masterpo" data-role="nego" hidden>📑 ใบสั่งซื้อหลัก (Master PO) <span id="mpoBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
+        <button type="button" class="rt-nav-item" data-page="settlement" data-role="nego" hidden>🧮 สรุปยอดชำระ (Settlement) <span id="stBadge" class="badge status-pending" style="margin-left:4px; padding:1px 7px; display:none;"></span></button>
         <button type="button" class="rt-nav-item" data-page="allocations" data-role="supplier" hidden>✅ ได้รับจัดสรร / ส่งมอบ</button>
         <button type="button" class="rt-nav-item" data-page="shipping" data-role="shipping" hidden>🚛 คำสั่งขนส่ง</button>
         <button type="button" class="rt-nav-item" data-page="dock" data-role="exporter" hidden>🕒 คิวลงสินค้า / รถเข้าโรงงาน</button>
@@ -504,6 +505,19 @@
           <div id="mpoDetail"></div>
         </div>
 
+        <div data-page-content="settlement" style="display:none;">
+          <div class="section-title">🧮 สรุปยอดชำระ (Settlement)</div>
+          <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
+            สรุปยอดจากปริมาณที่ผู้ซื้อรับจริง − หักคุณภาพที่ตกลงรายเที่ยว ± รายการปรับอื่น (มีเหตุผล) + VAT − หัก ณ ที่จ่าย · หักยอดที่ชำระผ่านใบแจ้งหนี้แล้ว ·
+            ฝ่ายหนึ่งจัดทำ → อีกฝ่ายอนุมัติหรือตีกลับ → ผู้ซื้อบันทึกการโอน → ผู้ขายยืนยันได้รับ = ปิดยอด · ค่าขนส่งและสินเชื่อแสดงแยก ไม่หักจากยอดสินค้า ·
+            ค่าธรรมเนียม AgroLink คิดตามข้อตกลงเมื่ออนุมัติ
+          </p>
+          <div id="stList"><div class="loading-line">กำลังโหลด…</div></div>
+          <div id="stDetail"></div>
+          <div class="section-title" style="margin-top:22px;">💼 ค่าธรรมเนียม AgroLink ของท่าน (ระบบจัดซื้อ)</div>
+          <div id="stFees"><div class="loading-line">กำลังโหลด…</div></div>
+        </div>
+
         <div data-page-content="finance" style="display:none;">
           <div class="section-title">💰 สินเชื่อเพื่อรับซื้อข้าว</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
@@ -609,6 +623,7 @@
   <script src="js/rice-score.js"></script>
   <script src="js/rice-nego.js"></script>
   <script src="js/rice-mpo.js"></script>
+  <script src="js/rice-settle.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
   <script src="js/dashboard.js"></script>
 </body>

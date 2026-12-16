@@ -86,7 +86,12 @@ async function counterpart(client, o, r, side) {
 router.get('/negotiations', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const out = await db(req, async (client) => {
-    await RS.sweep(client);
+    // ปิดรอบที่ถึงเวลาเฉพาะรอบที่เกี่ยวกับผู้เรียก (ไม่กวาดรอบขององค์กรอื่นจากคำขอของผู้ใช้)
+    const mine = (await client.query(
+      `SELECT DISTINCT r.round_id FROM procurement.sourcing_round r LEFT JOIN procurement.sourcing_offer o ON o.round_id = r.round_id AND o.mill_org_id = $1
+        WHERE r.status = 'open' AND r.closes_at <= now() AND (r.exporter_org_id = $1 OR r.broker_org_id = $1 OR o.offer_id IS NOT NULL) LIMIT 50`, [me],
+    )).rows.map((x) => x.round_id);
+    if (mine.length) await RS.sweep(client, { roundIds: mine });
     await expireStale(client);
     const rows = (await client.query(
       `SELECT o.offer_id, o.round_id, r.round_no, r.product_description, r.status AS round_status, r.quantity AS round_quantity,

@@ -75,7 +75,7 @@ async function shippedOf(c, allocationId) {
 router.get('/master-pos', wrap(async (req, res) => {
   const me = req.subject.subjectId;
   const out = await db(req, async (c) => {
-    await MP.backfillMasters(c, 20);
+    await MP.backfillMasters(c, 20, me);
     const rows = (await c.query(
       `SELECT m.master_id, m.master_no, m.version, m.status, m.created_at, m.updated_at, r.round_id, r.round_no, r.product_description,
               r.quantity AS required_quantity, r.quantity_unit, b.org_name AS buyer_name,

@@ -370,6 +370,9 @@ app.use('/ricetrade', require('./routes/ricescore'));
 app.use('/ricetrade', require('./routes/riceNegotiation'));
 // Rice Procurement SDS R2: ใบสั่งซื้อหลัก (Master PO) · การแก้ไขแบบมีเวอร์ชัน · การจองสต็อกมีวันหมดอายุ (grant_rice_master_po_r2.sql)
 app.use('/ricetrade', require('./routes/riceMasterPo'));
+// Rice Procurement SDS R3: ใบสรุปยอดชำระ + ข้อตกลงค่าธรรมเนียมระบบจัดซื้อ (grant_rice_settlement_r3.sql)
+app.use('/ricetrade', require('./routes/riceSettlement'));
+app.use('/admin', require('./routes/riceSettlement').admin);
 app.use('/admin', require('./routes/adminCarriers'));
 app.use('/procurement', groupBuyRouter);
 app.use('/farmer360', farmer360Router);

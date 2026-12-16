@@ -38,6 +38,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "coop-plans": "แพ็กเกจสหกรณ์",
   "farmer-plans": "แพ็กเกจเกษตรกร",
   "supplier-plans": "แพ็กเกจผู้จำหน่ายสินค้า",
+  "procurement-fees": "ค่าธรรมเนียมระบบจัดซื้อ",
   support: "ข้อความสนับสนุน",
 };
 

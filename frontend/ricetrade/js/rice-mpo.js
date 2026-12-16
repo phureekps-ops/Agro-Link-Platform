@@ -95,7 +95,8 @@ function renderMasterPo() {
   box.innerHTML = `<div class="panel" style="margin-top:14px;">
     <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
       <div class="section-title" style="margin:0;">📑 ${esc(d.master_no)} · เวอร์ชัน ${d.version}</div>
-      <div><a class="btn btn-ghost btn-sm" href="po.html?id=${encodeURIComponent(d.master_id)}" target="_blank" rel="noopener">🖨️ พิมพ์ / ดาวน์โหลด PDF</a>
+      <div><button type="button" class="btn btn-ghost btn-sm" data-st-master="${esc(d.master_id)}">🧮 สรุปยอดชำระ</button>
+        <a class="btn btn-ghost btn-sm" href="po.html?id=${encodeURIComponent(d.master_id)}" target="_blank" rel="noopener">🖨️ พิมพ์ / ดาวน์โหลด PDF</a>
         <button type="button" class="btn btn-ghost btn-sm" data-mpo-close="1">ปิด</button></div></div>
     <div class="detail-line">${esc(d.round.round_no)} — ${esc(d.round.product_description)} · ผู้ซื้อ <strong>${esc(d.buyer_name)}</strong> · ความต้องการ ${num(d.round.quantity)} ${esc(unit)}</div>
     ${d.round.delivery_province ? `<div class="detail-line muted">📍 ส่งที่ ${esc(d.round.delivery_address || "")} จ.${esc(d.round.delivery_province)}${d.round.payment_terms ? ` · ชำระเงิน: ${esc(d.round.payment_terms)}` : ""}</div>` : ""}

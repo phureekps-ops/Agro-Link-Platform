@@ -34,6 +34,10 @@ const TYPES = {
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, insurer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok,
                  region_code AS region_iso
             FROM insurance.fee_charge` },
+  // ระบบจัดซื้อ SDS R3 (grant_rice_settlement_r3.sql) — ค่าธรรมเนียมตามข้อตกลง ผู้จ่าย = ผู้ซื้อหรือผู้ขายตามข้อตกลง
+  procurement_fee: { th: 'ค่าธรรมเนียมระบบจัดซื้อ (ตามข้อตกลง)', table: 'procurement.procurement_fee_charge',
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, payer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
+            FROM procurement.procurement_fee_charge` },
 };
 /** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
 const regionOf = (k, hasRA) => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code');

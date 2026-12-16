@@ -96,7 +96,8 @@ async function addVersion(c, master, note, amendmentId = null) {
 async function ensureMaster(c, roundId) {
   const existing = (await c.query('SELECT * FROM procurement.master_po WHERE round_id = $1', [roundId])).rows[0];
   if (existing) return existing;
-  const r = (await c.query('SELECT * FROM procurement.sourcing_round WHERE round_id = $1', [roundId])).rows[0];
+  // ล็อกรอบก่อนแตะผลจัดสรร/ใบสั่งซื้อ — ลำดับเดียวกับการยืนยันของผู้ขาย (กัน deadlock)
+  const r = (await c.query('SELECT * FROM procurement.sourcing_round WHERE round_id = $1 FOR UPDATE', [roundId])).rows[0];
   if (!r) return null;
   const lines = await lineRows(c, roundId);
   if (!lines.length) return null;
@@ -160,10 +161,11 @@ async function expireReservations(c, { allocationIds = null, limit = 100 } = {})
 }
 
 /** รอบที่มีใบสั่งซื้อแล้วแต่ยังไม่มีใบหลัก (ย้อนหลัง) */
-async function backfillMasters(c, limit = 50) {
+async function backfillMasters(c, limit = 50, orgId = null) {
   const rows = (await c.query(
-    `SELECT DISTINCT a.round_id FROM procurement.sourcing_allocation a
-      WHERE a.po_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM procurement.master_po m WHERE m.round_id = a.round_id) LIMIT $1`, [limit],
+    `SELECT DISTINCT a.round_id FROM procurement.sourcing_allocation a JOIN procurement.sourcing_round r ON r.round_id = a.round_id
+      WHERE a.po_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM procurement.master_po m WHERE m.round_id = a.round_id)
+        AND ($2::uuid IS NULL OR r.exporter_org_id = $2 OR r.broker_org_id = $2 OR a.mill_org_id = $2) LIMIT $1`, [limit, orgId],
   )).rows;
   for (const { round_id: id } of rows) {
     /* eslint-disable no-await-in-loop */

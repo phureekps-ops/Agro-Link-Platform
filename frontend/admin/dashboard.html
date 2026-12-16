@@ -112,6 +112,7 @@
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
           <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
+          <button type="button" class="admin-nav-item" data-page="procurement-fees">💼 ค่าธรรมเนียมระบบจัดซื้อ (ข้อตกลง · สรุปยอด)</button>
           <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
         </div>
         <div class="admin-nav-group">
@@ -1204,6 +1205,15 @@
     <div id="prList" style="margin-top:10px;"></div>
       </div>
 
+      <div class="admin-page" data-page-content="procurement-fees" style="display:none;">
+    <div class="section-title">💼 ค่าธรรมเนียมระบบจัดซื้อ — ข้อตกลง · ค่าธรรมเนียมที่เกิด · ใบสรุปยอดชำระ</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      ตั้งค่าธรรมเนียมของการซื้อขายผ่านระบบจัดซื้อ (ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย) เป็น % / บาทต่อหน่วย / คงที่ แยกตามผู้ซื้อ ผู้ขาย หรือใบสั่งซื้อหลัก ·
+      ค่าธรรมเนียมเกิดเมื่อคู่สัญญาอนุมัติใบสรุปยอดชำระ · ผู้จ่ายแจ้งโอนในพอร์ทัล → ทีมงานยืนยันรับเงิน · นับเป็นรายได้ประเภท "ค่าธรรมเนียมระบบจัดซื้อ" ในส่วนแบ่งตัวแทนจังหวัด
+    </p>
+    <div id="procFeeAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="rice-control" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">
       ภาพรวมระบบรวบรวมข้าวทั้งประเทศจากธุรกรรมจริง: ความต้องการ → จับคู่ → ส่งมอบ → สต็อก/คุณภาพ → สินเชื่อ → การชำระเงิน (ค่าข้าวและค่าขนส่งแยกบัญชี) ·
@@ -1398,6 +1408,7 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/rice-control-tower.js"></script>
+  <script src="js/procurement-fees.js"></script>
   <script src="js/commodity-master.js"></script>
   <script src="js/supplier-compliance.js"></script>
   <script src="js/price-admin.js"></script>
