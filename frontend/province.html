@@ -12,6 +12,22 @@
 <style>
   /* หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · backend /public/provinces · grant_provincial_agent_p1.sql) */
   .pv-info { display:block; margin:0 0 20px; }
+  .pv-guide { background:#fff; border:1px solid #d6e6db; border-radius:16px; padding:22px 22px 18px; margin:0 0 26px; }
+  .pv-guide-head small { color:#1f7a3a; font-weight:700; letter-spacing:.04em; font-size:12px; }
+  .pv-guide-head h2 { margin:4px 0 6px; font-size:22px; color:#14532d; }
+  .pv-guide-head p { margin:0 0 16px; color:#4b5563; font-size:14px; }
+  .pv-guide-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; }
+  .pv-g { border:1px solid #e5ece7; border-radius:12px; padding:14px 16px; background:#fbfdfb; font-size:14px; line-height:1.65; }
+  .pv-g b { display:flex; align-items:center; gap:8px; font-size:15px; color:#14532d; margin-bottom:6px; }
+  .pv-g b span { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:26px; border-radius:50%; background:#14532d; color:#fff; font-size:13px; }
+  .pv-g p { margin:0 0 6px; } .pv-g ul, .pv-g ol { margin:0; padding-left:20px; } .pv-g li { margin-bottom:3px; }
+  .pv-guide-grid .pv-g:last-child { grid-column:1 / -1; }
+  .pv-g .pv-note { background:#fff7e0; color:#7a5a00; border-radius:8px; padding:6px 10px; font-size:13px; }
+  .pv-g-warn { background:#fff8f8; border-color:#f3d4d4; } .pv-g-warn b { color:#9b1c1c; } .pv-g-warn b span { background:#9b1c1c; }
+  .pv-guide-cta { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px; padding-top:14px; border-top:1px solid #e5ece7; font-weight:700; color:#14532d; }
+  .pv-guide-cta span { flex:1; min-width:220px; }
+  .pv-guide-cta a { background:#14532d; color:#fff; padding:10px 16px; border-radius:10px; text-decoration:none; }
+  .pv-guide-cta a.ghost { background:#eef4f0; color:#14532d; }
   .pv-info img { display:block; width:100%; height:auto; border-radius:16px; box-shadow:0 4px 18px rgba(20,83,45,.12); }
   .pv-hero { background:linear-gradient(135deg, #14532d, #1f7a3a); color:#fff; border-radius:16px; padding:28px 24px; margin-bottom:18px; }
   .pv-hero h1 { margin:0 0 6px; font-size:26px; }
@@ -73,6 +89,37 @@
       return r.json();
     }
 
+    // หลักเกณฑ์คุณสมบัติและเงื่อนไขผู้สมัคร (เอกสารที่ 1 ของ Provincial Ecosystem Partner Program · ธันวาคม 2569)
+    const PARTNER_GUIDE = `
+      <section class="pv-guide" id="qualification" aria-labelledby="pvGuideTitle">
+        <div class="pv-guide-head"><small>AGROLINK PROVINCIAL ECOSYSTEM PARTNER PROGRAM · เอกสารที่ 1</small>
+          <h2 id="pvGuideTitle">หลักเกณฑ์คุณสมบัติและเงื่อนไขผู้สมัคร</h2>
+          <p>คำแนะนำสำหรับผู้สนใจสมัครเป็นหุ้นส่วนผู้บริหารเครือข่ายระบบนิเวศธุรกิจ AgroLink ประจำจังหวัด · ฉบับธันวาคม 2569</p></div>
+        <div class="pv-guide-grid">
+          <div class="pv-g"><b><span>1</span>วัตถุประสงค์</b><p>กำหนดมาตรฐานขั้นต่ำและเกณฑ์พิจารณาผู้สมัครเข้าร่วมโครงการ AgroLink Provincial Ecosystem Partner Program เพื่อให้ได้หุ้นส่วนที่มีความสามารถสร้างเครือข่ายธุรกิจและมูลค่าทางเศรษฐกิจในระดับจังหวัดอย่างยั่งยืน</p></div>
+          <div class="pv-g"><b><span>2</span>นิยามและสถานะ</b><p>"หุ้นส่วนผู้บริหารเครือข่ายระบบนิเวศธุรกิจ AgroLink ประจำจังหวัด" หมายถึง บุคคลหรือนิติบุคคลอิสระที่ได้รับการแต่งตั้งตามสัญญาให้พัฒนาเครือข่ายและโอกาสทางธุรกิจในพื้นที่ที่กำหนด <strong>ไม่ใช่</strong>พนักงาน ตัวแทนจำหน่ายสินค้า ผู้ให้กู้ หรือเจ้าของแฟรนไชส์ของแพลตฟอร์ม</p></div>
+          <div class="pv-g"><b><span>3</span>คุณสมบัติทั่วไป</b><ul>
+            <li>เป็นบุคคลบรรลุนิติภาวะ หรือเป็นนิติบุคคลที่จดทะเบียนถูกต้อง</li>
+            <li>มีประสบการณ์ประกอบธุรกิจหรือบริหารโครงการ โดยทั่วไปไม่น้อยกว่า 5 ปี หรือมีผลงานเทียบเท่าที่พิสูจน์ได้</li>
+            <li>มีความน่าเชื่อถือ และยินยอมให้ตรวจสอบข้อมูลตามสมควร</li>
+            <li>มีความสามารถใช้เทคโนโลยีดิจิทัลและระบบรายงานผล</li>
+            <li>ยอมรับจรรยาบรรณและนโยบายข้อมูลของ AgroLink</li></ul></div>
+          <div class="pv-g"><b><span>4</span>ความสามารถทางธุรกิจ</b><p>มีประสบการณ์หรือความเชี่ยวชาญอย่างน้อยหนึ่งด้าน ได้แก่ เกษตรและสหกรณ์ · ค้าส่ง/ค้าปลีก · อาหารและสินค้าเกษตร · โลจิสติกส์/ขนส่ง · การเงินและสินเชื่อในขอบเขตที่กฎหมายอนุญาต · โรงงาน/แปรรูป · ส่งออก · เทคโนโลยี · การพัฒนาธุรกิจชุมชน</p></div>
+          <div class="pv-g"><b><span>5</span>เครือข่ายธุรกิจ</b><p>แสดงบัญชีรายชื่อองค์กรเป้าหมาย<strong>อย่างน้อย 20 แห่ง</strong>ที่เข้าถึงหรือมีช่องทางประสานงานได้จริง ครอบคลุมหลายกลุ่ม เช่น สหกรณ์ ผู้ผลิต ผู้ซื้อ โรงงาน ผู้ค้าส่ง ผู้ให้บริการขนส่ง ห้องเย็น ร้านอาหาร ตลาด หน่วยงานภาครัฐ หรือสมาคม — ไม่จำเป็นต้องมีสัญญาผูกพันกับทุกแห่งในวันสมัคร แต่ต้องระบุระดับความสัมพันธ์อย่างตรงไปตรงมา</p></div>
+          <div class="pv-g"><b><span>6</span>ความพร้อมด้านเงินทุนและทรัพยากร</b><p>แสดงแผนเงินทุนหมุนเวียนและทรัพยากรที่เพียงพอต่อการเริ่มดำเนินงาน เช่น บุคลากร การเดินทาง การตลาด การประสานงาน และค่าใช้จ่ายสำนักงาน · ตัวเลขประกอบการวางแผนเบื้องต้นอาจอยู่ในช่วง <strong>300,000–500,000 บาท</strong>สำหรับรูปแบบเริ่มต้น และสูงขึ้นตามขนาดแผนธุรกิจ</p>
+            <p class="pv-note">ไม่ใช่ค่าซื้อสิทธิ์ และไม่ใช่เงินประกันที่ต้องจ่ายให้ AgroLink · พิจารณาสินทรัพย์ วงเงินสินเชื่อ หรือเงินทุนจากกลุ่มพันธมิตรประกอบได้</p></div>
+          <div class="pv-g"><b><span>7</span>การสมัครแบบกลุ่มหรือ Consortium</b><p>สมัครในรูปบริษัท กลุ่มผู้ประกอบการ หรือ Consortium ได้ โดยระบุนิติบุคคลหรือบุคคลหลักผู้รับผิดชอบ (Lead Partner) ผู้มีอำนาจตัดสินใจ ขอบเขตหน้าที่ของสมาชิก และความรับผิดร่วมตามที่กำหนดในสัญญา</p></div>
+          <div class="pv-g pv-g-warn"><b><span>8</span>ลักษณะต้องห้าม / เหตุไม่รับพิจารณา</b><p>การให้ข้อมูลเท็จ · ปกปิดผู้มีอำนาจควบคุมหรือผลประโยชน์ทับซ้อน · มีประวัติทุจริตหรือฉ้อโกงที่มีนัยสำคัญ · ไม่สามารถชี้แจงแหล่งเงินทุนโดยสมเหตุสมผล · ใช้ข้อมูลหรือทรัพย์สินของผู้อื่นโดยมิชอบ · ปฏิเสธการปฏิบัติตามกฎหมายและจรรยาบรรณ — อาจเป็นเหตุไม่รับสมัครหรือยุติกระบวนการ</p></div>
+          <div class="pv-g"><b><span>9</span>เงื่อนไขก่อนแต่งตั้ง</b><ol>
+            <li>ผ่านการตรวจสอบเอกสารและบุคคล</li>
+            <li>ลงนามสัญญาหุ้นส่วนและนโยบายแบ่งปันรายได้</li>
+            <li>ผ่านการอบรมระบบ</li>
+            <li>ยื่นแผนปฏิบัติการ 90 วัน ก่อนเปิดใช้งานสิทธิ์</li></ol></div>
+          <div class="pv-g"><b><span>10</span>การทบทวน</b><p>AgroLink อาจทบทวนคุณสมบัติและความเหมาะสมเป็นรายปี หรือเมื่อมีเหตุอันควร โดยแจ้งหลักเกณฑ์และเปิดโอกาสให้ชี้แจงตามกระบวนการที่เป็นธรรม</p></div>
+        </div>
+        <div class="pv-guide-cta"><span>พร้อมเป็นหุ้นส่วน AgroLink ประจำจังหวัดของท่าน?</span><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a><a class="ghost" href="/contact.html">สอบถามทีมงาน</a></div>
+      </section>`;
+
     async function list() {
       document.title = "สำนักงานส่วนภูมิภาค — AgroLink Provincial Ecosystem Partner";
       const d = await getJson("/public/provinces");
@@ -84,6 +131,8 @@
           <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a></div></div>
         <a class="pv-info" href="/assets/provincial-ecosystem-partner-infographic.jpg" target="_blank" rel="noopener"><img src="/assets/provincial-ecosystem-partner-infographic.jpg" width="1536" height="1024"
           alt="ตัวแทนจังหวัด AgroLink — Provincial Ecosystem Partner: พันธมิตรผู้บริหารระบบ AgroLink ระดับจังหวัด เชื่อมสหกรณ์ เกษตรกร ไก่ หมู อาหารทะเล ข้าวส่งออก เศรษฐกิจชีวมวล และโลจิสติกส์ ผ่าน AgroLink Digital Hub"></a>
+        ${PARTNER_GUIDE}
+        <div class="section-title" style="font-size:19px; margin-top:6px;">ตัวแทนประจำจังหวัด 77 จังหวัด</div>
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${p.subdomain_url || link(p.slug)}">
             <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div>${p.subdomain_url ? `<div class="sub">🌐 ${esc(p.subdomain_url.replace("https://", ""))}</div>` : ""}</a>`).join("")}</div>`).join("")}`;
