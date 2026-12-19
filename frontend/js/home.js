@@ -252,6 +252,13 @@ Object.assign(window.AGROLINK_I18N, {
 (() => {
   const gallery = document.querySelector('.gallery');
   const slides = [...gallery.querySelectorAll('.scene')];
+  slides.forEach(slide => {
+    if (slide.classList.contains('scene-1')) return;
+    const backdrop = slide.querySelector('.scene-photo > img').cloneNode(false);
+    backdrop.className = 'scene-backdrop';
+    backdrop.alt = '';
+    slide.prepend(backdrop);
+  });
   const buttons = [...gallery.querySelectorAll('[data-go]')];
   const toggle = document.getElementById('motion');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
