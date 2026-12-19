@@ -224,7 +224,7 @@
     background: linear-gradient(90deg, rgba(6, 40, 22, .62), rgba(6, 40, 22, .28) 55%, rgba(6, 40, 22, .15)), url("assets/home/cta-fields.jpg") center / cover no-repeat; }
   .band-cta h2, .band-cta p { text-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
   .cta-wrap { display: flex; align-items: center; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
-  .band-cta h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.35; max-width: 640px; }
+  .band-cta h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.35; text-wrap: balance; }
   .band-cta p { color: #E2F0E4; margin-top: 6px; }
   .cta-btns { display: flex; gap: 14px; flex-wrap: wrap; }
   /* ---------- Chat assistant (floating) ---------- */
@@ -232,6 +232,18 @@
     position: fixed; right: 22px; bottom: 22px; z-index: 150; display: inline-flex; align-items: center; gap: 10px;
     background: var(--green); color: #fff; border-radius: 999px; padding: 0 20px 0 16px; height: 54px; font-weight: 600; font-size: 15px;
     box-shadow: 0 12px 28px rgba(18, 61, 48, .3);
+  }
+  /* Keep an in-flow spot for chat beside the footer links, even when floating. */
+  .sf-chat-slot { flex: none; width: 196px; min-height: 54px; display: flex; justify-content: center; }
+  .sf-chat-slot .chat-fab.docked { position: static; color: #fff; border: 1px solid #ffffff70; }
+  .sf-footer .sf-bottom { max-width: 100%; }
+  @media (max-width: 1150px) {
+    .cta-wrap { flex-direction: column; text-align: center; gap: 18px; }
+    .cta-btns { justify-content: center; }
+  }
+  @media (max-width: 767px) {
+    .sf-chat-slot .chat-fab.docked { width: auto; padding: 0 18px; }
+    .sf-chat-slot .chat-fab.docked .lbl { display: inline; }
   }
   .chat-fab:hover { background: var(--forest); }
   .chat-fab .ic { font-size: 19px; }
@@ -277,7 +289,7 @@
     .impact-stats { grid-column: 1 / -1; grid-row: 2; border: 0; padding: 0; }
   }
   @media (max-width: 767px) {
-    .sf-bottom { padding-bottom: 96px; } /* clear the floating chat button */
+
     :root { --header-h: 66px; }
     .container { padding: 0 16px; }
     .sec-title { font-size: 21px; gap: 10px; }
@@ -601,6 +613,23 @@
   // ---------- Chat assistant (same FAQ logic as the current homepage) ----------
   var chatFab = document.getElementById('chatFab');
   var chatPanel = document.getElementById('chatPanel');
+  // Dock before the final call-to-action enters the viewport. Keep the same
+  // button and event handlers, and avoid changing the footer height on scroll.
+  const footerRow = document.querySelector('.sf-footer .sf-row');
+  const cta = document.getElementById('demo');
+  if (footerRow && cta) {
+    const slot = document.createElement('div');
+    slot.className = 'sf-chat-slot';
+    footerRow.appendChild(slot);
+    slot.appendChild(chatFab);
+    const dockChat = () => {
+      const nearEnd = cta.getBoundingClientRect().top <= window.innerHeight + 16;
+      chatFab.classList.toggle('docked', nearEnd);
+    };
+    dockChat();
+    window.addEventListener('scroll', dockChat, { passive: true });
+    window.addEventListener('resize', dockChat);
+  }
   var chatClose = document.getElementById('chatClose');
   var qcMessages = document.getElementById('quickChatMessages');
   var qcForm = document.getElementById('quickChatForm');
