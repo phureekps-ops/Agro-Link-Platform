@@ -9,6 +9,25 @@
   function init() {
     var header = document.getElementById("shHeader");
     if (!header) return;
+    var partners = header.querySelector('#sh-mega-partners .sh-col ul');
+    if (partners) {
+      var layout = document.createElement('style');
+      layout.textContent = '@media(max-width:767px){#sh-mega-partners .sh-mega-inner{grid-auto-flow:row}}';
+      header.appendChild(layout);
+    }
+    if (partners) [
+      ['home_millers_site','http://www.thairicemillers.org/','เว็บไซต์สมาคมโรงสีข้าวไทย','Thai Rice Millers Association website'],
+      ['home_exporters_site','https://www.thairiceexporters.or.th/','เว็บไซต์สมาคมผู้ส่งออกข้าวไทย','Thai Rice Exporters Association website'],
+      ['home_feed_site','https://www.thaifeedmill.org/','เว็บไซต์สมาคมผู้ผลิตอาหารสัตว์ไทย','Thai Feed Mill Association website']
+    ].forEach(function (item) {
+      var key = item[0], words = { th: item[2], en: item[3] };
+      if (partners.querySelector('[data-i18n="' + key + '"]')) return;
+      if (window.AGROLINK_I18N) window.AGROLINK_I18N[key] = words;
+      var entry = document.createElement('li');
+      entry.innerHTML = '<a href="' + item[1] + '" target="_blank" rel="noopener noreferrer"><span class="sh-mi" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h7M4 4v16h16v-7M11 13l10-10M14 3h7v7"/></svg></span><span><b data-i18n="' + key + '"></b></span></a>';
+      entry.querySelector('b').textContent = words[document.documentElement.lang] || words.th;
+      partners.appendChild(entry);
+    });
     var nav = document.getElementById("shNav");
     var toggle = document.getElementById("shToggle");
     var mobileMq = window.matchMedia("(max-width: 1179px)");
