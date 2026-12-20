@@ -325,3 +325,12 @@ document.querySelectorAll('.mini').forEach(frame => {
   link.addEventListener('click', () => { panel.open = true; });
   if (location.hash === '#parcel-point') panel.open = true;
 })();
+
+/* Public news links only. The farmer dashboard retains its member price page. */
+document.querySelectorAll('a[href="rice-prices.html"]').forEach((link) => {
+  if (!link.querySelector('[data-i18n="home_price"], [data-i18n="sh2_n_rice"]')) return;
+  link.href = 'https://www.mkrice.com/rice-prices';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = 'ราคาข้าวสารขายส่งตลาดกรุงเทพ · โรงสีมิ่งมงคลฯ (เปิดในแท็บใหม่)';
+});
