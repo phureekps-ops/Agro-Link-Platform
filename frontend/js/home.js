@@ -334,3 +334,26 @@ document.querySelectorAll('a[href="rice-prices.html"]').forEach((link) => {
   link.rel = 'noopener noreferrer';
   link.title = 'ราคาข้าวสารขายส่งตลาดกรุงเทพ · โรงสีมิ่งมงคลฯ (เปิดในแท็บใหม่)';
 });
+
+Object.assign(window.AGROLINK_I18N, {
+  home_millers_site: {
+    th: 'เว็บไซต์สมาคมโรงสีข้าวไทย',
+    en: 'Thai Rice Millers Association website'
+  }
+});
+for (const key of ['home_price', 'sh2_n_rice']) {
+  const label = document.querySelector('[data-i18n="' + key + '"]');
+  const original = label && label.closest('a');
+  if (!original) continue;
+  const item = original.closest('li') || original;
+  const copy = item.cloneNode(true);
+  const link = copy.matches('a') ? copy : copy.querySelector('a');
+  const title = link.querySelector('[data-i18n="' + key + '"]');
+  title.dataset.i18n = 'home_millers_site';
+  title.textContent = window.AGROLINK_I18N.home_millers_site[document.documentElement.lang === 'en' ? 'en' : 'th'];
+  link.href = 'http://www.thairicemillers.org/';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.removeAttribute('title');
+  item.after(copy);
+}
