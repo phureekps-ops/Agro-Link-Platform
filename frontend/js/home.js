@@ -103,21 +103,21 @@ Object.assign(window.AGROLINK_I18N, {
     "th": "เลือกกลุ่มผู้ใช้งาน",
     "en": "Choose your role"
   },
-  "home_five": {
-    "th": "5 บริการสำหรับสหกรณ์",
-    "en": "5 cooperative services"
+  "home_six": {
+    "th": "6 บริการสำหรับสหกรณ์",
+    "en": "6 cooperative services"
   },
   "home_svc0": {
     "th": "ประเมินผลผลิตด้วยดาวเทียม",
     "en": "Satellite yield estimates"
   },
   "home_svc1": {
-    "th": "จองเครื่องจักร",
-    "en": "Machinery booking"
+    "th": "จองเครื่องจักร/โดรน",
+    "en": "Machinery & drone booking"
   },
   "home_svc2": {
-    "th": "รวมซื้อปุ๋ย",
-    "en": "Group fertiliser orders"
+    "th": "รวมออเดอร์ประมูลปุ๋ย",
+    "en": "Pool orders for fertiliser auctions"
   },
   "home_svc3": {
     "th": "รวบรวมผลผลิต",
@@ -127,6 +127,10 @@ Object.assign(window.AGROLINK_I18N, {
     "th": "สินเชื่อเป็นงวด",
     "en": "Staged loans"
   },
+  "home_svc5": {"th":"จุดรับส่งพัสดุ","en":"Parcel pickup & drop-off"},
+  "parcel_title": {"th":"เปิดจุดรับส่งพัสดุที่สหกรณ์","en":"Set up a parcel point at your cooperative"},
+  "parcel_desc": {"th":"สมาชิก ร้านค้า และคนในชุมชนสามารถฝากส่งหรือรับพัสดุได้ที่สหกรณ์ที่ร่วมโครงการ สหกรณ์รับฝากพัสดุ ส่งต่อให้บริษัทขนส่งที่เข้าร่วม และช่วยติดตามสถานะการจัดส่งผ่าน AgroLink","en":"Members, local shops and residents can send or collect parcels at participating cooperatives. Staff accept parcels, hand them to partner carriers and help track deliveries through AgroLink."},
+  "parcel_contact": {"th":"ติดต่อ AgroLink เพื่อเปิดจุดบริการ","en":"Contact AgroLink to set up a parcel point"},
   "home_samplelink": {
     "th": "ดูตัวอย่างใบจองรถไถ",
     "en": "Preview a tractor booking"
@@ -313,3 +317,11 @@ document.querySelectorAll('.mini').forEach(frame => {
   fit();
   new ResizeObserver(fit).observe(frame);
 });
+
+(() => {
+  const link = document.getElementById('parcel-link');
+  const panel = document.getElementById('parcel-point');
+  if (!link || !panel) return;
+  link.addEventListener('click', () => { panel.open = true; });
+  if (location.hash === '#parcel-point') panel.open = true;
+})();
