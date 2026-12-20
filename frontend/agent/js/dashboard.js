@@ -1,4 +1,4 @@
-// พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (backend /agent · grant_provincial_agent_p1.sql)
+// พอร์ทัลพันธมิตรจังหวัด AgroLink ระยะ 1 (backend /agent · grant_provincial_agent_p1.sql)
 // ภาพรวมจังหวัด · องค์กรในจังหวัด (รายชื่อ + ยอดรวม) · สหกรณ์ที่ยังไม่เข้าระบบ · ลิงก์/QR ชวนสมัคร · หน้าเว็บจังหวัด (ส่วนกลางอนุมัติก่อนเผยแพร่)
 // ระยะ 2: ส่วนแบ่งรายได้ (อัตรา · ใบแจ้งยอดที่อนุมัติแล้ว · ประมาณการเดือนนี้ — ยอดรวมตามประเภท ไม่มีรายชื่อผู้จ่าย)
 // ระยะ 3: ทีม (เจ้าของ/ผู้จัดการ/ฝ่ายขาย/ดูอย่างเดียว — แท็บแสดงตามสิทธิ์) · Pipeline ผู้มุ่งหวัง
@@ -22,7 +22,7 @@ const ERR = {
   cannot_assign: "มอบหมายได้เฉพาะเจ้าของบัญชี/ผู้จัดการ", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
   reopen_to_lead_first: "รายการที่ไม่สำเร็จต้องเปิดใหม่เป็น \"ผู้มุ่งหวัง\" ก่อน", org_already_linked: "องค์กรนี้ผูกกับผู้มุ่งหวังรายอื่นแล้ว", lead_not_found: "ไม่พบผู้มุ่งหวัง",
 };
-const FIELD_TH = { headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับตัวแทน/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
+const FIELD_TH = { headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับพันธมิตร/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
   email: "อีเมล", line_id: "LINE ID", facebook_url: "Facebook (https://…)", label: "ชื่อลิงก์",
   full_name: "ชื่อ-นามสกุล", national_id: "เลขบัตรประชาชน 13 หลัก", role_code: "บทบาท", name: "ชื่อผู้มุ่งหวัง", phone_lead: "โทรศัพท์", lost_reason: "เหตุผลที่ไม่สำเร็จ",
   linked_org_id: "องค์กรที่สมัครแล้ว", note: "บันทึก", next_action_at: "วันนัดครั้งถัดไป", owner_member_id: "ผู้รับผิดชอบ", org_type: "ประเภท", kind: "ประเภทกิจกรรม", happened_at: "วันที่ทำ" };
@@ -54,7 +54,7 @@ async function init() {
     const b = err.body || {};
     document.getElementById("orgName").textContent = b.org_name || "-";
     if (err.message === "kyb_not_verified") return showGate(`ใบสมัครอยู่ในสถานะ: ${b.kyb_status === "Rejected" ? "ถูกปฏิเสธ" : "รอตรวจสอบ (KYB)"}`, "ทีมงาน AgroLink กำลังตรวจข้อมูลธุรกิจของท่าน");
-    if (err.message === "role_not_verified") return showGate("บทบาทตัวแทนประจำจังหวัดยังไม่ได้รับอนุมัติ", "ทีมงาน AgroLink จะอนุมัติบทบาทและมอบเขตจังหวัดให้ท่าน");
+    if (err.message === "role_not_verified") return showGate("บทบาทพันธมิตรจังหวัดยังไม่ได้รับอนุมัติ", "ทีมงาน AgroLink จะอนุมัติบทบาทและมอบเขตจังหวัดให้ท่าน");
     content.innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ: ${esc(err.message)}</div>`;
     return null;
   }
@@ -65,7 +65,7 @@ async function init() {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
     let rev = null;
     try { rev = await AgroLinkAgentAPI.get("/agent/revenue"); } catch (err) { rev = null; }
-    if (!can("revenue") || !rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาตัวแทน — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
+    if (!can("revenue") || !rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาพันธมิตร — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
     tab = "revenue";
     document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === "revenue" ? "" : "none"; x.classList.toggle("active", x.dataset.tab === "revenue"); });
     document.getElementById("tabs").style.display = "";

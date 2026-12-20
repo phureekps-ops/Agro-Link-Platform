@@ -1,4 +1,4 @@
-// รหัสลิงก์ชวนสมัครของตัวแทน AgroLink ประจำจังหวัด (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
+// รหัสลิงก์ชวนสมัครของพันธมิตรจังหวัด AgroLink (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
 const REFERRAL_CODE = (() => {
   const q = (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase();
   try {
@@ -12,7 +12,7 @@ const REFERRAL_CODE = (() => {
   const note = document.createElement("div");
   note.className = "hint";
   note.style.margin = "0 0 12px";
-  note.textContent = `สมัครผ่านลิงก์ของตัวแทน AgroLink ประจำจังหวัด (รหัส ${REFERRAL_CODE})`;
+  note.textContent = `สมัครผ่านลิงก์ของพันธมิตรจังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
   form.prepend(note);
 })();
 

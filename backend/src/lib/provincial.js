@@ -1,5 +1,5 @@
 /**
- * Provincial Portal ระยะ 1 — ส่วนกลางของตัวแทนจังหวัด (db/grant_provincial_agent_p1.sql)
+ * Provincial Portal ระยะ 1 — ส่วนกลางของพันธมิตรจังหวัด (db/grant_provincial_agent_p1.sql)
  *   registry.province.province_code (KHON_KAEN) = รหัสเขตของตัวแทน · iso_code (TH-40) = region_code ใน identity.organization / identity.farmer
  *   ใช้ร่วมกันใน routes/provincialAgent.js (พอร์ทัลตัวแทน) · adminProvincial.js (ส่วนกลาง) · publicProvince.js (หน้าเว็บจังหวัด) · auth.js (บันทึกผู้ชวน)
  */
@@ -12,7 +12,7 @@ const ORG_TYPE_TH = {
   Mill: 'โรงสี', RiceBroker: 'หยง/นายหน้าข้าวสาร', RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ', Buyer: 'ผู้รับซื้อ โรงงาน ร้านอาหาร',
   MarketVenue: 'ตลาดค้าส่ง/ตลาดสด', MachineryService: 'เครื่องจักรกลการเกษตร', TractorService: 'บริการรถไถ', DroneService: 'บริการโดรน',
   HarvesterService: 'บริการรถเกี่ยว', TruckService: 'บริการรถบรรทุก', DryingYardService: 'ลานตาก/โกดัง/ไซโล', Logistics: 'ขนส่งและรถห้องเย็น',
-  ProvincialAgent: 'ตัวแทน AgroLink ประจำจังหวัด',
+  ProvincialAgent: 'พันธมิตรจังหวัด AgroLink',
   // ระยะ 4 (grant_provincial_agent_p7.sql)
   SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
 };

@@ -113,7 +113,7 @@
             <li>ยื่นแผนปฏิบัติการ 90 วัน ก่อนเปิดใช้งานสิทธิ์</li></ol></div>
           <div class="pv-g"><b><span>9</span>การทบทวน</b><p>AgroLink อาจทบทวนคุณสมบัติและความเหมาะสมเป็นรายปี หรือเมื่อมีเหตุอันควร โดยแจ้งหลักเกณฑ์และเปิดโอกาสให้ชี้แจงตามกระบวนการที่เป็นธรรม</p></div>
         </div>
-        <div class="pv-guide-cta"><span>พร้อมเป็นหุ้นส่วน AgroLink ประจำจังหวัดของท่าน?</span><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a><a class="ghost" href="/contact.html">สอบถามทีมงาน</a></div>
+        <div class="pv-guide-cta"><span>พร้อมเป็นหุ้นส่วน AgroLink ประจำจังหวัดของท่าน?</span><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a><a class="ghost" href="/contact.html">สอบถามทีมงาน</a></div>
       </section>`;
 
     async function list() {
@@ -122,16 +122,16 @@
       const regions = [...new Set(d.provinces.map((p) => p.region_th))];
       const open = d.provinces.filter((p) => p.open).length;
       el.innerHTML = `
-        <div class="pv-hero"><h1>สำนักงานส่วนภูมิภาค</h1><p style="font-weight:700; margin-bottom:6px;">AgroLink Provincial Ecosystem Partner — ตัวแทน AgroLink ประจำจังหวัด</p>
+        <div class="pv-hero"><h1>สำนักงานส่วนภูมิภาค</h1><p style="font-weight:700; margin-bottom:6px;">AgroLink Provincial Ecosystem Partner — พันธมิตรจังหวัด AgroLink</p>
           <p>เครือข่ายสหกรณ์ เกษตรกร ร้านค้า โรงสี ตลาด และผู้ให้บริการขนส่งในแต่ละจังหวัด · เปิดแล้ว ${num(open)} จาก ${num(d.provinces.length)} จังหวัด</p>
-          <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a></div></div>
+          <div class="pv-join"><a href="/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a></div></div>
         <a class="pv-info" href="/assets/provincial-ecosystem-partner-infographic.jpg" target="_blank" rel="noopener"><img src="/assets/provincial-ecosystem-partner-infographic.jpg" width="1536" height="1024"
-          alt="ตัวแทนจังหวัด AgroLink — Provincial Ecosystem Partner: พันธมิตรผู้บริหารระบบ AgroLink ระดับจังหวัด เชื่อมสหกรณ์ เกษตรกร ไก่ หมู อาหารทะเล ข้าวส่งออก เศรษฐกิจชีวมวล และโลจิสติกส์ ผ่าน AgroLink Digital Hub"></a>
+          alt="พันธมิตรจังหวัด AgroLink — Provincial Ecosystem Partner: พันธมิตรผู้บริหารระบบ AgroLink ระดับจังหวัด เชื่อมสหกรณ์ เกษตรกร ไก่ หมู อาหารทะเล ข้าวส่งออก เศรษฐกิจชีวมวล และโลจิสติกส์ ผ่าน AgroLink Digital Hub"></a>
         ${PARTNER_GUIDE}
-        <div class="section-title" style="font-size:19px; margin-top:6px;">ตัวแทนประจำจังหวัด 77 จังหวัด</div>
+        <div class="section-title" style="font-size:19px; margin-top:6px;">พันธมิตรจังหวัดทั่วไทย 77 จังหวัด</div>
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<a class="pv-prov ${p.open ? "open" : ""}" href="${p.subdomain_url || link(p.slug)}">
-            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `ตัวแทน: ${esc(p.agent_name)}` : "ยังไม่มีตัวแทน"}</div>${p.subdomain_url ? `<div class="sub">🌐 ${esc(p.subdomain_url.replace("https://", ""))}</div>` : ""}</a>`).join("")}</div>`).join("")}`;
+            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `พันธมิตรจังหวัด: ${esc(p.agent_name)}` : "ยังไม่มีพันธมิตรจังหวัด"}</div>${p.subdomain_url ? `<div class="sub">🌐 ${esc(p.subdomain_url.replace("https://", ""))}</div>` : ""}</a>`).join("")}</div>`).join("")}`;
     }
 
     async function detail() {
@@ -156,10 +156,10 @@
       el.innerHTML = `
         ${pg.has_cover ? `<img class="pv-cover" src="${API_BASE}/public/provinces/${encodeURIComponent(slug)}/cover" alt="ภาพปก AgroLink ${esc(name)}">` : ""}
         <div class="pv-hero"><h1>${esc(pg.headline || `AgroLink ${name}`)}</h1>
-          <p>${d.open ? `ตัวแทน AgroLink ประจำจังหวัด${esc(name)}: <strong>${esc(d.agent.org_name)}</strong>` : `จังหวัด${esc(name)} ยังไม่มีตัวแทน AgroLink — สมัครใช้งานกับส่วนกลางได้ตามปกติ`}</p>
+          <p>${d.open ? `พันธมิตรจังหวัด${esc(name)}: <strong>${esc(d.agent.org_name)}</strong>` : `จังหวัด${esc(name)} ยังไม่มีพันธมิตรจังหวัด AgroLink — สมัครใช้งานกับส่วนกลางได้ตามปกติ`}</p>
           ${!onSub && d.subdomain_url ? `<p style="margin-top:6px;">เว็บไซต์จังหวัด: <a href="${esc(d.subdomain_url)}" style="color:#fff; font-weight:700;" id="pvSite">${esc(d.subdomain_url.replace("https://", ""))}</a></p>` : ""}
           <div class="pv-join"><a href="${MAIN}/register.html${ref}">สมัครสมาชิกเกษตรกร</a><a href="${MAIN}/register-provider.html${ref}">สมัครองค์กร/ร้านค้า/สหกรณ์</a>
-            ${d.open ? "" : `<a href="${MAIN}/register-provider.html?type=ProvincialAgent">สมัครเป็นตัวแทนจังหวัด</a>`}</div></div>
+            ${d.open ? "" : `<a href="${MAIN}/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a>`}</div></div>
         ${pg.about || contacts.length ? `<div class="panel" style="margin-bottom:16px;">${pg.about ? `<div class="pv-about">${esc(pg.about)}</div>` : ""}
           ${contacts.length ? `<div class="detail-line" style="margin-top:8px;">${contacts.join(" · ")}</div>` : ""}</div>` : ""}
         ${(pg.news || []).length ? `<div class="section-title" style="font-size:17px;">ข่าวและกิจกรรม</div><div class="panel" id="pvNews">${pg.news.map((n) => `<div class="pv-news">

@@ -26,7 +26,7 @@
  * added on 2026-12-04 for the export-rice market (หยงดิจิทัล) — both land on
  * frontend/ricetrade/, see backend/src/routes/ricetrade.js.)
  */
-// รหัสลิงก์ชวนสมัครของตัวแทน AgroLink ประจำจังหวัด (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
+// รหัสลิงก์ชวนสมัครของพันธมิตรจังหวัด AgroLink (?ref=XXXX · grant_provincial_agent_p1.sql) — จำไว้ระหว่างเปิดหน้าในแท็บนี้
 const REFERRAL_CODE = (() => {
   const q = (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase();
   try {
@@ -40,7 +40,7 @@ const REFERRAL_CODE = (() => {
   const note = document.createElement("div");
   note.className = "hint";
   note.style.margin = "0 0 12px";
-  note.textContent = `สมัครผ่านลิงก์ของตัวแทน AgroLink ประจำจังหวัด (รหัส ${REFERRAL_CODE})`;
+  note.textContent = `สมัครผ่านลิงก์ของพันธมิตรจังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
   form.prepend(note);
 })();
 
@@ -92,7 +92,7 @@ const ORG_TYPE_LABEL = {
   AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร",
   SavingsCooperative: "สหกรณ์ออมทรัพย์",
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
-  ProvincialAgent: "ตัวแทน AgroLink ประจำจังหวัด",
+  ProvincialAgent: "พันธมิตรจังหวัด AgroLink",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้",
   InsuranceCompany: "บริษัทประกันภัย",
 };
@@ -296,7 +296,7 @@ registerForm.addEventListener("submit", async (e) => {
       // สินเชื่อระหว่างสหกรณ์ (backend/src/routes/coopLending.js /savings/*)
       SavingsCooperative: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
       CreditUnion: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
-      // ตัวแทนจังหวัด (grant_provincial_agent_p1.sql) — ทีมงานอนุมัติ KYB แล้วมอบเขตจังหวัด
+      // พันธมิตรจังหวัด (grant_provincial_agent_p1.sql) — ทีมงานอนุมัติ KYB แล้วมอบเขตจังหวัด
       ProvincialAgent: { sessionKey: "agrolink_agent_session", dashboardUrl: "agent/dashboard.html" },
       // ผู้จำหน่ายอาหารสด — อนุมัติ KYB แล้วได้บทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (grant_food_supplier_portal.sql)
       SeafoodSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
