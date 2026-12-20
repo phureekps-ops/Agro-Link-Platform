@@ -15,7 +15,7 @@
 .scene-3 .scene-photo { width:59%; aspect-ratio:1.5; height:auto; container-type:inline-size; top:45%; transform:translateY(-45%); }
 .scene-3 .scene-photo>img { height:auto; }
 .gallery::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,#fffdf6 12%,#fffdf6f5 32%,#fffdf6eb 41%,transparent 59%); pointer-events:none; }
-.intro { position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; min-height:clamp(385px,30vw,550px); padding-block:40px; pointer-events:none; }
+.intro { position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; min-height:clamp(385px,30vw,550px); padding-top:32px; padding-bottom:90px; pointer-events:none; }
 .intro h1 { font-size:clamp(31px,3.55vw,60px); line-height:1.22; color:#073915; }
 .intro h1>span { display:block; }
 .intro p { font-size:clamp(17px,1.5vw,24px); max-width:43%; margin-top:16px; }
@@ -24,7 +24,7 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
 .actions .btn { pointer-events:auto; border-radius:9px; padding:12px 20px; }
 .outline { border:1px solid #19763a; color:#114927; background:white; }
 .outline:hover { background:#edffed; }
-.film { position:absolute; z-index:2; right:3%; bottom:14px; display:flex; align-items:center; gap:4px; padding:4px; color:white; background:#082511cc; border:1px solid #fff9; border-radius:14px; }
+.film { position:absolute; z-index:2; left:24px; left:max(24px, calc((100% - var(--container)) / 2 + 24px)); bottom:14px; display:flex; align-items:center; gap:4px; padding:4px; color:white; background:#082511cc; border:1px solid #fff9; border-radius:14px; }
 .film button { font-size:24px; min-width:32px; min-height:38px; }
 .film [data-go] { min-height:0; width:5.25vw; max-width:68px; border:2px solid #ffffff66; overflow:hidden; border-radius:8px; }
 .film img { width:100%; height:clamp(26px,2.4vw,39px); object-fit:cover; }
@@ -81,7 +81,7 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
   .intro p,html[lang=en] .intro h1 { max-width:100%; }
   .intro h1 { font-size:clamp(23px,6.5vw,36px); }
   .intro p { margin-top:10px; }
-  .film { left:50%; transform:translateX(-50%); right:auto; bottom:6px; gap:3px; padding:3px; }
+  .film { left:16px; bottom:6px; gap:3px; padding:3px; }
   .film [data-go] { width:10vw; }
   .service-grid { grid-template-columns:repeat(2,1fr); }
   .service-grid a:last-child { grid-column:1/-1; }
