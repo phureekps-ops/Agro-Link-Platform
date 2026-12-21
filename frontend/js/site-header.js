@@ -28,6 +28,66 @@
       entry.querySelector('b').textContent = words[document.documentElement.lang] || words.th;
       partners.appendChild(entry);
     });
+    var province = header.querySelector('.sh-list > li > a.provincial-link');
+    if (province) {
+      var parent = province.parentElement;
+      var base = province.getAttribute('href').split('#')[0];
+      var topics = [
+        ['role','พันธมิตรจังหวัดทำอะไร','What provincial partners do'],
+        ['rice','บริการรวบรวมข้าวสาร','Milled rice aggregation'],
+        ['parcel','บริการจุดรับส่งพัสดุ','Parcel pickup and drop-off'],
+        ['fresh','บริการสั่งอาหารทะเลและอาหารสด','Seafood and fresh food orders'],
+        ['fruit','บริการสั่งผลไม้ท้ายตู้','Fruit orders at container unloading'],
+        ['machinery','บริการเรียกเครื่องจักรกล','Farm machinery booking'],
+        ['satellite','ประโยชน์จากดาวเทียม','Benefits of satellite data'],
+        ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income']
+      ];
+      function caption(el, key, th, en) {
+        var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
+        dict[key] = {th:th,en:en};
+        el.setAttribute('data-i18n',key);
+        el.textContent = label(key,th);
+      }
+      parent.classList.add('sh-has-mega');
+      var trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'sh-link sh-trigger';
+      trigger.setAttribute('aria-expanded','false');
+      trigger.setAttribute('aria-controls','sh-province');
+      trigger.innerHTML = '<span></span><svg aria-hidden="true" class="sh-chev" width="10" height="7" viewBox="0 0 10 7"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+      caption(trigger.firstChild,'pv_menu_title','พันธมิตรจังหวัด','Provincial partners');
+      var panel = document.createElement('div');
+      panel.id = 'sh-province';
+      panel.className = 'sh-mega';
+      panel.innerHTML = '<div class="pv-menu"><ol></ol><div class="pv-overview"></div></div>';
+      topics.forEach(function(t,i) {
+        var li = document.createElement('li'), link = document.createElement('a');
+        link.href = base + '#topic-' + t[0];
+        link.innerHTML = '<span aria-hidden="true">0'+(i+1)+'</span><b></b>';
+        caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
+        li.appendChild(link);
+        panel.querySelector('ol').appendChild(li);
+      });
+      parent.replaceChild(trigger,province);
+      province.className = 'pv-all';
+      caption(province,'pv_overview','ดูหน้าพันธมิตรจังหวัดทั้งหมด →','Provincial partners overview →');
+      panel.querySelector('.pv-overview').appendChild(province);
+      parent.appendChild(panel);
+      var pvStyle = document.createElement('style');
+      pvStyle.textContent = `
+        #sh-province{max-height:calc(100vh - 88px);overflow:auto}
+        #sh-province .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
+        #sh-province ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
+        #sh-province a{display:flex;align-items:center;gap:12px;border-radius:10px;padding:10px 12px;color:var(--sh-ink);font-size:15px;line-height:1.55}
+        #sh-province a:hover,#sh-province a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
+        #sh-province b{font-weight:600}
+        #sh-province span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
+        #sh-province .pv-overview{margin-top:12px;padding-top:8px;border-top:1px solid var(--sh-border)}
+        #sh-province .pv-all{width:fit-content;font-size:14px;color:var(--sh-green);font-weight:600}
+        @media(max-width:1179px){#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
+      `;
+      header.appendChild(pvStyle);
+    }
     var nav = document.getElementById("shNav");
     var toggle = document.getElementById("shToggle");
     var mobileMq = window.matchMedia("(max-width: 1179px)");
