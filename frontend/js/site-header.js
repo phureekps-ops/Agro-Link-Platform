@@ -65,6 +65,38 @@
         link.href = base + '#topic-' + t[0];
         link.innerHTML = '<span aria-hidden="true">0'+(i+1)+'</span><b></b>';
         caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
+        if (t[0] === 'role') {
+          link.href = 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4';
+          link.lastChild.insertAdjacentHTML('afterend','<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>');
+          var film = document.createElement('dialog');
+          if (typeof film.showModal === 'function') {
+            link.setAttribute('aria-haspopup','dialog');
+            film.setAttribute('aria-labelledby','pv-film-title');
+            film.id = 'pv-film';
+            film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
+            film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="pv-film-title"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
+            var player = film.querySelector('video');
+            var closeFilm = film.querySelector('button');
+            caption(closeFilm,'pv_film_close','ปิด ×','Close ×');
+            document.body.appendChild(film);
+            link.addEventListener('click',function(event) {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              closeAll();
+              film.querySelector('strong').textContent = link.querySelector('b').textContent;
+              if (!player.hasAttribute('src')) player.src = link.href;
+              film.showModal();
+              var playing = player.play();
+              if (playing) playing.catch(function(){ /* Native controls remain available. */ });
+            });
+            closeFilm.addEventListener('click',function(){film.close();});
+            film.addEventListener('keydown',function(e){if(e.key==='Escape') e.stopPropagation();});
+            film.addEventListener('close',function(){
+              player.pause();
+              (mobileMq.matches && toggle ? toggle : trigger).focus();
+            });
+          }
+        }
         li.appendChild(link);
         panel.querySelector('ol').appendChild(li);
       });
@@ -75,6 +107,7 @@
       parent.appendChild(panel);
       var pvStyle = document.createElement('style');
       pvStyle.textContent = `
+        #pv-film::backdrop{background:rgba(3,18,13,.82)}
         #sh-province{max-height:calc(100vh - 88px);overflow:auto}
         #sh-province .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
         #sh-province ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
