@@ -65,8 +65,13 @@
         link.href = base + '#topic-' + t[0];
         link.innerHTML = '<span aria-hidden="true">0'+(i+1)+'</span><b></b>';
         caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
-        if (t[0] === 'role' || t[0] === 'rice') {
-          link.href = t[0] === 'rice' ? 'assets/video/AgroLink_Rice.mp4' : 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4';
+        var videoPath = {
+          role: 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4',
+          rice: 'assets/video/AgroLink_Rice.mp4',
+          parcel: 'assets/video/AgroLink_Community_Parcel.mp4'
+        }[t[0]];
+        if (videoPath) {
+          link.href = videoPath;
           link.lastChild.insertAdjacentHTML('afterend','<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>');
           var film = document.createElement('dialog');
           if (typeof film.showModal === 'function') {
