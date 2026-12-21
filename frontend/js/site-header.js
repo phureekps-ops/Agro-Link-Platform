@@ -68,7 +68,8 @@
         var videoPath = {
           role: 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4',
           rice: 'assets/video/AgroLink_Rice.mp4',
-          parcel: 'assets/video/AgroLink_Community_Parcel.mp4'
+          parcel: 'assets/video/AgroLink_Community_Parcel.mp4',
+          fresh: 'assets/video/AgroLink_Seafood_Fresh.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
