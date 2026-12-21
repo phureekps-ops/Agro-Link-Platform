@@ -72,7 +72,8 @@
           fresh: 'assets/video/AgroLink_Seafood_Fresh.mp4',
           fruit: 'assets/video/AgroLink_Fruit.mp4',
           machinery: 'assets/video/AgroLink_Machinery.mp4',
-          satellite: 'assets/video/AgroLink_Satellite.mp4'
+          satellite: 'assets/video/AgroLink_Satellite.mp4',
+          income: 'assets/video/AgroLink_Farm_Income.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
