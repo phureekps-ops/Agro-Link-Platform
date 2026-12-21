@@ -56,7 +56,9 @@
       trigger.setAttribute('aria-expanded','false');
       trigger.setAttribute('aria-controls','sh-province');
       trigger.innerHTML = '<span></span><svg aria-hidden="true" class="sh-chev" width="10" height="7" viewBox="0 0 10 7"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-      caption(trigger.firstChild,'pv_menu_title','พันธมิตรจังหวัด','Provincial partners');
+      parent.classList.add('pv-split');
+      caption(province,'pv_menu_title','พันธมิตรจังหวัด','Provincial partners');
+      caption(trigger.firstChild,'pv_menu_videos','เมนูวิดีโอพันธมิตรจังหวัด','Provincial partner videos');
       var panel = document.createElement('div');
       panel.id = 'sh-province';
       panel.className = 'sh-mega';
@@ -114,13 +116,26 @@
         li.appendChild(link);
         panel.querySelector('ol').appendChild(li);
       });
-      parent.replaceChild(trigger,province);
-      province.className = 'pv-all';
-      caption(province,'pv_overview','ดูหน้าพันธมิตรจังหวัดทั้งหมด →','Provincial partners overview →');
-      panel.querySelector('.pv-overview').appendChild(province);
+      parent.appendChild(trigger);
+      var overview = document.createElement('a');
+      overview.className = 'pv-all';
+      overview.href = base;
+      caption(overview,'pv_overview','เข้าพอร์ทัลพันธมิตรจังหวัด →','Open provincial partner portal →');
+      panel.querySelector('.pv-overview').appendChild(overview);
       parent.appendChild(panel);
       var pvStyle = document.createElement('style');
       pvStyle.textContent = `
+        .sh-list > .pv-split{display:flex;align-items:center;flex-wrap:nowrap}
+        .pv-split > .provincial-link{padding-right:2px}
+        .pv-split > button.sh-trigger{width:28px;padding:0;justify-content:center;flex:none}
+        .pv-split > .sh-trigger > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        .pv-split > .sh-trigger:focus-visible{outline:2px solid var(--sh-green)}
+        @media(max-width:1179px){
+          .sh-list > .pv-split{flex-wrap:wrap}
+          .pv-split > .provincial-link{flex:1;min-width:0}
+          .pv-split > button.sh-trigger{width:48px;height:48px}
+          .pv-split > #sh-province{flex:0 0 100%;min-width:0}
+        }
         .pv-film::backdrop{background:rgba(3,18,13,.82)}
         #sh-province{max-height:calc(100vh - 88px);overflow:auto}
         #sh-province .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
