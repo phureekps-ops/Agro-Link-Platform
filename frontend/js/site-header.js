@@ -71,7 +71,8 @@
           parcel: 'assets/video/AgroLink_Community_Parcel.mp4',
           fresh: 'assets/video/AgroLink_Seafood_Fresh.mp4',
           fruit: 'assets/video/AgroLink_Fruit.mp4',
-          machinery: 'assets/video/AgroLink_Machinery.mp4'
+          machinery: 'assets/video/AgroLink_Machinery.mp4',
+          satellite: 'assets/video/AgroLink_Satellite.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
