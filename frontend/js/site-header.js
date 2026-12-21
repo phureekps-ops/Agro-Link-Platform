@@ -40,7 +40,8 @@
         ['fruit','บริการสั่งผลไม้ท้ายตู้','Fruit orders at container unloading'],
         ['machinery','บริการเรียกเครื่องจักรกล','Farm machinery booking'],
         ['satellite','ประโยชน์จากดาวเทียม','Benefits of satellite data'],
-        ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income']
+        ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
+        ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -73,7 +74,8 @@
           fruit: 'assets/video/AgroLink_Fruit.mp4',
           machinery: 'assets/video/AgroLink_Machinery.mp4',
           satellite: 'assets/video/AgroLink_Satellite.mp4',
-          income: 'assets/video/AgroLink_Farm_Income.mp4'
+          income: 'assets/video/AgroLink_Farm_Income.mp4',
+          fertilizer: 'assets/video/AgroLink_Fertilizer.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
