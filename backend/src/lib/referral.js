@@ -48,7 +48,7 @@ const ZERO = Object.freeze({ visits: 0, registered: 0, activated: 0, verified: 0
 async function stats(c, ids) {
   if (!ids.length) return { by: {}, total: { ...ZERO } };
   const t = await TX.source(c, 2);
-  const rows = (await c.query(
+  const rows = (await TX.noJit(c, () => c.query(
     `WITH ppl AS MATERIALIZED (SELECT i.invite_id, i.member_id, i.joined_at, v.accounts, v.verification FROM membership.v_invitee i JOIN membership.v_member v ON v.member_id = i.member_id
               WHERE i.invite_id = ANY($1::uuid[]) AND NOT v.demo AND NOT v.is_agent AND (v.open_accounts > 0 OR v.accounts = 0)),
           subj AS MATERIALIZED (SELECT p.invite_id, p.member_id, a.subject_type, a.subject_id FROM ppl p JOIN membership.member_account a ON a.member_id = p.member_id AND a.relation = 'self' AND a.ended_at IS NULL),
@@ -63,7 +63,7 @@ async function stats(c, ids) {
             (SELECT count(*) FROM per r WHERE g.invite_id IS NULL OR r.invite_id = g.invite_id)::int AS transacted,
             (SELECT count(*) FROM per r WHERE (g.invite_id IS NULL OR r.invite_id = g.invite_id) AND r.n > 1)::int AS repeated,
             COALESCE((SELECT sum(h.amount) FROM (SELECT DISTINCT flow, ref, amount FROM hit WHERE g.invite_id IS NULL OR hit.invite_id = g.invite_id) h), 0)::float AS value
-       FROM (SELECT unnest($1::uuid[]) AS invite_id UNION ALL SELECT NULL) g`, [ids, t.exclude])).rows;
+       FROM (SELECT unnest($1::uuid[]) AS invite_id UNION ALL SELECT NULL) g`, [ids, t.exclude]))).rows;
   const pick = ({ invite_id: _, ...r }) => r;
   return { by: Object.fromEntries(rows.filter((r) => r.invite_id).map((r) => [r.invite_id, pick(r)])), total: pick(rows.find((r) => !r.invite_id)) };
 }

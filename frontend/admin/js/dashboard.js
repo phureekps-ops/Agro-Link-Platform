@@ -42,6 +42,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "national-members": "สมาชิกทั้งประเทศ",
+  "member-dashboard": "สมาชิกและธุรกรรม",
   "member-queue": "ติดตามสมาชิกใหม่",
   trainings: "อบรมสมาชิก",
   campaigns: "ลิงก์แนะนำและแคมเปญ",

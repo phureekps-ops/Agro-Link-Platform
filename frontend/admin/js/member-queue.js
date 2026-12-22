@@ -23,4 +23,13 @@
     if (!campaign) campaign = AgroLinkCampaigns.admin({ el: document.getElementById("memberCampaigns"), api: AgroLinkAdminAPI });
     campaign.load();
   }));
+  // หน้ารวมสมาชิกทั้งประเทศหรือรายจังหวัด (backend /admin/member-dashboard) · หน้าจอใช้ ../js/member-dashboard.js
+  const region = document.getElementById("mdRegion"); let turn = 0;
+  region.innerHTML = [["", "ทั้งประเทศ"], ...(typeof TH_PROVINCES !== "undefined" ? TH_PROVINCES : [])].map((p) => `<option value="${escapeHtml(p[0])}">${escapeHtml(p[1])}</option>`).join("");
+  const dashboard = () => {
+    turn += 1; const mine = turn; const old = document.getElementById("memberDashboard"); const box = old.cloneNode(false); old.replaceWith(box); // เปลี่ยนพื้นที่ระหว่างโหลด: ผลเก่าไม่ทับผลใหม่
+    AgroLinkMemberDashboard.mount(box, () => AgroLinkAdminAPI.get(`/admin/member-dashboard${region.value ? `?region=${region.value}` : ""}`), { national: !region.value }).then(() => { if (mine !== turn) box.remove(); });
+  };
+  region.addEventListener("change", dashboard);
+  document.querySelectorAll('[data-page="member-dashboard"]').forEach((x) => x.addEventListener("click", dashboard));
 }());

@@ -116,6 +116,8 @@ async function overview(t) {
   const card = (label, value, sub) => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   const pg = d.page ? PAGE_ST[d.page.status] : PAGE_ST.draft;
   content.innerHTML = `
+    <div class="section-title" style="font-size:16px; margin-top:0;">สมาชิกในจังหวัด</div><div id="mdBox"></div>
+    <div class="section-title" style="font-size:16px;">องค์กร สหกรณ์ และตลาดในจังหวัด</div>
     <div class="summary-grid">
       ${card("องค์กรในจังหวัด", num(s.organizations.total), `ผ่าน KYB ${num(s.organizations.verified)} · ใหม่ 30 วัน ${num(s.organizations.new_30d)}`)}
       ${card("เกษตรกร", num(s.farmers.total), `ใหม่ 30 วัน ${num(s.farmers.new_30d)}`)}
@@ -128,6 +130,8 @@ async function overview(t) {
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภท</th><th style="text-align:right;">ทั้งหมด</th><th style="text-align:right;">ผ่าน KYB</th><th style="text-align:right;">ใหม่ 30 วัน</th></tr></thead>
       <tbody>${s.organizations.by_type.map((r) => `<tr><td>${esc(r.label)}</td><td style="text-align:right;">${num(r.total)}</td><td style="text-align:right;">${num(r.verified)}</td><td style="text-align:right;">${num(r.new_30d)}</td></tr>`).join("")
         || '<tr><td colspan="4" class="muted">ยังไม่มีองค์กรในจังหวัด</td></tr>'}</tbody></table></div>`;
+  // หน้ารวมสมาชิก: กรวย 6 ขั้น การเติบโต ธุรกรรม (ช่วง 6 ระบบสมาชิก · ../js/member-dashboard.js)
+  const at = province; AgroLinkMemberDashboard.mount(document.getElementById("mdBox"), () => AgroLinkAgentAPI.get(`/agent/member-dashboard?province=${at}`));
 }
 
 // ---------------------------------------------------------------- องค์กรในจังหวัด

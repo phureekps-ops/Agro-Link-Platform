@@ -6,6 +6,7 @@ const PV = require('../lib/provincial');
 const AC = require('../lib/provincialAccess');
 const F = require('../lib/memberFollowup');
 const T = require('../lib/memberTraining');
+const MD = require('../lib/memberDashboard');
 
 /**
  * ระบบสมาชิกระดับประเทศ ช่วง 3 — ส่งต่อและติดตามสมาชิกใหม่ (db/grant_national_member_m3.sql · lib/memberFollowup.js)
@@ -22,6 +23,7 @@ const T = require('../lib/memberTraining');
  *   อีเมลรับแจ้งสมาชิกใหม่ใช้ /organization/notify-email เดิม (เจ้าของบัญชี)
  *
  * ส่วนกลาง · mount ที่ /admin
+ *   GET  /admin/member-dashboard?region=            หน้ารวมสมาชิกทั้งประเทศหรือรายจังหวัด (พันธมิตร: /agent/member-dashboard?province=)
  *   GET  /admin/member-queue?reason=&stage=&owner=me|none&region=&q=&page= · /admin/member-queue/summary · และเส้นทาง :id เดียวกับข้างบน
  */
 const txn = async (c, fn) => { await c.query('BEGIN'); try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; } };
@@ -93,6 +95,11 @@ agentWrite('/assign', async (c, ctx, req, org) => {
   await F.assign(c, ctx, req.params.id, staff);
 });
 
+/** หน้ารวมสมาชิกของจังหวัด (ช่วง 6 · lib/memberDashboard.js) — จำนวนรวม ไม่มีข้อมูลรายบุคคล */
+const dashboard = async (c, isos) => (await MD.compute(c, isos)) || AC.fail(503, 'membership_not_ready');
+agent.get('/member-dashboard', requireAuth, requireOrganizationOrStaff, noStore, send((req) => AC.db(req, async (c) => {
+  const { t } = await AC.scope(c, req, 'view'); const d = await dashboard(c, [t.iso_code]); await logAccess(c, 'read', 'membership.dashboard', t.territory_id); return d;
+})));
 /** จังหวัดที่เลือก (รอบอบรมและความต้องการดูทีละจังหวัด) · ไม่ส่งมา = ทุกจังหวัดในเขต (เปิดรายละเอียดรายรอบ) */
 const openProvince = (req, fn) => openAgent(req, async (c, ctx, org) => {
   const code = PV.str(req.query.province || (req.body && req.body.province)); if (!code) return fn(c, ctx, org);
@@ -114,6 +121,9 @@ const openAdmin = (req, fn) => withSessionContext('platform', req.subject.subjec
 admin.get('/member-queue/summary', send((req) => openAdmin(req, (c, ctx) => F.summary(c, ctx))));
 admin.get('/member-queue', send((req) => openAdmin(req, async (c, ctx) => { const d = await F.list(c, ctx, req.query); await logAccess(c, 'read', 'membership.follow_up', null); return d; })));
 itemRoutes(admin, '/member-queue', openAdmin);
+admin.get('/member-dashboard', requireAuth, requirePlatform, noStore, send((req) => openAdmin(req, async (c) => {
+  const r = PV.str(req.query.region) || null; if (r && !(await PV.provinceByIso(c, r))) AC.fail(400, 'invalid_input', { field: 'region' }); return dashboard(c, r ? [r] : null);
+})));
 trainingRoutes(admin, '/trainings', openAdmin, async (c, ctx, req) => { const r = PV.str(req.body && req.body.region) || null; if (r && !(await PV.provinceByIso(c, r))) AC.fail(400, 'invalid_input', { field: 'region' }); return r; });
 
 module.exports = { agent, admin };

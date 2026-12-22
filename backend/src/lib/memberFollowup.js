@@ -12,6 +12,7 @@ const PV = require('./provincial');
 const M = require('./nationalMember');
 const C = require('./memberCatalog');
 const mail = require('./workosNotify');
+const { noJit } = require('./memberTxn');
 
 const { fail } = M;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,7 +96,7 @@ const canWork = (ctx, r) => ctx.work && (ctx.all || r.owner_staff_id === ctx.sta
 // ---------------------------------------------------------------- อ่าน
 async function summary(c, ctx) {
   const { sql, args, visible } = scoped(ctx); if (ctx.office === 'hq') visible.push('q.reason IS NOT NULL');
-  return (await c.query(`WITH ${sql} SELECT count(*) FILTER (WHERE q.stage = 'new')::int AS new, count(*) FILTER (WHERE q.stage <> 'closed' AND q.next_action_at < ${END_OF_TODAY})::int AS due FROM q ${and(visible)}`, args)).rows[0];
+  return (await noJit(c, () => c.query(`WITH ${sql} SELECT count(*) FILTER (WHERE q.stage = 'new')::int AS new, count(*) FILTER (WHERE q.stage <> 'closed' AND q.next_action_at < ${END_OF_TODAY})::int AS due FROM q ${and(visible)}`, args))).rows[0];
 }
 async function list(c, ctx, query) {
   const hq = ctx.office === 'hq'; const { sql, args, visible } = scoped(ctx); const where = [...visible];
@@ -117,11 +118,11 @@ async function list(c, ctx, query) {
   if (stage === 'due') pick = due; else if (stage === 'training') pick = `w.wants_training AND w.stage <> 'closed'`; else if (stage === 'open') pick = `w.stage IN ('new', 'contacted', 'introduced')`; else if (STAGE_TH[stage]) { args.push(stage); pick = `w.stage = $${args.length}`; } else if (stage !== 'all') fail(400, 'invalid_input', { field: 'stage' });
   const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), 2000); args.push(PAGE, (page - 1) * PAGE);
   // คำนวณขอบเขตครั้งเดียว แล้วนับและตัดหน้าจากชุดเดียวกัน
-  const got = (await c.query(
+  const got = (await noJit(c, () => c.query(
     `WITH ${sql.replace('q AS (', 'q AS MATERIALIZED (')}, w AS MATERIALIZED (SELECT q.* FROM q ${base})
      SELECT (SELECT json_object_agg(g.stage, g.n) FROM (SELECT stage, count(*)::int AS n FROM w GROUP BY stage) g) AS counts, (SELECT count(*)::int FROM w WHERE ${due}) AS due,
             (SELECT count(*)::int FROM w WHERE w.wants_training AND w.stage <> 'closed') AS training, (SELECT count(*)::int FROM w WHERE ${pick}) AS total, (SELECT count(*)::int FROM q WHERE NOT q.consented AND q.member_type = 'individual') AS hidden,
-            (SELECT json_agg(r) FROM (SELECT w.* FROM w WHERE ${pick} ORDER BY (${due}) DESC NULLS LAST, (w.stage = 'new') DESC, w.next_action_at NULLS LAST, w.created_at, w.member_id LIMIT $${args.length - 1} OFFSET $${args.length}) r) AS rows`, args)).rows[0];
+            (SELECT json_agg(r) FROM (SELECT w.* FROM w WHERE ${pick} ORDER BY (${due}) DESC NULLS LAST, (w.stage = 'new') DESC, w.next_action_at NULLS LAST, w.created_at, w.member_id LIMIT $${args.length - 1} OFFSET $${args.length}) r) AS rows`, args))).rows[0];
   const keys = Object.keys(STAGE_TH); const n = (k) => (got.counts || {})[k] || 0;
   return { members: (got.rows || []).map((r) => view(ctx, r)), counts: Object.fromEntries(keys.map((k) => [k, n(k)])), due: got.due, wants_training: ctx.training ? got.training : null, total: got.total, page, page_size: PAGE, stages: keys.map((k) => ({ stage: k, stage_th: STAGE_TH[k] })), ...(hq ? { reasons: Object.entries(REASON_TH).map(([k, th]) => ({ reason: k, th })) } : { hidden: got.hidden }) };
 }

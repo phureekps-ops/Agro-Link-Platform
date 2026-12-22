@@ -94,6 +94,7 @@
           <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและพันธมิตร</span><span class="admin-nav-group-count" hidden></span></button>
           <div class="admin-nav-list" id="adminNav-members">
             <button type="button" class="admin-nav-item" data-page="national-members">🪪 สมาชิกทั้งประเทศ</button>
+            <button type="button" class="admin-nav-item" data-page="member-dashboard">📈 สมาชิกและธุรกรรม</button>
             <button type="button" class="admin-nav-item" data-page="member-queue">🙋 ติดตามสมาชิกใหม่ <span id="memberQueueCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="trainings">🎓 อบรมสมาชิก</button>
             <button type="button" class="admin-nav-item" data-page="campaigns">🔗 ลิงก์แนะนำและแคมเปญ</button>
@@ -1123,6 +1124,12 @@
     <div id="nationalMembers"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="member-dashboard" style="display:none;">
+    <div class="section-title">📈 สมาชิกและธุรกรรม</div>
+    <div class="field" style="max-width:280px;"><label for="mdRegion">พื้นที่</label><select id="mdRegion"></select></div>
+    <div id="memberDashboard"></div>
+      </div>
+
       <div class="admin-page" data-page-content="member-queue" style="display:none;">
     <div class="section-title">🙋 ติดตามสมาชิกใหม่</div>
     <p class="muted" style="font-size:13px;">สมาชิกที่ส่วนกลางต้องติดต่อเอง: จังหวัดยังไม่มีพันธมิตร ธุรกิจที่ยังไม่มีบัญชีรองรับ ผู้ที่ไม่ได้ยินยอมให้พันธมิตรติดต่อ และรายที่พันธมิตรยังไม่ติดต่อเกิน 3 วัน</p>
@@ -1639,6 +1646,7 @@
   <script src="../js/followup-queue.js"></script>
   <script src="../js/training-admin.js"></script>
   <script src="../js/campaigns.js"></script>
+  <script src="../js/member-dashboard.js"></script>
   <script src="js/member-queue.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>

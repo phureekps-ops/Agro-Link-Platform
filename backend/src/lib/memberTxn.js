@@ -34,4 +34,9 @@ async function source(c, param) {
   const skip = (col) => `(${col} IS NULL OR (${col} <> ALL($${param}::uuid[]) AND NOT EXISTS (SELECT 1 FROM procurement.demo_organization d WHERE d.org_id = ${col})))`;
   return { sql: `txn AS (SELECT u.* FROM (${parts.join('\n UNION ALL ')}) u WHERE u.at IS NOT NULL AND ${skip('u.buyer_id')} AND ${skip('u.seller_id')})`, exclude: (await MET.metricConfig(c)).metric_exclude_orgs };
 }
-module.exports = { FLOWS, source };
+/** คำสั่งรวมยอดมีหลายสิบส่วน: JIT ของ PostgreSQL ใช้เวลาคอมไพล์นานกว่าเวลาคำนวณ (หลายวินาที) → ปิดเฉพาะคำสั่งนี้แล้วคืนค่าเดิม */
+async function noJit(c, fn) {
+  const was = (await c.query(`SELECT current_setting('jit') AS v`)).rows[0].v; await c.query(`SELECT set_config('jit', 'off', false)`);
+  try { return await fn(); } finally { await c.query(`SELECT set_config('jit', $1, false)`, [was]).catch(() => {}); }
+}
+module.exports = { FLOWS, source, noJit };
