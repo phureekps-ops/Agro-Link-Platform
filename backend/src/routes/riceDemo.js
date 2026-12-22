@@ -9,6 +9,7 @@ const DM = require('../lib/riceDemo');
  *   POST /admin/procurement-demo/setup           สร้างองค์กรตัวอย่าง (ครั้งแรก) + ข้อตกลงค่าธรรมเนียมของผู้ซื้อตัวอย่าง (ผ่าน API ค่าธรรมเนียม)
  *   POST /admin/procurement-demo/runs            เริ่มธุรกรรมตัวอย่างใหม่
  *   GET  /admin/procurement-demo/runs/:id
+ *   POST /admin/procurement-demo/runs/:id/retry  ขั้นที่ไม่สำเร็จ → กลับมาทำขั้นเดิมต่อ (คำสั่งที่สำเร็จแล้วไม่ทำซ้ำ)
  *   POST /admin/procurement-demo/runs/:id/next   ทำขั้นถัดไป (เรียก API จริงของระบบในนามองค์กรตัวอย่าง)
  */
 const admin = express.Router();
@@ -45,7 +46,7 @@ admin.get('/procurement-demo', wrap(async (req, res) => {
     // eslint-disable-next-line no-await-in-loop
     for (const r of runs) views.push(await runView(c, r.run_id));
     return {
-      ready: orgs.every((o) => o.org_id), steps: STEP_INFO, runs: views,
+      ready: orgs.every((o) => o.org_id), missing_sql: await DM.missingSql(c), steps: STEP_INFO, runs: views,
       orgs: orgs.map((o) => ({ key: o.key, name: o.org_name || o.name, role: o.role, org_id: o.org_id, login_code: o.login_code || null })),
     };
   }));
@@ -72,6 +73,8 @@ admin.post('/procurement-demo/runs', wrap(async (req, res) => {
   res.status(201).json(await adb(req, async (c) => {
     const orgs = await DM.loadOrgs(c);
     if (!orgs.every((o) => o.org_id)) throw new HttpError(409, 'demo_not_set_up');
+    const missing = await DM.missingSql(c);
+    if (missing.length) throw new HttpError(409, 'database_not_ready', { missing_sql: missing });
     const row = (await c.query(
       `INSERT INTO procurement.demo_run (run_no, started_by)
        VALUES ('DEMO-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || lpad(nextval('procurement.demo_run_seq')::text, 3, '0'), $1) RETURNING run_id`,
@@ -85,6 +88,22 @@ admin.post('/procurement-demo/runs', wrap(async (req, res) => {
 admin.get('/procurement-demo/runs/:id', wrap(async (req, res) => {
   if (!UUID_RE.test(req.params.id)) throw new HttpError(404, 'run_not_found');
   res.json(await adb(req, (c) => runView(c, req.params.id)));
+}));
+
+admin.post('/procurement-demo/runs/:id/retry', wrap(async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) throw new HttpError(404, 'run_not_found');
+  res.json(await adb(req, async (c) => {
+    const missing = await DM.missingSql(c);
+    if (missing.length) throw new HttpError(409, 'database_not_ready', { missing_sql: missing });
+    const ok = (await c.query(
+      `UPDATE procurement.demo_run SET status = 'running', error = NULL, busy_until = NULL, updated_at = now()
+        WHERE run_id = $1 AND status = 'failed' RETURNING run_id`, [req.params.id],
+    )).rows[0];
+    const v = await runView(c, req.params.id);
+    if (!ok) throw new HttpError(409, 'run_not_failed', { status: v.status });
+    await logAccess(c, 'write', 'procurement.demo_run', req.params.id);
+    return v;
+  }));
 }));
 
 admin.post('/procurement-demo/runs/:id/next', wrap(async (req, res) => {
@@ -101,25 +120,28 @@ admin.post('/procurement-demo/runs/:id/next', wrap(async (req, res) => {
   const step = DM.STEPS[claimed.step];
   const st = { ...claimed.state };
   delete st.wait_until;
+  const done = st.done && st.done.step === claimed.step ? st.done.calls : {};
+  delete st.done;
   const lines = [];
   let outcome = null; let error = null;
   try {
     const orgs = Object.fromEntries((await adb(req, (c) => DM.loadOrgs(c))).map((o) => [o.key, o]));
-    const api = DM.apiClient({ base: baseUrl(), adminAuth: req.get('authorization') });
+    const api = DM.apiClient({ base: baseUrl(), adminAuth: req.get('authorization'), done });
     outcome = await step.run({ orgs, st, call: api.call, log: (t) => lines.push(t) });
   } catch (e) {
     error = `${e.message}${e.detail ? ` ${JSON.stringify(e.detail).slice(0, 400)}` : ''}`.slice(0, 2000);
   }
   const waiting = outcome && outcome.wait_until;
   if (waiting) st.wait_until = outcome.wait_until;
+  if (error || waiting) st.done = { step: claimed.step, calls: done };
   const entry = { step: claimed.step, key: step.key, title: step.title, tcs: step.tcs, at: new Date().toISOString(), lines, error };
   await adb(req, async (c) => {
     const nextStep = error || waiting ? claimed.step : claimed.step + 1;
     const status = error ? 'failed' : nextStep >= DM.STEPS.length ? 'completed' : 'running';
     await c.query(
-      `UPDATE procurement.demo_run SET step = $2, status = $3, state = $4, log = CASE WHEN $6 THEN log ELSE log || $5::jsonb END, error = $7, busy_until = NULL, updated_at = now()
+      `UPDATE procurement.demo_run SET step = $2, status = $3, state = $4, log = CASE WHEN $6 THEN log ELSE (SELECT COALESCE(jsonb_agg(x ORDER BY o), '[]'::jsonb) FROM jsonb_array_elements(log) WITH ORDINALITY AS l(x, o) WHERE (x->>'step')::int <> $8) || $5::jsonb END, error = $7, busy_until = NULL, updated_at = now()
         WHERE run_id = $1`,
-      [claimed.run_id, nextStep, status, JSON.stringify(st), JSON.stringify([entry]), !!waiting, error],
+      [claimed.run_id, nextStep, status, JSON.stringify(st), JSON.stringify([entry]), !!waiting, error, claimed.step],
     );
     await logAccess(c, 'write', 'procurement.demo_run', claimed.run_id);
   });

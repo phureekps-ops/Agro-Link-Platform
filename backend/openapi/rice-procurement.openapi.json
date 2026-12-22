@@ -6058,6 +6058,64 @@
     }
    }
   },
+  "/admin/procurement-demo/runs/{id}/retry": {
+   "post": {
+    "tags": [
+     "Demo transaction (SDS acceptance) (platform)"
+    ],
+    "summary": "ขั้นที่ไม่สำเร็จ → กลับมาทำขั้นเดิมต่อ (คำสั่งที่สำเร็จแล้วไม่ทำซ้ำ)",
+    "operationId": "post_admin_procurement_demo_runs_id_retry",
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "201": {
+      "description": "Created"
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "description": "Missing/invalid token"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "409": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/admin/procurement-demo/runs/{id}/next": {
    "post": {
     "tags": [

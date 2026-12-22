@@ -433,7 +433,9 @@ app.use((err, req, res, next) => {
   if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'payload_too_large' });
   console.error('[http] unhandled error', err);
   const status = err.status || 500;
-  res.status(status).json({ error: err.publicMessage || 'internal_error' });
+  // เฉพาะ token ธุรกรรมตัวอย่างที่เซิร์ฟเวอร์เซ็นเอง (ผู้ใช้ทั่วไปไม่เห็น)
+  const detail = req.demoToken ? { detail: String(err.message || '').slice(0, 300), code: err.code || undefined } : {};
+  res.status(status).json({ error: err.publicMessage || 'internal_error', ...detail });
 });
 
 // Retry sweep for dairy LINE notifications (no-op without LINE_CHANNEL_ACCESS_TOKEN).

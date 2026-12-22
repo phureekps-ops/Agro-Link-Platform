@@ -143,8 +143,9 @@
 
 ไม่มีตัวแปร Render ใหม่สำหรับระบบจัดซื้อ · รัน SQL บน Render **ก่อน** push โค้ดที่ใช้ (`tools\run-render-sql.bat backend\db\<ไฟล์>.sql`)
 SQL ของรอบ SDS (ตามลำดับ): `grant_rice_negotiation_n1.sql` → `grant_rice_master_po_r2.sql` → `grant_rice_settlement_r3.sql` → `grant_rice_roles_r4.sql` → `grant_rice_demo_r7.sql`
+และ `fix_contract_rls_owner.sql` (ให้ฟังก์ชันออกสัญญา/ใบสั่งซื้อทำงานได้บน Render) — หน้าธุรกรรมตัวอย่างตรวจและแจ้งไฟล์ที่ขาดให้
 (ไฟล์ฐานของระบบจัดซื้อที่มีมาก่อน — rice_sourcing / rice_procurement phase 1–3 / feed / fertilizer / transport network / market terms — ดูลำดับใน DEPLOY.md)
-รายละเอียดแต่ละรอบ: DEPLOY.md รายการ (75)–(81)
+รายละเอียดแต่ละรอบ: DEPLOY.md รายการ (75)–(82)
 
 พัฒนาในเครื่อง: `backend` → `npm install` · ตั้ง PG* + `JWT_SECRET` → `npm start` · `frontend` เป็นไฟล์ static (`python3 -m http.server`)
 

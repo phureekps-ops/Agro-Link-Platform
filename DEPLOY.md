@@ -130,6 +130,7 @@ fix_submit_application_security.sql
 grant_farmer_registration.sql
 fix_underwriting_decision_security.sql
 fix_produce_settlement_security.sql
+fix_contract_rls_owner.sql
 grant_buyer_portal.sql
 grant_platform_ops.sql
 grant_provider_registration.sql
@@ -265,6 +266,18 @@ grant_market_terms.sql
 grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
+
+**เพิ่มเมื่อ 2026-12-22 (82): แก้ออกสัญญา/ใบสั่งซื้อไม่ได้บน Render (500 internal_error) + ธุรกรรมตัวอย่างลองขั้นเดิมซ้ำได้** —
+ลำดับ: **1) รัน SQL → 2) push** (ไม่มีตัวแปร Render ใหม่ · รัน SQL อย่างเดียวก็แก้อาการได้ทันที)
+```
+fix_contract_rls_owner.sql
+```
+- สาเหตุ: ตาราง `contract.contract` และ `underwriting.loan_application` ตั้ง FORCE ROW LEVEL SECURITY และมีแต่ policy อ่าน — บน Render เจ้าของตารางไม่ใช่ superuser
+  ฟังก์ชันออกเอกสารจึงเขียนไม่ได้ (`new row violates row-level security policy for table "contract"`) · ในเครื่องทดสอบเดิมเจ้าของเป็น superuser จึงไม่พบ
+- กระทบทุกจุดที่ระบบสร้าง/ปิดสัญญาเอง: จัดซื้อข้าว/อาหารสัตว์/ปุ๋ย · รวมซื้อ · สัญญาจากผลประมูล · วงเงินสินเชื่อปัจจัยการผลิต · คำขอและการอนุมัติสินเชื่อ
+- แก้โดยเลิก FORCE เฉพาะ 2 ตารางนี้ — RLS ยังเปิด และคำขอของผู้ใช้ (บทบาท `agrolink_app`) ยังเห็นเฉพาะสัญญา/คำขอของตน
+- ธุรกรรมตัวอย่าง: ตรวจฐานข้อมูลก่อนเริ่มและบอกไฟล์ SQL ที่ขาด · ขั้นที่ไม่สำเร็จแสดงสาเหตุจริงและกด "ลองขั้นนี้อีกครั้ง" ได้ (รายการที่สำเร็จแล้วไม่ทำซ้ำ)
+- ⚠️ การทดสอบฐานข้อมูลครั้งต่อไปให้รัน SQL ทุกไฟล์ด้วยผู้ใช้ที่ **ไม่ใช่ superuser** ให้เหมือน Render
 
 **เพิ่มเมื่อ 2026-12-16 (81): ระบบจัดซื้อข้าวตาม SDS — R7 ธุรกรรมตัวอย่าง (DEMO) ข้าวหอมมะลิ 5,000 ตัน · TC-001–016 · OpenAPI · README** —
 ลำดับ: **1) รัน SQL (หลัง grant_rice_roles_r4.sql) → 2) push** (ไม่มีตัวแปร Render ใหม่)

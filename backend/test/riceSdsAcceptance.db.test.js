@@ -93,7 +93,31 @@ test('Rice Procurement SDS acceptance: TC-001–TC-016 + ธุรกรรม�
     run = await call(ADMIN, 'POST', '/admin/procurement-demo/runs', {}, 201);
     assert.match(run.run_no, /^DEMO-\d{8}-\d{3}$/);
     assert.equal(run.next.key, 'stock');
+    assert.deepEqual(g.missing_sql, [], 'ฐานทดสอบต้องรัน SQL ครบ');
+    // ทำให้ 2 ขั้นล้มกลางคันแล้วลองซ้ำ — รายการที่สำเร็จแล้วต้องไม่ถูกสร้างซ้ำ (TC-003/TC-009 ด้านล่างนับจำนวนจริง)
+    const breaks = {
+      po: [`UPDATE procurement.rice_lot SET blocked = on_hand WHERE lot_id = $1`, `UPDATE procurement.rice_lot SET blocked = 0 WHERE lot_id = $1`, (s) => s.lots.coop_b],
+      shipments: [`UPDATE procurement.sourcing_allocation SET state = 'declined' WHERE allocation_id = $1`, `UPDATE procurement.sourcing_allocation SET state = 'accepted' WHERE allocation_id = $1`, (s) => s.allocations.coop_a],
+    };
     for (let k = 0; k < 20 && run.status === 'running'; k += 1) {
+      const br = breaks[run.next.key];
+      if (br) {
+        const { step } = run;
+        /* eslint-disable no-await-in-loop */
+        const target = br[2]((await st()).state);
+        await db.query(br[0], [target]);
+        run = await call(ADMIN, 'POST', `/admin/procurement-demo/runs/${run.run_id}/next`, {});
+        assert.equal(run.status, 'failed');
+        assert.equal(run.step, step);
+        assert.equal(run.log.length, step + 1);
+        await db.query(br[1], [target]);
+        await call(ADMIN, 'POST', `/admin/procurement-demo/runs/${run.run_id}/next`, {}, 409);
+        run = await call(ADMIN, 'POST', `/admin/procurement-demo/runs/${run.run_id}/retry`, {});
+        assert.equal(run.status, 'running');
+        assert.equal(run.error, null);
+        assert.equal((await call(ADMIN, 'POST', `/admin/procurement-demo/runs/${run.run_id}/retry`, {}, 409)).error, 'run_not_failed');
+        /* eslint-enable no-await-in-loop */
+      }
       if (run.next && run.next.key === 'close' && run.wait_until) {
         // ชุดทดสอบเลื่อนเวลาปิดรับแทนการรอ 5 นาที (ในระบบจริงขั้นนี้รอจนครบเวลา)
         await db.query(`UPDATE procurement.sourcing_round SET starts_at = now() - interval '2 hours', closes_at = now() - interval '1 second' WHERE round_id = $1`, [run.round_id]);
@@ -104,6 +128,8 @@ test('Rice Procurement SDS acceptance: TC-001–TC-016 + ธุรกรรม�
     }
     assert.equal(run.status, 'completed', JSON.stringify(run.log.slice(-1)));
     assert.equal(run.log.length, 12);
+    assert.ok(run.log.every((x) => !x.error), 'ลองซ้ำสำเร็จแล้ว บันทึกข้อผิดพลาดเดิมถูกแทนที่');
+    assert.equal((await db.query(`SELECT count(*)::int AS n FROM procurement.sourcing_delivery d JOIN procurement.sourcing_allocation a USING (allocation_id) WHERE a.round_id = $1`, [run.round_id])).rows[0].n, 34);
     assert.equal((await call(ADMIN, 'POST', `/admin/procurement-demo/runs/${run.run_id}/next`, {}, 409)).error, 'run_not_running');
   });
 

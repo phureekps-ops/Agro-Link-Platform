@@ -42,6 +42,8 @@ function requireAuth(req, res, next) {
     }
     req.subject = { subjectType: payload.subjectType, subjectId: payload.subjectId || null };
     if (payload.subjectType === 'platform') req.subject.adminId = payload.adminId || null;
+    // token ที่เซิร์ฟเวอร์เซ็นให้ธุรกรรมตัวอย่าง (lib/riceDemo.js) — ให้ตัวจัดการ error ส่งสาเหตุจริงกลับไปที่บันทึกของทีมงาน
+    req.demoToken = payload.demo === true;
     return next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {

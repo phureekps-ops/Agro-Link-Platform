@@ -96,6 +96,7 @@ const SUMMARY = {
   'get /admin/procurement-desk/rounds/{id}': 'Procurement desk: round detail (offers, negotiations, allocations, recommendations, master PO)',
   'get /admin/procurement-reports/kpi': 'Platform-wide 17 KPIs (demo data excluded unless include_demo=1)', 'get /admin/procurement-reports/{key}': 'Platform-wide report (json / csv / xlsx)',
   'get /admin/procurement-demo/runs/{id}': 'Demo run status and step log',
+  'post /admin/procurement-demo/runs/{id}/retry': 'Resume a failed demo run at the same step (completed calls are not repeated)',
   'post /ricetrade/transport/orders/{id}/bid/withdraw': 'Carrier withdraws a transport bid', 'post /ricetrade/transport/trips/{id}/arrive': 'Record truck arrival at destination',
   'post /ricetrade/transport/trips/{id}/driver-link/revoke': 'Revoke the driver link', 'post /ricetrade/transport/trips/{id}/devices/{did}/detach': 'Detach a GPS device from a trip',
   'put /ricetrade/dock/points/{id}/config': 'Configure unloading queue for a receiving point', 'post /ricetrade/dock/bookings/{id}/complete': 'Mark unloading completed', 'post /ricetrade/dock/bookings/{id}/no-show': 'Mark a no-show',

@@ -70,9 +70,23 @@ async function loadOrgs(c) {
 
 // ---------------------------------------------------------------- ตัวเรียก API ของระบบเอง
 class DemoError extends Error { constructor(msg, detail) { super(msg); this.detail = detail; } }
-function apiClient({ base, adminAuth }) {
+/**
+ * done = คำสั่งเขียนที่สำเร็จแล้วของขั้นนี้ (เก็บใน state) — ลองขั้นเดิมซ้ำจะข้ามคำสั่งที่ทำไปแล้ว ไม่สร้างรายการซ้ำ
+ * ทุกขั้นเรียก API ตามลำดับเดิมเสมอ จึงจับคู่ด้วย "ครั้งที่เท่าไรของคำสั่งนี้"
+ */
+const slim = (v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === null || ['number', 'boolean'].includes(typeof x) || (typeof x === 'string' && x.length <= 80))) : null);
+function apiClient({ base, adminAuth, done = {} }) {
+  const seen = {};
   const tok = (orgId) => jwt.sign({ subjectType: 'organization', subjectId: orgId, typ: 'access', demo: true }, process.env.JWT_SECRET, { expiresIn: '15m' });
   async function call(who, method, path, body, { expect } = {}) {
+    let key = null;
+    if (method !== 'GET') {
+      const k = `${method} ${path} ${who}`;
+      seen[k] = (seen[k] || 0) + 1;
+      key = `${k} #${seen[k]}`;
+      if (done[key]) return done[key];
+    }
     const auth = who === 'admin' ? adminAuth : `Bearer ${tok(who)}`;
     const res = await fetch(base + path, {
       method, headers: { 'Content-Type': 'application/json', Authorization: auth }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -82,6 +96,7 @@ function apiClient({ base, adminAuth }) {
     if (expect !== undefined ? res.status !== expect : !res.ok) {
       throw new DemoError(`${method} ${path} → ${res.status} ${(json && json.error) || ''}`.trim(), json);
     }
+    if (key) done[key] = slim(json) || {};
     return json;
   }
   return { call };
@@ -206,8 +221,9 @@ const STEPS = [
       for (const s of SUPPLIERS) {
         // eslint-disable-next-line no-await-in-loop
         const a = (await ctx.call(id(ctx, s.key), 'GET', '/ricetrade/allocations/mine')).find((x) => x.round_id === ctx.st.round_id);
+        if (!a) throw new DemoError(`allocation_not_found (${s.name})`);
         // eslint-disable-next-line no-await-in-loop
-        await ctx.call(id(ctx, s.key), 'POST', `/ricetrade/allocations/${a.allocation_id}/decision`, { accept: true });
+        if (a.state !== 'accepted') await ctx.call(id(ctx, s.key), 'POST', `/ricetrade/allocations/${a.allocation_id}/decision`, { accept: true });
         ctx.st.allocations[s.key] = a.allocation_id;
       }
       const m = (await ctx.call(id(ctx, 'buyer'), 'GET', '/ricetrade/master-pos')).find((x) => x.round_id === ctx.st.round_id);
@@ -356,4 +372,22 @@ const STEPS = [
   },
 ];
 
-module.exports = { ORGS, SUPPLIERS, STEPS, DEMO_TAG, ensureOrgs, loadOrgs, apiClient, DemoError, bkkDay, REQ_QTY };
+// ---------------------------------------------------------------- ตรวจฐานข้อมูลก่อนเริ่ม
+// [ไฟล์ที่ต้องรัน, สิ่งที่ขาด, เงื่อนไข SQL ที่ต้องเป็นจริง]
+const has = (t) => `to_regclass('${t}') IS NOT NULL`;
+const PREREQS = [
+  ['grant_rice_negotiation_n1.sql', 'ประวัติต่อรอง', has('procurement.offer_negotiation')],
+  ['grant_rice_master_po_r2.sql', 'ใบสั่งซื้อหลัก', has('procurement.master_po')],
+  ['grant_rice_settlement_r3.sql', 'ใบสรุปยอดชำระ', has('procurement.settlement_statement')],
+  ['grant_rice_roles_r4.sql', 'ผู้ตรวจคุณภาพภายนอก', has('procurement.inspection_request')],
+  // ฟังก์ชันออกสัญญา/ใบสั่งซื้อทำงานในสิทธิ์เจ้าของฟังก์ชัน — ต้องเขียนตารางสัญญาได้
+  ['fix_contract_rls_owner.sql', 'สิทธิ์ออกสัญญา/ใบสั่งซื้อ', `EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner, pg_class c
+      WHERE p.oid = to_regprocedure('procurement.issue_sourcing_documents(uuid)') AND c.oid = to_regclass('contract.contract')
+        AND (r.rolsuper OR r.rolbypassrls OR NOT c.relrowsecurity OR (c.relowner = p.proowner AND NOT c.relforcerowsecurity)))`],
+];
+async function missingSql(client) {
+  const r = (await client.query(`SELECT ${PREREQS.map((p, i) => `(${p[2]}) AS c${i}`).join(', ')}`)).rows[0];
+  return PREREQS.filter((p, i) => !r[`c${i}`]).map(([file, what]) => ({ file, what }));
+}
+
+module.exports = { missingSql, ORGS, SUPPLIERS, STEPS, DEMO_TAG, ensureOrgs, loadOrgs, apiClient, DemoError, bkkDay, REQ_QTY };
