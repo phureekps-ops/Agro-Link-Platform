@@ -249,7 +249,8 @@
     form.insertBefore(legacyHint, form.firstChild);
     var toggle = el('<a class="al-link">มีรหัสยืนยันตัวตนเดิม (oidc|…) หรือรหัสกู้บัญชี (RC-…)?</a>');
     var manageLink = el('<span><a class="al-link" href="' + ROOT + 'account-security.html">จัดการช่องทางเข้าสู่ระบบ / ผูก LINE</a>' +
-      '<a class="al-link" href="' + ROOT + 'account-province.html">จังหวัดของบัญชี / ขอเปลี่ยนจังหวัด</a></span>');
+      '<a class="al-link" href="' + ROOT + 'account-province.html">จังหวัดของบัญชี / ขอเปลี่ยนจังหวัด</a>' +
+      '<a class="al-link" href="' + ROOT + 'member.html">เลขสมาชิกและการเชื่อมบัญชี</a></span>');
     if (methods.binding_required) {
       form.style.display = 'none';
       toggle.addEventListener('click', function () { form.style.display = ''; toggle.style.display = 'none'; claimInput.focus(); });

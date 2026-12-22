@@ -93,6 +93,7 @@
         <div class="admin-nav-group" data-group="members">
           <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและพันธมิตร</span><span class="admin-nav-group-count" hidden></span></button>
           <div class="admin-nav-list" id="adminNav-members">
+            <button type="button" class="admin-nav-item" data-page="national-members">🪪 สมาชิกทั้งประเทศ</button>
             <button type="button" class="admin-nav-item" data-page="farmers">🧑‍🌾 เกษตรกรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
@@ -1113,6 +1114,11 @@
     <div id="fairList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="national-members" style="display:none;">
+    <div class="section-title">🪪 สมาชิกทั้งประเทศ</div>
+    <div id="nationalMembers"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="provincial-agents" style="display:none;">
     <div class="section-title">🗺️ พันธมิตรจังหวัด AgroLink</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1607,6 +1613,7 @@
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/region-changes.js"></script>
+  <script src="js/members.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>
   <script src="js/supplier-plans.js"></script>

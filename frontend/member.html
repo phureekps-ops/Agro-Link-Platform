@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — บัญชีสมาชิกของฉัน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* ระบบสมาชิกระดับประเทศ ช่วง 1 (backend /membership · grant_national_member_m1.sql) */
+  .sec-h { font-weight: 700; margin: 22px 0 6px; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick small, .mb-list small { display: block; color: #5b6b63; }
+  .tip { font-size: 13px; color: #5b6b63; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; }
+  .mb-card { border: 1px solid #cfe3d6; background: #f4f8f5; border-radius: 12px; padding: 14px 16px; }
+  .mb-code { font-size: 24px; font-weight: 700; color: #14532d; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+  .mb-list { list-style: none; padding: 0; margin: 6px 0; }
+  .mb-list li { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #eef0ee; }
+  .mb-list li > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .mb-box { border: 1px solid #cfd8d3; border-radius: 10px; padding: 12px; margin-top: 8px; }
+  .mb-out { font-size: 26px; font-weight: 700; letter-spacing: 2px; text-align: center; color: #14532d; padding: 6px 0; }
+  .mb-check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #eef0ee; cursor: pointer; }
+  .mb-check input { width: 18px; height: 18px; margin-top: 3px; flex: 0 0 auto; }
+  .mb-check small { display: block; color: #5b6b63; }
+  .mb-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .mb-row > * { flex: 1 1 130px; }
+  #view input[type=text] { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; font: inherit; }
+  .mb-ok { font-size: 13.5px; color: #14532d; background: #e8f5ec; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+</style>
+</head>
+<body class="login-page">
+  <div class="login-card" style="max-width:520px;">
+    <div class="login-brand"><span class="leaf">🪪</span><h1>บัญชีสมาชิกของฉัน</h1></div>
+    <p class="login-sub">เลขสมาชิก AgroLink เลขเดียวใช้ได้ทั่วประเทศ เชื่อมบัญชีเกษตรกรและกิจการของท่านไว้ด้วยกันได้</p>
+    <div id="errorBox" class="error-box" role="alert"></div>
+    <div id="view"><div class="loading-line">กำลังโหลด…</div></div>
+    <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-top:18px;">กลับไปหน้าเข้าสู่ระบบ</a>
+  </div>
+
+<script src="js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth; var esc = X.esc;
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $("view");
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน/องค์กร" };
+  var TYPE = { individual: "สมาชิกบุคคล", organization: "สมาชิกองค์กร" };
+  var VER = { verified: "ตรวจสอบตัวตนแล้ว", contact: "ยืนยันเบอร์หรือ LINE แล้ว", none: "ยังไม่ได้ยืนยันตัวตน" };
+  var ERR = {
+    membership_not_ready: "ระบบสมาชิกกำลังเตรียมเปิดใช้ กรุณาลองใหม่ภายหลัง",
+    owner_only: "บัญชีพนักงานรายคนใช้หน้านี้ไม่ได้ ให้ผู้ดูแลบัญชีองค์กรเข้าสู่ระบบ",
+    link_code_invalid: "รหัสไม่ถูกต้อง หมดอายุ หรือใช้ไปแล้ว ขอรหัสใหม่จากอีกบัญชี",
+    link_code_limit: "ขอรหัสบ่อยเกินไป รอสักครู่แล้วลองใหม่",
+    same_account: "รหัสนี้มาจากบัญชีที่กำลังใช้อยู่ ให้ใช้รหัสจากอีกบัญชี",
+    already_linked: "สองบัญชีนี้เชื่อมกันอยู่แล้ว",
+    different_person: "เลขบัตรประชาชนของสองบัญชีไม่ตรงกัน จึงรวมเป็นสมาชิกเดียวไม่ได้ ถ้าข้อมูลผิดให้ติดต่อทีมงาน",
+    different_organizations: "สององค์กรเชื่อมกันโดยตรงไม่ได้ ให้เชื่อมแต่ละองค์กรกับบัญชีเกษตรกรหรือบัญชีบุคคลของผู้ดูแล",
+    account_closed: "บัญชีนี้ปิดใช้งานแล้ว", link_not_found: "รายการนี้ถูกยกเลิกไปแล้ว", primary_account: "บัญชีหลักของเลขสมาชิกนี้แยกออกไม่ได้",
+    suggestion_expired: "ข้อมูลเปลี่ยนไปแล้ว โหลดหน้านี้ใหม่แล้วลองอีกครั้ง", try_again: "ข้อมูลเพิ่งเปลี่ยน กรุณาลองอีกครั้ง",
+  };
+  var errText = function (e) { var b = (e && e.body) || {}; return ERR[b.error] || X.msg(b); };
+  function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); if (t) $("errorBox").scrollIntoView({ block: "center" }); }
+  var dt = function (v) { return new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }); };
+  function payload(tok) { try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; } }
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i);
+      if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session" || k === "agrolink_insurance_demo_session") continue;
+      var s; try { s = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      var p = s && s.access_token && payload(s.access_token);
+      if (!p || !KIND[p.subjectType] || (p.exp && p.exp * 1000 < Date.now())) continue;
+      var id = p.subjectType + ":" + p.subjectId; if (seen[id]) continue; seen[id] = true;
+      out.push({ key: k, token: s.access_token, type: p.subjectType, name: s.display_name || s.org_name || "" });
+    }
+    return out;
+  }
+
+  var acc; var data;
+  var api = function (m, p, b) { return X.api(m, "/membership" + p, b, acc.token); };
+  /** ทำงานหนึ่งอย่าง: กันกดซ้ำ และแสดงข้อผิดพลาดที่เดียว */
+  async function run(btn, fn) {
+    showErr(""); if (btn) btn.disabled = true;
+    try { await fn(); } catch (e) { showErr(e && e.status === 401 ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่" : errText(e)); } finally { if (btn) btn.disabled = false; }
+  }
+  function outcome(p) {
+    var who = "<b>" + esc(p.account.name) + "</b> (" + esc(p.account.kind_th) + ")";
+    if (p.result === "merge") return "รวม " + who + " เป็นสมาชิกเดียวกัน ใช้เลข <b>" + esc(p.member_code) + "</b> ส่วนเลข " + esc(p.retired_code) + " จะเลิกใช้ ทั้งสองบัญชียังเข้าสู่ระบบแยกกันเหมือนเดิม";
+    return "เชื่อมกับ " + who + " โดยบุคคลเลข <b>" + esc(p.person_code) + "</b> เป็นผู้ดูแลองค์กรเลข <b>" + esc(p.organization_code) + "</b> แต่ละฝ่ายยังใช้เลขของตนเอง";
+  }
+
+  function draw(note) {
+    var m = data.member; var self = data.accounts.filter(function (a) { return a.relation === "self"; }); var mng = data.accounts.filter(function (a) { return a.relation === "manages"; });
+    var row = function (a, label) {
+      return "<li><span><b>" + esc(a.name) + "</b><small>" + esc(a.kind_th || "") + (a.member_code ? (a.kind_th ? " · " : "") + esc(a.member_code) : "") + (a.current ? " · กำลังใช้บัญชีนี้" : "") + "</small></span>" +
+        (label ? '<span><button type="button" class="btn btn-ghost btn-sm" data-end="' + a.link_id + '" data-label="' + label + '">' + label + "</button></span>" : "") + "</li>";
+    };
+    var opt = data.consents.filter(function (c) { return c.optional; }); var ack = data.consents.filter(function (c) { return !c.optional; }); var due = ack.filter(function (c) { return !c.granted; });
+    view.innerHTML = (note ? '<div class="mb-ok" role="status">' + note + "</div>" : "") +
+      '<div class="mb-card"><small>เลขสมาชิก · ' + TYPE[m.member_type] + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
+      "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a></div>' +
+      "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +
+      (m.previous_codes.length ? "<div><small>เลขเดิมที่รวมเข้ามา: " + m.previous_codes.map(esc).join(", ") + "</small></div>" : "") + "</div>" +
+
+      '<div class="sec-h">บัญชีในเลขสมาชิกนี้</div><ul class="mb-list" id="selfList">' + self.map(function (a) { return row(a, a.removable && self.length > 1 ? "แยกบัญชี" : ""); }).join("") + "</ul>" +
+      (mng.length ? '<div class="sec-h">องค์กรที่ดูแล</div><ul class="mb-list" id="manageList">' + mng.map(function (a) { return row(a, "เลิกดูแล"); }).join("") + "</ul>" : "") +
+      (data.managers.length ? '<div class="sec-h">ผู้ดูแลองค์กรนี้</div><ul class="mb-list" id="managerList">' + data.managers.map(function (a) { return row(a, "ถอดออก"); }).join("") + "</ul>" : "") +
+
+      '<div class="sec-h">เชื่อมบัญชีอื่นของท่าน</div>' +
+      (data.suggestions.length ? '<p class="tip">พบบัญชีที่ใช้เบอร์หรือ LINE เดียวกับท่าน</p><ul class="mb-list" id="suggestList">' + data.suggestions.map(function (s, i) {
+        return "<li><span><b>" + esc(s.account.name) + "</b><small>" + esc(s.account.kind_th) + '</small></span><span><button type="button" class="btn btn-ghost btn-sm" data-suggest="' + i + '">เชื่อม</button></span></li>';
+      }).join("") + "</ul>" : "") +
+      '<div class="mb-box"><label for="codeIn"><b>ใส่รหัสจากอีกบัญชี</b></label><div class="mb-row"><input type="text" id="codeIn" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น ABCD-2345"><button type="button" class="btn btn-primary" id="codeGo">ตรวจรหัส</button></div><div id="confirmBox" aria-live="polite"></div></div>' +
+      '<div class="mb-box"><b>หรือขอรหัสจากบัญชีนี้</b><div style="font-size:13px; color:#5b6b63;">แล้วเข้าสู่ระบบอีกบัญชี เปิดหน้านี้ และใส่รหัส</div><div id="codeOut"></div><div class="mb-row"><button type="button" class="btn btn-ghost" id="codeNew">ขอรหัสเชื่อมบัญชี</button></div></div>' +
+      '<p class="tip" style="margin-top:8px;">อย่าให้รหัสกับคนอื่น การเชื่อมไม่ทำให้อีกบัญชีเข้าใช้แทนกันได้ แต่จะแสดงว่าเป็นของคนเดียวกันหรือเป็นผู้ดูแล</p>' +
+
+      '<div class="sec-h">ความยินยอม</div>' + opt.map(function (c) {
+        return '<label class="mb-check"><input type="checkbox" data-consent="' + c.purpose + '"' + (c.granted ? " checked" : "") + "><span><b>" + esc(c.title_th) + "</b><small>" + esc(c.detail_th) + "</small><small>" +
+          (c.outdated ? "ข้อความเปลี่ยนไปจากที่เคยตอบ กรุณาเลือกใหม่" : c.answered_at ? (c.granted ? "ยินยอมเมื่อ " : "ไม่ยินยอม เมื่อ ") + dt(c.answered_at) : "ยังไม่ได้ตอบ") + "</small></span></label>";
+      }).join("") + '<div class="mb-row"><button type="button" class="btn btn-ghost" id="consentSave">บันทึกความยินยอม</button></div>' +
+      '<p class="tip" style="margin-top:8px;">เปลี่ยนใจได้ทุกเมื่อ มีผลทันที และไม่กระทบการใช้บริการอื่น</p>' +
+      '<div id="ackBox">' + ack.map(function (c) { return '<div style="font-size:14px; padding:6px 0;"><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.title_th) + "</a> · " + (c.granted ? "รับทราบเมื่อ " + dt(c.answered_at) : "ยังไม่มีบันทึกการรับทราบ") + "</div>"; }).join("") +
+      (due.length ? '<div class="mb-row"><button type="button" class="btn btn-ghost" id="ackGo">อ่านแล้ว รับทราบ' + due.map(function (c) { return esc(c.title_th); }).join("และ") + "</button></div>" : "") + "</div>";
+  }
+
+  function confirmLink(p, body) {
+    var box = $("confirmBox");
+    box.innerHTML = '<div class="pend mb-box" style="background:#fffaeb; border-color:#e3c46b;">' + outcome(p) + '<div class="mb-row"><button type="button" class="btn btn-primary" id="linkYes">ยืนยันเชื่อม</button><button type="button" class="btn btn-ghost" id="linkNo">ไม่ใช่บัญชีนี้</button></div></div>';
+    $("linkNo").addEventListener("click", function () { box.innerHTML = ""; });
+    $("linkYes").addEventListener("click", function () { run(this, async function () { data = await api("POST", "/link", body); draw("เชื่อมบัญชีแล้ว"); view.scrollIntoView(); }); });
+    box.scrollIntoView({ block: "center" });
+  }
+
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.pick !== undefined) return show(list[Number(b.dataset.pick)]);
+    if (b.id === "codeGo") return run(b, async function () { $("confirmBox").innerHTML = ""; var code = $("codeIn").value.trim(); confirmLink(await api("POST", "/link/preview", { code: code }), { code: code }); });
+    if (b.dataset.suggest) { var s = data.suggestions[Number(b.dataset.suggest)]; return confirmLink(s, { suggestion: s.suggestion }); }
+    if (b.id === "codeNew") return run(b, async function () { var r = await api("POST", "/link-code", {}); $("codeOut").innerHTML = '<div class="mb-out" id="codeVal">' + esc(r.code) + '</div><div style="text-align:center; font-size:13px; color:#5b6b63;">ใช้ได้ครั้งเดียวถึง ' + new Date(r.expires_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.</div>"; });
+    if (b.id === "consentSave") return run(b, async function () {
+      var c = {}; view.querySelectorAll("[data-consent]").forEach(function (x) { c[x.dataset.consent] = x.checked; });
+      data.consents = (await api("PUT", "/consents", { consents: c })).consents; draw("บันทึกความยินยอมแล้ว"); view.scrollIntoView();
+    });
+    if (b.id === "ackGo") return run(b, async function () {
+      var c = {}; data.consents.forEach(function (x) { if (!x.optional && !x.granted) c[x.purpose] = true; });
+      data.consents = (await api("PUT", "/consents", { consents: c })).consents; draw("บันทึกการรับทราบแล้ว"); view.scrollIntoView();
+    });
+    // แยก/เลิกดูแล: กดครั้งแรกให้ยืนยัน กดครั้งที่สองจึงทำ
+    if (b.dataset.end) {
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "ยืนยัน" + b.dataset.label; b.classList.add("btn-decline"); setTimeout(function () { if (b.isConnected) { delete b.dataset.sure; b.textContent = b.dataset.label; b.classList.remove("btn-decline"); } }, 5000); return; }
+      return run(b, async function () { var r = await api("POST", "/links/" + b.dataset.end + "/end", {}); data = r; draw(r.ended.relation === "self" ? "แยกบัญชีแล้ว บัญชีนั้นกลับไปใช้เลข " + esc(r.ended.member_code) : "ยกเลิกการเป็นผู้ดูแลแล้ว"); view.scrollIntoView(); });
+    }
+  });
+  view.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "codeIn") $("codeGo").click(); });
+
+  async function show(a) {
+    acc = a; showErr("");
+    var u = new URL(window.location.href); u.searchParams.set("k", a.key); history.replaceState(null, "", u.toString());
+    try { data = await api("GET", "/me"); draw(); } catch (e) {
+      if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
+      showErr(errText(e)); view.innerHTML = "";
+    }
+  }
+  var list = sessions(); var want = new URLSearchParams(window.location.search).get("k");
+  if (!list.length) view.innerHTML = '<p class="tip">ยังไม่ได้เข้าสู่ระบบด้วยบัญชีเกษตรกรหรือบัญชีองค์กรในเบราว์เซอร์นี้ เข้าสู่ระบบที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้</p>';
+  else {
+    var chosen = list.filter(function (a) { return a.key === want; })[0] || (list.length === 1 ? list[0] : null);
+    if (chosen) show(chosen);
+    else view.innerHTML = '<div class="sec-h">เลือกบัญชี</div>' + list.map(function (a, i) { return '<button type="button" class="acc-pick" data-pick="' + i + '"><b>' + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small></button>"; }).join("");
+  }
+})();
+</script>
+</body>
+</html>

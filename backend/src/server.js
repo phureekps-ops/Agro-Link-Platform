@@ -309,6 +309,10 @@ const regionChange = require('./routes/regionChange');
 app.use('/region-change', regionChange.member);
 app.use('/admin', regionChange.admin);
 app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่วนที่ 2: ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (grant_provincial_agent_p6.sql)
+// ระบบสมาชิกระดับประเทศ ช่วง 1: เลขสมาชิกเดียว เชื่อมบัญชี ความยินยอม (grant_national_member_m1.sql)
+const membership = require('./routes/membership');
+app.use('/membership', membership.member);
+app.use('/admin', membership.admin);
 app.use('/admin', require('./routes/adminProvincial'));
 app.use('/public/provinces', require('./routes/publicProvince'));
 // พอร์ทัลบริษัทประกันภัย ระยะ 1 (grant_insurance_i1.sql) — บริษัท /insurance · ผู้ยื่น (เกษตรกร/สหกรณ์) /insure · ทีมงาน /admin/insurance

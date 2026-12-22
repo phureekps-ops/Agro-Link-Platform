@@ -41,6 +41,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "transport-routes": "เส้นทางประจำ",
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
+  "national-members": "สมาชิกทั้งประเทศ",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",
   "quality-disputes": "ข้อพิพาท & เคลม",
