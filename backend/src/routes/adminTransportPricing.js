@@ -12,7 +12,7 @@ const FP = require('../lib/freightPricing');
  *   POST /admin/freight-pricing-rules/:id/deactivate
  *   POST /admin/freight-surcharges · PUT /admin/freight-surcharges/:id · POST .../:id/deactivate   { code, name_th, unit, amount, vehicle_class? }
  *   POST /admin/transport-fee-rules · PUT /admin/transport-fee-rules/:id · POST .../:id/deactivate
- *        { job_type: all|direct|procurement|group_buy, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
+ *        { job_type: all|direct|multi_stop|cross_border|heavy|procurement|group_buy, fee_basis?: freight|trip, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
  *   GET  /admin/transport-carriers?q=              ผู้ขนส่ง (สำหรับอัตราพิเศษตามสัญญา)
  *   GET/PUT /admin/transport-fee-config            { promptpay_id?, promptpay_name?, overdue_grace_days, block_on_overdue } (grant_transport_network_p3.sql)
  * อัตราที่ใช้กับงานที่ยืนยันแล้วถูกบันทึกไว้กับงาน — แก้อัตราไม่กระทบงานเดิม
@@ -66,7 +66,7 @@ router.get('/transport-pricing', async (req, res, next) => {
            FROM procurement.freight_surcharge x ${where} ORDER BY x.name_th, x.created_at DESC`,
       )).rows.map((r) => ({ ...r, amount: n(r.amount) }));
       const fees = (await c.query(
-        `SELECT x.rule_id, x.job_type, x.carrier_org_id, o.org_name AS carrier_name, x.fee_percent, x.min_fee, x.max_fee,
+        `SELECT x.rule_id, x.job_type, x.carrier_org_id, o.org_name AS carrier_name, x.fee_percent, x.min_fee, x.max_fee, x.fee_basis,
                 to_char(x.effective_from, 'YYYY-MM-DD') AS effective_from, to_char(x.effective_to, 'YYYY-MM-DD') AS effective_to,
                 x.active, x.note, x.created_by, x.created_at
            FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
@@ -221,7 +221,8 @@ function cleanFee(b) {
   const minFee = optNum(b.min_fee, 'min_fee', 1e7);
   const maxFee = optNum(b.max_fee, 'max_fee', 1e7);
   if (minFee !== null && maxFee !== null && maxFee < minFee) bad('invalid_input', { field: 'max_fee' });
-  return { jobType, carrier, pct, minFee, maxFee, from: optDate(b.effective_from), note: note(b.note) };
+  const basis = str(b.fee_basis) || 'freight'; if (!FP.FEE_BASES.includes(basis)) bad('invalid_input', { field: 'fee_basis' });
+  return { basis, jobType, carrier, pct, minFee, maxFee, from: optDate(b.effective_from), note: note(b.note) };
 }
 async function feeDup(c, x, exceptId) {
   if (x.carrier) {
@@ -235,9 +236,9 @@ async function feeDup(c, x, exceptId) {
   if (hit) throw FP.httpErr(409, 'fee_rule_exists', { rule_id: hit.rule_id });
 }
 const insertFee = async (c, x, who) => (await c.query(
-  `INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, min_fee, max_fee, effective_from, note, created_by)
-   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8) RETURNING rule_id`,
-  [x.jobType, x.carrier, x.pct, x.minFee, x.maxFee, x.from, x.note, who],
+  `INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, min_fee, max_fee, effective_from, note, created_by, fee_basis)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8, $9) RETURNING rule_id`,
+  [x.jobType, x.carrier, x.pct, x.minFee, x.maxFee, x.from, x.note, who, x.basis],
 )).rows[0];
 router.post('/transport-fee-rules', async (req, res, next) => {
   try {

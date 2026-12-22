@@ -34,9 +34,10 @@
     const toast = cfg.toast || ((m, bad) => { (bad ? console.warn : console.log)(m); alert(m); }); // eslint-disable-line no-alert
     let o = null;
     let quote = null;
+    let deal = null;   // ราคาตามสัญญา (ช่วง 9 · js/finance-ui.js)
     let border = null;   // งานข้ามแดน (ช่วง 8 · js/border-ui.js)
     let rig = null;   // เงื่อนไขหัวลาก หาง ตู้ (ช่วง 7 · js/rig-ui.js)
-    let jobs = [];
+    let jobs = []; let fin = null;
     let mode = "single"; const picked = new Set();   // งานที่เลือกมารวมเที่ยว
     let map = null;
     let pinFor = "origin";
@@ -106,7 +107,7 @@
             <div class="field full"><label>ค่าบริการเพิ่มเติม</label><div>${o.surcharges.map((s) => `<label style="${chk}"><input type="checkbox" style="${box}" data-sur="${esc(s.code)}"> ${esc(s.name_th)} (${money(s.amount)} ${UNIT[s.unit] || ""})</label>`).join("") || "–"}</div></div>
             <div class="field full"><label>ข้อกำหนดเพิ่มเติม (ไม่บังคับ)</label><input data-t="requirements" maxlength="500" placeholder="เช่น ทางเข้าแคบ รถใหญ่เข้าไม่ได้ · ต้องมีผ้าใบคลุม"></div>
           </div>
-          <div data-t="rig"></div><div data-t="border"></div>
+          <div data-t="rig"></div><div data-t="border"></div><div data-t="deal"></div>
           <div class="section-title" style="font-size:16px;">💳 การจ่ายค่าขนส่ง (จ่ายตรงให้ผู้ขนส่ง)</div>
           <div class="form-grid">
             <div class="field"><label>ใครจ่ายค่าขนส่ง</label><select data-t="payer"><option value="requester">ผู้เรียกรถจ่าย (เช่น รวมค่าส่งในราคาสินค้าแล้ว)</option><option value="receiver">ผู้รับสินค้าจ่ายเอง</option></select></div>
@@ -120,7 +121,8 @@
         </div>
         <div class="section-title" style="margin-top:22px;">🧾 งานขนส่งของฉัน</div>
         <div data-t="merge" aria-live="polite"></div>
-        <div data-t="jobs"><div class="loading-line">กำลังโหลด…</div></div><div data-t="returns"></div><div data-t="equipment"></div>`;
+        <div data-t="jobs"><div class="loading-line">กำลังโหลด…</div></div><div data-t="returns"></div><div data-t="equipment"></div>${window.AgroLinkFinance ? '<div class="section-title" style="margin-top:26px;">💰 การเงินขนส่ง</div><div data-t="finance"></div>' : ""}`;
+      if (window.AgroLinkFinance) { deal = window.AgroLinkFinance.contractField({ api, onChange: () => renderQuote() }); field("deal").appendChild(deal.node); fin = window.AgroLinkFinance.mount(field("finance"), { api, toast, side: "payer" }); }
       if (window.AgroLinkBorder) { border = window.AgroLinkBorder.fields({ api, onFill: (k, p) => { setPin(k, p.lat, p.lng); field(`${k}_name`).value = p.name; field(`${k}_province`).value = p.province; if (!val(`${k}_address`)) field(`${k}_address`).value = p.name; } }); field("border").appendChild(border.node); }
       const G = window.AgroLinkRig; if (G) { rig = G.fields({ api, onChange: () => { quote = null; renderQuote(); } }); field("rig").appendChild(rig.node); G.returns(field("returns"), { api, toast, hideEmpty: true, onChange: () => loadJobs() }); G.equipment(field("equipment"), { api, toast, hideEmpty: true }); }
       toggleBoxes();
@@ -147,7 +149,7 @@
       const surcharges = Array.from(el.querySelectorAll("[data-sur]:checked")).map((c) => ({ code: c.dataset.sur }));
       const cold = field("temp_box").style.display !== "none"; const g = rig ? rig.read() : undefined; const y = g && rig.yard();   // ปลดหัว: ปลายทาง = ลาน
       return {
-        rig: g, border: border ? border.read() : undefined,
+        rig: g, border: border ? border.read() : undefined, contract_id: deal ? deal.read() : undefined,
         cargo_type: val("cargo_type"), cargo_desc: val("cargo_desc"), quantity: val("quantity") || null, quantity_unit: val("quantity_unit") || null,
         weight_tons: Number(val("weight_tons")), temp_min_c: cold && val("temp_min_c") !== "" ? Number(val("temp_min_c")) : null,
         temp_max_c: cold && val("temp_max_c") !== "" ? Number(val("temp_max_c")) : null, vehicle_class: val("vehicle_class"),
@@ -171,7 +173,7 @@
           ${quote.estimate ? '<span class="badge status-pending">ระยะทางโดยประมาณ</span>' : ""}</div>
         <div class="detail-line">ราคาตั้งต้น ${money(quote.base_price)}${quote.distance_charge ? ` + ระยะทางส่วนเกิน ${money(quote.distance_charge)}` : ""}
           ${quote.surcharges.map((s) => ` + ${esc(s.name_th)} ${money(s.amount)}`).join("")}</div>
-        <div class="detail-line" style="font-size:17px; font-weight:700; color:var(--green-900, #14532d);">ค่าขนส่ง ${money(quote.freight_price)} บาท
+        <div class="detail-line" style="font-size:17px; font-weight:700; color:var(--green-900, #14532d);">${(() => { const k = deal && deal.quote(val("weight_tons"), quote.surcharge_total || 0); return k ? `ค่าขนส่งตามสัญญา ${esc(k.contract_no)} ${money(k.total)} บาท <span style="font-weight:400; font-size:13px;">(ราคาระบบ ${money(quote.freight_price)})</span>` : `ค่าขนส่ง ${money(quote.freight_price)} บาท`; })()}
           ${val("pricing_mode") === "bidding" ? '<span style="font-weight:400; font-size:13px;">(ราคาอ้างอิง — ผู้ขนส่งเสนอราคาเองได้)</span>' : ""}</div>
         <div class="detail-line muted">${val("payer") === "receiver" ? "ผู้รับสินค้า" : "ผู้เรียกรถ"}จ่ายตรงให้ผู้ขนส่ง ${val("payment_method") === "cash" ? "เป็นเงินสดเมื่อส่งถึง" : "โดยการโอน"} ·
           ไม่มีค่าธรรมเนียมเพิ่มสำหรับผู้เรียกรถ</div></div>`;
@@ -210,6 +212,7 @@
         ${j.payment_received_at ? '<div class="detail-line muted">ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว</div>' : ""}
         ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${esc(j.cancel_reason)}</div>` : ""}
         ${j.multi && M() ? M().requester(j, cfg.trackPage || "transport-track.html") : ""}
+        ${window.AgroLinkFinance && j.status !== "cancelled" ? window.AgroLinkFinance.jobLine(j) : ""}
         ${j.border && window.AgroLinkBorder ? window.AgroLinkBorder.card(j.border, { requester: true, job: j }) : ""}
         ${j.rig && window.AgroLinkRig ? window.AgroLinkRig.card(j.rig, { requester: true, job: j }) : ""}
         ${finding}
@@ -221,7 +224,7 @@
           ${mergeable(j) ? `<label style="display:inline-flex; gap:6px; align-items:center; font-weight:400;"><input type="checkbox" style="${box}" data-pick="${j.job_id}"${picked.has(j.job_id) ? " checked" : ""}> เลือกรวมเที่ยว</label>` : ""}
           ${j.status === "open" && j.multi && j.multi.lots.some((l) => l.source_job_id) ? `<button type="button" class="btn btn-ghost btn-sm" data-unmerge="${j.job_id}">แยกกลับเป็นงานเดิม</button>` : ""}
           ${j.carrier_name && j.status !== "cancelled" && window.AgroLinkWorkFile ? `<button type="button" class="btn ${j.backup && j.backup.status === "pending" ? "btn-primary" : "btn-ghost"} btn-sm" data-wfile="${j.job_id}">📁 แฟ้มงาน / แจ้งเหตุ / รถสำรอง${j.proofs ? ` · หลักฐาน ${j.proofs}` : ""}</button>` : ""}
-          ${j.status === "delivered" ? `<button type="button" class="btn btn-approve btn-sm" data-confirm="${j.job_id}">ยืนยันได้รับสินค้า</button>` : ""}
+          ${j.status === "delivered" ? `<button type="button" class="btn btn-approve btn-sm" data-confirm="${j.job_id}">ยืนยันได้รับสินค้า</button>` : ""}${window.AgroLinkFinance ? window.AgroLinkFinance.jobButtons(j, "requester") : ""}
           ${["open", "assigned"].includes(j.status) && !j.origin.handover ? `<button type="button" class="btn btn-decline btn-sm" data-cancel="${j.job_id}">ยกเลิกงาน</button>` : ""}
         </div></div>`;
     }
@@ -237,7 +240,7 @@
     const PRICED = '[data-t="origin_pt"], [data-t="dest_pt"], [data-t="vehicle_class"], [data-t="weight_tons"], [data-sur]';
     el.addEventListener("change", (e) => {
       if (e.target.dataset.pick) { if (e.target.checked) picked.add(e.target.dataset.pick); else picked.delete(e.target.dataset.pick); mergeBar(); return; }
-      if (e.target.closest('[data-t="multi"], [data-t="merge"], [data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"]')) return;
+      if (e.target.closest('[data-t="multi"], [data-t="merge"], [data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"]')) return;
       if (e.target.matches('[data-t="cargo_type"], [data-t="vehicle_class"], [data-t="pricing_mode"]')) toggleBoxes();
       if (e.target.matches(PRICED)) { quote = null; }
       renderQuote();
@@ -245,7 +248,8 @@
     el.addEventListener("input", (e) => { if (e.target.matches(PRICED) && quote) { quote = null; renderQuote(); } });
     el.addEventListener("click", async (e) => {
       const t = e.target;
-      if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"]')) return;
+      if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"]')) return;
+      if (window.AgroLinkFinance && window.AgroLinkFinance.click(t, { api, jobs, toast, reload: async () => { await loadJobs(); if (fin) await fin.load(); } })) return;
       if (window.AgroLinkBorder && window.AgroLinkBorder.click(t, { api, jobs, toast, reload: loadJobs })) return;
       if (window.AgroLinkRig && window.AgroLinkRig.requesterClick(t, { api, jobs, toast, reload: loadJobs })) return;
       const md = t.closest("[data-mode]");
@@ -316,7 +320,7 @@
           const reason = window.prompt("เหตุผลที่ยกเลิก"); // eslint-disable-line no-alert
           if (!reason) return;
           await api.post(`/transport-network/jobs/${act.dataset.cancel}/cancel`, { reason });
-        } else await api.post(`/transport-network/jobs/${act.dataset.confirm}/confirm-received`, {});
+        } else await api.post(`/transport-network/jobs/${act.dataset.confirm}/confirm-received`, {}); if (fin) fin.load();
         toast("บันทึกแล้ว");
         await loadJobs();
       } catch (err) { toast(errText(err), true); }

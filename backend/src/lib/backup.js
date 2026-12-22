@@ -14,7 +14,7 @@ const NT = require('./workNotify');
 const MS = require('./multiStop');
 const { httpErr } = require('./fleetBooking');
 
-const CODE_TH = { no_show: 'รถไม่มารับสินค้า', carrier_cancelled: 'ผู้ขนส่งแจ้งไม่ไปรับ', driver_unavailable: 'คนขับไม่พร้อม', breakdown: 'รถเสีย', late: 'รถมาช้ากว่ากำหนด', over_capacity: 'ความจุไม่พอ', cargo_not_allowed: 'รถบรรทุกสินค้านี้ไม่ได้',
+const CODE_TH = { cargo_damaged: 'สินค้าเสียหาย (มีเคลม)', no_show: 'รถไม่มารับสินค้า', carrier_cancelled: 'ผู้ขนส่งแจ้งไม่ไปรับ', driver_unavailable: 'คนขับไม่พร้อม', breakdown: 'รถเสีย', late: 'รถมาช้ากว่ากำหนด', over_capacity: 'ความจุไม่พอ', cargo_not_allowed: 'รถบรรทุกสินค้านี้ไม่ได้',
   accident: 'อุบัติเหตุ', temperature: 'อุณหภูมิผิดช่วง', seal: 'ซีลขาด/ไม่ตรง', quantity_mismatch: 'จำนวนไม่ตรง/สินค้าเสียหาย', delivery_failed: 'ส่งสินค้าไม่ได้', equipment_mismatch: 'เลขหัวลาก/หาง/ตู้ไม่ตรงใบงาน', custody_refused: 'ลานไม่รับฝาก', other: 'อื่น ๆ' };
 const ACTIVE = ['assigned', 'picked_up', 'in_transit'];
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -42,7 +42,7 @@ async function report(c, w, { code, detail, source, actor, at = new Date(), poin
   const text = WP.text(detail, 1000);
   if (code === 'other' && (!text || text.length < 3)) throw httpErr(400, 'detail_required');
   if (['open', 'awarded', 'cancelled'].includes(w.std_status) && !(w.std_status === 'awarded' && w.carrier_org_id)) throw httpErr(409, 'work_not_active');
-  if (['completed'].includes(w.std_status) && code !== 'quantity_mismatch') throw httpErr(409, 'work_not_active');
+  if (['completed'].includes(w.std_status) && !['quantity_mismatch', 'cargo_damaged'].includes(code)) throw httpErr(409, 'work_not_active');
   const after = ['loading', 'in_transit', 'delivered', 'completed'].includes(w.std_status);
   const i = (await c.query(
     `INSERT INTO logistics.work_incident (work_kind, work_id, code, detail, source, after_pickup, carrier_org_id, license_plate, lat, lng, occurred_at, reported_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
@@ -61,6 +61,7 @@ async function report(c, w, { code, detail, source, actor, at = new Date(), poin
 }
 async function resolve(c, id, { resolution, actor }) {
   const text = str(resolution); if (text.length < 3) throw httpErr(400, 'resolution_required');
+  if ((await c.query(`SELECT 1 FROM logistics.cargo_claim WHERE incident_id = $1 AND status IN ('open', 'disputed')`, [id])).rowCount) throw httpErr(409, 'claim_open');   // ช่วง 9: ปิดเหตุได้เมื่อเคลมมีผู้อนุมัติ
   const r = await c.query(`UPDATE logistics.work_incident SET status = 'resolved', resolution = $2, resolved_by = $3, resolved_at = now() WHERE incident_id = $1 AND status = 'open'`, [id, text.slice(0, 1000), actor]);
   if (!r.rowCount) throw httpErr(409, 'incident_closed');
   return { ok: true };

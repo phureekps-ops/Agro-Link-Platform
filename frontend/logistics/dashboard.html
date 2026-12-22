@@ -105,6 +105,10 @@
           <button type="button" class="logistics-nav-item" data-page="backhaul">↩️ หางานเที่ยวกลับ</button>
           <button type="button" class="logistics-nav-item" data-page="empty-legs">🔄 รถเที่ยวเปล่า</button>
         </div>
+        <div class="logistics-nav-group">
+          <div class="logistics-nav-group-title">การเงิน</div>
+          <button type="button" class="logistics-nav-item" data-page="finance">💰 การเงินขนส่ง</button>
+        </div>
       </nav>
       <div class="logistics-sidebar-footer">
         พอร์ทัลผู้ให้บริการขนส่ง — ทุกฟีเจอร์รวมอยู่ในหน้าเดียว เช่นเดียวกับพอร์ทัลอื่น
@@ -449,6 +453,12 @@
         <div id="backhaulPage"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="logistics-page" data-page-content="finance" style="display:none;">
+        <div class="section-title">💰 การเงินขนส่ง</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">ผู้ว่าจ้างจ่ายตรงให้ท่าน ระบบสรุปยอด บันทึกการจ่าย และเก็บหลักฐาน · ค่าธรรมเนียม AgroLink ชำระที่หน้างานเรียกรถ</p>
+        <div id="transportFinance"></div>
+      </div>
+
       <div class="logistics-page" data-page-content="empty-legs" style="display:none;">
     <div class="section-title">🔄 รถเที่ยวเปล่า</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
@@ -518,6 +528,7 @@
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
   <script src="../js/border-ui.js"></script>
+  <script src="../js/finance-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ระบบขนส่งรวม ช่วง 6) — บัญชีองค์กรและเจ้าหน้าที่ศูนย์
@@ -539,6 +550,13 @@
   </script>
   <script src="js/transport-jobs.js"></script>
   <script src="js/backhaul.js"></script>
+  <script>
+    // การเงินขนส่ง (ช่วง 9)
+    (function () {
+      let r = null;
+      document.querySelectorAll('[data-page="finance"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkFinance.mount(document.getElementById("transportFinance"), { api: AgroLinkLogisticsAPI, toast, side: "payee" }); }));
+    }());
+  </script>
   <script src="js/truck-queues.js"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js"></script>

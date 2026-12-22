@@ -22,6 +22,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   "service-area": "พื้นที่ให้บริการ",
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
   backhaul: "หางานเที่ยวกลับ",
+  finance: "การเงินขนส่ง",
   "empty-legs": "รถเที่ยวเปล่า",
   "transport-jobs": "งานเรียกรถ (Transport Network)",
 };

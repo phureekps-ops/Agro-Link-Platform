@@ -71,7 +71,7 @@ const JOBS = `SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to
 /** ประเมินหนึ่งงานกับรถ — f = ผล DP.facts ของรถ (ใช้เงื่อนไขเดียวกับการจัดสรรงาน) */
 async function assess(c, org, x, j, ctx) {
   const from = FB.bkk(j.pickup_day, j.time_from || '08:00'); const to = j.time_to ? FB.bkk(j.pickup_day, j.time_to) : new Date(from.getTime() + 2 * HOUR); const w = ctx.border.get(j.job_id) || null; const rig = ctx.rig.get(j.job_id) || null;
-  const fee = await FP.resolveFee(c, { amount: Number(j.system_price), jobType: 'direct', carrierOrgId: org });
+  const fee = await FP.feeOfJob(c, j, Number(j.system_price), org);
   const p = plan({ free: x.free, deadlines: x.deadlines, booked: ctx.booked, maxDetour: x.max, cost: ctx.cost, load: ctx.cfg.load_minutes, unload: ctx.cfg.unload_minutes, swap: Boolean(x.trailer && rig && rig.trailer_by === 'requester'),
     job: { origin: { lat: Number(j.origin_lat), lng: Number(j.origin_lng) }, dest: { lat: Number(j.dest_lat), lng: Number(j.dest_lng) }, km: Number(j.distance_km), min: Number(j.duration_min) || 0, from, to, release_at: w && w.direction === 'import' && w.release_status !== 'released' && w.expected_at ? new Date(w.expected_at) : null, cutoff_at: w && w.cutoff_at ? new Date(w.cutoff_at) : null, price: Number(j.system_price), fee: Number(fee.fee_amount) } });
   const block = DP.blocked(j, {}, { ...ctx.facts, busy: false, permit_ok: !w || w.scope !== 'cross' || ctx.permits.includes(w.border_id) }); if (block) p.why.unshift({ code: block });
@@ -87,7 +87,7 @@ async function context(c, org, x, jobs) {
 }
 async function search(c, org, b) {
   const x = await readInput(c, org, b); const last = FB.ymd(new Date(x.free.at.getTime() + x.days * 864e5));
-  const jobs = (await c.query(`${JOBS} WHERE j.status = 'open' AND j.pickup_date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1) AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now()) ORDER BY j.pickup_date, j.created_at LIMIT 200`, [org, FB.ymd(x.free.at), last])).rows;
+  const jobs = (await c.query(`${JOBS} WHERE j.status = 'open' AND (j.contract_id IS NULL OR EXISTS (SELECT 1 FROM logistics.rate_contract r WHERE r.contract_id = j.contract_id AND r.carrier_org_id = $1)) AND j.pickup_date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1) AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now()) ORDER BY j.pickup_date, j.created_at LIMIT 200`, [org, FB.ymd(x.free.at), last])).rows;
   const ctx = await context(c, org, x, jobs); const out = [];
   for (const j of jobs) {
     const { p } = await assess(c, org, x, j, ctx); // eslint-disable-line no-await-in-loop

@@ -188,6 +188,7 @@ const STAFF_ROLE_TO_BUSINESS_ROLES = {
   'logistics.dispatcher': ['Logistics'],
   'logistics.queue': ['Logistics'],
   'logistics.viewer': ['Logistics'],
+  'logistics.finance': ['Logistics'],
 };
 
 /**

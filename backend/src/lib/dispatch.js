@@ -132,6 +132,7 @@ async function facts(c, j, plan, list) {
                     AND NOT (b.source_kind = 'route_reservation' AND (b.source_id = ANY($6::uuid[]) OR EXISTS (SELECT 1 FROM logistics.route_reservation z WHERE z.reservation_id = b.source_id AND z.status = 'reserved' AND z.release_at <= now())))) AS busy,
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz - interval '3 hours', $3::timestamptz + interval '3 hours')) AS tight,
             ($7::uuid IS NULL OR ${PERMIT_OK('carrier_vehicle_id', 'v.carrier_vehicle_id', '$7::uuid', '$4')}) AS permit_ok,
+            ($8::uuid IS NULL OR v.org_id = (SELECT r.carrier_org_id FROM logistics.rate_contract r WHERE r.contract_id = $8)) AS contract_ok,
             loc.last_lat::float8 AS lat, loc.last_lng::float8 AS lng, h.done, h.on_time, q.replaced, f.asked, f.said_yes
        FROM v JOIN identity.organization o ON o.org_id = v.org_id
        LEFT JOIN LATERAL (SELECT k.last_lat, k.last_lng FROM procurement.transport_job k WHERE k.carrier_vehicle_id = v.carrier_vehicle_id AND k.last_located_at > now() - interval '12 hours' ORDER BY k.last_located_at DESC LIMIT 1) loc ON true
@@ -140,7 +141,7 @@ async function facts(c, j, plan, list) {
        LEFT JOIN LATERAL (SELECT count(*)::int AS replaced FROM logistics.backup_request w WHERE w.prior_org_id = v.org_id AND w.status = 'confirmed' AND w.confirmed_at > now() - interval '180 days') q ON true
        LEFT JOIN LATERAL (SELECT count(*)::int AS asked, (count(*) FILTER (WHERE x.status = 'accepted'))::int AS said_yes FROM logistics.dispatch_offer x
                            WHERE x.org_id = v.org_id AND x.status IN ('accepted', 'declined', 'expired') AND x.offered_at > now() - interval '90 days') f ON true`,
-    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve, j.cross_border_id || null],
+    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve, j.cross_border_id || null, j.backup ? null : j.contract_id || null],
   )).rows;
   return new Map(rows.map((r) => [r.carrier_vehicle_id, r]));
 }
@@ -154,6 +155,7 @@ function blocked(j, x, v) {
   if (v.require_verified && v.review_status !== 'verified') return 'vehicle_not_verified';
   if (v.member !== 'member' || !v.vehicle_paid) return 'membership_required';
   if (v.fee_blocked) return 'fee_overdue';
+  if (v.contract_ok === false) return 'not_contract_carrier';   // งานราคาตามสัญญา: เฉพาะคู่สัญญา (ช่วง 9)
   if (v.permit_ok === false) return 'no_border_permit';
   if (j.rig_need && v.body_type !== 'tractor') return 'not_tractor';
   if (!j.rig_need && v.body_type === 'tractor') return 'tractor_only';

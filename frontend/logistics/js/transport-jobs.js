@@ -24,6 +24,7 @@
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
   const F = window.AgroLinkFleet;
   const MS = window.AgroLinkMultiStop;
+  const FI = window.AgroLinkFinance;   // การเงินขนส่ง (ช่วง 9)
   const BD = window.AgroLinkBorder;   // งานข้ามแดน (ช่วง 8)
   const RG = window.AgroLinkRig;   // หัวลาก หาง ตู้ (ช่วง 7)
   const errText = (e) => MS.errText(e) || (F && F.errorText(e && e.body)) || ERR[(e && e.body && e.body.error) || (e && e.message)] || (e && e.message) || "ไม่สำเร็จ";
@@ -56,7 +57,7 @@
     const bidding = j.pricing_mode === "bidding";
     return `<div class="item-card" data-open="${j.job_id}">
       <div class="row"><span class="title">${escapeHtml(j.job_no)} · ${escapeHtml(j.cargo_desc)}</span>
-        <span class="badge ${j.backup || bidding ? "status-pending" : "status-active"}">${j.backup ? "🚚 ต้องการรถสำรอง" : bidding ? "เปิดเสนอราคา" : "ราคาระบบ"}</span></div>
+        <span class="badge ${j.backup || bidding ? "status-pending" : "status-active"}">${j.backup ? "🚚 ต้องการรถสำรอง" : bidding ? "เปิดเสนอราคา" : j.contract_no ? "ราคาตามสัญญา" : "ราคาระบบ"}</span></div>
       ${j.backup ? `<div class="detail-line"><strong>รถใหม่ต้องถึง${j.backup.after_pickup ? "จุดนัดถ่ายสินค้า" : "จุดรับ"}ภายใน ${dt(j.backup.pickup_at)}</strong></div>` : ""}
       <div class="detail-line">${escapeHtml(j.origin_province)} → ${escapeHtml(j.dest_province)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(CARGO[j.cargo_type] || j.cargo_type)}${temp(j)}</div>
       ${MS.summary(j.multi)}${RG.board(j.rig)}${BD.board(j.border)}
@@ -65,6 +66,7 @@
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
         <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสดเมื่อส่งถึง" : "โอน"})</span></div>
+      ${FI.jobLine(j)}
       <div class="action-row">${bidding
     ? `<input type="number" min="1" step="1" data-bid-price="${j.job_id}" placeholder="ราคาของท่าน (บาท)" value="${j.my_bid && j.my_bid.status === "active" ? j.my_bid.price : ""}" style="max-width:180px;">
            <input data-bid-note="${j.job_id}" maxlength="300" placeholder="หมายเหตุ (ไม่บังคับ)" style="max-width:260px;">
@@ -104,7 +106,7 @@
       <div class="detail-line">รับสินค้า ${when(j)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(j.vehicle_name)}${temp(j)}</div>
       ${j.plan_start_at && j.plan_end_at && !["cancelled"].includes(j.status) ? `<div class="detail-line">🕒 จองรถไว้ ${escapeHtml(F.range(j.plan_start_at, j.plan_end_at))}</div>` : ""}
       ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · ${j.driver ? `คนขับ ${escapeHtml(j.driver.name)}` : '<strong style="color:#9a5b00;">ยังไม่กำหนดคนขับ</strong>'}</div>` : ""}
-      ${BD.card(j.border, { job: j })}${RG.card(j.rig, { job: j })}
+      ${FI.jobLine(j)}${BD.card(j.border, { job: j })}${RG.card(j.rig, { job: j })}
       ${(j.warnings || []).map((w) => `<div class="detail-line" style="color:#9a5b00;">⚠️ ${escapeHtml(warnText(w))}</div>`).join("")}
       ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">ถึงโดยประมาณ ${dt(j.eta_at)}</div>` : ""}
       ${trailLine(j)}
@@ -124,6 +126,7 @@
         ${next && !(j.multi && next[0] === "delivered") && j.vehicle && j.driver ? `<button type="button" class="btn btn-primary btn-sm" data-step="${j.job_id}" data-to="${next[0]}">${next[1]}</button>` : ""}
         ${drop && j.status === "in_transit" && !pend && !(j.multi && j.multi.stops.slice(0, -1).some((s) => !["loaded", "delivered", "returned"].includes(s.status))) ? `<button type="button" class="btn btn-primary btn-sm" data-rdrop="${j.job_id}">🅿️ ฝากหาง/ตู้ที่ลาน</button>` : ""}
         ${!["open", "cancelled"].includes(j.status) && !j.payment_received_at ? `<button type="button" class="btn btn-ghost btn-sm" data-paid="${j.job_id}">💵 ได้รับค่าขนส่งแล้ว</button>` : ""}
+        ${FI.jobButtons(j, "carrier")}
         ${j.payment_received_at ? '<span class="badge status-approved">ได้รับค่าขนส่งแล้ว</span>' : ""}
       </div></div>`;
   }
@@ -230,6 +233,7 @@
       return;
     }
     const rd = t.closest("[data-rdrop]"); if (rd) { const j = MINE.find((x) => x.job_id === rd.dataset.rdrop); RG.drop({ job: j, save: async (b) => { await AgroLinkLogisticsAPI.post(`/transport-network/carrier/jobs/${j.job_id}/drop`, b); toast("ส่งคำขอฝากแล้ว — รอลานยืนยัน"); await load(); } }); return; }
+    if (FI.click(t, { api: AgroLinkLogisticsAPI, jobs: MINE, toast, reload: load })) return;
     if (BD.click(t, { api: AgroLinkLogisticsAPI, jobs: MINE, toast, reload: load })) return;
     const wf = t.closest("[data-wfile]"); if (wf) { AgroLinkWorkFile.open({ api: AgroLinkLogisticsAPI, kind: "transport_job", id: wf.dataset.wfile, toast, onChange: load, readOnly: window.LOGISTICS_STAFF_ROLE === "logistics.viewer" }); return; }
     const sg = t.closest("[data-stopgo], [data-short]");
@@ -245,7 +249,7 @@
     const P = "/transport-network/carrier/jobs";
     try {
       if (a.dataset.accept) {
-        if (!confirm("รับงานนี้? (ราคาระบบ — รับแล้วต้องให้บริการตามวันเวลาที่กำหนด)")) return; // eslint-disable-line no-alert
+        if (!confirm("รับงานนี้? (ราคาที่แสดง — รับแล้วต้องให้บริการตามวันเวลาที่กำหนด)")) return; // eslint-disable-line no-alert
         const bv = el.querySelector(`[data-bveh="${a.dataset.accept}"]`); if (bv && !bv.value) { toast(ERR.vehicle_required, true); return; }
         await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.accept}/accept`, bv ? { carrier_vehicle_id: bv.value } : {});
         toast(bv ? "ได้งานแทนแล้ว — กำหนดคนขับในหัวข้องานที่กำลังทำ" : "ได้งานแล้ว — กำหนดรถและคนขับในหัวข้องานที่กำลังทำ");

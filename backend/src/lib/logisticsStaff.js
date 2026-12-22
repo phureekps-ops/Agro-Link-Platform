@@ -9,8 +9,8 @@
  */
 const jwt = require('jsonwebtoken');
 
-const ROLES = ['logistics.dispatcher', 'logistics.fleet', 'logistics.queue', 'logistics.hub', 'logistics.viewer'];
-const ROLE_TH = { 'logistics.dispatcher': 'ผู้รับงานและจัดรถ', 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.hub': 'เจ้าหน้าที่ศูนย์รับส่งสินค้า', 'logistics.viewer': 'ดูอย่างเดียว' };
+const ROLES = ['logistics.dispatcher', 'logistics.fleet', 'logistics.queue', 'logistics.hub', 'logistics.finance', 'logistics.viewer'];
+const ROLE_TH = { 'logistics.dispatcher': 'ผู้รับงานและจัดรถ', 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.hub': 'เจ้าหน้าที่ศูนย์รับส่งสินค้า', 'logistics.finance': 'การเงิน', 'logistics.viewer': 'ดูอย่างเดียว' };
 
 const COMMON = [['GET', /^\/logistics\/(whoami|dashboard)$/]];
 const FLEET_READ = [
@@ -20,6 +20,7 @@ const FLEET_READ = [
   ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/transport-network\/(work\/[^/]+\/[^/]+|compensation-rules)$/], ['GET', /^\/logistics\/(performance|driver-links)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
 const RIG_READ = [['GET', /^\/transport-network\/(equipment|returns|borders|border-permits|border-jobs)(\/.*)?$/]];   // ช่วง 7–8
+const FIN_READ = [['GET', /^\/transport-finance\/(settlements(\/[^/]+)?|jobs\/[^/]+|pending|contracts|shares|reports|reports\.xlsx)$/], ['GET', /^\/transport-network\/carrier\/(jobs|fees)$/]];   // ช่วง 9
 const HUB_READ = [['GET', /^\/hub\/.+$/]];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
@@ -31,6 +32,11 @@ const RULES = {
     ['POST', /^\/hub\/lots\/[^/]+\/(check|adjust|collect)$/], ['POST', /^\/hub\/stops\/[^/]+\/receive$/],
     // ช่วง 7: ช่องจอด รับฝาก/ปล่อยหางและตู้
     ['PUT', /^\/hub\/slots\/[^/]+$/], ['POST', /^\/hub\/(hubs\/[^/]+\/(slots|release)|slots\/[^/]+\/reserve|transfers\/[^/]+\/(confirm|refuse)|custody\/[^/]+\/emptied)$/],
+  ],
+  // ช่วง 9: ดูยอด ยืนยันรับเงิน ขอค่าใช้จ่ายเพิ่ม แจ้งโอนค่าธรรมเนียม — ยอมรับเคลมและสัญญาราคาทำได้เฉพาะบัญชีองค์กร
+  'logistics.finance': [
+    ...COMMON, ...FIN_READ, ['GET', /^\/transport-network\/work\/[^/]+\/[^/]+$/], ['POST', /^\/transport-finance\/(settlements\/[^/]+\/(payments|received)|payments\/[^/]+\/(confirm|reject)|jobs\/[^/]+\/extras|extras\/[^/]+\/decision)$/],
+    ['POST', /^\/transport-network\/(carrier\/fees\/report|carrier\/jobs\/[^/]+\/payment-received)$/], ['POST', /^\/storage\/upload$/],
   ],
   'logistics.fleet': [
     ...COMMON, ...FLEET_READ, ...RIG_READ,
@@ -57,7 +63,7 @@ const RULES = {
 
 // ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบแทนบริษัท
 RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
-  ['POST', /^\/logistics\/backhaul\/accept$/],
+  ['POST', /^\/logistics\/backhaul\/accept$/], ['GET', /^\/transport-finance\/jobs\/[^/]+$/], ['POST', /^\/transport-finance\/jobs\/[^/]+\/extras$/],
   ['POST', /^\/transport-network\/(jobs\/[^/]+\/backup\/quote|backups\/[^/]+\/cancel)$/]];
 
 function allowed(role, method, path) {

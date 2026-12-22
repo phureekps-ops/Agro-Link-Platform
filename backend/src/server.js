@@ -206,7 +206,7 @@ const lddRouters = require('./routes/ldd');
 const farmerPlan = require('./lib/farmerPlan');
 const farmerPlanRouters = require('./routes/farmerPlan');
 // ระบบขนส่งรวม ช่วง 2: พนักงานบริษัทขนส่ง (lib/logisticsStaff.js) — ตรวจบทบาทก่อนทุกเส้นทางที่พอร์ทัลขนส่งใช้
-app.use(['/logistics', '/queue-owner', '/route-owner', '/hub', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
+app.use(['/logistics', '/queue-owner', '/route-owner', '/hub', '/transport-network', '/transport-finance', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
 app.use('/farmer/plan', farmerPlanRouters.farmer);
 app.use('/admin', farmerPlanRouters.admin);
 app.use('/farmer', farmerPlan.gate('/farmer'));
@@ -290,6 +290,8 @@ app.use('/hub', require('./routes/hub').owner);
 app.use('/admin/hubs', require('./routes/hub').admin);
 app.use('/transport-network', require('./routes/border'));   // งานข้ามแดน (LG8)
 app.use('/admin/borders', require('./routes/border').admin);
+app.use('/transport-finance', require('./routes/transportFinance'));   // การเงินขนส่ง (LG9)
+app.use('/admin/transport-finance', require('./routes/transportFinance').admin);
 app.use('/transport-network', require('./routes/rig'));   // หาง ตู้ และภาระคืน (LG7)
 app.use('/admin/returns', require('./routes/rig').admin);
 app.use('/transport-network', require('./routes/transportJobs'));

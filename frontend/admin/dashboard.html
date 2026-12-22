@@ -112,6 +112,7 @@
           <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
           <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
+          <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
           <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
           <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
           <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
@@ -1121,6 +1122,11 @@
         <div id="adminHubs"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="transport-finance" style="display:none;">
+        <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">ค่าขนส่งจ่ายตรงระหว่างคู่สัญญา ระบบคำนวณยอด พักเฉพาะยอดที่เคลม และเก็บหลักฐาน — รายการปรับปรุงและจ่ายส่วนแบ่งต้องมีผู้ดูแลสองคน</p>
+        <div id="adminTransportFinance"></div>
+      </div>
+
       <div class="admin-page" data-page-content="borders" style="display:none;">
         <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">งานที่รอปล่อยสินค้า · ตรวจสิทธิ์ข้ามแดนของรถและคนขับ · จุดส่งมอบของแต่ละด่าน — ระบบจัดรถเฉพาะช่วงไทย ช่วงลาวเก็บเป็นข้อมูลอ้างอิง</p>
         <div id="adminBorders"><div class="loading-line">กำลังโหลด…</div></div>
@@ -1507,6 +1513,7 @@
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
   <script src="../js/border-ui.js"></script>
+  <script src="../js/finance-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ช่วง 6)
@@ -1516,6 +1523,11 @@
         if (!h) h = AgroLinkHub.mount(document.getElementById("adminHubs"), { api: AgroLinkAdminAPI, base: "/admin/hubs", admin: true, toast });
         h.home();
       }));
+    }());
+    // การเงินขนส่ง (ช่วง 9)
+    (function () {
+      let r = null;
+      document.querySelectorAll('[data-page="transport-finance"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkFinance.admin(document.getElementById("adminTransportFinance"), { api: AgroLinkAdminAPI, toast }); }));
     }());
     // ด่านและงานข้ามแดน (ช่วง 8)
     (function () {
