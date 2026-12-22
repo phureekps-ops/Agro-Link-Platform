@@ -39,11 +39,11 @@ async function assistant(req) {
 }
 
 async function inviteBy(c, code) {
-  const k = require('./referral').normalize(code); if (!k) return null; // eslint-disable-line global-require
+  const RF = require('./referral'); const k = RF.normalize(code); if (!k) return null; // eslint-disable-line global-require
   return (await c.query(
-    `SELECT i.invite_id, i.code, i.is_default, i.agent_org_id, i.label, to_jsonb(i) ->> 'kind' AS kind, a.org_name AS agent_name, p.province_name_th, p.iso_code FROM provincial.invite i
-       JOIN identity.organization a ON a.org_id = i.agent_org_id JOIN registry.province p ON p.province_code = i.province_code
-      WHERE i.code = $1 AND i.active AND EXISTS (SELECT 1 FROM provincial.territory t WHERE t.agent_org_id = i.agent_org_id AND t.province_code = i.province_code AND t.status IN ('pilot', 'active'))`, [k],
+    `SELECT i.invite_id, i.code, i.is_default, i.agent_org_id, i.label, to_jsonb(i) ->> 'kind' AS kind, COALESCE(a.org_name, $2) AS agent_name, p.province_name_th, p.iso_code FROM provincial.invite i
+       LEFT JOIN identity.organization a ON a.org_id = i.agent_org_id JOIN registry.province p ON p.province_code = i.province_code
+      WHERE i.code = $1 AND ${RF.USABLE}`, [k, RF.HQ_NAME],
   )).rows[0] || null;
 }
 /** หน่วยงานดูแลรายจังหวัด { 'TH-44': ชื่อพันธมิตร } — จังหวัดที่ไม่อยู่ในรายการ = สำนักงานใหญ่ */

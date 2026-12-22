@@ -13,8 +13,15 @@ const KINDS = [
   { code: 'PARTNER', th: 'ทั่วไปของพันธมิตร' }, { code: 'FARMER', th: 'เกษตรกร', business: 'M01' }, { code: 'COOP', th: 'สหกรณ์', business: 'M02' }, { code: 'SELLER', th: 'ผู้ขายสินค้า', business: 'M05' },
   { code: 'BUYER', th: 'ผู้ซื้อสินค้า', business: 'M04' }, { code: 'MILL', th: 'โรงสีข้าว', business: 'M06' }, { code: 'TRUCK', th: 'รถขนส่ง', business: 'M10' }, { code: 'MACHINE', th: 'เครื่องจักรกลและโดรน', business: 'M12' },
   { code: 'TRAINING', th: 'กิจกรรมอบรม' }, { code: 'EVENT', th: 'งานประชุมหรือออกบูธ' }, { code: 'ONLINE', th: 'สื่อออนไลน์' },
+  { code: 'CENTRAL', th: 'ทั่วไปของส่วนกลาง', hq: true }, // ลิงก์ของส่วนกลางเท่านั้น (grant_national_member_m9.sql)
 ];
 const KIND = new Map(KINDS.map((k) => [k.code, k]));
+/** กลุ่มที่แต่ละฝ่ายสร้างได้ · PARTNER = ของพันธมิตร CENTRAL = ของส่วนกลาง ที่เหลือใช้ร่วมกันและเลขลำดับต่อกันในจังหวัด */
+const kindsFor = (hq) => KINDS.filter((k) => (hq ? k.code !== 'PARTNER' : !k.hq)).map(({ code, th }) => ({ code, th }));
+/** ลิงก์ (alias i) ใช้สมัครได้: ของพันธมิตรต้องยังถือเขตที่ทำงานได้ · ของส่วนกลาง (ไม่มีพันธมิตร) ใช้ได้จนกว่าจะปิด */
+const USABLE = `i.active AND (i.agent_org_id IS NULL OR EXISTS (SELECT 1 FROM provincial.territory t WHERE t.agent_org_id = i.agent_org_id AND t.province_code = i.province_code AND t.status IN ('pilot', 'active')))`;
+const HQ_NAME = 'AgroLink ส่วนกลาง';
+const hqReady = async (c) => (await c.query(`SELECT NOT attnotnull AS ok FROM pg_attribute WHERE attrelid = to_regclass('provincial.invite') AND attname = 'agent_org_id'`)).rows.some((r) => r.ok);
 const CODE_RE = /^(?:[A-Z0-9]{6,12}|[A-Z]{3}-[A-Z]{3,10}-\d{3,5})$/;
 /** รหัสจากผู้ใช้: พิมพ์เล็กหรือเว้นวรรคได้ · รูปแบบไม่ถูก = null */
 const normalize = (v) => { const k = PV.str(v).toUpperCase().replace(/\s+/g, ''); return CODE_RE.test(k) ? k : null; };
@@ -72,4 +79,4 @@ function start() {
   const { withServiceRole } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('invite-visit-cleanup', 12 * 3600e3, () => withServiceRole(cleanup), { firstDelayMs: 10 * 60e3 }); // eslint-disable-line global-require
 }
-module.exports = { KINDS, KIND, STEPS, ZERO, normalize, ready, nextCode, visit, cleanup, stats, start };
+module.exports = { KINDS, KIND, kindsFor, USABLE, HQ_NAME, hqReady, STEPS, ZERO, normalize, ready, nextCode, visit, cleanup, stats, start };

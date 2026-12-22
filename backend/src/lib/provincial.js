@@ -141,8 +141,7 @@ async function recordReferral(c, subjectType, subjectId, code, regionIso) {
   if (!(await c.query("SELECT to_regclass('provincial.invite') IS NOT NULL AS ok")).rows[0].ok) return null;
   const inv = (await c.query(
     `SELECT i.invite_id, i.agent_org_id FROM provincial.invite i
-      WHERE i.code = $1 AND i.active
-        AND EXISTS (SELECT 1 FROM provincial.territory t WHERE t.agent_org_id = i.agent_org_id AND t.province_code = i.province_code AND t.status IN ('pilot', 'active'))`, [k],
+      WHERE i.code = $1 AND ${require('./referral').USABLE}`, [k], // eslint-disable-line global-require
   )).rows[0];
   if (!inv) return null;
   const p = await provinceByIso(c, regionIso);

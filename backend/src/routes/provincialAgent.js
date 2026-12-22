@@ -116,7 +116,7 @@ router.get('/invites', route((req) => db(req, async (c) => {
     )).rows.map((r) => [r.invite_id, r.n]));
     rows.forEach((r) => { r.waiting = w.get(r.invite_id) || 0; });
   }
-  return { province: t, invites: rows, can_manage_all: all, kinds: (await RF.ready(c)) ? RF.KINDS.map(({ code, th }) => ({ code, th })) : [] };
+  return { province: t, invites: rows, can_manage_all: all, kinds: (await RF.ready(c)) ? RF.kindsFor(false) : [] };
 })));
 
 router.post('/invites', route((req) => db(req, (c) => txn(c, async () => {
@@ -124,7 +124,7 @@ router.post('/invites', route((req) => db(req, (c) => txn(c, async () => {
   const label = PV.str(req.body && req.body.label);
   if (label.length < 1 || label.length > 100) fail(400, 'invalid_input', { field: 'label' });
   // ช่วง 5: กลุ่มเป้าหมาย → รหัสอ่านออก · เป้าผู้สมัคร (ไม่บังคับ)
-  const kind = PV.str(req.body && req.body.kind) || null; if (kind && !RF.KIND.has(kind)) fail(400, 'invalid_input', { field: 'kind' });
+  const kind = PV.str(req.body && req.body.kind) || null; if (kind && !RF.kindsFor(false).some((k) => k.code === kind)) fail(400, 'invalid_input', { field: 'kind' });
   const g = req.body && req.body.goal; const goal = g === undefined || g === null || g === '' ? null : Number(g); if (goal !== null && (!Number.isInteger(goal) || goal < 1 || goal > 1000000)) fail(400, 'invalid_input', { field: 'goal' });
   const n = (await c.query('SELECT count(*)::int AS n FROM provincial.invite WHERE agent_org_id = $1', [org.org_id])).rows[0].n;
   if (n >= 200) fail(409, 'invite_limit');

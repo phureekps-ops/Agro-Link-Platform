@@ -220,7 +220,7 @@ admin.get('/members', route((req) => adb(req, async (c) => {
 async function registration(c, id) {
   if (!(await c.query(`SELECT to_regclass('membership.registration') IS NOT NULL AS ok`)).rows[0].ok) return null;
   return (await c.query(
-    `SELECT r.channel, r.created_at, p.province_name_th AS page_province, i.code, i.label, a.org_name AS agent_name, s.full_name AS assisted_by
+    `SELECT r.channel, r.created_at, p.province_name_th AS page_province, i.code, i.label, CASE WHEN i.invite_id IS NOT NULL THEN COALESCE(a.org_name, 'AgroLink ส่วนกลาง') END AS agent_name, s.full_name AS assisted_by
        FROM membership.registration r LEFT JOIN registry.province p ON p.iso_code = r.page_province LEFT JOIN provincial.invite i ON i.invite_id = r.invite_id LEFT JOIN identity.organization a ON a.org_id = i.agent_org_id
        LEFT JOIN identity.organization_member s ON r.assisted_by = 'staff:' || s.member_id WHERE r.member_id = $1`, [id],
   )).rows[0] || null;
