@@ -124,7 +124,7 @@
       '<div class="sec-h" id="bizH">ประเภทธุรกิจ <small style="font-weight:400;">เลือกได้หลายประเภท</small></div><div class="su-list" id="biz" role="group" aria-labelledby="bizH"></div>' +
       '<div class="field" id="noteF" hidden style="margin-top:8px;"><label for="note">บริการอื่น ๆ คืออะไร</label><input id="note" maxlength="120"></div>' +
       '<details class="su-more"><summary id="intH">บริการที่สนใจ (ไม่บังคับ)</summary><div class="su-list" id="ints" role="group" aria-labelledby="intH"></div></details>' +
-      '<div class="field" style="margin-top:14px;"><label for="ref">รหัสผู้แนะนำ (ถ้ามี)</label><input id="ref" maxlength="12" autocapitalize="characters" autocomplete="off" value="' + esc(ref) + '"' + (assist ? " readonly" : "") + '><div class="hint" id="refHint" aria-live="polite"></div></div>' +
+      '<div class="field" style="margin-top:14px;"><label for="ref">รหัสผู้แนะนำ (ถ้ามี)</label><input id="ref" maxlength="20" placeholder="เช่น MSK-COOP-001" autocapitalize="characters" autocomplete="off" value="' + esc(ref) + '"' + (assist ? " readonly" : "") + '><div class="hint" id="refHint" aria-live="polite"></div></div>' +
       '<div class="sec-h">เงื่อนไขและความยินยอม</div>' + (assist ? '<p class="tip">ให้สมาชิกอ่านและเลือกด้วยตนเอง</p>' : "") + '<div class="su-list one">' + opt.consents.map(function (c) {
         return '<label class="su-opt"><input type="checkbox" data-consent="' + c.purpose + '"><span>' + (c.optional ? esc(c.title_th) + " (ไม่บังคับ)<small>" + esc(c.detail_th) + "</small>" : 'รับทราบ<a href="/' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.title_th) + "</a>") + "</span></label>";
       }).join("") + '</div><button type="submit" class="btn btn-primary full" id="go" style="margin-top:16px;">สมัครสมาชิก</button></form>';
@@ -149,7 +149,14 @@
     }
     async function checkRef() {
       var c = $("ref").value.trim().toUpperCase(); var h = $("refHint"); if (!c) { h.textContent = ""; return; }
-      try { var r = await X.api("GET", "/membership/referral/" + encodeURIComponent(c)); if ($("ref").value.trim().toUpperCase() !== c) return; h.textContent = r.valid ? "แนะนำโดย " + r.agent_name + " (" + r.province + ")" : "ไม่พบรหัสนี้หรือปิดใช้แล้ว สมัครต่อได้โดยไม่นับผู้แนะนำ"; } catch (e) { h.textContent = ""; }
+      try { var r = await X.api("GET", "/membership/referral/" + encodeURIComponent(c)); if ($("ref").value.trim().toUpperCase() !== c) return; h.textContent = r.valid ? "แนะนำโดย " + r.agent_name + " (" + r.province + ")" : "ไม่พบรหัสนี้หรือปิดใช้แล้ว สมัครต่อได้โดยไม่นับผู้แนะนำ"; if (r.valid) prefer(r.business); } catch (e) { h.textContent = ""; }
+    }
+    // ลิงก์ของกลุ่มเป้าหมาย (เช่น MSK-TRUCK-001): เลือกประเภทธุรกิจไว้ให้ก่อน แก้ได้ · เลือกเองแล้วไม่แตะ
+    var touched = false; $("biz").addEventListener("change", function () { touched = true; });
+    function prefer(code) {
+      var b = opt.businesses.filter(function (x) { return x.code === code; })[0]; if (!b || touched || chosen("data-biz").length) return;
+      if (b.who.indexOf(type()) < 0) { var t = view.querySelector('[name=mt][value="' + b.who[0] + '"]'); if (t.disabled) return; t.checked = true; drawType(); }
+      var x = view.querySelector('[data-biz="' + code + '"]'); if (x) { x.checked = true; drawInterests(); }
     }
     drawType(); drawRegion(); checkRef();
     view.querySelectorAll("[name=mt]").forEach(function (x) { x.addEventListener("change", drawType); });
@@ -189,6 +196,7 @@
   }());
 })();
 </script>
+<script src="/js/referral-visit.js"></script>
 <script src="/js/track.js"></script>
 </body>
 </html>

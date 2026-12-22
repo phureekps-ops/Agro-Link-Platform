@@ -96,6 +96,7 @@
             <button type="button" class="admin-nav-item" data-page="national-members">🪪 สมาชิกทั้งประเทศ</button>
             <button type="button" class="admin-nav-item" data-page="member-queue">🙋 ติดตามสมาชิกใหม่ <span id="memberQueueCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="trainings">🎓 อบรมสมาชิก</button>
+            <button type="button" class="admin-nav-item" data-page="campaigns">🔗 ลิงก์แนะนำและแคมเปญ</button>
             <button type="button" class="admin-nav-item" data-page="farmers">🧑‍🌾 เกษตรกรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
@@ -1134,6 +1135,12 @@
     <div id="memberTrainings"></div>
       </div>
 
+      <div class="admin-page" data-page-content="campaigns" style="display:none;">
+    <div class="section-title">🔗 ลิงก์แนะนำและแคมเปญ</div>
+    <p class="muted" style="font-size:13px;">ผลของลิงก์ที่พันธมิตรทุกจังหวัดสร้าง ตั้งแต่เข้าชมจนถึงทำธุรกรรม รายการซื้อขายเดียวนับมูลค่าครั้งเดียว ใช้วัดผลงาน ไม่ใช้คิดส่วนแบ่ง</p>
+    <div id="memberCampaigns"></div>
+      </div>
+
       <div class="admin-page" data-page-content="provincial-agents" style="display:none;">
     <div class="section-title">🗺️ พันธมิตรจังหวัด AgroLink</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1631,6 +1638,7 @@
   <script src="js/members.js"></script>
   <script src="../js/followup-queue.js"></script>
   <script src="../js/training-admin.js"></script>
+  <script src="../js/campaigns.js"></script>
   <script src="js/member-queue.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>

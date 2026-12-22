@@ -7,6 +7,7 @@ const PV = require('../lib/provincial');
 const M = require('../lib/nationalMember');
 const S = require('../lib/memberSignup');
 const T = require('../lib/memberTraining');
+const RF = require('../lib/referral');
 const C = require('../lib/memberCatalog');
 const A = require('../lib/authn');
 
@@ -63,8 +64,12 @@ member.get('/signup-options', route(() => withServiceRole(async (c) => {
     consents: open ? (await c.query('SELECT purpose, optional, title_th, detail_th, url FROM membership.consent_purpose ORDER BY sort')).rows : [] };
 })));
 member.get('/referral/:code', route((req) => withServiceRole(async (c) => {
-  const i = await S.inviteBy(c, req.params.code); return i ? { valid: true, agent_name: i.agent_name, province: i.province_name_th } : { valid: false };
+  const i = await S.inviteBy(c, req.params.code); if (!i) return { valid: false };
+  // ช่วง 5: กลุ่มเป้าหมายของลิงก์ → หน้าสมัครเลือกประเภทธุรกิจไว้ให้ก่อน
+  const kind = i.kind ? RF.KIND.get(i.kind) : null; return { valid: true, code: i.code, agent_name: i.agent_name, province: i.province_name_th, region_code: i.iso_code, business: (kind && kind.business) || null };
 })));
+// ผู้เข้าชมจากลิงก์แนะนำ (นับครั้งเดียวต่อเครื่องต่อวัน · ไม่บอกผลให้ผู้เรียก)
+member.post('/referral/:code/visit', async (req, res) => { try { await withServiceRole((c) => RF.visit(c, req.params.code, req)); } catch (e) { console.error('[referral] visit', e.message); } res.status(204).end(); });
 member.get('/trainings/public/:code', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.publicView(c, req.params.code); })));
 member.get('/trainings/checkin/:token', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.checkinInfo(c, req.params.token); })));
 member.post('/register', route(async (req) => {

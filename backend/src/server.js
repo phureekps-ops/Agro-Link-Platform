@@ -317,6 +317,7 @@ app.use('/admin', membership.admin);
 // ช่วง 3: ส่งต่อและติดตามสมาชิกใหม่ — พันธมิตรจังหวัดและคิวส่วนกลาง (grant_national_member_m3.sql)
 app.use('/agent', require('./routes/memberFollowup').agent);
 app.use('/admin', require('./routes/memberFollowup').admin);
+app.use('/admin/campaigns', require('./routes/campaigns')); // ช่วง 5: ผลของลิงก์แนะนำทุกจังหวัด (grant_national_member_m5.sql)
 app.use('/admin', require('./routes/adminProvincial'));
 app.use('/public/provinces', require('./routes/publicProvince'));
 // พอร์ทัลบริษัทประกันภัย ระยะ 1 (grant_insurance_i1.sql) — บริษัท /insurance · ผู้ยื่น (เกษตรกร/สหกรณ์) /insure · ทีมงาน /admin/insurance
@@ -507,6 +508,7 @@ require('./lib/workosNotify').start();
 require('./lib/marketNotify').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
+require('./lib/referral').start();
 // WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)
 require('./routes/workosPhase3').start();
 

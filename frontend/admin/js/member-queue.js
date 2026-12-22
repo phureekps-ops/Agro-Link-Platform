@@ -17,4 +17,10 @@
     if (!training) training = AgroLinkTraining.create({ el: document.getElementById("memberTrainings"), api: AgroLinkAdminAPI, base: "/admin/trainings", hq: true, toast });
     training.load();
   }));
+  // ผลของลิงก์แนะนำ (backend /admin/campaigns · grant_national_member_m5.sql) · หน้าจอใช้ ../js/campaigns.js
+  let campaign = null;
+  document.querySelectorAll('[data-page="campaigns"]').forEach((x) => x.addEventListener("click", () => {
+    if (!campaign) campaign = AgroLinkCampaigns.admin({ el: document.getElementById("memberCampaigns"), api: AgroLinkAdminAPI });
+    campaign.load();
+  }));
 }());

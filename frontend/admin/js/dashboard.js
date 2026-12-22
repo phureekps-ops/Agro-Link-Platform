@@ -44,6 +44,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "national-members": "สมาชิกทั้งประเทศ",
   "member-queue": "ติดตามสมาชิกใหม่",
   trainings: "อบรมสมาชิก",
+  campaigns: "ลิงก์แนะนำและแคมเปญ",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",
   "quality-disputes": "ข้อพิพาท & เคลม",

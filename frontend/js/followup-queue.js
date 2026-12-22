@@ -14,6 +14,7 @@ window.AgroLinkFollowups = (function () {
   const KINDS = [["call", "โทร"], ["visit", "เยี่ยม"], ["line", "LINE"], ["meeting", "นัดพบ"], ["note", "บันทึกอย่างเดียว"]];
   const FIELD = { kind: "วิธีติดต่อ", note: "ผลการติดต่อ (อย่างน้อย 2 ตัวอักษร)", next_action: "นัดครั้งถัดไป", next_action_at: "วันเวลานัด", reason: "เหตุผลที่หยุดติดตาม (อย่างน้อย 2 ตัวอักษร)", staff_id: "ผู้รับผิดชอบ", happened_at: "วันเวลาที่ติดต่อ" };
   const ERR = {
+    invite_not_found: "ไม่พบลิงก์นี้",
     membership_not_ready: "ระบบติดตามสมาชิกยังไม่พร้อมใช้ ต้องรัน grant_national_member_m3.sql ก่อน", member_not_found: "ไม่พบสมาชิกรายนี้ในคิวของท่าน อาจย้ายจังหวัดหรือถอนความยินยอมแล้ว", already_claimed: "มีผู้รับเรื่องนี้ไปแล้ว", claim_first: "กดรับเรื่องก่อน",
     contact_not_consented: "สมาชิกไม่ได้ยินยอมให้พันธมิตรติดต่อ", no_phone: "ไม่มีเบอร์โทรในระบบ", follow_up_closed: "หยุดติดตามไปแล้ว", follow_up_open: "กำลังติดตามอยู่แล้ว", cannot_assign: "มอบหมายได้เฉพาะเจ้าของบัญชีหรือผู้จัดการ",
     province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว ติดต่อทีมงาน AgroLink", agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้",
@@ -21,11 +22,11 @@ window.AgroLinkFollowups = (function () {
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `กรุณาตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message || "ไม่สำเร็จ"; };
 
   function create(o) {
-    const { el, api, base, hq } = o; const f = { stage: "open", owner: "", reason: "", region: "", q: "", page: 1 }; let d = null; let seq = 0;
+    const { el, api, base, hq } = o; const f = { stage: o.invite ? "all" : "open", owner: "", reason: "", region: "", q: "", page: 1, invite: o.invite ? o.invite.id : "" }; let d = null; let seq = 0;
     const districts = typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []; const provs = typeof TH_PROVINCES !== "undefined" ? TH_PROVINCES : [];
     const query = () => { const p = { ...(o.params ? o.params() : {}), ...f }; return new URLSearchParams(Object.entries(p).filter(([, v]) => v !== "" && v !== null && v !== undefined)); };
     const openTotal = () => d.counts.new + d.counts.contacted + d.counts.introduced;
-    const chips = () => [["open", "กำลังติดตาม", openTotal()], ["due", "นัดถึงกำหนด", d.due], ...(d.wants_training === null ? [] : [["training", "รออบรม", d.wants_training]]), ...d.stages.map((s) => [s.stage, s.stage_th, d.counts[s.stage]])]
+    const chips = () => [...(f.invite ? [["all", "ทุกขั้น", d.stages.reduce((a, s) => a + d.counts[s.stage], 0)]] : []), ["open", "กำลังติดตาม", openTotal()], ["due", "นัดถึงกำหนด", d.due], ...(d.wants_training === null ? [] : [["training", "รออบรม", d.wants_training]]), ...d.stages.map((s) => [s.stage, s.stage_th, d.counts[s.stage]])]
       .map(([k, th, n]) => `<button type="button" class="btn btn-sm ${f.stage === k ? "btn-primary" : "btn-ghost"}" data-fq-stage="${k}" aria-pressed="${f.stage === k}">${esc(th)} ${num(n)}</button>`).join("");
     const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
 
@@ -64,12 +65,12 @@ window.AgroLinkFollowups = (function () {
     }
     function draw() {
       const pages = Math.max(1, Math.ceil(d.total / d.page_size)); const owners = [["", "ทุกคน"], ["none", "ยังไม่มีผู้รับผิดชอบ"], ...(hq || d.can_claim ? [["me", "ของฉัน"]] : []), ...(hq ? [] : d.staff.map((s) => [s.member_id, s.full_name]))];
-      el.innerHTML = `<div class="action-row" style="flex-wrap:wrap; margin-bottom:12px;" data-fq-chips>${chips()}</div>
+      el.innerHTML = `${f.invite ? `<div class="panel" style="margin-bottom:12px;">สมาชิกที่มาจากลิงก์ <strong>${esc(o.invite.label)}</strong> ในจังหวัดนี้ที่ยินยอมให้ติดต่อ <span class="muted">ผู้สมัครที่อยู่จังหวัดอื่นนับในผลของลิงก์ แต่ไม่แสดงชื่อ</span> <button type="button" class="btn btn-ghost btn-sm" data-fq-clear>แสดงทุกคน</button></div>` : ""}<div class="action-row" style="flex-wrap:wrap; margin-bottom:12px;" data-fq-chips>${chips()}</div>
         <div class="filter-bar"><div class="field"><label for="fqQ">ค้นหา</label><input id="fqQ" type="search" maxlength="80" placeholder="ชื่อหรือเลขสมาชิก" value="${esc(f.q)}"></div>
           <div class="field"><label for="fqOwner">ผู้รับผิดชอบ</label><select id="fqOwner">${opts(owners, f.owner)}</select></div>
           ${hq ? `<div class="field"><label for="fqReason">เหตุผลที่อยู่ในคิว</label><select id="fqReason">${opts([["", "ทุกเหตุผล"], ...d.reasons.map((r) => [r.reason, r.th]), ["all", "สมาชิกใหม่ทั้งหมด (รวมที่พันธมิตรดูแล)"]], f.reason)}</select></div>
           <div class="field"><label for="fqRegion">จังหวัด</label><select id="fqRegion">${opts([["", "ทุกจังหวัด"], ["none", "ยังไม่ระบุ"], ...provs.map((p) => [p[0], p[1]])], f.region)}</select></div>` : ""}</div>
-        ${d.hidden ? `<div class="muted" style="font-size:13px; margin:4px 0 10px;">อีก ${num(d.hidden)} รายในจังหวัดไม่ได้ยินยอมให้พันธมิตรติดต่อ จึงแสดงเป็นจำนวน ส่วนกลางดูแลแทน</div>` : ""}
+        ${d.hidden && !f.invite ? `<div class="muted" style="font-size:13px; margin:4px 0 10px;">อีก ${num(d.hidden)} รายในจังหวัดไม่ได้ยินยอมให้พันธมิตรติดต่อ จึงแสดงเป็นจำนวน ส่วนกลางดูแลแทน</div>` : ""}
         <div data-fq-list style="display:grid; gap:10px;">${d.members.map(card).join("") || `<div class="empty-state">${f.stage === "open" && !f.q && !f.owner && !f.reason && !f.region ? "ไม่มีสมาชิกใหม่ที่ต้องติดต่อ" : "ไม่พบสมาชิกตามเงื่อนไข"}</div>`}</div>
         ${pages > 1 ? `<div class="action-row" style="align-items:center;"><button type="button" class="btn btn-ghost btn-sm" data-fq-page="${d.page - 1}" ${d.page <= 1 ? "disabled" : ""}>ก่อนหน้า</button><span>หน้า ${num(d.page)} / ${num(pages)}</span><button type="button" class="btn btn-ghost btn-sm" data-fq-page="${d.page + 1}" ${d.page >= pages ? "disabled" : ""}>ถัดไป</button></div>` : ""}`;
     }
@@ -93,7 +94,7 @@ window.AgroLinkFollowups = (function () {
     });
     el.addEventListener("click", async (e) => {
       const b = e.target.closest("button"); if (!b) return; const has = (n) => b.hasAttribute(`data-fq-${n}`);
-      if (has("stage")) { f.stage = b.dataset.fqStage; refilter(); return; } if (has("page")) { f.page = Number(b.dataset.fqPage); load(); return; }
+      if (has("clear")) { f.invite = ""; f.stage = "open"; refilter(); return; } if (has("stage")) { f.stage = b.dataset.fqStage; refilter(); return; } if (has("page")) { f.page = Number(b.dataset.fqPage); load(); return; }
       const box = b.closest("[data-fq]"); if (!box) return; const url = `${base}/${box.dataset.fq}`; const slot = box.querySelector("[data-fq-detail]");
       if (has("open") && b.getAttribute("aria-expanded") === "true") { b.setAttribute("aria-expanded", "false"); b.textContent = "ติดตามและประวัติ"; slot.innerHTML = ""; return; }
       b.disabled = true;

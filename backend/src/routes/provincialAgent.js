@@ -6,6 +6,7 @@ const PV = require('../lib/provincial');
 const PP = require('../lib/promptpay');
 const PS = require('../lib/provincialShare');
 const AC = require('../lib/provincialAccess');
+const RF = require('../lib/referral');
 const PK = require('../lib/provincialKpi');
 
 /**
@@ -17,7 +18,8 @@ const PK = require('../lib/provincialKpi');
  *   GET  /agent/overview?province=KHON_KAEN          ตัวเลขรวมของจังหวัด + ผู้สมัครผ่านลิงก์ของตน
  *   GET  /agent/members?province=&type=&q=&kyb=      องค์กรในจังหวัด (ชื่อ ประเภท สถานะ KYB วันสมัคร มาจากลิงก์ของตนหรือไม่)
  *   GET  /agent/coop-prospects?province=             สหกรณ์ในทะเบียนทางการที่ยังไม่เข้าระบบ (เป้าหมายชวนเข้าระบบ)
- *   GET  /agent/invites?province=                    ลิงก์ชวนสมัคร + จำนวนผู้สมัคร · POST { province, label } · POST /agent/invites/:id/active { active }
+ *   GET  /agent/invites?province=                    ลิงก์ชวนสมัคร + จำนวนผู้สมัคร · POST { province, label, kind?, goal? } · POST /agent/invites/:id/active { active }
+ *   GET  /agent/invites/stats?province=              ผลของลิงก์: เข้าชม → สมัคร → … → ทำธุรกรรม และมูลค่า (ช่วง 5 ระบบสมาชิก · lib/referral.js)
  *   POST /agent/qr { text }                          QR (svg) ของลิงก์ชวน — ข้อความต้องมีรหัสลิงก์ของตน
  *   GET  /agent/page?province= · PUT /agent/page { province, ...เนื้อหา } · POST /agent/page/submit { province }
  * ระยะ 2 (db/grant_provincial_agent_p2.sql)
@@ -35,6 +37,7 @@ router.use(requireAuth, requireOrganizationOrStaff);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const { fail, db, route, agent, scope } = AC;
+const txn = async (c, fn) => { await c.query('BEGIN'); try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; } };
 
 router.get('/me', route((req) => db(req, async (c) => {
   const org = await agent(c, req);
@@ -96,7 +99,7 @@ router.get('/invites', route((req) => db(req, async (c) => {
   await PV.defaultInvite(c, org.org_id, t.province_code, `org:${org.org_id}`);
   const all = org.me.perms.includes('invite_all');
   const rows = (await c.query(
-    `SELECT i.invite_id, i.code, i.label, i.is_default, i.active, i.created_at, i.member_id, m.full_name AS member_name,
+    `SELECT i.invite_id, i.code, i.label, i.is_default, i.active, i.created_at, i.member_id, m.full_name AS member_name, to_jsonb(i) ->> 'kind' AS kind, (to_jsonb(i) ->> 'goal')::int AS goal,
             (i.member_id IS NOT DISTINCT FROM $3::uuid) AS mine,
             count(r.referral_id)::int AS signups, count(r.referral_id) FILTER (WHERE r.subject_type = 'farmer')::int AS farmers,
             count(r.referral_id) FILTER (WHERE r.subject_type = 'organization')::int AS organizations
@@ -113,18 +116,27 @@ router.get('/invites', route((req) => db(req, async (c) => {
     )).rows.map((r) => [r.invite_id, r.n]));
     rows.forEach((r) => { r.waiting = w.get(r.invite_id) || 0; });
   }
-  return { province: t, invites: rows, can_manage_all: all };
+  return { province: t, invites: rows, can_manage_all: all, kinds: (await RF.ready(c)) ? RF.KINDS.map(({ code, th }) => ({ code, th })) : [] };
 })));
 
-router.post('/invites', route((req) => db(req, async (c) => {
+router.post('/invites', route((req) => db(req, (c) => txn(c, async () => {
   const { org, t } = await scope(c, req, 'invite');
   const label = PV.str(req.body && req.body.label);
   if (label.length < 1 || label.length > 100) fail(400, 'invalid_input', { field: 'label' });
+  // ช่วง 5: กลุ่มเป้าหมาย → รหัสอ่านออก · เป้าผู้สมัคร (ไม่บังคับ)
+  const kind = PV.str(req.body && req.body.kind) || null; if (kind && !RF.KIND.has(kind)) fail(400, 'invalid_input', { field: 'kind' });
+  const g = req.body && req.body.goal; const goal = g === undefined || g === null || g === '' ? null : Number(g); if (goal !== null && (!Number.isInteger(goal) || goal < 1 || goal > 1000000)) fail(400, 'invalid_input', { field: 'goal' });
   const n = (await c.query('SELECT count(*)::int AS n FROM provincial.invite WHERE agent_org_id = $1', [org.org_id])).rows[0].n;
   if (n >= 200) fail(409, 'invite_limit');
-  const inv = await PV.createInvite(c, { agentOrgId: org.org_id, provinceCode: t.province_code, label, by: org.me.label, memberId: org.me.member_id });
+  const inv = await PV.createInvite(c, { agentOrgId: org.org_id, provinceCode: t.province_code, label, by: org.me.label, memberId: org.me.member_id, kind, goal });
   await logAccess(c, 'write', 'provincial.invite', inv.invite_id);
   return { invite: inv };
+}))));
+/** ผลของลิงก์ที่เห็นได้ (ลิงก์ของหน้าเว็บจังหวัด + ของตน หรือทุกลิงก์สำหรับเจ้าของ/ผู้จัดการ) */
+router.get('/invites/stats', route((req) => db(req, async (c) => {
+  const { org, t } = await scope(c, req); if (!(await RF.ready(c))) fail(503, 'membership_not_ready');
+  const ids = (await c.query('SELECT invite_id FROM provincial.invite i WHERE i.agent_org_id = $1 AND i.province_code = $2 AND ($4 OR i.is_default OR i.member_id = $3::uuid)', [org.org_id, t.province_code, org.me.member_id, org.me.perms.includes('invite_all')])).rows.map((r) => r.invite_id);
+  return RF.stats(c, ids);
 })));
 
 router.post('/invites/:id/active', route((req) => db(req, async (c) => {

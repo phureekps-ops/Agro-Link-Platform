@@ -30,9 +30,9 @@
 const REFERRAL_CODE = (() => {
   const q = (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase();
   try {
-    if (/^[A-Z0-9]{6,12}$/.test(q)) sessionStorage.setItem("agrolink_ref", q);
+    if (/^(?:[A-Z0-9]{6,12}|[A-Z]{3}-[A-Z]{3,10}-\d{3,5})$/.test(q)) sessionStorage.setItem("agrolink_ref", q);
     return sessionStorage.getItem("agrolink_ref") || "";
-  } catch (e) { return /^[A-Z0-9]{6,12}$/.test(q) ? q : ""; }
+  } catch (e) { return /^(?:[A-Z0-9]{6,12}|[A-Z]{3}-[A-Z]{3,10}-\d{3,5})$/.test(q) ? q : ""; }
 })();
 (() => {
   const form = document.getElementById("registerForm");

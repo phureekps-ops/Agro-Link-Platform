@@ -99,7 +99,17 @@ function newCode() {
   return Array.from(b, (x) => A[x % A.length]).join('');
 }
 /** memberId = ลิงก์ของพนักงานรายคน (ระยะ 3 · grant_provincial_agent_p3.sql) */
-async function createInvite(c, { agentOrgId, provinceCode, label, isDefault = false, by, memberId = null }) {
+async function createInvite(c, { agentOrgId, provinceCode, label, isDefault = false, by, memberId = null, kind = null, goal = null }) {
+  // ช่วง 5 (grant_national_member_m5.sql): ระบุกลุ่มเป้าหมาย = รหัสอ่านออก เช่น MSK-COOP-001 · ยังไม่รัน m5 = รหัสสุ่มแบบเดิม
+  const R = require('./referral'); // eslint-disable-line global-require
+  if (kind && await R.ready(c)) {
+    for (let i = 0; i < 5; i += 1) {
+      const code = await R.nextCode(c, provinceCode, kind); if (!code) break; // eslint-disable-line no-await-in-loop
+      // eslint-disable-next-line no-await-in-loop
+      const r = await c.query(`INSERT INTO provincial.invite (code, agent_org_id, province_code, label, is_default, created_by, member_id, kind, goal) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (code) DO NOTHING RETURNING *`, [code, agentOrgId, provinceCode, label, isDefault, by, memberId, kind, goal]);
+      if (r.rows[0]) return r.rows[0];
+    }
+  }
   for (let i = 0; i < 5; i += 1) {
     const code = newCode();
     const args = [code, agentOrgId, provinceCode, label, isDefault, by];
@@ -118,7 +128,7 @@ async function createInvite(c, { agentOrgId, provinceCode, label, isDefault = fa
 async function defaultInvite(c, agentOrgId, provinceCode, by) {
   const cur = (await c.query('SELECT * FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default', [agentOrgId, provinceCode])).rows[0];
   if (cur) return cur;
-  return createInvite(c, { agentOrgId, provinceCode, label: 'หน้าเว็บจังหวัด', isDefault: true, by });
+  return createInvite(c, { agentOrgId, provinceCode, label: 'หน้าเว็บจังหวัด', isDefault: true, by, kind: 'PARTNER' });
 }
 
 /**
@@ -126,8 +136,8 @@ async function defaultInvite(c, agentOrgId, provinceCode, by) {
  * รหัสไม่ถูกต้อง / ลิงก์ปิดแล้ว / ยังไม่ได้รัน SQL = ข้ามเงียบ ๆ (ไม่ให้การสมัครล้ม)
  */
 async function recordReferral(c, subjectType, subjectId, code, regionIso) {
-  const k = str(code).toUpperCase();
-  if (!/^[A-Z0-9]{6,12}$/.test(k)) return null;
+  const k = require('./referral').normalize(code); // eslint-disable-line global-require
+  if (!k) return null;
   if (!(await c.query("SELECT to_regclass('provincial.invite') IS NOT NULL AS ok")).rows[0].ok) return null;
   const inv = (await c.query(
     `SELECT i.invite_id, i.agent_org_id FROM provincial.invite i

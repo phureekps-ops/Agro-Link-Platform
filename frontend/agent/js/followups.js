@@ -7,6 +7,7 @@ async function followupBadge() {
     b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; b.title = `ยังไม่ติดต่อ ${s.new} · นัดถึงกำหนด ${s.due}`;
   } catch (e) { b.style.display = "none"; }
 }
+let fqInvite = null; // มาจากปุ่ม "ดูรายชื่อ" ของลิงก์แนะนำ (แท็บลิงก์ชวนสมัคร)
 async function followups() {
   const owner = me.me.kind === "owner"; let mail = null;
   if (owner) { try { mail = (await AgroLinkAgentAPI.get("/organization/notify-email")).notify_email || ""; } catch (e) { mail = null; } }
@@ -18,7 +19,7 @@ async function followups() {
   if (mail !== null) document.getElementById("fqMailSave").addEventListener("click", async () => {
     try { await AgroLinkAgentAPI.put("/organization/notify-email", { notify_email: document.getElementById("fqMail").value.trim() }); toast("บันทึกอีเมลแล้ว"); } catch (e) { toast(e.message === "invalid_email" ? "รูปแบบอีเมลไม่ถูกต้อง" : AgroLinkFollowups.errText(e), true); }
   });
-  await AgroLinkFollowups.create({ el: document.getElementById("fqBox"), api: AgroLinkAgentAPI, base: "/agent/followups", params: () => ({ province }), hq: false, toast, onCount: followupBadge }).load();
+  await AgroLinkFollowups.create({ el: document.getElementById("fqBox"), api: AgroLinkAgentAPI, base: "/agent/followups", params: () => ({ province }), hq: false, toast, onCount: followupBadge, invite: fqInvite }).load();
 }
 
 // แท็บ "อบรมสมาชิก" (backend /agent/trainings · grant_national_member_m4.sql) · หน้าจอใช้ ../../js/training-admin.js

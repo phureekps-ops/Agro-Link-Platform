@@ -103,6 +103,12 @@ async function list(c, ctx, query) {
   const region = PV.str(query.region); if (hq && region === 'none') where.push('q.region_code IS NULL'); else if (hq && region) add('q.region_code = ?', region);
   const reason = PV.str(query.reason);
   if (hq) { if (REASON_TH[reason]) add('q.reason = ?', reason); else if (reason !== 'all') where.push('q.reason IS NOT NULL'); }
+  // ช่วง 5: รายชื่อที่มาจากลิงก์แนะนำของพันธมิตรรายนี้ (ส่วนกลาง = ลิงก์ใดก็ได้)
+  const invite = PV.str(query.invite);
+  if (invite) {
+    if (!UUID_RE.test(invite) || !(await require('./referral').ready(c)) || !(await c.query('SELECT 1 FROM provincial.invite WHERE invite_id = $1 AND ($2::uuid IS NULL OR agent_org_id = $2) AND ($3 OR is_default OR member_id = $4::uuid)', [invite, ctx.orgId, ctx.all, ctx.staffId || null])).rowCount) fail(404, 'invite_not_found'); // eslint-disable-line global-require
+    add('q.member_id IN (SELECT i.member_id FROM membership.v_invitee i WHERE i.invite_id = ?::uuid)', invite);
+  }
   const q = PV.str(query.q).slice(0, 80);
   if (q) { const digits = q.replace(/\D/g, ''); if (/^AGL/i.test(q) || /^[\d\s-]{4,}$/.test(q)) add(`replace(q.member_code, '-', '') LIKE ?`, `AGL${digits}%`); else add(`q.display_name ILIKE ?`, `%${q.replace(/[%_\\]/g, '\\$&')}%`); }
   const owner = PV.str(query.owner); const col = hq ? 'q.owner_admin' : 'q.owner_staff_id::text';

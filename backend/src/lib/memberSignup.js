@@ -39,10 +39,9 @@ async function assistant(req) {
 }
 
 async function inviteBy(c, code) {
-  const k = PV.str(code).toUpperCase();
-  if (!/^[A-Z0-9]{6,12}$/.test(k)) return null;
+  const k = require('./referral').normalize(code); if (!k) return null; // eslint-disable-line global-require
   return (await c.query(
-    `SELECT i.invite_id, i.code, i.is_default, i.agent_org_id, i.label, a.org_name AS agent_name, p.province_name_th FROM provincial.invite i
+    `SELECT i.invite_id, i.code, i.is_default, i.agent_org_id, i.label, to_jsonb(i) ->> 'kind' AS kind, a.org_name AS agent_name, p.province_name_th, p.iso_code FROM provincial.invite i
        JOIN identity.organization a ON a.org_id = i.agent_org_id JOIN registry.province p ON p.province_code = i.province_code
       WHERE i.code = $1 AND i.active AND EXISTS (SELECT 1 FROM provincial.territory t WHERE t.agent_org_id = i.agent_org_id AND t.province_code = i.province_code AND t.status IN ('pilot', 'active'))`, [k],
   )).rows[0] || null;
