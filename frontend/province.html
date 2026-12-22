@@ -37,6 +37,10 @@
   .pv-prov.open { border-color:#1f7a3a; box-shadow:0 0 0 1px #1f7a3a inset; }
   .pv-prov .nm { font-weight:700; }
   .pv-prov .sub { font-size:12.5px; color:#6b7280; }
+  .pv-prov { display:flex; flex-direction:column; gap:2px; }
+  .pv-prov .sub { margin-bottom:10px; }
+  .pv-prov .pv-signup { display:block; margin-top:auto; padding:9px 12px; border-radius:9px; border:1px solid #1f7a3a; color:#14532d; font-size:14px; font-weight:700; text-align:center; text-decoration:none; }
+  .pv-prov .pv-signup:hover, .pv-prov .pv-signup:focus-visible, .pv-prov.open .pv-signup { background:#14532d; border-color:#14532d; color:#fff; }
 .ps{background:white;border:1px solid #d6e6db;border-radius:16px;margin-bottom:22px;padding:clamp(15px,3vw,30px);color:#32483d;font-size:16px;line-height:1.7;overflow-wrap:anywhere}
 .ps [id^="topic-"],.ps,.ps h3,#qualification{scroll-margin-top:85px}
 .ps header strong{color:#467458;font-size:13px;letter-spacing:.5px}
@@ -175,7 +179,8 @@
         <div id="provinces" class="section-title" style="font-size:19px; margin-top:6px;scroll-margin-top:85px;">พันธมิตรจังหวัดทั่วไทย 77 จังหวัด</div>
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<div class="pv-prov ${p.open ? "open" : ""}">
-            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `พันธมิตรจังหวัด: ${esc(p.agent_name)}` : "ยังไม่มีพันธมิตรจังหวัด"}</div></div>`).join("")}</div>`).join("")}`;
+            <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `พันธมิตรจังหวัด: ${esc(p.agent_name)}` : "ยังไม่มีพันธมิตรจังหวัด"}</div>
+            <a class="pv-signup" href="/signup.html?p=${encodeURIComponent(p.slug)}" aria-label="สมัครสมาชิกจังหวัด${esc(p.province_name_th)}">สมัครสมาชิก</a></div>`).join("")}</div>`).join("")}`;
     }
 
     list().then(() => {

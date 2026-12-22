@@ -1,0 +1,243 @@
+/**
+ * ระบบสมาชิกระดับประเทศ ช่วง 3 — ส่งต่อและติดตามสมาชิกใหม่ (db/grant_national_member_m3.sql)
+ *   หน่วยงานดูแล = พันธมิตรที่มีเขตใช้งานในจังหวัดหลักของสมาชิก · ไม่มี = คิวส่วนกลาง (office 'hq')
+ *   พันธมิตร: เห็นเฉพาะสมาชิกในเขตของตน · บุคคลเห็นเมื่อยินยอม partner_contact (ไม่ยินยอม = นับจำนวนอย่างเดียว)
+ *     องค์กรเห็นชื่อได้ (เหมือนแท็บองค์กรในจังหวัด) แต่ผู้ติดต่อและเบอร์ต้องยินยอม · เปิดดูเบอร์ทีละรายและบันทึกทุกครั้ง
+ *   คิวส่วนกลาง เหตุผลที่ส่งมา (reason):
+ *     no_partner จังหวัดยังไม่มีพันธมิตร · business ประเภทธุรกิจที่ยังไม่มีบัญชีรองรับ (M16 M18)
+ *     no_consent ไม่ยินยอมให้พันธมิตรติดต่อ · late พันธมิตรยังไม่ติดต่อเกิน LATE_DAYS วัน
+ *   ขั้น: new ยังไม่ติดต่อ → contacted → introduced แนะนำบริการแล้ว → ready ตรวจสอบตัวตนแล้ว (ระบบเลื่อนเอง) · closed หยุดติดตาม
+ */
+const PV = require('./provincial');
+const M = require('./nationalMember');
+const C = require('./memberCatalog');
+const mail = require('./workosNotify');
+
+const { fail } = M;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LATE_DAYS = 3;
+const PAGE = 50;
+const STAGE_TH = { new: 'ยังไม่ติดต่อ', contacted: 'ติดต่อแล้ว', introduced: 'แนะนำบริการแล้ว', ready: 'ตรวจสอบตัวตนแล้ว', closed: 'หยุดติดตาม' };
+const REASON_TH = { no_partner: 'จังหวัดยังไม่มีพันธมิตร', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้พันธมิตรติดต่อ', late: `พันธมิตรยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
+const CONTACT_KINDS = ['call', 'visit', 'line', 'meeting', 'note'];
+const KIND_TH = { call: 'โทร', visit: 'เยี่ยม', line: 'LINE', meeting: 'นัดพบ', note: 'บันทึก', assign: 'มอบหมาย', introduced: 'แนะนำบริการแล้ว', closed: 'หยุดติดตาม', reopened: 'กลับมาติดตาม', phone_viewed: 'เปิดดูเบอร์' };
+const NEEDS_HQ = C.BUSINESS.filter((b) => b.org === null).map((b) => b.code);
+const END_OF_TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Bangkok') + interval '1 day') AT TIME ZONE 'Asia/Bangkok'`;
+
+const ready = (c) => M.ready(c, 'membership.follow_up');
+const optText = (v, field, max) => { const t = PV.str(v); if (t.length > max) fail(400, 'invalid_input', { field }); return t || null; };
+const optTime = (v, field) => {
+  if (v === undefined || v === null || v === '') return null;
+  const d = new Date(v); if (Number.isNaN(d.getTime()) || d.getFullYear() < 2020 || d.getFullYear() > 2100) fail(400, 'invalid_input', { field });
+  return d.toISOString();
+};
+
+/**
+ * ctx ของผู้ทำงาน
+ *   พันธมิตร { office: org_id, orgId, isos: [...], staffId, actor, name, all, work, assign }
+ *   ส่วนกลาง { office: 'hq', orgId: null, admin, adminName, actor, name, all: true, work: true, assign: false }
+ */
+/** สมาชิกทุกรายที่หน่วยงานนี้มองเห็นได้ (CTE ชื่อ q) — จุดเดียวที่กำหนดขอบเขต ทุกคำขอผ่านที่นี่ */
+function scoped(ctx, memberId = null) {
+  const args = [ctx.office, NEEDS_HQ]; const hq = ctx.office === 'hq'; const where = [];
+  if (memberId) { args.push(memberId); where.push(`v.member_id = $${args.length}`); }
+  if (!hq) { args.push(ctx.isos); where.push(`v.region_code = ANY($${args.length}::text[])`); }
+  const sql = `q AS (SELECT z.*, CASE WHEN z.closed_at IS NOT NULL THEN 'closed' WHEN z.verification = 'verified' AND NOT (${hq} AND z.needs_hq) THEN 'ready'
+              WHEN z.introduced_at IS NOT NULL THEN 'introduced' WHEN z.first_contact_at IS NOT NULL THEN 'contacted' ELSE 'new' END AS stage
+      FROM (
+      SELECT v.member_id, v.member_code, v.member_type, v.display_name, v.contact_name, v.region_code, v.province_name_th, v.district_code, v.created_at, v.source, v.accounts, v.org_types, v.has_farmer, v.verification,
+             k.ok AS consented, b.needs_hq, b.codes AS business_codes, t.agent_org_id AS partner_id, t.agent_name AS partner_name,
+             f.next_action, f.next_action_at, f.first_contact_at, f.last_contact_at, f.introduced_at, f.closed_at, f.closed_reason, f.owner_admin, f.owner_admin_name,
+             s.member_id AS owner_staff_id, s.full_name AS owner_staff_name,
+             CASE WHEN t.agent_org_id IS NULL THEN 'no_partner' WHEN b.needs_hq THEN 'business' WHEN NOT k.ok THEN 'no_consent'
+                  WHEN pf.first_contact_at IS NULL AND pf.introduced_at IS NULL AND pf.closed_at IS NULL AND v.verification <> 'verified' AND v.created_at < now() - interval '${LATE_DAYS} days' THEN 'late' END AS reason
+        FROM membership.v_member v
+        LEFT JOIN (SELECT p.iso_code, tt.agent_org_id, o.org_name AS agent_name FROM provincial.territory tt JOIN registry.province p ON p.province_code = tt.province_code JOIN identity.organization o ON o.org_id = tt.agent_org_id
+                    WHERE tt.status IN ('pilot', 'active')) t ON t.iso_code = v.region_code
+        LEFT JOIN membership.follow_up f ON f.member_id = v.member_id AND f.office = $1
+        LEFT JOIN membership.follow_up pf ON pf.member_id = v.member_id AND pf.office = t.agent_org_id::text
+        LEFT JOIN identity.organization_member s ON s.member_id = f.owner_staff_id AND s.org_id = f.agent_org_id AND s.status = 'Active'
+              AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))
+        CROSS JOIN LATERAL (SELECT COALESCE((SELECT x.granted AND x.version = cp.version FROM membership.consent x JOIN membership.consent_purpose cp ON cp.purpose = x.purpose
+                    WHERE x.member_id = v.member_id AND x.purpose = 'partner_contact' ORDER BY x.consent_id DESC LIMIT 1), false) AS ok) k
+        CROSS JOIN LATERAL (SELECT COALESCE(bool_or(mb.code = ANY($2::text[])), false) AS needs_hq, array_agg(mb.code ORDER BY mb.code) AS codes FROM membership.member_business mb WHERE mb.member_id = v.member_id AND mb.removed_at IS NULL) b
+       WHERE v.status = 'active' AND v.source <> 'legacy' AND NOT v.demo AND NOT v.is_agent AND (v.open_accounts > 0 OR v.accounts = 0)${where.map((w) => ` AND ${w}`).join('')}) z)`;
+  // สิ่งที่แสดงเป็นรายชื่อได้: พันธมิตรไม่เห็นบุคคลที่ไม่ยินยอม · ฝ่ายขายเห็นรายของตนและรายที่ยังไม่มีผู้รับผิดชอบ
+  const visible = [];
+  if (!hq) {
+    visible.push(`(q.consented OR q.member_type = 'organization')`);
+    if (!ctx.all) { args.push(ctx.staffId); visible.push(`(q.owner_staff_id IS NULL OR q.owner_staff_id = $${args.length})`); }
+  }
+  return { sql, args, visible };
+}
+const and = (list) => (list.length ? `WHERE ${list.join(' AND ')}` : '');
+
+/** ข้อมูลที่ส่งออก · ไม่มีเบอร์ (ขอเปิดดูทีละราย) */
+function view(ctx, r) {
+  const hq = ctx.office === 'hq'; const open = hq || r.consented;
+  const codes = r.business_codes || [];
+  return {
+    member_id: r.member_id, member_code: r.member_code, member_type: r.member_type, name: r.display_name, contact_name: open ? r.contact_name : null, region_code: r.region_code, province: r.province_name_th, district_code: r.district_code,
+    created_at: r.created_at, source: r.source, activated: r.accounts > 0, verification: r.verification, consented: r.consented,
+    businesses: codes.length ? codes.map((x) => C.BY_CODE.get(x).th) : [...(r.has_farmer ? ['เกษตรกร'] : []), ...(r.org_types || []).map(M.orgTh)],
+    stage: r.stage, stage_th: STAGE_TH[r.stage], next_action: r.next_action, next_action_at: r.next_action_at, last_contact_at: r.last_contact_at, closed_reason: r.closed_reason,
+    owner: hq ? (r.owner_admin ? { id: r.owner_admin, name: r.owner_admin_name, me: r.owner_admin === ctx.actor } : null) : (r.owner_staff_id ? { id: r.owner_staff_id, name: r.owner_staff_name, me: r.owner_staff_id === ctx.staffId } : null),
+    ...(hq ? { reason: r.reason, reason_th: REASON_TH[r.reason] || null, partner_name: r.partner_name } : {}),
+    can_work: canWork(ctx, r), can_call: canWork(ctx, r) && open,
+  };
+}
+const canWork = (ctx, r) => ctx.work && (ctx.all || r.owner_staff_id === ctx.staffId);
+
+// ---------------------------------------------------------------- อ่าน
+async function summary(c, ctx) {
+  const { sql, args, visible } = scoped(ctx); if (ctx.office === 'hq') visible.push('q.reason IS NOT NULL');
+  return (await c.query(`WITH ${sql} SELECT count(*) FILTER (WHERE q.stage = 'new')::int AS new, count(*) FILTER (WHERE q.stage <> 'closed' AND q.next_action_at < ${END_OF_TODAY})::int AS due FROM q ${and(visible)}`, args)).rows[0];
+}
+async function list(c, ctx, query) {
+  const hq = ctx.office === 'hq'; const { sql, args, visible } = scoped(ctx); const where = [...visible];
+  const add = (cond, v) => { args.push(v); where.push(cond.replace(/\?/g, `$${args.length}`)); };
+  const region = PV.str(query.region); if (hq && region === 'none') where.push('q.region_code IS NULL'); else if (hq && region) add('q.region_code = ?', region);
+  const reason = PV.str(query.reason);
+  if (hq) { if (REASON_TH[reason]) add('q.reason = ?', reason); else if (reason !== 'all') where.push('q.reason IS NOT NULL'); }
+  const q = PV.str(query.q).slice(0, 80);
+  if (q) { const digits = q.replace(/\D/g, ''); if (/^AGL/i.test(q) || /^[\d\s-]{4,}$/.test(q)) add(`replace(q.member_code, '-', '') LIKE ?`, `AGL${digits}%`); else add(`q.display_name ILIKE ?`, `%${q.replace(/[%_\\]/g, '\\$&')}%`); }
+  const owner = PV.str(query.owner); const col = hq ? 'q.owner_admin' : 'q.owner_staff_id::text';
+  if (owner === 'none') where.push(`${col} IS NULL`); else if (owner === 'me') add(`${col} = ?::text`, hq ? ctx.actor : ctx.staffId); else if (owner) { if (hq || !UUID_RE.test(owner)) fail(400, 'invalid_input', { field: 'owner' }); add(`${col} = ?`, owner); }
+  const base = and(where); const stage = PV.str(query.stage) || 'open'; const due = `w.stage <> 'closed' AND w.next_action_at < ${END_OF_TODAY}`; let pick = 'true';
+  if (stage === 'due') pick = due; else if (stage === 'open') pick = `w.stage IN ('new', 'contacted', 'introduced')`; else if (STAGE_TH[stage]) { args.push(stage); pick = `w.stage = $${args.length}`; } else if (stage !== 'all') fail(400, 'invalid_input', { field: 'stage' });
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), 2000); args.push(PAGE, (page - 1) * PAGE);
+  // คำนวณขอบเขตครั้งเดียว แล้วนับและตัดหน้าจากชุดเดียวกัน
+  const got = (await c.query(
+    `WITH ${sql.replace('q AS (', 'q AS MATERIALIZED (')}, w AS MATERIALIZED (SELECT q.* FROM q ${base})
+     SELECT (SELECT json_object_agg(g.stage, g.n) FROM (SELECT stage, count(*)::int AS n FROM w GROUP BY stage) g) AS counts, (SELECT count(*)::int FROM w WHERE ${due}) AS due,
+            (SELECT count(*)::int FROM w WHERE ${pick}) AS total, (SELECT count(*)::int FROM q WHERE NOT q.consented AND q.member_type = 'individual') AS hidden,
+            (SELECT json_agg(r) FROM (SELECT w.* FROM w WHERE ${pick} ORDER BY (${due}) DESC NULLS LAST, (w.stage = 'new') DESC, w.next_action_at NULLS LAST, w.created_at, w.member_id LIMIT $${args.length - 1} OFFSET $${args.length}) r) AS rows`, args)).rows[0];
+  const keys = Object.keys(STAGE_TH); const n = (k) => (got.counts || {})[k] || 0;
+  return { members: (got.rows || []).map((r) => view(ctx, r)), counts: Object.fromEntries(keys.map((k) => [k, n(k)])), due: got.due, total: got.total, page, page_size: PAGE, stages: keys.map((k) => ({ stage: k, stage_th: STAGE_TH[k] })), ...(hq ? { reasons: Object.entries(REASON_TH).map(([k, th]) => ({ reason: k, th })) } : { hidden: got.hidden }) };
+}
+/** สมาชิกหนึ่งรายที่หน่วยงานนี้ดูแล · นอกขอบเขต = ไม่พบ (ไม่บอกว่ามีอยู่) */
+async function one(c, ctx, id, { work = false } = {}) {
+  if (!UUID_RE.test(String(id))) fail(404, 'member_not_found');
+  const { sql, args, visible } = scoped(ctx, id);
+  const r = (await c.query(`WITH ${sql} SELECT q.* FROM q ${and(visible)}`, args)).rows[0];
+  if (!r) fail(404, 'member_not_found');
+  if (work && !ctx.work) fail(403, 'agent_permission_denied', { perm: 'lead_own' });
+  if (work && !canWork(ctx, r)) fail(409, 'claim_first');
+  return r;
+}
+async function detail(c, ctx, id) {
+  const r = await one(c, ctx, id); const hq = ctx.office === 'hq';
+  const contacts = (await c.query(
+    `SELECT x.contact_id, x.kind, x.note, x.happened_at, x.actor_name, x.office, o.org_name AS office_name FROM membership.contact x LEFT JOIN identity.organization o ON o.org_id::text = x.office AND x.office <> 'hq'
+      WHERE x.member_id = $1${hq ? '' : ' AND x.office = $2'} ORDER BY x.happened_at DESC, x.contact_id DESC LIMIT 200`, hq ? [id] : [id, ctx.office])).rows
+    .map((x) => ({ contact_id: x.contact_id, kind: x.kind, kind_th: KIND_TH[x.kind], note: x.note, happened_at: x.happened_at, by: x.actor_name, ...(hq ? { office: x.office === 'hq' ? 'ส่วนกลาง' : x.office_name } : {}) }));
+  const interests = (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ORDER BY code', [id])).rows.map((x) => (C.INTERESTS.find((i) => i.code === x.code) || { th: x.code }).th);
+  return { member: { ...view(ctx, r), interests }, contacts };
+}
+
+// ---------------------------------------------------------------- ทำงาน (เรียกในธุรกรรม)
+async function save(c, ctx, id, set) {
+  const keys = Object.keys(set);
+  await c.query(`INSERT INTO membership.follow_up (member_id, office, agent_org_id) VALUES ($1, $2, $3) ON CONFLICT (member_id, office) DO NOTHING`, [id, ctx.office, ctx.orgId]);
+  await c.query(`UPDATE membership.follow_up SET ${[...keys.map((k, i) => `${k} = $${i + 3}`), 'updated_at = now()'].join(', ')} WHERE member_id = $1 AND office = $2`, [id, ctx.office, ...keys.map((k) => set[k])]);
+}
+const log = (c, ctx, id, kind, note = null, at = null) => c.query(`INSERT INTO membership.contact (member_id, office, kind, note, happened_at, actor, actor_name) VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6, $7)`, [id, ctx.office, kind, note, at, ctx.actor, ctx.name]);
+const lock = (c, ctx, id) => c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`followup:${ctx.office}:${id}`]);
+
+/** รับเรื่องเอง: ฝ่ายขายรับได้เฉพาะรายที่ยังไม่มีผู้รับผิดชอบ · ส่วนกลางรับต่อจากคนอื่นได้ */
+async function claim(c, ctx, id) {
+  await lock(c, ctx, id);
+  if (!ctx.work) fail(403, 'agent_permission_denied', { perm: 'lead_own' });
+  const r = await one(c, { ...ctx, all: true }, id);
+  if (ctx.office === 'hq') await save(c, ctx, id, { owner_admin: ctx.actor, owner_admin_name: ctx.name });
+  else { if (!ctx.staffId) fail(409, 'assign_staff'); if (r.owner_staff_id && r.owner_staff_id !== ctx.staffId && !ctx.all) fail(409, 'already_claimed'); await save(c, ctx, id, { owner_staff_id: ctx.staffId }); }
+  await log(c, ctx, id, 'assign', 'รับเรื่องเอง');
+}
+/** มอบหมายพนักงาน (เจ้าของ/ผู้จัดการ) · staff = null คือยกเลิก */
+async function assign(c, ctx, id, staff) {
+  if (!ctx.assign) fail(409, 'cannot_assign');
+  await lock(c, ctx, id); await one(c, ctx, id);
+  await save(c, ctx, id, { owner_staff_id: staff ? staff.member_id : null }); await log(c, ctx, id, 'assign', staff ? `มอบหมายให้ ${staff.full_name}` : 'ยกเลิกการมอบหมาย');
+}
+/** เบอร์โทร: ต้องเป็นผู้รับผิดชอบ และสมาชิกยังยินยอมอยู่ · บันทึกทุกครั้ง */
+async function phone(c, ctx, id) {
+  const r = await one(c, ctx, id, { work: true }); if (ctx.office !== 'hq' && !r.consented) fail(409, 'contact_not_consented');
+  const v = (await c.query('SELECT membership.contact_phone($1) AS p', [id])).rows[0].p; if (!v) fail(404, 'no_phone');
+  await log(c, ctx, id, 'phone_viewed'); return { phone: /^\+66\d{8,9}$/.test(v) ? `0${v.slice(3)}` : v };
+}
+async function contact(c, ctx, id, b) {
+  await lock(c, ctx, id); const r = await one(c, ctx, id, { work: true }); if (r.closed_at) fail(409, 'follow_up_closed');
+  if (!CONTACT_KINDS.includes(b.kind)) fail(400, 'invalid_input', { field: 'kind' });
+  const note = PV.str(b.note); if (note.length < 2 || note.length > 1000) fail(400, 'invalid_input', { field: 'note' });
+  const at = optTime(b.happened_at, 'happened_at'); if (at && new Date(at).getTime() > Date.now() + 5 * 60e3) fail(400, 'invalid_input', { field: 'happened_at' });
+  if (b.introduced !== undefined && typeof b.introduced !== 'boolean') fail(400, 'invalid_input', { field: 'introduced' });
+  const set = {}; const when = at || new Date().toISOString();
+  if (b.kind !== 'note') { set.first_contact_at = r.first_contact_at && new Date(r.first_contact_at) < new Date(when) ? r.first_contact_at : when; set.last_contact_at = r.last_contact_at && new Date(r.last_contact_at) > new Date(when) ? r.last_contact_at : when; }
+  // บันทึกใหม่ = นัดเดิมจบแล้ว ใช้นัดที่กรอกมา (ว่าง = ไม่มีนัดค้าง)
+  if (b.kind !== 'note' || b.next_action !== undefined || b.next_action_at !== undefined) { set.next_action = optText(b.next_action, 'next_action', 200); set.next_action_at = optTime(b.next_action_at, 'next_action_at'); if (set.next_action && !set.next_action_at) fail(400, 'invalid_input', { field: 'next_action_at' }); }
+  if (b.introduced && !r.introduced_at) set.introduced_at = when;
+  await save(c, ctx, id, set); await log(c, ctx, id, b.kind, note, at); if (set.introduced_at) await log(c, ctx, id, 'introduced', null, at);
+}
+async function close(c, ctx, id, b) {
+  await lock(c, ctx, id); const r = await one(c, ctx, id, { work: true });
+  if (b.closed === true) {
+    if (r.closed_at) fail(409, 'follow_up_closed'); const why = PV.str(b.reason); if (why.length < 2 || why.length > 300) fail(400, 'invalid_input', { field: 'reason' });
+    await save(c, ctx, id, { closed_at: new Date().toISOString(), closed_reason: why, next_action: null, next_action_at: null }); await log(c, ctx, id, 'closed', why);
+  } else if (b.closed === false) { if (!r.closed_at) fail(409, 'follow_up_open'); await save(c, ctx, id, { closed_at: null, closed_reason: null }); await log(c, ctx, id, 'reopened'); } else fail(400, 'invalid_input', { field: 'closed' });
+}
+
+/**
+ * สมัครเสร็จ (เรียกในธุรกรรมของการสมัคร): พนักงานที่ช่วยสมัครหรือเจ้าของลิงก์ เป็นผู้รับผิดชอบทันที
+ * เฉพาะเมื่อพันธมิตรของพนักงานคนนั้นเป็นผู้ดูแลจังหวัดหลักของสมาชิก · ยังไม่รัน m3 = ข้าม
+ */
+async function onRegistered(c, memberId) {
+  if (!(await c.query(`SELECT to_regclass('membership.follow_up') IS NOT NULL AS ok`)).rows[0].ok) return null;
+  const s = (await c.query(
+    `SELECT s.member_id, s.full_name, s.org_id FROM membership.member m JOIN membership.registration r USING (member_id) LEFT JOIN provincial.invite i ON i.invite_id = r.invite_id
+       JOIN identity.organization_member s ON s.member_id = COALESCE(CASE WHEN r.assisted_by LIKE 'staff:%' THEN substr(r.assisted_by, 7)::uuid END, i.member_id) AND s.status = 'Active'
+       JOIN registry.province p ON p.iso_code = m.region_code JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = s.org_id AND t.status IN ('pilot', 'active')
+      WHERE m.member_id = $1 AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))`, [memberId],
+  )).rows[0];
+  if (!s) return null;
+  const ctx = { office: s.org_id, orgId: s.org_id, actor: 'system', name: 'ระบบ' };
+  await save(c, ctx, memberId, { owner_staff_id: s.member_id }); await log(c, ctx, memberId, 'assign', `มอบหมายให้ ${s.full_name} (ผู้ชวนหรือช่วยสมัคร)`); return s.member_id;
+}
+
+// ---------------------------------------------------------------- อีเมลแจ้งสมาชิกใหม่
+const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkthai.com').replace(/\/+$/, '');
+const GAP_MIN = 60;      // รวมเป็นฉบับเดียว ไม่เกินชั่วโมงละฉบับต่อหน่วยงาน
+const SETTLE_MIN = 2;    // เผื่อธุรกรรมสมัครที่ยังบันทึกไม่เสร็จ
+/** พันธมิตร: อีเมลแจ้งเตือนของบัญชีองค์กร · ส่วนกลาง: MEMBER_HQ_EMAIL · แจ้งเฉพาะจำนวน */
+async function flushNotices(c, { force = false } = {}) {
+  if (!force && !mail.mailConfigured()) return 0;
+  const offices = (await c.query(
+    `SELECT t.agent_org_id::text AS office, o.notify_email AS email, array_agg(p.iso_code) AS isos, string_agg(p.province_name_th, ', ' ORDER BY p.province_name_th) AS names FROM provincial.territory t
+       JOIN registry.province p ON p.province_code = t.province_code JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.status IN ('pilot', 'active') GROUP BY 1, 2`)).rows;
+  offices.push({ office: 'hq', email: process.env.MEMBER_HQ_EMAIL || null });
+  let sent = 0;
+  for (const o of offices) {
+    /* eslint-disable no-await-in-loop */
+    // หน่วยงานใหม่: เริ่มนับจากตอนนี้ (รายที่รออยู่แล้วเห็นในหน้าคิว)
+    await c.query(`INSERT INTO membership.office_notice (office) VALUES ($1) ON CONFLICT DO NOTHING`, [o.office]);
+    const n = (await c.query(
+      `SELECT x.seen_until, now() - make_interval(mins => $2) AS upto, (SELECT count(*)::int FROM membership.member m WHERE m.status = 'active' AND m.source <> 'legacy' AND m.created_at > x.seen_until AND m.created_at <= now() - make_interval(mins => $2)
+                AND CASE WHEN $1 = 'hq' THEN NOT EXISTS (SELECT 1 FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code WHERE t.status IN ('pilot', 'active') AND p.iso_code = m.region_code) ELSE m.region_code = ANY($3::text[]) END) AS n
+         FROM membership.office_notice x WHERE x.office = $1 AND COALESCE(x.last_sent_at, '-infinity') < now() - make_interval(mins => $4) AND COALESCE(x.last_try_at, '-infinity') < now() - interval '10 minutes'`, [o.office, SETTLE_MIN, o.isos || null, GAP_MIN])).rows[0];
+    if (!n || !n.n) continue;
+    if (!o.email) { await c.query('UPDATE membership.office_notice SET seen_until = $2 WHERE office = $1', [o.office, n.upto]); continue; } // ไม่รับอีเมล: ไม่สะสมยอดเก่าไว้ส่งทีเดียวภายหลัง
+    const link = o.office === 'hq' ? `${site()}/admin/dashboard.html` : `${site()}/agent/dashboard.html?tab=followups`;
+    const text = [`มีสมาชิกใหม่ ${n.n} ราย${o.names ? ` ในจังหวัด${o.names}` : ' ในจังหวัดที่ยังไม่มีพันธมิตร'}`, 'เข้าระบบเพื่อดูรายชื่อและนัดติดต่อ', link].join('\n');
+    try {
+      await mail.sendMail({ to: o.email, subject: `[AgroLink] สมาชิกใหม่ ${n.n} ราย รอการติดต่อ`, text });
+      await c.query('UPDATE membership.office_notice SET seen_until = $2, last_sent_at = now(), last_try_at = now(), last_error = NULL WHERE office = $1', [o.office, n.upto]); sent += 1;
+    } catch (e) { await c.query('UPDATE membership.office_notice SET last_try_at = now(), last_error = $2 WHERE office = $1', [o.office, String(e.message).slice(0, 200)]); }
+    /* eslint-enable no-await-in-loop */
+  }
+  return sent;
+}
+function start() {
+  const { withServiceRole } = require('../db/pool'); // eslint-disable-line global-require
+  require('./jobs').schedule('member-new-email', 5 * 60e3, () => withServiceRole((c) => flushNotices(c)), { firstDelayMs: 60e3 }); // eslint-disable-line global-require
+}
+
+module.exports = { ready, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };

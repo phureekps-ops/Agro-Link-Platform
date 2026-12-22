@@ -48,6 +48,7 @@
     </div>
     <div class="ag-tabs" id="tabs" style="display:none;">
       <button type="button" class="ag-tab active" data-tab="overview">📊 ภาพรวมจังหวัด</button>
+      <button type="button" class="ag-tab" data-tab="followups">🙋 สมาชิกใหม่ <span id="followupCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
       <button type="button" class="ag-tab" data-tab="members">🏢 องค์กรในจังหวัด</button>
       <button type="button" class="ag-tab" data-tab="prospects">🎯 สหกรณ์ที่ยังไม่เข้าระบบ</button>
       <button type="button" class="ag-tab" data-tab="pipeline" data-perm="lead_own,lead_view,lead_all">🧭 Pipeline</button>
@@ -63,6 +64,8 @@
   <div class="toast" id="toast"></div>
   <script src="../js/districts.js"></script>
   <script src="js/api.js"></script>
+  <script src="../js/followup-queue.js"></script>
+  <script src="js/followups.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

@@ -88,6 +88,8 @@ async function init() {
     document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x === b));
     render();
   });
+  if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
+  followupBadge();
   return render();
 }
 
@@ -103,7 +105,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ overview, followups, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 

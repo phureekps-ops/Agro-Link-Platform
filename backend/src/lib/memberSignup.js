@@ -110,6 +110,7 @@ async function register(c, b, by) {
   await saveBusinesses(c, id, codes, note); await saveInterests(c, id, interests);
   await M.setConsents(c, id, { terms: true, privacy: true, partner_contact: ans.partner_contact === true, news: ans.news === true }, by ? by.label : `member:${id}`, by ? 'assisted_signup' : 'signup');
   await M.log(c, id, 'registered', { channel, code: inv ? inv.code : undefined }, by ? by.label : `member:${id}`);
+  await require('./memberFollowup').onRegistered(c, id); // ช่วง 3: ผู้ชวน/ผู้ช่วยสมัครรับผิดชอบต่อ // eslint-disable-line global-require
   const m = (await c.query('SELECT member_code, display_name FROM membership.member WHERE member_id = $1', [id])).rows[0];
   return { member_id: id, member_code: m.member_code, name: m.display_name, region_code: at.r };
 }
