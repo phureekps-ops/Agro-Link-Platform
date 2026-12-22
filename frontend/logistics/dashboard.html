@@ -17,7 +17,7 @@
      currently on screen. */
   html, body { height: 100%; }
   /* พนักงาน (ช่วง 2): ซ่อนปุ่มที่ทำได้เฉพาะบัญชีองค์กร — เซิร์ฟเวอร์ตรวจซ้ำ */
-  .is-staff :is([data-accept], [data-bid], [data-bid-price], [data-bid-note], [data-paid]) { display: none !important; }
+  .is-staff:not(.can-accept) [data-accept], .is-staff :is([data-bid], [data-bid-price], [data-bid-note], [data-paid]) { display: none !important; }
   body { margin: 0; }
   .logistics-shell { display: flex; min-height: 100vh; align-items: stretch; }
   .logistics-sidebar {
@@ -68,6 +68,7 @@
         <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">ภาพรวม</div>
           <button type="button" class="logistics-nav-item active" data-page="overview">📊 ภาพรวม</button>
+          <button type="button" class="logistics-nav-item" data-page="job-offers">🔔 งานที่เสนอถึงฉัน <span id="offerBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
         </div>
         <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">งานที่สหกรณ์มอบหมาย</div>
@@ -150,6 +151,12 @@
         <div class="section-title">🗓️ ปฏิทินรถและคนขับ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รวมงานจากทุกระบบในที่เดียว — รถหนึ่งคันและคนขับหนึ่งคนรับได้หนึ่งงานต่อหนึ่งช่วงเวลา ระบบไม่ให้จัดงานที่เวลาทับกัน · กดที่แถบงานเพื่อดูรายละเอียดหรือเลื่อนเวลา</p>
         <div id="fleetCalendar"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="job-offers" style="display:none;">
+        <div class="section-title">🔔 งานที่เสนอถึงฉัน</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">งานราคาระบบที่ระบบเลือกรถของท่านก่อนเปิดให้รายอื่น — ตอบภายในเวลาที่แสดง ไม่ตอบ = เสนอรายถัดไป · รับงาน = ได้งานและจองเวลารถทันที</p>
+        <div id="jobOffers"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="truck-queues" style="display:none;">
@@ -400,7 +407,7 @@
       <div class="logistics-page" data-page-content="transport-jobs" style="display:none;">
         <div class="section-title">🚚 งานเรียกรถจากสมาชิก AgroLink</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เกษตรกร สหกรณ์ ร้านค้า โรงงาน ตลาด และผู้ซื้อ เรียกรถผ่าน AgroLink —
-          ราคาระบบ: ผู้ขนส่งรายแรกที่กดรับได้งาน · เปิดเสนอราคา: ผู้เรียกรถเลือกเอง · ค่าขนส่งผู้จ่ายจ่ายตรงให้ท่าน ·
+          ราคาระบบ: เสนอรถประจำเส้นทางและรถในคิวก่อน ถ้าไม่มีผู้รับจึงขึ้นที่นี่ — รายแรกที่กดรับได้งาน · เปิดเสนอราคา: ผู้เรียกรถเลือกเอง · ค่าขนส่งผู้จ่ายจ่ายตรงให้ท่าน ·
           ท่านชำระค่าธรรมเนียม AgroLink ตามอัตราที่แสดง · ที่อยู่และเบอร์ผู้ติดต่อเห็นหลังได้งาน</p>
         <div id="tnJobsPage"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
@@ -473,6 +480,7 @@
   <script src="js/transport-jobs.js"></script>
   <script src="js/truck-queues.js"></script>
   <script src="js/transport-routes.js"></script>
+  <script src="js/job-offers.js"></script>
   <script src="js/team.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

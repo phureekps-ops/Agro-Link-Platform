@@ -109,6 +109,7 @@
           <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ พันธมิตรจังหวัด (Provincial Portal)</button>
           <button type="button" class="admin-nav-item" data-page="insurance">🛡️ บริษัทประกันภัย</button>
           <button type="button" class="admin-nav-item" data-page="transport-overview">🚛 งานขนส่งทุกระบบ &amp; ตรวจรถ</button>
+          <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
           <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
@@ -1105,6 +1106,12 @@
         <div id="adminTransportRoutes"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="dispatch-center" style="display:none;">
+        <div class="section-title">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">งานเรียกรถราคาระบบเสนอตามลำดับสิทธิ์ หมดเวลาแล้วเลื่อนเอง · ดูเหตุผลและคะแนนของรถทุกคัน · ข้ามลำดับได้เมื่อมีเหตุผล ระบบบันทึกผู้ทำทุกครั้ง</p>
+        <div id="dispatchCenter"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="truck-queues" style="display:none;">
         <div class="section-title">📋 คิวรถ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติคิวที่ผู้ขนส่ง/สหกรณ์ขอเปิด · สร้างคิวที่ AgroLink ดูแลเองหรือมอบให้องค์กรดูแล · ดูรถและประวัติทุกคิว</p>
@@ -1492,6 +1499,7 @@
       }));
     }());
   </script>
+  <script src="js/dispatch-center.js"></script>
   <script src="js/transport-pricing.js"></script>
   <script src="js/provincial-agents.js"></script>
   <script src="js/provincial-share.js"></script>

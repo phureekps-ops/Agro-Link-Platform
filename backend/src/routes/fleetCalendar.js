@@ -235,7 +235,7 @@ admin.get('/transport-network/overview', wrap((req) => db(req, async (c) => {
   const kind = str(q.kind); const status = str(q.status);
   if (kind && !KINDS.includes(kind)) fail(400, 'invalid_kind');
   if (status && status !== 'late' && !STD.includes(status)) fail(400, 'invalid_status');
-  const base = `logistics.v_transport_work w WHERE w.work_date BETWEEN $1::date AND $2::date AND ($3 = '' OR w.source_kind = $3)`;
+  const base = `logistics.v_transport_work w WHERE NOT procurement.is_demo_org(w.shipper_org_id) AND w.work_date BETWEEN $1::date AND $2::date AND ($3 = '' OR w.source_kind = $3)`;
   const counts = (await c.query(`SELECT w.source_kind, w.std_status, count(*)::int AS jobs, COALESCE(sum(w.tons), 0)::float8 AS tons, count(*) FILTER (WHERE ${LATE})::int AS late FROM ${base} GROUP BY 1, 2`, [from, to, kind])).rows;
   const text = str(q.q).slice(0, 80);
   const rows = (await c.query(

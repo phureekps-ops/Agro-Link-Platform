@@ -280,6 +280,7 @@ app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
+app.use('/admin', require('./routes/dispatchAdmin').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
@@ -467,6 +468,8 @@ require('./lib/riceSourcing').start();
 require('./lib/riceMasterPo').start();
 // เส้นทางประจำ: หมดเวลาตอบรับ/ถึงเวลาตัดรอบไม่มีงาน → คืนรถ ทุก 1 นาที (grant_logistics_route_lg3.sql)
 require('./lib/routePlan').start();
+// จัดสรรงานเรียกรถ: ข้อเสนอหมดเวลา → เลื่อนระดับ + แจ้งผู้ขนส่งทาง LINE/อีเมล ทุก 15 วินาที (grant_logistics_dispatch_lg4.sql)
+require('./lib/dispatch').startJob();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)

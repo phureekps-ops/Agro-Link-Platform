@@ -89,7 +89,7 @@ window.AgroLinkRoute = (() => {
         ${f("น้ำหนักรวมสูงสุดต่อรอบ (ตัน)", numb("max_tons", "น้ำหนักสูงสุด", 0.1))}${f("ปริมาตรสูงสุดต่อรอบ (ลบ.ม.)", numb("max_cbm", "ปริมาตรสูงสุด", 0.1))}
         ${f("จุดส่งสูงสุดต่อรอบ", numb("max_stops", "จุดส่งสูงสุด"))}${f("เที่ยวสูงสุดต่อวัน", numb("max_trips_per_day", "เที่ยวสูงสุดต่อวัน"))}
         ${f("ค่าขนส่ง", `<select name="price_type" aria-label="วิธีคิดค่าขนส่ง"><option value="system">ตามตารางราคา AgroLink</option><option value="per_trip"${r.price_type === "per_trip" ? " selected" : ""}>กำหนดราคาต่อเที่ยว</option><option value="per_ton"${r.price_type === "per_ton" ? " selected" : ""}>กำหนดราคาต่อตัน</option></select>`)}
-        ${f("ราคา (บาท — เมื่อกำหนดเอง)", numb("price_amount", "ราคา", 0.01))}
+        ${f("ราคา (บาท — เมื่อกำหนดเอง)", numb("price_amount", "ราคา", 0.01))}${f("ให้รถประจำตอบรับงานภายใน (นาที — เว้นว่าง = ค่ากลาง)", numb("offer_minutes", "เวลาตอบรับงาน"))}
         ${f("ขนาดรถที่รับ (ไม่เลือก = ทุกขนาด)", checks("vehicle_classes", Object.entries(Q.L.cls), r.vehicle_classes), true)}${f("ประเภทสินค้า (ไม่เลือก = ทุกประเภท)", checks("cargo_types", Object.entries(Q.L.cargo), r.cargo_types), true)}
         ${f("ผู้ประสานงาน", inp("contact_name", "ผู้ประสานงาน", 'maxlength="120"'))}${f("เบอร์ติดต่อ", inp("contact_phone", "เบอร์ติดต่อ", 'maxlength="20"'))}
         ${admin ? f("ผู้ดูแลเส้นทาง", `<select name="owner_org_id" aria-label="ผู้ดูแลเส้นทาง">${ownerOpts(await owners(r, ""), r.owner_org_id)}</select><input type="search" data-rt-owner aria-label="ค้นหาผู้ดูแลเส้นทาง" placeholder="พิมพ์ชื่อเพื่อค้นหาผู้ขนส่ง/สหกรณ์" style="margin-top:6px;">`, true) : ""}
@@ -104,9 +104,9 @@ window.AgroLinkRoute = (() => {
       if (!LIST.some((x) => x.route_id === view.id) || view.fresh) { await fetchList(); view.fresh = false; }
       const r = LIST.find((x) => x.route_id === view.id); if (!r) return `<div class="empty-state">ไม่พบเส้นทาง</div>`;
       const tab = view.tab || "rounds";
-      const head = `<div class="action-row" style="margin-bottom:10px; flex-wrap:wrap;">${btn("← ทุกเส้นทาง", "data-rt-back")}${[["rounds", "รอบรถ"], ["trucks", `รถประจำ${r.pending ? ` (${r.pending})` : ""}`], ["schedules", "ตารางเวลา"], ["log", "ประวัติ"]].map(([k, l]) => btn(l, `data-rt-tab="${k}"`, tab === k ? "btn-primary" : "btn-ghost")).join("")}</div>
+      const head = `<div class="action-row" style="margin-bottom:10px; flex-wrap:wrap;">${btn("← ทุกเส้นทาง", "data-rt-back")}${[["rounds", "รอบรถ"], ["trucks", `รถประจำ${r.pending ? ` (${r.pending})` : ""}`], ["schedules", "ตารางเวลา"], ["offers", "งานที่เสนอ"], ["log", "ประวัติ"]].map(([k, l]) => btn(l, `data-rt-tab="${k}"`, tab === k ? "btn-primary" : "btn-ghost")).join("")}</div>
         <div class="section-title" style="font-size:16px;">${esc(r.name)} <span class="muted" style="font-size:13px;">${esc(r.route_no)}</span> ${badge(L.route, r.status)}</div>`;
-      return head + await ({ rounds, trucks, schedules, log }[tab])(r);
+      return head + await ({ rounds, trucks, schedules, log, offers: async () => Q.offersTable(await api.get(`${base}/routes/${r.route_id}/offers`)) }[tab])(r);
     }
     const timeInputs = (o = {}) => `<label style="font-size:13px;">รับสินค้า <input type="time" name="pickup_time" value="${o.p || "04:00"}" required style="width:auto;"></label><label style="font-size:13px;">ออกรถ <input type="time" name="depart_time" value="${o.d || "05:00"}" required style="width:auto;"></label>
         <label style="font-size:13px;">ถึงปลายทาง <input type="time" name="arrive_time" value="${o.a || "08:00"}" required style="width:auto;"></label><select name="arrive_day" aria-label="ถึงวันไหน" style="width:auto;"><option value="0">วันเดียวกัน</option><option value="1">วันถัดไป</option><option value="2">+2 วัน</option><option value="3">+3 วัน</option></select>
@@ -213,7 +213,7 @@ window.AgroLinkRoute = (() => {
       if (t.dataset.rtAsk) { run(b, () => api.post(`${base}/rounds/${t.dataset.rtAsk}/request`, { route_truck_ids: f.getAll("t") }), (r) => `ส่งคำขอแล้ว ${r.requested} คัน`); return; }
       if (t.matches("[data-rt-sched]")) { run(b, () => api.post(`${base}/routes/${view.id}/schedules`, { days: f.getAll("days").map(Number), effective_from: g("effective_from"), effective_until: g("effective_until"), ...times() }), "เพิ่มตารางแล้ว"); return; }
       if (t.matches("[data-rt-form]")) {
-        const body = Object.fromEntries(["name", "route_type", "origin_name", "origin_province", "dest_name", "dest_province", "distance_km", "max_tons", "max_cbm", "max_stops", "max_trips_per_day", "price_type", "price_amount", "contact_name", "contact_phone", "sla", "rules", ...(admin ? ["owner_org_id"] : [])].map((k) => [k, g(k)]));
+        const body = Object.fromEntries(["name", "route_type", "origin_name", "origin_province", "dest_name", "dest_province", "distance_km", "max_tons", "max_cbm", "max_stops", "max_trips_per_day", "price_type", "price_amount", "offer_minutes", "contact_name", "contact_phone", "sla", "rules", ...(admin ? ["owner_org_id"] : [])].map((k) => [k, g(k)]));
         Object.assign(body, { cutoff_minutes: Math.round(Number(g("cutoff_hours")) * 60), service_provinces: view.area, vehicle_classes: f.getAll("vehicle_classes"), cargo_types: f.getAll("cargo_types"), stops: [...t.querySelectorAll("[data-rt-stop]")].map((x) => ({ name: x.querySelector('[data-k="name"]').value.trim(), province: x.querySelector("select").value })) });
         if (b) b.disabled = true;
         try { if (view.r) await api.put(`${base}/routes/${view.r.route_id}`, body); else await api.post(`${base}/routes`, body); toast(view.r ? "บันทึกแล้ว" : admin ? "เพิ่มเส้นทางแล้ว — เพิ่มตารางเวลาต่อได้" : "ส่งคำขอแล้ว — ทีมงานจะตรวจก่อนเปิดเส้นทาง"); go({ page: "list" }); } catch (err) { toast(errText(err), true); if (b) b.disabled = false; }

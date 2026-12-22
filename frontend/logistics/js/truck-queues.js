@@ -28,7 +28,7 @@
         <span>${m.state === "active" ? `<span class="badge status-active">ลำดับที่ ${m.position}</span> ` : ""}${m.state === "active" && m.busy_now ? '<span class="badge status-pending">ติดงานอยู่</span> ' : ""}${Q.badge(L.state, m.state)}</span></div>
       <div class="detail-line muted">${esc(L.member[m.member_type])}${m.driver_name ? ` · คนขับ ${esc(m.driver_name)}` : ""}${m.effective_until ? ` · ถึง ${esc(m.effective_until)}` : ""}${m.queue_status !== "active" ? ` · คิวนี้พักอยู่${m.queue_note ? `: ${esc(m.queue_note)}` : ""}` : ""}${!m.accepting && live ? ` · ปิดรับ${m.paused_until ? `ถึง ${esc(Q.dt(m.paused_until))}` : "จนกว่าจะเปิด"}${m.pause_reason ? ` (${esc(m.pause_reason)})` : ""}` : ""}${m.decision_note ? ` · ${esc(m.decision_note)}` : ""}${m.queue_phone ? ` · ติดต่อคิว ${esc(m.queue_phone)}` : ""}</div>
       ${readOnly() ? "" : pausing === m.member_id ? pauseForm(m.member_id) : `<div class="action-row" style="flex-wrap:wrap;">${live ? (m.accepting ? `<button type="button" class="btn btn-ghost btn-sm" data-q-off="${m.member_id}">ปิดรับงานคิวนี้</button>` : `<button type="button" class="btn btn-approve btn-sm" data-q-on="${m.member_id}">เปิดรับงานคิวนี้</button>`) : ""}
-        ${["pending", "active", "unavailable", "expired"].includes(m.state) ? `<button type="button" class="btn btn-ghost btn-sm" data-q-leave="${m.member_id}">${m.state === "pending" ? "ยกเลิกคำขอ" : "ออกจากคิว"}</button>` : ""}</div>`}</div>`;
+        ${["pending", "active", "unavailable"].includes(m.state) && m.owner_can_be_allowed && !window.LOGISTICS_STAFF_ROLE ? `<label style="display:inline-flex; gap:6px; align-items:center; font-size:13px; font-weight:400;"><input type="checkbox" data-q-oaccept="${m.member_id}" ${m.owner_can_accept ? "checked" : ""} style="width:auto; margin:0;"> ให้เจ้าของคิวรับงานแทนได้</label>` : ""}${["pending", "active", "unavailable", "expired"].includes(m.state) ? `<button type="button" class="btn btn-ghost btn-sm" data-q-leave="${m.member_id}">${m.state === "pending" ? "ยกเลิกคำขอ" : "ออกจากคิว"}</button>` : ""}</div>`}</div>`;
   }
   function mine() {
     const active = FLEET.filter((v) => v.status === "active" || MINE.some((m) => m.carrier_vehicle_id === v.carrier_vehicle_id));
@@ -75,6 +75,11 @@
     if (d.qvOn) return run(b, () => API.post(`/logistics/queues/vehicles/${d.qvOn}/availability`, { accepting: true }), (r) => `เปิดรับงานแล้ว ${r.updated} คิว`);
     if (d.qLeave) return window.confirm("ออกจากคิวนี้? ต้องสมัครใหม่หากต้องการกลับเข้าคิว") ? run(b, () => API.post(`/logistics/queues/members/${d.qLeave}/leave`, {}), "ออกจากคิวแล้ว") : undefined;
     return undefined;
+  });
+  el.addEventListener("change", (e) => {
+    const c = e.target; if (!c.dataset.qOaccept) return;
+    if (c.checked && !window.confirm("ให้เจ้าของคิวกดรับงานแทนบริษัทท่านได้? เจ้าของคิวจะเห็นค่าขนส่งของงานที่เสนอถึงรถคันนี้ และงานที่รับถือเป็นงานของท่าน — ปิดได้ทุกเมื่อ")) { c.checked = false; return; }
+    run(null, () => API.post(`/logistics/queues/members/${c.dataset.qOaccept}/owner-accept`, { allowed: c.checked }), c.checked ? "เจ้าของคิวรับงานแทนได้แล้ว" : "ปิดการรับงานแทนแล้ว");
   });
   el.addEventListener("change", (e) => { if (e.target.name === "until") e.target.form.elements.custom.style.display = e.target.value === "custom" ? "" : "none"; });
   el.addEventListener("submit", (e) => {

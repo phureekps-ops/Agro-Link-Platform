@@ -33,6 +33,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "transport-overview": "งานขนส่งทุกระบบ & ตรวจรถ",
   "truck-queues": "คิวรถ",
   "transport-routes": "เส้นทางประจำ",
+  "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",

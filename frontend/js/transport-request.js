@@ -106,7 +106,7 @@
           <div class="form-grid">
             <div class="field"><label>ใครจ่ายค่าขนส่ง</label><select data-t="payer"><option value="requester">ผู้เรียกรถจ่าย (เช่น รวมค่าส่งในราคาสินค้าแล้ว)</option><option value="receiver">ผู้รับสินค้าจ่ายเอง</option></select></div>
             <div class="field"><label>วิธีจ่าย</label><select data-t="payment_method"><option value="transfer">โอนให้ผู้ขนส่ง</option><option value="cash">เงินสดให้คนขับเมื่อส่งถึง</option></select></div>
-            <div class="field"><label>หาผู้ขนส่ง</label><select data-t="pricing_mode"><option value="fixed">ราคาระบบ — ผู้ขนส่งรายแรกที่กดรับได้งาน</option><option value="bidding">เปิดให้ผู้ขนส่งเสนอราคา แล้วเลือกเอง</option></select></div>
+            <div class="field"><label>หาผู้ขนส่ง</label><select data-t="pricing_mode"><option value="fixed">ราคาระบบ — ระบบหารถให้ (รถประจำเส้นทาง → คิวรถ → ทั่วประเทศ)</option><option value="bidding">เปิดให้ผู้ขนส่งเสนอราคา แล้วเลือกเอง</option></select></div>
             <div class="field" data-t="bid_box" style="display:none;"><label>ปิดรับข้อเสนอภายใน (ชั่วโมง)</label><input type="number" min="1" max="168" step="1" data-t="bid_hours" value="24"></div>
           </div>
           <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-calc>🧮 คำนวณราคา</button>
@@ -174,6 +174,9 @@
           ${j.accepting ? "" : ' <span class="badge status-pending">ปิดรับข้อเสนอแล้ว — เลือกจากที่มี</span>'}</div>
         ${(j.bids || []).filter((b) => b.status === "active").map((b) => `<div class="detail-line">${esc(b.carrier_name)} · <strong>${money(b.price)} บาท</strong>${b.note ? ` · ${esc(b.note)}` : ""}
           <button type="button" class="btn btn-approve btn-sm" data-award="${j.job_id}" data-bid="${b.bid_id}">เลือกรายนี้</button></div>`).join("") || '<div class="detail-line muted">ยังไม่มีข้อเสนอ</div>'}` : "";
+      const dp = j.status === "open" && j.pricing_mode === "fixed" ? j.dispatch : null;
+      const finding = j.status !== "open" || j.pricing_mode !== "fixed" ? "" : `<div class="detail-line" style="margin-top:6px;">🔎 ${dp && dp.status === "offering" ? `กำลังเสนองานให้<strong>${esc(dp.tier_th)}</strong>${dp.waiting ? ` ${dp.waiting} คัน · ตอบภายใน ${esc(new Date(dp.until).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }))} น. ไม่ตอบระบบเสนอกลุ่มถัดไปเอง` : ""}` : "เปิดให้ผู้ขนส่งทั่วประเทศกดรับงานแล้ว"}
+          ${dp && dp.status === "offering" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-openbid="${j.job_id}">เปลี่ยนเป็นเปิดให้เสนอราคา</button>`}</div>`;
       const v = j.vehicle;
       const d = j.driver;
       return `<div class="item-card" data-job="${j.job_id}">
@@ -189,6 +192,7 @@
         ${(j.events || []).some((e) => e.temp_c !== null && e.temp_c !== undefined) ? `<div class="detail-line">🌡 อุณหภูมิที่คนขับบันทึก: ${(j.events || []).filter((e) => e.temp_c !== null && e.temp_c !== undefined).map((e) => `${esc(TEMP_AT[e.status] || e.status)} ${e.temp_c}°C`).join(" · ")}</div>` : ""}
         ${j.payment_received_at ? '<div class="detail-line muted">ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว</div>' : ""}
         ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${esc(j.cancel_reason)}</div>` : ""}
+        ${finding}
         ${bids}
         <div class="action-row">
           ${j.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(trackUrl)}">🔗 คัดลอกลิงก์ติดตามให้ผู้รับสินค้า</button>` : ""}
@@ -246,11 +250,14 @@
         try { await navigator.clipboard.writeText(copy.dataset.copy); toast("คัดลอกลิงก์แล้ว — ส่งให้ผู้รับสินค้าทาง LINE/SMS ได้เลย"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", copy.dataset.copy); } // eslint-disable-line no-alert
         return;
       }
-      const act = t.closest("[data-award], [data-cancel], [data-confirm]");
+      const act = t.closest("[data-award], [data-cancel], [data-confirm], [data-openbid]");
       if (!act) return;
       try {
         if (act.dataset.award) await api.post(`/transport-network/jobs/${act.dataset.award}/award`, { bid_id: act.dataset.bid });
-        else if (act.dataset.cancel) {
+        else if (act.dataset.openbid) {
+          if (!window.confirm("ให้ผู้ขนส่งเสนอราคาเอง แล้วท่านเลือกรายที่ต้องการ? (เปิดรับ 24 ชั่วโมง)")) return; // eslint-disable-line no-alert
+          await api.post(`/transport-network/jobs/${act.dataset.openbid}/open-bidding`, { bid_hours: 24 });
+        } else if (act.dataset.cancel) {
           const reason = window.prompt("เหตุผลที่ยกเลิก"); // eslint-disable-line no-alert
           if (!reason) return;
           await api.post(`/transport-network/jobs/${act.dataset.cancel}/cancel`, { reason });

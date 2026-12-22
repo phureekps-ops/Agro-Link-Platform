@@ -9,6 +9,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   overview: "ภาพรวม",
   shipments: "งานขนส่งที่ได้รับมอบหมาย",
   "fleet-calendar": "ปฏิทินรถและคนขับ",
+  "job-offers": "งานที่เสนอถึงฉัน",
   "truck-queues": "คิวรถของฉัน",
   "queue-owner": "คิวที่ฉันดูแล",
   "transport-routes": "เส้นทางประจำของฉัน",

@@ -4,6 +4,7 @@ const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization, requirePlatform } = require('../middleware/auth');
 const FB = require('../lib/fleetBooking');
 const LS = require('../lib/logisticsStaff');
+const DP = require('../lib/dispatch');
 const { UUID_RE, TIME_RE, CARGO, CLASSES, PROVINCES, DAYS, fail, str, n, needUuid, list, phone: readPhone, period, wrap, txn, carrierDb: cdb, ownerDb, ownerOrg, findOwners, ACTOR_NAME, changedFields } = require('../lib/logisticsCommon');
 
 /**
@@ -49,7 +50,7 @@ carrier.get('/', wrap((req) => cdb(req, async (c, me) => {
   const text = str(req.query.q).slice(0, 80);
   const queues = (await c.query(
     `SELECT ${Q_COLS}, ${Q_COUNTS}, (SELECT count(*)::int FROM logistics.truck_queue_member m WHERE m.queue_id = q.queue_id AND m.org_id = $1 AND m.status IN ('pending', 'active', 'suspended')) AS mine
-       FROM ${Q_FROM} WHERE q.status = 'active' AND (q.owner_org_id IS NULL OR ow.kyb_status = 'Verified')
+       FROM ${Q_FROM} WHERE q.status = 'active' AND (q.owner_org_id IS NULL OR ow.kyb_status = 'Verified') AND procurement.is_demo_org(q.owner_org_id) = procurement.is_demo_org($1)
         AND ($2 = '' OR q.province = $2 OR $2 = ANY(q.dest_provinces))
         AND ($3 = '' OR concat_ws(' ', q.queue_no, q.name, q.hub_name, q.province, ow.org_name) ILIKE '%' || replace(replace($3, '%', ''), '_', '\\_') || '%')
       ORDER BY q.province, q.name LIMIT 200`, [me, province, text],
@@ -66,7 +67,7 @@ carrier.get('/mine', wrap((req) => cdb(req, async (c, me) => {
     `WITH r AS (${RANKED})
      SELECT m.member_id, m.queue_id, m.carrier_vehicle_id, m.driver_id, d.full_name AS driver_name, m.member_type, m.priority, m.state, m.accepting, m.paused_until, m.pause_reason, m.busy_now, m.ready_now,
             to_char(m.effective_from, 'YYYY-MM-DD') AS effective_from, to_char(m.effective_until, 'YYYY-MM-DD') AS effective_until, m.decision_note, m.accepting_since, m.created_at,
-            r.position, q.queue_no, q.name AS queue_name, q.province, q.hub_name, q.status AS queue_status, q.status_note AS queue_note, COALESCE(ow.org_name, 'AgroLink') AS owner_name, q.contact_phone AS queue_phone
+            (SELECT t.owner_can_accept FROM logistics.truck_queue_member t WHERE t.member_id = m.member_id) AS owner_can_accept, (q.owner_org_id IS NOT NULL AND q.owner_org_id <> m.org_id) AS owner_can_be_allowed, r.position, q.queue_no, q.name AS queue_name, q.province, q.hub_name, q.status AS queue_status, q.status_note AS queue_note, COALESCE(ow.org_name, 'AgroLink') AS owner_name, q.contact_phone AS queue_phone
        FROM logistics.v_truck_queue_member m JOIN ${Q_FROM.replace('logistics.truck_queue q', 'logistics.truck_queue q ON q.queue_id = m.queue_id')}
        LEFT JOIN r ON r.member_id = m.member_id LEFT JOIN logistics.carrier_driver d ON d.driver_id = m.driver_id
       WHERE m.org_id = $1 AND (m.status IN ('pending', 'active', 'suspended') OR (m.status IN ('rejected', 'removed') AND m.updated_at > now() - interval '30 days'
@@ -170,6 +171,15 @@ carrier.post('/vehicles/:vid/availability', wrap((req) => cdb(req, (c, me) => tx
   const rows = (await c.query(`SELECT * FROM logistics.truck_queue_member WHERE carrier_vehicle_id = $1 AND org_id = $2 AND status = 'active' ORDER BY member_id FOR UPDATE`, [req.params.vid, me])).rows;
   await setAvailability(c, rows, a, LS.actor(req));
   return { ok: true, accepting: a.on, paused_until: a.until, updated: rows.length };
+}))));
+/** อนุญาตให้เจ้าของคิวตอบรับงานแทน (ช่วง 4) — ผู้ขนส่งเปิด/ปิดเองได้ทุกเมื่อ */
+carrier.post('/members/:mid/owner-accept', wrap((req) => cdb(req, (c, me) => txn(c, async () => {
+  needUuid(req.params.mid, 'member_not_found');
+  const on = req.body && req.body.allowed; if (typeof on !== 'boolean') fail(400, 'allowed_required');
+  const m = (await c.query(`UPDATE logistics.truck_queue_member SET owner_can_accept = $3, updated_at = now() WHERE member_id = $1 AND org_id = $2 AND status IN ('pending', 'active', 'suspended') RETURNING queue_id, member_id`, [req.params.mid, me, on])).rows[0];
+  if (!m) fail(404, 'member_not_found');
+  await log(c, m.queue_id, m.member_id, on ? 'owner_accept_on' : 'owner_accept_off', {}, LS.actor(req));
+  return { ok: true, owner_can_accept: on };
 }))));
 carrier.post('/members/:mid/leave', wrap((req) => cdb(req, (c, me) => txn(c, async () => {
   needUuid(req.params.mid, 'member_not_found');
@@ -368,6 +378,35 @@ function manage(isAdmin) {
     await log(c, q.queue_id, m.member_id, 'member_edited', { priority, member_type: b.member_type, effective_from: from, effective_until: until }, actorOf(req));
     return { ok: true };
   }))));
+
+  // งานที่เสนอถึงรถในคิว (ช่วง 4): เห็นค่าขนส่งและรับแทนได้เฉพาะรถที่ผู้ขนส่งอนุญาต
+  r.get('/queues/:id/offers', wrap((req) => db(req, async (c, me) => {
+    const q = await queueOf(c, me, req.params.id);
+    await DP.tick(c);
+    return { now: new Date(), offers: (await c.query(
+      `SELECT f.offer_id, f.status, f.offered_at, f.expires_at, f.decline_reason, v.license_plate, g.org_name AS carrier_name, j.job_no, j.cargo_desc, j.weight_tons::float8 AS weight_tons, j.origin_province, j.dest_province, r2.plan_start_at, r2.plan_end_at,
+              m.owner_can_accept, CASE WHEN m.owner_can_accept OR $2 THEN f.price::float8 END AS price
+         FROM logistics.dispatch_offer f JOIN logistics.truck_queue_member m ON m.member_id = f.queue_member_id JOIN procurement.transport_job j ON j.job_id = f.job_id JOIN logistics.dispatch_run r2 ON r2.job_id = f.job_id
+         JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN identity.organization g ON g.org_id = f.org_id
+        WHERE m.queue_id = $1 AND f.offered_at > now() - interval '30 days' ORDER BY (f.status = 'offered') DESC, f.offered_at DESC LIMIT 200`, [q.queue_id, isAdmin],
+    )).rows };
+  })));
+  if (!isAdmin) {
+    r.post('/offers/:oid/accept', wrap((req) => db(req, async (c, me) => {
+      needUuid(req.params.oid, 'offer_not_found');
+      const o = (await c.query(`SELECT f.org_id, m.owner_can_accept, m.member_id, m.queue_id FROM logistics.dispatch_offer f JOIN logistics.truck_queue_member m ON m.member_id = f.queue_member_id JOIN logistics.truck_queue q ON q.queue_id = m.queue_id
+                                 WHERE f.offer_id = $1 AND q.owner_org_id = $2`, [req.params.oid, me])).rows[0] || fail(404, 'offer_not_found');
+      if (!o.owner_can_accept) fail(409, 'owner_accept_not_allowed');
+      const { awardTo, assignTo } = require('./transportJobs').acceptDeps; // eslint-disable-line global-require
+      try {
+        return await txn(c, async () => {
+          const x = await DP.accept(c, { offerId: req.params.oid, me: o.org_id, actor: LS.actor(req), award: awardTo(c, LS.actor(req)), assign: assignTo(c, LS.actor(req)) });
+          await log(c, o.queue_id, o.member_id, 'accepted_for_carrier', { job_no: x.job_no }, LS.actor(req));
+          return { ok: true, job_no: x.job_no, needs_driver: x.needs_driver };
+        });
+      } catch (e) { if (e && e.body && e.body.error === 'offer_expired') await DP.tick(c); throw e; }
+    })));
+  }
 
   if (isAdmin) {
     r.get('/owners', wrap((req) => db(req, async (c) => ({ owners: await findOwners(c, req.query.q) }))));

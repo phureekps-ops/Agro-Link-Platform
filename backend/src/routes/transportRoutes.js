@@ -5,6 +5,7 @@ const { requireAuth, requireOrganization, requirePlatform } = require('../middle
 const FB = require('../lib/fleetBooking');
 const LS = require('../lib/logisticsStaff');
 const RP = require('../lib/routePlan');
+const DP = require('../lib/dispatch');
 const { UUID_RE, TIME_RE, CARGO, CLASSES, PROVINCES, DAYS, fail, str, n, needUuid, isDate, list, phone, period, wrap, txn, carrierDb, ownerDb, ownerOrg, findOwners, ACTOR_NAME, changedFields } = require('../lib/logisticsCommon');
 
 /**
@@ -33,7 +34,7 @@ const release = (c) => c.query('SELECT logistics.release_due_reservations()');
 const ids = (v, error, max) => { const x = [...new Set(Array.isArray(v) ? v.map(str) : [])]; if (!x.length || x.length > max || x.some((i) => !UUID_RE.test(i))) fail(400, error); return x; };
 
 const R_COLS = `r.route_id, r.route_no, r.owner_org_id, COALESCE(ow.org_name, 'AgroLink') AS owner_name, r.name, r.route_type, r.origin_name, r.origin_province, r.dest_name, r.dest_province, r.stops, r.service_provinces,
-  r.distance_km, r.cargo_types, r.vehicle_classes, r.cutoff_minutes, r.max_trips_per_day, r.max_tons, r.max_cbm, r.max_stops, r.price_type, r.price_amount, r.sla, r.rules, r.contact_name, r.contact_phone, r.status, r.status_note, r.created_at, r.updated_at`;
+  r.distance_km, r.cargo_types, r.vehicle_classes, r.cutoff_minutes, r.max_trips_per_day, r.max_tons, r.max_cbm, r.max_stops, r.price_type, r.price_amount, r.offer_minutes, r.sla, r.rules, r.contact_name, r.contact_phone, r.status, r.status_note, r.created_at, r.updated_at`;
 const R_FROM = 'logistics.transport_route r LEFT JOIN identity.organization ow ON ow.org_id = r.owner_org_id';
 const routeOut = (r) => ({ ...r, distance_km: n(r.distance_km), max_tons: n(r.max_tons), max_cbm: n(r.max_cbm), price_amount: n(r.price_amount) });
 const withSchedules = async (c, routes) => { const s = await RP.schedulesOf(c, routes.map((r) => r.route_id)); return routes.map((r) => ({ ...routeOut(r), schedules: s.filter((x) => x.route_id === r.route_id) })); };
@@ -65,7 +66,7 @@ carrier.get('/', wrap((req) => carrierDb(req, async (c, me) => {
     `SELECT ${R_COLS}, (SELECT count(*)::int FROM logistics.route_truck t WHERE t.route_id = r.route_id AND t.org_id = $1 AND t.status IN ('pending', 'active', 'suspended')) AS mine,
             (SELECT count(*)::int FROM logistics.route_truck t WHERE t.route_id = r.route_id AND t.status = 'active' AND t.role = 'primary') AS primaries,
             (SELECT count(*)::int FROM logistics.route_truck t WHERE t.route_id = r.route_id AND t.status = 'active' AND t.role <> 'primary') AS others
-       FROM ${R_FROM} WHERE r.status = 'active' AND (r.owner_org_id IS NULL OR ow.kyb_status = 'Verified')
+       FROM ${R_FROM} WHERE r.status = 'active' AND (r.owner_org_id IS NULL OR ow.kyb_status = 'Verified') AND procurement.is_demo_org(r.owner_org_id) = procurement.is_demo_org($1)
         AND ($2 = '' OR $2 IN (r.origin_province, r.dest_province) OR $2 = ANY (r.service_provinces) OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.stops) x WHERE x->>'province' = $2)) AND ${LIKE('$3')}
       ORDER BY r.origin_province, r.name LIMIT 200`, [me, str(req.query.province), str(req.query.q).slice(0, 80)],
   )).rows;
@@ -242,7 +243,7 @@ function readRoute(b) {
     name, route_type: b.route_type, origin_name: place(b.origin_name, 'invalid_place'), origin_province: prov(b.origin_province), dest_name: place(b.dest_name, 'invalid_place'), dest_province: prov(b.dest_province),
     stops: JSON.stringify(stops), service_provinces: area, distance_km: num(b.distance_km, 5000, 'invalid_distance'), cargo_types: list(b.cargo_types, CARGO, 'invalid_cargo_type'),
     vehicle_classes: list(b.vehicle_classes, CLASSES, 'invalid_vehicle_class'), cutoff_minutes: cutoff, max_trips_per_day: num(b.max_trips_per_day, 500, 'invalid_capacity', true), max_tons: num(b.max_tons, 99999, 'invalid_capacity'),
-    max_cbm: num(b.max_cbm, 99999, 'invalid_capacity'), max_stops: maxStops, price_type: priceType, price_amount: price, sla: text(b.sla, 1000), rules: text(b.rules, 2000), contact_name: text(b.contact_name, 120), contact_phone: phone(b.contact_phone),
+    max_cbm: num(b.max_cbm, 99999, 'invalid_capacity'), max_stops: maxStops, price_type: priceType, price_amount: price, offer_minutes: num(b.offer_minutes, 1440, 'invalid_offer_minutes', true), sla: text(b.sla, 1000), rules: text(b.rules, 2000), contact_name: text(b.contact_name, 120), contact_phone: phone(b.contact_phone),
   };
 }
 function readTimes(b) {
@@ -608,6 +609,18 @@ function manage(isAdmin) {
     await log(c, route.route_id, { truck: t.route_truck_id }, 'truck_edited', { role: b.role, rank, days, ...p }, actorOf(req));
     return { ok: true };
   }))));
+
+  // งานที่เสนอถึงรถประจำของเส้นทาง (ช่วง 4)
+  r.get('/routes/:id/offers', wrap((req) => db(req, async (c, me) => {
+    const q = await routeOf(c, me, req.params.id);
+    await DP.tick(c);
+    return { now: new Date(), offers: (await c.query(
+      `SELECT f.offer_id, f.status, f.tier, f.offered_at, f.expires_at, f.decline_reason, v.license_plate, g.org_name AS carrier_name, t.role, j.job_no, j.cargo_desc, j.weight_tons::float8 AS weight_tons, j.origin_province, j.dest_province, r2.plan_start_at, r2.plan_end_at
+         FROM logistics.dispatch_offer f JOIN logistics.route_truck t ON t.route_truck_id = f.route_truck_id JOIN procurement.transport_job j ON j.job_id = f.job_id JOIN logistics.dispatch_run r2 ON r2.job_id = f.job_id
+         JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN identity.organization g ON g.org_id = f.org_id
+        WHERE t.route_id = $1 AND f.offered_at > now() - interval '30 days' ORDER BY (f.status = 'offered') DESC, f.offered_at DESC LIMIT 200`, [q.route_id],
+    )).rows };
+  })));
 
   r.get('/routes/:id/log', wrap((req) => db(req, async (c, me) => {
     const q = await routeOf(c, me, req.params.id);

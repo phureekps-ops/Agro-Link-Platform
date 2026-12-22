@@ -8,6 +8,7 @@ const FB = require('../lib/fleetBooking');
 const FP = require('../lib/freightPricing');
 const PP = require('../lib/promptpay');
 const LS = require('../lib/logisticsStaff');
+const DP = require('../lib/dispatch');
 
 /**
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
@@ -21,6 +22,9 @@ const LS = require('../lib/logisticsStaff');
  *   GET  /jobs/mine                  งานของตน + ข้อเสนอราคา + รถ คนขับ เวลาถึงโดยประมาณ + ลิงก์ติดตาม
  *   POST /jobs/:id/award             { bid_id } (เปิดให้เสนอราคา) · POST /jobs/:id/cancel { reason } (ก่อนรับสินค้า)
  *   POST /jobs/:id/confirm-received  { received_by? } — ส่งถึงแล้ว → เสร็จสิ้น
+ *   POST /jobs/:id/open-bidding      { bid_hours } ยังไม่มีผู้รับงานราคาระบบ → เปลี่ยนเป็นเปิดให้เสนอราคา
+ * จัดสรรอัตโนมัติ (ช่วง 4 · lib/dispatch.js): งานราคาระบบเสนอรถตามลำดับสิทธิ์ก่อน แล้วจึงขึ้นกระดานงานให้ทุกรายกดรับ
+ *   GET  /carrier/offers             ข้อเสนอที่รอท่านตอบ + ล่าสุด · POST /carrier/offers/:id/accept { driver_id? } · /decline { reason? }
  * ผู้ขนส่งสมาชิก (องค์กรบทบาทผู้ขนส่ง ผ่าน KYB)
  *   GET  /carrier/jobs               งานที่เปิดรับ (เห็นจังหวัด สินค้า น้ำหนัก ราคา — ยังไม่เห็นที่อยู่/เบอร์) + งานของตน + ข้อเสนอของตน
  *   POST /carrier/jobs/:id/accept    ราคาระบบ: รายแรกที่กดได้งาน · PUT /carrier/jobs/:id/bid { price, note? } · POST .../bid/withdraw
@@ -331,6 +335,11 @@ async function insertJob(c, me, p, source = null) {
   )).rows[0];
   await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `ราคาระบบ ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
   await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
+  // เสนองานตามลำดับสิทธิ์ (ช่วง 4) — ขัดข้องไม่ทำให้เรียกรถไม่ได้: งานขึ้นกระดานงานตามเดิม
+  if (mode === 'fixed') {
+    await c.query('SAVEPOINT dispatch');
+    try { await DP.start(c, j.job_id); await c.query('RELEASE SAVEPOINT dispatch'); } catch (e) { console.error('[dispatch] start failed', j.job_no, e.message); await c.query('ROLLBACK TO SAVEPOINT dispatch'); }
+  }
   return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
 }
 
@@ -339,6 +348,15 @@ router.post('/jobs', route(async (req) => {
   const p = parseJob(req.body || {});
   return db(req, (c) => txn(c, () => insertJob(c, me, p)));
 }, 201));
+
+/** ผู้เรียกรถเห็นว่ากำลังเสนองานให้กลุ่มใดอยู่ (ไม่เห็นชื่อผู้ขนส่งจนกว่าจะรับงาน) */
+async function dispatchView(c, jobId) {
+  const d = (await c.query(
+    `SELECT r.status, r.tier, r.board_at, (SELECT count(*)::int FROM logistics.dispatch_offer o WHERE o.job_id = r.job_id AND o.status = 'offered' AND o.expires_at > now()) AS waiting,
+            (SELECT max(o.expires_at) FROM logistics.dispatch_offer o WHERE o.job_id = r.job_id AND o.status = 'offered') AS until FROM logistics.dispatch_run r WHERE r.job_id = $1`, [jobId],
+  )).rows[0];
+  return d ? { ...d, tier_th: DP.TIER_TH[d.tier] } : null;
+}
 
 router.get('/jobs/mine', route(async (req) => {
   const me = requester(req);
@@ -356,6 +374,7 @@ router.get('/jobs/mine', route(async (req) => {
         )).rows.map((r) => ({ ...r, price: n(r.price) }));
       }
       x.accepting = isOpen(j);
+      if (j.status === 'open') x.dispatch = await dispatchView(c, j.job_id); // eslint-disable-line no-await-in-loop
       out.push(x);
     }
     return out;
@@ -395,6 +414,20 @@ router.post('/jobs/:id/award', route(async (req) => db(req, (c) => txn(c, async 
   return { ok: true, status: 'assigned' };
 }))));
 
+router.post('/jobs/:id/open-bidding', route(async (req) => db(req, (c) => txn(c, async () => {
+  const { j, me } = await myJob(c, req, str(req.params.id));
+  if (j.pricing_mode !== 'fixed') fail(409, 'bidding_job');
+  if (j.status !== 'open') fail(409, 'job_not_open');
+  const h = Number((req.body && req.body.bid_hours) || 24);
+  if (!(h >= 1 && h <= 168)) bad('bid_hours');
+  await c.query(`UPDATE logistics.dispatch_offer SET status = 'withdrawn', responded_at = now(), responded_by = $2 WHERE job_id = $1 AND status = 'offered'`, [j.job_id, me.actor]);
+  await c.query(`UPDATE logistics.dispatch_run SET status = 'closed', closed_at = now(), closed_reason = 'bidding', updated_at = now() WHERE job_id = $1`, [j.job_id]);
+  await c.query(`UPDATE procurement.transport_job SET pricing_mode = 'bidding', bid_closes_at = now() + make_interval(hours => $2::int), updated_at = now() WHERE job_id = $1`, [j.job_id, h]);
+  await c.query(`INSERT INTO logistics.dispatch_log (job_id, action, detail, actor) VALUES ($1, 'opened_bidding', $2, $3)`, [j.job_id, JSON.stringify({ hours: h }), me.actor]);
+  await event(c, j.job_id, 'open', me.actor, 'เปลี่ยนเป็นเปิดให้ผู้ขนส่งเสนอราคา');
+  return { ok: true, pricing_mode: 'bidding' };
+}))));
+
 router.post('/jobs/:id/cancel', route(async (req) => db(req, (c) => txn(c, async () => {
   const { j, me } = await myJob(c, req, str(req.params.id));
   const reason = str(req.body && req.body.reason);
@@ -420,6 +453,7 @@ router.post('/jobs/:id/confirm-received', route(async (req) => db(req, (c) => tx
 // ---------------------------------------------------------------- ผู้ขนส่ง
 router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
   const me = await carrier(c, req, { provider: true });
+  await DP.tick(c);
   const memberOk = (await c.query('SELECT procurement.transport_member_status($1) AS s', [me])).rows[0].s === 'member';
   const fees = (await c.query('SELECT procurement.transport_fee_blocked($1) AS blocked, procurement.transport_fee_overdue($1) AS overdue', [me])).rows[0];
   const open = memberOk && !fees.blocked ? (await c.query(
@@ -427,6 +461,8 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
                            WHERE b.job_id = j.job_id AND b.carrier_org_id = $1) x) AS my_bid
        FROM ${JOB_FROM}
       WHERE j.status = 'open' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
+        AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') -- ยังเสนอให้ผู้มีสิทธิ์ก่อน
+        AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1)
         AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now())
       ORDER BY j.pickup_date, j.created_at LIMIT 200`, [me],
   )).rows : [];
@@ -459,12 +495,71 @@ async function carrierJob(c, req, id, me) {
   return j;
 }
 
+/** องค์กรตัวอย่าง [DEMO] กับองค์กรจริงรับงานกันไม่ได้ */
+async function sameWorld(c, j, me) {
+  if (!(await c.query('SELECT procurement.is_demo_org($1) = procurement.is_demo_org($2) AS ok', [j.requester_org_id, me])).rows[0].ok) fail(404, 'job_not_found');
+}
+const awardTo = (c, actor) => (j, me, price) => award(c, j, me, price, null, actor);
+const assignTo = (c, actor) => (x) => assignVehicle(c, { ...x, body: { use_reservation_id: x.reservation || undefined }, actor });
+
+// ---------------------------------------------------------------- ข้อเสนองานตามลำดับสิทธิ์ (ช่วง 4)
+router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
+  const me = await carrier(c, req, { provider: true });
+  await DP.tick(c);
+  const rows = (await c.query(
+    `SELECT ${JOB_COLS}, f.offer_id, f.tier, f.price AS offer_price, f.reason, f.status AS offer_status, f.offered_at, f.expires_at, f.responded_at, f.decline_reason, f.driver_id AS default_driver_id, f.reservation_id,
+            v.license_plate AS offer_plate, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
+       FROM logistics.dispatch_offer f JOIN ${JOB_FROM.replace('procurement.transport_job j', 'procurement.transport_job j ON j.job_id = f.job_id')}
+       JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN logistics.dispatch_run r ON r.job_id = f.job_id
+      WHERE f.org_id = $1 AND (f.status = 'offered' OR f.offered_at > now() - interval '7 days') ORDER BY (f.status = 'offered') DESC, CASE WHEN f.status = 'offered' THEN f.expires_at END, f.offered_at DESC LIMIT 100`, [me],
+  )).rows;
+  const out = [];
+  for (const x of rows) {
+    // eslint-disable-next-line no-await-in-loop
+    const fee = await FP.resolveFee(c, { amount: Number(x.offer_price), jobType: 'direct', carrierOrgId: me });
+    const b = base(x);
+    out.push({
+      offer_id: x.offer_id, tier: x.tier, tier_th: DP.TIER_TH[x.tier], reason: x.reason, status: x.offer_status, offered_at: x.offered_at, expires_at: x.expires_at, responded_at: x.responded_at, decline_reason: x.decline_reason,
+      license_plate: x.offer_plate, default_driver_id: x.default_driver_id, uses_reservation: Boolean(x.reservation_id), plan_start_at: x.offer_start, plan_end_at: x.offer_end,
+      price: Number(x.offer_price), fee_percent: fee.fee_percent, fee_amount: fee.fee_amount, net: Math.round((Number(x.offer_price) - fee.fee_amount) * 100) / 100,
+      job: { ...b, status: undefined, agreed_price: undefined, carrier_name: undefined, requester_name: x.requester_org_name || firstName(x.requester_farmer_name) },
+    });
+  }
+  const drivers = (await c.query(`SELECT driver_id, full_name FROM logistics.carrier_driver WHERE org_id = $1 AND status = 'active' ORDER BY full_name`, [me])).rows;
+  return { now: new Date(), offers: out, drivers };
+})));
+/** ข้อเสนอที่หมดเวลาแล้ว: ตอบ 409 และเดินลำดับต่อทันที ไม่รองานตั้งเวลา */
+const answer = (fn) => route(async (req) => db(req, async (c) => {
+  if (!UUID_RE.test(str(req.params.id))) fail(404, 'offer_not_found');
+  try { return await fn(c, req); } catch (e) { if (e && e.body && e.body.error === 'offer_expired') await DP.tick(c); throw e; }
+}));
+router.post('/carrier/offers/:id/accept', answer(async (c, req) => {
+  const did = str(req.body && req.body.driver_id);
+  if (did && !UUID_RE.test(did)) fail(404, 'driver_not_found');
+  return txn(c, async () => {
+    const me = await carrier(c, req); const actor = LS.actor(req);
+    return DP.accept(c, { offerId: req.params.id, me, driverId: did || null, actor, award: awardTo(c, actor), assign: assignTo(c, actor) });
+  });
+}));
+router.post('/carrier/offers/:id/decline', answer((c, req) => txn(c, async () => {
+  const me = await carrier(c, req, { provider: true });
+  return DP.decline(c, { offerId: req.params.id, me, reason: str(req.body && req.body.reason).slice(0, 300), actor: LS.actor(req) });
+})));
+
 router.post('/carrier/jobs/:id/accept', route(async (req) => db(req, (c) => txn(c, async () => {
   const me = await carrier(c, req);
   const j = await carrierJob(c, req, str(req.params.id), null);
   if (j.pricing_mode !== 'fixed') fail(409, 'bidding_job');
   if (j.status !== 'open') fail(409, 'job_taken');
-  await award(c, j, me, Number(j.system_price), null, `org:${me}`);
+  await sameWorld(c, j, me);
+  // ช่วงเสนอให้ผู้มีสิทธิ์ก่อน: รายอื่นรับตัดหน้าไม่ได้
+  if ((await c.query(`SELECT 1 FROM logistics.dispatch_run WHERE job_id = $1 AND status = 'offering'`, [j.job_id])).rowCount) {
+    const o = (await c.query(`SELECT offer_id FROM logistics.dispatch_offer WHERE job_id = $1 AND org_id = $2 AND status = 'offered' AND expires_at > now() ORDER BY score DESC LIMIT 1`, [j.job_id, me])).rows[0];
+    if (!o) fail(409, 'job_reserved');
+    const x = await DP.accept(c, { offerId: o.offer_id, me, actor: LS.actor(req), award: awardTo(c, LS.actor(req)), assign: assignTo(c, LS.actor(req)) });
+    return { status: 'assigned', ...x };
+  }
+  await award(c, j, me, Number(j.system_price), null, LS.actor(req));
   return { ok: true, status: 'assigned', agreed_price: Number(j.system_price) };
 }))));
 
@@ -473,6 +568,7 @@ router.put('/carrier/jobs/:id/bid', route(async (req) => db(req, (c) => txn(c, a
   const j = await carrierJob(c, req, str(req.params.id), null);
   if (j.pricing_mode !== 'bidding') fail(409, 'not_bidding_job');
   if (!isOpen(j)) fail(409, 'job_not_open');
+  await sameWorld(c, j, me);
   const price = Number(req.body && req.body.price);
   if (!(price > 0 && price <= 1e7)) bad('price');
   const note = str(req.body && req.body.note);
@@ -514,24 +610,30 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
   const from = FB.bkk(FB.ymd(new Date(j.pickup_date.getTime() - j.pickup_date.getTimezoneOffset() * 60e3)), str(j.pickup_time_from).slice(0, 5) || '08:00');
   const plan = FB.readPlan(req.body, j.plan_start_at && j.plan_end_at ? { start: j.plan_start_at, end: j.plan_end_at }
     : { start: from, end: new Date(from.getTime() + (cfg.load_minutes + cfg.unload_minutes + (Number(j.duration_min) || 120)) * 60e3) });
-  await FB.useReservation(c, { me, body: req.body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor: LS.actor(req) });
+  return assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body: req.body, actor: LS.actor(req) });
+}))));
+
+/** กำหนดรถ (และคนขับ) ให้งาน + ล็อกเวลาในปฏิทิน · driver = null ได้เมื่อรับงานจากข้อเสนอ (กำหนดคนขับทีหลังก่อนรับสินค้า) */
+async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, actor }) {
+  const vid = v.carrier_vehicle_id; const did = d ? d.driver_id : null;
+  await FB.useReservation(c, { me, body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor });
   const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id });
   if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) warn.push({ code: 'overweight', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
   if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) warn.push({ code: 'not_refrigerated' });
   const vehicle = { license_plate: v.license_plate, plate_province: v.plate_province || null, wheel_class: v.wheel_class || null,
     type_name: { Truck: 'รถบรรทุก', Trailer: 'รถพ่วง', Pickup: 'รถกระบะ', Other: 'อื่น ๆ' }[v.vehicle_type] || v.vehicle_type,
     capacity_ton: n(v.capacity_ton), refrigerated: Boolean(v.is_refrigerated) };
-  const driver = { name: d.full_name, phone: d.phone };
+  const driver = d ? { name: d.full_name, phone: d.phone } : null;
   // ลิงก์คนขับรายเที่ยว: เปลี่ยนคนขับ = ลิงก์ใหม่ (ลิงก์เดิมใช้ไม่ได้)
-  const token = j.driver_token && j.driver_id === did ? j.driver_token : newToken();
+  const token = !d ? null : j.driver_token && j.driver_id === did ? j.driver_token : newToken();
   await c.query(`UPDATE procurement.transport_job SET carrier_vehicle_id = $2, driver_id = $3, vehicle_snapshot = $4, driver_snapshot = $5, warnings = $6,
                   driver_token = $7, driver_token_issued_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN now() ELSE driver_token_issued_at END,
                   driver_opened_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN NULL ELSE driver_opened_at END,
                   plan_start_at = $8, plan_end_at = $9, updated_at = now() WHERE job_id = $1`,
-  [j.job_id, vid, did, JSON.stringify(vehicle), JSON.stringify(driver), JSON.stringify(warn), token, plan.start.toISOString(), plan.end.toISOString()]);
-  await event(c, j.job_id, 'vehicle_assigned', LS.actor(req), `${v.license_plate} · ${d.full_name}`);
+  [j.job_id, vid, did, JSON.stringify(vehicle), driver ? JSON.stringify(driver) : null, JSON.stringify(warn), token, plan.start.toISOString(), plan.end.toISOString()]);
+  await event(c, j.job_id, 'vehicle_assigned', actor, `${v.license_plate}${d ? ` · ${d.full_name}` : ' · ยังไม่กำหนดคนขับ'}`);
   return { ok: true, vehicle, driver, warnings: warn, driver_token: token, plan_start_at: plan.start, plan_end_at: plan.end };
-}))));
+}
 
 /** รับสินค้า → ออกเดินทาง → ส่งถึง (ผู้ขนส่งในพอร์ทัล หรือ คนขับผ่านลิงก์รายเที่ยว) */
 async function applyStatus(c, j, body, actor) {
@@ -539,6 +641,7 @@ async function applyStatus(c, j, body, actor) {
   if (!STEP[to]) bad('status');
   if (j.status !== STEP[to]) fail(409, 'invalid_transition', { from: j.status, to });
   if (!j.carrier_vehicle_id) fail(409, 'vehicle_not_assigned');
+  if (!j.driver_id) fail(409, 'driver_not_assigned');
   const note = str(body && body.note).slice(0, 300) || null;
   let tempC = null;
   if (body && body.temp_c !== undefined && body.temp_c !== null && body.temp_c !== '') {
@@ -649,4 +752,5 @@ router.post('/carrier/fees/report', route(async (req) => db(req, (c) => txn(c, a
 module.exports = router;
 module.exports.parseJob = parseJob;
 module.exports.insertJob = insertJob;
+module.exports.acceptDeps = { awardTo, assignTo };
 module.exports.requesterOf = requester;

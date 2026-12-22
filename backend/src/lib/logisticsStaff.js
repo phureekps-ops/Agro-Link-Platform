@@ -1,23 +1,23 @@
 /**
  * พนักงานของบริษัทขนส่ง/เจ้าของคิว (ระบบขนส่งรวม ช่วง 2 — db/grant_logistics_queue_lg2.sql)
- *   logistics.fleet (ผู้จัดการรถ) · logistics.queue (ผู้ดูแลคิว) · logistics.viewer (ดูอย่างเดียว)
+ *   logistics.dispatcher (ผู้รับงานและจัดรถ) · logistics.fleet (ผู้จัดการรถ) · logistics.queue (ผู้ดูแลคิว) · logistics.viewer (ดูอย่างเดียว)
  *
  *   gate(prefix)   ต่อหน้าเส้นทางของระบบขนส่ง — มีผลเฉพาะ token พนักงานที่มีบทบาท logistics.* : ตรวจสถานะ + เส้นทางที่บทบาททำได้
  *                  แล้ววาง req.resolvedStaff ให้ requireAuth แปลงเป็นองค์กรต้นสังกัด · token อื่นผ่านไปตามเดิม
  *   allowed(role, method, path)   ฟังก์ชันล้วน — path เต็ม เช่น /logistics/vehicles · ไม่อยู่ในรายการ = ทำไม่ได้
- * งานที่ทำได้เฉพาะบัญชีองค์กร: รับงาน/เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิวและเส้นทาง
+ * งานที่ทำได้เฉพาะบัญชีองค์กร: เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิวและเส้นทาง
  */
 const jwt = require('jsonwebtoken');
 
-const ROLES = ['logistics.fleet', 'logistics.queue', 'logistics.viewer'];
-const ROLE_TH = { 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.viewer': 'ดูอย่างเดียว' };
+const ROLES = ['logistics.dispatcher', 'logistics.fleet', 'logistics.queue', 'logistics.viewer'];
+const ROLE_TH = { 'logistics.dispatcher': 'ผู้รับงานและจัดรถ', 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.viewer': 'ดูอย่างเดียว' };
 
 const COMMON = [['GET', /^\/logistics\/(whoami|dashboard)$/]];
 const FLEET_READ = [
   ['GET', /^\/logistics\/(vehicles|drivers|service-area|shipments|shipments\/[^/]+|empty-legs|empty-legs\/mine)$/],
   ['GET', /^\/logistics\/shipments\/[^/]+\/tracking$/],
   ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
-  ['GET', /^\/transport-network\/carrier\/jobs$/], ['GET', /^\/procurement\/transport\/bookings$/],
+  ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
@@ -34,13 +34,16 @@ const RULES = {
   'logistics.queue': [
     ...COMMON, ...QUEUE_READ,
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
-    ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
+    ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['POST', /^\/queue-owner\/offers\/[^/]+\/accept$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
     // เส้นทางประจำ (ช่วง 3): ทุกอย่างยกเว้นเปิดเส้นทางใหม่และปิดถาวร
     ['PUT', /^\/route-owner\/(routes|trucks|rounds)\/[^/]+$/], ['POST', /^\/route-owner\/routes\/[^/]+\/(pause|resume|schedules|rounds|request-upcoming)$/],
     ['POST', /^\/route-owner\/schedules\/[^/]+\/end$/], ['POST', /^\/route-owner\/rounds\/[^/]+\/(cancel|request)$/], ['POST', /^\/route-owner\/trucks\/[^/]+\/decision$/],
     ['POST', /^\/route-owner\/reservations\/[^/]+\/(confirm|cancel)$/],
   ],
 };
+
+// ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบแทนบริษัท
+RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/accept)$/]];
 
 function allowed(role, method, path) {
   const p = path.replace(/\/+$/, '') || '/';

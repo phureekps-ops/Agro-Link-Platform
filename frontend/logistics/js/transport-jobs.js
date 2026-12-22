@@ -13,7 +13,7 @@
   const NEXT = { assigned: ["picked_up", "✅ รับสินค้าแล้ว"], picked_up: ["in_transit", "🚚 ออกเดินทาง"], in_transit: ["delivered", "📍 ส่งถึงแล้ว"] };
   const ERR = { staff_permission_denied: "บทบาทของท่านทำรายการนี้ไม่ได้ — ติดต่อผู้ดูแลบัญชีองค์กร", job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
     not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง", driver_license_expired: "ใบขับขี่ของคนขับหมดอายุ",
-    vehicle_not_assigned: "กำหนดรถและคนขับก่อน", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
+    vehicle_not_assigned: "กำหนดรถและคนขับก่อน", driver_not_assigned: "กำหนดคนขับก่อนรับสินค้า", job_reserved: "งานนี้กำลังเสนอให้ผู้มีสิทธิ์ก่อนอยู่ — จะขึ้นที่นี่เมื่อไม่มีผู้รับ", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
     vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง", job_not_active: "งานนี้จบหรือยกเลิกแล้ว",
     transport_fee_overdue: "มีค่าธรรมเนียม AgroLink ค้างชำระเกินกำหนด — ชำระก่อนจึงรับงานใหม่ได้", charge_not_due: "มีรายการที่แจ้งโอน/ชำระไปแล้ว" };
   const FEE_ST = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอตรวจ", "status-active"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
@@ -88,7 +88,7 @@
         ผู้รับ ${escapeHtml(j.destination.receiver_name)} <a href="tel:${escapeHtml(j.destination.receiver_phone)}">${escapeHtml(j.destination.receiver_phone)}</a></div>
       <div class="detail-line">รับสินค้า ${when(j)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(j.vehicle_name)}${temp(j)}</div>
       ${j.plan_start_at && j.plan_end_at && !["cancelled"].includes(j.status) ? `<div class="detail-line">🕒 จองรถไว้ ${escapeHtml(F.range(j.plan_start_at, j.plan_end_at))}</div>` : ""}
-      ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · คนขับ ${escapeHtml(j.driver ? j.driver.name : "")}</div>` : ""}
+      ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · ${j.driver ? `คนขับ ${escapeHtml(j.driver.name)}` : '<strong style="color:#9a5b00;">ยังไม่กำหนดคนขับ</strong>'}</div>` : ""}
       ${(j.warnings || []).map((w) => `<div class="detail-line" style="color:#9a5b00;">⚠️ ${escapeHtml(warnText(w))}</div>`).join("")}
       ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">ถึงโดยประมาณ ${dt(j.eta_at)}</div>` : ""}
       ${trailLine(j)}
@@ -100,7 +100,7 @@
           <label style="font-size:13px;">ใช้รถตั้งแต่ <input type="datetime-local" data-ps="${j.job_id}" value="${F.toInput(j.plan_start_at || est.start)}" style="max-width:190px;"></label>
           <label style="font-size:13px;">ถึง <input type="datetime-local" data-pe="${j.job_id}" value="${F.toInput(j.plan_end_at || est.end)}" style="max-width:190px;"></label>
           <button type="button" class="btn btn-ghost btn-sm" data-assign="${j.job_id}">${j.vehicle ? "เปลี่ยนรถ/คนขับ" : "กำหนดรถและคนขับ"}</button>` : ""}
-        ${next && j.vehicle ? `<button type="button" class="btn btn-primary btn-sm" data-step="${j.job_id}" data-to="${next[0]}">${next[1]}</button>` : ""}
+        ${next && j.vehicle && j.driver ? `<button type="button" class="btn btn-primary btn-sm" data-step="${j.job_id}" data-to="${next[0]}">${next[1]}</button>` : ""}
         ${!["open", "cancelled"].includes(j.status) && !j.payment_received_at ? `<button type="button" class="btn btn-ghost btn-sm" data-paid="${j.job_id}">💵 ได้รับค่าขนส่งแล้ว</button>` : ""}
         ${j.payment_received_at ? '<span class="badge status-approved">ได้รับค่าขนส่งแล้ว</span>' : ""}
       </div></div>`;

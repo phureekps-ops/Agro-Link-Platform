@@ -25,7 +25,7 @@ window.AgroLinkTruckQueue = (() => {
     vehicle_class_not_allowed: "คิวนี้ไม่รับรถขนาดนี้", vehicle_class_required: "ระบุขนาดรถในทะเบียนรถก่อน (คิวนี้จำกัดขนาดรถ)", already_in_queue: "รถคันนี้อยู่ในคิวนี้แล้ว", driver_not_found: "ไม่พบคนขับ", driver_single_vehicle: "ระบุคนขับได้เมื่อสมัครครั้งละ 1 คัน",
     member_not_active: "รถคันนี้ไม่ได้อยู่ในคิวแล้ว หรือถูกระงับ", invalid_until: "เวลาเปิดอีกครั้งต้องอยู่ในอนาคต ไม่เกิน 180 วัน", invalid_priority: "ลำดับสิทธิ์ 1–9", invalid_period: "ช่วงวันที่ไม่ถูกต้อง", temporary_needs_until: "สมาชิกชั่วคราวต้องระบุวันสิ้นสุด",
     owner_not_eligible: "องค์กรนี้ต้องผ่าน KYB และมีบทบาทผู้ขนส่งหรือสหกรณ์", staff_permission_denied: "บทบาทของท่านทำรายการนี้ไม่ได้ — ติดต่อผู้ดูแลบัญชีองค์กร", not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง",
-    role_not_verified: "เปิดคิวได้เมื่อองค์กรมีบทบาทผู้ขนส่งหรือสหกรณ์ที่ยืนยันแล้ว", kyb_not_verified: "องค์กรยังไม่ผ่านการตรวจสอบ (KYB)", internal_error: "ระบบขัดข้อง — ลองอีกครั้ง",
+    role_not_verified: "เปิดคิวได้เมื่อองค์กรมีบทบาทผู้ขนส่งหรือสหกรณ์ที่ยืนยันแล้ว", kyb_not_verified: "องค์กรยังไม่ผ่านการตรวจสอบ (KYB)", internal_error: "ระบบขัดข้อง — ลองอีกครั้ง", owner_accept_not_allowed: "ผู้ขนส่งยังไม่อนุญาตให้เจ้าของคิวรับงานแทน", offer_expired: "หมดเวลาตอบรับแล้ว", offer_closed: "ข้อเสนอนี้ปิดแล้ว", offer_not_found: "ไม่พบข้อเสนอ", job_taken: "งานนี้มีผู้รับแล้ว",
   };
   const codeText = (c) => ERR[c] || (window.AgroLinkFleet && AgroLinkFleet.errorText({ error: c })) || c;
   const errText = (e) => codeText((e && e.body && e.body.error) || (e && e.message) || "ไม่สำเร็จ");
@@ -37,6 +37,15 @@ window.AgroLinkTruckQueue = (() => {
     const to = q.dest_provinces.length ? (q.dest_provinces.length > 6 ? `${q.dest_provinces.slice(0, 6).join(", ")} และอีก ${q.dest_provinces.length - 6} จังหวัด` : q.dest_provinces.join(", ")) : "ทุกจังหวัด";
     return `<div class="detail-line">📍 ${esc(q.hub_name ? `${q.hub_name} · ` : "")}${esc(q.province)} → ${esc(to)}</div>
       <div class="detail-line">${esc(L.type[q.queue_type])} · รับ${q.vehicle_classes.length ? `รถ ${q.vehicle_classes.map((c) => esc(L.cls[c])).join(", ")}` : "รถทุกขนาด"}${q.cargo_types.length ? ` · ${q.cargo_types.map((c) => esc(L.cargo[c])).join(", ")}` : ""} · ${daysText(q.open_days)}${q.open_from ? ` ${q.open_from}–${q.open_to} น.` : " ตลอดเวลา"}</div>`;
+  }
+
+  /** ตารางงานที่เสนอถึงรถ (ช่วง 4) — ใช้ทั้งเจ้าของคิวและผู้ดูแลเส้นทาง · accept(o) = ปุ่มรับแทน (ไม่บังคับ) */
+  const OFFER = { offered: ["รอตอบ", "status-pending"], accepted: ["รับงานแล้ว", "status-approved"], declined: ["ไม่รับ", "status-declined"], expired: ["ไม่ตอบในเวลา", "status-declined"], withdrawn: ["ปิดก่อนตอบ", "status-pending"] };
+  function offersTable(d, accept) {
+    if (!d.offers.length) return '<div class="empty-state">ยังไม่มีงานเสนอถึงรถในกลุ่มนี้ (30 วันที่ผ่านมา)</div>';
+    return `<div style="display:grid; grid-template-columns:minmax(0,1fr); gap:10px;">${d.offers.map((o) => `<div class="item-card" style="padding:10px 14px;"><div class="row"><span><strong>${esc(o.license_plate)}</strong> <span class="muted">${esc(o.carrier_name)}</span></span>${badge(OFFER, o.status)}</div>
+      <div class="detail-line">${esc(o.job_no)} · ${esc(o.origin_province)} → ${esc(o.dest_province)} · ${esc(o.cargo_desc)} ${num(o.weight_tons)} ตัน · ใช้รถ ${esc(dt(o.plan_start_at))}${o.price ? ` · <strong>${num(o.price)} บาท</strong>` : ""}</div>
+      <div class="detail-line muted">เสนอ ${esc(dt(o.offered_at))}${o.status === "offered" ? ` · ตอบภายใน ${esc(dt(o.expires_at))}` : ""}${o.decline_reason ? ` · เหตุผล: ${esc(o.decline_reason)}` : ""}</div>${o.status === "offered" && accept ? accept(o) : ""}</div>`).join("")}</div>`;
   }
 
   function mountOwner(el, opt) {
@@ -107,16 +116,20 @@ window.AgroLinkTruckQueue = (() => {
     const chips = () => (view.dest || []).map((p) => `<button type="button" class="badge status-active" data-tq-chip="${esc(p)}" style="border:0; cursor:pointer; margin:0 6px 6px 0;" aria-label="เอา ${esc(p)} ออก">${esc(p)} ✕</button>`).join("");
 
     // ---------------------------------------------------------------- รถในคิว
-    const TABS = [["", "รถในคิว"], ["left", "ออกแล้ว"], ["removed", "ถูกนำออก"], ["rejected", "ไม่ผ่าน"], ["log", "ประวัติ"]];
+    const TABS = [["", "รถในคิว"], ["offers", "งานที่เสนอ"], ["left", "ออกแล้ว"], ["removed", "ถูกนำออก"], ["rejected", "ไม่ผ่าน"], ["log", "ประวัติ"]];
     async function detail() {
       let q = LIST.find((x) => x.queue_id === view.id);
       if (!q || view.fresh) { LIST = (await api.get(`${base}/queues${admin ? `?${new URLSearchParams(filter)}` : ""}`)).queues; q = LIST.find((x) => x.queue_id === view.id) || q; view.fresh = false; }
       const head = `<div class="action-row" style="margin-bottom:10px; flex-wrap:wrap;">${btn("← ทุกคิว", "data-tq-back")}${TABS.map(([k, l]) => btn(l, `data-tq-tab="${k}"`, (view.tab || "") === k ? "btn-primary" : "btn-ghost")).join("")}</div>
         <div class="section-title" style="font-size:16px;">${esc(q.name)} <span class="muted" style="font-size:13px;">${esc(q.queue_no)}</span> ${badge(L.q, q.status)}</div>`;
+      if (view.tab === "offers") {
+        const d = await api.get(`${base}/queues/${view.id}/offers`);
+        return `${head}${offersTable(d, (o) => (admin || readOnly ? "" : o.owner_can_accept ? `<div class="action-row">${btn("✔ รับงานแทนผู้ขนส่ง", `data-tq-oaccept="${o.offer_id}" data-plate="${esc(o.license_plate)}"`, "btn-approve")}</div>` : '<div class="detail-line muted">ผู้ขนส่งตอบรับเอง — รับแทนได้เมื่อผู้ขนส่งเปิดสิทธิ์ให้รถคันนี้</div>'))}`;
+      }
       if (view.tab === "log") {
         const d = await api.get(`${base}/queues/${view.id}/log`);
         const A = { created: "ขอเปิด/สร้างคิว", edited: "แก้ไขข้อมูลคิว", resubmitted: "แก้ไขและส่งตรวจใหม่", queue_approve: "อนุมัติคิว", queue_reject: "ไม่อนุมัติคิว", queue_pause: "พักคิว", queue_resume: "เปิดคิว", queue_close: "ปิดคิวถาวร", queue_reopen: "เปิดคิวอีกครั้ง",
-          applied: "สมัครเข้าคิว", joined_own_queue: "เพิ่มรถของเจ้าของคิว", member_approve: "อนุมัติรถ", member_reject: "ไม่รับรถ", member_suspend: "ระงับรถ", member_restore: "ยกเลิกการระงับ", member_remove: "นำรถออก", member_edited: "ปรับสิทธิ์/ช่วงเวลา", accepting_on: "เปิดรับงาน", accepting_off: "ปิดรับงาน", left: "ออกจากคิว", plate_changed: "เปลี่ยนทะเบียนรถ" };
+          applied: "สมัครเข้าคิว", joined_own_queue: "เพิ่มรถของเจ้าของคิว", member_approve: "อนุมัติรถ", member_reject: "ไม่รับรถ", member_suspend: "ระงับรถ", member_restore: "ยกเลิกการระงับ", member_remove: "นำรถออก", member_edited: "ปรับสิทธิ์/ช่วงเวลา", accepting_on: "เปิดรับงาน", accepting_off: "ปิดรับงาน", left: "ออกจากคิว", plate_changed: "เปลี่ยนทะเบียนรถ", owner_accept_on: "ผู้ขนส่งอนุญาตให้รับงานแทน", owner_accept_off: "ผู้ขนส่งปิดการรับงานแทน", accepted_for_carrier: "เจ้าของคิวรับงานแทนผู้ขนส่ง" };
         return `${head}${d.log.length ? `<div class="panel">${d.log.map((x) => `<div class="detail-line" style="padding:6px 0; border-bottom:1px solid var(--gray-300);"><span class="muted">${esc(dt(x.created_at))}</span> · <strong>${esc(A[x.action] || x.action)}</strong>${x.license_plate ? ` ${esc(x.license_plate)}` : ""}${x.detail && (x.detail.note || x.detail.reason) ? ` — ${esc(x.detail.note || x.detail.reason)}` : ""} <span class="muted">โดย ${esc(x.actor_name || "-")}</span></div>`).join("")}</div>` : '<div class="empty-state">ยังไม่มีประวัติ</div>'}`;
       }
       const F = window.AgroLinkFleet;
@@ -146,7 +159,7 @@ window.AgroLinkTruckQueue = (() => {
           ${m.state === "pending" ? act("approve", "✔ รับเข้าคิว", "btn-approve") + act("reject", "ไม่รับ", "btn-decline") : m.state === "suspended" ? act("restore", "ยกเลิกการระงับ", "btn-approve") + act("remove", "นำออก", "btn-decline") : act("suspend", "ระงับ", "btn-decline") + act("remove", "นำออก", "btn-decline")}</div>`}</div>`;
     }
 
-    const run = async (b, fn, ok) => { if (b) b.disabled = true; try { await fn(); toast(ok); view.fresh = true; await load(); } catch (e) { toast(errText(e), true); if (b) b.disabled = false; } };
+    const run = async (b, fn, ok) => { if (b) b.disabled = true; try { const r = await fn(); toast(typeof ok === "function" ? ok(r) : ok); view.fresh = true; await load(); } catch (e) { toast(errText(e), true); if (b) b.disabled = false; } };
     el.addEventListener("click", async (e) => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
       if (d.tqNew !== undefined) return go({ page: "form" });
@@ -162,6 +175,7 @@ window.AgroLinkTruckQueue = (() => {
         if (d.tqStep === "close" && !window.confirm("ปิดคิวนี้ถาวร? รถทุกคันในคิวจะไม่ได้รับงานจากคิวนี้")) return undefined;
         return run(b, () => api.post(`${base}/queues/${d.id}/${d.tqStep}`, { note }), "บันทึกแล้ว");
       }
+      if (d.tqOaccept) return window.confirm(`รับงานนี้ให้รถ ${d.plate} แทนผู้ขนส่ง?`) ? run(b, () => api.post(`${base}/offers/${d.tqOaccept}/accept`, {}), (r) => `รับงาน ${r.job_no} แล้ว${r.needs_driver ? " — ผู้ขนส่งกำหนดคนขับต่อ" : ""}`) : undefined;
       if (d.tqAct) return run(b, () => api.post(`${base}/members/${d.id}/decision`, { action: d.tqAct, note: el.querySelector(`[data-tq-note="${d.id}"]`).value.trim() }), "บันทึกแล้ว");
       if (d.tqSave) {
         const v = (k) => el.querySelector(`[data-tq-${k}="${d.tqSave}"]`).value;
@@ -199,5 +213,5 @@ window.AgroLinkTruckQueue = (() => {
     });
     return { load, home: () => go({ page: "list" }) };
   }
-  return { L, esc, num, dt, badge, errText, codeText, queueInfo, mountOwner };
+  return { L, esc, num, dt, badge, errText, codeText, queueInfo, offersTable, mountOwner };
 })();

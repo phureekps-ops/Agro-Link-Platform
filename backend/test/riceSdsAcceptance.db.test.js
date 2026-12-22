@@ -89,7 +89,7 @@ test('Rice Procurement SDS acceptance: TC-001–TC-016 + ธุรกรรม�
     assert.ok(g.orgs.every((o) => o.name.startsWith('[DEMO]') && /^oidc\|demo-/.test(o.login_code)));
     g.orgs.forEach((o) => { O[o.key] = o.org_id; });
     orgs = g.orgs;
-    assert.equal((await db.query('SELECT count(*)::int AS n FROM procurement.demo_organization')).rows[0].n, 9);
+    assert.equal((await db.query(`SELECT count(*)::int AS n FROM procurement.demo_organization WHERE demo_key NOT LIKE 'td%'`)).rows[0].n, 9); // td_* = ข้อมูลตัวอย่างระบบขนส่ง
     run = await call(ADMIN, 'POST', '/admin/procurement-demo/runs', {}, 201);
     assert.match(run.run_no, /^DEMO-\d{8}-\d{3}$/);
     assert.equal(run.next.key, 'stock');

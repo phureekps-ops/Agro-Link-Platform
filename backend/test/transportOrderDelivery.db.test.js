@@ -52,6 +52,11 @@ test('จัดส่งตอนสั่งซื้อ: จุดรับส
     const txt = await res.text();
     let json; try { json = JSON.parse(txt); } catch { json = txt; }
     assert.equal(res.status, expect, `${method} ${p} → ${res.status} ${String(txt).slice(0, 300)}`);
+    // การเสนองานตามลำดับสิทธิ์ทดสอบใน dispatch.db.test.js — ชุดนี้ทดสอบกระดานงาน จึงข้ามไปกระดานงานทันที
+    if (method === 'POST' && json && json.job_id && json.track_token) {
+      await db.query(`UPDATE logistics.dispatch_offer SET status = 'withdrawn' WHERE job_id = $1 AND status = 'offered'`, [json.job_id]);
+      await db.query(`UPDATE logistics.dispatch_run SET status = 'board', tier = 'national' WHERE job_id = $1 AND status = 'offering'`, [json.job_id]);
+    }
     return json;
   }
   const tag = crypto.randomBytes(3).toString('hex');
