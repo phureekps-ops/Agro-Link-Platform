@@ -16,6 +16,8 @@
      exactly as before, these classes/JS only show/hide which page is
      currently on screen. */
   html, body { height: 100%; }
+  /* พนักงาน (ช่วง 2): ซ่อนปุ่มที่ทำได้เฉพาะบัญชีองค์กร — เซิร์ฟเวอร์ตรวจซ้ำ */
+  .is-staff :is([data-accept], [data-bid], [data-bid-price], [data-bid-note], [data-paid]) { display: none !important; }
   body { margin: 0; }
   .logistics-shell { display: flex; min-height: 100vh; align-items: stretch; }
   .logistics-sidebar {
@@ -76,6 +78,12 @@
           <button type="button" class="logistics-nav-item" data-page="fleet-calendar">🗓️ ปฏิทินรถและคนขับ</button>
           <button type="button" class="logistics-nav-item" data-page="fleet">🚛 ทะเบียนรถบรรทุก/รถพ่วง</button>
           <button type="button" class="logistics-nav-item" data-page="service-area">🗺️ พื้นที่ให้บริการ</button>
+          <button type="button" class="logistics-nav-item" data-page="team">👥 ทีมพนักงาน</button>
+        </div>
+        <div class="logistics-nav-group">
+          <div class="logistics-nav-group-title">คิวรถ</div>
+          <button type="button" class="logistics-nav-item" data-page="truck-queues">🅿️ คิวรถของฉัน</button>
+          <button type="button" class="logistics-nav-item" data-page="queue-owner">📋 คิวที่ฉันดูแล</button>
         </div>
         <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">ตลาดงานขนส่ง</div>
@@ -96,7 +104,7 @@
         </div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
-          <a href="../ricetrade/dashboard.html" class="logout-btn" style="text-decoration:none;">🌾 ขนส่งข้าวสารส่งออก</a>
+          <a href="../ricetrade/dashboard.html" class="logout-btn" data-owner-only style="text-decoration:none;">🌾 ขนส่งข้าวสารส่งออก</a>
           <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
         </div>
       </header>
@@ -137,6 +145,30 @@
         <div class="section-title">🗓️ ปฏิทินรถและคนขับ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รวมงานจากทุกระบบในที่เดียว — รถหนึ่งคันและคนขับหนึ่งคนรับได้หนึ่งงานต่อหนึ่งช่วงเวลา ระบบไม่ให้จัดงานที่เวลาทับกัน · กดที่แถบงานเพื่อดูรายละเอียดหรือเลื่อนเวลา</p>
         <div id="fleetCalendar"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="truck-queues" style="display:none;">
+        <div class="section-title">🅿️ คิวรถของฉัน</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รถหนึ่งคันอยู่ได้หลายคิว และเปิด/ปิดรับงานแยกกันทุกคิว — เวลาที่รถติดงานใช้ปฏิทินเดียวกันทุกคิว จึงไม่ถูกจัดงานซ้อน</p>
+        <div id="truckQueues"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="queue-owner" style="display:none;">
+        <div class="section-title">📋 คิวที่ฉันดูแล</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เปิดคิวรถ รับสมัครรถ จัดลำดับ และดูรถที่พร้อมรับงาน — ทีมงาน AgroLink ตรวจคิวใหม่ก่อนเปิดให้รถสมัคร</p>
+        <div id="queueOwner"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="team" style="display:none;">
+        <div class="section-title">👥 ทีมพนักงาน</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">ให้พนักงานเข้าระบบด้วยบัญชีของตนเอง ทำงานตามบทบาท และประวัติระบุชื่อผู้ทำรายการ</p>
+        <form id="teamForm" class="panel" style="margin-bottom:12px;"><div class="form-grid">
+          <div class="field"><label for="tmName">ชื่อ-นามสกุล</label><input id="tmName" name="full_name" maxlength="120" autocomplete="off" required /></div>
+          <div class="field"><label for="tmNid">เลขบัตรประชาชน (เก็บแบบเข้ารหัส)</label><input id="tmNid" name="national_id" inputmode="numeric" maxlength="17" autocomplete="off" required /></div>
+          <div class="field full"><label for="tmRole">บทบาท</label><select id="tmRole" name="role" required></select></div></div>
+          <button class="btn btn-primary btn-sm" style="width:auto; margin-top:10px;">เพิ่มพนักงาน</button></form>
+        <div id="teamCode"></div>
+        <div id="teamList"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="fleet" style="display:none;">
@@ -417,9 +449,12 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="../js/group-buy-shipment.js"></script>
   <script src="../js/fleet-ui.js"></script>
+  <script src="../js/truck-queue-ui.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/fleet-calendar.js"></script>
   <script src="js/transport-jobs.js"></script>
+  <script src="js/truck-queues.js"></script>
+  <script src="js/team.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>
 </html>

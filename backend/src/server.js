@@ -205,6 +205,8 @@ const lddRouters = require('./routes/ldd');
 // แพ็กเกจพอร์ทัลเกษตรกร ฟรี/Pro/Max (grant_farmer_plans.sql) — ล็อกเมนูตามแพ็กเกจ (402) ก่อน router ของ /farmer และ /insure
 const farmerPlan = require('./lib/farmerPlan');
 const farmerPlanRouters = require('./routes/farmerPlan');
+// ระบบขนส่งรวม ช่วง 2: พนักงานบริษัทขนส่ง (lib/logisticsStaff.js) — ตรวจบทบาทก่อนทุกเส้นทางที่พอร์ทัลขนส่งใช้
+app.use(['/logistics', '/queue-owner', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
 app.use('/farmer/plan', farmerPlanRouters.farmer);
 app.use('/admin', farmerPlanRouters.admin);
 app.use('/farmer', farmerPlan.gate('/farmer'));
@@ -276,6 +278,7 @@ app.use('/admin', require('./routes/adminCoopFees'));
 app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
+app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
@@ -407,6 +410,9 @@ app.use('/dairy-iot', dairyIotRouter);
 app.use('/dairy-gov', dairyGovRouter);
 app.use('/dairy-public', dairyPublicRouter);
 // ระบบขนส่งรวม ช่วง 1 (LG1): ปฏิทินรถ/คนขับ เอกสาร ช่วงไม่ว่าง — ก่อน logisticsRouter
+app.use('/logistics', require('./routes/logisticsTeam'));
+app.use('/logistics/queues', require('./routes/truckQueue').carrier);
+app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/fleet', require('./routes/fleetCalendar'));
 app.use('/logistics', logisticsRouter);
 app.use('/aquaculture', aquacultureRouter);

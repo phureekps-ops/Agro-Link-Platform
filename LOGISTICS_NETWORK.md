@@ -5,7 +5,8 @@
 | ช่วง | เรื่อง | สถานะ |
 |---|---|---|
 | 1 | ทะเบียนกลาง + ปฏิทินจอง | เสร็จ (DEPLOY.md รายการ 83) |
-| 2–5 | คิวรถ · เส้นทางประจำ · จัดสรรงาน · รถสำรองและหลักฐาน | ยังไม่เริ่ม |
+| 2 | คิวรถหลายคิว + ทีมพนักงานบริษัทขนส่ง | เสร็จ (DEPLOY.md รายการ 84) |
+| 3–5 | เส้นทางประจำ · จัดสรรงาน · รถสำรองและหลักฐาน | ยังไม่เริ่ม |
 | 6–8 | หลายจุดส่ง/ศูนย์สหกรณ์ · หัวลาก หาง ตู้ · ข้ามแดนและงานกลับ | ยังไม่เริ่ม |
 | 9–10 | การเงินรวม · เชื่อมคู่ค้า (`/api/v1/logistics`) | ยังไม่เริ่ม |
 
@@ -47,3 +48,43 @@ trigger บนตารางงานเดิมจองและคืนเ
 เวลาทับกันตอบ `409 { "error": "time_conflict", "conflicts": [...] }` ทุกเส้นทาง (รวม API จัดรถเดิม ซึ่งรับ `plan_start_at` / `plan_end_at` เพิ่ม)
 
 ทดสอบ: `backend/test/fleetBooking.db.test.js` (เกณฑ์ O1 O2 O4 O14 และ T03 ส่วนรถกับคนขับ)
+
+## ช่วง 2
+
+**คิวรถ** `logistics.truck_queue` · **รถในคิว** `logistics.truck_queue_member` · **ประวัติ** `logistics.truck_queue_log`
+
+- สถานะคิว: pending (รอทีมงาน) → active ⇄ paused → closed · rejected แก้แล้วส่งใหม่ได้ · คิวที่ทีมงานพัก เจ้าของเปิดเองไม่ได้
+- สถานะรถในคิว: pending → active → suspended / left / removed · rejected
+- สถานะที่ใช้จริง (`logistics.v_truck_queue_member.state`): เพิ่ม `unavailable` (ผู้ขนส่งปิดรับ · รถปิดใช้งาน · คิวพัก) และ `expired` (พ้นวันสิ้นสุด)
+- `ready_now` = state active และไม่มีการจองในปฏิทินขณะนี้ — ช่วง 4 ใช้เลือกรถ
+- ลำดับในคิว: รถสำรองอยู่หลัง → สิทธิ์ 1–9 (เจ้าของคิวตั้ง) → เวลาเข้าแถว (`accepting_since`) · ปิดแล้วเปิดใหม่ = ต่อท้าย
+- รถคันจริงคันเดียวกัน (กุญแจกลางช่วง 1) อยู่ในคิวเดียวกันได้รายการเดียว แม้ขึ้นทะเบียนไว้สองบริษัท
+- เจ้าของคิวเพิ่มรถของตนเองได้ทันที · รถของรายอื่นรออนุมัติ
+- ระดับสิทธิ์ของคิว (ตามสัญญา/ทั่วไป) ทีมงานเป็นผู้ตั้ง
+
+**บทบาทพนักงาน** (`lib/logisticsStaff.js` — เส้นทางนอกรายการ = 403 `staff_permission_denied`)
+
+| บทบาท | ทำได้ |
+|---|---|
+| `logistics.fleet` ผู้จัดการรถ | ทะเบียนรถ/คนขับ ปฏิทิน เอกสาร จัดรถและสถานะงาน สมัคร/เปิด/ปิดรับงานในคิว |
+| `logistics.queue` ผู้ดูแลคิว | อนุมัติรถ จัดลำดับ พัก/เปิดคิว |
+| `logistics.viewer` ดูอย่างเดียว | อ่านข้อมูลรถ งาน และคิว |
+
+บัญชีองค์กรเท่านั้น: รับงาน เสนอราคา การเงิน ค่าสมาชิก ทีม เปิดคิวใหม่และปิดคิวถาวร · บทบาทนี้ยังไม่ใช้กับพอร์ทัลระบบจัดซื้อ (`/ricetrade`)
+
+### API
+
+| เส้นทาง | ใช้ทำ |
+|---|---|
+| `GET /logistics/queues?province&q` · `GET /logistics/queues/mine` | หาคิว · รถของตนทุกคิว |
+| `POST /logistics/queues/:id/apply` | สมัคร `{ vehicle_ids, driver_id?, contact_phone?, note? }` — ตอบผลรายคัน |
+| `POST /logistics/queues/members/:mid/availability` | เปิด/ปิดคิวเดียว `{ accepting, until?, reason? }` |
+| `POST /logistics/queues/vehicles/:vid/availability` | เปิด/ปิดทุกคิวของรถ |
+| `POST /logistics/queues/members/:mid/leave` | ออกจากคิว |
+| `GET/POST /queue-owner/queues` · `PUT /queue-owner/queues/:id` · `POST …/:id/pause\|resume\|close` | เจ้าของคิว |
+| `GET /queue-owner/queues/:id/members?state&start&end` · `GET …/:id/log` | รถในคิว + ว่างในช่วงเวลา · ประวัติ |
+| `POST /queue-owner/members/:mid/decision` · `PUT /queue-owner/members/:mid` | approve/reject/suspend/restore/remove · สิทธิ์และช่วงวันที่ |
+| `/admin/truck-queues/*` | ชุดเดียวกับเจ้าของคิวทุกคิว + approve/reject/reopen + `GET /owners` |
+| `GET /logistics/whoami` · `GET/POST /logistics/team` · `POST …/team/:id/role\|deactivate` | ทีมพนักงาน |
+
+ทดสอบ: `backend/test/truckQueue.db.test.js` (เกณฑ์ O3 M1 M2 O14)

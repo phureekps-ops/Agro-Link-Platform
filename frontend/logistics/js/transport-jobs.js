@@ -11,7 +11,7 @@
   const STATUS = { assigned: ["ได้งานแล้ว — กำหนดรถ/คนขับ", "status-pending"], picked_up: ["รับสินค้าแล้ว", "status-active"], in_transit: ["กำลังขนส่ง", "status-active"],
     delivered: ["ส่งถึงแล้ว", "status-approved"], completed: ["ผู้รับยืนยันแล้ว", "status-approved"], cancelled: ["ผู้เรียกรถยกเลิก", "status-declined"] };
   const NEXT = { assigned: ["picked_up", "✅ รับสินค้าแล้ว"], picked_up: ["in_transit", "🚚 ออกเดินทาง"], in_transit: ["delivered", "📍 ส่งถึงแล้ว"] };
-  const ERR = { job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
+  const ERR = { staff_permission_denied: "บทบาทของท่านทำรายการนี้ไม่ได้ — ติดต่อผู้ดูแลบัญชีองค์กร", job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
     not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง", driver_license_expired: "ใบขับขี่ของคนขับหมดอายุ",
     vehicle_not_assigned: "กำหนดรถและคนขับก่อน", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
     vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง", job_not_active: "งานนี้จบหรือยกเลิกแล้ว",

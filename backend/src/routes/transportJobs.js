@@ -7,6 +7,7 @@ const RD = require('../lib/roadDistance');
 const FB = require('../lib/fleetBooking');
 const FP = require('../lib/freightPricing');
 const PP = require('../lib/promptpay');
+const LS = require('../lib/logisticsStaff');
 
 /**
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
@@ -527,7 +528,7 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
                   driver_opened_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN NULL ELSE driver_opened_at END,
                   plan_start_at = $8, plan_end_at = $9, updated_at = now() WHERE job_id = $1`,
   [j.job_id, vid, did, JSON.stringify(vehicle), JSON.stringify(driver), JSON.stringify(warn), token, plan.start.toISOString(), plan.end.toISOString()]);
-  await event(c, j.job_id, 'vehicle_assigned', `org:${me}`, `${v.license_plate} · ${d.full_name}`);
+  await event(c, j.job_id, 'vehicle_assigned', LS.actor(req), `${v.license_plate} · ${d.full_name}`);
   return { ok: true, vehicle, driver, warnings: warn, driver_token: token, plan_start_at: plan.start, plan_end_at: plan.end };
 }))));
 
@@ -552,7 +553,7 @@ async function applyStatus(c, j, body, actor) {
 router.post('/carrier/jobs/:id/status', route(async (req) => db(req, (c) => txn(c, async () => {
   const me = await carrier(c, req, { provider: true });
   const j = await carrierJob(c, req, str(req.params.id), me);
-  return applyStatus(c, j, req.body, `org:${me}`);
+  return applyStatus(c, j, req.body, LS.actor(req));
 }))));
 
 router.post('/carrier/jobs/:id/driver-link', route(async (req) => db(req, (c) => txn(c, async () => {
@@ -562,7 +563,7 @@ router.post('/carrier/jobs/:id/driver-link', route(async (req) => db(req, (c) =>
   if (!j.driver_id) fail(409, 'vehicle_not_assigned');
   const token = newToken();
   await c.query('UPDATE procurement.transport_job SET driver_token = $2, driver_token_issued_at = now(), driver_opened_at = NULL, updated_at = now() WHERE job_id = $1', [j.job_id, token]);
-  await event(c, j.job_id, 'driver_link', `org:${me}`, 'ออกลิงก์คนขับใหม่');
+  await event(c, j.job_id, 'driver_link', LS.actor(req), 'ออกลิงก์คนขับใหม่');
   return { ok: true, driver_token: token };
 }))));
 

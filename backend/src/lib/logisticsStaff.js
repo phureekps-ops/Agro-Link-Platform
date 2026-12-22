@@ -1,0 +1,78 @@
+/**
+ * พนักงานของบริษัทขนส่ง/เจ้าของคิว (ระบบขนส่งรวม ช่วง 2 — db/grant_logistics_queue_lg2.sql)
+ *   logistics.fleet (ผู้จัดการรถ) · logistics.queue (ผู้ดูแลคิว) · logistics.viewer (ดูอย่างเดียว)
+ *
+ *   gate(prefix)   ต่อหน้าเส้นทางของระบบขนส่ง — มีผลเฉพาะ token พนักงานที่มีบทบาท logistics.* : ตรวจสถานะ + เส้นทางที่บทบาททำได้
+ *                  แล้ววาง req.resolvedStaff ให้ requireAuth แปลงเป็นองค์กรต้นสังกัด · token อื่นผ่านไปตามเดิม
+ *   allowed(role, method, path)   ฟังก์ชันล้วน — path เต็ม เช่น /logistics/vehicles · ไม่อยู่ในรายการ = ทำไม่ได้
+ * งานที่ทำได้เฉพาะบัญชีองค์กร: รับงาน/เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิว
+ */
+const jwt = require('jsonwebtoken');
+
+const ROLES = ['logistics.fleet', 'logistics.queue', 'logistics.viewer'];
+const ROLE_TH = { 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.viewer': 'ดูอย่างเดียว' };
+
+const COMMON = [['GET', /^\/logistics\/(whoami|dashboard)$/]];
+const FLEET_READ = [
+  ['GET', /^\/logistics\/(vehicles|drivers|service-area|shipments|shipments\/[^/]+|empty-legs|empty-legs\/mine)$/],
+  ['GET', /^\/logistics\/shipments\/[^/]+\/tracking$/],
+  ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/queues(\/.*)?$/],
+  ['GET', /^\/transport-network\/carrier\/jobs$/], ['GET', /^\/procurement\/transport\/bookings$/],
+];
+const QUEUE_READ = [['GET', /^\/queue-owner(\/.*)?$/]];
+const RULES = {
+  'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ],
+  'logistics.fleet': [
+    ...COMMON, ...FLEET_READ,
+    ['POST', /^\/logistics\/(vehicles|drivers)(\/[^/]+\/status)?$/], ['PUT', /^\/logistics\/(vehicles|drivers)\/[^/]+$/],
+    ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/queues\/.+$/],
+    ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],
+    ['POST', /^\/transport-network\/carrier\/jobs\/[^/]+\/(assign|status|driver-link)$/],
+    ['POST', /^\/procurement\/(transport\/bookings\/[^/]+\/trips|shipment-trips\/[^/]+\/status|shipment-stops\/[^/]+\/status)$/],
+    ['POST', /^\/storage\/upload$/],
+  ],
+  'logistics.queue': [
+    ...COMMON, ...QUEUE_READ,
+    ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
+    ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
+  ],
+};
+
+function allowed(role, method, path) {
+  const p = path.replace(/\/+$/, '') || '/';
+  return (RULES[role] || []).some(([m, re]) => m === method && re.test(p));
+}
+
+function gate() {
+  return async (req, res, next) => {
+    if (req.resolvedStaff || req.method === 'OPTIONS') return next();
+    const [scheme, token] = (req.get('authorization') || '').split(' ');
+    if (scheme !== 'Bearer' || !token) return next();
+    let payload;
+    try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch (e) { return next(); }
+    if (!payload || payload.subjectType !== 'organization_member' || !payload.subjectId || (payload.typ && payload.typ !== 'access')) return next();
+    try {
+      // eslint-disable-next-line global-require
+      const { withSessionContext, logAccess } = require('../db/pool');
+      const m = await withSessionContext('organization_member', payload.subjectId, async (c) => {
+        const row = (await c.query(
+          `SELECT m.member_id, m.org_id, m.full_name, m.status, sr.role_code FROM identity.organization_member m
+             JOIN identity.subject_role sr ON sr.subject_type = 'organization_member' AND sr.subject_id = m.member_id AND sr.role_code LIKE 'logistics.%'
+            WHERE m.member_id = $1`, [payload.subjectId],
+        )).rows[0];
+        if (row) await logAccess(c, 'read', 'identity.organization_member', row.member_id);
+        return row;
+      });
+      if (!m) return next(); // พนักงานของโมดูลอื่น — พฤติกรรมเดิม
+      if (m.status !== 'Active') return res.status(403).json({ error: 'staff_member_inactive' });
+      if (!allowed(m.role_code, req.method, req.originalUrl.split('?')[0])) return res.status(403).json({ error: 'staff_permission_denied', role_code: m.role_code });
+      req.resolvedStaff = { memberId: m.member_id, orgId: m.org_id, roleCode: m.role_code, name: m.full_name };
+      return next();
+    } catch (err) { return next(err); }
+  };
+}
+
+/** ผู้ทำรายการในประวัติ: พนักงานรายคน หรือบัญชีองค์กร */
+const actor = (req) => (req.actingStaff ? `staff:${req.actingStaff.memberId}` : `org:${req.subject.subjectId}`);
+
+module.exports = { ROLES, ROLE_TH, allowed, gate, actor };

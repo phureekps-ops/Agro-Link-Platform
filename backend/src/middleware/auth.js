@@ -183,6 +183,10 @@ const STAFF_ROLE_TO_BUSINESS_ROLES = {
   'agent.manager': ['ProvincialAgent'],
   'agent.sales': ['ProvincialAgent'],
   'agent.viewer': ['ProvincialAgent'],
+  // ทีมของบริษัทขนส่ง (grant_logistics_queue_lg2.sql) — สิทธิ์ละเอียดตามบทบาทอยู่ใน lib/logisticsStaff.js
+  'logistics.fleet': ['Logistics'],
+  'logistics.queue': ['Logistics'],
+  'logistics.viewer': ['Logistics'],
 };
 
 /**

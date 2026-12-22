@@ -9,6 +9,9 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   overview: "ภาพรวม",
   shipments: "งานขนส่งที่ได้รับมอบหมาย",
   "fleet-calendar": "ปฏิทินรถและคนขับ",
+  "truck-queues": "คิวรถของฉัน",
+  "queue-owner": "คิวที่ฉันดูแล",
+  team: "ทีมพนักงาน",
   fleet: "ทะเบียนรถบรรทุก/รถพ่วง",
   "service-area": "พื้นที่ให้บริการ",
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
@@ -1068,7 +1071,8 @@ async function loadGroupBuyTransport() {
   const badge = document.getElementById("gbTransportBadge");
   try {
     const [list, bookings, vehicles, drivers] = await Promise.all([
-      AgroLinkLogisticsAPI.get("/procurement/transport/announcements"),
+      // พนักงาน (ช่วง 2) เห็นเฉพาะงานที่ได้รับแล้ว — ประกาศ/เสนอราคาเป็นของบัญชีองค์กร
+      AgroLinkLogisticsAPI.get("/procurement/transport/announcements").catch((e) => { if (e.message === "staff_permission_denied") return []; throw e; }),
       AgroLinkLogisticsAPI.get("/procurement/transport/bookings"),
       AgroLinkLogisticsAPI.get("/logistics/vehicles").catch(() => []),
       AgroLinkLogisticsAPI.get("/logistics/drivers").catch(() => []),

@@ -81,6 +81,7 @@ const AgroLinkLogisticsAPI = (() => {
    * the session and bounces back to login. On 403, 'kyb_not_verified' and
    * 'role_not_verified' keep the session alive (a real Logistics-org
    * token, just not yet approved) — everything else bounces back to login.
+   * บัญชีพนักงาน/กติกาธุรกิจ (staff_permission_denied, transport_fee_overdue, …) = แสดงข้อความในหน้า ไม่ออกจากระบบ
    */
   async function request(path, options = {}) {
     const session = getSession();
@@ -101,7 +102,7 @@ const AgroLinkLogisticsAPI = (() => {
     }
     if (res.status === 403) {
       const body = await res.json().catch(() => ({}));
-      if (body.error === "kyb_not_verified" || body.error === "role_not_verified" || body.error === "not_transport_member") {
+      if (["kyb_not_verified", "role_not_verified", "not_transport_member", "staff_permission_denied", "transport_fee_overdue", "transport_membership_required"].includes(body.error)) {
         const err = new Error(body.error);
         err.status = 403;
         err.body = body;

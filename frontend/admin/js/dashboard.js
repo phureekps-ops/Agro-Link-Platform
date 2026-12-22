@@ -31,6 +31,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   commodities: "สินค้า · ความต้องการ · เอกสาร · ราคา",
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "transport-overview": "งานขนส่งทุกระบบ & ตรวจรถ",
+  "truck-queues": "คิวรถ",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",

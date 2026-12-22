@@ -21,6 +21,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   plan: "แพ็กเกจของสหกรณ์",
   machinery: "เรียกใช้เครื่องจักรกลเกษตร",
   "transport-request": "เรียกรถขนส่ง",
+  "queue-owner": "คิวรถของสหกรณ์",
 };
 
 function showCoopPage(pageKey) {
