@@ -1,0 +1,53 @@
+/**
+ * พนักงานประจำสาขาของร้านค้า (ตลาดหลายหมวด ช่วง 1 · grant_market_core_mk1.sql)
+ *   market.manager  สินค้า ล็อต สต๊อก และเสนอราคาของสาขาที่ดูแล (เจ้าของร้านเป็นผู้อนุมัติราคา)
+ *   market.stock    รับของเข้า ปรับยอด กักและปล่อยล็อต
+ *   market.viewer   ดูอย่างเดียว
+ *   gate()  ต่อหน้า /market-seller — แปลง token พนักงานเป็นองค์กรต้นสังกัด (requireAuth) และวาง req.marketBranches = สาขาที่เห็นได้
+ *           บัญชีเจ้าของร้าน (token องค์กร) ผ่านไปตามเดิม = เห็นทุกสาขา
+ * เฉพาะเจ้าของร้าน: สาขา ทีม อนุมัติราคา เปิดขายสินค้า และนำเข้าไฟล์
+ */
+const jwt = require('jsonwebtoken');
+
+const ROLES = ['market.manager', 'market.stock', 'market.viewer'];
+const ROLE_TH = { 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.viewer': 'ดูอย่างเดียว' };
+const STOCK = [['POST', /^\/lots\/receive$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/]];
+const RULES = {
+  'market.viewer': [['POST', /^\/price-check$/]],
+  'market.stock': STOCK,
+  'market.manager': [...STOCK, ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/]],
+};
+const OWNER_ONLY = [/^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/];
+
+function allowed(role, method, path) {
+  const p = path.replace(/\/+$/, '') || '/';
+  if (!RULES[role] || OWNER_ONLY.some((re) => re.test(p))) return false;
+  return method === 'GET' || RULES[role].some(([m, re]) => m === method && re.test(p));
+}
+
+function gate(prefix = '/market-seller') {
+  return async (req, res, next) => {
+    const [scheme, token] = (req.get('authorization') || '').split(' ');
+    if (scheme !== 'Bearer' || !token) return next();
+    let t; try { t = jwt.verify(token, process.env.JWT_SECRET); } catch (e) { return next(); }
+    if (!t || t.subjectType !== 'organization_member' || !t.subjectId || (t.typ && t.typ !== 'access')) return next();
+    try {
+      const { withSessionContext, logAccess } = require('../db/pool'); // eslint-disable-line global-require
+      const m = await withSessionContext('organization_member', t.subjectId, async (c) => {
+        const r = (await c.query(
+          `SELECT m.member_id, m.org_id, m.full_name, m.status, sr.role_code, ARRAY(SELECT s.branch_id::text FROM market.branch_staff s WHERE s.member_id = m.member_id) AS branches
+             FROM identity.organization_member m JOIN identity.subject_role sr ON sr.subject_type = 'organization_member' AND sr.subject_id = m.member_id AND sr.role_code LIKE 'market.%'
+            WHERE m.member_id = $1`, [t.subjectId])).rows[0];
+        if (r) await logAccess(c, 'read', 'identity.organization_member', r.member_id);
+        return r;
+      });
+      if (!m) return res.status(403).json({ error: 'staff_role_not_allowed' });
+      if (m.status !== 'Active') return res.status(403).json({ error: 'staff_member_inactive' });
+      if (!allowed(m.role_code, req.method, req.originalUrl.split('?')[0].slice(prefix.length))) return res.status(403).json({ error: 'staff_permission_denied', role_code: m.role_code });
+      req.resolvedStaff = { memberId: m.member_id, orgId: m.org_id, roleCode: m.role_code, name: m.full_name };
+      req.marketBranches = m.branches;
+      return next();
+    } catch (err) { return next(err); }
+  };
+}
+module.exports = { ROLES, ROLE_TH, allowed, gate };

@@ -121,6 +121,7 @@
           <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-market"><span>🛒 ตลาดและประมูล</span><span class="admin-nav-group-count" hidden></span></button>
           <div class="admin-nav-list" id="adminNav-market">
             <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
+            <button type="button" class="admin-nav-item" data-page="market-setup">🗂️ หมวดสินค้า &amp; เปิดตลาด</button>
             <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
             <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
             <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
@@ -1081,6 +1082,14 @@
     <div id="marketApprovalAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="market-setup" style="display:none;">
+    <div class="section-title">🗂️ หมวดสินค้าและการเปิดตลาด</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
+      ตลาดหลายหมวด: กำหนดช่องที่ผู้ขายต้องกรอกในแต่ละหมวด แล้วเปิดขายทีละจังหวัดหรือสาขา ทุกหมวดปิดไว้ก่อนจนกว่าจะกดเปิด · หน้าสั่งซื้อของผู้ซื้อยังไม่มีในช่วงนี้ ผู้ขายเตรียมสินค้าไว้ก่อนได้ · ตลาดปัจจัยการผลิตเดิมไม่เกี่ยวกับหน้านี้
+    </p>
+    <div id="marketSetup"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="group-buys" style="display:none;">
     <p style="font-size:13px; color:var(--gray-500); margin:0 0 16px;">
       สหกรณ์เปิดรอบและเข้าร่วมกันเองในพอร์ทัลสหกรณ์ — หน้าที่ของทีมงาน AgroLink คือ เมื่อรอบใดปิดรับสมัคร (ถึงกำหนดเวลา หรือยอดรวมถึงขั้นต่ำที่ตั้งไว้แล้ว)
@@ -1654,6 +1663,7 @@
   <script src="js/transport-pricing.js"></script>
   <script src="js/provincial-agents.js"></script>
   <script src="js/share-policy.js"></script>
+  <script src="js/market-setup.js"></script>
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/region-changes.js"></script>

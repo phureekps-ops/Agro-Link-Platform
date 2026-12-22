@@ -308,5 +308,5 @@
     });
   }
 
-  window.AgroLinkOrderDelivery = { checkout, confirmOrder, block, bind, pickupPoint, errText, MODE };
+  window.AgroLinkOrderDelivery = { checkout, confirmOrder, block, bind, pickupPoint, pinMap, errText, MODE };
 }());

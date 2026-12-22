@@ -86,8 +86,11 @@ function effective(p, s, now = Date.now()) {
     readonly_tier: read, product_limit: s.limits[tier], features };
 }
 
-/** สินค้าที่เปิดขายอยู่ */
-const activeProducts = async (c, orgId) => Number((await c.query('SELECT count(*) AS n FROM marketplace.product_listing WHERE org_id = $1 AND is_active', [orgId])).rows[0].n);
+/** สินค้าที่เปิดขายอยู่ — แค็ตตาล็อกเดิม + ตลาดหลายหมวด (grant_market_core_mk1.sql) */
+const activeProducts = async (c, orgId) => {
+  const mk = (await c.query(`SELECT to_regclass('market.product') IS NOT NULL AS ok`)).rows[0].ok;
+  return Number((await c.query(`SELECT (SELECT count(*) FROM marketplace.product_listing WHERE org_id = $1 AND is_active)${mk ? ` + (SELECT count(*) FROM market.product WHERE org_id = $1 AND status = 'active')` : ''} AS n`, [orgId])).rows[0].n);
+};
 
 /** ตรวจโควตาก่อนเพิ่ม/เปิดขายสินค้า (ไม่ใช่ประเภทผู้จำหน่าย = ไม่จำกัด) */
 async function assertProductQuota(c, orgId, adding = 1) {

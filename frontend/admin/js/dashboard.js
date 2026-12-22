@@ -25,6 +25,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   agrimap: "น้ำ/ความเสี่ยงภูมิอากาศ (Agri-Map)",
   "featured-listings": "รายการแนะนำ",
   "market-approvals": "อนุมัติเปิดตลาดประมูล",
+  "market-setup": "หมวดสินค้าและเปิดตลาด",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",

@@ -1,0 +1,397 @@
+const express = require('express');
+const crypto = require('crypto');
+
+const { withSessionContext, logAccess } = require('../db/pool');
+const { requireAuth, requireOrganization } = require('../middleware/auth');
+const { wrap, txn } = require('../lib/logisticsCommon');
+const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
+const { cleanPoint } = require('../lib/roadDistance');
+const { buildXlsx } = require('../lib/xlsx');
+const { readTable } = require('../lib/xlsxRead');
+const nationalIdLib = require('../lib/nationalId');
+const media = require('../lib/media');
+const SP = require('../lib/supplierPlan');
+const MS = require('../lib/marketStaff');
+const M = require('../lib/marketCore');
+
+/**
+ * ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql) · mount ที่ /market-seller
+ *   ผู้เรียก: บัญชีผู้จำหน่ายที่ยืนยันแล้ว (บทบาท InputSupplier) = เจ้าของร้าน · พนักงานประจำสาขา (lib/marketStaff.js) = เฉพาะสาขาของตน
+ *   GET  /me                              ร้าน สาขา หมวดที่ใช้ได้ สิทธิ์ และราคาที่รออนุมัติ
+ *   POST /branches · PUT /branches/:id    สาขา · GET/POST /team · PUT /team/:id · POST /team/:id/deactivate
+ *   GET/POST /products · GET/PUT /products/:id · POST /products/:id/status|photo|prices · PUT /products/:id/branches
+ *   GET  /lots · POST /lots/receive · POST /lots/:id/adjust|damage|hold|release · GET /lots/:id/moves
+ *   GET  /prices/pending · POST /prices/:id/approve|reject|cancel · POST /price-check
+ *   GET  /import/template.xlsx · POST /import { category_code, file_base64, dry_run } · GET /log · GET /buyers?q=
+ * ทุกคำสั่ง SQL จำกัดด้วย org_id ของผู้เรียก และสาขาของพนักงาน — ของร้านอื่นหรือสาขาอื่นตอบ 404 เหมือนไม่มีอยู่
+ */
+const router = express.Router();
+router.use(requireAuth, requireOrganization);
+
+const { fail, bad, str, num, text } = M;
+const MAX_BRANCH = 200; const MAX_STAFF = 60; const MAX_ROWS = 500;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const who = (req) => (req.actingStaff ? `staff:${req.actingStaff.memberId}` : `org:${req.subject.subjectId}`);
+const needOwner = (req) => { if (req.actingStaff) fail(403, 'staff_permission_denied'); };
+
+/** fn(c, me, ctx) — ctx.branches = null เมื่อเป็นเจ้าของร้าน (ทุกสาขา) */
+const db = (req, fn, { tx = false } = {}) => withSessionContext('organization', req.subject.subjectId, async (c) => {
+  const me = req.subject.subjectId;
+  const o = (await c.query(`SELECT o.org_name, o.kyb_status, (SELECT r.status FROM identity.organization_role r WHERE r.org_id = o.org_id AND r.role_type = 'InputSupplier') AS role FROM identity.organization o WHERE o.org_id = $1`, [me])).rows[0];
+  if (!o) fail(403, 'input_supplier_subject_required');
+  if (o.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { kyb_status: o.kyb_status, org_name: o.org_name });
+  if (o.role !== 'Verified') fail(403, 'role_not_verified', { role_type: 'InputSupplier', role_status: o.role, org_name: o.org_name });
+  const ctx = { orgName: o.org_name, branches: req.actingStaff ? req.marketBranches || [] : null, actor: who(req) };
+  try { return tx ? await txn(c, () => fn(c, me, ctx)) : await fn(c, me, ctx); } catch (e) { if (e instanceof SP.PlanError) fail(e.status, e.body.error, e.body); throw e; }
+});
+const read = (fn) => wrap((req) => db(req, (c, me, x) => fn(c, me, x, req)));
+const write = (fn, code = 200) => wrap((req) => db(req, async (c, me, x) => { const r = await fn(c, me, x, req, req.body || {}); await logAccess(c, 'write', 'market', me); return r; }, { tx: true }), code);
+
+async function branchOf(c, me, x, id, { lock = '' } = {}) {
+  const b = M.isUuid(id) && (!x.branches || x.branches.includes(str(id))) ? (await c.query(`SELECT * FROM market.branch WHERE branch_id = $1 AND org_id = $2 ${lock}`, [str(id), me])).rows[0] : null;
+  return b || fail(404, 'branch_not_found');
+}
+/** พนักงานเห็นสินค้าที่ขายในสาขาของตนเท่านั้น */
+async function productOf(c, me, x, id, { lock = false, edit = false } = {}) {
+  const p = M.isUuid(id) ? (await c.query(
+    `SELECT p.*, k.name_th AS category_name, k.required_docs, s.revision, s.fields, s.units, s.track_lots, s.track_expiry, s.status AS schema_status
+       FROM market.product p JOIN market.category k USING (category_code) JOIN market.category_schema s ON s.schema_id = p.schema_id
+      WHERE p.product_id = $1 AND p.org_id = $2 AND ($3::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.product_branch pb WHERE pb.product_id = p.product_id AND pb.branch_id = ANY($3::uuid[]))) ${lock ? 'FOR UPDATE OF p' : ''}`, [str(id), me, x.branches])).rows[0] : null;
+  if (!p) fail(404, 'product_not_found');
+  // ผู้จัดการสาขาแก้ได้เฉพาะสินค้าที่ขายในสาขาของตนทั้งหมด — สินค้าที่ใช้ร่วมกับสาขาอื่นเป็นของเจ้าของร้าน
+  if (edit && x.branches && (await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND NOT branch_id = ANY($2::uuid[])', [p.product_id, x.branches])).rowCount) fail(403, 'shared_product');
+  return p;
+}
+const schemaNow = async (c, code) => (await c.query(`SELECT s.*, k.name_th AS category_name, k.required_docs FROM market.category_schema s JOIN market.category k USING (category_code) WHERE s.category_code = $1 AND s.status = 'published'`, [str(code)])).rows[0] || bad('category_code');
+const needVersion = (row, v) => { if (v !== undefined && Number(v) !== row.version) fail(409, 'version_conflict', { version: row.version }); };
+
+// ------------------------------------------------------------------ ร้านและสาขา
+const BRANCH_COLS = `b.branch_id, b.branch_code, b.name, b.address, b.province_code, b.lat, b.lng, b.contact_name, b.contact_phone, b.service_provinces, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to,
+  to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.status, b.version`;
+const branchOut = (b) => ({ ...b, lat: Number(b.lat), lng: Number(b.lng), province: TH_PROVINCE_NAME[b.province_code] || b.province_code });
+const branchList = async (c, me, x) => (await c.query(
+  `SELECT ${BRANCH_COLS}, (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = b.branch_id AND pb.selling AND p.status = 'active') AS products,
+          (SELECT count(*)::int FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE s.branch_id = b.branch_id AND m.status = 'Active') AS staff
+     FROM market.branch b WHERE b.org_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
+
+router.get('/me', read(async (c, me, x, req) => {
+  const branches = await branchList(c, me, x);
+  const cats = (await c.query(
+    `SELECT k.category_code, k.group_code, k.name_th, k.description, k.required_docs, s.schema_id, s.revision, s.fields, s.units, s.track_lots, s.track_expiry,
+            ARRAY(SELECT b.branch_id FROM market.branch b WHERE b.org_id = $1 AND market.is_open(k.category_code, b.branch_id)) AS open_branches
+       FROM market.category k JOIN market.category_schema s ON s.category_code = k.category_code AND s.status = 'published' ORDER BY k.sort_order, k.name_th`, [me])).rows;
+  const docs = await M.missingDocs(c, me, Object.keys(M.DOC_TH));
+  const s = req.actingStaff; let quota = null;
+  if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
+  const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
+  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS,
+    categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
+    pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
+    pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
+}));
+
+function readBranch(b) {
+  const code = str(b.branch_code).toUpperCase(); if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code)) bad('branch_code');
+  const province = str(b.province_code); if (!TH_PROVINCE_NAME[province]) bad('province_code');
+  const pt = cleanPoint(b); if (!pt) bad('lat');
+  const phone = str(b.contact_phone).replace(/[\s-]/g, ''); if (!/^\+?[0-9]{9,12}$/.test(phone)) bad('contact_phone');
+  const area = Array.isArray(b.service_provinces) ? [...new Set(b.service_provinces.map(str))] : []; if (area.some((p) => !TH_PROVINCE_NAME[p])) bad('service_provinces');
+  const days = b.open_days === undefined ? [0, 1, 2, 3, 4, 5, 6] : (Array.isArray(b.open_days) ? [...new Set(b.open_days.map(Number))].sort() : []); if (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) bad('open_days');
+  const time = (k) => { const v = str(b[k]); if (v && !HHMM.test(v)) bad(k); return v || null; };
+  const from = time('open_from'); const to = time('open_to'); if (Boolean(from) !== Boolean(to)) bad(from ? 'open_to' : 'open_from');
+  const status = str(b.status) || 'active'; if (!['active', 'paused', 'closed'].includes(status)) bad('status');
+  return [code, text(b.name, 'name', 2, 120), text(b.address, 'address', 2, 500), province, pt.lat, pt.lng, text(b.contact_name, 'contact_name', 2, 120), phone, area, days, from, to, time('cutoff_time'), status];
+}
+const dupBranch = (e) => { if (e.code === '23505') fail(409, 'branch_code_used'); throw e; };
+router.post('/branches', write(async (c, me, x, req, b) => {
+  needOwner(req); const v = readBranch(b);
+  await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_branch:' || $1::text))`, [me]);
+  if ((await c.query('SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1', [me])).rows[0].n >= MAX_BRANCH) fail(409, 'branch_limit', { max: MAX_BRANCH });
+  const r = (await c.query(`INSERT INTO market.branch AS b (org_id, branch_code, name, address, province_code, lat, lng, contact_name, contact_phone, service_provinces, open_days, open_from, open_to, cutoff_time, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${BRANCH_COLS}`, [me, ...v]).catch(dupBranch)).rows[0];
+  await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: 'created', detail: { name: r.name }, actor: x.actor });
+  return branchOut(r);
+}, 201));
+router.put('/branches/:id', write(async (c, me, x, req, b) => {
+  needOwner(req); const old = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); needVersion(old, b.expected_version); const v = readBranch(b);
+  const r = (await c.query(`UPDATE market.branch AS b SET branch_code = $2, name = $3, address = $4, province_code = $5, lat = $6, lng = $7, contact_name = $8, contact_phone = $9, service_provinces = $10, open_days = $11, open_from = $12, open_to = $13,
+     cutoff_time = $14, status = $15, version = version + 1, updated_at = now() WHERE branch_id = $1 RETURNING ${BRANCH_COLS}`, [old.branch_id, ...v]).catch(dupBranch)).rows[0];
+  await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: old.status !== r.status ? `status_${r.status}` : 'updated', detail: { name: r.name }, actor: x.actor });
+  return branchOut(r);
+}));
+
+// ------------------------------------------------------------------ ทีม
+async function readTeam(c, me, b) {
+  const role = str(b.role_code); if (!MS.ROLES.includes(role)) bad('role_code');
+  const ids = Array.isArray(b.branch_ids) ? [...new Set(b.branch_ids.map(str))] : []; if (!ids.length || ids.some((i) => !M.isUuid(i))) bad('branch_ids');
+  if ((await c.query('SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1 AND branch_id = ANY($2::uuid[])', [me, ids])).rows[0].n !== ids.length) bad('branch_ids');
+  return { role, ids };
+}
+async function setTeam(c, id, { role, ids }) {
+  await c.query('SELECT identity.set_market_staff_role($1, $2)', [id, role]); await c.query('DELETE FROM market.branch_staff WHERE member_id = $1', [id]);
+  await c.query('INSERT INTO market.branch_staff (member_id, branch_id) SELECT $1, unnest($2::uuid[])', [id, ids]);
+}
+const staffOf = async (c, me, id) => (M.isUuid(id) ? (await c.query(`SELECT m.member_id, m.full_name, m.status FROM identity.organization_member m WHERE m.member_id = $1 AND m.org_id = $2
+   AND EXISTS (SELECT 1 FROM identity.subject_role r WHERE r.subject_type = 'organization_member' AND r.subject_id = m.member_id AND r.role_code LIKE 'market.%') FOR UPDATE`, [id, me])).rows[0] : null) || fail(404, 'staff_not_found');
+router.get('/team', read(async (c, me, x, req) => {
+  needOwner(req);
+  const team = (await c.query(`SELECT m.member_id, m.full_name, m.status, r.role_code, ARRAY(SELECT s.branch_id FROM market.branch_staff s WHERE s.member_id = m.member_id) AS branch_ids FROM identity.organization_member m
+     JOIN identity.subject_role r ON r.subject_type = 'organization_member' AND r.subject_id = m.member_id AND r.role_code LIKE 'market.%' WHERE m.org_id = $1 ORDER BY (m.status = 'Active') DESC, m.created_at`, [me])).rows;
+  await logAccess(c, 'read', 'identity.organization_member', null);
+  return { team: team.map((t) => ({ ...t, role_th: MS.ROLE_TH[t.role_code] })), roles: MS.ROLES.map((r) => ({ role_code: r, role_th: MS.ROLE_TH[r] })), max: MAX_STAFF };
+}));
+router.post('/team', write(async (c, me, x, req, b) => {
+  needOwner(req); const name = text(b.full_name, 'full_name', 3, 120); const nid = str(b.national_id).replace(/\D/g, ''); if (nid.length !== 13) bad('national_id'); const t = await readTeam(c, me, b);
+  await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_team:' || $1::text))`, [me]);
+  if ((await c.query(`SELECT count(DISTINCT s.member_id)::int AS n FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE m.org_id = $1 AND m.status = 'Active'`, [me])).rows[0].n >= MAX_STAFF) fail(409, 'team_limit', { max: MAX_STAFF });
+  if ((await c.query(`SELECT 1 FROM identity.organization_member WHERE org_id = $1 AND national_id_hash = ANY($2::text[]) AND status = 'Active' AND auth_subject_id IS NOT NULL`, [me, nationalIdLib.candidates(nid)])).rowCount) fail(409, 'staff_exists');
+  const h = nationalIdLib.hash(nid); const login = `oidc|staff-${crypto.randomUUID()}`;
+  const id = (await c.query(`INSERT INTO identity.organization_member (org_id, full_name, national_id_hash, role_in_org, auth_subject_id, status) VALUES ($1, $2, $3, 'Staff', $4, 'Active') RETURNING member_id`, [me, name, h.hash, login])).rows[0].member_id;
+  await nationalIdLib.markVersion(c, 'identity.organization_member', id, h.v); await setTeam(c, id, t);
+  await M.log(c, { org: me, subject: 'staff', id, action: 'added', detail: { name, role: t.role }, actor: x.actor });
+  return { member_id: id, login_code: login, role_code: t.role };
+}, 201));
+router.put('/team/:id', write(async (c, me, x, req, b) => {
+  needOwner(req); const s = await staffOf(c, me, req.params.id); if (s.status !== 'Active') fail(409, 'staff_inactive'); const t = await readTeam(c, me, b); await setTeam(c, s.member_id, t);
+  await M.log(c, { org: me, subject: 'staff', id: s.member_id, action: 'updated', detail: { name: s.full_name, role: t.role }, actor: x.actor }); return { ok: true };
+}));
+router.post('/team/:id/deactivate', write(async (c, me, x, req) => {
+  needOwner(req); const s = await staffOf(c, me, req.params.id); await c.query('SELECT identity.deactivate_staff_member($1)', [s.member_id]);
+  await M.log(c, { org: me, subject: 'staff', id: s.member_id, action: 'deactivated', detail: { name: s.full_name }, actor: x.actor }); return { ok: true };
+}));
+
+// ------------------------------------------------------------------ สินค้า
+const specError = (errors) => fail(400, 'invalid_spec', { errors });
+function readProduct(b, s) {
+  const sku = str(b.sku); if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/.test(sku)) bad('sku');
+  const unit = str(b.unit); if (!s.units.includes(unit)) bad('unit', { valid: s.units });
+  const base = text(b.base_unit, 'base_unit', 0, 30); const factor = num(b.pack_factor, 'pack_factor', { above: true, required: Boolean(base) }); if (factor !== null && !base) bad('base_unit');
+  const { spec, errors } = M.checkSpec(s.fields, b.spec); if (errors.length) specError(errors);
+  return { sku, name: text(b.name, 'name', 2, 200), brand: text(b.brand, 'brand', 0, 100), description: text(b.description, 'description', 0, 2000), spec, unit, base, factor, weight: num(b.weight_kg, 'weight_kg', { above: true, required: false }) };
+}
+const dupSku = (e) => { if (e.code === '23505') fail(409, 'sku_used'); throw e; };
+async function insertProduct(c, me, x, s, p, branchIds) {
+  const id = (await c.query(`INSERT INTO market.product (org_id, category_code, schema_id, sku, name, brand, description, spec, unit, base_unit, pack_factor, weight_kg, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING product_id`,
+    [me, s.category_code, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, x.actor]).catch(dupSku)).rows[0].product_id;
+  if (branchIds.length) await c.query('INSERT INTO market.product_branch (product_id, branch_id, org_id) SELECT $1, unnest($2::uuid[]), $3', [id, branchIds, me]);
+  return id;
+}
+router.get('/products', read(async (c, me, x, req) => {
+  const q = str(req.query.q).slice(0, 80); const st = str(req.query.status); const br = str(req.query.branch_id); if (br) await branchOf(c, me, x, br);
+  const rows = (await c.query(
+    `SELECT p.product_id, p.sku, p.name, p.brand, p.unit, p.status, p.photo_url, p.category_code, k.name_th AS category_name, p.updated_at,
+            (SELECT json_agg(json_build_object('branch_id', b.branch_id, 'name', b.name, 'available', market.available(p.product_id, b.branch_id), 'low', pb.low_stock IS NOT NULL AND market.available(p.product_id, b.branch_id) <= pb.low_stock, 'blockers', ${M.BLOCK_SQL}) ORDER BY b.branch_code)
+               FROM market.product_branch pb JOIN market.branch b ON b.branch_id = pb.branch_id WHERE pb.product_id = p.product_id AND b.status <> 'closed' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) AND ($6 = '' OR b.branch_id::text = $6)) AS branches,
+            (SELECT min(t.unit_price) FROM market.price_set s JOIN market.price_tier t USING (price_set_id) WHERE s.product_id = p.product_id AND s.audience = 'general' AND s.status = 'active' AND s.valid @> now() AND ($2::uuid[] IS NULL OR s.branch_id IS NULL OR s.branch_id = ANY($2::uuid[]))) AS price_from
+       FROM market.product p JOIN market.category k USING (category_code)
+      WHERE p.org_id = $1 AND ($3 = '' OR p.name ILIKE '%' || $3 || '%' OR p.sku ILIKE '%' || $3 || '%') AND ($4 = '' OR p.category_code = $4) AND (CASE WHEN $5 = '' THEN p.status <> 'archived' ELSE p.status = $5 END)
+        AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.product_branch z WHERE z.product_id = p.product_id AND z.branch_id = ANY($2::uuid[]))) AND ($6 = '' OR EXISTS (SELECT 1 FROM market.product_branch z WHERE z.product_id = p.product_id AND z.branch_id::text = $6))
+      ORDER BY p.updated_at DESC LIMIT 300`, [me, x.branches, q.replace(/[\\%_]/g, '\\$&'), str(req.query.category_code), st, br])).rows;
+  return { products: rows.map((r) => ({ ...r, price_from: r.price_from === null ? null : Number(r.price_from), branches: r.branches || [] })) };
+}));
+const PRICE_COLS = `s.price_set_id, s.product_id, s.branch_id, b.name AS branch_name, s.audience, s.group_code, s.buyer_org_id, o.org_name AS buyer_name, s.contract_ref, lower(s.valid) AS starts_at, upper(s.valid) AS ends_at, s.status, s.note, s.created_at, s.decided_at,
+  s.created_by LIKE 'staff:%' AS by_staff, (SELECT json_agg(json_build_object('min_qty', t.min_qty, 'unit_price', t.unit_price) ORDER BY t.min_qty) FROM market.price_tier t WHERE t.price_set_id = s.price_set_id) AS tiers`;
+const PRICE_FROM = 'market.price_set s JOIN market.product p USING (product_id) LEFT JOIN market.branch b ON b.branch_id = s.branch_id LEFT JOIN identity.organization o ON o.org_id = s.buyer_org_id';
+const prices = async (c, me, x, id) => (await c.query(`SELECT ${PRICE_COLS}, (s.status = 'active' AND s.valid @> now()) AS now_on FROM ${PRICE_FROM} WHERE p.org_id = $1 AND s.product_id = $2 AND ($3::uuid[] IS NULL OR s.branch_id IS NULL OR s.branch_id = ANY($3::uuid[]))
+   ORDER BY (s.status = 'proposed') DESC, (s.status = 'active' AND (upper(s.valid) IS NULL OR upper(s.valid) > now())) DESC, s.audience, lower(s.valid) DESC LIMIT 60`, [me, id, x.branches])).rows;
+const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand, l.reserved, l.status, l.hold_reason, (l.expires_on - (now() AT TIME ZONE 'Asia/Bangkok')::date) AS days_left`;
+const lotOut = (l) => ({ ...l, on_hand: Number(l.on_hand), reserved: Number(l.reserved), expired: l.days_left !== null && l.days_left < 0, available: l.status === 'ok' && (l.days_left === null || l.days_left >= 0) ? Math.round((l.on_hand - l.reserved) * 1000) / 1000 : 0 });
+async function detail(c, me, x, id) {
+  const p = await productOf(c, me, x, id);
+  const branches = (await c.query(`SELECT b.branch_id, b.branch_code, b.name, b.province_code, pb.selling, pb.min_qty, pb.step_qty, pb.max_qty, pb.low_stock, market.available(p.product_id, b.branch_id) AS available, ${M.BLOCK_SQL} AS blockers
+     FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k USING (category_code) WHERE p.product_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY b.branch_code`, [p.product_id, x.branches])).rows;
+  const newer = p.schema_status === 'published' ? null : (await c.query(`SELECT revision, fields, units, track_lots, track_expiry FROM market.category_schema WHERE category_code = $1 AND status = 'published'`, [p.category_code])).rows[0] || null;
+  const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
+  const { org_id: _o, created_by: _c, ...out } = p;
+  return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
+    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id) };
+}
+router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
+router.post('/products', write(async (c, me, x, req, b) => {
+  const s = await schemaNow(c, b.category_code); const p = readProduct(b, s);
+  const ids = x.branches || (Array.isArray(b.branch_ids) ? [...new Set(b.branch_ids.map(str))] : []); for (const i of ids) await branchOf(c, me, x, i); // eslint-disable-line no-await-in-loop
+  if (x.branches && !ids.length) fail(403, 'no_branch');
+  const id = await insertProduct(c, me, x, s, p, ids); await M.log(c, { org: me, subject: 'product', id, action: 'created', detail: { sku: p.sku, name: p.name }, actor: x.actor });
+  return detail(c, me, x, id);
+}, 201));
+router.put('/products/:id', write(async (c, me, x, req, b) => {
+  const old = await productOf(c, me, x, req.params.id, { lock: true, edit: true }); needVersion(old, b.expected_version); if (old.status === 'archived') fail(409, 'product_archived');
+  const s = await schemaNow(c, old.category_code); const p = readProduct({ ...b, sku: b.sku === undefined ? old.sku : b.sku }, s); // บันทึกใหม่ = ใช้แบบฟอร์มรุ่นล่าสุด
+  // หน่วยขายผูกกับสต๊อกและราคาที่ตั้งไว้ — มีของหรือราคาแล้วเปลี่ยนไม่ได้
+  if (p.unit !== old.unit && (await c.query(`SELECT 1 FROM market.lot WHERE product_id = $1 UNION ALL SELECT 1 FROM market.price_set WHERE product_id = $1 AND status IN ('active', 'proposed') LIMIT 1`, [old.product_id])).rowCount) fail(409, 'unit_in_use');
+  await c.query('UPDATE market.product SET schema_id = $2, sku = $3, name = $4, brand = $5, description = $6, spec = $7, unit = $8, base_unit = $9, pack_factor = $10, weight_kg = $11, version = version + 1, updated_at = now() WHERE product_id = $1',
+    [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight]).catch(dupSku);
+  await M.log(c, { org: me, subject: 'product', id: old.product_id, action: 'updated', detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, old.product_id);
+}));
+router.post('/products/:id/photo', write(async (c, me, x, req, b) => {
+  const p = await productOf(c, me, x, req.params.id, { lock: true, edit: true });
+  let url; try { url = await media.acceptImage(c, b.photo, { ownerOrgId: me, source: 'market.product', req }); } catch (e) { if (e.expose) fail(400, e.expose.error); throw e; }
+  if (url && url.length > 1500000) fail(400, 'photo_too_large');
+  await c.query('UPDATE market.product SET photo_url = $2, updated_at = now() WHERE product_id = $1', [p.product_id, url]); return { photo_url: url };
+}));
+router.post('/products/:id/status', write(async (c, me, x, req, b) => {
+  needOwner(req); const p = await productOf(c, me, x, req.params.id, { lock: true }); const to = str(b.status);
+  if (!({ draft: ['active', 'archived'], active: ['paused', 'archived'], paused: ['active', 'archived'], archived: ['paused'] })[p.status].includes(to)) fail(409, 'status_not_allowed', { status: p.status });
+  if (to === 'active') {
+    const miss = await M.missingDocs(c, me, p.required_docs); if (miss.length) fail(422, 'docs_missing', { docs: miss, doc_names: miss.map((d) => M.DOC_TH[d]) });
+    const now = await schemaNow(c, p.category_code); const { errors } = M.checkSpec(now.fields, p.spec); if (errors.length) fail(422, 'form_changed', { errors, revision: now.revision });
+    if (!(await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND selling', [p.product_id])).rowCount) fail(422, 'no_branch');
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_quota:' || $1::text))`, [me]); await SP.assertProductQuota(c, me, 1);
+  }
+  if (to === 'archived' && Number((await c.query('SELECT COALESCE(sum(reserved), 0) AS n FROM market.lot WHERE product_id = $1', [p.product_id])).rows[0].n) > 0) fail(409, 'stock_reserved');
+  await c.query('UPDATE market.product SET status = $2, version = version + 1, updated_at = now() WHERE product_id = $1', [p.product_id, to]);
+  await M.log(c, { org: me, subject: 'product', id: p.product_id, action: `status_${to}`, detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, p.product_id);
+}));
+router.put('/products/:id/branches', write(async (c, me, x, req, b) => {
+  const p = await productOf(c, me, x, req.params.id, { lock: true }); const list = Array.isArray(b.branches) ? b.branches : []; if (!list.length || list.length > MAX_BRANCH) bad('branches');
+  for (const v of list) {
+    /* eslint-disable no-await-in-loop */
+    const br = await branchOf(c, me, x, v && v.branch_id); const min = num(v.min_qty ?? 1, 'min_qty', { above: true }); const step = num(v.step_qty ?? 1, 'step_qty', { above: true }); const max = num(v.max_qty, 'max_qty', { above: true, required: false }); if (max !== null && max < min) bad('max_qty');
+    await c.query(`INSERT INTO market.product_branch (product_id, branch_id, org_id, selling, min_qty, step_qty, max_qty, low_stock) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (product_id, branch_id) DO UPDATE SET selling = EXCLUDED.selling, min_qty = EXCLUDED.min_qty, step_qty = EXCLUDED.step_qty, max_qty = EXCLUDED.max_qty, low_stock = EXCLUDED.low_stock, updated_at = now()`,
+    [p.product_id, br.branch_id, me, v.selling !== false, min, step, max, num(v.low_stock, 'low_stock', { required: false })]);
+    /* eslint-enable no-await-in-loop */
+  }
+  await c.query('UPDATE market.product SET updated_at = now() WHERE product_id = $1', [p.product_id]);
+  await M.log(c, { org: me, subject: 'product', id: p.product_id, action: 'branches', detail: { name: p.name, count: list.length }, actor: x.actor }); return detail(c, me, x, p.product_id);
+}));
+
+// ------------------------------------------------------------------ ล็อตและสต๊อก
+router.get('/lots', read(async (c, me, x, req) => {
+  const br = str(req.query.branch_id); if (br) await branchOf(c, me, x, br); const state = str(req.query.state);
+  const rows = (await c.query(`SELECT ${LOT_COLS}, p.name AS product_name, p.sku, p.unit, b.name AS branch_name FROM market.lot l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id
+     WHERE p.org_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND ($3 = '' OR l.branch_id::text = $3)
+       AND (CASE $4 WHEN 'hold' THEN l.status = 'hold' WHEN 'expiring' THEN l.on_hand > 0 AND l.expires_on <= (now() AT TIME ZONE 'Asia/Bangkok')::date + 7 WHEN 'all' THEN true ELSE l.on_hand > 0 END)
+     ORDER BY l.expires_on NULLS LAST, l.updated_at DESC LIMIT 300`, [me, x.branches, br, state])).rows;
+  return { lots: rows.map(lotOut) };
+}));
+async function lotOf(c, me, x, id, lock = true) {
+  const l = M.isUuid(id) ? (await c.query(`SELECT l.*, p.name AS product_name, p.unit FROM market.lot l JOIN market.product p USING (product_id) WHERE l.lot_id = $1 AND p.org_id = $2 AND ($3::uuid[] IS NULL OR l.branch_id = ANY($3::uuid[])) ${lock ? 'FOR UPDATE OF l' : ''}`, [str(id), me, x.branches])).rows[0] : null;
+  return l || fail(404, 'lot_not_found');
+}
+const lotNow = async (c, id) => lotOut((await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.lot_id = $1`, [id])).rows[0]);
+const requestId = (b) => { const r = str(b.request_id) || null; if (r && !/^[\w.-]{8,80}$/.test(r)) bad('request_id'); return r; };
+router.post('/lots/receive', write(async (c, me, x, req, b) => {
+  const p = await productOf(c, me, x, b.product_id); const br = await branchOf(c, me, x, b.branch_id);
+  if (!(await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND branch_id = $2', [p.product_id, br.branch_id])).rowCount) fail(409, 'not_sold_here');
+  const s = p.schema_status === 'published' ? p : await schemaNow(c, p.category_code); let lotNo = text(b.lot_no, 'lot_no', 0, 60);
+  const date = (k) => { const v = str(b[k]); if (v && !M.isDate(v)) bad(k); return v || null; }; const made = date('produced_on'); const exp = date('expires_on');
+  if (s.track_lots && (!lotNo || lotNo === '-')) bad('lot_no'); if (s.track_expiry && !exp) bad('expires_on'); if (made && exp && exp < made) bad('expires_on');
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); if (made && made > today) bad('produced_on'); if (exp && exp < today) bad('expires_on', { reason: 'expired' });
+  if (!lotNo) { if (made || exp) bad('lot_no'); lotNo = '-'; }
+  const l = await M.receive(c, { productId: p.product_id, branchId: br.branch_id, lotNo, origin: text(b.origin, 'origin', 0, 200), producedOn: made, expiresOn: exp, qty: num(b.qty, 'qty', { above: true }), reason: text(b.note, 'note', 0, 300), requestId: requestId(b), actor: x.actor });
+  return { ...(await lotNow(c, l.lot_id)), repeat: l.repeat === true };
+}, 201));
+router.post('/lots/:id/adjust', write(async (c, me, x, req, b) => {
+  const l = await lotOf(c, me, x, req.params.id); const count = num(b.counted, 'counted'); const seen = num(b.expected_on_hand, 'expected_on_hand', { required: false });
+  if (seen !== null && seen !== Number(l.on_hand)) fail(409, 'stock_changed', { on_hand: Number(l.on_hand) });
+  await M.move(c, l.lot_id, { kind: 'adjust', hand: count - Number(l.on_hand), reason: text(b.reason, 'reason', 3, 300), requestId: requestId(b), actor: x.actor }); return lotNow(c, l.lot_id);
+}));
+router.post('/lots/:id/damage', write(async (c, me, x, req, b) => {
+  const l = await lotOf(c, me, x, req.params.id); await M.move(c, l.lot_id, { kind: 'damage', hand: -num(b.qty, 'qty', { above: true }), reason: text(b.reason, 'reason', 3, 300), requestId: requestId(b), actor: x.actor }); return lotNow(c, l.lot_id);
+}));
+for (const act of ['hold', 'release']) router.post(`/lots/:id/${act}`, write(async (c, me, x, req, b) => {
+  const l = await lotOf(c, me, x, req.params.id); const hold = act === 'hold'; if ((l.status === 'hold') === hold) fail(409, hold ? 'lot_on_hold' : 'lot_not_on_hold'); const reason = text(b.reason, 'reason', 3, 300);
+  await c.query('UPDATE market.lot SET status = $2, hold_reason = $3 WHERE lot_id = $1', [l.lot_id, hold ? 'hold' : 'ok', hold ? reason : null]);
+  await M.move(c, l.lot_id, { kind: act, reason, actor: x.actor }); return lotNow(c, l.lot_id);
+}));
+router.get('/lots/:id/moves', read(async (c, me, x, req) => {
+  const l = await lotOf(c, me, x, req.params.id, false);
+  return { lot_no: l.lot_no, unit: l.unit, moves: (await c.query(`SELECT v.move_id, v.kind, v.qty::float8 AS qty, v.on_hand_after::float8 AS on_hand_after, v.reserved_after::float8 AS reserved_after, v.reason, v.ref, v.created_at,
+     COALESCE(m.full_name, CASE WHEN v.actor LIKE 'org:%' THEN 'เจ้าของร้าน' ELSE 'ระบบ' END) AS by FROM market.stock_move v LEFT JOIN identity.organization_member m ON v.actor = 'staff:' || m.member_id::text AND m.org_id = $2 WHERE v.lot_id = $1 ORDER BY v.move_id DESC LIMIT 200`, [l.lot_id, me])).rows };
+}));
+
+// ------------------------------------------------------------------ ราคา
+router.post('/products/:id/prices', write(async (c, me, x, req, b) => {
+  const p = await productOf(c, me, x, req.params.id, { lock: true }); if (p.status === 'archived') fail(409, 'product_archived');
+  let branch = null; if (str(b.branch_id)) { branch = (await branchOf(c, me, x, b.branch_id)).branch_id; if (!(await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND branch_id = $2', [p.product_id, branch])).rowCount) fail(409, 'not_sold_here'); } else if (x.branches) bad('branch_id'); // ผู้จัดการเสนอได้เฉพาะราคาของสาขาตน
+  const audience = str(b.audience) || 'general'; if (!['general', 'group', 'contract'].includes(audience)) bad('audience');
+  const group = audience === 'group' ? str(b.group_code) : null; if (group !== null && !M.BUYER_GROUPS.some(([g]) => g === group)) bad('group_code');
+  let buyer = null; if (audience === 'contract') { buyer = str(b.buyer_org_id); if (!M.isUuid(buyer) || buyer === me || !(await c.query(`SELECT 1 FROM identity.organization WHERE org_id = $1 AND kyb_status = 'Verified'`, [buyer])).rowCount) bad('buyer_org_id'); }
+  const time = (k) => { const v = str(b[k]); if (!v) return null; const d = new Date(M.isDate(v) ? `${v}T00:00:00+07:00` : v); if (Number.isNaN(d.getTime())) bad(k); return d; };
+  const now = new Date(); let from = time('starts_at'); if (!from || from < now) from = now; const until = time('ends_at'); if (until && until <= from) bad('ends_at'); if (from - now > 366 * 864e5) bad('starts_at');
+  const id = await M.insertPrice(c, { product_id: p.product_id, branch_id: branch, audience, group_code: group, buyer_org_id: buyer, contract_ref: audience === 'contract' ? text(b.contract_ref, 'contract_ref', 0, 80) : null, from, until, status: 'proposed', note: text(b.note, 'note', 0, 300), created_by: x.actor }, M.readTiers(b.tiers));
+  if (!req.actingStaff) await M.activatePrice(c, id, x.actor);
+  await M.log(c, { org: me, branch, subject: 'price', id: p.product_id, action: req.actingStaff ? 'proposed' : 'set', detail: { name: p.name, audience }, actor: x.actor });
+  return { price_set_id: id, status: req.actingStaff ? 'proposed' : 'active', prices: await prices(c, me, x, p.product_id) };
+}, 201));
+router.get('/prices/pending', read(async (c, me, x) => ({ prices: (await c.query(`SELECT ${PRICE_COLS}, p.name AS product_name, p.sku, p.unit, m.full_name AS proposed_by FROM ${PRICE_FROM} LEFT JOIN identity.organization_member m ON s.created_by = 'staff:' || m.member_id::text
+   WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) ORDER BY s.created_at`, [me, x.branches])).rows })));
+for (const act of ['approve', 'reject', 'cancel']) router.post(`/prices/:id/${act}`, write(async (c, me, x, req, b) => {
+  const s = M.isUuid(req.params.id) ? (await c.query('SELECT s.*, p.name FROM market.price_set s JOIN market.product p USING (product_id) WHERE s.price_set_id = $1 AND p.org_id = $2 AND ($3::uuid[] IS NULL OR s.branch_id = ANY($3::uuid[])) FOR UPDATE OF p, s', [req.params.id, me, x.branches])).rows[0] : null;
+  if (!s) fail(404, 'price_not_found');
+  if (act === 'cancel' ? !['proposed', 'active'].includes(s.status) : s.status !== 'proposed') fail(409, 'price_decided', { status: s.status });
+  if (req.actingStaff && (act !== 'cancel' || s.status !== 'proposed' || s.created_by !== x.actor)) fail(403, 'staff_permission_denied');
+  if (act === 'approve') await M.activatePrice(c, s.price_set_id, x.actor);
+  else await c.query('UPDATE market.price_set SET status = $2, decided_by = $3, decided_at = now(), note = COALESCE($4, note) WHERE price_set_id = $1', [s.price_set_id, act === 'reject' ? 'rejected' : 'cancelled', x.actor, act === 'reject' ? text(b.reason, 'reason', 3, 300) : null]);
+  await M.log(c, { org: me, branch: s.branch_id, subject: 'price', id: s.product_id, action: act, detail: { name: s.name, audience: s.audience }, actor: x.actor }); return { ok: true };
+}));
+/** ลองราคาที่ผู้ซื้อแต่ละแบบจะเห็น พร้อมเหตุผลที่ยังขายไม่ได้ */
+router.post('/price-check', read(async (c, me, x, req) => {
+  const b = req.body || {}; const p = await productOf(c, me, x, b.product_id); const br = await branchOf(c, me, x, b.branch_id); const qty = num(b.qty, 'qty', { above: true });
+  const org = str(b.buyer_org_id); if (org && !M.isUuid(org)) bad('buyer_org_id'); const g = str(b.group_code); if (g && !M.BUYER_GROUPS.some(([k]) => k === g)) bad('group_code');
+  const pb = (await c.query('SELECT min_qty, step_qty, max_qty FROM market.product_branch WHERE product_id = $1 AND branch_id = $2', [p.product_id, br.branch_id])).rows[0];
+  const buyer = org ? { type: 'organization', id: org } : null; const why = await M.blockers(c, p.product_id, br.branch_id);
+  if (pb) { if (qty < Number(pb.min_qty)) why.push('below_min'); if (pb.max_qty !== null && qty > Number(pb.max_qty)) why.push('above_max'); const n = (qty - Number(pb.min_qty)) / Number(pb.step_qty); if (qty >= Number(pb.min_qty) && Math.abs(n - Math.round(n)) > 1e-6) why.push('bad_step'); }
+  const available = Number((await c.query('SELECT market.available($1, $2) AS n', [p.product_id, br.branch_id])).rows[0].n); if (available > 0 && qty > available) why.push('not_enough');
+  return { qty, unit: p.unit, available, price: await M.priceFor(c, { productId: p.product_id, branchId: br.branch_id, qty, buyer, groups: g ? [g] : null }), blockers: why };
+}));
+router.get('/buyers', read(async (c, me, x, req) => {
+  needOwner(req); const q = str(req.query.q); if (q.length < 3) return { buyers: [] };
+  return { buyers: (await c.query(`SELECT org_id, org_name, region_code FROM identity.organization o WHERE kyb_status = 'Verified' AND org_id <> $1 AND org_name ILIKE '%' || $2 || '%' AND EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id = o.org_id AND r.status = 'Verified'
+     AND r.role_type IN ('Buyer', 'Cooperative', 'AgriCommunityEnterprise', 'Mill')) ORDER BY org_name LIMIT 10`, [me, q.slice(0, 80).replace(/[\\%_]/g, '\\$&')])).rows.map((r) => ({ ...r, province: TH_PROVINCE_NAME[r.region_code] || null })) };
+}));
+
+// ------------------------------------------------------------------ นำเข้าจากไฟล์
+const BASE_COLS = [['sku', 'รหัสสินค้า', true], ['name', 'ชื่อสินค้า', true], ['brand', 'ยี่ห้อ'], ['unit', 'หน่วยขาย', true], ['base_unit', 'หน่วยย่อย'], ['pack_factor', 'จำนวนหน่วยย่อยต่อหน่วยขาย'], ['weight_kg', 'น้ำหนักต่อหน่วยขาย (กก.)'], ['description', 'รายละเอียด'], ['price', 'ราคาทั่วไปต่อหน่วย'], ['price2_min', 'ราคาขั้นที่ 2 เริ่มที่จำนวน'], ['price2', 'ราคาขั้นที่ 2 ต่อหน่วย'], ['qty', 'จำนวนรับเข้า'], ['lot_no', 'เลขล็อต'], ['expires_on', 'วันหมดอายุ (ปปปป-ดด-วว)']];
+const colsOf = (s) => { const f = s.fields.map((v) => [`spec.${v.key}`, `${v.label}${v.unit ? ` (${v.unit})` : ''}`, v.required, v]); return [...BASE_COLS.slice(0, 8), ...f, ...BASE_COLS.slice(8)]; };
+const head = ([, label, req]) => (req ? `${label} *` : label);
+const norm = (h) => str(h).replace(/\*\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+router.get('/import/template.xlsx', async (req, res, next) => {
+  try {
+    needOwner(req); const s = await db(req, (c) => schemaNow(c, req.query.category_code)); const cols = colsOf(s);
+    const hint = cols.map(([k, label, need, f]) => [label, need ? 'ต้องกรอก' : 'ไม่บังคับ', k === 'unit' ? `เลือกจาก: ${s.units.join(', ')}` : f && f.type === 'select' ? `เลือกจาก: ${f.options.join(', ')}` : f && f.type === 'yesno' ? 'ใส่ ใช่ หรือ ไม่ใช่' : (f && f.help) || (k === 'sku' ? 'ตัวอักษรอังกฤษหรือตัวเลข ไม่ซ้ำกันในร้าน' : '')]);
+    const buf = buildXlsx([{ name: 'สินค้า', columns: cols.map((k) => ({ header: head(k), width: 20 })), rows: [] }, { name: 'วิธีกรอก', columns: [{ header: 'ช่อง', width: 34 }, { header: 'จำเป็น', width: 12 }, { header: 'คำอธิบาย', width: 60 }], rows: hint }]);
+    return res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="agrolink-${s.category_code}.xlsx"` }).send(buf);
+  } catch (e) { if (e && e.body && Number.isInteger(e.status)) return res.status(e.status).json(e.body); return next(e); }
+});
+/** dry_run = ตรวจทุกแถวแล้วบอกข้อผิดพลาด ไม่บันทึก · บันทึกจริงเมื่อไม่มีแถวผิดเลย (ทั้งไฟล์หรือไม่เลย) */
+router.post('/import', wrap((req) => db(req, async (c, me, x) => {
+  needOwner(req); const b = req.body || {}; const s = await schemaNow(c, b.category_code); const branch = str(b.branch_id) ? await branchOf(c, me, x, b.branch_id) : null; const dry = b.dry_run !== false;
+  const raw = str(b.file_base64).replace(/^data:[^,]*,/, ''); if (!raw || raw.length > 4.5e6) bad('file');
+  let t; try { t = readTable(Buffer.from(raw, 'base64'), { maxRows: MAX_ROWS + 1 }); } catch (e) { fail(400, ['file_too_large', 'old_excel_file'].includes(e.message) ? e.message : 'invalid_file', { max: MAX_ROWS }); }
+  const cols = colsOf(s); const by = new Map(cols.map((k) => [norm(k[1]), k[0]])); const heads = (t.shift() || []).map((h) => by.get(norm(h)) || null);
+  const lost = cols.filter((k) => k[2] && !heads.includes(k[0])).map((k) => k[1]); if (lost.length) fail(400, 'columns_missing', { columns: lost }); if (!t.length) fail(400, 'file_empty');
+  const label = Object.fromEntries(cols.map((k) => [k[0], k[1]])); const seen = new Set((await c.query('SELECT lower(sku) AS k FROM market.product WHERE org_id = $1', [me])).rows.map((r) => r.k)); const rows = [];
+  t.forEach((line, i) => {
+    const v = { spec: {} }; heads.forEach((h, j) => { if (!h) return; if (h.startsWith('spec.')) v.spec[h.slice(5)] = line[j]; else v[h] = line[j]; });
+    const errors = []; const out = { row: i + 2, sku: str(v.sku), name: str(v.name), errors }; const tr = (fn) => { try { return fn(); } catch (e) { if (!e.body) throw e; if (e.body.errors) errors.push(...e.body.errors.map((q) => q.label)); else errors.push(label[e.body.field] || (/^tiers/.test(e.body.field) ? label.price : e.body.field)); return null; } };
+    out.product = tr(() => readProduct(v, s));
+    if (out.sku) { if (seen.has(out.sku.toLowerCase())) errors.push('รหัสสินค้าซ้ำ'); seen.add(out.sku.toLowerCase()); }
+    if (str(v.price)) out.tiers = tr(() => M.readTiers([{ min_qty: 1, unit_price: v.price }, ...(str(v.price2) || str(v.price2_min) ? [{ min_qty: v.price2_min, unit_price: v.price2 }] : [])])); else if (str(v.price2) || str(v.price2_min)) errors.push(label.price);
+    if (str(v.qty)) {
+      const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); const exp = str(v.expires_on) || null; const lot = str(v.lot_no);
+      if (!branch) errors.push('เลือกสาขาก่อนรับของเข้า'); if (exp && (!M.isDate(exp) || exp < today)) errors.push(label.expires_on); if (((s.track_lots || exp) && !lot) || lot.length > 60) errors.push(label.lot_no); if (s.track_expiry && !exp) errors.push(label.expires_on);
+      out.stock = { qty: tr(() => num(v.qty, 'qty', { above: true })), lotNo: lot || '-', expiresOn: exp };
+    }
+    out.errors = [...new Set(errors)]; rows.push(out);
+  });
+  const wrong = rows.filter((r) => r.errors.length); const sum = { rows: rows.length, ok: rows.length - wrong.length, wrong: wrong.length, list: rows.slice(0, 200).map(({ row, sku, name, errors }) => ({ row, sku, name, errors })) };
+  if (dry || wrong.length) return { saved: false, ...sum };
+  await txn(c, async () => {
+    /* eslint-disable no-await-in-loop */
+    for (const r of rows) {
+      const id = await insertProduct(c, me, x, s, r.product, branch ? [branch.branch_id] : []);
+      if (r.tiers) { const pid = await M.insertPrice(c, { product_id: id, branch_id: null, audience: 'general', group_code: null, buyer_org_id: null, contract_ref: null, from: new Date(), until: null, status: 'proposed', note: 'นำเข้าจากไฟล์', created_by: x.actor }, r.tiers); await M.activatePrice(c, pid, x.actor); }
+      if (r.stock) await M.receive(c, { productId: id, branchId: branch.branch_id, lotNo: r.stock.lotNo, origin: null, producedOn: null, expiresOn: r.stock.expiresOn, qty: r.stock.qty, reason: 'นำเข้าจากไฟล์', requestId: null, actor: x.actor });
+    }
+    /* eslint-enable no-await-in-loop */
+    await M.log(c, { org: me, branch: branch && branch.branch_id, subject: 'product', id: 'import', action: 'imported', detail: { count: rows.length, category: s.category_code }, actor: x.actor }); await logAccess(c, 'write', 'market', me);
+  });
+  return { saved: true, ...sum };
+})));
+
+router.get('/log', read(async (c, me, x, req) => { needOwner(req); return { log: (await c.query(`SELECT l.log_id, l.subject, l.action, l.detail, l.created_at, b.name AS branch_name, COALESCE(m.full_name, CASE WHEN l.actor LIKE 'org:%' THEN 'เจ้าของร้าน' ELSE 'ระบบ' END) AS by
+   FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text AND m.org_id = $1 WHERE l.org_id = $1 ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));
+
+module.exports = router;

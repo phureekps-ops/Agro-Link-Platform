@@ -219,6 +219,8 @@ app.use('/supplier-plan', supplierPlanRouters.supplier);
 app.use('/admin', supplierPlanRouters.admin);
 app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
+app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller')); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
+app.use('/admin/market', require('./routes/adminMarket')); // หมวดสินค้าและสวิตช์เปิดปิด
 app.use('/farmer/ldd', lddRouters.farmer);
 app.use('/admin/ldd', lddRouters.admin);
 
