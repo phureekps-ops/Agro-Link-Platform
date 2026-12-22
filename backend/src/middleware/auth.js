@@ -13,6 +13,11 @@ const adminAuth = require('../lib/adminAuth');
  * farmer.* route handler executes.
  */
 function requireAuth(req, res, next) {
+  // คำสั่งจาก /api/v1/logistics ที่ตรวจกุญแจแล้ว (lib/partnerApi.js call) — ตั้งค่าจากโค้ดฝั่งเซิร์ฟเวอร์เท่านั้น
+  if (req.apiCall && req.apiCall.orgId) {
+    req.subject = { subjectType: 'organization', subjectId: req.apiCall.orgId };
+    return next();
+  }
   const header = req.get('authorization') || '';
   const [scheme, token] = header.split(' ');
 

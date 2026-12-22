@@ -100,7 +100,7 @@ function gate() {
   };
 }
 
-/** ผู้ทำรายการในประวัติ: พนักงานรายคน หรือบัญชีองค์กร */
-const actor = (req) => (req.actingStaff ? `staff:${req.actingStaff.memberId}` : `org:${req.subject.subjectId}`);
+/** ผู้ทำรายการในประวัติ: กุญแจ API · พนักงานรายคน · หรือบัญชีองค์กร */
+const actor = (req) => (req.apiCall && req.apiCall.keyId ? `api:${req.apiCall.keyId}` : req.actingStaff ? `staff:${req.actingStaff.memberId}` : `org:${req.subject.subjectId}`);
 
 module.exports = { ROLES, ROLE_TH, allowed, gate, actor };

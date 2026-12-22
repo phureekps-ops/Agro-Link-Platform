@@ -113,6 +113,7 @@
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
           <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
           <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
+          <button type="button" class="admin-nav-item" data-page="partner-api">🔌 คู่ค้าเชื่อมระบบ (API)</button>
           <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
           <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
           <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
@@ -1127,6 +1128,11 @@
         <div id="adminTransportFinance"></div>
       </div>
 
+      <div class="admin-page" data-page-content="partner-api" style="display:none;">
+        <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">บริษัททดสอบเองกับข้อมูลตัวอย่างก่อน ทีมงานอนุมัติแล้วจึงออกกุญแจจริงได้ · ระงับ = กุญแจทุกดอกหยุดทันที · <a href="../logistics-api.html" target="_blank" rel="noopener">คู่มือ API</a></p>
+        <div id="adminPartnerApi"></div>
+      </div>
+
       <div class="admin-page" data-page-content="borders" style="display:none;">
         <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">งานที่รอปล่อยสินค้า · ตรวจสิทธิ์ข้ามแดนของรถและคนขับ · จุดส่งมอบของแต่ละด่าน — ระบบจัดรถเฉพาะช่วงไทย ช่วงลาวเก็บเป็นข้อมูลอ้างอิง</p>
         <div id="adminBorders"><div class="loading-line">กำลังโหลด…</div></div>
@@ -1514,6 +1520,7 @@
   <script src="../js/rig-ui.js"></script>
   <script src="../js/border-ui.js"></script>
   <script src="../js/finance-ui.js"></script>
+  <script src="../js/partner-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ช่วง 6)
@@ -1528,6 +1535,11 @@
     (function () {
       let r = null;
       document.querySelectorAll('[data-page="transport-finance"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkFinance.admin(document.getElementById("adminTransportFinance"), { api: AgroLinkAdminAPI, toast }); }));
+    }());
+    // คู่ค้าเชื่อมระบบ (ช่วง 10)
+    (function () {
+      let r = null;
+      document.querySelectorAll('[data-page="partner-api"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkPartner.admin(document.getElementById("adminPartnerApi"), { api: AgroLinkAdminAPI, toast }); }));
     }());
     // ด่านและงานข้ามแดน (ช่วง 8)
     (function () {

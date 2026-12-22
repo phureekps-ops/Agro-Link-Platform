@@ -23,6 +23,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
   backhaul: "หางานเที่ยวกลับ",
   finance: "การเงินขนส่ง",
+  "partner-api": "เชื่อมระบบ (API)",
   "empty-legs": "รถเที่ยวเปล่า",
   "transport-jobs": "งานเรียกรถ (Transport Network)",
 };

@@ -34,6 +34,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "truck-queues": "คิวรถ",
   hubs: "ศูนย์รับส่งสินค้าและรวมเที่ยว",
   "transport-finance": "การเงินขนส่ง & รายงาน",
+  "partner-api": "คู่ค้าเชื่อมระบบ (API)",
   borders: "ด่านและงานข้ามแดน",
   "equipment-returns": "คืนตู้และหาง",
   "transport-routes": "เส้นทางประจำ",

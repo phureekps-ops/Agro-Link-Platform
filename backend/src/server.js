@@ -170,7 +170,7 @@ app.use('/line', lineRouter.router);
 // storage/CDN exists in this sandbox, see grant_machinery_marketplace.sql).
 // 5mb comfortably covers that route's own ~3MB payload cap without opening
 // the door to arbitrarily large request bodies elsewhere.
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/v1/logistics')) req.rawBody = buf; } })); // เนื้อหาดิบไว้ตรวจลายเซ็นของคู่ค้า
 
 // Simple request log — helps when eyeballing the RLS-isolation tests later.
 app.use((req, _res, next) => {
@@ -282,6 +282,9 @@ app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
 app.use('/admin', require('./routes/dispatchAdmin').admin);
 app.use('/admin', require('./routes/transportBackup').admin);
+app.use('/api/v1/logistics', require('./routes/partnerApi')); // คู่ค้าเชื่อมระบบ (LG10)
+app.use('/partner-api', require('./routes/partnerPortal'));
+app.use('/admin/partner-api', require('./routes/partnerPortal').admin);
 app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)
 app.use('/transport-network', require('./routes/transportBackup'));
 // ช่วง 6: ศูนย์รับส่งสินค้า และหน้าสแกน QR (grant_logistics_hub_lg6.sql)
@@ -456,6 +459,7 @@ app.use((req, res) => {
 const fleetBooking = require('./lib/fleetBooking');
 // Central error handler — keeps stack traces out of API responses.
 // eslint-disable-next-line no-unused-vars
+app.use(require('./routes/partnerApi').onError); // คู่ค้า API ตอบข้อผิดพลาดรูปแบบเดียวกันทุกกรณี
 app.use((err, req, res, next) => {
   // ข้อผิดพลาดจากการตรวจข้อมูล (เช่น รูปไม่ถูกต้อง src/lib/media.js) — ตอบตามที่กำหนด ไม่ใช่ 500
   if (err && err.expose && err.status && err.status < 500) return res.status(err.status).json(err.expose);
@@ -485,6 +489,8 @@ require('./lib/riceMasterPo').start();
 require('./lib/routePlan').start();
 // จัดสรรงานเรียกรถ: ข้อเสนอหมดเวลา → เลื่อนระดับ + แจ้งผู้ขนส่งทาง LINE/อีเมล ทุก 15 วินาที (grant_logistics_dispatch_lg4.sql)
 require('./lib/dispatch').startJob();
+// คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
+require('./lib/partnerApi').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)

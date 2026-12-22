@@ -111,12 +111,14 @@ const AUTH_PATHS = [
   /^\/auth\/admin\/(login|bootstrap|mfa|enroll|password)$/,
   /^\/workos\/auth\//,
 ];
+const PARTNER_PREFIX = '/api/v1/logistics'; // คู่ค้า API: จำกัดต่อกุญแจอีกชั้นใน routes/partnerApi.js
 const DEVICE_PREFIXES = ['/logistics-iot', '/dairy-iot', '/mushroom-iot'];
 const EXEMPT_PREFIXES = ['/health', '/line']; // LINE webhook ตรวจลายเซ็นเองอยู่แล้ว และมาจาก server ของ LINE
 
 function bucketOf(req) {
   const p = req.path;
   if (EXEMPT_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`))) return null;
+  if (p === PARTNER_PREFIX || p.startsWith(`${PARTNER_PREFIX}/`)) return 'partner';
   if (DEVICE_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`))) return 'device';
   if (req.method !== 'GET' && AUTH_PATHS.some((re) => re.test(p))) return 'auth';
   return 'api';
@@ -126,6 +128,7 @@ function limits(env = process.env) {
   return {
     auth: { max: n(env.RATE_LIMIT_AUTH, 30), windowMs: 5 * 60e3 },
     device: { max: n(env.RATE_LIMIT_DEVICE, 1200), windowMs: 60e3 },
+    partner: { max: n(env.RATE_LIMIT_PARTNER, 6000), windowMs: 60e3 },
     api: { max: n(env.RATE_LIMIT_API, 600), windowMs: 60e3 },
   };
 }

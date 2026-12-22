@@ -7,6 +7,7 @@
 const BUYER_PAGE_BREADCRUMB_TH = {
   overview: "ภาพรวม",
   deliveries: "การส่งมอบ",
+  "partner-api": "เชื่อมระบบขนส่ง (API)",
   "transport-request": "เรียกรถขนส่ง",
   prices: "ราคารับซื้อประจำวัน",
   "flash-buy": "ประกาศรับซื้อด่วน",

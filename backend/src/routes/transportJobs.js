@@ -94,7 +94,7 @@ const event = (c, jobId, status, actor, note = null, tempC = null, at = null) =>
 function requester(req) {
   const t = req.subject && req.subject.subjectType;
   if (t === 'farmer') return { type: 'farmer', col: 'requester_farmer_id', id: req.subject.subjectId, actor: `farmer:${req.subject.subjectId}` };
-  if (t === 'organization') return { type: 'organization', col: 'requester_org_id', id: req.subject.subjectId, actor: `org:${req.subject.subjectId}` };
+  if (t === 'organization') return { type: 'organization', col: 'requester_org_id', id: req.subject.subjectId, actor: req.apiCall ? LS.actor(req) : `org:${req.subject.subjectId}`, hook: req.apiCall && req.apiCall.hook };
   return fail(403, 'requester_account_required');
 }
 async function carrier(c, req, { provider = false } = {}) {
@@ -392,6 +392,7 @@ async function insertJob(c, me, p, source = null) {
       road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token,
       source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays],
   )).rows[0];
+  if (me.hook) await me.hook(c, { ...j, price: q.freight_price, estimate: road.source === 'estimate' });   // คู่ค้า API: เลขอ้างอิงและใบเสนอราคาในธุรกรรมเดียวกัน (ช่วง 10)
   await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
   await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
   if (p.multi) await MS.save(c, j.job_id, p.multi);
@@ -497,13 +498,19 @@ router.post('/jobs/:id/stops/:sid/settle', route(async (req) => db(req, (c) => t
 }))));
 
 /** เหตุที่ยังเปิด + คำขอรถสำรองที่ค้าง + จำนวนหลักฐาน (รายละเอียดอยู่ในแฟ้มงาน /transport-network/work/:kind/:id) */
-async function alertsOf(c, jobId) {
-  const r = (await c.query(
-    `SELECT (SELECT json_agg(json_build_object('incident_id', i.incident_id, 'code', i.code, 'detail', i.detail, 'occurred_at', i.occurred_at) ORDER BY i.created_at) FROM logistics.work_incident i WHERE i.work_kind = 'transport_job' AND i.work_id = $1 AND i.status = 'open') AS incidents,
-            (SELECT json_build_object('backup_id', b.backup_id, 'status', b.status, 'backup_no', b.backup_no) FROM logistics.backup_request b WHERE b.job_id = $1 AND b.status IN ('pending', 'offering')) AS backup,
-            (SELECT count(*)::int FROM logistics.work_proof p WHERE p.work_kind = 'transport_job' AND p.work_id = $1) AS proofs, (SELECT count(*)::int FROM logistics.work_leg l WHERE l.work_kind = 'transport_job' AND l.work_id = $1) AS legs`, [jobId],
-  )).rows[0];
-  return { incidents: (r.incidents || []).map((i) => ({ ...i, code_th: BK.CODE_TH[i.code] })), backup: r.backup, proofs: r.proofs, legs: r.legs };
+/** เหตุค้าง รถสำรอง หลักฐาน ช่วงรถ ของหลายงานในคำสั่งเดียว (หน้ารายการ 200 งาน) */
+async function alertsMany(c, ids) {
+  const rows = ids.length ? (await c.query(
+    `SELECT x.id, (SELECT json_agg(json_build_object('incident_id', i.incident_id, 'code', i.code, 'detail', i.detail, 'occurred_at', i.occurred_at) ORDER BY i.created_at) FROM logistics.work_incident i WHERE i.work_kind = 'transport_job' AND i.work_id = x.id AND i.status = 'open') AS incidents,
+            (SELECT json_build_object('backup_id', b.backup_id, 'status', b.status, 'backup_no', b.backup_no) FROM logistics.backup_request b WHERE b.job_id = x.id AND b.status IN ('pending', 'offering')) AS backup,
+            (SELECT count(*)::int FROM logistics.work_proof p WHERE p.work_kind = 'transport_job' AND p.work_id = x.id) AS proofs, (SELECT count(*)::int FROM logistics.work_leg l WHERE l.work_kind = 'transport_job' AND l.work_id = x.id) AS legs FROM unnest($1::uuid[]) AS x(id)`, [ids],
+  )).rows : [];
+  return new Map(rows.map((r) => [r.id, { incidents: (r.incidents || []).map((i) => ({ ...i, code_th: BK.CODE_TH[i.code] })), backup: r.backup, proofs: r.proofs, legs: r.legs }]));
+}
+async function eventsMany(c, ids) {
+  const m = new Map(ids.map((id) => [id, []]));
+  if (ids.length) for (const { job_id: id, ...e } of (await c.query('SELECT job_id, status, note, temp_c, created_at FROM procurement.transport_job_event WHERE job_id = ANY($1::uuid[]) ORDER BY created_at, event_id', [ids])).rows) m.get(id).push({ ...e, temp_c: n(e.temp_c) });
+  return m;
 }
 /** ผู้เรียกรถเห็นว่ากำลังเสนองานให้กลุ่มใดอยู่ (ไม่เห็นชื่อผู้ขนส่งจนกว่าจะรับงาน) */
 async function dispatchView(c, jobId) {
@@ -520,8 +527,9 @@ router.get('/jobs/mine', route(async (req) => {
     const rows = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.${me.col} = $1 ORDER BY j.created_at DESC LIMIT 200`, [me.id])).rows;
     const out = []; const V = await MS.view(c, rows.map((j) => j.job_id)); const R = await RG.view(c, rows.map((j) => j.job_id)); const G = await BD.view(c, rows.map((j) => j.job_id));
     const merged = new Map((await c.query('SELECT j.job_id, m.job_no FROM procurement.transport_job j JOIN procurement.transport_job m ON m.job_id = j.merged_into WHERE j.job_id = ANY($1::uuid[])', [rows.map((j) => j.job_id)])).rows.map((r) => [r.job_id, r.job_no]));
+    const EV = await eventsMany(c, rows.map((j) => j.job_id)); const AL = await alertsMany(c, rows.map((j) => j.job_id));
     for (const j of rows) {
-      const x = { ...full(j), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: await events(c, j.job_id) }; // eslint-disable-line no-await-in-loop
+      const x = { ...full(j), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: EV.get(j.job_id) };
       if (j.pricing_mode === 'bidding') {
         // eslint-disable-next-line no-await-in-loop
         x.bids = (await c.query(
@@ -532,7 +540,7 @@ router.get('/jobs/mine', route(async (req) => {
       }
       x.accepting = isOpen(j);
       if (j.status === 'open') x.dispatch = await dispatchView(c, j.job_id); // eslint-disable-line no-await-in-loop
-      else Object.assign(x, await alertsOf(c, j.job_id)); // eslint-disable-line no-await-in-loop
+      else Object.assign(x, AL.get(j.job_id));
       out.push(x);
     }
     return out;
@@ -647,10 +655,10 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
   }
   const mine = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.carrier_org_id = $1 ORDER BY j.pickup_date DESC, j.created_at DESC LIMIT 200`, [me])).rows;
   const mineOut = []; const VM = await MS.view(c, mine.map((j) => j.job_id)); const RM = await RG.view(c, mine.map((j) => j.job_id)); const GM = await BD.view(c, mine.map((j) => j.job_id)); const noTok = (v) => (v ? { ...v, stops: v.stops.map(({ track_token: _x, ...s }) => s) } : null);
+  const EM = await eventsMany(c, mine.map((j) => j.job_id)); const AM = await alertsMany(c, mine.map((j) => j.job_id));
   for (const j of mine) {
-    // eslint-disable-next-line no-await-in-loop
-    mineOut.push({ ...full(j), multi: noTok(VM.get(j.job_id)), rig: RM.get(j.job_id) || null, border: GM.get(j.job_id) || null, requester_name: j.requester_org_name || j.requester_farmer_name, events: await events(c, j.job_id), net_amount: Math.round((Number(j.agreed_price) - Number(j.fee_amount)) * 100) / 100,
-      driver_token: ACTIVE_DRIVER.includes(j.status) ? j.driver_token : null, driver_opened_at: j.driver_opened_at, ...(await alertsOf(c, j.job_id)) }); // eslint-disable-line no-await-in-loop
+    mineOut.push({ ...full(j), multi: noTok(VM.get(j.job_id)), rig: RM.get(j.job_id) || null, border: GM.get(j.job_id) || null, requester_name: j.requester_org_name || j.requester_farmer_name, events: EM.get(j.job_id), net_amount: Math.round((Number(j.agreed_price) - Number(j.fee_amount)) * 100) / 100,
+      driver_token: ACTIVE_DRIVER.includes(j.status) ? j.driver_token : null, driver_opened_at: j.driver_opened_at, ...AM.get(j.job_id) });
   }
   // งานที่ส่งต่อให้รถสำรองแล้ว: เห็นช่วงของตนเท่านั้น
   const handed = (await c.query(
@@ -1018,4 +1026,5 @@ module.exports.acceptDeps = { awardTo, assignTo };
 module.exports.requesterOf = requester;
 module.exports.stopStatus = stopStatus;
 module.exports.driverApi = { stopStatus, driverView, events, applyStatus, savePosition, JOB_COLS, JOB_FROM, ACTIVE_DRIVER, TOKEN_RE };
+module.exports.apiView = { full, base };
 module.exports.carrierApi = { carrier, sameWorld, award, assignVehicle };

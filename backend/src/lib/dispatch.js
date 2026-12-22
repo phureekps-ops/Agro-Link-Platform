@@ -425,7 +425,7 @@ async function history(c, jobId) {
   )).rows;
   const logs = (await c.query(
     `SELECT l.log_id, l.action, l.tier, l.detail, l.created_at, v.license_plate,
-            CASE WHEN l.actor LIKE 'org:%' THEN (SELECT org_name FROM identity.organization WHERE org_id::text = substr(l.actor, 5)) WHEN l.actor LIKE 'staff:%' THEN (SELECT full_name FROM identity.organization_member WHERE member_id::text = substr(l.actor, 7))
+            CASE WHEN l.actor LIKE 'api:%' THEN (SELECT o.org_name || ' (ระบบเชื่อมต่อ)' FROM logistics.api_key k JOIN identity.organization o ON o.org_id = k.act_org_id WHERE k.key_id::text = substr(l.actor, 5)) WHEN l.actor LIKE 'org:%' THEN (SELECT org_name FROM identity.organization WHERE org_id::text = substr(l.actor, 5)) WHEN l.actor LIKE 'staff:%' THEN (SELECT full_name FROM identity.organization_member WHERE member_id::text = substr(l.actor, 7))
                  WHEN l.actor = 'system' THEN 'ระบบ' ELSE 'ทีมงาน AgroLink' END AS actor_name
        FROM logistics.dispatch_log l LEFT JOIN logistics.dispatch_offer o ON o.offer_id = l.offer_id LEFT JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = o.carrier_vehicle_id WHERE l.job_id = $1 ORDER BY l.log_id`, [jobId],
   )).rows;

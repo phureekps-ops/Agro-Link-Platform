@@ -69,6 +69,7 @@
           <div class="buyer-nav-group-title">การรับซื้อโดยตรง</div>
           <button type="button" class="buyer-nav-item" data-page="deliveries">🚚 การส่งมอบ</button>
           <button type="button" class="buyer-nav-item" data-page="transport-request">🚛 เรียกรถขนส่ง</button>
+          <button type="button" class="buyer-nav-item" data-page="partner-api">🔌 เชื่อมระบบขนส่ง (API)</button>
           <button type="button" class="buyer-nav-item" data-page="prices">💰 ราคารับซื้อประจำวัน</button>
           <button type="button" class="buyer-nav-item" data-page="flash-buy">⚡ ประกาศรับซื้อด่วน</button>
           <button type="button" class="buyer-nav-item" data-page="procurement-contracts">📑 พอร์ตสัญญารับซื้อ</button>
@@ -176,6 +177,12 @@
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เรียกรถขนส่งสินค้าจากผู้ขนส่งที่ผ่านการตรวจสอบแล้ว — ระบบคำนวณค่าขนส่งจากระยะทางถนนก่อนยืนยัน ·
           ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง (ผู้เรียกรถ หรือ ผู้รับสินค้าจ่าย) · ส่งลิงก์ติดตามให้ผู้รับสินค้าดูทะเบียนรถ คนขับ และเวลาถึงโดยประมาณ</p>
         <div id="buyerTransportRequest"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="buyer-page" data-page-content="partner-api" style="display:none;">
+        <div class="section-title">🔌 เชื่อมระบบขนส่ง (API)</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">ขอราคา เรียกรถ และติดตามงานขนส่งจากระบบ ERP หรือระบบคลังของท่านโดยตรง</p>
+        <div id="partnerApi"></div>
       </div>
 
       <div class="buyer-page" data-page-content="prices" style="display:none;">
@@ -438,8 +445,14 @@
   <script src="../js/rig-ui.js"></script>
   <script src="../js/border-ui.js"></script>
   <script src="../js/finance-ui.js"></script>
+  <script src="../js/partner-ui.js"></script>
   <script src="../js/transport-request.js"></script>
   <script>
+    // เชื่อมระบบคู่ค้า (ช่วง 10)
+    (function () {
+      let r = null;
+      document.querySelectorAll('[data-page="partner-api"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkPartner.mount(document.getElementById("partnerApi"), { api: AgroLinkBuyerAPI, toast }); }));
+    }());
     // เรียกรถขนส่ง (Transport Network) — โหลดเมื่อเปิดหน้าครั้งแรก
     (function () {
       let done = false;

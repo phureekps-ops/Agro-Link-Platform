@@ -109,7 +109,7 @@ async function access(c, who, kind, id, at) {
   if (!l) fail(404, 'work_not_assigned');
   return { w: { ...w, carrier_org_id: l.carrier_org_id, plate: l.license_plate, driver_name: l.driver_name }, current: false };
 }
-async function applyStatus(c, who, kind, id, d, at, actor) {
+async function applyStatus(c, who, kind, id, d, at, actor, source) {
   if (kind === 'transport_job') {
     const j = await loadJob(c, id, true);
     if (d.stop_id) { const r = await TJ.stopStatus(c, j, d.stop_id, d, actor, at); return { status: r.status, stop_status: r.stop_status, stops_left: r.stops_left, already: r.already }; }
@@ -134,7 +134,7 @@ async function applyStatus(c, who, kind, id, d, at, actor) {
     if (s.status === d.status || (s.status === 'delivered' && d.status === 'arrived')) return { status: s.status, already: true };
     if (!['arrived', 'delivered', 'failed'].includes(d.status)) fail(400, 'invalid_status');
     const r = await GB.stopStatus(c, who.org, d.stop_id, d);
-    if (d.status === 'failed') await BK.report(c, await BK.work(c, kind, id), { code: 'delivery_failed', detail: d.note, source: 'driver', actor, at });
+    if (d.status === 'failed') await BK.report(c, await BK.work(c, kind, id), { code: 'delivery_failed', detail: d.note, source, actor, at });
     return r;
   }
   if (!['loading', 'in_transit'].includes(d.status)) fail(400, 'invalid_status');   // คนขับยกเลิกเที่ยวไม่ได้
@@ -177,10 +177,10 @@ async function handle(c, who, e) {
   const old = (await c.query('SELECT result, work_id FROM logistics.driver_event WHERE event_id = $1', [e.event_id])).rows[0];
   if (old) { if (old.work_id !== id) fail(409, 'event_id_reused'); return { ...old.result, duplicate: true }; }
   const { w, current } = await access(c, who, kind, id, at);
-  const actor = who.driver_id ? `driver:${who.driver_id}` : 'driver_link';
+  const actor = who.actor || (who.driver_id ? `driver:${who.driver_id}` : 'driver_link'); const source = who.actor ? 'carrier' : 'driver';
   let r;
   if (e.kind === 'position') r = current ? await positions(c, kind, id, d, at) : { stored: 0, stopped: true };
-  else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor); } else if (e.kind === 'drop') {
+  else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor, source); } else if (e.kind === 'drop') {
     if (!current) fail(409, 'work_handed_over'); if (kind !== 'transport_job') fail(409, 'not_a_drop_job');
     const x = await RG.drop(c, await loadJob(c, id, true), d, { actor, at, eventId: e.event_id }); r = { transfer_no: x.transfer_no, transfer_status: x.status };
     await c.query(`INSERT INTO procurement.transport_job_event (job_id, status, note, actor, created_at) VALUES ($1, 'custody_requested', $2, $3, $4)`, [id, x.transfer_no, actor, at]);
@@ -188,10 +188,10 @@ async function handle(c, who, e) {
     if (kind === 'group_buy_trip' && d.stage === 'delivery' && !(await c.query('SELECT 1 FROM procurement.shipment_stop WHERE stop_id = $1 AND trip_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
     if (kind === 'transport_job' && d.stop_id && !(await c.query('SELECT 1 FROM logistics.work_stop WHERE stop_id = $1 AND job_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
     r = await WP.saveProof(c, { kind, id, stop_id: d.stop_id, carrier_org_id: w.carrier_org_id, license_plate: w.plate, driver_name: w.driver_name }, d, { eventId: e.event_id, at, actor });
-    if (r.problem) await BK.report(c, w, { code: 'quantity_mismatch', detail: [['qty_damaged', 'เสียหาย'], ['qty_rejected', 'ปฏิเสธรับ'], ['qty_missing', 'ขาด']].filter(([k]) => Number(d[k]) > 0).map(([k, l]) => `${l} ${Number(d[k])}`).join(' · ') + (str(d.note) ? ` — ${str(d.note)}` : ''), source: 'driver', actor, at });
+    if (r.problem) await BK.report(c, w, { code: 'quantity_mismatch', detail: [['qty_damaged', 'เสียหาย'], ['qty_rejected', 'ปฏิเสธรับ'], ['qty_missing', 'ขาด']].filter(([k]) => Number(d[k]) > 0).map(([k, l]) => `${l} ${Number(d[k])}`).join(' · ') + (str(d.note) ? ` — ${str(d.note)}` : ''), source, actor, at });
   } else {
     const point = WP.readPoint(d);
-    const i = await BK.report(c, w, { code: d.code, detail: d.detail, source: 'driver', actor, at, point, files: WP.readFiles(d.files) });
+    const i = await BK.report(c, w, { code: d.code, detail: d.detail, source, actor, at, point, files: WP.readFiles(d.files) });
     r = { incident_id: i.incident_id, incident_no: i.incident_no };
   }
   if (e.kind !== 'position' || r.stored) await c.query('INSERT INTO logistics.driver_event (event_id, work_kind, work_id, kind, recorded_at, ok, result, actor) VALUES ($1, $2, $3, $4, $5, true, $6, $7)', [e.event_id, kind, id, e.kind, at, JSON.stringify(r), actor]);
@@ -226,3 +226,5 @@ router.post('/events', wrap((req) => db(req, async (c) => {
 module.exports = router;
 module.exports.newToken = newToken;
 module.exports.hash = hash;
+// ช่วง 10: คู่ค้าส่งรายการผ่าน API ด้วยกติกาเดียวกับมือถือคนขับ · who = { org, only: { kind, id }, actor: 'api:<key>' }
+module.exports.partnerApi = { handle, access, positions, VIEW, BACK_MS };

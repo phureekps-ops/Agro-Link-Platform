@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>คู่มือเชื่อมระบบขนส่ง (API) | AgroLink Platform</title>
+<meta name="description" content="คู่มือ API สำหรับบริษัทขนส่งและผู้เรียกรถที่มีระบบของตนเอง รับงาน ส่งสถานะ พิกัด และหลักฐานส่งมอบกับ AgroLink โดยตรง">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<style>
+  :root { --green: #1B6B4A; --green-dark: #123D2B; --text: #22262B; --muted: #5B6470; --border: #E3E6EA; --soft: #F6F8F7; --red: #B42318; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Leelawadee UI', 'Sarabun', 'Noto Sans Thai', 'Segoe UI', Tahoma, sans-serif; color: var(--text); background: #fff; line-height: 1.7; font-size: 16px; }
+  header { background: var(--green-dark); color: #fff; }
+  header .in { max-width: 1160px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  header a { color: #fff; font-weight: 600; text-decoration: none; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 28px 20px 80px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; }
+  nav.toc { position: sticky; top: 20px; align-self: start; font-size: 14px; }
+  nav.toc a { display: block; padding: 5px 0; color: var(--muted); text-decoration: none; }
+  nav.toc a:hover, nav.toc a:focus { color: var(--green); }
+  h1 { font-size: 30px; line-height: 1.35; margin: 0 0 8px; } h2 { font-size: 22px; margin: 44px 0 8px; } h3 { font-size: 17px; margin: 26px 0 6px; }
+  p { margin: 0 0 12px; max-width: 72ch; } .muted { color: var(--muted); } a { color: var(--green); }
+  code { font-family: Consolas, 'SFMono-Regular', Menlo, monospace; font-size: .9em; background: var(--soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { background: #10231B; color: #E9F3EE; padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 0 0 16px; } pre code { background: none; padding: 0; color: inherit; font-size: inherit; overflow-wrap: normal; }
+  .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin: 0 0 16px; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 9px 12px; border-top: 1px solid var(--border); vertical-align: top; } tr:first-child th { border-top: 0; background: var(--soft); }
+  td code { white-space: nowrap; overflow-wrap: normal; }
+  ol.steps { padding-left: 22px; margin: 0 0 16px; } ol.steps li { margin-bottom: 8px; max-width: 72ch; }
+  details.op { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; } details.op > summary { cursor: pointer; padding: 10px 14px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } details.op > div { padding: 0 14px 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .m { font: 700 12px Consolas, monospace; min-width: 56px; } .m.post { color: var(--green); } .m.get { color: #1F5FA8; } .m.delete { color: var(--red); }
+  .langs { display: flex; gap: 6px; margin: 0 0 8px; } .langs button { font: inherit; font-size: 14px; padding: 5px 12px; border: 1px solid var(--border); background: #fff; border-radius: 8px; cursor: pointer; } .langs button[aria-selected="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; } nav.toc { position: static; columns: 2; } h1 { font-size: 25px; } }
+</style>
+</head>
+<body>
+<header><div class="in"><a href="index.html">AgroLink Platform</a><a href="logistics-portal.html">พอร์ทัลผู้ให้บริการขนส่ง</a></div></header>
+<div class="wrap">
+  <nav class="toc" aria-label="สารบัญ">
+    <a href="#start">เริ่มเชื่อมต่อ</a><a href="#auth">กุญแจและสิทธิ์</a><a href="#idem">ส่งซ้ำอย่างปลอดภัย</a><a href="#flow">ลำดับงานหนึ่งเที่ยว</a><a href="#status">สถานะ</a><a href="#webhook">Webhook</a><a href="#sign">ลายเซ็น</a><a href="#error">ข้อผิดพลาด</a><a href="#limit">ข้อจำกัด</a><a href="#ops">คำสั่งทั้งหมด</a>
+  </nav>
+  <main>
+    <h1>คู่มือเชื่อมระบบขนส่ง</h1>
+    <p>บริษัทขนส่งที่มีระบบจัดการของตนเองรับงานจาก AgroLink ส่งสถานะ พิกัด และหลักฐานส่งมอบได้โดยไม่ต้องเข้าพอร์ทัล ผู้เรียกรถที่มี ERP หรือระบบคลังใช้ชุดคำสั่งเดียวกันขอราคาและเรียกรถ</p>
+    <p>ที่อยู่ API <code data-base></code> · <a data-spec target="_blank" rel="noopener">ไฟล์ OpenAPI</a> นำเข้า Postman หรือสร้างโค้ดได้</p>
+
+    <h2 id="start">เริ่มเชื่อมต่อ</h2>
+    <ol class="steps">
+      <li>เข้าพอร์ทัลด้วยบัญชีองค์กร เปิดหน้า <strong>เชื่อมระบบ (API)</strong> แล้วลงทะเบียนชื่อระบบและผู้ติดต่อ บริษัทที่ยังไม่มีบัญชีส่งคำขอที่ <code>POST /partners/register</code></li>
+      <li>ออกกุญแจทดสอบ <code>agl_test_…</code> กุญแจนี้เห็นเฉพาะข้อมูลตัวอย่าง ไม่แตะงานจริง</li>
+      <li>กด <strong>สร้างงานทดสอบ</strong> ระบบเสนองานหนึ่งงานถึงรถทดสอบของท่าน แล้วลองรับงานจนส่งถึงผ่าน API</li>
+      <li>ส่งคำขอใช้งานจริง ทีมงานตรวจผลทดสอบแล้วอนุมัติ</li>
+      <li>ออกกุญแจจริง <code>agl_live_…</code> แล้วเปลี่ยนกุญแจในระบบของท่าน คำสั่งทุกข้อเหมือนเดิม</li>
+    </ol>
+    <pre><code data-t>curl {BASE}/me -H "Authorization: Bearer agl_test_..."</code></pre>
+
+    <h2 id="auth">กุญแจและสิทธิ์</h2>
+    <p>ส่งกุญแจใน <code>Authorization: Bearer</code> ทุกคำขอ ผ่าน https เท่านั้น ระบบที่ใช้ OAuth 2.0 ขอ access token อายุ 1 ชั่วโมงที่ <code>POST /oauth/token</code> แบบ client_credentials ได้</p>
+    <p>ให้สิทธิ์แต่ละกุญแจเท่าที่ใช้ จำกัด IP และกำหนดวันหมดอายุได้ กุญแจแสดงครั้งเดียวตอนออก ห้ามใส่ในแอปมือถือหรือหน้าเว็บ ถ้าสงสัยว่ารั่วให้ยกเลิกในพอร์ทัล มีผลทันที</p>
+    <div class="scroll"><table id="scopes"><tr><th>สิทธิ์</th><th>ใช้ทำ</th></tr></table></div>
+
+    <h2 id="idem">ส่งซ้ำอย่างปลอดภัย</h2>
+    <p>คำสั่งที่เปลี่ยนข้อมูลต้องมี <code>Idempotency-Key</code> เป็นข้อความ 8–128 ตัว สร้างใหม่ทุกคำสั่ง ถ้าเครือข่ายหลุดและไม่ได้คำตอบ ให้ส่งใหม่ด้วยคีย์เดิมและข้อมูลเดิม ระบบคืนผลเดิมพร้อม <code>Idempotent-Replay: true</code> ไม่เกิดงานซ้ำ</p>
+    <p>คีย์เดิมแต่ข้อมูลต่างได้ 409 <code>idempotency_key_reused</code> คำสั่งที่ไม่สำเร็จไม่ถูกจำไว้ แก้เงื่อนไขแล้วส่งคีย์เดิมได้ ผลที่สำเร็จเก็บ 7 วัน</p>
+
+    <h2 id="flow">ลำดับงานหนึ่งเที่ยว</h2>
+    <pre><code data-t># 1 รับ webhook offer.created หรือถามเอง
+curl {BASE}/offers -H "Authorization: Bearer $KEY"
+
+# 2 รับงาน พร้อมรถและคนขับในทะเบียนของท่าน
+curl -X POST {BASE}/shipments/$ID/accept -H "Authorization: Bearer $KEY" \
+  -H "Idempotency-Key: accept-TMS-889" -H "Content-Type: application/json" \
+  -d '{"license_plate":"70-1234","driver_phone":"0812345678","external_ref":"TMS-889"}'
+
+# 3 รับสินค้า ออกเดินทาง
+curl -X POST {BASE}/shipments/$ID/status -H "Authorization: Bearer $KEY" \
+  -H "Idempotency-Key: pickup-TMS-889" -H "Content-Type: application/json" \
+  -d '{"status":"picked_up","recorded_at":"2027-01-15T08:20:00+07:00"}'
+
+# 4 ส่งพิกัดทุก 1 นาที รวมหลายงานในคำขอเดียว
+curl -X POST {BASE}/tracking -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"items":[{"external_ref":"TMS-889","lat":13.75,"lng":100.02,"speed_kmh":62}]}'
+
+# 5 ส่งหลักฐาน งานปิดเป็น delivered ในคำสั่งเดียวกัน
+curl -X POST {BASE}/shipments/$ID/pod -H "Authorization: Bearer $KEY" \
+  -H "Idempotency-Key: pod-TMS-889" -H "Content-Type: application/json" \
+  -d '{"received_by":"คุณสมหญิง","files":[{"kind":"photo","data":"data:image/jpeg;base64,..."}]}'</code></pre>
+    <p>ก่อนรับงานท่านเห็นเฉพาะจังหวัด สินค้า น้ำหนัก และราคา ที่อยู่กับเบอร์ติดต่อเปิดหลังได้งาน</p>
+
+    <h2 id="status">สถานะ</h2>
+    <p>ผู้ขนส่งส่งได้สามสถานะ <code>picked_up</code> <code>in_transit</code> <code>delivered</code> ตามลำดับ ข้ามขั้นไม่ได้ สถานะเก่าที่มาช้าได้คำตอบ <code>already: true</code> และไม่ย้อนงาน ระบบของท่านใช้รหัสอื่นอยู่ ตั้งตารางเทียบสถานะในพอร์ทัลแล้วส่งรหัสเดิมได้เลย</p>
+    <div class="scroll"><table>
+      <tr><th>สถานะ API</th><th>ความหมาย</th><th>เทียบสถานะใน SDS</th></tr>
+      <tr><td><code>open</code></td><td>ยังไม่มีผู้รับ</td><td>PENDING_QUOTE, QUOTED, PENDING_ASSIGNMENT, OFFERED</td></tr>
+      <tr><td><code>accepted</code></td><td>มีผู้รับงานแล้ว ยังไม่กำหนดรถ</td><td>ACCEPTED</td></tr>
+      <tr><td><code>assigned</code></td><td>กำหนดรถแล้ว รอรับสินค้า</td><td>PICKUP_PENDING</td></tr>
+      <tr><td><code>picked_up</code></td><td>รับสินค้าแล้ว</td><td>PICKED_UP</td></tr>
+      <tr><td><code>in_transit</code></td><td>กำลังขนส่ง รายจุดดูที่ <code>stops</code></td><td>IN_TRANSIT, ARRIVED_AT_HUB, OUT_FOR_DELIVERY</td></tr>
+      <tr><td><code>delivered</code></td><td>ส่งถึงแล้ว รอผู้รับยืนยัน</td><td>DELIVERED</td></tr>
+      <tr><td><code>completed</code></td><td>ผู้รับยืนยันแล้ว ยอดเงินเปิด</td><td>COMPLETED</td></tr>
+      <tr><td><code>cancelled</code></td><td>ยกเลิก</td><td>CANCELLED</td></tr>
+    </table></div>
+    <p class="muted">ส่งไม่สำเร็จ (FAILED) แจ้งที่ <code>/incidents</code> หรือสถานะ <code>failed</code> ของจุดส่ง งานยังเดินต่อได้ ข้อโต้แย้ง (DISPUTED) อยู่ที่เคลมสินค้าและยอดเงิน ไม่ใช่สถานะของงาน ระบบไม่เก็บงานร่าง (DRAFT)</p>
+
+    <h2 id="webhook">Webhook</h2>
+    <p>ลงทะเบียน URL แล้วระบบส่ง <code>webhook.ping</code> ทันที ตอบ 2xx จึงเริ่มส่งเหตุการณ์ ตอบภายใน 10 วินาที แล้วค่อยประมวลผลต่อในระบบของท่าน</p>
+    <pre><code>{
+  "id": "0f2c…",                      // เหตุการณ์เดิมส่งซ้ำใช้ id เดิม เก็บ id กันทำซ้ำ
+  "type": "shipment.in_transit",
+  "api_version": "1", "livemode": true,
+  "created_at": "2027-01-15T01:40:12.000Z",
+  "sequence": 10482,                  // ลำดับ ข้อความอาจมาถึงไม่เรียง ให้ยึดค่านี้
+  "data": { "shipment_id": "…", "kind": "transport_job", "external_ref": "TMS-889", "ref_no": "TJ-270115-00042",
+            "status": "in_transit", "partner_status": "ONROAD", "eta_at": "…" }
+}</code></pre>
+    <p>ปลายทางไม่ตอบ 2xx ระบบส่งซ้ำหลัง 1, 5, 30 นาที แล้ว 2, 6, 12, 24 ชั่วโมง รวม 8 ครั้ง จากนั้นรายการเข้าคิวตรวจให้กดส่งใหม่ในพอร์ทัล ตอบ 410 คือแจ้งเลิกใช้ ระบบหยุดส่ง ตามเหตุการณ์ที่พลาดได้ที่ <code>GET /events?after=sequence</code> ย้อนหลัง 30 วัน</p>
+    <div class="scroll"><table id="events"><tr><th>เหตุการณ์</th><th>เกิดเมื่อ</th></tr></table></div>
+
+    <h2 id="sign">ลายเซ็น</h2>
+    <p>ทุก webhook มี <code>X-AgroLink-Signature: t=เวลา,v1=ลายเซ็น</code> ลายเซ็นคือ HMAC-SHA256 ของ <code>เวลา.เนื้อหาดิบ</code> ด้วย secret ที่ได้ตอนลงทะเบียน ตรวจก่อนอ่านเนื้อหา และปฏิเสธข้อความที่เวลาต่างเกิน 5 นาที</p>
+    <div class="langs" role="tablist" aria-label="ภาษาโปรแกรม"><button type="button" role="tab" data-lang="js" aria-selected="true">Node.js</button><button type="button" role="tab" data-lang="php" aria-selected="false">PHP</button><button type="button" role="tab" data-lang="py" aria-selected="false">Python</button></div>
+    <pre data-code="js"><code>const crypto = require('crypto');
+function valid(secret, header, rawBody) {
+  const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header || '');
+  if (!m || Math.abs(Date.now() / 1000 - m[1]) > 300) return false;
+  const want = crypto.createHmac('sha256', secret).update(m[1] + '.' + rawBody).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(m[2]));
+}</code></pre>
+    <pre data-code="php" hidden><code>function valid(string $secret, string $header, string $rawBody): bool {
+  if (!preg_match('/^t=(\d+),v1=([0-9a-f]{64})$/', $header, $m)) return false;
+  if (abs(time() - (int) $m[1]) > 300) return false;
+  return hash_equals(hash_hmac('sha256', $m[1] . '.' . $rawBody, $secret), $m[2]);
+}
+// $rawBody = file_get_contents('php://input');</code></pre>
+    <pre data-code="py" hidden><code>import hashlib, hmac, re, time
+
+def valid(secret: str, header: str, raw_body: bytes) -> bool:
+    m = re.fullmatch(r"t=(\d+),v1=([0-9a-f]{64})", header or "")
+    if not m or abs(time.time() - int(m[1])) > 300:
+        return False
+    want = hmac.new(secret.encode(), m[1].encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, m[2])</code></pre>
+    <p>กุญแจที่เลือก "บังคับลายเซ็น" ต้องส่งหัวข้อเดียวกันในทุกคำสั่งที่เปลี่ยนข้อมูล โดยเซ็น <code>เวลา.METHOD.เส้นทาง.เนื้อหาดิบ</code> เส้นทางเริ่มที่ <code>/api/v1/logistics/…</code> รวม query</p>
+
+    <h2 id="error">ข้อผิดพลาด</h2>
+    <pre><code>{ "error": { "code": "time_conflict", "message": "รถหรือคนขับติดงานอื่นในช่วงเวลานี้",
+             "field": "…", "trace_id": "44250e2a-…", "details": { … } } }</code></pre>
+    <p>ให้โปรแกรมตัดสินจาก <code>code</code> ข้อความใน <code>message</code> อาจเปลี่ยนได้ แจ้ง <code>trace_id</code> เมื่อติดต่อทีมงาน</p>
+    <div class="scroll"><table>
+      <tr><th>HTTP</th><th>ความหมาย</th><th>ทำอย่างไร</th></tr>
+      <tr><td>400</td><td>ข้อมูลไม่ถูกต้อง ดู <code>field</code></td><td>แก้ข้อมูลแล้วส่งใหม่</td></tr>
+      <tr><td>401 403</td><td>กุญแจ ลายเซ็น IP หรือสิทธิ์ไม่ผ่าน</td><td>ตรวจการตั้งค่า ไม่ต้องส่งซ้ำอัตโนมัติ</td></tr>
+      <tr><td>404</td><td>ไม่พบ หรือไม่ใช่งานของท่าน</td><td>ตรวจรหัสงาน</td></tr>
+      <tr><td>409 422</td><td>ทำไม่ได้ในสถานะตอนนี้</td><td>อ่านงานล่าสุดแล้วตัดสินใหม่ เว้นแต่ <code>request_in_progress</code> ให้รอตาม <code>Retry-After</code></td></tr>
+      <tr><td>429</td><td>เรียกถี่เกินกำหนด</td><td>รอตาม <code>Retry-After</code></td></tr>
+      <tr><td>5xx</td><td>ระบบขัดข้อง</td><td>ส่งใหม่ด้วย <code>Idempotency-Key</code> เดิม เว้นช่วงให้ห่างขึ้น</td></tr>
+    </table></div>
+
+    <h2 id="limit">ข้อจำกัด</h2>
+    <ul>
+      <li>เริ่มต้น 1,200 ครั้งต่อนาทีต่อกุญแจ ดูที่เหลือใน <code>RateLimit-Remaining</code> ขอเพิ่มกับทีมงานได้</li>
+      <li>คำขอละไม่เกิน 5 MB รูปละไม่เกิน 1.5 MB ไม่เกิน 6 ไฟล์ ย่อรูปก่อนส่ง</li>
+      <li>รายการย้อนหลังรับไม่เกิน 48 ชั่วโมง</li>
+      <li>ลงทะเบียนรถและคนขับทำในพอร์ทัล การแจ้งโอนและยืนยันรับเงินก็เช่นกัน</li>
+      <li>งานหัวลาก ตู้ และข้ามแดนมีช่องเพิ่มในคำสั่งรับสินค้า ดู <code>rig</code> และ <code>handover</code></li>
+    </ul>
+
+    <h2 id="ops">คำสั่งทั้งหมด</h2>
+    <div id="opList"><p class="muted">กำลังโหลด…</p></div>
+  </main>
+</div>
+<script>
+(function () {
+  const api = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:4000' : 'https://agrolink-backend-vhv6.onrender.com'; const base = `${api}/api/v1/logistics`;
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  document.querySelectorAll('[data-base]').forEach((x) => { x.textContent = base; }); document.querySelector('[data-spec]').href = `${base}/openapi.json`; document.querySelectorAll('[data-t]').forEach((x) => { x.textContent = x.textContent.replaceAll('{BASE}', base); });
+  document.querySelector('.langs').addEventListener('click', (e) => { const l = e.target.dataset.lang; if (!l) return; document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-selected', b.dataset.lang === l)); document.querySelectorAll('[data-code]').forEach((p) => { p.hidden = p.dataset.code !== l; }); });
+  const type = (s) => (s.enum ? s.enum.join(' | ') : s.type === 'array' ? `[ ${s.items ? type(s.items) : ''} ]` : s.format || s.type);
+  const fields = (s, pre = '') => Object.entries(s.properties || {}).flatMap(([k, v]) => { const need = (s.required || []).includes(k); const sub = v.type === 'object' && v.properties ? v : v.type === 'array' && v.items && v.items.properties ? v.items : null; return [`<tr><td><code>${esc(pre + k)}</code>${need ? ' <strong>*</strong>' : ''}</td><td>${esc(sub ? (v.type === 'array' ? 'รายการ' : 'กลุ่ม') : type(v))}</td><td>${esc(v.description || '')}</td></tr>`, ...(sub ? fields(sub, `${pre}${k}${v.type === 'array' ? '[]' : ''}.`) : [])]; });
+  fetch(`${base}/openapi.json`).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then((d) => {
+    document.getElementById('scopes').insertAdjacentHTML('beforeend', Object.entries(d['x-scopes']).map(([k, t]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(t)}</td></tr>`).join('')); document.getElementById('events').insertAdjacentHTML('beforeend', Object.entries(d['x-webhook-events']).map(([k, t]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(t)}</td></tr>`).join(''));
+    document.getElementById('opList').innerHTML = d.tags.map(({ name }) => `<h3>${esc(name)}</h3>${Object.entries(d.paths).flatMap(([p, o]) => Object.entries(o).filter(([, x]) => x.tags[0] === name).map(([m, x]) => {
+      const c = x.requestBody && Object.values(x.requestBody.content)[0].schema; const q = (x.parameters || []).filter((y) => y.in === 'query');
+      return `<details class="op"><summary><span class="m ${m}">${m.toUpperCase()}</span><code>${esc(p)}</code><span>${esc(x.summary)}</span></summary><div>${x.description ? `<p>${esc(x.description)}</p>` : ''}<p class="muted">${x.security.length ? (x['x-scope'] ? `สิทธิ์ <code>${esc(x['x-scope'])}</code>` : 'ทุกกุญแจ') : 'ไม่ต้องใช้กุญแจ'}${(x.parameters || []).some((y) => y.$ref) ? ' · ต้องมี Idempotency-Key' : ''}</p>${q.length ? `<div class="scroll"><table><tr><th>query</th><th>คำอธิบาย</th></tr>${q.map((y) => `<tr><td><code>${esc(y.name)}</code></td><td>${esc(y.description || '')}</td></tr>`).join('')}</table></div>` : ''}${c ? `<div class="scroll"><table><tr><th>ช่อง (* ต้องมี)</th><th>ชนิด</th><th>คำอธิบาย</th></tr>${fields(c).join('')}</table></div>${c.example ? `<pre><code>${esc(JSON.stringify(c.example, null, 2))}</code></pre>` : ''}` : ''}</div></details>`;
+    })).join('')}`).join('');
+  }).catch(() => { document.getElementById('opList').innerHTML = '<p>โหลดรายการคำสั่งไม่ได้ ลองเปิดหน้านี้ใหม่ในอีก 1 นาที</p>'; });
+}());
+</script>
+</body>
+</html>
