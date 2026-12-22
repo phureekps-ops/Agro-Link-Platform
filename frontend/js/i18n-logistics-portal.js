@@ -8,12 +8,12 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": " Logistics & Transport"
   },
   "logistics-portal_2": {
-    "th": "โลจิสติกส์ขนส่งผลผลิต ปุ๋ย และชีวมวล เชื่อมรถบรรทุก/รถพ่วงกับงานขนส่งทั่วเครือข่าย",
-    "en": "Logistics for Produce, Fertilizer, and Biomass -- Connecting Trucks/Trailers with Transport Jobs Across the Network"
+    "th": "โลจิสติกส์และขนส่งอัจฉริยะ AgroLink",
+    "en": "AgroLink Smart Logistics"
   },
   "logistics-portal_3": {
-    "th": "\n      พอร์ทัลสำหรับผู้ให้บริการรถบรรทุก/รถพ่วงขนาดใหญ่ที่รับงานขนถ่ายผลผลิต ปุ๋ย และชีวมวลระหว่างฟาร์ม สหกรณ์ และผู้รับซื้อ\n      บน AgroLink — ทั้งงานที่สหกรณ์มอบหมายโดยตรง และงานที่ประกาศเปิดรับเสนอราคาแข่งขันบนกระดานงานขนส่งกลาง\n      พร้อมระบบจับคู่รถเที่ยวเปล่าเพื่อลดเที่ยววิ่งเปล่า\n    ",
-    "en": "\n      A portal for operators of large trucks/trailers handling the transport of produce, fertilizer, and biomass\n      between farms, cooperatives, and buyers on AgroLink -- covering both jobs assigned directly by a\n      Cooperative and jobs posted for competitive bidding on the central transport job board, with an\n      empty-return matching system to reduce empty return trips.\n    "
+    "th": "เชื่อมผู้ส่งสินค้า ผู้บริหารคิวรถ และผู้ให้บริการขนส่ง ตั้งแต่รถคอกส่งอาหารสดไปยังร้านค้า จนถึงรถบรรทุกและรถพ่วงขนผลผลิต ปุ๋ย และชีวมวลระหว่างฟาร์ม สหกรณ์ และโรงงาน",
+    "en": "Connect shippers, dispatchers and carriers for fresh food deliveries to retailers and bulk shipments of produce, fertilizer and biomass between farms, cooperatives and factories."
   },
   "logistics-portal_4": {
     "th": " เข้าสู่ระบบผู้ให้บริการขนส่ง",
@@ -182,5 +182,18 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "logistics-portal_45": {
     "th": "โลจิสติกส์อัจฉริยะบน AgroLink — ติดตามแบบเรียลไทม์ ต่อรองราคาและเลือกผู้ให้บริการที่ดีที่สุด วางแผนตารางจัดส่ง ช่วยลดต้นทุนขนส่งและเพิ่มรายได้เกษตรกร",
     "en": "Smart logistics on AgroLink — real-time tracking, price negotiation and choosing the best provider, and delivery scheduling to cut transport costs and raise farmer income"
-  }
+  },
+  "logistics-portal_food": {"th":"เครือข่ายรถขนส่งอาหารทั่วประเทศ","en":"Nationwide food transport network"},
+  "logistics-portal_intro": {"th":"เชื่อมตลาดค้าส่งผักผลไม้ สะพานปลา ตลาดอาหารทะเลมหาชัย และโรงงานแปรรูปไก่และหมู กับร้านค้าและผู้ซื้อในจังหวัดต่าง ๆ ผ่านเครือข่ายรถคอก รถบรรทุก และรถควบคุมอุณหภูมิ เลือกประเภทรถให้เหมาะกับสินค้าและตรวจสอบเส้นทางที่เปิดรับงานก่อนจอง","en":"Connect wholesale produce markets, fish piers, Mahachai seafood suppliers and poultry and pork processors with buyers across Thailand. Choose a cage pickup, truck or temperature-controlled vehicle to suit the cargo and check route availability before booking."},
+  "logistics-portal_queue": {"th":"ระบบบริหารคิวรถขนส่ง","en":"Transport queue management"},
+  "logistics-portal_setup": {"th":"ตั้งคิวและรับสมัครรถร่วม","en":"Set up a route and recruit drivers"},
+  "logistics-portal_setupText": {"th":"ผู้บริหารคิวกำหนดจุดรับสินค้า เส้นทาง และรอบออกเดินทาง แล้วประกาศรับรถร่วมให้คนขับลงทะเบียนรถและแจ้งรอบที่พร้อมวิ่ง","en":"Dispatchers set pickup points, routes and departure times. Drivers register their vehicles and indicate when they can take a load."},
+  "logistics-portal_assign": {"th":"รวมคำสั่งฝากส่งและจัดรถ","en":"Group shipments and assign vehicles"},
+  "logistics-portal_assignText": {"th":"รวบรวมรายการฝากส่งตามปลายทาง ตรวจจำนวนสินค้าและเวลารับของ จัดรถตามลำดับคิวและความจุ หากรถหลักไม่ยืนยันงาน ให้เรียกรถสำรอง","en":"Group orders by destination and check quantities and pickup times. Assign vehicles by queue position and capacity. Call a backup if the assigned driver does not confirm."},
+  "logistics-portal_track": {"th":"ติดตามการส่งมอบและการชำระเงิน","en":"Track delivery and payment"},
+  "logistics-portal_trackText": {"th":"ผู้ส่งและผู้รับติดตามสถานะรถระหว่างทางได้ ผู้บริหารคิวตรวจหลักฐานส่งมอบและสถานะชำระค่าขนส่งของแต่ละเที่ยว","en":"Senders and recipients can follow shipment progress. Dispatchers can review delivery confirmations and freight payment status for each trip."},
+  "logistics-portal_example": {"th":"ตัวอย่างเส้นทาง","en":"Example route"},
+  "logistics-portal_route": {"th":"มหาชัย → ขอนแก่น","en":"Mahachai → Khon Kaen"},
+  "logistics-portal_case": {"th":"ร้านอาหารหลายแห่งสั่งกุ้งและปลาจากมหาชัย ผู้บริหารคิวรวมรายการที่ส่งรอบเดียวกัน เลือกรถควบคุมอุณหภูมิ และแจ้งเวลารับสินค้าให้แต่ละร้าน","en":"Several restaurants order shrimp and fish from Mahachai. The dispatcher groups orders for the same departure, assigns a refrigerated vehicle and notifies each restaurant of its pickup time."},
+  "logistics-portal_film": {"th":"ชมคลิปสร้างธุรกิจคิวรถขนส่ง","en":"Watch how to start a transport dispatch business (Thai)"}
 });

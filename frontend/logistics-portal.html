@@ -198,6 +198,25 @@
   footer .desc { font-size: 13.5px; max-width: 320px; margin-bottom: 18px; }
   .footer-bottom { border-top: 1px solid rgba(255,255,255,.12); padding-top: 22px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: #9BB5A9; }
 
+  #food-network { background: white; padding: 48px 0; scroll-margin-top: 90px; }
+  #food-network .section-title, #food-network .food-intro { text-align: center; max-width: 890px; margin-inline: auto; }
+  #food-network .section-title { font-size: clamp(25px, 3vw, 32px); color: var(--green-dark); }
+  #food-network .queue-layout { display: grid; grid-template-columns: 1.12fr 1fr; gap: 5%; margin-top: 36px; align-items: start; }
+  #food-network h3 { font-size: 23px; margin-bottom: 10px; color: var(--green-dark); }
+  #food-network ol { list-style: none; counter-reset: dispatch; }
+  #food-network li { position: relative; padding-left: 54px; margin-top: 23px; counter-increment: dispatch; }
+  #food-network li::before { content: counter(dispatch); position: absolute; left: 0; top: 0; background: var(--green); color: white; width: 38px; line-height: 38px; text-align: center; border-radius: 50%; font-weight: 700; }
+  #food-network h4 { font-size: 18px; margin-bottom: 5px; }
+  #food-network p { color: #43574e; line-height: 1.75; }
+  .queue-demo { background: var(--cream); padding: 22px; border-radius: var(--radius); }
+  .queue-demo .eyebrow { margin-bottom: 10px; }
+  .queue-demo video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; background: var(--green-dark); margin: 16px 0 10px; border-radius: 10px; }
+  #queue-caption { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+  @media (max-width: 820px) {
+    #food-network .queue-layout { grid-template-columns: minmax(0,1fr); gap: 25px; }
+    #food-network .food-intro { text-align: left; }
+    .queue-demo { padding: 16px; }
+  }
   .infographic-wrap { padding: 44px 0 4px; }
   .infographic-figure { max-width: 1040px; margin: 0 auto; }
   .infographic-figure img { display:block; width:100%; height:auto; border-radius:var(--radius); border:1px solid var(--border); box-shadow:0 10px 30px rgba(31,56,100,.12); }
@@ -243,15 +262,35 @@
 <section class="page-header">
   <div class="container reveal in">
     <div class="eyebrow"><i class="fa-solid fa-truck-fast"></i><span data-i18n="logistics-portal_1"> โลจิสติกส์และขนส่ง</span></div>
-    <h1 class="section-title" data-i18n="logistics-portal_2">โลจิสติกส์ขนส่งผลผลิต ปุ๋ย และชีวมวล เชื่อมรถบรรทุก/รถพ่วงกับงานขนส่งทั่วเครือข่าย</h1>
-    <p class="section-sub" data-i18n="logistics-portal_3">
-      พอร์ทัลสำหรับผู้ให้บริการรถบรรทุก/รถพ่วงขนาดใหญ่ที่รับงานขนถ่ายผลผลิต ปุ๋ย และชีวมวลระหว่างฟาร์ม สหกรณ์ และผู้รับซื้อ
-      บน AgroLink — ทั้งงานที่สหกรณ์มอบหมายโดยตรง และงานที่ประกาศเปิดรับเสนอราคาแข่งขันบนกระดานงานขนส่งกลาง
-      พร้อมระบบจับคู่รถเที่ยวเปล่าเพื่อลดเที่ยววิ่งเปล่า
-    </p>
+    <h1 class="section-title" data-i18n="logistics-portal_2">โลจิสติกส์และขนส่งอัจฉริยะ AgroLink</h1>
+    <p class="section-sub" data-i18n="logistics-portal_3">เชื่อมผู้ส่งสินค้า ผู้บริหารคิวรถ และผู้ให้บริการขนส่ง ตั้งแต่รถคอกส่งอาหารสดไปยังร้านค้า จนถึงรถบรรทุกและรถพ่วงขนผลผลิต ปุ๋ย และชีวมวลระหว่างฟาร์ม สหกรณ์ และโรงงาน</p>
     <div class="hero-cta">
       <a href="logistics/index.html" class="btn btn-gold"><i class="fa-solid fa-right-to-bracket"></i><span data-i18n="logistics-portal_4"> เข้าสู่ระบบผู้ให้บริการขนส่ง</span></a>
       <a href="register-provider.html" class="btn btn-outline" style="border-color:rgba(255,255,255,.35); color:#fff;"><i class="fa-solid fa-file-signature"></i><span data-i18n="logistics-portal_5"> สมัครเป็นผู้ให้บริการขนส่ง</span></a>
+    </div>
+  </div>
+</section>
+
+<section id="food-network" aria-labelledby="food-title">
+  <div class="container">
+    <h2 class="section-title" id="food-title" data-i18n="logistics-portal_food">เครือข่ายรถขนส่งอาหารทั่วประเทศ</h2>
+    <p class="food-intro" data-i18n="logistics-portal_intro">เชื่อมตลาดค้าส่งผักผลไม้ สะพานปลา ตลาดอาหารทะเลมหาชัย และโรงงานแปรรูปไก่และหมู กับร้านค้าและผู้ซื้อในจังหวัดต่าง ๆ ผ่านเครือข่ายรถคอก รถบรรทุก และรถควบคุมอุณหภูมิ เลือกประเภทรถให้เหมาะกับสินค้าและตรวจสอบเส้นทางที่เปิดรับงานก่อนจอง</p>
+    <div class="queue-layout">
+      <div>
+        <h3 data-i18n="logistics-portal_queue">ระบบบริหารคิวรถขนส่ง</h3>
+        <ol>
+          <li><h4 data-i18n="logistics-portal_setup">ตั้งคิวและรับสมัครรถร่วม</h4><p data-i18n="logistics-portal_setupText">ผู้บริหารคิวกำหนดจุดรับสินค้า เส้นทาง และรอบออกเดินทาง แล้วประกาศรับรถร่วมให้คนขับลงทะเบียนรถและแจ้งรอบที่พร้อมวิ่ง</p></li>
+          <li><h4 data-i18n="logistics-portal_assign">รวมคำสั่งฝากส่งและจัดรถ</h4><p data-i18n="logistics-portal_assignText">รวบรวมรายการฝากส่งตามปลายทาง ตรวจจำนวนสินค้าและเวลารับของ จัดรถตามลำดับคิวและความจุ หากรถหลักไม่ยืนยันงาน ให้เรียกรถสำรอง</p></li>
+          <li><h4 data-i18n="logistics-portal_track">ติดตามการส่งมอบและการชำระเงิน</h4><p data-i18n="logistics-portal_trackText">ผู้ส่งและผู้รับติดตามสถานะรถระหว่างทางได้ ผู้บริหารคิวตรวจหลักฐานส่งมอบและสถานะชำระค่าขนส่งของแต่ละเที่ยว</p></li>
+        </ol>
+      </div>
+      <div class="queue-demo">
+        <span class="eyebrow" data-i18n="logistics-portal_example">ตัวอย่างเส้นทาง</span>
+        <h3 data-i18n="logistics-portal_route">มหาชัย → ขอนแก่น</h3>
+        <p data-i18n="logistics-portal_case">ร้านอาหารหลายแห่งสั่งกุ้งและปลาจากมหาชัย ผู้บริหารคิวรวมรายการที่ส่งรอบเดียวกัน เลือกรถควบคุมอุณหภูมิ และแจ้งเวลารับสินค้าให้แต่ละร้าน</p>
+        <video controls playsinline preload="metadata" width="1280" height="720" aria-labelledby="queue-caption" src="assets/video/AgroLink_Queue_Business_TH_v2.mp4#t=0.5"></video>
+        <a id="queue-caption" href="assets/video/AgroLink_Queue_Business_TH_v2.mp4"><span data-i18n="logistics-portal_film">ชมคลิปสร้างธุรกิจคิวรถขนส่ง</span> · 1:36</a>
+      </div>
     </div>
   </div>
 </section>
