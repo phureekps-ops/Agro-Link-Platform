@@ -9,6 +9,17 @@
   function init() {
     var header = document.getElementById("shHeader");
     if (!header) return;
+    var platform = header.querySelector('#sh-mega-platform');
+    var portalTitle = platform && platform.querySelector('[data-i18n="sh_mh_portal"]');
+    var portals = portalTitle && portalTitle.parentElement.querySelector('ul');
+    if (portals && !platform.querySelector('a[href="logistics-portal.html"]')) {
+      var translations = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
+      translations.sh_m_smart_logistics = { th: 'Logistics อัจฉริยะ', en: 'Smart Logistics' };
+      var logisticsItem = document.createElement('li');
+      logisticsItem.innerHTML = '<a href="logistics-portal.html"><span class="sh-mi"><i class="fa-solid fa-truck" aria-hidden="true"></i></span><span><b data-i18n="sh_m_smart_logistics"></b></span></a>';
+      logisticsItem.querySelector('b').textContent = translations.sh_m_smart_logistics[document.documentElement.lang === 'en' ? 'en' : 'th'];
+      portals.appendChild(logisticsItem);
+    }
     var partners = header.querySelector('#sh-mega-partners .sh-col ul');
     if (partners) {
       var layout = document.createElement('style');
