@@ -339,9 +339,9 @@ function trCarrierClick(e) {
     run(wb, () => API.post(`/ricetrade/transport/orders/${wb.dataset.trWithdraw}/bid/withdraw`, {}), "ถอนข้อเสนอแล้ว", loadCarrierJobs);
   } else if (as) {
     const id = as.dataset.trAssign;
-    run(as, () => API.post(`/ricetrade/transport/trips/${id}/assign`, {
-      carrier_vehicle_id: trEl("veh", id).value, driver_id: trEl("drv", id).value, planned_date: trEl("date", id).value, ...trPlan(id),
-    }), (r) => (r.warnings.length ? `กำหนดรถแล้ว — ⚠ ${r.warnings.map((w) => (TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : AgroLinkFleet.warningText(w) || w.code)).join(" · ")}` : "กำหนดรถและคนขับแล้ว"), loadCarrierJobs);
+    run(as, () => AgroLinkFleet.withReservation((x) => API.post(`/ricetrade/transport/trips/${id}/assign`, {
+      carrier_vehicle_id: trEl("veh", id).value, driver_id: trEl("drv", id).value, planned_date: trEl("date", id).value, ...trPlan(id), ...x,
+    })), (r) => (r.warnings.length ? `กำหนดรถแล้ว — ⚠ ${r.warnings.map((w) => (TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : AgroLinkFleet.warningText(w) || w.code)).join(" · ")}` : "กำหนดรถและคนขับแล้ว"), loadCarrierJobs);
   } else if (mv) {
     const act = mv.dataset.trMove;
     run(mv, () => API.post(`/ricetrade/transport/trips/${mv.dataset.t}/${act}`, {}), act === "depart" ? "บันทึกออกเดินทางแล้ว" : "บันทึกถึงปลายทางแล้ว", loadCarrierJobs);

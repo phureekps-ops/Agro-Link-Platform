@@ -225,8 +225,8 @@
         const v = el.querySelector(`[data-veh="${a.dataset.assign}"]`).value;
         const d = el.querySelector(`[data-drv="${a.dataset.assign}"]`).value;
         if (!v || !d) { toast("เลือกรถและคนขับ", true); return; }
-        const r = await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.assign}/assign`, { carrier_vehicle_id: v, driver_id: d,
-          plan_start_at: F.fromInput(el.querySelector(`[data-ps="${a.dataset.assign}"]`).value), plan_end_at: F.fromInput(el.querySelector(`[data-pe="${a.dataset.assign}"]`).value) });
+        const r = await F.withReservation((x) => AgroLinkLogisticsAPI.post(`${P}/${a.dataset.assign}/assign`, { carrier_vehicle_id: v, driver_id: d, ...x,
+          plan_start_at: F.fromInput(el.querySelector(`[data-ps="${a.dataset.assign}"]`).value), plan_end_at: F.fromInput(el.querySelector(`[data-pe="${a.dataset.assign}"]`).value) }));
         toast(r.warnings && r.warnings.length ? `บันทึกแล้ว — ${r.warnings.map((w) => warnText(w)).join(" · ")}` : "บันทึกรถและคนขับแล้ว — ส่งลิงก์คนขับให้คนขับได้เลย", r.warnings && r.warnings.length > 0);
       } else if (a.dataset.dreset) {
         if (!confirm("ออกลิงก์คนขับใหม่? ลิงก์เดิมจะใช้ไม่ได้ทันที")) return; // eslint-disable-line no-alert

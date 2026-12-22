@@ -22,6 +22,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   machinery: "เรียกใช้เครื่องจักรกลเกษตร",
   "transport-request": "เรียกรถขนส่ง",
   "queue-owner": "คิวรถของสหกรณ์",
+  "route-owner": "เส้นทางประจำของสหกรณ์",
 };
 
 function showCoopPage(pageKey) {

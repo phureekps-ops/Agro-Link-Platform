@@ -43,14 +43,14 @@ async function conflicts(c, { me, vehicleId = null, driverId = null, start, end,
     `WITH k AS (
        SELECT 'vehicle' AS type, logistics.vehicle_key(license_plate, plate_province, carrier_vehicle_id) AS key FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1
        UNION ALL SELECT 'driver', logistics.driver_key(license_no, full_name, driver_id) FROM logistics.carrier_driver WHERE driver_id = $2)
-     SELECT k.type, b.org_id, b.source_kind, b.label, lower(b.period) AS start_at, upper(b.period) AS end_at
+     SELECT k.type, b.org_id, b.source_kind, b.source_id, b.label, lower(b.period) AS start_at, upper(b.period) AS end_at
        FROM k JOIN logistics.resource_booking b ON b.resource_key = k.key AND b.status <> 'cancelled' AND b.period && tstzrange($3::timestamptz, $4::timestamptz)
       WHERE NOT ($5::text IS NOT NULL AND b.source_kind = $5 AND b.source_id = $6::uuid) ORDER BY lower(b.period) LIMIT 20`,
     [vehicleId, driverId, start.toISOString(), end.toISOString(), kind, id],
   )).rows;
   return rows.map((r) => ({
     resource: r.type, start_at: r.start_at, end_at: r.end_at, own: r.org_id === me,
-    ...(r.org_id === me ? { source_kind: r.source_kind, label: r.label } : {}),
+    ...(r.org_id === me ? { source_kind: r.source_kind, source_id: r.source_id, label: r.label } : {}),
   }));
 }
 
@@ -80,9 +80,46 @@ async function assertAssignable(c, { me, vehicle, driver, plan, kind, id }) {
   const cfg = await settings(c);
   const r = readiness({ vehicle, driver, end: plan.end, cfg });
   if (r.errors.length) throw httpErr(409, r.errors[0].code, { ...r.errors[0], errors: r.errors });
-  const list = await conflicts(c, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver.driver_id, start: plan.start, end: plan.end, kind, id });
+  const find = () => conflicts(c, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver && driver.driver_id, start: plan.start, end: plan.end, kind, id });
+  let list = await find();
+  // การจองรอบเส้นทางประจำที่ถึงเวลาคืนรถแล้ว (ช่วง 3) — คืนก่อนตัดสิน
+  if (list.length && (await c.query('SELECT logistics.release_due_reservations() AS k')).rows[0].k > 0) list = await find();
   if (list.length) throw httpErr(409, 'time_conflict', { conflicts: list, plan_start_at: plan.start, plan_end_at: plan.end });
   return r.warnings;
 }
 
-module.exports = { httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };
+/**
+ * ใช้รถที่จองไว้ในรอบเส้นทางประจำ (ช่วง 3) กับงานจริง — body.use_reservation_id · เรียกก่อน assertAssignable ในธุรกรรมเดียวกัน
+ * ตรวจ: เป็นการจองของตน รถคันเดียวกัน ต้นทาง/ปลายทางอยู่ในเส้นทาง น้ำหนักรวมของรอบไม่เกินที่เส้นทางรับได้
+ */
+async function useReservation(c, { me, body, vehicleId, kind, id, actor }) {
+  const rid = body && body.use_reservation_id;
+  if (!rid) return null;
+  if (!/^[0-9a-f-]{36}$/i.test(String(rid))) throw httpErr(404, 'reservation_not_found');
+  const at = (await c.query('SELECT round_id FROM logistics.route_reservation WHERE reservation_id = $1 AND org_id = $2', [rid, me])).rows[0];
+  if (!at) throw httpErr(404, 'reservation_not_found');
+  const o = (await c.query(
+    `SELECT o.round_id, r.route_id, r.route_no, r.max_tons, r.origin_province, r.dest_province, r.service_provinces, ARRAY(SELECT x->>'province' FROM jsonb_array_elements(r.stops) x) AS stop_provinces
+       FROM logistics.route_round o JOIN logistics.transport_route r ON r.route_id = o.route_id WHERE o.round_id = $1 FOR UPDATE OF o`, [at.round_id],
+  )).rows[0];
+  const v = (await c.query('SELECT * FROM logistics.route_reservation WHERE reservation_id = $1 FOR UPDATE', [rid])).rows[0];
+  if (v.status === 'used' && v.work_kind === kind && v.work_id === id) return v;
+  if (!['reserved', 'confirmed'].includes(v.status)) throw httpErr(409, 'reservation_not_active', { status: v.status });
+  if (v.carrier_vehicle_id !== vehicleId) throw httpErr(409, 'reservation_vehicle_mismatch');
+  const w = (await c.query('SELECT origin_province, dest_province, tons FROM logistics.v_transport_work WHERE source_kind = $1 AND source_id = $2', [kind, id])).rows[0] || {};
+  const dests = [o.dest_province, ...o.stop_provinces, ...o.service_provinces];
+  if (w.origin_province !== o.origin_province || !dests.includes(w.dest_province)) throw httpErr(409, 'reservation_route_mismatch', { route_no: o.route_no });
+  if (o.max_tons !== null) {
+    const used = Number((await c.query(
+      `SELECT COALESCE(sum(x.work_tons), 0) AS t FROM logistics.route_reservation x JOIN logistics.v_transport_work j ON j.source_kind = x.work_kind AND j.source_id = x.work_id AND j.std_status <> 'cancelled'
+        WHERE x.round_id = $1 AND x.status = 'used'`, [o.round_id],
+    )).rows[0].t);
+    if (used + Number(w.tons || 0) > Number(o.max_tons) + 1e-9) throw httpErr(409, 'route_over_capacity', { max_tons: Number(o.max_tons), used_tons: used, tons: Number(w.tons || 0) });
+  }
+  await c.query(`UPDATE logistics.route_reservation SET status = 'used', work_kind = $2, work_id = $3, work_tons = $4, updated_at = now() WHERE reservation_id = $1`, [rid, kind, id, w.tons]);
+  await c.query(`INSERT INTO logistics.transport_route_log (route_id, route_truck_id, round_id, action, detail, actor) VALUES ($1, $2, $3, 'reservation_used', $4, $5)`,
+    [o.route_id, v.route_truck_id, o.round_id, JSON.stringify({ kind, id }), actor]);
+  return v;
+}
+
+module.exports = { useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };

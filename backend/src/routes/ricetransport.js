@@ -464,6 +464,7 @@ router.post('/transport/trips/:id/assign', wrap(async (req, res) => {
     // ช่วงเวลาที่ใช้รถ (LG1): ไม่ระบุ = 08:00–17:00 ของวันที่วิ่ง · วิ่งได้หลายเที่ยวต่อวันถ้าเวลาไม่ทับ · ทับกับงานอื่นทุกระบบ = จัดไม่ได้
     const plan = FB.readPlan(b, { start: FB.bkk(date, '08:00'), end: FB.bkk(date, '17:00') });
     if (FB.ymd(plan.start) !== date) fail(400, 'plan_date_mismatch', { planned_date: date });
+    await FB.useReservation(c, { me, body: b, vehicleId: vid, kind: 'procurement_trip', id: x.trip_id, actor: `org:${me}` });
     const warnings = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'procurement_trip', id: x.trip_id });
     const cap = Number(v.capacity_ton || v.gvw_tons || 0);
     if (v.capacity_ton && Number(x.planned_tons) > Number(v.capacity_ton) + 1e-9) warnings.push({ code: 'over_capacity', capacity_ton: Number(v.capacity_ton), planned_tons: Number(x.planned_tons) });

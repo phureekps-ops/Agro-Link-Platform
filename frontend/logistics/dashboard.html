@@ -86,6 +86,11 @@
           <button type="button" class="logistics-nav-item" data-page="queue-owner">📋 คิวที่ฉันดูแล</button>
         </div>
         <div class="logistics-nav-group">
+          <div class="logistics-nav-group-title">เส้นทางประจำ</div>
+          <button type="button" class="logistics-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำของฉัน <span id="routeAskBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
+          <button type="button" class="logistics-nav-item" data-page="route-owner">🧭 เส้นทางที่ฉันดูแล</button>
+        </div>
+        <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">ตลาดงานขนส่ง</div>
           <button type="button" class="logistics-nav-item" data-page="rfq">📢 ประกาศงานขนส่ง / เสนอราคา</button>
           <button type="button" class="logistics-nav-item" data-page="gb-transport">📦 ประมูลรวมออเดอร์ (เสนอค่าขนส่ง) <span id="gbTransportBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
@@ -157,6 +162,18 @@
         <div class="section-title">📋 คิวที่ฉันดูแล</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เปิดคิวรถ รับสมัครรถ จัดลำดับ และดูรถที่พร้อมรับงาน — ทีมงาน AgroLink ตรวจคิวใหม่ก่อนเปิดให้รถสมัคร</p>
         <div id="queueOwner"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="transport-routes" style="display:none;">
+        <div class="section-title">🛣️ เส้นทางประจำของฉัน</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">ดูตารางรอบล่วงหน้า ตอบรับคำขอรถ และสมัครเป็นรถหลัก รถประจำเพิ่ม หรือรถสำรองของเส้นทาง</p>
+        <div id="transportRoutes"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="route-owner" style="display:none;">
+        <div class="section-title">🧭 เส้นทางที่ฉันดูแล</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">กำหนดเส้นทาง ตารางเวลา รถประจำ และจองกำลังรถล่วงหน้า — ทีมงาน AgroLink ตรวจเส้นทางใหม่ก่อนเปิดให้รถสมัคร</p>
+        <div id="routeOwner"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="team" style="display:none;">
@@ -450,10 +467,12 @@
   <script src="../js/group-buy-shipment.js"></script>
   <script src="../js/fleet-ui.js"></script>
   <script src="../js/truck-queue-ui.js"></script>
+  <script src="../js/transport-route-ui.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/fleet-calendar.js"></script>
   <script src="js/transport-jobs.js"></script>
   <script src="js/truck-queues.js"></script>
+  <script src="js/transport-routes.js"></script>
   <script src="js/team.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

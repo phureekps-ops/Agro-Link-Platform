@@ -1,6 +1,7 @@
 /**
  * ระบบขนส่งรวม ช่วง 1 — ข้อความและเวลาที่ใช้ร่วมกันของปฏิทินจองรถ/คนขับ (backend/src/lib/fleetBooking.js)
  *   AgroLinkFleet.errorText(body)   ข้อความเมื่อจัดรถไม่ได้ (เวลาชน/รถถูกระงับ/เอกสาร) · null = ไม่ใช่ error ของปฏิทินจอง
+ *   AgroLinkFleet.withReservation(send)   send(extra) จัดรถให้งาน — ถ้าชนเฉพาะรอบเส้นทางประจำที่ตนจองไว้ (ช่วง 3) ถามแล้วใช้รถที่จองไว้กับงานนี้
  *   AgroLinkFleet.toInput(date) / fromInput(value)   เวลาไทยของช่อง datetime-local ↔ ISO (ไม่ขึ้นกับเขตเวลาของเครื่อง)
  */
 window.AgroLinkFleet = (() => {
@@ -16,6 +17,8 @@ window.AgroLinkFleet = (() => {
     vehicle_not_verified: () => "รถคันนี้ยังไม่ผ่านการตรวจเอกสาร — ส่งตรวจที่หน้าปฏิทินรถ", driver_not_verified: () => "คนขับคนนี้ยังไม่ผ่านการตรวจเอกสาร — ส่งตรวจที่หน้าปฏิทินรถ",
     vehicle_insurance_expired: (e) => `ประกันภัยรถหมดอายุ ${e.insurance_expires_on || ""}`, vehicle_registration_expired: (e) => `ภาษี/ทะเบียนรถหมดอายุ ${e.registration_expires_on || ""}`,
     plan_time_required: () => "กรอกเวลาเริ่มและเวลาจบของงาน", plan_end_before_start: () => "เวลาจบต้องหลังเวลาเริ่ม", plan_too_long: () => "ช่วงเวลาหนึ่งงานต้องไม่เกิน 14 วัน",
+    reservation_route_mismatch: (b) => `ต้นทางหรือปลายทางของงานไม่อยู่ในเส้นทาง ${b.route_no || ""} ที่จองรถไว้`, reservation_vehicle_mismatch: () => "งานนี้ไม่ได้ใช้รถคันที่จองไว้", reservation_not_active: () => "การจองรอบนี้จบหรือยกเลิกแล้ว — โหลดหน้าใหม่",
+    route_over_capacity: (b) => `น้ำหนักรวมเกินที่รอบนี้รับได้ (${b.max_tons} ตัน)`,
     plan_out_of_range: () => "วันที่ไกลเกินไป (ย้อนหลังได้ 7 วัน ล่วงหน้าได้ 180 วัน)", plan_date_mismatch: () => "เวลาเริ่มต้องอยู่ในวันที่วิ่ง",
   };
   function warningText(w) { return MSG[w.code] ? MSG[w.code](w) : null; }
@@ -25,5 +28,12 @@ window.AgroLinkFleet = (() => {
     if ((b.errors || []).length && MSG[b.errors[0].code]) return b.errors.map((e) => warningText(e) || e.code).join(" · ");
     return MSG[b.error] ? MSG[b.error](b) : null;
   }
-  return { toInput, fromInput, dt, tm, range, conflictLine, warningText, errorText };
+  async function withReservation(send) {
+    try { return await send({}); } catch (e) {
+      const c = (e && e.body && e.body.error === "time_conflict" && e.body.conflicts) || []; const id = c.length && c[0].own && c[0].source_kind === "route_reservation" ? c[0].source_id : null;
+      if (!id || c.some((x) => x.source_id !== id) || !window.confirm(`รถคันนี้จองไว้ให้เส้นทางประจำ ${c[0].label} ${range(c[0].start_at, c[0].end_at)} — ใช้รถที่จองไว้กับงานนี้?`)) throw e;
+      return send({ use_reservation_id: id });
+    }
+  }
+  return { withReservation, toInput, fromInput, dt, tm, range, conflictLine, warningText, errorText };
 })();

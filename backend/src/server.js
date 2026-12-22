@@ -206,7 +206,7 @@ const lddRouters = require('./routes/ldd');
 const farmerPlan = require('./lib/farmerPlan');
 const farmerPlanRouters = require('./routes/farmerPlan');
 // ระบบขนส่งรวม ช่วง 2: พนักงานบริษัทขนส่ง (lib/logisticsStaff.js) — ตรวจบทบาทก่อนทุกเส้นทางที่พอร์ทัลขนส่งใช้
-app.use(['/logistics', '/queue-owner', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
+app.use(['/logistics', '/queue-owner', '/route-owner', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
 app.use('/farmer/plan', farmerPlanRouters.farmer);
 app.use('/admin', farmerPlanRouters.admin);
 app.use('/farmer', farmerPlan.gate('/farmer'));
@@ -279,6 +279,7 @@ app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin', require('./routes/truckQueue').admin);
+app.use('/admin', require('./routes/transportRoutes').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
@@ -413,6 +414,8 @@ app.use('/dairy-public', dairyPublicRouter);
 app.use('/logistics', require('./routes/logisticsTeam'));
 app.use('/logistics/queues', require('./routes/truckQueue').carrier);
 app.use('/queue-owner', require('./routes/truckQueue').owner);
+app.use('/logistics/routes', require('./routes/transportRoutes').carrier);
+app.use('/route-owner', require('./routes/transportRoutes').owner);
 app.use('/logistics/fleet', require('./routes/fleetCalendar'));
 app.use('/logistics', logisticsRouter);
 app.use('/aquaculture', aquacultureRouter);
@@ -462,6 +465,8 @@ require('./lib/groupBuyJobs').start();
 // หยงดิจิทัล: ปิดรับข้อเสนอโรงสีตามเวลา + หมดเวลายืนยันของโรงสี ทุก 1 นาที (src/lib/riceSourcing.js; skipped in NODE_ENV=test)
 require('./lib/riceSourcing').start();
 require('./lib/riceMasterPo').start();
+// เส้นทางประจำ: หมดเวลาตอบรับ/ถึงเวลาตัดรอบไม่มีงาน → คืนรถ ทุก 1 นาที (grant_logistics_route_lg3.sql)
+require('./lib/routePlan').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)

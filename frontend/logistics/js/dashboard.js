@@ -11,6 +11,8 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   "fleet-calendar": "ปฏิทินรถและคนขับ",
   "truck-queues": "คิวรถของฉัน",
   "queue-owner": "คิวที่ฉันดูแล",
+  "transport-routes": "เส้นทางประจำของฉัน",
+  "route-owner": "เส้นทางที่ฉันดูแล",
   team: "ทีมพนักงาน",
   fleet: "ทะเบียนรถบรรทุก/รถพ่วง",
   "service-area": "พื้นที่ให้บริการ",

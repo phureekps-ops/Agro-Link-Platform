@@ -1,10 +1,10 @@
 const express = require('express');
 
-const { withSessionContext, logAccess } = require('../db/pool');
+const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization, requirePlatform } = require('../middleware/auth');
-const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const FB = require('../lib/fleetBooking');
 const LS = require('../lib/logisticsStaff');
+const { UUID_RE, TIME_RE, CARGO, CLASSES, PROVINCES, DAYS, fail, str, n, needUuid, list, phone: readPhone, period, wrap, txn, carrierDb: cdb, ownerDb, ownerOrg, findOwners, ACTOR_NAME, changedFields } = require('../lib/logisticsCommon');
 
 /**
  * ระบบขนส่งรวม ช่วง 2 — คิวรถหลายคิว (db/grant_logistics_queue_lg2.sql)
@@ -24,32 +24,8 @@ const LS = require('../lib/logisticsStaff');
  *
  * เจ้าของคิวเห็นข้อมูลรถ บริษัท คนขับที่ผู้สมัครระบุ และ "ว่าง/ไม่ว่าง" — ไม่เห็นรายละเอียดงานของผู้ขนส่ง
  */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TYPES = ['market', 'agri', 'general', 'coop', 'cold'];
-const CARGO = ['chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'other'];
-const CLASSES = ['pickup', '6w', '10w', 'trailer'];
 const MEMBER_TYPES = ['general', 'backup', 'temporary'];
-const PROVINCES = Object.values(TH_PROVINCE_NAME);
-const OWNER_ROLES = ['Logistics', 'Cooperative'];
-
-const fail = (status, error, extra) => { throw FB.httpErr(status, error, extra); };
-const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
-const n = (v) => (v === null || v === undefined ? null : Number(v));
-const needUuid = (v, error) => { if (!UUID_RE.test(str(v))) fail(404, error); };
-const isDate = (v) => DATE_RE.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime()) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
-const wrap = (fn, code = 200) => async (req, res, next) => {
-  try { res.status(code).json(await fn(req)); } catch (err) {
-    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
-    return next(err);
-  }
-  return undefined;
-};
-async function txn(c, fn) {
-  await c.query('BEGIN');
-  try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
-}
 const log = (c, queueId, memberId, action, detail, actor) => c.query(
   'INSERT INTO logistics.truck_queue_log (queue_id, member_id, action, detail, actor) VALUES ($1, $2, $3, $4, $5)', [queueId, memberId, action, JSON.stringify(detail || {}), actor],
 );
@@ -68,11 +44,6 @@ const RANKED = `SELECT member_id, (row_number() OVER (PARTITION BY queue_id ORDE
 // ================================================================ ผู้ขนส่ง
 const carrier = express.Router();
 carrier.use(requireAuth, requireOrganization);
-const cdb = (req, fn) => withSessionContext('organization', req.subject.subjectId, async (c) => {
-  if (!(await c.query('SELECT procurement.is_transport_provider($1) AS ok', [req.subject.subjectId])).rows[0].ok) fail(403, 'not_transport_member');
-  return fn(c, req.subject.subjectId);
-});
-
 carrier.get('/', wrap((req) => cdb(req, async (c, me) => {
   const province = str(req.query.province);
   const text = str(req.query.q).slice(0, 80);
@@ -113,8 +84,7 @@ carrier.post('/:id/apply', wrap((req) => cdb(req, (c, me) => txn(c, async () => 
   if (ids.length > 50) fail(400, 'too_many_vehicles', { max: 50 });
   const type = str(b.member_type) || 'general';
   if (!MEMBER_TYPES.includes(type)) fail(400, 'invalid_member_type');
-  const phone = str(b.contact_phone).replace(/[\s-]/g, '');
-  if (phone && !/^\+?[0-9]{9,12}$/.test(phone)) fail(400, 'invalid_phone');
+  const phone = readPhone(b.contact_phone);
   const note = str(b.note);
   if (note.length > 300) fail(400, 'note_too_long');
   const driver = str(b.driver_id);
@@ -144,7 +114,7 @@ carrier.post('/:id/apply', wrap((req) => cdb(req, (c, me) => txn(c, async () => 
     const m = (await c.query(
       `INSERT INTO logistics.truck_queue_member (queue_id, org_id, carrier_vehicle_id, driver_id, resource_key, member_type, contact_phone, note, status, decided_by, decided_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $10::text IS NULL THEN NULL ELSE now() END) RETURNING member_id, status`,
-      [q.queue_id, me, id, driver || null, v.key, type, phone || null, note || null, own ? 'active' : 'pending', own ? actor : null],
+      [q.queue_id, me, id, driver || null, v.key, type, phone, note || null, own ? 'active' : 'pending', own ? actor : null],
     )).rows[0];
     // eslint-disable-next-line no-await-in-loop
     await log(c, q.queue_id, m.member_id, own ? 'joined_own_queue' : 'applied', { plate: v.license_plate }, actor);
@@ -218,15 +188,13 @@ function readQueue(b, isAdmin) {
   if (name.length < 3 || name.length > 120) fail(400, 'invalid_name');
   if (!TYPES.includes(b.queue_type)) fail(400, 'invalid_queue_type', { valid: TYPES });
   if (!PROVINCES.includes(str(b.province))) fail(400, 'invalid_province');
-  const list = (v, valid, error) => { const x = v === undefined || v === null ? [] : v; if (!Array.isArray(x) || x.some((i) => !valid.includes(i))) fail(400, error); return [...new Set(x)]; };
-  const days = b.open_days === undefined ? [0, 1, 2, 3, 4, 5, 6] : list(b.open_days, [0, 1, 2, 3, 4, 5, 6], 'invalid_open_days').sort();
+  const days = b.open_days === undefined ? DAYS : list(b.open_days, DAYS, 'invalid_open_days').sort();
   if (!days.length) fail(400, 'invalid_open_days');
   const from = str(b.open_from) || null; const to = str(b.open_to) || null;
   if (Boolean(from) !== Boolean(to) || (from && (!TIME_RE.test(from) || !TIME_RE.test(to) || from === to))) fail(400, 'invalid_open_hours');
   const limit = str(b.member_limit) ? Number(b.member_limit) : null;
   if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 5000)) fail(400, 'invalid_member_limit');
-  const phone = str(b.contact_phone).replace(/[\s-]/g, '') || null;
-  if (phone && !/^\+?[0-9]{9,12}$/.test(phone)) fail(400, 'invalid_phone');
+  const phone = readPhone(b.contact_phone);
   const rules = str(b.rules) || null; const hub = str(b.hub_name) || null; const contact = str(b.contact_name) || null;
   if ((rules && rules.length > 2000) || (hub && hub.length > 200) || (contact && contact.length > 120)) fail(400, 'text_too_long');
   const v = {
@@ -246,15 +214,7 @@ function manage(isAdmin) {
   // ทีมงาน: ตรวจสิทธิ์ที่ admin.use ด้านล่าง · เจ้าของคิว: บัญชีองค์กรหรือพนักงานผู้ดูแลคิว (lib/logisticsStaff.js)
   if (!isAdmin) r.use(requireAuth, requireOrganization);
   const actorOf = (req) => (isAdmin ? (req.subject.adminId ? `admin:${req.subject.adminId}` : 'platform') : LS.actor(req));
-  const db = (req, fn) => withSessionContext(isAdmin ? 'platform' : 'organization', req.subject.subjectId, async (c) => {
-    if (isAdmin) return fn(c, null);
-    const me = req.subject.subjectId;
-    const o = (await c.query('SELECT org_name, kyb_status FROM identity.organization WHERE org_id = $1', [me])).rows[0];
-    if (!o || o.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { org_name: o && o.org_name, kyb_status: o && o.kyb_status });
-    const ok = (await c.query(`SELECT 1 FROM identity.organization_role WHERE org_id = $1 AND role_type = ANY($2::text[]) AND status = 'Verified'`, [me, OWNER_ROLES])).rowCount;
-    if (!ok) fail(403, 'role_not_verified', { org_name: o.org_name, role_type: 'Logistics' });
-    return fn(c, me);
-  });
+  const db = ownerDb(isAdmin);
   const queueOf = async (c, me, id, lock = '') => {
     needUuid(id, 'queue_not_found');
     return (await c.query(`SELECT * FROM logistics.truck_queue WHERE queue_id = $1 AND ($2::uuid IS NULL OR owner_org_id = $2) ${lock}`, [id, me])).rows[0] || fail(404, 'queue_not_found');
@@ -266,16 +226,6 @@ function manage(isAdmin) {
     const m = (await c.query('SELECT * FROM logistics.truck_queue_member WHERE member_id = $1 FOR UPDATE', [id])).rows[0];
     return { q, m };
   };
-  const ownerOrg = async (c, id) => {
-    needUuid(id, 'owner_not_found');
-    const ok = (await c.query(
-      `SELECT 1 FROM identity.organization o WHERE o.org_id = $1 AND o.kyb_status = 'Verified'
-          AND EXISTS (SELECT 1 FROM identity.organization_role x WHERE x.org_id = o.org_id AND x.role_type = ANY($2::text[]) AND x.status = 'Verified')`, [id, OWNER_ROLES],
-    )).rowCount;
-    if (!ok) fail(409, 'owner_not_eligible');
-    return id;
-  };
-
   r.get('/queues', wrap((req) => db(req, async (c, me) => {
     const status = str(req.query.status); const text = str(req.query.q).slice(0, 80);
     const queues = (await c.query(
@@ -310,8 +260,7 @@ function manage(isAdmin) {
     if (q.status === 'closed') fail(409, 'queue_closed');
     const v = readQueue(req.body || {}, isAdmin);
     if (isAdmin && req.body.owner_org_id !== undefined) v.owner_org_id = str(req.body.owner_org_id) ? (str(req.body.owner_org_id) === q.owner_org_id ? q.owner_org_id : await ownerOrg(c, str(req.body.owner_org_id))) : null;
-    const old = (x) => (x instanceof Date ? x.toISOString() : typeof x === 'string' && /^\d{2}:\d{2}:\d{2}$/.test(x) ? x.slice(0, 5) : x);
-    const changed = Object.keys(v).filter((k) => JSON.stringify(old(q[k])) !== JSON.stringify(v[k]));
+    const changed = changedFields(q, v);
     // คำขอที่ไม่ผ่าน แก้แล้วส่งใหม่ได้
     const status = q.status === 'rejected' && !isAdmin ? 'pending' : q.status;
     const keys = Object.keys(v);
@@ -370,9 +319,7 @@ function manage(isAdmin) {
     const q = await queueOf(c, me, req.params.id);
     const rows = (await c.query(
       `SELECT l.action, l.detail, l.created_at, v.license_plate,
-              CASE WHEN l.actor LIKE 'org:%' THEN (SELECT org_name FROM identity.organization WHERE org_id::text = substr(l.actor, 5))
-                   WHEN l.actor LIKE 'staff:%' THEN (SELECT s.full_name || ' (' || o.org_name || ')' FROM identity.organization_member s JOIN identity.organization o ON o.org_id = s.org_id WHERE s.member_id::text = substr(l.actor, 7))
-                   WHEN l.actor = 'system' THEN 'ระบบ' ELSE 'ทีมงาน AgroLink' END AS actor_name
+              ${ACTOR_NAME} AS actor_name
          FROM logistics.truck_queue_log l LEFT JOIN logistics.truck_queue_member m ON m.member_id = l.member_id LEFT JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = m.carrier_vehicle_id
         WHERE l.queue_id = $1 ORDER BY l.log_id DESC LIMIT 200`, [q.queue_id],
     )).rows;
@@ -415,8 +362,7 @@ function manage(isAdmin) {
     const priority = Number(b.priority);
     if (!Number.isInteger(priority) || priority < 1 || priority > 9) fail(400, 'invalid_priority');
     if (!MEMBER_TYPES.includes(b.member_type)) fail(400, 'invalid_member_type');
-    const from = str(b.effective_from) || null; const until = str(b.effective_until) || null;
-    if ((from && !isDate(from)) || (until && !isDate(until)) || (from && until && until < from)) fail(400, 'invalid_period');
+    const { from, until } = period(b);
     if (b.member_type === 'temporary' && !until) fail(400, 'temporary_needs_until');
     await c.query('UPDATE logistics.truck_queue_member SET priority = $2, member_type = $3, effective_from = $4, effective_until = $5, updated_at = now() WHERE member_id = $1', [m.member_id, priority, b.member_type, from, until]);
     await log(c, q.queue_id, m.member_id, 'member_edited', { priority, member_type: b.member_type, effective_from: from, effective_until: until }, actorOf(req));
@@ -424,13 +370,7 @@ function manage(isAdmin) {
   }))));
 
   if (isAdmin) {
-    r.get('/owners', wrap((req) => db(req, async (c) => ({
-      owners: (await c.query(
-        `SELECT o.org_id, o.org_name, o.org_type FROM identity.organization o WHERE o.kyb_status = 'Verified'
-            AND EXISTS (SELECT 1 FROM identity.organization_role x WHERE x.org_id = o.org_id AND x.role_type = ANY($1::text[]) AND x.status = 'Verified')
-            AND ($2 = '' OR o.org_name ILIKE '%' || replace(replace($2, '%', ''), '_', '\\_') || '%') ORDER BY o.org_name LIMIT 50`, [OWNER_ROLES, str(req.query.q).slice(0, 80)],
-      )).rows,
-    }))));
+    r.get('/owners', wrap((req) => db(req, async (c) => ({ owners: await findOwners(c, req.query.q) }))));
   }
   return r;
 }

@@ -110,6 +110,7 @@
           <button type="button" class="admin-nav-item" data-page="insurance">🛡️ บริษัทประกันภัย</button>
           <button type="button" class="admin-nav-item" data-page="transport-overview">🚛 งานขนส่งทุกระบบ &amp; ตรวจรถ</button>
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
+          <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
           <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
@@ -1098,6 +1099,12 @@
         <div id="transportOverview"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="transport-routes" style="display:none;">
+        <div class="section-title">🛣️ เส้นทางประจำ</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เพิ่มและอนุมัติเส้นทาง · กำหนดรถหลัก รถประจำเพิ่ม รถสำรอง · ตารางเวลา ความจุ และการจองกำลังรถล่วงหน้า</p>
+        <div id="adminTransportRoutes"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="truck-queues" style="display:none;">
         <div class="section-title">📋 คิวรถ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติคิวที่ผู้ขนส่ง/สหกรณ์ขอเปิด · สร้างคิวที่ AgroLink ดูแลเองหรือมอบให้องค์กรดูแล · ดูรถและประวัติทุกคิว</p>
@@ -1470,10 +1477,15 @@
   <script src="../js/fleet-ui.js"></script>
   <script src="js/transport-overview.js"></script>
   <script src="../js/truck-queue-ui.js"></script>
+  <script src="../js/transport-route-ui.js"></script>
   <script>
-    // คิวรถ (ระบบขนส่งรวม ช่วง 2)
+    // คิวรถ (ช่วง 2) และเส้นทางประจำ (ช่วง 3) ของระบบขนส่งรวม
     (function () {
-      let q = null;
+      let q = null; let r = null;
+      document.querySelectorAll('[data-page="transport-routes"]').forEach((b) => b.addEventListener("click", () => {
+        if (!r) r = AgroLinkRoute.mountOwner(document.getElementById("adminTransportRoutes"), { api: AgroLinkAdminAPI, base: "/admin/transport-routes", admin: true, toast });
+        r.home();
+      }));
       document.querySelectorAll('[data-page="truck-queues"]').forEach((b) => b.addEventListener("click", () => {
         if (!q) q = AgroLinkTruckQueue.mountOwner(document.getElementById("adminTruckQueues"), { api: AgroLinkAdminAPI, base: "/admin/truck-queues", admin: true, toast });
         q.home();

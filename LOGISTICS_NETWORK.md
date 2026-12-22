@@ -6,7 +6,8 @@
 |---|---|---|
 | 1 | ทะเบียนกลาง + ปฏิทินจอง | เสร็จ (DEPLOY.md รายการ 83) |
 | 2 | คิวรถหลายคิว + ทีมพนักงานบริษัทขนส่ง | เสร็จ (DEPLOY.md รายการ 84) |
-| 3–5 | เส้นทางประจำ · จัดสรรงาน · รถสำรองและหลักฐาน | ยังไม่เริ่ม |
+| 3 | เส้นทางประจำ + จองกำลังรถล่วงหน้า | เสร็จ (DEPLOY.md รายการ 85) |
+| 4–5 | จัดสรรงาน · รถสำรองและหลักฐาน | ยังไม่เริ่ม |
 | 6–8 | หลายจุดส่ง/ศูนย์สหกรณ์ · หัวลาก หาง ตู้ · ข้ามแดนและงานกลับ | ยังไม่เริ่ม |
 | 9–10 | การเงินรวม · เชื่อมคู่ค้า (`/api/v1/logistics`) | ยังไม่เริ่ม |
 
@@ -88,3 +89,40 @@ trigger บนตารางงานเดิมจองและคืนเ
 | `GET /logistics/whoami` · `GET/POST /logistics/team` · `POST …/team/:id/role\|deactivate` | ทีมพนักงาน |
 
 ทดสอบ: `backend/test/truckQueue.db.test.js` (เกณฑ์ O3 M1 M2 O14)
+
+## ช่วง 3
+
+`logistics.transport_route` → `route_schedule` → `route_round` (รอบรายวัน) · `route_truck` (รถประจำ) · `route_reservation` (จองรถเข้ารอบ) · `transport_route_log`
+
+**กติกา**
+
+- บทบาทรถ: primary (รถหลัก) → secondary (รถประจำเพิ่ม) → backup (รถสำรองของเส้นทาง) เรียงด้วย `rank`
+- primary/secondary ประจำสองเส้นทางที่เวลาทับกันไม่ได้ — นับวัน เวลารับ ถึงเวลาถึง + เวลาลงสินค้า รวมข้ามคืน และช่วงวันที่ · ตรวจตอนสมัคร อนุมัติ แก้บทบาท และเพิ่มตาราง · backup ทับได้
+- รอบเกิดจาก `logistics.ensure_route_rounds(from, to, route)` เมื่อเปิดดูหรือขอรถ (ไม่สร้างซ้ำ ไม่ย้อนหลัง) · รอบพิเศษเพิ่มเองได้ทุกเส้นทาง
+- เวลาตัดรอบ = เวลารับสินค้า − `cutoff_minutes` · หลังตัดรอบขอรถเพิ่มไม่ได้
+- ความจุ: จำนวนรถต่อรอบ · เที่ยวต่อวัน · น้ำหนักรวมต่อรอบ (บังคับ) · ปริมาตรและจำนวนจุดส่ง (แสดงและตรวจตอนตั้งเส้นทาง — บังคับกับงานจริงในช่วง 6)
+- ราคาของเส้นทาง (ตามตารางราคา / ต่อเที่ยว / ต่อตัน) แสดงก่อนสมัครและก่อนตอบรับ และบันทึกไว้กับการจอง — ยังไม่เปลี่ยนราคางานเรียกรถ
+
+**สถานะการจอง**: requested → reserved → confirmed / used · declined · expired (ไม่ตอบใน `respond_by`) · released (ถึง `release_at` = เวลาตัดรอบ ไม่มีงาน) · cancelled
+ล็อกปฏิทินเฉพาะ reserved และ confirmed (`resource_booking.source_kind = 'route_reservation'`) · พัก/ปิดเส้นทาง เลิกตาราง ระงับรถ เปลี่ยนทะเบียน = ยกเลิกการจองที่ยังไม่วิ่ง
+
+**ใช้รถที่จองไว้กับงานจริง**: ส่ง `use_reservation_id` ใน `POST /transport-network/carrier/jobs/:id/assign` หรือ `POST /ricetrade/transport/trips/:id/assign` (หนึ่งการจองต่อหนึ่งงาน — หลายออเดอร์ในเที่ยวเดียวทำในช่วง 6)
+
+### API
+
+| เส้นทาง | ใช้ทำ |
+|---|---|
+| `GET /logistics/routes?province&q` · `/mine` · `/schedule?from&days` | หาเส้นทาง · รถของตน · ตารางรอบล่วงหน้า + คำขอที่ต้องตอบ |
+| `POST /logistics/routes/:id/apply` · `/trucks/:tid/leave` | สมัครรถประจำ `{ vehicle_ids, role, days?, offer_price? }` · ออก |
+| `POST /logistics/routes/reservations/respond` · `/reservations/:id/cancel` | ตอบรับ/ไม่รับหลายรายการ `{ ids, accept, driver_id?, note? }` — ตอบผลรายรายการ · ยกเลิก |
+| `GET/POST /route-owner/routes` · `PUT /routes/:id` · `POST /routes/:id/pause\|resume\|close` | ผู้ดูแลเส้นทาง |
+| `POST /route-owner/routes/:id/schedules` · `/schedules/:sid/end` | ตารางเวลา |
+| `GET /route-owner/routes/:id/trucks` · `POST /trucks/:tid/decision` · `PUT /trucks/:tid` | รถประจำ |
+| `GET/POST /route-owner/routes/:id/rounds` · `PUT /rounds/:rid` · `POST /rounds/:rid/cancel` | รอบรถ |
+| `GET /route-owner/rounds/:rid/candidates` · `POST /rounds/:rid/request` · `POST /routes/:id/request-upcoming` | เลือกรถเอง · ขอทุกรอบล่วงหน้าตามลำดับสิทธิ์ |
+| `POST /route-owner/reservations/:id/confirm\|cancel` · `GET /routes/:id/log` | ยืนยันมีงาน/ยกเลิก · ประวัติ |
+| `/admin/transport-routes/*` | ชุดเดียวกันทุกเส้นทาง + approve/reject/reopen + `GET /owners` |
+
+ผู้ดูแลเส้นทางไม่เห็นรายละเอียดงานอื่นของผู้ขนส่ง (เห็นเฉพาะว่าง/ไม่ว่าง) · พนักงาน: ผู้จัดการรถตอบรับรอบได้ ผู้ดูแลคิวจัดการเส้นทางได้ยกเว้นเปิดใหม่/ปิดถาวร
+
+ทดสอบ: `backend/test/transportRoutes.db.test.js` (เกณฑ์ M3 M4)

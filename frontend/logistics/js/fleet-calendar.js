@@ -9,7 +9,7 @@
   const API = AgroLinkLogisticsAPI;
   const KIND = {
     transport_job: ["งานเรียกรถ", "#2e7d32"], procurement_trip: ["ระบบจัดซื้อ", "#1d4ed8"], group_buy_trip: ["ประมูลรวมออเดอร์", "#7c3aed"],
-    coop_shipment: ["เที่ยวรถสหกรณ์", "#b45309"], fleet_block: ["ไม่ว่าง (ซ่อม/ลา)", "#6b7280"], other: ["งานของผู้ขนส่งรายอื่น", "#9ca3af"],
+    coop_shipment: ["เที่ยวรถสหกรณ์", "#b45309"], route_reservation: ["จองรอบเส้นทางประจำ", "#0e7490"], fleet_block: ["ไม่ว่าง (ซ่อม/ลา)", "#6b7280"], other: ["งานของผู้ขนส่งรายอื่น", "#9ca3af"],
   };
   const ST = { open: "หาผู้ขนส่ง", awarded: "รอจัดรถ", assigned: "จัดรถแล้ว", loading: "ขึ้นสินค้า", in_transit: "กำลังขนส่ง", delivered: "ส่งถึงแล้ว", completed: "จบงาน", cancelled: "ยกเลิก" };
   const REVIEW = { unverified: ["ยังไม่ส่งตรวจ", "status-pending"], pending: ["รอทีมงานตรวจ", "status-active"], verified: ["ผ่านการตรวจ", "status-approved"], rejected: ["ไม่ผ่าน", "status-declined"], suspended: ["ถูกระงับ", "status-declined"] };
@@ -72,12 +72,13 @@
     if (!b) return "";
     if (!b.own) return `<div class="panel" style="margin-top:12px;"><strong>ไม่ว่าง ${esc(F.range(b.start_at, b.end_at))}</strong><div class="detail-line muted">รถหรือคนขับนี้ขึ้นทะเบียนไว้กับผู้ขนส่งรายอื่นด้วย และติดงานของรายนั้น — ระบบไม่แสดงรายละเอียดงาน</div></div>`;
     const block = b.source_kind === "fleet_block";
-    const can = !block && b.status === "active" && b.source_kind !== "coop_shipment";
+    const can = !block && b.status === "active" && !["coop_shipment", "route_reservation"].includes(b.source_kind);
     return `<div class="panel" style="margin-top:12px;">
       <div class="row"><strong>${esc(KIND[b.source_kind][0])} · ${esc(b.label)}</strong> ${b.std_status ? `<span class="badge status-active">${esc(ST[b.std_status] || b.std_status)}</span>` : ""}${b.overdue ? ' <span class="badge status-declined">เลยเวลาจบตามแผน</span>' : ""}</div>
       <div class="detail-line">🕒 ${esc(F.range(b.start_at, b.end_at))}${b.plate ? ` · 🚛 ${esc(b.plate)}` : ""}${b.driver_name ? ` · 🧑‍✈️ ${esc(b.driver_name)}` : ""}</div>
       ${block ? "" : `<div class="detail-line">${esc(b.shipper_name || "")}${b.cargo ? ` · ${esc(b.cargo)}` : ""}${b.tons ? ` · ${Number(b.tons).toLocaleString("th-TH")} ตัน` : ""}${b.origin_province || b.dest_province ? ` · ${esc(b.origin_province || "-")} → ${esc(b.dest_province || "-")}` : ""}</div>`}
       ${can ? `<div class="action-row" style="flex-wrap:wrap;">${planInputs("sel", b.start_at, b.end_at)}<button type="button" class="btn btn-primary btn-sm" data-fc-plan="sel" data-kind="${esc(b.source_kind)}" data-id="${esc(b.source_id)}">เลื่อนเวลา</button></div>` : ""}
+      ${b.source_kind === "route_reservation" ? '<div class="detail-line muted">จองรถไว้ให้รอบเส้นทางประจำ — ถึงเวลาตัดรอบแล้วไม่มีงาน ระบบคืนรถให้เอง <button type="button" class="btn btn-ghost btn-sm" data-fc-go="transport-routes">ไปที่เส้นทางประจำ</button></div>' : ""}
       ${b.source_kind === "coop_shipment" ? '<div class="detail-line muted">เวลาของเที่ยวนี้สหกรณ์เป็นผู้กำหนด</div>' : ""}
       ${block && b.status === "active" ? `<button type="button" class="btn btn-decline btn-sm" data-fc-unblock="${esc(b.source_id)}">ยกเลิกช่วงไม่ว่าง</button>` : ""}</div>`;
   }

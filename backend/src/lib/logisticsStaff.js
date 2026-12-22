@@ -5,7 +5,7 @@
  *   gate(prefix)   ต่อหน้าเส้นทางของระบบขนส่ง — มีผลเฉพาะ token พนักงานที่มีบทบาท logistics.* : ตรวจสถานะ + เส้นทางที่บทบาททำได้
  *                  แล้ววาง req.resolvedStaff ให้ requireAuth แปลงเป็นองค์กรต้นสังกัด · token อื่นผ่านไปตามเดิม
  *   allowed(role, method, path)   ฟังก์ชันล้วน — path เต็ม เช่น /logistics/vehicles · ไม่อยู่ในรายการ = ทำไม่ได้
- * งานที่ทำได้เฉพาะบัญชีองค์กร: รับงาน/เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิว
+ * งานที่ทำได้เฉพาะบัญชีองค์กร: รับงาน/เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิวและเส้นทาง
  */
 const jwt = require('jsonwebtoken');
 
@@ -16,16 +16,16 @@ const COMMON = [['GET', /^\/logistics\/(whoami|dashboard)$/]];
 const FLEET_READ = [
   ['GET', /^\/logistics\/(vehicles|drivers|service-area|shipments|shipments\/[^/]+|empty-legs|empty-legs\/mine)$/],
   ['GET', /^\/logistics\/shipments\/[^/]+\/tracking$/],
-  ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/queues(\/.*)?$/],
+  ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
   ['GET', /^\/transport-network\/carrier\/jobs$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
-const QUEUE_READ = [['GET', /^\/queue-owner(\/.*)?$/]];
+const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
   'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ],
   'logistics.fleet': [
     ...COMMON, ...FLEET_READ,
     ['POST', /^\/logistics\/(vehicles|drivers)(\/[^/]+\/status)?$/], ['PUT', /^\/logistics\/(vehicles|drivers)\/[^/]+$/],
-    ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/queues\/.+$/],
+    ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/(queues|routes)\/.+$/],
     ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],
     ['POST', /^\/transport-network\/carrier\/jobs\/[^/]+\/(assign|status|driver-link)$/],
     ['POST', /^\/procurement\/(transport\/bookings\/[^/]+\/trips|shipment-trips\/[^/]+\/status|shipment-stops\/[^/]+\/status)$/],
@@ -35,6 +35,10 @@ const RULES = {
     ...COMMON, ...QUEUE_READ,
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
     ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
+    // เส้นทางประจำ (ช่วง 3): ทุกอย่างยกเว้นเปิดเส้นทางใหม่และปิดถาวร
+    ['PUT', /^\/route-owner\/(routes|trucks|rounds)\/[^/]+$/], ['POST', /^\/route-owner\/routes\/[^/]+\/(pause|resume|schedules|rounds|request-upcoming)$/],
+    ['POST', /^\/route-owner\/schedules\/[^/]+\/end$/], ['POST', /^\/route-owner\/rounds\/[^/]+\/(cancel|request)$/], ['POST', /^\/route-owner\/trucks\/[^/]+\/decision$/],
+    ['POST', /^\/route-owner\/reservations\/[^/]+\/(confirm|cancel)$/],
   ],
 };
 

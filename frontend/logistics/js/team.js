@@ -2,8 +2,8 @@
 // โหลดหลัง js/dashboard.js (ใช้ AgroLinkLogisticsAPI, toast, showLogisticsPage) และ ../js/truck-queue-ui.js · สิทธิ์จริงตรวจที่เซิร์ฟเวอร์ (lib/logisticsStaff.js)
 (function logisticsTeam() {
   const API = AgroLinkLogisticsAPI; const { esc } = window.AgroLinkTruckQueue; const el = document.getElementById("teamList"); const form = document.getElementById("teamForm");
-  const PAGES = { "logistics.fleet": ["overview", "shipments", "fleet-calendar", "fleet", "truck-queues", "gb-transport", "transport-jobs", "empty-legs"], "logistics.viewer": ["overview", "shipments", "fleet-calendar", "fleet", "truck-queues", "queue-owner", "transport-jobs"], "logistics.queue": ["overview", "queue-owner"] };
-  const DO = { "logistics.fleet": "จัดรถ/คนขับ อัปเดตสถานะงาน และเปิด/ปิดรับงานในคิว — การรับงาน เสนอราคา และการเงินทำที่บัญชีองค์กร", "logistics.viewer": "ดูข้อมูลได้ แก้ไขไม่ได้", "logistics.queue": "อนุมัติรถเข้าคิว จัดลำดับ และพัก/เปิดคิว" };
+  const PAGES = { "logistics.fleet": ["overview", "shipments", "fleet-calendar", "fleet", "truck-queues", "transport-routes", "gb-transport", "transport-jobs", "empty-legs"], "logistics.viewer": ["overview", "shipments", "fleet-calendar", "fleet", "truck-queues", "queue-owner", "transport-routes", "route-owner", "transport-jobs"], "logistics.queue": ["overview", "queue-owner", "route-owner"] };
+  const DO = { "logistics.fleet": "จัดรถ/คนขับ อัปเดตสถานะงาน เปิด/ปิดรับงานในคิว และตอบรับรอบเส้นทางประจำ — การรับงาน เสนอราคา และการเงินทำที่บัญชีองค์กร", "logistics.viewer": "ดูข้อมูลได้ แก้ไขไม่ได้", "logistics.queue": "อนุมัติรถเข้าคิวและเส้นทางประจำ จัดลำดับ จัดตารางรอบ และพัก/เปิดคิว" };
   const ERR = { invalid_full_name: "ชื่อ-นามสกุล 3–120 ตัวอักษร", invalid_national_id: "เลขบัตรประชาชนต้องมี 13 หลัก", invalid_role_code: "เลือกบทบาท", staff_exists: "มีพนักงานเลขบัตรนี้ในองค์กรแล้ว", staff_not_found: "ไม่พบพนักงาน", staff_inactive: "ปิดบัญชีไปแล้ว", team_limit: "ทีมมีได้สูงสุด 30 คน" };
   const errText = (e) => ERR[(e.body && e.body.error) || e.message] || AgroLinkTruckQueue.errText(e);
   API.get("/logistics/whoami").then((w) => {

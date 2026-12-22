@@ -514,6 +514,7 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
   const from = FB.bkk(FB.ymd(new Date(j.pickup_date.getTime() - j.pickup_date.getTimezoneOffset() * 60e3)), str(j.pickup_time_from).slice(0, 5) || '08:00');
   const plan = FB.readPlan(req.body, j.plan_start_at && j.plan_end_at ? { start: j.plan_start_at, end: j.plan_end_at }
     : { start: from, end: new Date(from.getTime() + (cfg.load_minutes + cfg.unload_minutes + (Number(j.duration_min) || 120)) * 60e3) });
+  await FB.useReservation(c, { me, body: req.body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor: LS.actor(req) });
   const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id });
   if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) warn.push({ code: 'overweight', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
   if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) warn.push({ code: 'not_refrigerated' });
