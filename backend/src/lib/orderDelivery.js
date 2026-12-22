@@ -94,10 +94,13 @@ const COLS = `o.delivery_mode, o.delivery_name, o.delivery_address, o.delivery_p
   tj.carrier_name AS transport_carrier_name`;
 const JOIN = `LEFT JOIN marketplace.seller_pickup_point pp ON pp.org_id = o.org_id
   LEFT JOIN LATERAL (
-    SELECT t.job_id, t.job_no, t.status, t.track_token, t.agreed_price, t.system_price, t.pricing_mode, t.eta_at, co.org_name AS carrier_name
-      FROM procurement.transport_job t LEFT JOIN identity.organization co ON co.org_id = t.carrier_org_id
+    SELECT COALESCE(m.job_id, t.job_id) AS job_id, COALESCE(m.job_no, t.job_no) AS job_no, CASE WHEN ms.status = 'delivered' AND m.status = 'in_transit' THEN 'delivered' ELSE COALESCE(m.status, t.status) END AS status, COALESCE(ms.track_token, t.track_token) AS track_token,
+           COALESCE(m.agreed_price, t.agreed_price) AS agreed_price, COALESCE(m.system_price, t.system_price) AS system_price, COALESCE(m.pricing_mode, t.pricing_mode) AS pricing_mode, COALESCE(ms.eta_at, m.eta_at, t.eta_at) AS eta_at, co.org_name AS carrier_name
+      FROM procurement.transport_job t LEFT JOIN procurement.transport_job m ON m.job_id = t.merged_into -- รวมเที่ยวแล้ว: ติดตามที่เที่ยวรวม เฉพาะจุดส่งของคำสั่งซื้อนี้
+      LEFT JOIN LATERAL (SELECT s.status, s.track_token, s.eta_at FROM logistics.work_lot w JOIN logistics.work_stop_lot x ON x.lot_id = w.lot_id JOIN logistics.work_stop s ON s.stop_id = x.stop_id AND s.kind = 'delivery' WHERE w.job_id = m.job_id AND w.source_job_id = t.job_id LIMIT 1) ms ON true
+      LEFT JOIN identity.organization co ON co.org_id = COALESCE(m.carrier_org_id, t.carrier_org_id)
      WHERE t.source_type = 'marketplace' AND t.source_ref = o.order_id::text
-     ORDER BY (t.status = 'cancelled'), t.created_at DESC LIMIT 1) tj ON true`;
+     ORDER BY (COALESCE(m.status, t.status) = 'cancelled'), t.created_at DESC LIMIT 1) tj ON true`;
 
 /** ค่าขนส่งของงานเรียกรถเห็นเฉพาะฝ่ายที่จ่ายผู้ขนส่ง (ผู้ขายจัดส่ง = ผู้ขาย · เรียกรถเอง = ผู้ซื้อ) */
 function scrub(rows, role) {

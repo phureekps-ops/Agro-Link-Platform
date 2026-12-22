@@ -48,8 +48,9 @@ async function withBackup(c, j) {
       WHERE b.job_id = $1 AND b.status = 'offering' FOR UPDATE OF b`, [j.job_id],
   )).rows[0];
   if (!b) return j;
+  const m = b.after_pickup ? (await c.query(`SELECT 1 FROM logistics.work_stop WHERE job_id = $1 LIMIT 1`, [j.job_id])).rowCount && await require('./multiStop').one(c, j.job_id) : null; // eslint-disable-line global-require
   const h = b.handover || j.pickup_override;   // เคยถ่ายของแล้วเปลี่ยนรถอีกครั้งก่อนถึงจุดนัด = จุดนัดเดิม
-  return { ...j, backup: { ...b, skip_org: !b.prior_vehicle_id || b.incident_code === 'carrier_cancelled' }, ...(h ? { origin_province: h.province, origin_lat: h.lat, origin_lng: h.lng, duration_min: h.duration_min ?? j.duration_min } : {}) };
+  return { ...j, ...(m ? { weight_tons: Math.max(0.001, m.on_board_tons) } : {}), backup: { ...b, skip_org: !b.prior_vehicle_id || b.incident_code === 'carrier_cancelled' }, ...(h ? { origin_province: h.province, origin_lat: h.lat, origin_lng: h.lng, duration_min: h.duration_min ?? j.duration_min } : {}) };
 }
 const lockJob = async (c, id) => withBackup(c, (await c.query(
   `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE`, [id],

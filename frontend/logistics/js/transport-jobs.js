@@ -23,7 +23,8 @@
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
   const F = window.AgroLinkFleet;
-  const errText = (e) => (F && F.errorText(e && e.body)) || ERR[(e && e.body && e.body.error) || (e && e.message)] || (e && e.message) || "ไม่สำเร็จ";
+  const MS = window.AgroLinkMultiStop;
+  const errText = (e) => MS.errText(e) || (F && F.errorText(e && e.body)) || ERR[(e && e.body && e.body.error) || (e && e.message)] || (e && e.message) || "ไม่สำเร็จ";
   const warnText = (w) => (W[w.code] ? W[w.code](w) : (F && F.warningText(w)) || w.code);
   let fleet = { vehicles: [], drivers: [] };
   const driverUrl = (tok) => new URL(`../driver-work.html#t=${encodeURIComponent(tok)}`, window.location.href).href;
@@ -55,6 +56,7 @@
         <span class="badge ${j.backup || bidding ? "status-pending" : "status-active"}">${j.backup ? "🚚 ต้องการรถสำรอง" : bidding ? "เปิดเสนอราคา" : "ราคาระบบ"}</span></div>
       ${j.backup ? `<div class="detail-line"><strong>รถใหม่ต้องถึง${j.backup.after_pickup ? "จุดนัดถ่ายสินค้า" : "จุดรับ"}ภายใน ${dt(j.backup.pickup_at)}</strong></div>` : ""}
       <div class="detail-line">${escapeHtml(j.origin_province)} → ${escapeHtml(j.dest_province)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(CARGO[j.cargo_type] || j.cargo_type)}${temp(j)}</div>
+      ${MS.summary(j.multi)}
       <div class="detail-line">รถ ${escapeHtml(j.vehicle_name)} · รับสินค้า ${when(j)} · ผู้เรียกรถ ${escapeHtml(j.requester_name || "")}</div>
       ${j.requirements ? `<div class="detail-line muted">ข้อกำหนด: ${escapeHtml(j.requirements)}</div>` : ""}
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
@@ -67,6 +69,15 @@
            ${j.my_bid && j.my_bid.status === "active" ? `<button type="button" class="btn btn-ghost btn-sm" data-withdraw="${j.job_id}">ถอนข้อเสนอ</button>` : ""}
            ${j.bid_closes_at ? `<span class="detail-line muted">ปิดรับ ${dt(j.bid_closes_at)}</span>` : ""}`
     : `${j.backup ? `<select data-bveh="${j.job_id}" aria-label="รถที่จะไปแทน" style="max-width:220px;"><option value="">— เลือกรถที่จะไปแทน —</option>${fleet.vehicles.filter((v) => v.status === "active").map((v) => `<option value="${v.carrier_vehicle_id}">${escapeHtml(v.license_plate)}${v.capacity_ton ? ` (${money(v.capacity_ton)} ตัน)` : ""}</option>`).join("")}</select>` : ""}<button type="button" class="btn btn-approve btn-sm" data-accept="${j.job_id}">${j.backup ? "ยืนยันไปแทน" : "รับงานนี้"}</button>`}</div></div>`;
+  }
+  let MINE = [];
+  /** ปุ่มรายจุดของงานหลายจุด (คนขับกดจากมือถือได้เหมือนกัน) */
+  function stopActs(j, s) {
+    const b = (to, t, c = "btn-ghost") => `<button type="button" class="btn ${c} btn-sm" data-stopgo="${to}" data-j="${j.job_id}" data-s="${s.stop_id}">${t}</button>`;
+    const where = `<div class="detail-line">${escapeHtml(s.address)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">นำทาง</a> · ${escapeHtml(s.contact_name)} <a href="tel:${escapeHtml(s.contact_phone)}">${escapeHtml(s.contact_phone)}</a></div>`;
+    if (["loaded", "delivered", "returned"].includes(s.status) || !["assigned", "picked_up", "in_transit"].includes(j.status)) return "";
+    if (j.status !== "in_transit" || s.seq === 1) return where;
+    return `${where}<div class="action-row">${s.status === "pending" ? b("arrived", "ถึงจุดแล้ว") : ""}${s.kind === "pickup" ? b("loaded", "📦 รับสินค้าที่จุดนี้", "btn-primary") : b("delivered", "📍 ส่งแล้ว", "btn-primary") + (s.status === "failed" ? "" : b("failed", "ส่งไม่ได้", "btn-decline"))}</div>`;
   }
   function mineCard(j) {
     const [label, cls] = STATUS[j.status] || [j.status, "status-pending"];
@@ -84,9 +95,9 @@
       <div class="detail-line">📍 รับ: ${escapeHtml(j.origin.name || "")} ${escapeHtml(j.origin.address)} จ.${escapeHtml(j.origin.province)} ·
         <a href="https://www.google.com/maps/dir/?api=1&destination=${j.origin.lat},${j.origin.lng}" target="_blank" rel="noopener">นำทาง</a>${j.origin.handover ? ' · <span class="badge status-pending">จุดนัดถ่ายสินค้าจากรถเดิม</span>' : ""} ·
         ติดต่อ ${escapeHtml(j.origin.contact_name)} <a href="tel:${escapeHtml(j.origin.contact_phone)}">${escapeHtml(j.origin.contact_phone)}</a></div>
-      <div class="detail-line">🏁 ส่ง: ${escapeHtml(j.destination.name || "")} ${escapeHtml(j.destination.address)} จ.${escapeHtml(j.destination.province)} ·
+      ${j.multi ? `<div style="margin:6px 0;"><strong>🗺️ ${j.multi.stops.length} จุด · ${j.multi.lots.length} ล็อต</strong>${MS.onBoard(j.multi)}${MS.stops(j.multi, (s) => stopActs(j, s))}</div>` : `<div class="detail-line">🏁 ส่ง: ${escapeHtml(j.destination.name || "")} ${escapeHtml(j.destination.address)} จ.${escapeHtml(j.destination.province)} ·
         <a href="https://www.google.com/maps/dir/?api=1&destination=${j.destination.lat},${j.destination.lng}" target="_blank" rel="noopener">นำทาง</a> ·
-        ผู้รับ ${escapeHtml(j.destination.receiver_name)} <a href="tel:${escapeHtml(j.destination.receiver_phone)}">${escapeHtml(j.destination.receiver_phone)}</a></div>
+        ผู้รับ ${escapeHtml(j.destination.receiver_name)} <a href="tel:${escapeHtml(j.destination.receiver_phone)}">${escapeHtml(j.destination.receiver_phone)}</a></div>`}
       <div class="detail-line">รับสินค้า ${when(j)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(j.vehicle_name)}${temp(j)}</div>
       ${j.plan_start_at && j.plan_end_at && !["cancelled"].includes(j.status) ? `<div class="detail-line">🕒 จองรถไว้ ${escapeHtml(F.range(j.plan_start_at, j.plan_end_at))}</div>` : ""}
       ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · ${j.driver ? `คนขับ ${escapeHtml(j.driver.name)}` : '<strong style="color:#9a5b00;">ยังไม่กำหนดคนขับ</strong>'}</div>` : ""}
@@ -104,7 +115,8 @@
           <label style="font-size:13px;">ถึง <input type="datetime-local" data-pe="${j.job_id}" value="${F.toInput(j.plan_end_at || est.end)}" style="max-width:190px;"></label>
           <button type="button" class="btn btn-ghost btn-sm" data-assign="${j.job_id}">${j.vehicle ? "เปลี่ยนรถ/คนขับ" : "กำหนดรถและคนขับ"}</button>` : ""}
         ${j.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-wfile="${j.job_id}">📁 แฟ้มงาน${j.proofs ? ` · หลักฐาน ${j.proofs}` : ""}${j.legs > 1 ? ` · เปลี่ยนรถ ${j.legs - 1} ครั้ง` : ""}</button>` : ""}
-        ${next && j.vehicle && j.driver ? `<button type="button" class="btn btn-primary btn-sm" data-step="${j.job_id}" data-to="${next[0]}">${next[1]}</button>` : ""}
+        ${next && j.multi && j.status === "assigned" && j.vehicle && j.driver && !j.origin.handover ? `<button type="button" class="btn btn-ghost btn-sm" data-short="${j.job_id}">ขึ้นของไม่ครบ</button>` : ""}
+        ${next && !(j.multi && next[0] === "delivered") && j.vehicle && j.driver ? `<button type="button" class="btn btn-primary btn-sm" data-step="${j.job_id}" data-to="${next[0]}">${next[1]}</button>` : ""}
         ${!["open", "cancelled"].includes(j.status) && !j.payment_received_at ? `<button type="button" class="btn btn-ghost btn-sm" data-paid="${j.job_id}">💵 ได้รับค่าขนส่งแล้ว</button>` : ""}
         ${j.payment_received_at ? '<span class="badge status-approved">ได้รับค่าขนส่งแล้ว</span>' : ""}
       </div></div>`;
@@ -117,7 +129,7 @@
         AgroLinkLogisticsAPI.get("/logistics/vehicles").catch(() => []),
         AgroLinkLogisticsAPI.get("/logistics/drivers").catch(() => []),
       ]);
-      fleet = { vehicles, drivers };
+      fleet = { vehicles, drivers }; MINE = data.mine;
       const active = data.mine.filter((j) => ["assigned", "picked_up", "in_transit"].includes(j.status));
       const past = data.mine.filter((j) => !["assigned", "picked_up", "in_transit"].includes(j.status));
       const badge = document.getElementById("tnJobsBadge");
@@ -211,6 +223,14 @@
       return;
     }
     const wf = t.closest("[data-wfile]"); if (wf) { AgroLinkWorkFile.open({ api: AgroLinkLogisticsAPI, kind: "transport_job", id: wf.dataset.wfile, toast, onChange: load, readOnly: window.LOGISTICS_STAFF_ROLE === "logistics.viewer" }); return; }
+    const sg = t.closest("[data-stopgo], [data-short]");
+    if (sg) {
+      const id = sg.dataset.short || sg.dataset.j; const j = MINE.find((x) => x.job_id === id); const s = sg.dataset.short ? j.multi.stops[0] : j.multi.stops.find((x) => x.stop_id === sg.dataset.s); const to = sg.dataset.stopgo;
+      const post = async (b) => { if (sg.dataset.short) await AgroLinkLogisticsAPI.post(`/transport-network/carrier/jobs/${id}/status`, { status: "picked_up", ...b }); else await AgroLinkLogisticsAPI.post(`/transport-network/carrier/jobs/${id}/stops/${s.stop_id}/status`, { status: to, ...b }); toast("บันทึกแล้ว"); await load(); };
+      if (sg.dataset.short || to === "loaded" || to === "delivered") { MS.quantities({ title: `${s.kind === "pickup" ? "รับสินค้า" : "ส่งสินค้า"} · จุดที่ ${s.seq} ${s.name || s.province}`, stop: s, kind: s.kind === "pickup" ? "load" : "drop", onSave: post }); return; }
+      const b = {}; if (to === "failed") { b.note = window.prompt("ส่งไม่ได้เพราะอะไร"); if (!b.note) return; }
+      sg.disabled = true; try { await post(b); } catch (err) { sg.disabled = false; toast(errText(err), true); } return;
+    }
     const a = t.closest("[data-accept], [data-bid], [data-withdraw], [data-assign], [data-step], [data-paid], [data-dreset]");
     if (!a) return;
     const P = "/transport-network/carrier/jobs";

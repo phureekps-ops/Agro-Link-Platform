@@ -111,6 +111,7 @@
           <button type="button" class="admin-nav-item" data-page="transport-overview">🚛 งานขนส่งทุกระบบ &amp; ตรวจรถ</button>
           <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
+          <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
           <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
@@ -1112,6 +1113,12 @@
         <div id="dispatchCenter"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="hubs" style="display:none;">
+        <div class="section-title">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติศูนย์ที่สหกรณ์/ผู้ขนส่งขอเปิด · ดูสินค้าทุกศูนย์ · ตั้งเกณฑ์รวมเที่ยวและสินค้าที่ห้ามขนร่วมกัน</p>
+        <div id="adminHubs"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="truck-queues" style="display:none;">
         <div class="section-title">📋 คิวรถ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติคิวที่ผู้ขนส่ง/สหกรณ์ขอเปิด · สร้างคิวที่ AgroLink ดูแลเองหรือมอบให้องค์กรดูแล · ดูรถและประวัติทุกคิว</p>
@@ -1485,7 +1492,17 @@
   <script src="js/transport-overview.js"></script>
   <script src="../js/truck-queue-ui.js"></script>
   <script src="../js/transport-route-ui.js"></script>
+  <script src="../js/multi-stop.js"></script>
+  <script src="../js/hub-ui.js"></script>
   <script>
+    // ศูนย์รับส่งสินค้า (ช่วง 6)
+    (function () {
+      let h = null;
+      document.querySelectorAll('[data-page="hubs"]').forEach((b) => b.addEventListener("click", () => {
+        if (!h) h = AgroLinkHub.mount(document.getElementById("adminHubs"), { api: AgroLinkAdminAPI, base: "/admin/hubs", admin: true, toast });
+        h.home();
+      }));
+    }());
     // คิวรถ (ช่วง 2) และเส้นทางประจำ (ช่วง 3) ของระบบขนส่งรวม
     (function () {
       let q = null; let r = null;

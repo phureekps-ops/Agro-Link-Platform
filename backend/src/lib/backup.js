@@ -11,6 +11,7 @@ const FP = require('./freightPricing');
 const RD = require('./roadDistance');
 const WP = require('./workProof');
 const NT = require('./workNotify');
+const MS = require('./multiStop');
 const { httpErr } = require('./fleetBooking');
 
 const CODE_TH = { no_show: 'รถไม่มารับสินค้า', carrier_cancelled: 'ผู้ขนส่งแจ้งไม่ไปรับ', driver_unavailable: 'คนขับไม่พร้อม', breakdown: 'รถเสีย', late: 'รถมาช้ากว่ากำหนด', over_capacity: 'ความจุไม่พอ', cargo_not_allowed: 'รถบรรทุกสินค้านี้ไม่ได้',
@@ -78,9 +79,10 @@ function readHandover(h) {
 async function suggest(c, j, h) {
   const agreed = Number(j.agreed_price);
   if (!h) return { backup_price: agreed, prior_amount: 0 };
-  const road = await RD.route(c, h, { lat: Number(j.dest_lat), lng: Number(j.dest_lng) });
+  const multi = await MS.remaining(c, j.job_id, h);   // หลายจุด: ผ่านเฉพาะจุดที่ยังไม่ส่ง
+  const road = multi || await RD.route(c, h, { lat: Number(j.dest_lat), lng: Number(j.dest_lng) });
   let price = agreed;
-  try { price = (await FP.quote(c, { vehicle_class: j.vehicle_class, distance_km: road.distance_km, surcharges: [], tons: Number(j.weight_tons), job_type: 'direct' })).freight_price; } catch (e) { if (!e.body) throw e; }
+  try { price = (await FP.quote(c, { vehicle_class: j.vehicle_class, distance_km: road.distance_km, surcharges: [], tons: multi ? multi.tons : Number(j.weight_tons), job_type: 'direct' })).freight_price; } catch (e) { if (!e.body) throw e; }
   return { backup_price: r2(price), prior_amount: r2(Math.max(0, agreed - price)), distance_km: road.distance_km, duration_min: road.duration_min };
 }
 const amount = (v, d, f, min) => { if (v === undefined || v === null || v === '') return d; const x = r2(Number(v)); if (!(x >= min && x <= 1e7)) throw httpErr(400, `invalid_${f}`); return x; };

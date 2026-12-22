@@ -5,6 +5,7 @@ const { withServiceRole, withSessionContext } = require('../db/pool');
 const TT = require('../lib/tripTracking');
 const WP = require('../lib/workProof');
 const BK = require('../lib/backup');
+const MS = require('../lib/multiStop');
 const TJ = require('./transportJobs').driverApi;
 const GB = require('./groupBuyShipment').driverApi;
 const { UUID_RE, fail, str, wrap, txn } = require('../lib/logisticsCommon');
@@ -49,9 +50,12 @@ async function resolve(token) {
 // ---------------------------------------------------------------- งานของคนขับ
 const loadJob = async (c, id, lock) => (await c.query(`SELECT ${TJ.JOB_COLS} FROM ${TJ.JOB_FROM} WHERE j.job_id = $1${lock ? ' FOR UPDATE OF j' : ''}`, [id])).rows[0];
 async function jobView(c, id) {
-  const j = await loadJob(c, id); const v = TJ.driverView(j, await TJ.events(c, id));
-  return { kind: 'transport_job', id, ref_no: v.job_no, status: v.status, next: v.next ? [{ status: v.next }] : [], cargo: v.cargo_desc, tons: v.weight_tons, quantity: v.quantity, quantity_unit: v.quantity_unit, carrier_name: v.carrier_name, plate: v.vehicle && v.vehicle.license_plate, reefer: v.reefer, temp_min_c: v.temp_min_c, temp_max_c: v.temp_max_c,
-    plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, pickup_date: v.pickup_date, requirements: v.requirements, distance_km: v.distance_km, eta_at: v.eta_at, cash: v.cash, origin: v.origin, stops: [{ ...v.destination, seq: 1 }], tracking: v.tracking, last_located_at: v.last_located_at, events: v.events };
+  const j = await loadJob(c, id); const v = TJ.driverView(j, await TJ.events(c, id)); const m = await MS.one(c, id); const live = TJ.ACTIVE_DRIVER.includes(j.status);
+  // หลายจุด (ช่วง 6): จุดแรก = จุดรับของงาน · ที่อยู่และเบอร์เห็นเฉพาะระหว่างงาน
+  const stops = m && m.stops.filter((s) => s.seq > 1 || !v.origin.handover).map((s) => ({ stop_id: s.stop_id, seq: s.seq, kind: s.kind, first: s.seq === 1, hub: Boolean(s.hub_id), status: s.status, name: s.name, province: s.province, ...(live && !MS.DONE.includes(s.status) ? { address: s.address, lat: s.lat, lng: s.lng, contact_name: s.contact_name, contact_phone: s.contact_phone } : {}), planned_arrival_at: s.eta_at || s.planned_at, due_to: s.due_to, received_by: s.received_by, left_plan: s.left_plan,
+    lots: s.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, owner_name: l.owner_name, planned: l.planned, good: l.good, damaged: l.damaged, rejected: l.rejected, missing: l.missing })), next: j.status !== 'in_transit' || MS.DONE.includes(s.status) || s.seq === 1 ? [] : s.kind === 'pickup' ? (s.status === 'pending' ? ['arrived', 'loaded'] : ['loaded']) : s.status === 'pending' ? ['arrived', 'delivered', 'failed'] : s.status === 'arrived' ? ['delivered', 'failed'] : ['delivered'] }));
+  return { kind: 'transport_job', id, ref_no: v.job_no, status: v.status, next: v.next && !(m && v.next === 'delivered') ? [{ status: v.next }] : [], multi: m ? { on_board: m.on_board, on_board_tons: m.on_board_tons, unit: m.unit, lots: m.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, quantity: l.quantity, on_board: l.on_board })) } : null, cargo: v.cargo_desc, tons: v.weight_tons, quantity: v.quantity, quantity_unit: v.quantity_unit, carrier_name: v.carrier_name, plate: v.vehicle && v.vehicle.license_plate, reefer: v.reefer, temp_min_c: v.temp_min_c, temp_max_c: v.temp_max_c,
+    plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, pickup_date: v.pickup_date, requirements: v.requirements, distance_km: v.distance_km, eta_at: v.eta_at, cash: v.cash, origin: v.origin, stops: stops || [{ ...v.destination, seq: 1 }], tracking: v.tracking, last_located_at: v.last_located_at, events: v.events };
 }
 async function tripView(c, id) {
   const x = await TT.loadTrip(c, id); const active = ['assigned', 'in_transit'].includes(x.status);
@@ -101,6 +105,7 @@ async function access(c, who, kind, id, at) {
 async function applyStatus(c, who, kind, id, d, at, actor) {
   if (kind === 'transport_job') {
     const j = await loadJob(c, id, true);
+    if (d.stop_id) { const r = await TJ.stopStatus(c, j, d.stop_id, d, actor, at); return { status: r.status, stop_status: r.stop_status, stops_left: r.stops_left, already: r.already }; }
     if (RANK[j.status] >= RANK[str(d.status)]) return { status: j.status, already: true };
     return TJ.applyStatus(c, j, d, actor, at);
   }
@@ -170,6 +175,7 @@ async function handle(c, who, e) {
   if (e.kind === 'position') r = current ? await positions(c, kind, id, d, at) : { stored: 0, stopped: true };
   else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor); } else if (e.kind === 'proof') {
     if (kind === 'group_buy_trip' && d.stage === 'delivery' && !(await c.query('SELECT 1 FROM procurement.shipment_stop WHERE stop_id = $1 AND trip_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
+    if (kind === 'transport_job' && d.stop_id && !(await c.query('SELECT 1 FROM logistics.work_stop WHERE stop_id = $1 AND job_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
     r = await WP.saveProof(c, { kind, id, stop_id: d.stop_id, carrier_org_id: w.carrier_org_id, license_plate: w.plate, driver_name: w.driver_name }, d, { eventId: e.event_id, at, actor });
     if (r.problem) await BK.report(c, w, { code: 'quantity_mismatch', detail: [['qty_damaged', 'เสียหาย'], ['qty_rejected', 'ปฏิเสธรับ'], ['qty_missing', 'ขาด']].filter(([k]) => Number(d[k]) > 0).map(([k, l]) => `${l} ${Number(d[k])}`).join(' · ') + (str(d.note) ? ` — ${str(d.note)}` : ''), source: 'driver', actor, at });
   } else {

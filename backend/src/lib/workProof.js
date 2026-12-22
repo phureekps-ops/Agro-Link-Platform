@@ -33,7 +33,9 @@ async function party(c, kind, id, s) {
     if ((org && j.requester_org_id === org) || (farmer && j.requester_farmer_id === farmer)) return { role: 'requester' };
     if (org && j.carrier_org_id === org) return { role: 'carrier', org };
     if (org && (await c.query(`SELECT 1 FROM logistics.work_leg WHERE work_kind = $1 AND work_id = $2 AND carrier_org_id = $3`, [kind, id, org])).rowCount) return { role: 'prior_carrier', org };
-    return null;
+    // ศูนย์ที่งานนี้มาลงของ (ช่วง 6): เห็นเฉพาะจุดของตน
+    const hub = org ? (await c.query('SELECT s.stop_id FROM logistics.work_stop s JOIN logistics.hub h ON h.hub_id = s.hub_id WHERE s.job_id = $1 AND h.owner_org_id = $2', [id, org])).rows.map((r) => r.stop_id) : [];
+    return hub.length ? { role: 'buyer', stops: hub } : null;
   }
   if (kind === 'procurement_trip') {
     const x = await TT.loadTrip(c, id); if (!x) throw httpErr(404, 'work_not_found');
@@ -103,10 +105,10 @@ async function saveProof(c, w, b, { eventId, at, actor }) {
   const files = readFiles(b.files); const p = readPoint(b);
   if (!files.length) throw httpErr(400, 'photo_or_signature_required');
   const id = (await c.query(
-    `INSERT INTO logistics.work_proof (event_id, work_kind, work_id, stop_id, stage, person_name, qty_good, qty_damaged, qty_rejected, qty_missing, note, lat, lng, accuracy_m, carrier_org_id, license_plate, driver_name, recorded_by, recorded_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING proof_id`,
-    [eventId, w.kind, w.id, b.stage === 'delivery' ? w.stop_id || null : null, b.stage, text(b.person_name, 120), qty(b.qty_good), qty(b.qty_damaged), qty(b.qty_rejected), qty(b.qty_missing), text(b.note, 500), p.lat, p.lng, p.acc,
-      w.carrier_org_id, w.license_plate, w.driver_name, actor, at],
+    `INSERT INTO logistics.work_proof (event_id, work_kind, work_id, stop_id, stage, person_name, qty_good, qty_damaged, qty_rejected, qty_missing, note, lat, lng, accuracy_m, carrier_org_id, license_plate, driver_name, recorded_by, recorded_at, job_stop_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING proof_id`,
+    [eventId, w.kind, w.id, w.kind === 'group_buy_trip' && b.stage === 'delivery' ? w.stop_id || null : null, b.stage, text(b.person_name, 120), qty(b.qty_good), qty(b.qty_damaged), qty(b.qty_rejected), qty(b.qty_missing), text(b.note, 500), p.lat, p.lng, p.acc,
+      w.carrier_org_id, w.license_plate, w.driver_name, actor, at, w.kind === 'transport_job' ? w.stop_id || null : null],
   )).rows[0].proof_id;
   await saveFiles(c, 'proof', id, files, actor);
   return { proof_id: id, problem: ['qty_damaged', 'qty_rejected', 'qty_missing'].some((k) => qty(b[k]) > 0) };
@@ -114,11 +116,11 @@ async function saveProof(c, w, b, { eventId, at, actor }) {
 const n = (v) => (v === null ? null : Number(v));
 async function proofs(c, kind, id, who = {}) {
   const rows = (await c.query(
-    `SELECT * FROM logistics.work_proof WHERE work_kind = $1 AND work_id = $2 AND ($3::uuid IS NULL OR carrier_org_id = $3) AND ($4::uuid[] IS NULL OR stop_id = ANY($4)) ORDER BY recorded_at`,
+    `SELECT * FROM logistics.work_proof WHERE work_kind = $1 AND work_id = $2 AND ($3::uuid IS NULL OR carrier_org_id = $3) AND ($4::uuid[] IS NULL OR COALESCE(stop_id, job_stop_id) = ANY($4)) ORDER BY recorded_at`,
     [kind, id, who.role === 'prior_carrier' ? who.org : null, who.stops || null],
   )).rows;
   const f = await filesOf(c, 'proof', rows.map((r) => r.proof_id));
-  return rows.map((r) => ({ proof_id: r.proof_id, stage: r.stage, stop_id: r.stop_id, person_name: r.person_name, qty_good: n(r.qty_good), qty_damaged: n(r.qty_damaged), qty_rejected: n(r.qty_rejected), qty_missing: n(r.qty_missing),
+  return rows.map((r) => ({ proof_id: r.proof_id, stage: r.stage, stop_id: r.stop_id || r.job_stop_id, person_name: r.person_name, qty_good: n(r.qty_good), qty_damaged: n(r.qty_damaged), qty_rejected: n(r.qty_rejected), qty_missing: n(r.qty_missing),
     note: r.note, lat: n(r.lat), lng: n(r.lng), license_plate: r.license_plate, driver_name: r.driver_name, recorded_at: r.recorded_at, sent_late: r.created_at - r.recorded_at > 10 * 60e3, files: f(r.proof_id) }));
 }
 

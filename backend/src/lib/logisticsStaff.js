@@ -9,8 +9,8 @@
  */
 const jwt = require('jsonwebtoken');
 
-const ROLES = ['logistics.dispatcher', 'logistics.fleet', 'logistics.queue', 'logistics.viewer'];
-const ROLE_TH = { 'logistics.dispatcher': 'ผู้รับงานและจัดรถ', 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.viewer': 'ดูอย่างเดียว' };
+const ROLES = ['logistics.dispatcher', 'logistics.fleet', 'logistics.queue', 'logistics.hub', 'logistics.viewer'];
+const ROLE_TH = { 'logistics.dispatcher': 'ผู้รับงานและจัดรถ', 'logistics.fleet': 'ผู้จัดการรถ', 'logistics.queue': 'ผู้ดูแลคิว', 'logistics.hub': 'เจ้าหน้าที่ศูนย์รับส่งสินค้า', 'logistics.viewer': 'ดูอย่างเดียว' };
 
 const COMMON = [['GET', /^\/logistics\/(whoami|dashboard)$/]];
 const FLEET_READ = [
@@ -19,15 +19,22 @@ const FLEET_READ = [
   ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
   ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/transport-network\/(work\/[^/]+\/[^/]+|compensation-rules)$/], ['GET', /^\/logistics\/(performance|driver-links)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
+const HUB_READ = [['GET', /^\/hub\/.+$/]];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
-  'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ],
+  'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ, ...HUB_READ],
+  // ช่วง 6: รับเข้า ตรวจนับ จัดเก็บ และเรียกรถออก — เปิด/ปิดศูนย์ถาวรทำได้เฉพาะบัญชีองค์กร
+  'logistics.hub': [
+    ...COMMON, ...HUB_READ, ['GET', /^\/transport-network\/(jobs\/mine|hubs|pricing-options|work\/[^/]+\/[^/]+)$/],
+    ['PUT', /^\/hub\/(hubs|lots)\/[^/]+$/], ['POST', /^\/hub\/hubs\/[^/]+\/(pause|resume|receipts|dispatch|dispatch\/preview)$/],
+    ['POST', /^\/hub\/lots\/[^/]+\/(check|adjust|collect)$/], ['POST', /^\/hub\/stops\/[^/]+\/receive$/],
+  ],
   'logistics.fleet': [
     ...COMMON, ...FLEET_READ,
     ['POST', /^\/logistics\/(vehicles|drivers)(\/[^/]+\/status)?$/], ['PUT', /^\/logistics\/(vehicles|drivers)\/[^/]+$/],
     ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/(queues|routes)\/.+$/],
     ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],
-    ['POST', /^\/transport-network\/carrier\/jobs\/[^/]+\/(assign|status|driver-link)$/],
+    ['POST', /^\/transport-network\/carrier\/jobs\/[^/]+\/(assign|status|driver-link|stops\/[^/]+\/status)$/],
     // ช่วง 5: แจ้งเหตุขัดข้อง และออก/ยกเลิกลิงก์คนขับ
     ['POST', /^\/transport-network\/work\/[^/]+\/[^/]+\/incidents$/], ['POST', /^\/logistics\/drivers\/[^/]+\/work-link(\/revoke)?$/],
     ['POST', /^\/procurement\/(transport\/bookings\/[^/]+\/trips|shipment-trips\/[^/]+\/status|shipment-stops\/[^/]+\/status)$/],

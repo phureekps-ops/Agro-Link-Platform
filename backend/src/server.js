@@ -206,7 +206,7 @@ const lddRouters = require('./routes/ldd');
 const farmerPlan = require('./lib/farmerPlan');
 const farmerPlanRouters = require('./routes/farmerPlan');
 // ระบบขนส่งรวม ช่วง 2: พนักงานบริษัทขนส่ง (lib/logisticsStaff.js) — ตรวจบทบาทก่อนทุกเส้นทางที่พอร์ทัลขนส่งใช้
-app.use(['/logistics', '/queue-owner', '/route-owner', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
+app.use(['/logistics', '/queue-owner', '/route-owner', '/hub', '/transport-network', '/procurement', '/storage/upload'], require('./lib/logisticsStaff').gate());
 app.use('/farmer/plan', farmerPlanRouters.farmer);
 app.use('/admin', farmerPlanRouters.admin);
 app.use('/farmer', farmerPlan.gate('/farmer'));
@@ -284,6 +284,10 @@ app.use('/admin', require('./routes/dispatchAdmin').admin);
 app.use('/admin', require('./routes/transportBackup').admin);
 app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)
 app.use('/transport-network', require('./routes/transportBackup'));
+// ช่วง 6: ศูนย์รับส่งสินค้า และหน้าสแกน QR (grant_logistics_hub_lg6.sql)
+app.use('/transport-network', require('./routes/hub').open);
+app.use('/hub', require('./routes/hub').owner);
+app.use('/admin/hubs', require('./routes/hub').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)

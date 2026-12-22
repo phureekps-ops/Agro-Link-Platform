@@ -36,7 +36,8 @@ const owner = (req, fn) => {
   if (req.actingStaff) fail(403, 'staff_permission_denied');
   const me = req.subject.subjectId;
   return withSessionContext('organization', me, async (c) => {
-    if (!(await c.query('SELECT procurement.is_transport_provider($1) AS ok', [me])).rows[0].ok) fail(403, 'not_transport_member');
+    // สหกรณ์ที่ยืนยันแล้วเพิ่มเจ้าหน้าที่ศูนย์/ผู้ดูแลคิวได้ (ช่วง 6) แม้ไม่ใช่ผู้ขนส่ง
+    if (!(await c.query(`SELECT procurement.is_transport_provider($1) OR EXISTS (SELECT 1 FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id WHERE o.org_id = $1 AND o.kyb_status = 'Verified' AND r.role_type = 'Cooperative' AND r.status = 'Verified') AS ok`, [me])).rows[0].ok) fail(403, 'not_transport_member');
     return fn(c, me);
   });
 };

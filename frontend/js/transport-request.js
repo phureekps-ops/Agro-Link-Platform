@@ -22,7 +22,8 @@
   const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
-  const errText = (e) => { const b = (e && e.body) || {}; const t = ERR[b.error] || ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ"; return b.field ? `${t}: ${FIELD[b.field] || b.field}` : t; };
+  const M = () => window.AgroLinkMultiStop;
+  const errText = (e) => { const b = (e && e.body) || {}; const x = M() && !(b.error === "invalid_input" && FIELD[b.field]) && M().errText(e); if (x) return x; const t = ERR[b.error] || ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ"; return b.field ? `${t}: ${FIELD[b.field] || b.field}` : t; };
   const tomorrow = () => new Date(Date.now() + 7 * 3600e3 + 864e5).toISOString().slice(0, 10);
   const opts = (map, sel) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === sel ? " selected" : ""}>${esc(l)}</option>`).join("");
   const chk = "display:inline-flex; align-items:center; gap:6px; margin:0 14px 6px 0; font-weight:400;";
@@ -34,6 +35,7 @@
     let o = null;
     let quote = null;
     let jobs = [];
+    let mode = "single"; const picked = new Set();   // งานที่เลือกมารวมเที่ยว
     let map = null;
     let pinFor = "origin";
     const markers = {};
@@ -61,7 +63,7 @@
 
     function render() {
       const priced = o.vehicle_classes.filter((v) => v.priced);
-      el.innerHTML = `
+      el.innerHTML = `${M() ? `<div class="action-row" role="tablist" style="margin-bottom:10px;"><button type="button" role="tab" class="btn btn-primary btn-sm" data-mode="single">จุดส่งเดียว</button><button type="button" role="tab" class="btn btn-ghost btn-sm" data-mode="multi">🗺️ หลายจุดรับ-ส่ง</button></div><div data-t="multi" style="display:none;"></div>` : ""}
         <div class="panel" data-t="form">
           <div class="section-title" style="font-size:16px; margin-top:0;">📦 สินค้าที่จะขนส่ง</div>
           <div class="form-grid">
@@ -114,6 +116,7 @@
           <div data-t="quote"></div>
         </div>
         <div class="section-title" style="margin-top:22px;">🧾 งานขนส่งของฉัน</div>
+        <div data-t="merge" aria-live="polite"></div>
         <div data-t="jobs"><div class="loading-line">กำลังโหลด…</div></div>`;
       toggleBoxes();
       initMap();
@@ -167,6 +170,13 @@
           ไม่มีค่าธรรมเนียมเพิ่มสำหรับผู้เรียกรถ</div></div>`;
     }
 
+    const mergeable = (j) => M() && j.status === "open" && !j.multi && j.payer === "requester" && jobs.some((k) => k !== j && k.status === "open" && !k.multi && k.payer === "requester" && k.pickup_date === j.pickup_date);
+    function mergeBar() {
+      const b = field("merge"); if (!b) return; [...picked].forEach((id) => { if (!jobs.some((j) => j.job_id === id && mergeable(j))) picked.delete(id); });
+      const classes = o.vehicle_classes.filter((v) => v.priced);
+      b.innerHTML = picked.size < 2 ? (picked.size ? '<div class="detail-line muted">เลือกอีกอย่างน้อย 1 งานในวันเดียวกัน เพื่อรวมเป็นเที่ยวเดียว</div>' : "") : `<div class="panel" style="margin-bottom:12px;"><div class="row"><strong>รวม ${picked.size} งานเป็นเที่ยวเดียว</strong></div><div class="form-grid"><div class="field"><label>ใช้รถ</label><select data-t="merge_class"><option value="">คันที่ใหญ่ที่สุดของงานที่เลือก</option>${classes.map((v) => `<option value="${v.code}">${esc(v.name_th)}</option>`).join("")}</select></div></div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-mcheck>🧮 ตรวจว่ารวมได้ไหม</button><button type="button" class="btn btn-ghost btn-sm" data-mclear>ล้างที่เลือก</button></div><div data-t="merge_out"></div></div>`;
+    }
     function jobCard(j) {
       const [label, cls] = STATUS[j.status] || [j.status, "status-pending"];
       const trackUrl = new URL(`${cfg.trackPage || "transport-track.html"}?t=${encodeURIComponent(j.track_token)}`, window.location.href).href;
@@ -192,12 +202,15 @@
         ${(j.events || []).some((e) => e.temp_c !== null && e.temp_c !== undefined) ? `<div class="detail-line">🌡 อุณหภูมิที่คนขับบันทึก: ${(j.events || []).filter((e) => e.temp_c !== null && e.temp_c !== undefined).map((e) => `${esc(TEMP_AT[e.status] || e.status)} ${e.temp_c}°C`).join(" · ")}</div>` : ""}
         ${j.payment_received_at ? '<div class="detail-line muted">ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว</div>' : ""}
         ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${esc(j.cancel_reason)}</div>` : ""}
+        ${j.multi && M() ? M().requester(j, cfg.trackPage || "transport-track.html") : ""}
         ${finding}
         ${(j.incidents || []).map((i) => `<div class="detail-line" style="color:#b42318;">⚠️ <strong>${esc(i.code_th)}</strong>${i.detail ? ` — ${esc(i.detail)}` : ""}</div>`).join("")}
         ${j.backup ? `<div class="detail-line"><span class="badge status-pending">${j.backup.status === "pending" ? "รอท่านอนุมัติรถสำรองและราคา" : "กำลังหารถสำรอง — รถเดิมยังรับผิดชอบจนกว่ารถใหม่ยืนยัน"}</span></div>` : ""}
         ${bids}
         <div class="action-row">
-          ${j.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(trackUrl)}">🔗 คัดลอกลิงก์ติดตามให้ผู้รับสินค้า</button>` : ""}
+          ${j.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(trackUrl)}">${j.multi ? "🔗 ลิงก์ภาพรวมทุกจุด (สำหรับท่าน)" : "🔗 คัดลอกลิงก์ติดตามให้ผู้รับสินค้า"}</button>` : ""}
+          ${mergeable(j) ? `<label style="display:inline-flex; gap:6px; align-items:center; font-weight:400;"><input type="checkbox" style="${box}" data-pick="${j.job_id}"${picked.has(j.job_id) ? " checked" : ""}> เลือกรวมเที่ยว</label>` : ""}
+          ${j.status === "open" && j.multi && j.multi.lots.some((l) => l.source_job_id) ? `<button type="button" class="btn btn-ghost btn-sm" data-unmerge="${j.job_id}">แยกกลับเป็นงานเดิม</button>` : ""}
           ${j.carrier_name && j.status !== "cancelled" && window.AgroLinkWorkFile ? `<button type="button" class="btn ${j.backup && j.backup.status === "pending" ? "btn-primary" : "btn-ghost"} btn-sm" data-wfile="${j.job_id}">📁 แฟ้มงาน / แจ้งเหตุ / รถสำรอง${j.proofs ? ` · หลักฐาน ${j.proofs}` : ""}</button>` : ""}
           ${j.status === "delivered" ? `<button type="button" class="btn btn-approve btn-sm" data-confirm="${j.job_id}">ยืนยันได้รับสินค้า</button>` : ""}
           ${["open", "assigned"].includes(j.status) && !j.origin.handover ? `<button type="button" class="btn btn-decline btn-sm" data-cancel="${j.job_id}">ยกเลิกงาน</button>` : ""}
@@ -206,7 +219,7 @@
     async function loadJobs() {
       const box2 = field("jobs");
       try {
-        jobs = await api.get("/transport-network/jobs/mine");
+        jobs = (await api.get("/transport-network/jobs/mine")).filter((j) => !j.merged_into_no); mergeBar();
         box2.innerHTML = jobs.length ? jobs.map(jobCard).join("") : '<div class="empty-state">ยังไม่มีงานขนส่ง — กรอกแบบฟอร์มด้านบนเพื่อเรียกรถ</div>';
       } catch (err) { box2.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`; }
     }
@@ -214,6 +227,8 @@
     // ช่องที่มีผลต่อราคา — แก้แล้วต้องคำนวณใหม่ก่อนยืนยัน
     const PRICED = '[data-t="origin_pt"], [data-t="dest_pt"], [data-t="vehicle_class"], [data-t="weight_tons"], [data-sur]';
     el.addEventListener("change", (e) => {
+      if (e.target.dataset.pick) { if (e.target.checked) picked.add(e.target.dataset.pick); else picked.delete(e.target.dataset.pick); mergeBar(); return; }
+      if (e.target.closest('[data-t="multi"], [data-t="merge"]')) return;
       if (e.target.matches('[data-t="cargo_type"], [data-t="vehicle_class"], [data-t="pricing_mode"]')) toggleBoxes();
       if (e.target.matches(PRICED)) { quote = null; }
       renderQuote();
@@ -221,6 +236,29 @@
     el.addEventListener("input", (e) => { if (e.target.matches(PRICED) && quote) { quote = null; renderQuote(); } });
     el.addEventListener("click", async (e) => {
       const t = e.target;
+      const md = t.closest("[data-mode]");
+      if (md) {
+        mode = md.dataset.mode; el.querySelectorAll("[data-mode]").forEach((b) => { b.className = `btn ${b === md ? "btn-primary" : "btn-ghost"} btn-sm`; b.setAttribute("aria-selected", b === md); });
+        field("form").style.display = mode === "single" ? "" : "none"; const box3 = field("multi"); box3.style.display = mode === "multi" ? "" : "none"; if (mode === "single" && map) map.invalidateSize();
+        if (mode === "multi" && !box3.dataset.on) { box3.dataset.on = "1"; M().form(box3, { api, options: o, toast, onDone: loadJobs }); } return;
+      }
+      if (t.closest("[data-mclear]")) { picked.clear(); mergeBar(); loadJobs(); return; }
+      const mg = t.closest("[data-mcheck], [data-mgo], [data-unmerge], [data-settle]");
+      if (mg) {
+        const d = mg.dataset; mg.disabled = true;
+        try {
+          const b = { job_ids: [...picked], vehicle_class: field("merge_class") ? val("merge_class") : "" };
+          if (d.mcheck !== undefined) {
+            const r = await api.post("/transport-network/jobs/merge/check", b);
+            field("merge_out").innerHTML = M().plan(r, `<div class="detail-line">แยกส่ง ${money(r.separate_price)} บาท · ${r.saving >= 0 ? `ประหยัด <strong>${money(r.saving)} บาท</strong>` : `<strong style="color:#b42318;">แพงขึ้น ${money(-r.saving)} บาท</strong>`}</div>${r.ok ? '<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-mgo>✅ รวมเที่ยวและหารถ</button></div>' : '<div class="detail-line" style="color:#b42318;">รวมคันเดียวไม่ได้ — ดูข้อที่ไม่ผ่านด้านบน</div>'}`);
+          } else if (d.mgo !== undefined) { const r = await api.post("/transport-network/jobs/merge", b); picked.clear(); toast(`รวมเป็นเที่ยว ${r.job_no} แล้ว`); await loadJobs(); } else if (d.unmerge) { if (window.confirm("แยกกลับเป็นงานเดิมทุกงาน แล้วหารถใหม่แยกกัน?")) { await api.post(`/transport-network/jobs/${d.unmerge}/unmerge`, {}); toast("แยกกลับเป็นงานเดิมแล้ว"); await loadJobs(); } } else { // eslint-disable-line no-alert
+            if (d.settle === "return" && !window.confirm("ปิดจุดนี้เป็นสินค้าตีกลับ? ผู้ขนส่งต้องนำสินค้ากลับตามที่ตกลงกัน")) { mg.disabled = false; return; } // eslint-disable-line no-alert
+            await api.post(`/transport-network/jobs/${d.j}/stops/${d.s}/settle`, { action: d.settle }); toast("บันทึกแล้ว"); await loadJobs();
+          }
+        } catch (err) { toast(errText(err), true); }
+        mg.disabled = false; return;
+      }
+      if (t.closest('[data-t="multi"]')) return;
       const pin = t.closest("[data-pin]");
       if (pin) { pinFor = pin.dataset.pin === "dest" ? "dest" : "origin"; toast(`แตะบนแผนที่เพื่อปักหมุด${pinFor === "origin" ? "ต้นทาง" : "ปลายทาง"}`); return; }
       if (t.closest("[data-here]")) {

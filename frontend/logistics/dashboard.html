@@ -88,6 +88,10 @@
           <button type="button" class="logistics-nav-item" data-page="queue-owner">📋 คิวที่ฉันดูแล</button>
         </div>
         <div class="logistics-nav-group">
+          <div class="logistics-nav-group-title">ศูนย์รับส่งสินค้า</div>
+          <button type="button" class="logistics-nav-item" data-page="hub">🏬 ศูนย์ที่ฉันดูแล</button>
+        </div>
+        <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">เส้นทางประจำ</div>
           <button type="button" class="logistics-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำของฉัน <span id="routeAskBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
           <button type="button" class="logistics-nav-item" data-page="route-owner">🧭 เส้นทางที่ฉันดูแล</button>
@@ -158,6 +162,12 @@
         <div class="section-title">🔔 งานที่เสนอถึงฉัน</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">งานราคาระบบที่ระบบเลือกรถของท่านก่อนเปิดให้รายอื่น — ตอบภายในเวลาที่แสดง ไม่ตอบ = เสนอรายถัดไป · รับงาน = ได้งานและจองเวลารถทันที</p>
         <div id="jobOffers"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="hub" style="display:none;">
+        <div class="section-title">🏬 ศูนย์รับส่งสินค้า</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รับของจากรถใหญ่หรือหน้าเคาน์เตอร์ ตรวจนับ พิมพ์ป้าย QR แล้วรวมล็อตเรียกรถส่งต่อหลายปลายทาง</p>
+        <div id="logisticsHub"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="truck-queues" style="display:none;">
@@ -485,6 +495,16 @@
   <script src="js/dashboard.js"></script>
   <script src="js/fleet-calendar.js"></script>
   <script src="../js/transport-file.js"></script>
+  <script src="../js/multi-stop.js"></script>
+  <script src="../js/hub-ui.js"></script>
+  <script>
+    // ศูนย์รับส่งสินค้า (ระบบขนส่งรวม ช่วง 6) — บัญชีองค์กรและเจ้าหน้าที่ศูนย์
+    (function () {
+      const h = AgroLinkHub.mount(document.getElementById("logisticsHub"), { api: AgroLinkLogisticsAPI, toast });
+      document.addEventListener("logistics-staff", () => h.staff(true));
+      document.querySelectorAll('[data-page="hub"]').forEach((b) => b.addEventListener("click", () => h.home()));
+    }());
+  </script>
   <script src="js/transport-jobs.js"></script>
   <script src="js/truck-queues.js"></script>
   <script src="js/transport-routes.js"></script>

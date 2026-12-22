@@ -13,6 +13,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   performance: "ผลงานแยกเส้นทาง",
   "truck-queues": "คิวรถของฉัน",
   "queue-owner": "คิวที่ฉันดูแล",
+  hub: "ศูนย์รับส่งสินค้า",
   "transport-routes": "เส้นทางประจำของฉัน",
   "route-owner": "เส้นทางที่ฉันดูแล",
   team: "ทีมพนักงาน",
@@ -1052,6 +1053,9 @@ async function init() {
       return;
     }
     if (err.message === "role_not_verified") {
+      // พนักงานของสหกรณ์ (เจ้าหน้าที่ศูนย์/ผู้ดูแลคิว) ใช้พอร์ทัลนี้ได้แม้องค์กรไม่ใช่ผู้ขนส่ง
+      const who = await AgroLinkLogisticsAPI.get("/logistics/whoami").catch(() => null);
+      if (who && who.staff) { document.getElementById("orgName").textContent = who.org_name || "-"; document.getElementById("summarySection").innerHTML = '<div class="empty-state">เลือกเมนูด้านซ้ายเพื่อเริ่มงาน</div>'; return; }
       showRolePendingNotice(err.body.org_name, err.body.role_status);
       return;
     }

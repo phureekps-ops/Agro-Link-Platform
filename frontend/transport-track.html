@@ -31,7 +31,7 @@
     const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
     const STEPS = [["assigned", "ได้ผู้ขนส่งแล้ว"], ["picked_up", "รับสินค้าแล้ว"], ["in_transit", "กำลังขนส่ง"], ["delivered", "ส่งถึงแล้ว"], ["completed", "ยืนยันรับแล้ว"]];
     const EV = { open: "เรียกรถ", assigned: "ได้ผู้ขนส่ง", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้าที่ต้นทาง", in_transit: "ออกเดินทาง",
-      delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก", incident: "มีเหตุขัดข้อง", backup_requested: "กำลังจัดรถสำรอง", backup_confirmed: "เปลี่ยนเป็นรถสำรอง" };
+      delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก", incident: "มีเหตุขัดข้อง", backup_requested: "กำลังจัดรถสำรอง", backup_confirmed: "เปลี่ยนเป็นรถสำรอง", stop_arrived: "รถถึงจุดส่ง", stop_loaded: "รับสินค้าเพิ่ม", stop_delivered: "ส่งแล้วหนึ่งจุด", stop_failed: "ส่งไม่ได้หนึ่งจุด", stop_retry: "จัดส่งใหม่", stop_returned: "สินค้าตีกลับ", stop_confirmed: "ผู้รับหนึ่งจุดยืนยันแล้ว" };
     let map = null;
     async function loadLeaflet() {
       if (window.L) return window.L;
@@ -76,7 +76,10 @@
         <div class="section-title">งานขนส่ง ${esc(j.job_no)}</div>
         ${steps}
         <div class="panel">
-          <div class="detail-line">📦 ${esc(j.cargo_desc)} · ${esc(j.weight_tons)} ตัน</div>
+          <div class="detail-line">📦 ${esc(j.cargo_desc)}${j.weight_tons ? ` · ${esc(j.weight_tons)} ตัน` : ""}</div>
+          ${j.lots ? j.lots.map((l) => `<div class="detail-line">• ${esc(l.product)} ${Number(l.planned).toLocaleString("th-TH")} ${esc(l.unit)}${l.good !== null && l.good !== l.planned ? ` — รับดี ${Number(l.good).toLocaleString("th-TH")}${l.damaged ? ` เสียหาย ${esc(l.damaged)}` : ""}${l.rejected ? ` ไม่รับ ${esc(l.rejected)}` : ""}${l.missing ? ` ขาด ${esc(l.missing)}` : ""}` : ""}</div>`).join("") : ""}
+          ${j.stops_before ? `<div class="detail-line"><span class="badge status-pending">รถส่งอีก ${esc(j.stops_before)} จุดก่อนถึงท่าน</span></div>` : ""}${j.stop_status === "failed" ? '<div class="detail-line"><span class="badge status-declined">รถส่งไม่ได้ในรอบแรก — ผู้ส่งกำลังนัดใหม่</span></div>' : ""}
+          ${j.stops ? `<div style="margin:6px 0;">${j.stops.map((s) => `<div class="detail-line">${esc(s.seq)}. ${s.kind === "pickup" ? "รับ" : "ส่ง"} ${esc(s.name || s.province)} — ${({ pending: "รอถึง", arrived: "ถึงแล้ว", loaded: "รับแล้ว", delivered: "ส่งแล้ว", failed: "ส่งไม่ได้", returned: "ตีกลับ" })[s.status]} ${dt(s.done_at || s.eta_at || s.planned_at)}</div>`).join("")}</div>` : ""}
           <div class="detail-line">📍 ${esc(j.origin.name || "")} (${esc(j.origin.province)}) → ${esc(j.destination.name || "")} (${esc(j.destination.province)}) · ${esc(j.distance_km)} กม.</div>
           <div class="detail-line">ผู้รับสินค้า: ${esc(j.destination.receiver_name)} · วันรับสินค้า ${esc(j.pickup_date)}</div>
           ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong></div>` : ""}

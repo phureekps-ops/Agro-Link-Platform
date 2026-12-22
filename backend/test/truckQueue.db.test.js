@@ -265,7 +265,7 @@ test('ระบบขนส่งรวม ช่วง 2: คิวรถหล
       return { id: r.member_id, tok: jwt.sign({ subjectType: 'organization_member', subjectId: r.member_id }, JWT_SECRET), code: r.login_code };
     };
     assert.equal((await call(T1.tok, 'POST', '/logistics/team', { full_name: 'ทดสอบ', national_id: '1234567890123', role_code: 'coop.admin' }, 400)).error, 'invalid_role_code');
-    await call(COOP.tok, 'GET', '/logistics/team', undefined, 403);
+    await call(COOP.tok, 'GET', '/logistics/team');   // ช่วง 6: สหกรณ์ที่ยืนยันแล้วเพิ่มเจ้าหน้าที่ศูนย์/ผู้ดูแลคิวได้
     const fleet = await add(T1, 'logistics.fleet'); const viewer = await add(T1, 'logistics.viewer'); const qm = await add(OWN, 'logistics.queue');
     const login = await call(null, 'POST', '/auth/login', { external_subject_claim: fleet.code });
     assert.ok(login.access_token || login.status || login.next, 'ใช้รหัสพนักงานที่หน้าเข้าสู่ระบบเดิมได้');

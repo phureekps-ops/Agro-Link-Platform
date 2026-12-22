@@ -8,11 +8,11 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
   const num = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
-  const ST = { assigned: ["รอรับสินค้า", "wait"], planned: ["รอขึ้นของ", "wait"], loading: ["กำลังขึ้นของ", "go"], picked_up: ["รับสินค้าแล้ว", "go"], in_transit: ["กำลังขนส่ง", "go"], delivered: ["ส่งถึงแล้ว", ""], arrived: ["ถึงปลายทางแล้ว", ""], completed: ["เสร็จสิ้น", ""], cancelled: ["ยกเลิก", "bad"], pending: ["รอส่ง", "wait"], failed: ["ส่งไม่สำเร็จ", "bad"] };
-  const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", loading: "📦 เริ่มขึ้นของ", in_transit: "🚚 ออกเดินทาง", delivered: "📍 ส่งถึงแล้ว", arrived: "📍 ถึงปลายทางแล้ว" };
+  const ST = { assigned: ["รอรับสินค้า", "wait"], planned: ["รอขึ้นของ", "wait"], loading: ["กำลังขึ้นของ", "go"], picked_up: ["รับสินค้าแล้ว", "go"], in_transit: ["กำลังขนส่ง", "go"], loaded: ["รับแล้ว", ""], returned: ["ตีกลับ", "bad"], delivered: ["ส่งถึงแล้ว", ""], arrived: ["ถึงปลายทางแล้ว", ""], completed: ["เสร็จสิ้น", ""], cancelled: ["ยกเลิก", "bad"], pending: ["รอส่ง", "wait"], failed: ["ส่งไม่สำเร็จ", "bad"] };
+  const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", loading: "📦 เริ่มขึ้นของ", in_transit: "🚚 ออกเดินทาง", delivered: "📍 ส่งถึงแล้ว", arrived: "📍 ถึงปลายทางแล้ว", loaded: "📦 รับสินค้าที่จุดนี้", failed: "⛔ ส่งไม่ได้" };
   const STAGE = { pickup: "รับสินค้า", delivery: "ส่งสินค้า", handover: "ถ่ายของให้รถอีกคัน" };
   const ERR = { invalid_driver_link: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากบริษัทขนส่ง", invalid_transition: "สถานะงานเปลี่ยนไปแล้ว", work_not_assigned: "งานนี้ไม่ได้มอบหมายให้ท่านแล้ว", work_handed_over: "งานนี้ส่งต่อให้รถคันอื่นแล้ว", event_too_old: "เก็บไว้เกิน 48 ชั่วโมง ส่งไม่ได้", delivery_proof_required: "ต้องถ่ายรูปหรือลงลายเซ็นตอนส่งก่อน",
-    dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง" };
+    dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว" };
   let D = null; let OUT = []; let FAILED = []; let openId = null; let form = null; let sending = false; let dead = false; let files = []; let sign = null; let watchId = null; let points = []; let gps = ""; let lastPt = 0; let wake = null;
 
   // ---------------------------------------------------------------- ที่เก็บในเครื่อง
@@ -65,12 +65,18 @@
     }
     if (!form) render();
   }
+  /** ยอดบนรถหลังรับ/ส่งที่จุดหนึ่ง (งานหลายจุด ช่วง 6) */
+  function moveLots(w, s, d) {
+    for (const l of s.lots || []) { const g = (d.lots || []).find((x) => x.lot_id === l.lot_id) || { good: l.planned }; const m = w.multi.lots.find((x) => x.lot_id === l.lot_id); if (!m || !["picked_up", "loaded", "delivered"].includes(d.status)) continue; const q = s.kind === "pickup" ? Number(g.good || 0) : -(Number(g.good || 0) + Number(g.damaged || 0) + Number(g.missing || 0)); m.on_board = Math.round((m.on_board + q) * 1000) / 1000; w.multi.on_board = Math.round((w.multi.on_board + q) * 1000) / 1000; }
+  }
   /** แสดงผลของรายการที่ยังไม่ได้ส่งบนข้อมูลล่าสุด */
   function view(w0) {
     const w = JSON.parse(JSON.stringify(w0));
     for (const { ev } of OUT.filter((r) => r.ev.work_id === w.id)) {
-      if (ev.kind === "status" && ev.data.stop_id) { const s = w.stops.find((x) => x.stop_id === ev.data.stop_id); if (s) { s.status = ev.data.status; s.next = ev.data.status === "arrived" ? ["delivered", "failed"] : []; s.wait = true; } } else if (ev.kind === "status") {
-        w.status = ev.data.status; w.wait = true; const n = { transport_job: { picked_up: "in_transit", in_transit: "delivered" }, procurement_trip: { in_transit: "arrived" }, group_buy_trip: { loading: "in_transit" } }[w.kind][ev.data.status]; w.next = n ? [{ status: n }] : [];
+      if (ev.kind === "status" && ev.data.stop_id) { const s = w.stops.find((x) => x.stop_id === ev.data.stop_id); if (s) { s.status = ev.data.status; s.next = ev.data.status === "arrived" ? (s.kind === "pickup" ? ["loaded"] : ["delivered", "failed"]) : ev.data.status === "failed" && w.multi ? ["delivered"] : []; s.wait = true; if (w.multi) { moveLots(w, s, ev.data); if (w.stops.every((x) => ["loaded", "delivered", "returned"].includes(x.status))) w.status = "delivered"; } } } else if (ev.kind === "status") {
+        if (w.multi && ev.data.status === "picked_up") { const p = w.stops.find((x) => x.first); if (p) { p.status = "loaded"; moveLots(w, p, ev.data); } }
+        w.status = ev.data.status; w.wait = true; const n = { transport_job: { picked_up: "in_transit", in_transit: "delivered" }, procurement_trip: { in_transit: "arrived" }, group_buy_trip: { loading: "in_transit" } }[w.kind][ev.data.status]; w.next = n && !(w.multi && n === "delivered") ? [{ status: n }] : [];
+        if (w.multi && ev.data.status === "in_transit") w.stops.forEach((s) => { if (s.status === "pending" && !s.first) s.next = s.kind === "pickup" ? ["arrived", "loaded"] : ["arrived", "delivered", "failed"]; });
         if (w.kind === "group_buy_trip" && ev.data.status === "in_transit") w.stops.forEach((s) => { if (!s.next.length && s.status === "pending") s.next = ["arrived", "delivered", "failed"]; });
       }
       if (ev.kind === "proof") w.proofs.push({ stage: ev.data.stage, stop_id: ev.data.stop_id, person_name: ev.data.person_name, recorded_at: ev.recorded_at, count: ev.data.files.length, wait: true });
@@ -87,23 +93,40 @@
   function card(w) {
     const done = ["delivered", "arrived", "completed", "cancelled"].includes(w.status); const on = openId === w.id;
     return `<div class="dw-card"><div data-open="${w.id}" role="button" tabindex="0" aria-expanded="${on}" style="cursor:pointer;"><div style="display:flex; justify-content:space-between; gap:8px;"><span class="dw-h">${esc(w.ref_no)} · ${esc(w.plate || "")}</span>${pill(w.status)}</div>
-      <div class="dw-big">${esc(w.origin.province || w.origin.name || "")} → ${w.stops.length > 1 ? `${w.stops.length} จุดส่ง` : esc(w.stops[0] ? w.stops[0].province || w.stops[0].name : "")}</div><div>${esc(w.cargo || "")}${w.tons ? ` · ${num(w.tons)} ตัน` : ""}</div><div class="dw-h">🕒 ${esc(dt(w.plan_start_at))}${w.eta_at ? ` · ถึงประมาณ ${esc(dt(w.eta_at))}` : ""}${w.wait ? " · รอส่งข้อมูล" : ""}</div></div>
+      <div class="dw-big">${esc(w.origin.province || w.origin.name || "")} → ${w.multi ? `${w.stops.filter((s) => s.kind === "delivery").length} จุดส่ง` : w.stops.length > 1 ? `${w.stops.length} จุดส่ง` : esc(w.stops[0] ? w.stops[0].province || w.stops[0].name : "")}</div><div>${esc(w.cargo || "")}${w.tons ? ` · ${num(w.tons)} ตัน` : ""}</div><div class="dw-h">🕒 ${esc(dt(w.plan_start_at))}${w.eta_at ? ` · ถึงประมาณ ${esc(dt(w.eta_at))}` : ""}${w.wait ? " · รอส่งข้อมูล" : ""}</div></div>
       ${on ? body(w, done) : ""}</div>`;
   }
   function body(w, done) {
     const has = (stage, stop) => w.proofs.find((p) => p.stage === stage && (!stop || p.stop_id === stop));
-    const p1 = has("pickup"); const start = ["assigned", "planned", "loading"].includes(w.status); const single = w.kind !== "group_buy_trip";
+    const p1 = has("pickup"); const start = ["assigned", "planned", "loading"].includes(w.status); const single = w.kind !== "group_buy_trip" && !w.multi;
     return `${w.backup_open ? `<div class="dw-pill wait" style="white-space:normal; margin-top:8px;">กำลังหารถสำรอง (${esc(w.backup_open)}) — ถ้าไปต่อได้ กดขั้นถัดไปตามปกติ</div>` : ""}
       ${w.requirements ? `<div style="margin-top:8px;">📝 ${esc(w.requirements)}</div>` : ""}${w.temp_min_c != null ? `<div style="color:#0369a1; font-weight:600;">❄️ คุมอุณหภูมิ ${w.temp_min_c}–${w.temp_max_c}°C</div>` : ""}
       ${w.booking ? `<div>🅿️ คิวลงสินค้า ${esc(dt(w.booking.slot_start))}</div>` : w.booking_required && start ? '<div style="color:#b42318;">ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง</div>' : ""}
       ${w.cash && !done ? `<div class="dw-pill wait" style="margin-top:8px; white-space:normal;">💵 เก็บเงินสด ${num(w.cash.amount)} บาท ${w.cash.from === "receiver" ? "จากผู้รับ เมื่อส่งถึง" : w.origin.handover ? "จากผู้เรียกรถ — สอบถามบริษัทขนส่งก่อนออกเดินทาง" : "จากผู้ส่ง เมื่อรับสินค้า"}</div>` : ""}
-      ${done ? "" : `<div style="margin-top:12px;"><div class="dw-h">📍 ${w.origin.handover ? "จุดนัดถ่ายสินค้าจากรถเดิม" : "จุดรับสินค้า"}</div>${place(w.origin)}</div>`}
-      ${single ? `<div style="margin-top:12px;"><div class="dw-h">🏁 จุดส่งสินค้า</div>${done ? esc(w.stops[0].name || w.stops[0].province || "") : place(w.stops[0])}</div>` : w.stops.map((s) => `<div class="dw-stop"><div style="display:flex; justify-content:space-between;"><strong>จุดที่ ${s.seq} · ${num(s.quantity)} ${esc(s.quantity_unit || "")}</strong>${pill(s.status)}</div>${place(s)}<div class="dw-h">นัด ${esc(dt(s.planned_arrival_at))}${s.received_by ? ` · ผู้รับ ${esc(s.received_by)}` : ""}</div>
+      ${done || (w.multi && !w.origin.handover && w.status !== "assigned") || (w.multi && w.status === "in_transit") ? "" : `<div style="margin-top:12px;"><div class="dw-h">📍 ${w.origin.handover ? "จุดนัดถ่ายสินค้าจากรถเดิม" : "จุดรับสินค้า"}</div>${place(w.origin)}</div>`}
+      ${w.multi ? `${w.multi.on_board ? `<div class="dw-pill go" style="white-space:normal; margin-top:8px;">🚛 อยู่บนรถ ${num(w.multi.on_board)} ${esc(w.multi.unit || "")}</div>${w.multi.lots.length > 1 ? `<div class="dw-h">${w.multi.lots.map((l) => `${esc(l.product)} ${num(l.on_board)}`).join(" · ")}</div>` : ""}` : ""}${w.stops.map((s) => multiStop(w, s, done)).join("")}` : single ? `<div style="margin-top:12px;"><div class="dw-h">🏁 จุดส่งสินค้า</div>${done ? esc(w.stops[0].name || w.stops[0].province || "") : place(w.stops[0])}</div>` : w.stops.map((s) => `<div class="dw-stop"><div style="display:flex; justify-content:space-between;"><strong>จุดที่ ${s.seq} · ${num(s.quantity)} ${esc(s.quantity_unit || "")}</strong>${pill(s.status)}</div>${place(s)}<div class="dw-h">นัด ${esc(dt(s.planned_arrival_at))}${s.received_by ? ` · ผู้รับ ${esc(s.received_by)}` : ""}</div>
           <div class="dw-row">${s.next.includes("arrived") ? `<button class="dw-btn" data-go="arrived" data-w="${w.id}" data-s="${s.stop_id}">ถึงจุดนี้แล้ว</button>` : ""}${s.next.includes("delivered") ? `<button class="dw-btn" data-form="delivery" data-w="${w.id}" data-s="${s.stop_id}">📷 ส่งของที่จุดนี้</button>` : ""}${s.next.includes("failed") ? `<button class="dw-btn" data-form="failed" data-w="${w.id}" data-s="${s.stop_id}">ส่งไม่ได้</button>` : ""}</div></div>`).join("")}
       ${start && !p1 ? `<button class="dw-act sub" data-form="pickup" data-w="${w.id}">📷 ถ่ายรูปตอนรับสินค้า</button>` : ""}
+      ${w.multi && w.next.some((n) => n.status === "picked_up") && !w.origin.handover ? `<button class="dw-act sub" data-form="short" data-w="${w.id}" data-s="${esc((w.stops.find((s) => s.first) || {}).stop_id || "")}">ขึ้นของไม่ครบตามแผน</button>` : ""}
       ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
       ${w.proofs.length ? `<div class="dw-h" style="margin-top:10px;">หลักฐานที่บันทึก: ${w.proofs.map((p) => `${STAGE[p.stage]} ${p.count} ไฟล์${p.wait ? " (รอส่ง)" : ""}`).join(" · ")}</div>` : ""}
       ${done ? "" : `<button class="dw-act warn" data-form="incident" data-w="${w.id}">⚠️ แจ้งเหตุขัดข้อง</button>`}${w.backup_open ? `<button class="dw-act sub" data-form="handover" data-w="${w.id}">📷 ถ่ายรูปตอนถ่ายของให้รถอีกคัน</button>` : ""}`;
+  }
+  const lotLine = (l) => `${esc(l.product)} <strong>${num(l.planned)}</strong> ${esc(l.unit)}${l.good != null && l.good !== l.planned ? ` <span style="color:#b42318;">(ดี ${num(l.good)})</span>` : ""}`;
+  function multiStop(w, s, done) {
+    const top = (w.stops.find((x) => x.next.length && x.status !== "failed") || {}).stop_id === s.stop_id; const b = (attr, t, main) => `<button class="dw-btn"${main && top ? ' style="background:#1f7a3a; color:#fff; flex-basis:100%; padding:14px;"' : ""} ${attr} data-w="${w.id}" data-s="${s.stop_id}">${t}</button>`; const fin = ["loaded", "delivered", "returned"].includes(s.status);
+    return `<div class="dw-stop"${fin ? ' style="opacity:.75;"' : ""}><div style="display:flex; justify-content:space-between; gap:8px;"><strong>${s.seq}. ${s.kind === "pickup" ? "📦 รับของ" : "🏁 ส่งของ"}${s.hub ? " (ศูนย์)" : ""}</strong>${s.kind === "pickup" && s.status === "pending" ? '<span class="dw-pill wait">รอรับ</span>' : pill(s.status)}</div><div>${s.lots.map(lotLine).join("<br>")}</div>${s.first && !done && !fin ? "" : fin || done ? `<div class="dw-h">${esc(s.name || s.province || "")}</div>` : place(s)}
+      <div class="dw-h">${s.received_by ? `ผู้รับ ${esc(s.received_by)}` : fin ? "" : `ถึงประมาณ ${esc(dt(s.planned_arrival_at))}${s.due_to ? ` · ต้องถึงภายใน ${esc(dt(s.due_to))}` : ""}`}${s.kind === "delivery" && !fin ? ` · ส่งแล้วเหลือบนรถ ${num(s.left_plan)}` : ""}${s.wait ? " · รอส่งข้อมูล" : ""}</div>
+      ${done || !s.next.length ? "" : `<div class="dw-row">${s.next.includes("arrived") ? b('data-go="arrived"', "ถึงจุดนี้แล้ว") : ""}${s.next.includes("loaded") ? b('data-form="load"', "📦 รับของขึ้นรถ", true) : ""}${s.next.includes("delivered") ? b('data-form="delivery"', "📷 ส่งของที่จุดนี้", true) : ""}${s.next.includes("failed") ? b('data-form="failed"', "ส่งไม่ได้") : ""}</div>`}</div>`;
+  }
+  /** ช่องกรอกยอดจริงรายล็อต */
+  const lotInputs = (s, load) => s.lots.map((l) => `<div style="border-top:1px solid #e5e7eb; margin-top:10px; padding-top:6px;"><strong>${esc(l.product)}</strong> <span class="dw-h">${esc(l.lot_no)}${l.owner_name ? ` · ${esc(l.owner_name)}` : ""} · แผน ${num(l.planned)} ${esc(l.unit)}</span><div class="dw-row">${numIn(`g_${l.lot_id}`, load ? "ขึ้นรถจริง" : "รับดี", l.planned)}${load ? "" : numIn(`d_${l.lot_id}`, "เสียหาย") + numIn(`r_${l.lot_id}`, "ปฏิเสธรับ") + numIn(`m_${l.lot_id}`, "ขาด")}</div></div>`).join("");
+  /** ตรวจยอดก่อนบันทึก (ใช้ได้เมื่อไม่มีสัญญาณ) · คืนข้อความเมื่อไม่ผ่าน */
+  function readLots(s, v, load) {
+    const lots = s.lots.map((l) => ({ lot_id: l.lot_id, good: Number(v[`g_${l.lot_id}`] || 0), damaged: Number(v[`d_${l.lot_id}`] || 0), rejected: Number(v[`r_${l.lot_id}`] || 0), missing: Number(v[`m_${l.lot_id}`] || 0) }));
+    for (const [i, x] of lots.entries()) { const l = s.lots[i]; const sum = Math.round((x.good + x.damaged + x.rejected + x.missing) * 1000) / 1000; if (sum > l.planned) return { error: `${l.product}: กรอก ${num(sum)} เกินแผน ${num(l.planned)}` }; if (!load && sum < l.planned) return { error: `${l.product}: รวมได้ ${num(sum)} จากแผน ${num(l.planned)} — ใส่ส่วนที่เหลือเป็น เสียหาย ปฏิเสธรับ หรือขาด` }; }
+    if (load && !lots.some((x) => x.good > 0)) return { error: ERR.nothing_loaded };
+    return { lots };
   }
   function render() {
     if (dead || !D) return; const l = works(); const live = l.filter((w) => w.tracking && !["delivered", "arrived", "completed"].includes(w.status));
@@ -116,12 +139,16 @@
   const numIn = (n, l, v = "") => `<div><label>${l}</label><input name="${n}" type="number" min="0" step="0.001" inputmode="decimal" value="${esc(v)}"></div>`;
   function showForm() {
     const w = works().find((x) => x.id === form.w); if (!w) { form = null; render(); return; } const s = form.s && w.stops.find((x) => x.stop_id === form.s); const k = form.kind; const inc = k === "incident"; const deliver = k === "delivery";
+    if (["load", "short"].includes(k)) {
+      el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">รับของขึ้นรถ</div><div class="dw-h">${esc(w.ref_no)} · จุดที่ ${s.seq} ${esc(s.name || "")}</div>${lotInputs(s, true)}<button class="dw-act">บันทึก + รับสินค้าแล้ว</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
+      files = []; sign = null; window.scrollTo(0, 0); return;
+    }
     el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">${inc ? "แจ้งเหตุขัดข้อง" : k === "failed" ? "ส่งไม่ได้ที่จุดนี้" : `หลักฐาน${STAGE[k]}`}</div><div class="dw-h">${esc(w.ref_no)}${s ? ` · จุดที่ ${s.seq} ${esc(s.name)}` : ""}</div>
       ${inc ? `<label>เกิดอะไรขึ้น</label><select name="code" required><option value="">— เลือก —</option>${Object.entries(D.incident_codes).map(([c, t]) => `<option value="${c}">${esc(t)}</option>`).join("")}</select><label>รายละเอียด</label><textarea name="detail" rows="3" maxlength="1000" placeholder="เช่น ยางแตก กม. 84 รอช่าง 1 ชั่วโมง"></textarea>` : ""}
       ${k === "failed" ? '<label>เหตุผล</label><textarea name="note" rows="3" maxlength="500" required placeholder="เช่น ร้านปิด โทรไม่ติด"></textarea>' : ""}
       ${k !== "failed" ? `<label>${inc ? "รูปถ่าย (ไม่บังคับ)" : "รูปสินค้า/ใบส่งของ"}</label><label class="dw-act sub" style="text-align:center; margin:0;">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" multiple id="pic" style="display:none;"></label><div class="dw-pics" id="pics"></div>` : ""}
       ${!inc && k !== "failed" ? `<label>${k === "pickup" ? "ชื่อผู้ส่งมอบ" : k === "handover" ? "ชื่อคนขับรถใหม่" : "ชื่อผู้รับสินค้า"}</label><input name="person_name" maxlength="120" ${s ? "required" : ""}>
-        ${deliver ? `<details style="margin-top:10px;" ${s ? "open" : ""}><summary>จำนวนไม่ครบ/เสียหาย</summary><div class="dw-row">${numIn("qty_good", "รับดี", s ? s.quantity : "")}${numIn("qty_damaged", "เสียหาย")}${numIn("qty_rejected", "ปฏิเสธรับ")}${numIn("qty_missing", "ขาด")}</div></details>` : ""}
+        ${deliver && s && s.lots ? `<details style="margin-top:10px;" open><summary>จำนวนที่ส่งจริง</summary>${lotInputs(s, false)}</details><details style="margin-top:10px;"><summary>เลขซีล (ถ้ามีการเปิดตู้)</summary><div class="dw-row"><div><label>ซีลเดิม</label><input name="seal_open" maxlength="60"></div><div><label>ซีลใหม่</label><input name="seal_close" maxlength="60"></div></div></details>` : deliver ? `<details style="margin-top:10px;" ${s ? "open" : ""}><summary>จำนวนไม่ครบ/เสียหาย</summary><div class="dw-row">${numIn("qty_good", "รับดี", s ? s.quantity : "")}${numIn("qty_damaged", "เสียหาย")}${numIn("qty_rejected", "ปฏิเสธรับ")}${numIn("qty_missing", "ขาด")}</div></details>` : ""}
         ${w.reefer ? '<label>🌡 อุณหภูมิในตู้ (°C)</label><input name="temp_c" type="number" step="0.1" inputmode="decimal">' : ""}<label>หมายเหตุ</label><input name="note" maxlength="300">
         <label>ลายเซ็น${k === "pickup" ? "ผู้ส่งมอบ" : "ผู้รับ"}</label><canvas class="dw-sign" id="sign" aria-label="ช่องลงลายเซ็น"></canvas><button type="button" class="dw-btn" id="clr" style="margin-top:6px;">ล้างลายเซ็น</button>` : ""}
       <button class="dw-act">${inc ? "ส่งแจ้งเหตุ" : deliver ? (w.kind === "procurement_trip" ? "บันทึก + ถึงปลายทาง" : "บันทึก + ส่งถึงแล้ว") : "บันทึก"}</button>${deliver && !D.require_delivery_proof && !s ? '<button type="button" class="dw-act sub" data-skip>แจ้งส่งถึงโดยไม่แนบหลักฐาน</button>' : ""}<button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
@@ -144,13 +171,18 @@
     const w = works().find((x) => x.id === form.w); const v = Object.fromEntries(new FormData(f)); const k = form.kind; const s = form.s && w.stops.find((x) => x.stop_id === form.s); const pics = files.map((data) => ({ kind: "photo", data })); if (sign) pics.push({ kind: "signature", data: sign.toDataURL("image/png") });
     if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length) { toast(ERR.photo_or_signature_required, true); return; }
     if (k === "incident" && v.code === "other" && v.detail.trim().length < 3) { toast(ERR.detail_required, true); return; }
-    f.querySelectorAll("button").forEach((b) => { b.disabled = true; }); const pt = skip ? {} : await here();
+    let real = null; if (s && s.lots && ["load", "short", "delivery"].includes(k)) { real = readLots(s, v, k !== "delivery"); if (real.error) { toast(real.error, true); return; } }
+    f.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    if (k === "load") { await add(w, "status", { status: "loaded", stop_id: s.stop_id, lots: real.lots }); await finish("บันทึกแล้ว"); return; }
+    if (k === "short") { await add(w, "status", { status: "picked_up", lots: real.lots }); await finish("บันทึกแล้ว"); return; }
+    const pt = skip ? {} : await here();
     if (k === "incident") { await add(w, "incident", { code: v.code, detail: v.detail, files: pics, ...pt }); await finish("แจ้งเหตุแล้ว — ผู้ว่าจ้างและบริษัทขนส่งได้รับข้อความ"); return; }
     if (k === "failed") { await add(w, "status", { status: "failed", stop_id: form.s, note: v.note }); await finish("บันทึกแล้ว"); return; }
     if (!skip) await add(w, "proof", { stage: k, stop_id: k === "delivery" && s ? s.stop_id : undefined, person_name: v.person_name, qty_good: v.qty_good, qty_damaged: v.qty_damaged, qty_rejected: v.qty_rejected, qty_missing: v.qty_missing, note: [v.temp_c ? `อุณหภูมิ ${v.temp_c}°C` : "", v.note].filter(Boolean).join(" · "), files: pics, ...pt });
     if (k === "delivery") {
       const bad = ["qty_damaged", "qty_rejected", "qty_missing"].reduce((a, x) => a + Number(v[x] || 0), 0);
-      if (s) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, delivered_qty: v.qty_good === "" ? Math.max(0, s.quantity - bad) : Math.min(s.quantity, Number(v.qty_good)), note: v.note });
+      if (real) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, lots: real.lots, note: v.note, seal_open: v.seal_open, seal_close: v.seal_close });
+      else if (s) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, delivered_qty: v.qty_good === "" ? Math.max(0, s.quantity - bad) : Math.min(s.quantity, Number(v.qty_good)), note: v.note });
       else await add(w, "status", { status: w.kind === "procurement_trip" ? "arrived" : "delivered", note: v.note, temp_c: v.temp_c });
     }
     await finish(k === "delivery" ? "บันทึกส่งถึงแล้ว — ขอบคุณครับ" : "บันทึกหลักฐานแล้ว");

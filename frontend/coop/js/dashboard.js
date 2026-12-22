@@ -22,6 +22,7 @@ const COOP_PAGE_BREADCRUMB_TH = {
   machinery: "เรียกใช้เครื่องจักรกลเกษตร",
   "transport-request": "เรียกรถขนส่ง",
   "queue-owner": "คิวรถของสหกรณ์",
+  hub: "ศูนย์รับส่งสินค้า",
   "route-owner": "เส้นทางประจำของสหกรณ์",
 };
 

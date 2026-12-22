@@ -86,8 +86,8 @@ async function lockOrder(c, id) {
   return o;
 }
 async function activeJob(c, orderId) {
-  return (await c.query(`SELECT job_id, job_no, status FROM procurement.transport_job
-                          WHERE source_type = 'marketplace' AND source_ref = $1 AND status <> 'cancelled'`, [orderId])).rows[0] || null;
+  return (await c.query(`SELECT COALESCE(m.job_id, t.job_id) AS job_id, COALESCE(m.job_no, t.job_no) AS job_no, COALESCE(m.status, t.status) AS status FROM procurement.transport_job t LEFT JOIN procurement.transport_job m ON m.job_id = t.merged_into
+                          WHERE t.source_type = 'marketplace' AND t.source_ref = $1 AND COALESCE(m.status, t.status) <> 'cancelled'`, [orderId])).rows[0] || null;
 }
 
 router.put('/orders/:id/shipping-fee', route(async (req) => {
