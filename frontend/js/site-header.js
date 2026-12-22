@@ -121,6 +121,11 @@
       overview.className = 'pv-all';
       overview.href = base;
       caption(overview,'pv_overview','เข้าพอร์ทัลพันธมิตรจังหวัด →','Open provincial partner portal →');
+      var nextGen = document.createElement('a');
+      nextGen.className = 'pv-all';
+      nextGen.href = '/nextgen77/';
+      nextGen.textContent = 'AgroLink NextGen77 →';
+      panel.querySelector('.pv-overview').appendChild(nextGen);
       panel.querySelector('.pv-overview').appendChild(overview);
       parent.appendChild(panel);
       var pvStyle = document.createElement('style');

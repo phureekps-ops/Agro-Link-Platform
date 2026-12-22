@@ -245,6 +245,11 @@
       var mine = await r2.json().catch(function () { return {}; });
       if (!r2.ok) { showError("เข้าสู่ระบบแล้ว แต่ดึงรายการพอร์ทัลไม่สำเร็จ — ใช้ \"เลือกพอร์ทัลเอง\" ด้านล่าง"); return; }
       var ready = mine.portals.filter(function (p) { return p.status === "ready"; });
+      if (new URLSearchParams(location.search).get('next') === 'academy') {
+        sessionStorage.setItem('ng77_login', JSON.stringify(session));
+        location.replace('/nextgen77/academy/');
+        return;
+      }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });
       // ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ (เช่น บริษัทประกันภัย) — เก็บ session ให้หน้า "จังหวัดของบัญชี" ใช้ได้
       if (mine.no_portal_type) localStorage.setItem("agrolink_account_session", JSON.stringify(session));

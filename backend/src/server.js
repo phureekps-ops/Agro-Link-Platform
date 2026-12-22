@@ -198,6 +198,7 @@ app.use('/auth/my-portals', portalsRouter.router);
 // authn.js — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + ผู้ดูแลรายบุคคลพร้อม MFA (grant_auth_login.sql)
 app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
+app.use('/nextgen77', require('./routes/nextgen77'));
 // ldd.js — ข้อมูลดินกรมพัฒนาที่ดินสำหรับปุ๋ยสั่งตัด (grant_fertilizer_ldd.sql).
 // Mounted before '/farmer' and '/admin' for the same reason as plotai.js.
 const lddRouters = require('./routes/ldd');
