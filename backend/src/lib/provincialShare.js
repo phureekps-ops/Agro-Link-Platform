@@ -58,6 +58,11 @@ const TYPES = {
             FROM procurement.procurement_fee_charge`,
     parties: `SELECT f.charge_id, 'organization', t.buyer_org_id, 'organization', t.supplier_org_id
                 FROM procurement.procurement_fee_charge f LEFT JOIN procurement.settlement_statement t ON t.settlement_id = f.settlement_id` },
+  // ตลาดหลายหมวด (grant_market_order_mk2.sql) — ผู้จ่าย = ร้านค้า · คืนสินค้าแล้วใบเดิมเป็น reversed ส่วนแบ่งกลับรายการเอง
+  market_fee: { th: 'ค่าธรรมเนียมตลาดหลายหมวด', table: 'market.fee_charge',
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
+            FROM market.fee_charge`,
+    parties: `SELECT f.charge_id, s.buyer_type, s.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.sale s USING (sale_id)` },
 };
 /** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
 const regionOf = (k, hasRA) => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code');

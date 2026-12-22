@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/market.css" />
 <style>
   /* Sidebar SPA navigation — same structure as coop/dashboard.html's
      .coop-shell/.coop-sidebar/.coop-nav-item pattern (พอร์ทัลสหกรณ์),
@@ -115,6 +116,7 @@
             <button type="button" class="admin-nav-item" data-page="coop-plans">📦 แพ็กเกจสหกรณ์ (ฟรี / Pro / Max)</button>
             <button type="button" class="admin-nav-item" data-page="supplier-plans">🌱 แพ็กเกจผู้จำหน่ายสินค้า (ฟรี / Pro / Max) <span id="supplierPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
+            <button type="button" class="admin-nav-item" data-page="market-fees">🧾 ค่าธรรมเนียมตลาดหลายหมวด</button>
           </div>
         </div>
         <div class="admin-nav-group" data-group="market">
@@ -122,6 +124,7 @@
           <div class="admin-nav-list" id="adminNav-market">
             <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
             <button type="button" class="admin-nav-item" data-page="market-setup">🗂️ หมวดสินค้า &amp; เปิดตลาด</button>
+            <button type="button" class="admin-nav-item" data-page="market-orders">🧾 คำสั่งซื้อตลาดหลายหมวด <span id="marketCaseCount" style="display:none; background:#c62828; color:#fff; border-radius:999px; padding:1px 8px; font-size:12px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
             <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
             <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
@@ -1085,9 +1088,19 @@
       <div class="admin-page" data-page-content="market-setup" style="display:none;">
     <div class="section-title">🗂️ หมวดสินค้าและการเปิดตลาด</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
-      ตลาดหลายหมวด: กำหนดช่องที่ผู้ขายต้องกรอกในแต่ละหมวด แล้วเปิดขายทีละจังหวัดหรือสาขา ทุกหมวดปิดไว้ก่อนจนกว่าจะกดเปิด · หน้าสั่งซื้อของผู้ซื้อยังไม่มีในช่วงนี้ ผู้ขายเตรียมสินค้าไว้ก่อนได้ · ตลาดปัจจัยการผลิตเดิมไม่เกี่ยวกับหน้านี้
+      ตลาดหลายหมวด: กำหนดช่องที่ผู้ขายต้องกรอกในแต่ละหมวด แล้วเปิดขายทีละจังหวัดหรือสาขา ทุกหมวดปิดไว้ก่อนจนกว่าจะกดเปิด · เปิดแล้วเกษตรกรและองค์กรที่ยืนยันแล้วสั่งซื้อได้ทันที · ตลาดปัจจัยการผลิตเดิมไม่เกี่ยวกับหน้านี้
     </p>
     <div id="marketSetup"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="admin-page" data-page-content="market-orders" style="display:none;">
+    <div class="section-title">🧾 คำสั่งซื้อตลาดหลายหมวด</div>
+    <div id="marketOrders"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="admin-page" data-page-content="market-fees" style="display:none;">
+    <div class="section-title">🧾 ค่าธรรมเนียมตลาดหลายหมวด</div>
+    <div id="marketFees"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="admin-page" data-page-content="group-buys" style="display:none;">
@@ -1664,6 +1677,8 @@
   <script src="js/provincial-agents.js"></script>
   <script src="js/share-policy.js"></script>
   <script src="js/market-setup.js"></script>
+  <script src="../js/market-order.js"></script>
+  <script src="js/market-orders.js"></script>
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/region-changes.js"></script>

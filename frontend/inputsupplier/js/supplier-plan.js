@@ -40,7 +40,7 @@
       const tag = lock ? `<span class="sp-tag ${f.tier}">${f.access === "read" ? "ดูอย่างเดียว" : `🔒 ${TIER_TH[f.tier]}`}</span>` : "";
       return `<button type="button" class="sp-tab${lock && f.access === "none" ? " locked" : ""}" data-go="${key}"${f ? ` data-feat="${f.key}"` : ""}>${esc(label)}${tag}</button>`;
     };
-    let html = `<div class="sp-grp"><small>ทั่วไป</small><div>${FIXED.map(([k, l]) => tab(k, l)).join("")}<a class="sp-tab" href="market.html" style="text-decoration:none; color:inherit;">🏪 สาขา สินค้า และสต๊อก<span class="sp-tag">ใหม่</span></a>${data && data.applies
+    let html = `<div class="sp-grp"><small>ทั่วไป</small><div>${FIXED.map(([k, l]) => tab(k, l)).join("")}<a class="sp-tab" href="market.html" style="text-decoration:none; color:inherit;">🏪 ร้านในตลาดใหม่<span class="sp-tag">ใหม่</span></a>${data && data.applies
       ? tab("plan", `⭐ แพ็กเกจของฉัน`).replace("</button>", `<span class="sp-tag ${data.plan.tier}">${TIER_TH[data.plan.tier]}${data.plan.is_trial ? " ทดลอง" : ""}</span></button>`) : ""}</div></div>`;
     ["free", "pro", "max"].forEach((tier) => {
       const list = feats.filter((f) => f.tier === tier);

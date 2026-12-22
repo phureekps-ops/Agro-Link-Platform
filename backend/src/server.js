@@ -219,7 +219,9 @@ app.use('/supplier-plan', supplierPlanRouters.supplier);
 app.use('/admin', supplierPlanRouters.admin);
 app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
-app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller')); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
+app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales')); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
+app.use('/market', require('./routes/marketBuyer')); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
+app.use('/admin/market/orders', require('./routes/adminMarketOrders').orders); app.use('/admin/market-fees', require('./routes/adminMarketOrders').fees);
 app.use('/admin/market', require('./routes/adminMarket')); // หมวดสินค้าและสวิตช์เปิดปิด
 app.use('/farmer/ldd', lddRouters.farmer);
 app.use('/admin/ldd', lddRouters.admin);
@@ -511,6 +513,8 @@ require('./routes/coopRisk').start();
 require('./lib/workosNotify').start();
 // อีเมลแจ้งเปิดตลาดประมูลถึงผู้ซื้อ + ผู้ขายทุกราย ทุก 1 นาทีเมื่อตั้ง SMTP_HOST (grant_market_open_schedule.sql · lib/marketNotify.js)
 require('./lib/marketNotify').start();
+// ตลาดหลายหมวด: คืนสต๊อกของคำสั่งซื้อที่หมดเวลา ทุก 1 นาที
+require('./lib/marketSale').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();

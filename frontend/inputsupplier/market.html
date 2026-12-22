@@ -3,44 +3,15 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — สาขา สินค้า และสต๊อก</title>
+<title>AgroLink — ร้านในตลาดใหม่</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
-<style>
-  .mk-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 18px; }
-  .mk-tab { padding:8px 14px; border-radius:999px; border:1px solid #d9e2dc; background:#fff; cursor:pointer; font:inherit; font-size:14px; }
-  .mk-tab.on { background:var(--green-900); color:#fff; border-color:transparent; }
-  .mk-tab b { background:var(--gold-500); color:#262b26; border-radius:999px; padding:0 7px; font-size:12px; margin-left:4px; }
-  .mk-note { background:#fffaeb; border:1px solid #e3c46b; border-radius:10px; padding:11px 14px; margin-bottom:14px; font-size:14px; }
-  .mk-row { display:flex; gap:14px; align-items:flex-start; background:#fff; border-radius:12px; box-shadow:var(--shadow); padding:13px 15px; margin-bottom:10px; width:100%; text-align:left; border:0; font:inherit; color:inherit; }
-  button.mk-row { cursor:pointer; } button.mk-row:hover { box-shadow:0 0 0 2px var(--green-600); }
-  .mk-pic { width:54px; height:54px; border-radius:9px; object-fit:cover; background:var(--gray-100); flex:none; display:grid; place-items:center; font-size:22px; }
-  .mk-main { flex:1; min-width:0; } .mk-main > b { font-size:15.5px; overflow-wrap:anywhere; } .mk-sub { color:var(--gray-700); font-size:13px; }
-  .mk-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
-  .mk-chip { font-size:12.5px; border-radius:7px; padding:3px 9px; background:var(--gray-100); color:var(--gray-700); } .mk-chip.ok { background:#e6f4ea; color:#1b5e20; } .mk-chip.no { background:var(--gold-100); color:#8a5a00; } .mk-chip.bad { background:var(--red-100); color:#a02c20; }
-  .mk-wrap { overflow-x:auto; } .mk-t { width:100%; border-collapse:collapse; font-size:14px; } .mk-t th { text-align:left; color:var(--gray-700); font-size:12.5px; font-weight:600; padding:6px 10px 6px 0; white-space:nowrap; } .mk-t td { border-top:1px solid #eef0ee; padding:9px 10px 9px 0; vertical-align:top; } .mk-t .n { text-align:right; white-space:nowrap; }
-  .mk-t input[type=number] { width:84px; padding:7px 8px; border:1px solid var(--gray-300); border-radius:7px; font:inherit; }
-  .mk-acts { display:flex; flex-wrap:wrap; gap:8px; } .mk-acts .btn, .mk-form .btn-primary { width:auto; white-space:nowrap; }
-  .panel.mk-p { margin-bottom:14px; } .panel.mk-p > h3 { margin:0 0 10px; font-size:16px; color:var(--green-900); }
-  .mk-form .field { margin-bottom:0; } .mk-form .form-grid { margin-bottom:14px; } .mk-form .hint { font-size:12.5px; color:var(--gray-700); margin-top:3px; }
-  .mk-check { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:14px; } .mk-check label { display:flex; gap:6px; align-items:center; font-weight:400; margin:0; } .mk-check input { width:auto; }
-  .mk-tier { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; font-size:14px; } .mk-tier input { width:110px; padding:9px 10px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; }
-  .mk-price { border-top:1px solid #eef0ee; padding:10px 0; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; font-size:14px; } .mk-price:first-child { border-top:0; }
-  .mk-code { font-family:monospace; font-size:15px; background:var(--gray-100); padding:10px 12px; border-radius:8px; overflow-wrap:anywhere; }
-  .mk-big { font-size:24px; font-weight:700; color:var(--green-900); }
-  .mk-back { background:none; border:0; color:var(--green-700); font:inherit; cursor:pointer; padding:0; margin-bottom:12px; }
-  details.mk-d { background:#fff; border-radius:12px; box-shadow:var(--shadow); padding:13px 16px; margin-bottom:14px; } details.mk-d summary { cursor:pointer; font-weight:600; color:var(--green-900); } details.mk-d[open] summary { margin-bottom:12px; }
-  @media (max-width:640px) {
-    .mk-card, .mk-card tbody, .mk-card tr, .mk-card td { display:block; } .mk-card thead { display:none; } .mk-card tr { border-top:1px solid #e2e8e4; padding:10px 0; } .mk-card tbody tr:first-child { border-top:0; padding-top:0; }
-    .mk-card td { border:0; padding:4px 0; display:flex; justify-content:space-between; gap:12px; align-items:center; text-align:right; } .mk-card td[data-l]::before { content:attr(data-l); color:var(--gray-700); font-size:13px; text-align:left; flex:none; }
-    .mk-card td:first-child::before { display:none; } .mk-card td:first-child { font-weight:600; text-align:left; display:block; } .mk-card td .mk-chips { justify-content:flex-end; } .mk-card td .mk-acts { flex-wrap:wrap !important; } .mk-card td[colspan] { text-align:left; display:block; font-weight:400; } .mk-card input[type=checkbox] { width:20px; height:20px; }
-  }
-</style>
+<link rel="stylesheet" href="../css/market.css" />
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><span>🌱</span><span>สาขา สินค้า และสต๊อก</span></div>
+    <div class="brand"><span>🌱</span><span>ร้านในตลาดใหม่</span></div>
     <div class="who"><span class="name" id="orgName">กำลังโหลด…</span>
       <a href="dashboard.html" class="logout-btn" id="backLink" style="text-decoration:none;">กลับพอร์ทัลผู้จำหน่าย</a>
       <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
@@ -50,6 +21,8 @@
   <script src="../js/provinces.js"></script>
   <script src="js/api.js"></script>
   <script src="../js/order-delivery.js"></script>
+  <script src="../js/market-order.js"></script>
+  <script src="js/market-sales.js"></script>
   <script src="js/market.js"></script>
 </body>
 </html>

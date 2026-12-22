@@ -39,13 +39,13 @@ const RULES = [
   ...R(['/admin/dashboard', '/admin/system-health', '/admin/traffic-summary', '/admin/provinces', '/admin/roles', '/admin/departments', '/admin/fairness'], ['owner'], { read: ANY }),
   // การเงิน
   ...R(['/admin/farmer-plans/farmers'], ['finance'], { personal: true }), ...R(['/admin/farmer-plans'], ['finance']),
-  ...R(['/admin/seller-fees', '/admin/coop-fees', '/admin/coop-fee-shares', '/admin/coop-fee-payouts', '/admin/coop-plans', '/admin/coop-plan-requests', '/admin/supplier-plans', '/admin/machinery-fees', '/admin/carrier-membership',
+  ...R(['/admin/seller-fees', '/admin/market-fees', '/admin/coop-fees', '/admin/coop-fee-shares', '/admin/coop-fee-payouts', '/admin/coop-plans', '/admin/coop-plan-requests', '/admin/supplier-plans', '/admin/machinery-fees', '/admin/carrier-membership',
     '/admin/transport-fee-config', '/admin/transport-fee-rules', '/admin/transport-fees', '/admin/transport-finance', '/admin/procurement-fees', '/admin/capital-topup', '/admin/credit-model', '/admin/coop-lending', '/admin/insurance'], ['finance']),
   // ขนส่ง
   ...R(['/admin/transport-pricing', '/admin/freight-pricing-rules', '/admin/freight-surcharges'], ['transport', 'finance']),
   ...R(['/admin/dispatch', '/admin/transport-demo', '/admin/work-control', '/admin/truck-queues', '/admin/transport-routes', '/admin/transport-network', '/admin/transport-carriers', '/admin/hubs', '/admin/borders', '/admin/returns', '/admin/partner-api', '/admin/carrier-scorecards'], ['transport']),
   // ตลาดและจัดซื้อ
-  ...R(['/admin/market'], ['market']), ...R(['/admin/market-open-requests', '/admin/market-standards', '/market-terms', '/admin/group-buys', '/admin/product-listings', '/admin/product-specs', '/admin/service-listings', '/admin/quality-disputes', '/admin/quality-claims', '/admin/dairy-directory', '/admin/dairy-import-quota',
+  ...R(['/admin/market/orders'], ['market'], { personal: true }), ...R(['/admin/market'], ['market']), ...R(['/admin/market-open-requests', '/admin/market-standards', '/market-terms', '/admin/group-buys', '/admin/product-listings', '/admin/product-specs', '/admin/service-listings', '/admin/quality-disputes', '/admin/quality-claims', '/admin/dairy-directory', '/admin/dairy-import-quota',
     '/admin/price-intelligence', '/admin/price-references', '/admin/commodity-tower', '/admin/commodities', '/admin/feed-demand', '/admin/rice-brokers', '/admin/rice-control-tower', '/admin/rice-deliveries', '/admin/rice-lots', '/admin/rice-rounds', '/admin/procurement-demo',
     '/admin/procurement-desk', '/admin/procurement-reports', '/admin/supplier-compliance', '/admin/delivery-lots'], ['market']),
   // แปลงและภาคสนาม

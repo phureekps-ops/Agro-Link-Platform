@@ -79,6 +79,7 @@ const BLOCK_SQL = `array_remove(ARRAY[
   CASE WHEN EXISTS (SELECT 1 FROM unnest(k.required_docs) x(kind) WHERE NOT EXISTS (SELECT 1 FROM procurement.supplier_compliance_doc d WHERE d.org_id = p.org_id AND d.kind = x.kind AND ${VALID_SQL})) THEN 'docs_missing' END,
   CASE WHEN NOT EXISTS (SELECT 1 FROM market.price_set s WHERE s.product_id = p.product_id AND s.status = 'active' AND s.valid @> now() AND (s.branch_id IS NULL OR s.branch_id = b.branch_id)) THEN 'no_price' END,
   CASE WHEN market.available(p.product_id, b.branch_id) <= 0 THEN 'out_of_stock' END,
+  CASE WHEN NOT EXISTS (SELECT 1 FROM identity.organization v JOIN identity.organization_role vr ON vr.org_id = v.org_id AND vr.role_type = 'InputSupplier' AND vr.status = 'Verified' WHERE v.org_id = p.org_id AND v.kyb_status = 'Verified') THEN 'seller_not_verified' END,
   CASE WHEN NOT market.is_open(p.category_code, b.branch_id) THEN 'category_closed' END], NULL)`;
 async function blockers(c, productId, branchId) {
   const r = (await c.query(`SELECT ${BLOCK_SQL} AS why FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code

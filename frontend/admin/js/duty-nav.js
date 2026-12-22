@@ -9,7 +9,7 @@
   const PAGE = { overview: ALL, traffic: ALL, support: ["members"], approvals: ["members"], awd: ["field", V], "market-approvals": ["market", V], "national-command": ALL, "national-members": ["members"], "member-dashboard": ALL, "member-queue": ["members"], trainings: ["members"], campaigns: ALL, farmers: ["members", "finance", "field"], orgs: ALL, cooperatives: ALL,
     "gov-officers": ["members"], "provincial-agents": ["members", "finance", V], "productive-alliance": ["members", V], "data-security": ["privacy", "members"], "farmer-plans": ["finance"], "field-survey": ["field"], satellite: ["field"] };
   const GROUP = { plans: ["finance", V], market: ["market", V], transport: ["transport", V], procurement: ["market", V], finance: ["finance", V], field: ["field", V] };
-  const EXTRA = { "transport-finance": ["finance", V], "transport-pricing": ["transport", "finance", V], "procurement-fees": ["finance", V] };
+  const EXTRA = { "transport-finance": ["finance", V], "transport-pricing": ["transport", "finance", V], "procurement-fees": ["finance", V], "market-orders": ["market"] };
   document.querySelectorAll(".admin-nav-item").forEach((b) => { const p = b.dataset.page; const g = b.closest(".admin-nav-group").dataset.group; if (!has(...(EXTRA[p] || PAGE[p] || GROUP[g] || []))) b.dataset.off = "1"; });
   document.querySelectorAll('.who a[href="accounts.html"]').forEach((a) => { if (!has("privacy", "members")) a.style.display = "none"; });
   document.querySelectorAll('.who a[href="coop-lending.html"]').forEach((a) => { if (!has("finance", V)) a.style.display = "none"; }); document.querySelectorAll('.who a[href="dairy-import-quota.html"]').forEach((a) => { if (!has("market", V)) a.style.display = "none"; });

@@ -26,6 +26,8 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "featured-listings": "รายการแนะนำ",
   "market-approvals": "อนุมัติเปิดตลาดประมูล",
   "market-setup": "หมวดสินค้าและเปิดตลาด",
+  "market-orders": "คำสั่งซื้อตลาดหลายหมวด",
+  "market-fees": "ค่าธรรมเนียมตลาดหลายหมวด",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",

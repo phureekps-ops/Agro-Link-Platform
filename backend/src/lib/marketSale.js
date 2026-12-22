@@ -1,0 +1,405 @@
+/**
+ * คำสั่งซื้อของตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) — ใช้ร่วมกันทั้งฝั่งผู้ซื้อ ร้านค้า และทีมงาน
+ *   quote()   ราคา ณ ตอนนี้ + เหตุผลที่ซื้อไม่ได้ทุกบรรทัด → ใบเสนอราคามีเวลาหมด
+ *   place()   ใบเสนอราคา → คำสั่งซื้อแยกตามสาขา กันของทุกบรรทัดพร้อมกัน (ขาดบรรทัดเดียว = ไม่กันเลย) · เรียกซ้ำได้ผลเดิม
+ *   confirm() → send() → arrive() → receive() · change() ขอไม่ส่ง/คืน/ยกเลิก → answer() หรือทีมงาน decide()
+ *   pay() / decidePay()  บันทึกการโอนตรงระหว่างคู่ค้า ผู้รับเงินยืนยัน · settle() ปิดคำสั่งซื้อเมื่อของและเงินครบ แล้วคิดค่าธรรมเนียม
+ * ลำดับการล็อก: คำสั่งซื้อ → ล็อต (เรียงตาม lot_id) · ทุกการเปลี่ยนสต๊อกผ่าน marketCore.move() ในธุรกรรมเดียวกัน
+ * s = แถว market.sale ที่ล็อกแล้ว · side = 'buyer' | 'seller' | 'team' · actor = ข้อความสำหรับบันทึก
+ */
+const M = require('./marketCore');
+const OD = require('./orderDelivery');
+const RD = require('./roadDistance');
+const FP = require('./freightPricing');
+const PP = require('./promptpay');
+const WN = require('./workNotify');
+const { txn } = require('./logisticsCommon');
+const { TH_PROVINCE_NAME } = require('./thProvinces');
+
+const { fail, bad, str, num, text, isUuid } = M;
+const ISO = Object.fromEntries(Object.entries(TH_PROVINCE_NAME).map(([k, v]) => [v, k]));
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const setting = async (c) => (await c.query('SELECT * FROM market.setting WHERE id = 1')).rows[0];
+const buyerActor = (b) => `buyer:${b.type}:${b.id}`;
+
+// ------------------------------------------------------------------ ใบเสนอราคา
+function readLines(v) {
+  if (!Array.isArray(v) || !v.length || v.length > 50) bad('lines');
+  const seen = new Set();
+  return v.map((x) => { const l = { product_id: str(x && x.product_id), branch_id: str(x && x.branch_id), qty: num(x && x.qty, 'qty', { above: true }) }; const k = `${l.product_id}|${l.branch_id}`; if (!isUuid(l.product_id) || !isUuid(l.branch_id) || seen.has(k)) bad('lines'); seen.add(k); return l; });
+}
+const LINE_SQL = `SELECT p.product_id, p.org_id, p.name, p.sku, p.unit, p.category_code, p.status, b.branch_id, b.name AS branch_name, b.province_code, b.service_provinces, b.lat::float8 AS lat, b.lng::float8 AS lng, b.pay_when, o.org_name, pb.min_qty::float8 AS min_qty, pb.step_qty::float8 AS step_qty, pb.max_qty::float8 AS max_qty,
+    market.available(p.product_id, b.branch_id)::float8 AS available, market.fee_now(p.category_code)::float8 AS fee_percent, ${M.BLOCK_SQL} AS why
+  FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id WHERE pb.product_id = $1 AND pb.branch_id = $2`;
+function qtyProblems(r, qty) {
+  const w = []; if (qty < r.min_qty) w.push('below_min'); if (r.max_qty !== null && qty > r.max_qty) w.push('above_max'); const n = (qty - r.min_qty) / r.step_qty; if (qty >= r.min_qty && Math.abs(n - Math.round(n)) > 1e-6) w.push('bad_step');
+  if (r.available > 0 && qty > r.available) w.push('not_enough'); return w;
+}
+async function quote(c, buyer, b) {
+  const lines = readLines(b.lines); const rows = []; const problems = [];
+  const orgs = new Map();
+  for (const l of lines) {
+    /* eslint-disable no-await-in-loop */
+    const r = (await c.query(LINE_SQL, [l.product_id, l.branch_id])).rows[0];
+    // สินค้าที่ยังไม่เปิดขายหรือไม่เปิดในพื้นที่ ตอบเหมือนไม่มี — ไม่บอกข้อมูลของร้านที่ยังไม่เปิด
+    if (!r || r.why.includes('category_closed') || r.why.some((w) => /^(product|branch|seller)_/.test(w)) || r.why.includes('not_sold_here')) { problems.push({ ...l, why: ['unavailable'] }); continue; } // eslint-disable-line no-continue
+    const why = [...new Set([...r.why.map((w) => (w === 'docs_missing' ? 'unavailable' : w)), ...qtyProblems(r, l.qty)])]; if (buyer.type === 'organization' && r.org_id === buyer.id) why.push('own_product');
+    const price = await M.priceFor(c, { productId: l.product_id, branchId: l.branch_id, qty: l.qty, buyer }); if (!price && !why.includes('no_price')) why.push('no_price');
+    if (why.length) problems.push({ ...l, name: r.name, unit: r.unit, available: r.available, min_qty: r.min_qty, step_qty: r.step_qty, max_qty: r.max_qty, why }); else { rows.push({ ...r, ...l, price }); orgs.set(l.branch_id, r); }
+    /* eslint-enable no-await-in-loop */
+  }
+  if (problems.length) fail(409, 'lines_unavailable', { problems });
+  const modes = {}; for (const id of orgs.keys()) { const m = str(b.modes && b.modes[id]) || 'pickup'; if (!OD.MODES.includes(m)) bad('modes'); modes[id] = m; }
+  let to = null;
+  if (Object.values(modes).some((m) => m !== 'pickup')) {
+    to = OD.cleanPlace(b.deliver_to || {}); const iso = ISO[to.province]; if (!iso) fail(400, 'invalid_delivery', { field: 'province' }); to.province_code = iso; to.note = text(b.deliver_to.note, 'note', 0, 300);
+    for (const [id, m] of Object.entries(modes)) { const r = orgs.get(id); if (m === 'seller_delivers' && r.province_code !== iso && !r.service_provinces.includes(iso)) fail(409, 'out_of_area', { branch_id: id, branch_name: r.branch_name, province: to.province }); }
+  }
+  await c.query(`DELETE FROM market.quote WHERE buyer_type = $1 AND buyer_id = $2 AND used_at IS NULL AND expires_at < now() - interval '1 day'`, [buyer.type, buyer.id]);
+  const q = (await c.query(`INSERT INTO market.quote (buyer_type, buyer_id, deliver_to, modes, expires_at) SELECT $1, $2, $3, $4, now() + make_interval(mins => quote_minutes) FROM market.setting WHERE id = 1 RETURNING quote_id`, [buyer.type, buyer.id, to, modes])).rows[0];
+  for (const r of rows) await c.query('INSERT INTO market.quote_line (quote_id, product_id, branch_id, qty, unit_price, amount, fee_percent, price_set_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [q.quote_id, r.product_id, r.branch_id, r.qty, r.price.unit_price, r.price.amount, r.fee_percent, r.price.price_set_id]); // eslint-disable-line no-await-in-loop
+  return quoteView(c, buyer, q.quote_id);
+}
+async function quoteView(c, buyer, id) {
+  const q = isUuid(id) ? (await c.query('SELECT * FROM market.quote WHERE quote_id = $1 AND buyer_type = $2 AND buyer_id = $3', [id, buyer.type, buyer.id])).rows[0] : null; if (!q) fail(404, 'quote_not_found');
+  const lines = (await c.query(`SELECT l.product_id, l.branch_id, l.qty::float8 AS qty, l.unit_price::float8 AS unit_price, l.amount::float8 AS amount, p.name, p.unit, p.photo_url, p.weight_kg::float8 AS weight_kg, b.name AS branch_name, b.province_code, b.pay_when, b.lat::float8 AS lat, b.lng::float8 AS lng, o.org_name
+     FROM market.quote_line l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id JOIN identity.organization o ON o.org_id = b.org_id WHERE l.quote_id = $1 ORDER BY o.org_name, b.name, p.name`, [id])).rows;
+  const st = await setting(c); const groups = [];
+  for (const l of lines) {
+    let g = groups.find((x) => x.branch_id === l.branch_id);
+    if (!g) {
+      g = { branch_id: l.branch_id, seller: l.org_name, branch_name: l.branch_name, province: TH_PROVINCE_NAME[l.province_code], mode: q.modes[l.branch_id], pay_when: l.pay_when, lines: [], goods: 0, freight: null }; groups.push(g);
+      if (g.mode !== 'pickup') g.freight = await freight(c, l, q.deliver_to); // eslint-disable-line no-await-in-loop
+    }
+    g.lines.push({ product_id: l.product_id, name: l.name, unit: l.unit, photo_url: l.photo_url, qty: l.qty, unit_price: l.unit_price, amount: l.amount }); g.goods = Math.round((g.goods + l.amount) * 100) / 100;
+  }
+  return { quote_id: q.quote_id, expires_at: q.expires_at, expired: !q.used_at && q.expires_at <= new Date(), used: Boolean(q.used_at), deliver_to: q.deliver_to, groups, goods: Math.round(groups.reduce((a, g) => a + g.goods, 0) * 100) / 100, confirm_hours: st.confirm_hours };
+}
+/** ค่ารถโดยประมาณ (รถกระบะ) — ร้านเป็นผู้แจ้งค่าส่งจริง */
+async function freight(c, from, to) {
+  try { const road = await RD.route(c, { lat: from.lat, lng: from.lng }, { lat: to.lat, lng: to.lng }); const q = await FP.quote(c, { vehicle_class: 'pickup', distance_km: road.distance_km, job_type: 'direct' }); return { estimate: q.freight_price, distance_km: road.distance_km }; } catch (e) { if (e && e.status) return null; throw e; }
+}
+
+// ------------------------------------------------------------------ สต๊อก
+/** กันของตามวันหมดอายุก่อน · need = [{ line_id, product_id, branch_id, qty }] · ไม่พอแม้บรรทัดเดียว = โยน error ทั้งธุรกรรม */
+async function reserve(c, need, actor, ref) {
+  const lots = (await c.query(`SELECT l.lot_id, l.product_id, l.branch_id, (l.on_hand - l.reserved)::float8 AS free, l.expires_on, l.created_at FROM market.lot l
+     WHERE (l.product_id, l.branch_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) AND l.status = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY l.lot_id FOR UPDATE`, [need.map((n) => n.product_id), need.map((n) => n.branch_id)])).rows;
+  const plan = []; const short = [];
+  for (const n of need) {
+    let left = n.qty; const mine = lots.filter((l) => l.product_id === n.product_id && l.branch_id === n.branch_id && l.free > 0).sort((a, b) => (a.expires_on || Infinity) - (b.expires_on || Infinity) || a.created_at - b.created_at);
+    for (const l of mine) { if (left <= 0) break; const k = Math.min(left, l.free); l.free = r3(l.free - k); left = r3(left - k); plan.push({ line_id: n.line_id, lot_id: l.lot_id, qty: k }); }
+    if (left > 0) short.push({ product_id: n.product_id, name: n.name, unit: n.unit, wanted: n.qty, available: r3(n.qty - left) });
+  }
+  if (short.length) fail(409, 'stock_changed', { short });
+  for (const x of plan.sort((a, b) => (a.lot_id < b.lot_id ? -1 : 1))) {
+    /* eslint-disable no-await-in-loop */
+    await M.move(c, x.lot_id, { kind: 'reserve', res: x.qty, ref, actor });
+    await c.query('INSERT INTO market.sale_alloc (line_id, lot_id, qty) VALUES ($1, $2, $3) ON CONFLICT (line_id, lot_id) DO UPDATE SET qty = market.sale_alloc.qty + EXCLUDED.qty', [x.line_id, x.lot_id, x.qty]);
+    /* eslint-enable no-await-in-loop */
+  }
+}
+/** คืนของที่กันไว้ · keep = จำนวนที่ยังต้องกันไว้ต่อบรรทัด (ไม่ระบุ = คืนทั้งหมด) */
+async function release(c, s, actor, keep = null) {
+  const rows = (await c.query('SELECT a.line_id, a.lot_id, a.qty::float8 AS qty FROM market.sale_alloc a JOIN market.sale_line l USING (line_id) WHERE l.sale_id = $1 AND a.qty > 0 ORDER BY a.lot_id FOR UPDATE OF a', [s.sale_id])).rows; const left = new Map(keep || []);
+  for (const a of rows) {
+    const k = keep ? Math.min(a.qty, left.get(a.line_id) || 0) : 0; if (keep) left.set(a.line_id, r3((left.get(a.line_id) || 0) - k)); const back = r3(a.qty - k); if (back <= 0) continue; // eslint-disable-line no-continue
+    await M.move(c, a.lot_id, { kind: 'unreserve', res: -back, ref: s.sale_no, actor }); await c.query('UPDATE market.sale_alloc SET qty = $3 WHERE line_id = $1 AND lot_id = $2', [a.line_id, a.lot_id, k]); // eslint-disable-line no-await-in-loop
+  }
+}
+
+// ------------------------------------------------------------------ สร้างคำสั่งซื้อ
+async function place(c, buyer, b) {
+  const id = str(b.quote_id); const q = isUuid(id) ? (await c.query('SELECT * FROM market.quote WHERE quote_id = $1 AND buyer_type = $2 AND buyer_id = $3 FOR UPDATE', [id, buyer.type, buyer.id])).rows[0] : null; if (!q) fail(404, 'quote_not_found');
+  const existing = async (repeat) => ({ repeat, sales: (await c.query('SELECT sale_id, sale_no, status FROM market.sale WHERE quote_id = $1 ORDER BY sale_no', [id])).rows });
+  if (q.used_at) return existing(true); if (q.expires_at <= new Date()) fail(409, 'quote_expired');
+  const lines = (await c.query(`SELECT l.*, l.qty::float8 AS qty, p.name, p.sku, p.unit, p.weight_kg, p.category_code, p.spec, s.fields, b.org_id, b.pay_when, ${M.BLOCK_SQL} AS why FROM market.quote_line l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id
+     JOIN market.product_branch pb ON pb.product_id = l.product_id AND pb.branch_id = l.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN market.category_schema s ON s.schema_id = p.schema_id WHERE l.quote_id = $1 ORDER BY l.branch_id, p.name`, [id])).rows;
+  const stop = lines.filter((l) => l.why.some((w) => w !== 'out_of_stock' && w !== 'no_price')); if (stop.length) fail(409, 'lines_unavailable', { problems: stop.map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, name: l.name, why: ['unavailable'] })) });
+  if ((await c.query(`SELECT count(*)::int AS n FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND status IN ('placed', 'priced')`, [buyer.type, buyer.id])).rows[0].n >= 30) fail(409, 'too_many_waiting', { limit: 30 });
+  const note = text(b.note, 'note', 0, 300); const actor = buyerActor(buyer); const need = []; const made = [];
+  for (const br of [...new Set(lines.map((l) => l.branch_id))]) {
+    /* eslint-disable no-await-in-loop */
+    const mine = lines.filter((l) => l.branch_id === br); const mode = q.modes[br];
+    const s = (await c.query(`INSERT INTO market.sale (quote_id, seller_org_id, branch_id, buyer_type, buyer_id, buyer_name, mode, deliver_to, pay_when, hold_until, note) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(hours => confirm_hours), $10 FROM market.setting WHERE id = 1 RETURNING *`,
+      [id, mine[0].org_id, br, buyer.type, buyer.id, buyer.name, mode, mode === 'pickup' ? null : q.deliver_to, mine[0].pay_when, note])).rows[0]; made.push(s);
+    for (const l of mine) {
+      const spec = l.fields.filter((f) => l.spec[f.key] !== undefined).map((f) => ({ label: f.label, unit: f.unit || null, value: l.spec[f.key] }));
+      const lid = (await c.query('INSERT INTO market.sale_line (sale_id, product_id, category_code, sku, name, unit, weight_kg, spec, qty, unit_price, fee_percent) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING line_id', [s.sale_id, l.product_id, l.category_code, l.sku, l.name, l.unit, l.weight_kg, JSON.stringify(spec), l.qty, l.unit_price, l.fee_percent])).rows[0].line_id;
+      need.push({ line_id: lid, product_id: l.product_id, branch_id: br, qty: l.qty, name: l.name, unit: l.unit });
+    }
+    /* eslint-enable no-await-in-loop */
+  }
+  await reserve(c, need, actor, made.map((s) => s.sale_no).join(' ')); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
+  for (const s of made) { await say(c, s, 'placed', actor); await notify(c, s, 'seller', 'มีคำสั่งซื้อใหม่', `${s.sale_no} จาก ${s.buyer_name} — ตอบภายใน ${thaiTime(s.hold_until)}`); } // eslint-disable-line no-await-in-loop
+  return existing(false);
+}
+const thaiTime = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const say = (c, s, action, actor, detail = {}) => M.log(c, { org: s.seller_org_id, branch: s.branch_id, subject: 'sale', id: s.sale_id, action, detail: { name: s.sale_no, ...detail }, actor });
+const notify = (c, s, to, title, body) => WN.add(c, to === 'seller' ? { org: s.seller_org_id } : { [s.buyer_type === 'farmer' ? 'farmer' : 'org']: s.buyer_id }, { kind: 'market_sale', id: s.sale_id }, title, body, to === 'seller' ? `/inputsupplier/market.html#sale=${s.sale_id}` : `/market.html#sale=${s.sale_id}`);
+const other = (side) => (side === 'buyer' ? 'seller' : 'buyer');
+const bump = (c, s, set = '', args = []) => c.query(`UPDATE market.sale SET version = version + 1, updated_at = now()${set ? `, ${set}` : ''} WHERE sale_id = $1`, [s.sale_id, ...args]);
+const linesOf = async (c, s) => (await c.query('SELECT line_id, product_id, name, unit, qty::float8 AS qty, moving_qty::float8 AS moving, accepted_qty::float8 AS accepted, dropped_qty::float8 AS dropped, returned_qty::float8 AS returned FROM market.sale_line WHERE sale_id = $1 ORDER BY name FOR UPDATE', [s.sale_id])).rows.map((l) => ({ ...l, left: r3(l.qty - l.moving - l.accepted - l.dropped) }));
+const money = async (c, s) => { const m = (await c.query('SELECT goods::float8 AS goods, charges::float8 AS charges, deposit::float8 AS deposit, total::float8 AS total, paid::float8 AS paid, pending::int AS pending, balance::float8 AS balance FROM market.v_sale_money WHERE sale_id = $1', [s.sale_id])).rows[0]; return m; };
+
+/** ปิดก่อนยืนยัน: ร้านปฏิเสธ · ผู้ซื้อยกเลิก · หมดเวลา */
+async function closeEarly(c, s, status, reason, actor) {
+  await release(c, s, actor); await bump(c, s, 'status = $2, hold_until = NULL, closed_reason = $3', [status, reason]); await say(c, s, status, actor, { reason });
+}
+/** คืนของของคำสั่งซื้อที่เลยเวลา ครั้งละหนึ่งรายการต่อธุรกรรม · คืน true เมื่อยังอาจมีต่อ */
+async function expireOne(c) {
+  const s = (await c.query('SELECT * FROM market.sale WHERE hold_until <= now() ORDER BY hold_until LIMIT 1 FOR UPDATE SKIP LOCKED')).rows[0]; if (!s) return false;
+  await closeEarly(c, s, 'expired', s.status === 'placed' ? 'ร้านไม่ตอบภายในเวลา' : 'ผู้ซื้อไม่ยืนยันค่าส่งภายในเวลา', 'system'); await notify(c, s, 'buyer', 'คำสั่งซื้อหมดเวลา', `${s.sale_no} คืนของเข้าสต๊อกแล้ว สั่งใหม่ได้`); return true;
+}
+async function expireDue(c) { let n = 0; while (n < 200 && await txn(c, () => expireOne(c))) n += 1; return n; } // eslint-disable-line no-await-in-loop
+const alive = (s) => { if (s.hold_until && s.hold_until <= new Date()) fail(409, 'sale_expired'); };
+async function becomeConfirmed(c, s, actor) {
+  await bump(c, s, `status = 'confirmed', hold_until = NULL, confirmed_at = now(), pay_by = CASE WHEN pay_when = 'before' THEN now() + make_interval(hours => (SELECT pay_hours FROM market.setting WHERE id = 1)) END`); await say(c, s, 'confirmed', actor);
+}
+async function confirm(c, s, side, b, actor) {
+  alive(s);
+  if (side === 'seller') {
+    if (s.status !== 'placed') fail(409, 'wrong_status', { status: s.status });
+    if (s.mode !== 'seller_delivers') { await becomeConfirmed(c, s, actor); await notify(c, s, 'buyer', 'ร้านรับคำสั่งซื้อแล้ว', s.sale_no); return; }
+    const fee = num(b.shipping_fee, 'shipping_fee', { dp: 2, max: 1e6 }); await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่ง', $2)`, [s.sale_id, fee]);
+    if (!fee) { await becomeConfirmed(c, s, actor); await notify(c, s, 'buyer', 'ร้านรับคำสั่งซื้อแล้ว', `${s.sale_no} ส่งฟรี`); return; }
+    await bump(c, s, `status = 'priced', hold_until = now() + make_interval(hours => (SELECT confirm_hours FROM market.setting WHERE id = 1))`); await say(c, s, 'priced', actor, { amount: fee }); await notify(c, s, 'buyer', 'ร้านแจ้งค่าส่งแล้ว รอคุณยืนยัน', `${s.sale_no} ค่าส่ง ${fee.toLocaleString('th-TH')} บาท`);
+  } else { if (s.status !== 'priced') fail(409, 'wrong_status', { status: s.status }); await becomeConfirmed(c, s, actor); await notify(c, s, 'seller', 'ผู้ซื้อยืนยันค่าส่งแล้ว', s.sale_no); }
+}
+async function stop(c, s, side, reason, actor) {
+  if (!['placed', 'priced'].includes(s.status)) fail(409, 'wrong_status', { status: s.status });
+  await closeEarly(c, s, side === 'seller' ? 'rejected' : 'cancelled', reason, actor); await notify(c, s, other(side), side === 'seller' ? 'ร้านไม่รับคำสั่งซื้อ' : 'ผู้ซื้อยกเลิกคำสั่งซื้อ', `${s.sale_no}${reason ? ` — ${reason}` : ''}`);
+}
+
+// ------------------------------------------------------------------ ส่งและรับของ
+const needConfirmed = (s) => { if (s.status !== 'confirmed') fail(409, 'wrong_status', { status: s.status }); };
+const requestId = (b) => { const r = str(b.request_id) || null; if (r && !/^[\w.-]{8,80}$/.test(r)) bad('request_id'); return r; };
+async function send(c, s, b, actor) {
+  const rid = requestId(b); if (rid) { const d = (await c.query('SELECT delivery_id FROM market.delivery WHERE sale_id = $1 AND request_id = $2', [s.sale_id, rid])).rows[0]; if (d) return d.delivery_id; }
+  needConfirmed(s); if (s.pay_when === 'before') { const m = await money(c, s); if (m.balance > 0) fail(409, 'not_paid_yet', { balance: m.balance }); }
+  if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open');
+  const all = await linesOf(c, s); const want = (Array.isArray(b.lines) ? b.lines : []).map((x) => ({ line: all.find((l) => l.line_id === str(x && x.line_id)) || bad('lines'), qty: num(x.qty, 'qty', { above: true }) })); if (!want.length || new Set(want.map((w) => w.line.line_id)).size !== want.length) bad('lines');
+  for (const w of want) if (w.qty > w.line.left) fail(409, 'more_than_left', { name: w.line.name, left: w.line.left });
+  const phone = str(b.driver_phone).replace(/[\s-]/g, '') || null; if (phone && !/^\+?[0-9]{9,12}$/.test(phone)) bad('driver_phone');
+  const d = (await c.query(`INSERT INTO market.delivery (sale_id, trip_no, vehicle, driver, driver_phone, note, request_id, sent_by) VALUES ($1, (SELECT count(*) + 1 FROM market.delivery WHERE sale_id = $1), $2, $3, $4, $5, $6, $7) RETURNING delivery_id, trip_no`, [s.sale_id, text(b.vehicle, 'vehicle', 0, 60), text(b.driver, 'driver', 0, 120), phone, text(b.note, 'note', 0, 300), rid, actor])).rows[0];
+  // ส่งแทนของที่ถูกปฏิเสธหรือขาด: ของที่กันไว้เดิมออกไปแล้ว ต้องกันเพิ่มก่อน
+  // ล็อตที่ถูกกักหรือหมดอายุหลังสั่งซื้อ: ปล่อยแล้วจัดล็อตอื่นแทน
+  for (const a of (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 AND (l.status <> 'ok' OR l.expires_on < (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY a.lot_id`, [want.map((w) => w.line.line_id)])).rows) { await M.move(c, a.lot_id, { kind: 'unreserve', res: -a.qty, ref: s.sale_no, actor }); await c.query('UPDATE market.sale_alloc SET qty = 0 WHERE line_id = $1 AND lot_id = $2', [a.line_id, a.lot_id]); } // eslint-disable-line no-await-in-loop
+  const has = new Map((await c.query('SELECT line_id, sum(qty)::float8 AS q FROM market.sale_alloc WHERE line_id = ANY($1::uuid[]) GROUP BY 1', [want.map((w) => w.line.line_id)])).rows.map((r) => [r.line_id, r.q]));
+  const more = want.filter((w) => w.qty > (has.get(w.line.line_id) || 0)).map((w) => ({ line_id: w.line.line_id, product_id: w.line.product_id, branch_id: s.branch_id, qty: r3(w.qty - (has.get(w.line.line_id) || 0)), name: w.line.name, unit: w.line.unit })); if (more.length) await reserve(c, more, actor, s.sale_no);
+  const alloc = (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty, l.expires_on FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 ORDER BY a.lot_id FOR UPDATE OF l`, [want.map((w) => w.line.line_id)])).rows; const out = [];
+  for (const w of want) {
+    let left = w.qty; for (const a of alloc.filter((x) => x.line_id === w.line.line_id).sort((x, y) => (x.expires_on || Infinity) - (y.expires_on || Infinity))) {
+      if (left <= 0) break; const k = Math.min(left, a.qty); left = r3(left - k); out.push({ line_id: w.line.line_id, lot_id: a.lot_id, qty: k });
+    }
+    if (left > 0) fail(409, 'stock_changed');
+  }
+  for (const x of out.sort((p, q) => (p.lot_id < q.lot_id ? -1 : 1))) {
+    /* eslint-disable no-await-in-loop */
+    await M.move(c, x.lot_id, { kind: 'sale', hand: -x.qty, res: -x.qty, ref: `${s.sale_no}/${d.trip_no}`, actor }); await c.query('UPDATE market.sale_alloc SET qty = qty - $3 WHERE line_id = $1 AND lot_id = $2', [x.line_id, x.lot_id, x.qty]);
+    await c.query('INSERT INTO market.delivery_line (delivery_id, line_id, lot_id, qty_sent) VALUES ($1, $2, $3, $4)', [d.delivery_id, x.line_id, x.lot_id, x.qty]);
+    /* eslint-enable no-await-in-loop */
+  }
+  for (const w of want) await c.query('UPDATE market.sale_line SET moving_qty = moving_qty + $2 WHERE line_id = $1', [w.line.line_id, w.qty]); // eslint-disable-line no-await-in-loop
+  await bump(c, s); await say(c, s, 'sent', actor, { trip: d.trip_no }); await notify(c, s, 'buyer', s.mode === 'pickup' ? 'ร้านส่งมอบของแล้ว' : 'ของออกจากร้านแล้ว', `${s.sale_no} เที่ยวที่ ${d.trip_no} — ตรวจนับแล้วบันทึกรับ`); return d.delivery_id;
+}
+const tripOf = async (c, s, id) => (isUuid(id) ? (await c.query('SELECT * FROM market.delivery WHERE delivery_id = $1 AND sale_id = $2 FOR UPDATE', [id, s.sale_id])).rows[0] : null) || fail(404, 'delivery_not_found');
+async function arrive(c, s, id, b, actor) {
+  const d = await tripOf(c, s, id); if (d.status !== 'sent') fail(409, 'wrong_status', { status: d.status });
+  await c.query(`UPDATE market.delivery SET status = 'arrived', arrived_at = now(), receiver_name = $2 WHERE delivery_id = $1`, [d.delivery_id, text(b.receiver_name, 'receiver_name', 2, 120)]); await bump(c, s); await say(c, s, 'arrived', actor, { trip: d.trip_no }); await notify(c, s, 'buyer', 'ของส่งถึงแล้ว', `${s.sale_no} เที่ยวที่ ${d.trip_no} — ตรวจนับแล้วบันทึกรับ`); return d.delivery_id;
+}
+/** ผู้ซื้อบันทึกจำนวนจริง · ร้านปิดตามจำนวนที่ส่งได้เมื่อส่งถึงแล้วเกินเวลาที่กำหนด (ไม่ปิดเอง) */
+async function receive(c, s, id, side, b, actor) {
+  const d = await tripOf(c, s, id); if (d.status === 'received') { if (side === 'buyer' && d.received_by === 'buyer') return d.delivery_id; fail(409, 'wrong_status', { status: d.status }); }
+  if (side === 'seller') { const st = await setting(c); if (d.status !== 'arrived' || Date.now() - d.arrived_at < st.accept_days * 864e5) fail(409, 'too_early', { days: st.accept_days }); }
+  const rows = (await c.query('SELECT delivery_id, line_id, lot_id, qty_sent::float8 AS sent FROM market.delivery_line WHERE delivery_id = $1 ORDER BY line_id, lot_id FOR UPDATE', [d.delivery_id])).rows; const got = new Map();
+  for (const line of new Set(rows.map((r) => r.line_id))) {
+    /* eslint-disable no-await-in-loop */
+    const total = r3(rows.filter((r) => r.line_id === line).reduce((a, r) => a + r.sent, 0)); const x = side === 'seller' ? { accepted: total } : (Array.isArray(b.lines) ? b.lines : []).find((l) => l && str(l.line_id) === line) || bad('lines');
+    let rej = side === 'seller' ? 0 : num(x.rejected ?? 0, 'rejected'); let miss = side === 'seller' ? 0 : num(x.missing ?? 0, 'missing'); const ok = num(x.accepted, 'accepted'); if (r3(ok + rej + miss) !== total) fail(400, 'count_mismatch', { line_id: line, sent: total }); const why = text(x.reason, 'reason', rej + miss > 0 ? 3 : 0, 300);
+    for (const r of rows.filter((z) => z.line_id === line)) { const j = Math.min(rej, r.sent); const m = Math.min(miss, r3(r.sent - j)); rej = r3(rej - j); miss = r3(miss - m); await c.query('UPDATE market.delivery_line SET qty_accepted = $4, qty_rejected = $5, qty_missing = $6, reason = $7 WHERE delivery_id = $1 AND line_id = $2 AND lot_id = $3', [r.delivery_id, line, r.lot_id, r3(r.sent - j - m), j, m, why]); }
+    await c.query('UPDATE market.sale_line SET moving_qty = moving_qty - $2, accepted_qty = accepted_qty + $3 WHERE line_id = $1', [line, total, ok]); got.set(line, { ok, total });
+    /* eslint-enable no-await-in-loop */
+  }
+  await c.query(`UPDATE market.delivery SET status = 'received', received_at = now(), received_by = $2, receiver_name = COALESCE($3, receiver_name) WHERE delivery_id = $1`, [d.delivery_id, side, side === 'buyer' ? text(b.receiver_name, 'receiver_name', 0, 120) : null]);
+  const lost = [...got.values()].some((g) => g.ok < g.total); await bump(c, s); await say(c, s, lost ? 'received_short' : 'received', actor, { trip: d.trip_no }); await notify(c, s, other(side), lost ? 'ผู้ซื้อรับของไม่ครบ' : side === 'buyer' ? 'ผู้ซื้อรับของครบแล้ว' : 'ร้านปิดการส่งตามจำนวนที่ส่ง', `${s.sale_no} เที่ยวที่ ${d.trip_no}`); await settle(c, s, actor); return d.delivery_id;
+}
+/** ของที่ผู้ซื้อปฏิเสธ ร้านตรวจแล้วรับกลับเข้าล็อตเดิม */
+async function restock(c, s, b, actor) {
+  const r = isUuid(b.delivery_id) && isUuid(b.line_id) && isUuid(b.lot_id) ? (await c.query('SELECT x.*, (x.qty_rejected - x.qty_restocked)::float8 AS can FROM market.delivery_line x JOIN market.delivery d USING (delivery_id) WHERE d.sale_id = $1 AND x.delivery_id = $2 AND x.line_id = $3 AND x.lot_id = $4 FOR UPDATE OF x', [s.sale_id, b.delivery_id, b.line_id, b.lot_id])).rows[0] : null; if (!r) fail(404, 'delivery_not_found');
+  const qty = num(b.qty, 'qty', { above: true }); if (!(qty <= r.can)) fail(409, 'more_than_left', { left: r.can || 0 });
+  await c.query('UPDATE market.delivery_line SET qty_restocked = qty_restocked + $4 WHERE delivery_id = $1 AND line_id = $2 AND lot_id = $3', [r.delivery_id, r.line_id, r.lot_id, qty]); await M.move(c, r.lot_id, { kind: 'return', hand: qty, reason: 'ผู้ซื้อปฏิเสธ ตรวจแล้วรับกลับ', ref: s.sale_no, actor });
+}
+
+// ------------------------------------------------------------------ คำขอเปลี่ยนแปลง
+function readQty(all, v, limit) {
+  const x = (Array.isArray(v) ? v : []).map((l) => ({ line: all.find((a) => a.line_id === str(l && l.line_id)) || bad('lines'), qty: num(l.qty, 'qty', { above: true }) })); if (!x.length || new Set(x.map((i) => i.line.line_id)).size !== x.length) bad('lines');
+  for (const i of x) if (i.qty > limit(i.line)) fail(409, 'more_than_left', { name: i.line.name, left: limit(i.line) }); return x.map((i) => ({ line_id: i.line.line_id, qty: i.qty }));
+}
+async function change(c, s, side, b, actor) {
+  const kind = str(b.kind); const reason = text(b.reason, 'reason', 3, 500); const all = await linesOf(c, s); let lines = [];
+  if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open');
+  if (kind === 'drop') { needConfirmed(s); lines = readQty(all, b.lines, (l) => l.left); } else if (kind === 'cancel') { needConfirmed(s); if (all.some((l) => l.moving + l.accepted > 0)) fail(409, 'already_sent'); } else if (kind === 'return') {
+    if (side !== 'buyer') fail(403, 'buyer_only'); if (!['confirmed', 'completed'].includes(s.status)) fail(409, 'wrong_status', { status: s.status }); lines = readQty(all, b.lines, (l) => r3(l.accepted - l.returned));
+    const st = await setting(c); if ((await c.query(`SELECT 1 FROM unnest($2::uuid[]) x(line_id) WHERE NOT EXISTS (SELECT 1 FROM market.delivery d JOIN market.delivery_line l USING (delivery_id) WHERE d.sale_id = $1 AND l.line_id = x.line_id AND d.received_at > now() - make_interval(days => $3) AND l.qty_accepted > 0)`, [s.sale_id, lines.map((l) => l.line_id), st.return_days])).rowCount) fail(409, 'return_too_late', { days: st.return_days });
+  } else bad('kind');
+  const id = (await c.query('INSERT INTO market.sale_change (sale_id, kind, side, lines, reason, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING change_id', [s.sale_id, kind, side, JSON.stringify(lines), reason, actor])).rows[0].change_id;
+  await bump(c, s); await say(c, s, `ask_${kind}`, actor, { reason });
+  // ร้านแบบจ่ายก่อนส่งยกเลิกได้เลยเมื่อผู้ซื้อไม่จ่ายตามเวลา
+  const m = kind === 'cancel' && side === 'seller' && s.pay_by && s.pay_by < new Date() ? await money(c, s) : null; if (m && m.paid <= 0 && !m.pending) { await apply(c, s, id, { decidedBy: 'seller', answer: 'ผู้ซื้อไม่จ่ายภายในเวลา', actor }); return id; }
+  await notify(c, s, other(side), { drop: 'ขอไม่ส่งส่วนที่เหลือ', return: 'ผู้ซื้อขอคืนสินค้า', cancel: 'ขอยกเลิกคำสั่งซื้อ' }[kind], `${s.sale_no} — ${reason}`); return id;
+}
+/** ใช้ผลที่ตกลงกันหรือที่ทีมงานตัดสิน */
+async function apply(c, s, id, { decidedBy, answer = null, lines = null, waive = false, back = false, actor }) {
+  const ch = (await c.query('SELECT * FROM market.sale_change WHERE change_id = $1 AND sale_id = $2', [id, s.sale_id])).rows[0]; const all = await linesOf(c, s); let agreed = ch.lines;
+  if (lines && ch.kind !== 'cancel') { agreed = readQty(all, lines, (l) => { const a = ch.lines.find((x) => x.line_id === l.line_id); return a ? a.qty : 0; }); }
+  /* eslint-disable no-await-in-loop */
+  if (ch.kind === 'cancel') { agreed = all.filter((l) => l.left > 0).map((l) => ({ line_id: l.line_id, qty: l.left })); if (all.some((l) => l.moving + l.accepted > 0)) fail(409, 'already_sent'); await c.query('UPDATE market.sale_charge SET waived = true WHERE sale_id = $1', [s.sale_id]); }
+  if (ch.kind !== 'return') {
+    for (const l of agreed) { const x = all.find((a) => a.line_id === l.line_id); if (l.qty > x.left) fail(409, 'more_than_left', { name: x.name, left: x.left }); await c.query('UPDATE market.sale_line SET dropped_qty = dropped_qty + $2 WHERE line_id = $1', [l.line_id, l.qty]); }
+    await release(c, s, actor, (await linesOf(c, s)).map((l) => [l.line_id, l.left]));
+  } else {
+    for (const l of agreed) {
+      const x = all.find((a) => a.line_id === l.line_id); if (l.qty > r3(x.accepted - x.returned)) fail(409, 'more_than_left', { name: x.name, left: r3(x.accepted - x.returned) }); await c.query('UPDATE market.sale_line SET returned_qty = returned_qty + $2 WHERE line_id = $1', [l.line_id, l.qty]);
+      if (back) { let left = l.qty; for (const r of (await c.query('SELECT x.delivery_id, x.lot_id, (x.qty_accepted - x.qty_back)::float8 AS can FROM market.delivery_line x JOIN market.delivery d USING (delivery_id) WHERE d.sale_id = $1 AND x.line_id = $2 AND x.qty_accepted > x.qty_back ORDER BY d.trip_no DESC, x.lot_id FOR UPDATE OF x', [s.sale_id, l.line_id])).rows) { if (left <= 0) break; const k = Math.min(left, r.can); left = r3(left - k); await c.query('UPDATE market.delivery_line SET qty_back = qty_back + $4 WHERE delivery_id = $1 AND line_id = $2 AND lot_id = $3', [r.delivery_id, l.line_id, r.lot_id, k]); await M.move(c, r.lot_id, { kind: 'return', hand: k, reason: 'ผู้ซื้อคืนสินค้า', ref: s.sale_no, actor }); } }
+    }
+    if (waive) await c.query(`UPDATE market.sale_charge SET waived = true WHERE sale_id = $1 AND kind = 'shipping'`, [s.sale_id]);
+    await c.query(`UPDATE market.sale_charge SET waived = true WHERE sale_id = $1 AND kind = 'deposit' AND NOT EXISTS (SELECT 1 FROM market.sale_line WHERE sale_id = $1 AND accepted_qty > returned_qty)`, [s.sale_id]);   // คืนของครบ = คืนมัดจำ
+  }
+  /* eslint-enable no-await-in-loop */
+  await c.query(`UPDATE market.sale_change SET status = 'accepted', agreed = $2, waive_shipping = $3, answer = $4, decided_by = $5, decided_at = now() WHERE change_id = $1`, [id, JSON.stringify(agreed), waive, answer, decidedBy]); await bump(c, s); await say(c, s, `ok_${ch.kind}`, actor); await settle(c, s, actor);
+}
+const openChange = async (c, s, id) => (isUuid(id) ? (await c.query('SELECT * FROM market.sale_change WHERE change_id = $1 AND sale_id = $2 FOR UPDATE', [id, s.sale_id])).rows[0] : null) || fail(404, 'change_not_found');
+async function answer(c, s, side, id, act, b, actor) {
+  const ch = await openChange(c, s, id);
+  if (act === 'escalate') {
+    if (ch.status === 'declined' ? ch.side !== side : ch.status !== 'open') fail(409, 'change_closed', { status: ch.status }); const st = await setting(c); if (ch.status === 'open' && Date.now() - ch.created_at < st.answer_days * 864e5) fail(409, 'too_early', { days: st.answer_days });
+    if (ch.status === 'declined' && (await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open');
+    await c.query(`UPDATE market.sale_change SET status = 'escalated', escalated_at = now(), decided_at = NULL, decided_by = NULL WHERE change_id = $1`, [id]); await bump(c, s); await say(c, s, 'escalated', actor); await notify(c, s, other(side), 'ส่งเรื่องให้ทีมงาน AgroLink พิจารณา', s.sale_no); return;
+  }
+  if (ch.status !== 'open') fail(409, 'change_closed', { status: ch.status });
+  if (act === 'withdraw') { if (ch.side !== side) fail(403, 'not_your_request'); await c.query(`UPDATE market.sale_change SET status = 'withdrawn', decided_by = $2, decided_at = now() WHERE change_id = $1`, [id, side]); await bump(c, s); await say(c, s, 'withdrawn', actor); await settle(c, s, actor); return; }
+  if (ch.side === side) fail(403, 'not_your_request'); const note = text(b.answer, 'answer', act === 'decline' ? 3 : 0, 500);
+  if (act === 'accept') { await apply(c, s, id, { decidedBy: side, answer: note, lines: Array.isArray(b.lines) ? b.lines : null, waive: side === 'seller' && b.waive_shipping === true, back: side === 'seller' && b.restock === true, actor }); await notify(c, s, ch.side, 'อีกฝ่ายตกลงตามคำขอแล้ว', s.sale_no); return; }
+  await c.query(`UPDATE market.sale_change SET status = 'declined', answer = $2, decided_by = $3, decided_at = now() WHERE change_id = $1`, [id, note, side]); await bump(c, s); await say(c, s, 'declined', actor, { reason: note }); await notify(c, s, ch.side, 'อีกฝ่ายไม่ตกลงตามคำขอ', `${s.sale_no} — ${note}`);
+}
+/** ทีมงานชี้ขาดเรื่องที่ส่งมา */
+async function decide(c, s, id, b, actor) {
+  const ch = await openChange(c, s, id); if (ch.status !== 'escalated') fail(409, 'change_closed', { status: ch.status }); const note = text(b.answer, 'answer', 3, 500);
+  if (b.approve === true) await apply(c, s, id, { decidedBy: actor, answer: note, lines: Array.isArray(b.lines) ? b.lines : null, waive: b.waive_shipping === true, actor });
+  else { await c.query(`UPDATE market.sale_change SET status = 'declined', answer = $2, decided_by = $3, decided_at = now() WHERE change_id = $1`, [id, note, actor]); await bump(c, s); await say(c, s, 'declined', actor, { reason: note }); }
+  for (const side of ['buyer', 'seller']) await notify(c, s, side, 'ทีมงาน AgroLink ตัดสินแล้ว', `${s.sale_no} — ${note}`); // eslint-disable-line no-await-in-loop
+}
+
+// ------------------------------------------------------------------ เงิน
+async function pay(c, s, side, b, actor) {
+  const kind = str(b.kind) || 'pay'; if (!['pay', 'refund'].includes(kind)) bad('kind'); if (!['confirmed', 'completed', 'cancelled'].includes(s.status) || (s.status === 'cancelled' && kind === 'pay')) fail(409, 'wrong_status', { status: s.status });
+  const method = str(b.method) || 'transfer'; if (!['transfer', 'cash'].includes(method)) bad('method'); const ref = text(b.bank_ref, 'bank_ref', method === 'cash' ? 0 : 3, 80); const amount = num(b.amount, 'amount', { dp: 2, above: true }); const on = str(b.paid_on) || today(); if (!M.isDate(on) || on > today()) bad('paid_on');
+  const m = await money(c, s); const wait = Number((await c.query(`SELECT COALESCE(sum(amount), 0) AS n FROM market.payment WHERE sale_id = $1 AND kind = $2 AND status = 'reported'`, [s.sale_id, kind])).rows[0].n); const max = Math.round(((kind === 'pay' ? m.balance : -m.balance) - wait) * 100) / 100;
+  if (ref && (await c.query(`SELECT 1 FROM market.payment WHERE sale_id = $1 AND kind = $2 AND bank_ref = $3 AND status <> 'rejected'`, [s.sale_id, kind, ref])).rowCount) fail(409, 'payment_repeated');
+  if (amount > max) fail(409, 'more_than_due', { due: Math.max(max, 0) });
+  // ผู้รับเงินบันทึกเอง = ได้รับแล้ว · ผู้จ่ายแจ้ง = รอผู้รับยืนยัน
+  const got = (kind === 'pay') === (side === 'seller');
+  const id = (await c.query(`INSERT INTO market.payment (sale_id, kind, amount, method, paid_on, bank_ref, status, created_by, decided_by, decided_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 = 'confirmed' THEN now() END) RETURNING payment_id`, [s.sale_id, kind, amount, method, on, ref, got ? 'confirmed' : 'reported', actor, got ? actor : null])).rows[0].payment_id;
+  await bump(c, s); await say(c, s, got ? 'money_in' : `${kind}_reported`, actor, { amount }); if (!got) await notify(c, s, other(side), kind === 'pay' ? 'ผู้ซื้อแจ้งโอนเงิน' : 'ร้านแจ้งคืนเงิน', `${s.sale_no} ${amount.toLocaleString('th-TH')} บาท — ตรวจบัญชีแล้วยืนยัน`); else await settle(c, s, actor); return id;
+}
+async function decidePay(c, s, side, id, ok, b, actor) {
+  const p = isUuid(id) ? (await c.query('SELECT * FROM market.payment WHERE payment_id = $1 AND sale_id = $2 FOR UPDATE', [id, s.sale_id])).rows[0] : null; if (!p) fail(404, 'payment_not_found'); if ((p.kind === 'pay') !== (side === 'seller')) fail(403, 'receiver_only');
+  if (p.status !== 'reported') { if (ok && p.status === 'confirmed') return; fail(409, 'payment_decided', { status: p.status }); }
+  const reason = ok ? null : text(b.reason, 'reason', 3, 300); await c.query('UPDATE market.payment SET status = $2, reason = $3, decided_by = $4, decided_at = now() WHERE payment_id = $1', [id, ok ? 'confirmed' : 'rejected', reason, actor]);
+  await bump(c, s); await say(c, s, ok ? 'money_in' : 'money_not_found', actor, { amount: Number(p.amount), reason }); await notify(c, s, other(side), ok ? 'ผู้รับยืนยันว่าได้รับเงินแล้ว' : 'ผู้รับไม่พบยอดโอน', `${s.sale_no} ${Number(p.amount).toLocaleString('th-TH')} บาท${reason ? ` — ${reason}` : ''}`); if (ok) await settle(c, s, actor);
+}
+
+// ------------------------------------------------------------------ ปิดคำสั่งซื้อและค่าธรรมเนียม
+async function settle(c, s, actor) {
+  const now = (await c.query('SELECT * FROM market.sale WHERE sale_id = $1', [s.sale_id])).rows[0];
+  if (now.status === 'confirmed') {
+    const t = (await c.query(`SELECT bool_and(moving_qty = 0 AND accepted_qty + dropped_qty = qty) AS done, sum(accepted_qty)::float8 AS got FROM market.sale_line WHERE sale_id = $1`, [s.sale_id])).rows[0]; const open = (await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount; const m = await money(c, s);
+    if (t.done && !t.got) { await c.query(`UPDATE market.sale_charge SET waived = true WHERE sale_id = $1`, [s.sale_id]); await c.query(`UPDATE market.sale SET status = 'cancelled', closed_reason = 'ตกลงยกเลิก ไม่มีการส่งของ', updated_at = now() WHERE sale_id = $1`, [s.sale_id]); await say(c, s, 'cancelled', actor); } else if (t.done && !open && !m.pending && Math.abs(m.balance) < 0.005) { await c.query(`UPDATE market.sale SET status = 'completed', completed_at = now(), updated_at = now() WHERE sale_id = $1`, [s.sale_id]); await say(c, s, 'completed', 'system'); }
+  }
+  await feeSync(c, s);
+}
+/** ค่าธรรมเนียม = ผลรวมรายบรรทัดของ (รับจริง − คืน) × ราคา × อัตราตอนเสนอราคา · เรียกกี่ครั้งก็ได้ผลเดิม */
+async function feeSync(c, s) {
+  const now = (await c.query('SELECT status FROM market.sale WHERE sale_id = $1', [s.sale_id])).rows[0].status; if (now !== 'completed') return;
+  const f = (await c.query(`SELECT COALESCE(sum(net) FILTER (WHERE fee_percent > 0), 0)::float8 AS base, COALESCE(sum(round(net * fee_percent / 100, 2)), 0)::float8 AS fee FROM (SELECT round((accepted_qty - returned_qty) * unit_price, 2) AS net, fee_percent FROM market.sale_line WHERE sale_id = $1) x`, [s.sale_id])).rows[0];
+  const x = (await c.query(`SELECT *, fee_amount::float8 AS fee FROM market.fee_charge WHERE sale_id = $1 AND status <> 'reversed' FOR UPDATE`, [s.sale_id])).rows[0]; if (x && x.fee === f.fee) return;
+  const add = (status) => c.query(`INSERT INTO market.fee_charge (sale_id, seller_org_id, base_amount, fee_amount, status, due_date, decided_at, decided_by, decision_note) SELECT $1, $2, $3, $4, $5, (now() AT TIME ZONE 'Asia/Bangkok')::date + fee_due_days, CASE WHEN $5 = 'paid' THEN now() END, CASE WHEN $5 = 'paid' THEN 'system' END, CASE WHEN $5 = 'paid' THEN 'แทนใบเดิมหลังคืนสินค้า' END FROM market.setting WHERE id = 1`, [s.sale_id, s.seller_org_id, f.base, f.fee, status]);
+  if (!x) { if (f.fee > 0) await add('due'); return; }
+  const less = Math.round((x.fee - f.fee) * 100) / 100;
+  // เก็บเงินไปแล้ว: กลับใบเดิมทั้งใบ บันทึกส่วนที่ต้องคืนร้าน แล้วออกใบใหม่เฉพาะส่วนที่เหลือ (ส่วนแบ่งพันธมิตรกลับรายการตามใบเดิม)
+  if (x.status === 'paid') { await c.query(`UPDATE market.fee_charge SET status = 'reversed', credit_amount = $2, decision_note = 'กลับรายการเพราะคืนสินค้า' WHERE charge_id = $1`, [x.charge_id, less]); if (f.fee > 0) await add('paid'); return; }
+  const told = x.status === 'reported';
+  if (f.fee > 0) await c.query(`UPDATE market.fee_charge SET base_amount = $2, fee_amount = $3, decision_note = COALESCE($4, decision_note) WHERE charge_id = $1`, [x.charge_id, f.base, f.fee, told ? `ยอดลดจาก ${x.fee} บาทหลังร้านแจ้งโอน ตรวจยอดโอนจริง` : null]);
+  else await c.query(`UPDATE market.fee_charge SET status = 'reversed', credit_amount = $2, decision_note = $3 WHERE charge_id = $1`, [x.charge_id, told ? x.fee : null, told ? 'คืนสินค้าหลังร้านแจ้งโอน ตรวจว่าได้รับเงินจริงก่อนคืน' : 'กลับรายการเพราะคืนสินค้า']);
+}
+
+// ------------------------------------------------------------------ แนบไฟล์
+/** ผูกไฟล์ที่ผู้เรียกอัปโหลดเอง (/storage/upload) กับคำสั่งซื้อ */
+async function attach(c, s, purpose, refId, ids, owners) {
+  const list = Array.isArray(ids) ? [...new Set(ids.map(str))].filter(Boolean) : []; if (!list.length) return; if (list.length > 5 || list.some((i) => !isUuid(i))) bad('file_ids');
+  const ok = (await c.query('SELECT file_id FROM storage.file_object WHERE file_id = ANY($1::uuid[]) AND (owner_subject_type, owner_subject_id) IN (SELECT * FROM unnest($2::text[], $3::uuid[]))', [list, owners.map((o) => o.type), owners.map((o) => o.id)])).rows; if (ok.length !== list.length) bad('file_ids');
+  for (const i of list) await c.query('INSERT INTO market.sale_file (sale_id, file_id, purpose, ref_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [s.sale_id, i, purpose, refId]); // eslint-disable-line no-await-in-loop
+}
+
+// ------------------------------------------------------------------ มุมมอง
+const LIST_COLS = `s.sale_id, s.sale_no, s.status, s.mode, s.pay_when, s.buyer_name, s.buyer_type, s.branch_id, b.name AS branch_name, b.province_code, o.org_name AS seller_name, s.hold_until, s.created_at, m.total::float8 AS total, m.paid::float8 AS paid, m.balance::float8 AS balance, m.pending::int AS pending,
+  (SELECT string_agg(l.name || ' × ' || trim_scale(l.qty) || ' ' || l.unit, ', ' ORDER BY l.name) FROM market.sale_line l WHERE l.sale_id = s.sale_id) AS items, (SELECT bool_and(l.accepted_qty + l.dropped_qty = l.qty) FROM market.sale_line l WHERE l.sale_id = s.sale_id) AS goods_done, (SELECT count(*)::int FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') AS trips_open,
+  (SELECT json_build_object('kind', h.kind, 'side', h.side, 'status', h.status) FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status IN ('open', 'escalated')) AS change`;
+const LIST_FROM = 'market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id JOIN market.v_sale_money m ON m.sale_id = s.sale_id';
+/** รอฝ่ายนี้ทำอะไรอยู่หรือไม่ (ใช้เรียงและนับตัวเลขบนเมนู) */
+const TODO = { seller: `(s.status = 'placed' OR (s.status = 'confirmed' AND (EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.moving_qty + l.accepted_qty + l.dropped_qty < l.qty) AND (s.pay_when = 'after' OR m.balance <= 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'pay' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'buyer') OR (s.status IN ('completed', 'cancelled') AND m.balance < 0 AND m.pending = 0))`,
+  buyer: `(s.status = 'priced' OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') OR (s.status = 'confirmed' AND m.balance > 0 AND m.pending = 0 AND (s.pay_when = 'before' OR EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.accepted_qty > 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'refund' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'seller'))` };
+async function view(c, s0, side) {
+  const s = (await c.query(`SELECT s.*, b.name AS branch_name, b.address AS branch_address, b.province_code AS branch_province, b.lat::float8 AS branch_lat, b.lng::float8 AS branch_lng, b.contact_name AS branch_contact, b.contact_phone AS branch_phone, o.org_name AS seller_name FROM market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id WHERE s.sale_id = $1`, [s0.sale_id])).rows[0];
+  const st = await setting(c); const m = await money(c, s); const live = ['confirmed', 'completed'].includes(s.status);
+  const lines = (await c.query(`SELECT line_id, product_id, sku, name, unit, spec, weight_kg::float8 AS weight_kg, category_code, qty::float8 AS qty, unit_price::float8 AS unit_price, moving_qty::float8 AS moving, accepted_qty::float8 AS accepted, dropped_qty::float8 AS dropped, returned_qty::float8 AS returned, (qty - moving_qty - accepted_qty - dropped_qty)::float8 AS "left", round((qty - dropped_qty - returned_qty) * unit_price, 2)::float8 AS amount, fee_percent::float8 AS fee_percent FROM market.sale_line WHERE sale_id = $1 ORDER BY name`, [s.sale_id])).rows;
+  const files = (await c.query('SELECT x.file_id, x.purpose, x.ref_id, o.original_filename AS name, o.content_type FROM market.sale_file x JOIN storage.file_object o USING (file_id) WHERE x.sale_id = $1 ORDER BY x.created_at', [s.sale_id])).rows; const of = (id) => files.filter((f) => f.ref_id === id);
+  const trips = (await c.query(`SELECT d.delivery_id, d.trip_no, d.status, d.vehicle, d.driver, d.driver_phone, d.note, d.receiver_name, d.sent_at, d.arrived_at, d.received_at, d.received_by, (SELECT json_agg(json_build_object('line_id', x.line_id, 'lot_id', x.lot_id, 'lot_no', t.lot_no, 'name', l.name, 'unit', l.unit, 'sent', x.qty_sent, 'accepted', x.qty_accepted, 'rejected', x.qty_rejected, 'missing', x.qty_missing, 'restocked', x.qty_restocked, 'reason', x.reason) ORDER BY l.name, t.lot_no)
+     FROM market.delivery_line x JOIN market.sale_line l USING (line_id) JOIN market.lot t ON t.lot_id = x.lot_id WHERE x.delivery_id = d.delivery_id) AS lines FROM market.delivery d WHERE d.sale_id = $1 ORDER BY d.trip_no`, [s.sale_id])).rows;
+  const changes = (await c.query('SELECT change_id, kind, side, lines, agreed, waive_shipping, reason, status, answer, decided_by, created_at, escalated_at, decided_at FROM market.sale_change WHERE sale_id = $1 ORDER BY created_at DESC', [s.sale_id])).rows; const open = changes.find((h) => ['open', 'escalated'].includes(h.status));
+  const pays = (await c.query(`SELECT p.payment_id, p.kind, p.amount::float8 AS amount, p.method, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.bank_ref, p.status, p.created_at, p.decided_at, p.reason, p.bank_ref IS NOT NULL AND EXISTS (SELECT 1 FROM market.payment z JOIN market.sale q USING (sale_id) WHERE z.bank_ref = p.bank_ref AND z.sale_id <> p.sale_id AND z.status <> 'rejected' AND q.seller_org_id = $2) AS ref_used_elsewhere FROM market.payment p WHERE p.sale_id = $1 ORDER BY p.created_at DESC`, [s.sale_id, s.seller_org_id])).rows;
+  const jobs = (await c.query(`SELECT COALESCE(m.job_id, t.job_id) AS job_id, COALESCE(m.job_no, t.job_no) AS job_no, COALESCE(m.status, t.status) AS status, COALESCE(m.track_token, t.track_token) AS track_token, co.org_name AS carrier FROM procurement.transport_job t LEFT JOIN procurement.transport_job m ON m.job_id = t.merged_into LEFT JOIN identity.organization co ON co.org_id = COALESCE(m.carrier_org_id, t.carrier_org_id) WHERE t.source_type = 'market' AND t.source_ref LIKE $1 || ':%' ORDER BY t.created_at DESC`, [s.sale_id])).rows;
+  const charges = (await c.query('SELECT kind, label, amount::float8 AS amount, waived FROM market.sale_charge WHERE sale_id = $1 ORDER BY created_at', [s.sale_id])).rows;
+  const log = (await c.query(`SELECT l.action, l.detail, l.created_at, l.actor LIKE 'buyer:%' AS b, l.actor LIKE 'team:%' AS t, l.actor = 'system' AS y, e.full_name FROM market.log l LEFT JOIN identity.organization_member e ON l.actor = 'staff:' || e.member_id::text WHERE l.subject = 'sale' AND l.subject_id = $1 ORDER BY l.log_id`, [s.sale_id])).rows.map((l) => ({ action: l.action, amount: l.detail.amount, trip: l.detail.trip, reason: l.detail.reason, at: l.created_at, by: l.b ? 'ผู้ซื้อ' : l.t ? 'ทีมงาน AgroLink' : l.y ? 'ระบบ' : side === 'buyer' || !l.full_name ? 'ร้าน' : l.full_name }));
+  let account = null;
+  if (side === 'buyer' && live && m.balance > 0) { const a = (await c.query('SELECT promptpay_id, bank_name, account_no, account_name FROM market.seller_account WHERE org_id = $1', [s.seller_org_id])).rows[0]; if (a) { const amt = m.balance; account = { ...a, promptpay_id: a.promptpay_id && PP.mask(a.promptpay_id), qr: a.promptpay_id ? PP.svg(PP.payload(a.promptpay_id, amt)) : null, qr_amount: amt }; } }
+  const fee = side === 'buyer' ? null : (await c.query(`SELECT charge_no, base_amount::float8 AS base_amount, fee_amount::float8 AS fee_amount, status FROM market.fee_charge WHERE sale_id = $1 ORDER BY created_at DESC LIMIT 1`, [s.sale_id])).rows[0] || null;
+  const returnable = new Set(['confirmed', 'completed'].includes(s.status) ? (await c.query(`SELECT DISTINCT x.line_id::text AS id FROM market.delivery d JOIN market.delivery_line x USING (delivery_id) WHERE d.sale_id = $1 AND x.qty_accepted > 0 AND d.received_at > now() - make_interval(days => $2)`, [s.sale_id, st.return_days])).rows.map((r) => r.id) : []);
+  const hs = changes.map((h, i) => ({ ...h, decided_by: String(h.decided_by || '').startsWith('team:') ? 'team' : h.decided_by, files: of(h.change_id), can_escalate: h.status === 'declined' ? i === 0 && h.side === side && !String(h.decided_by).startsWith('team:') : h.status === 'open' && side !== 'team' && Date.now() - h.created_at >= st.answer_days * 864e5 }));
+  const wait = (k) => pays.filter((p) => p.status === 'reported' && p.kind === k).reduce((n, p) => n + p.amount, 0); const conf = s.status === 'confirmed'; const some = lines.some((l) => l.left > 0); const none = lines.every((l) => l.moving + l.accepted === 0);
+  const due = r3(m.balance - wait('pay')); const back = r3(-m.balance - wait('refund')); const truck = conf && some && !jobs.some((j) => !['delivered', 'completed', 'cancelled'].includes(j.status));
+  const can = side === 'team' ? {} : { cancel: conf && none && some && !open, drop: conf && !none && some && !open, ...(side === 'buyer' ? { accept: s.status === 'priced', withdraw_order: ['placed', 'priced'].includes(s.status), pay: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, return: !open && lines.some((l) => returnable.has(l.line_id) && l.accepted > l.returned), truck: truck && s.mode === 'buyer_arranges' }
+    : { confirm: s.status === 'placed', reject: ['placed', 'priced'].includes(s.status), send: conf && some && !open && (s.pay_when === 'after' || m.balance <= 0), got_money: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, refund: back > 0 && ['confirmed', 'completed', 'cancelled'].includes(s.status) ? back : 0, truck: truck && s.mode === 'seller_delivers' }) };
+  const { quote_id: _q, buyer_id: _i, ...pub } = s;
+  return { ...pub, side, can, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
+    trips: trips.map((d) => ({ ...d, files: of(d.delivery_id), can_close: side === 'seller' && d.status === 'arrived' && Date.now() - d.arrived_at >= st.accept_days * 864e5 })), payments: pays.map((p) => ({ ...p, files: of(p.payment_id), ref_used_elsewhere: side === 'buyer' ? undefined : p.ref_used_elsewhere })),
+    jobs, account, fee, log, return_days: st.return_days, accept_days: st.accept_days, answer_days: st.answer_days };
+}
+
+/** เรียกรถจาก AgroLink สำหรับเที่ยวถัดไป: ร้านเรียกเมื่อร้านจัดส่ง · ผู้ซื้อเรียกเมื่อหารถเอง · me = ผู้เรียกรถ (transportJobs.requesterOf) */
+async function truck(c, s, side, me, b) {
+  const TJ = require('../routes/transportJobs'); // eslint-disable-line global-require
+  needConfirmed(s); if (s.mode !== (side === 'seller' ? 'seller_delivers' : 'buyer_arranges')) fail(409, 'wrong_mode', { mode: s.mode });
+  const lines = (await c.query(`SELECT l.name, l.unit, (l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)::float8 AS "left", l.weight_kg::float8 AS kg, k.cargo_type FROM market.sale_line l JOIN market.category k USING (category_code) WHERE l.sale_id = $1 AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty ORDER BY l.name`, [s.sale_id])).rows; if (!lines.length) fail(409, 'nothing_left');
+  const f = (await c.query('SELECT name, address, province_code, lat::float8 AS lat, lng::float8 AS lng, contact_name, contact_phone FROM market.branch WHERE branch_id = $1', [s.branch_id])).rows[0]; const d = s.deliver_to; const kg = lines.every((l) => l.kg) ? lines.reduce((n, l) => n + l.kg * l.left, 0) : null;
+  const trip = (await c.query('SELECT count(*)::int + 1 AS n FROM market.delivery WHERE sale_id = $1', [s.sale_id])).rows[0].n;
+  const p = TJ.parseJob({ ...b, cargo_type: str(b.cargo_type) || lines[0].cargo_type, cargo_desc: str(b.cargo_desc) || lines.map((l) => `${l.name} ${l.left} ${l.unit}`).join(', ').slice(0, 300), weight_tons: b.weight_tons || (kg ? Math.max(Math.round(kg) / 1000, 0.001) : null), quantity: null, payer: 'requester',
+    origin: { name: `${f.name}`, address: f.address, province: TH_PROVINCE_NAME[f.province_code], lat: f.lat, lng: f.lng, contact_name: f.contact_name, contact_phone: f.contact_phone }, destination: { name: d.name, address: d.address, province: d.province, lat: d.lat, lng: d.lng, receiver_name: d.contact_name, receiver_phone: d.contact_phone }, requirements: [s.sale_no, str(b.requirements), d.note].filter(Boolean).join(' · ').slice(0, 500) });
+  await c.query('SAVEPOINT job'); try { const j = await TJ.insertJob(c, me, p, { type: 'market', ref: `${s.sale_id}:${trip}` }); await say(c, s, 'truck', side === 'seller' ? `org:${s.seller_org_id}` : `buyer:${s.buyer_type}:${s.buyer_id}`, { trip }); return j; } catch (e) { if (e && e.code === '23505') { await c.query('ROLLBACK TO SAVEPOINT job'); fail(409, 'transport_job_exists'); } throw e; }
+}
+/** ไฟล์แนบของคำสั่งซื้อนี้ (ผู้เรียกตรวจสิทธิ์คำสั่งซื้อแล้ว) */
+async function fileOf(c, s, id) {
+  return (isUuid(id) ? (await c.query('SELECT o.original_filename, o.content_type, o.storage_path FROM market.sale_file x JOIN storage.file_object o USING (file_id) WHERE x.sale_id = $1 AND x.file_id = $2', [s.sale_id, id])).rows[0] : null) || fail(404, 'file_not_found');
+}
+const sendFile = (res, f, buf) => { res.setHeader('Content-Type', f.content_type); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.original_filename)}"`); return res.send(buf); };
+/** สองคนล็อกล็อตสลับลำดับกัน (deadlock) ฐานข้อมูลยกเลิกฝ่ายหนึ่ง — ลองใหม่ได้เพราะยังไม่บันทึกอะไร */
+async function again(fn) { for (let i = 0; ; i += 1) { try { return await fn(); } catch (e) { if (i >= 2 || !e || e.code !== '40P01') throw e; } } } // eslint-disable-line no-await-in-loop
+let started = false;
+function start() {
+  if (started || process.env.NODE_ENV === 'test') return; started = true;
+  const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
+  require('./jobs').schedule('market-sale-expiry', 60e3, () => withSessionContext('platform', null, async (c) => { if ((await c.query(`SELECT to_regclass('market.sale') IS NOT NULL AS ok`)).rows[0].ok) await expireDue(c); }), { firstDelayMs: 35e3 }); // eslint-disable-line global-require
+}
+module.exports = { again, start, today, sendFile, ISO, r3, setting, buyerActor, quote, quoteView, place, expireDue, confirm, stop, send, arrive, receive, restock, change, answer, decide, pay, decidePay, settle, attach, view, say, truck, fileOf, LIST_COLS, LIST_FROM, TODO };

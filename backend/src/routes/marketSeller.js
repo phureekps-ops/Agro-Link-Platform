@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 
-const { withSessionContext, logAccess } = require('../db/pool');
+const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const { wrap, txn } = require('../lib/logisticsCommon');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
@@ -13,6 +13,8 @@ const media = require('../lib/media');
 const SP = require('../lib/supplierPlan');
 const MS = require('../lib/marketStaff');
 const M = require('../lib/marketCore');
+const S = require('../lib/marketSale');
+const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
  * ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql) · mount ที่ /market-seller
@@ -31,26 +33,6 @@ router.use(requireAuth, requireOrganization);
 const { fail, bad, str, num, text } = M;
 const MAX_BRANCH = 200; const MAX_STAFF = 60; const MAX_ROWS = 500;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const who = (req) => (req.actingStaff ? `staff:${req.actingStaff.memberId}` : `org:${req.subject.subjectId}`);
-const needOwner = (req) => { if (req.actingStaff) fail(403, 'staff_permission_denied'); };
-
-/** fn(c, me, ctx) — ctx.branches = null เมื่อเป็นเจ้าของร้าน (ทุกสาขา) */
-const db = (req, fn, { tx = false } = {}) => withSessionContext('organization', req.subject.subjectId, async (c) => {
-  const me = req.subject.subjectId;
-  const o = (await c.query(`SELECT o.org_name, o.kyb_status, (SELECT r.status FROM identity.organization_role r WHERE r.org_id = o.org_id AND r.role_type = 'InputSupplier') AS role FROM identity.organization o WHERE o.org_id = $1`, [me])).rows[0];
-  if (!o) fail(403, 'input_supplier_subject_required');
-  if (o.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { kyb_status: o.kyb_status, org_name: o.org_name });
-  if (o.role !== 'Verified') fail(403, 'role_not_verified', { role_type: 'InputSupplier', role_status: o.role, org_name: o.org_name });
-  const ctx = { orgName: o.org_name, branches: req.actingStaff ? req.marketBranches || [] : null, actor: who(req) };
-  try { return tx ? await txn(c, () => fn(c, me, ctx)) : await fn(c, me, ctx); } catch (e) { if (e instanceof SP.PlanError) fail(e.status, e.body.error, e.body); throw e; }
-});
-const read = (fn) => wrap((req) => db(req, (c, me, x) => fn(c, me, x, req)));
-const write = (fn, code = 200) => wrap((req) => db(req, async (c, me, x) => { const r = await fn(c, me, x, req, req.body || {}); await logAccess(c, 'write', 'market', me); return r; }, { tx: true }), code);
-
-async function branchOf(c, me, x, id, { lock = '' } = {}) {
-  const b = M.isUuid(id) && (!x.branches || x.branches.includes(str(id))) ? (await c.query(`SELECT * FROM market.branch WHERE branch_id = $1 AND org_id = $2 ${lock}`, [str(id), me])).rows[0] : null;
-  return b || fail(404, 'branch_not_found');
-}
 /** พนักงานเห็นสินค้าที่ขายในสาขาของตนเท่านั้น */
 async function productOf(c, me, x, id, { lock = false, edit = false } = {}) {
   const p = M.isUuid(id) ? (await c.query(
@@ -67,7 +49,7 @@ const needVersion = (row, v) => { if (v !== undefined && Number(v) !== row.versi
 
 // ------------------------------------------------------------------ ร้านและสาขา
 const BRANCH_COLS = `b.branch_id, b.branch_code, b.name, b.address, b.province_code, b.lat, b.lng, b.contact_name, b.contact_phone, b.service_provinces, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to,
-  to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.status, b.version`;
+  to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.status, b.pay_when, b.version`;
 const branchOut = (b) => ({ ...b, lat: Number(b.lat), lng: Number(b.lng), province: TH_PROVINCE_NAME[b.province_code] || b.province_code });
 const branchList = async (c, me, x) => (await c.query(
   `SELECT ${BRANCH_COLS}, (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = b.branch_id AND pb.selling AND p.status = 'active') AS products,
@@ -87,6 +69,7 @@ router.get('/me', read(async (c, me, x, req) => {
   return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS,
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
+    ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account`, [me, x.branches])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
 }));
 
@@ -100,22 +83,23 @@ function readBranch(b) {
   const time = (k) => { const v = str(b[k]); if (v && !HHMM.test(v)) bad(k); return v || null; };
   const from = time('open_from'); const to = time('open_to'); if (Boolean(from) !== Boolean(to)) bad(from ? 'open_to' : 'open_from');
   const status = str(b.status) || 'active'; if (!['active', 'paused', 'closed'].includes(status)) bad('status');
-  return [code, text(b.name, 'name', 2, 120), text(b.address, 'address', 2, 500), province, pt.lat, pt.lng, text(b.contact_name, 'contact_name', 2, 120), phone, area, days, from, to, time('cutoff_time'), status];
+  const payWhen = str(b.pay_when) || 'after'; if (!['before', 'after'].includes(payWhen)) bad('pay_when');
+  return [code, text(b.name, 'name', 2, 120), text(b.address, 'address', 2, 500), province, pt.lat, pt.lng, text(b.contact_name, 'contact_name', 2, 120), phone, area, days, from, to, time('cutoff_time'), status, payWhen];
 }
 const dupBranch = (e) => { if (e.code === '23505') fail(409, 'branch_code_used'); throw e; };
 router.post('/branches', write(async (c, me, x, req, b) => {
   needOwner(req); const v = readBranch(b);
   await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_branch:' || $1::text))`, [me]);
   if ((await c.query('SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1', [me])).rows[0].n >= MAX_BRANCH) fail(409, 'branch_limit', { max: MAX_BRANCH });
-  const r = (await c.query(`INSERT INTO market.branch AS b (org_id, branch_code, name, address, province_code, lat, lng, contact_name, contact_phone, service_provinces, open_days, open_from, open_to, cutoff_time, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${BRANCH_COLS}`, [me, ...v]).catch(dupBranch)).rows[0];
+  const r = (await c.query(`INSERT INTO market.branch AS b (org_id, branch_code, name, address, province_code, lat, lng, contact_name, contact_phone, service_provinces, open_days, open_from, open_to, cutoff_time, status, pay_when)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING ${BRANCH_COLS}`, [me, ...v]).catch(dupBranch)).rows[0];
   await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: 'created', detail: { name: r.name }, actor: x.actor });
   return branchOut(r);
 }, 201));
 router.put('/branches/:id', write(async (c, me, x, req, b) => {
   needOwner(req); const old = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); needVersion(old, b.expected_version); const v = readBranch(b);
   const r = (await c.query(`UPDATE market.branch AS b SET branch_code = $2, name = $3, address = $4, province_code = $5, lat = $6, lng = $7, contact_name = $8, contact_phone = $9, service_provinces = $10, open_days = $11, open_from = $12, open_to = $13,
-     cutoff_time = $14, status = $15, version = version + 1, updated_at = now() WHERE branch_id = $1 RETURNING ${BRANCH_COLS}`, [old.branch_id, ...v]).catch(dupBranch)).rows[0];
+     cutoff_time = $14, status = $15, pay_when = $16, version = version + 1, updated_at = now() WHERE branch_id = $1 RETURNING ${BRANCH_COLS}`, [old.branch_id, ...v]).catch(dupBranch)).rows[0];
   await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: old.status !== r.status ? `status_${r.status}` : 'updated', detail: { name: r.name }, actor: x.actor });
   return branchOut(r);
 }));
@@ -392,6 +376,6 @@ router.post('/import', wrap((req) => db(req, async (c, me, x) => {
 })));
 
 router.get('/log', read(async (c, me, x, req) => { needOwner(req); return { log: (await c.query(`SELECT l.log_id, l.subject, l.action, l.detail, l.created_at, b.name AS branch_name, COALESCE(m.full_name, CASE WHEN l.actor LIKE 'org:%' THEN 'เจ้าของร้าน' ELSE 'ระบบ' END) AS by
-   FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text AND m.org_id = $1 WHERE l.org_id = $1 ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));
+   FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text AND m.org_id = $1 WHERE l.org_id = $1 AND l.subject <> 'sale' ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));
 
 module.exports = router;
