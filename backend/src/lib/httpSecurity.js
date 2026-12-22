@@ -108,6 +108,7 @@ const AUTH_PATHS = [
   /^\/auth\/(login|register|org-register|recovery|exchange|select|admin-login)$/,
   /^\/auth\/otp\//,
   /^\/auth\/line\/start$/,
+  /^\/membership\/(register|activate)$/,
   /^\/auth\/admin\/(login|bootstrap|mfa|enroll|password)$/,
   /^\/workos\/auth\//,
 ];

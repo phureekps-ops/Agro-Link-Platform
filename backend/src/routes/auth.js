@@ -2,21 +2,14 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
-const { pool, withSessionContext, withServiceRole, logAccess } = require('../db/pool');
+const { pool, withSessionContext, withServiceRole } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const membership = require('../lib/membershipClaim');
 const A = require('../lib/authn');
-const nationalIdLib = require('../lib/nationalId');
+const accounts = require('../lib/accountCreate');
 const adminAuth = require('../lib/adminAuth');
 
 const router = express.Router();
-
-const UNIQUE_VIOLATION = '23505';
-const REGISTER_CONSTRAINT_ERRORS = {
-  uq_farmer_phone: 'phone_already_registered',
-  uq_farmer_national_id_hash: 'national_id_already_registered',
-  farmer_auth_subject_id_key: 'subject_claim_collision',
-};
 
 // Organization types a service provider can self-register as through
 // POST /auth/org-register. Deliberately excludes 'Bank' from
@@ -102,31 +95,10 @@ const ORG_SELF_REGISTER_TYPES = [
 // ORG_SELF_REGISTER_TYPES without a location requirement would just need
 // this line changed to name only the types that still need it.
 const ORG_TYPES_REQUIRING_LOCATION = ORG_SELF_REGISTER_TYPES;
-const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
-const provincial = require('../lib/provincial');
-/** เลขทะเบียนสหกรณ์สำหรับเทียบซ้ำ: ตัดช่องว่าง/จุด ตัวพิมพ์เล็ก */
-const coopRegKey = (v) => String(v || '').replace(/[\s.]/g, '').toLowerCase();
-const ORG_REGISTER_CONSTRAINT_ERRORS = {
-  uq_organization_tax_id: 'tax_id_already_registered',
-  organization_auth_subject_id_key: 'subject_claim_collision',
-  uq_vendor_business_registration_no: 'tax_id_already_registered',
-};
 
 // national_id_hash exists specifically so the raw national ID is never
 // stored — only a one-way hash of it: HMAC(NATIONAL_ID_PEPPER, SHA-256) when
 // the pepper is set, plain SHA-256 otherwise — see src/lib/nationalId.js.
-
-// Real OIDC signup would come back from the IdP with a `sub` claim already
-// assigned. Since no IdP is connected here (same mock as /auth/login), we
-// mint one ourselves so this new farmer has something to log in with next
-// time — and so this request can auto-issue a session token immediately.
-function generateAuthSubjectId() {
-  return `oidc|farmer-${crypto.randomUUID()}`;
-}
-
-function generateOrgAuthSubjectId() {
-  return `oidc|org-${crypto.randomUUID()}`;
-}
 
 /**
  * POST /auth/login
@@ -283,9 +255,6 @@ router.post('/register', async (req, res, next) => {
     });
   }
 
-  const nid = nationalIdLib.hash(nationalId);
-  const authSubjectId = generateAuthSubjectId();
-
   try {
     const farmerId = await withServiceRole(async (client) => {
       // ตรวจหน่วยงานที่แจ้งก่อนสร้างบัญชี (หน่วยงานผิด = ไม่สร้างบัญชีครึ่ง ๆ กลาง ๆ)
@@ -296,41 +265,7 @@ router.post('/register', async (req, res, next) => {
       }
       await client.query('BEGIN');
       try {
-      // ช่วงที่ยังแปลงค่าแฮชเลขบัตรไม่ครบ ตรวจซ้ำทั้งรุ่นเก่าและใหม่
-      const dup = await client.query('SELECT 1 FROM identity.farmer WHERE national_id_hash = ANY($1::text[]) LIMIT 1', [nationalIdLib.candidates(nationalId)]);
-      if (dup.rows.length) {
-        const e = new Error('duplicate national id');
-        e.code = UNIQUE_VIOLATION;
-        e.constraint = 'uq_farmer_national_id_hash';
-        throw e;
-      }
-      const { rows } = await client.query(
-        `INSERT INTO identity.farmer (full_name, phone, national_id_hash, region_code, district_code, auth_subject_id, status)
-         VALUES ($1, $2, $3, $4, $5, $6, 'pending_kyc')
-         RETURNING farmer_id`,
-        [fullName, phone, nid.hash, regionCode, districtCode, authSubjectId],
-      );
-      const newFarmerId = rows[0].farmer_id;
-      await nationalIdLib.markVersion(client, 'identity.farmer', newFarmerId, nid.v);
-
-      // Every subject needs a role grant before set_session_context() (and
-      // therefore RLS) will recognize them at all — every previously-seeded
-      // farmer already had one; a brand-new registration needs it created
-      // here. 'farmer.self' matches the role already used for every other
-      // seeded farmer.
-      await client.query(
-        `INSERT INTO identity.subject_role (subject_type, subject_id, role_code)
-         VALUES ('farmer', $1, 'farmer.self')`,
-        [newFarmerId],
-      );
-
-      await client.query('SELECT security.set_session_context($1, $2)', ['farmer', newFarmerId]);
-      await logAccess(client, 'write', 'identity.farmer', newFarmerId);
-      for (const claim of claims) {
-        const row = await membership.createClaim(client, newFarmerId, claim, 'registration');
-        await logAccess(client, 'write', 'identity.membership_claim', row.claim_id);
-      }
-      await provincial.recordReferral(client, 'farmer', newFarmerId, referralCode, regionCode);
+      const { id: newFarmerId } = await accounts.createFarmer(client, { fullName, phone, nationalId, regionCode, districtCode, claims, referralCode });
       await client.query('COMMIT');
       return newFarmerId;
       } catch (e) {
@@ -357,10 +292,8 @@ router.post('/register', async (req, res, next) => {
     });
   } catch (err) {
     if (membership.sendClaimError(res, err)) return undefined;
-    if (err.code === UNIQUE_VIOLATION) {
-      const reason = REGISTER_CONSTRAINT_ERRORS[err.constraint] || 'duplicate_value';
-      return res.status(409).json({ error: reason });
-    }
+    const duplicate = accounts.duplicateOf(err);
+    if (duplicate) return res.status(409).json({ error: duplicate });
     return next(err);
   }
 });
@@ -456,88 +389,18 @@ router.post('/org-register', async (req, res, next) => {
 
   // สหกรณ์การเกษตร: เลขทะเบียนสหกรณ์ (บังคับ) · จำนวนสมาชิก (ไม่บังคับ) · จังหวัดต้องอยู่ในทะเบียนจังหวัด
   if (orgType === 'Cooperative') {
-    if (coopRegNo.length < 2 || coopRegNo.length > 60) {
-      return res.status(400).json({ error: 'missing_required_fields', required: ['cooperative_registration_no'] });
-    }
-    if (memberCount !== null && !(Number.isInteger(memberCount) && memberCount >= 0 && memberCount <= 1000000)) {
-      return res.status(400).json({ error: 'invalid_member_count' });
-    }
-    if (!TH_PROVINCE_NAME[regionCode]) return res.status(400).json({ error: 'invalid_province_code' });
+    const bad = accounts.checkCooperative({ regNo: coopRegNo, memberCount, regionCode });
+    if (bad) return res.status(400).json(bad);
   }
 
-  const authSubjectId = generateOrgAuthSubjectId();
-
   try {
-    const orgId = await withServiceRole(async (client) => {
+    const { id: orgId, claim: authSubjectId } = await withServiceRole(async (client) => {
       // ทั้งหมดในธุรกรรมเดียว — สร้างไม่ครบ (เช่น ข้อมูลสหกรณ์ไม่ผ่าน) = ไม่เหลือบัญชีค้าง
       await client.query('BEGIN');
       try {
-        if (orgType === 'Cooperative') {
-          // สหกรณ์เดียวกันสมัครซ้ำ/สวมรอย: เลขทะเบียนนี้มีบัญชีสหกรณ์อยู่แล้ว
-          const dup = (await client.query(
-            `SELECT 1 FROM registry.cooperative_profile WHERE lower(regexp_replace(coalesce(cooperative_registration_no, ''), '[\\s.]', '', 'g')) = $1`,
-            [coopRegKey(coopRegNo)],
-          )).rows[0];
-          if (dup) throw Object.assign(new Error('coop_registration_no_taken'), { httpStatus: 409 });
-        }
-        const { rows } = await client.query(
-          `INSERT INTO identity.organization (org_type, org_name, tax_id, kyb_status, auth_subject_id, region_code, district_code)
-           VALUES ($1, $2, $3, 'Pending', $4, $5, $6)
-           RETURNING org_id`,
-          [orgType, orgName, taxId, authSubjectId, regionCode || null, districtCode || null],
-        );
-        const newOrgId = rows[0].org_id;
-        if (notifyEmail) await client.query('UPDATE identity.organization SET notify_email = $2 WHERE org_id = $1', [newOrgId, notifyEmail]);
-
-        // Every subject needs a role grant before set_session_context() (and
-        // therefore RLS) will recognize them — 'org.admin' matches the role
-        // already used for every other seeded organization.
-        await client.query(
-          `INSERT INTO identity.subject_role (subject_type, subject_id, role_code)
-           VALUES ('organization', $1, 'org.admin')`,
-          [newOrgId],
-        );
-
-        await client.query(
-          `INSERT INTO partner.vendor_profile (org_id, business_registration_no)
-           VALUES ($1, $2)`,
-          [newOrgId, taxId],
-        );
-
-        // This org's PRIMARY role — see grant_organization_roles.sql. Kept in
-        // lockstep with identity.organization.kyb_status by the admin
-        // kyb-status endpoint (src/routes/admin.js), so this row starts
-        // 'Pending' exactly like kyb_status does and both flip to
-        // 'Verified'/'Rejected' together in that one existing admin action —
-        // a brand-new org's first role needs no extra approval step beyond
-        // what already existed before multi-role support. Any ADDITIONAL
-        // role requested later (POST /organization/roles) gets its own,
-        // separate row and separate approval.
-        await client.query(
-          `INSERT INTO identity.organization_role (org_id, role_type, status)
-           VALUES ($1, $2, 'Pending')`,
-          [newOrgId, orgType],
-        );
-
-        if (orgType === 'Cooperative') {
-          // เหมือนสหกรณ์ที่ทีมงานจัดตั้ง (POST /admin/cooperatives): บทบาท coop.admin + ข้อมูลสหกรณ์ (จังหวัด/เลขทะเบียน)
-          await client.query(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'coop.admin')`, [newOrgId]);
-          const prov = (await client.query('SELECT province_code FROM registry.province WHERE province_name_th = $1', [TH_PROVINCE_NAME[regionCode]])).rows[0];
-          if (!prov) throw Object.assign(new Error('invalid_province_code'), { httpStatus: 400 });
-          await client.query(
-            `INSERT INTO registry.cooperative_profile (org_id, province_code, cooperative_registration_no, member_count_reported, notes)
-             VALUES ($1, $2, $3, $4, 'สมัครเองผ่านหน้าเว็บ — รอทีมงานตรวจ KYB')`,
-            [newOrgId, prov.province_code, coopRegNo, memberCount],
-          );
-        }
-
-        await client.query('SELECT security.set_session_context($1, $2)', ['organization', newOrgId]);
-        await logAccess(client, 'write', 'identity.organization', newOrgId);
-        // ลิงก์ชวนสมัครของตัวแทนจังหวัด (ไม่บังคับ · ตัวแทนชวนตัวแทนด้วยกันไม่นับ)
-        if (orgType !== 'ProvincialAgent') await provincial.recordReferral(client, 'organization', newOrgId, referralCode, regionCode);
-
+        const created = await accounts.createOrganization(client, { orgName, taxId, orgType, regionCode, districtCode, notifyEmail, cooperative: { regNo: coopRegNo, memberCount }, referralCode });
         await client.query('COMMIT');
-        return newOrgId;
+        return created;
       } catch (txErr) {
         await client.query('ROLLBACK').catch(() => {});
         throw txErr;
@@ -559,7 +422,7 @@ router.post('/org-register', async (req, res, next) => {
       org_type: orgType,
       kyb_status: 'Pending',
       // Added 2026-08-23: previously this mock OIDC "sub claim" was minted
-      // and stored (see generateOrgAuthSubjectId() above) but never once
+      // and stored (see lib/accountCreate.js) but never once
       // returned to the caller — the frontend silently stashed the session
       // JWT in localStorage and moved on. That JWT expires (JWT_EXPIRES_IN,
       // default 8h), and the org has no real password — POST /auth/login
@@ -578,10 +441,8 @@ router.post('/org-register', async (req, res, next) => {
     });
   } catch (err) {
     if (err.httpStatus) return res.status(err.httpStatus).json({ error: err.message });
-    if (err.code === UNIQUE_VIOLATION) {
-      const reason = ORG_REGISTER_CONSTRAINT_ERRORS[err.constraint] || 'duplicate_value';
-      return res.status(409).json({ error: reason });
-    }
+    const duplicate = accounts.duplicateOf(err);
+    if (duplicate) return res.status(409).json({ error: duplicate });
     return next(err);
   }
 });

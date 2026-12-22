@@ -12,7 +12,8 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-const SUBJECT_TYPES = ['farmer', 'organization', 'organization_member', 'government_officer'];
+// member = สมาชิกที่สมัครแล้วแต่ยังไม่เปิดบริการ (grant_national_member_m2.sql) — เข้าได้เฉพาะหน้าสมาชิก ดู middleware/auth.js
+const SUBJECT_TYPES = ['farmer', 'organization', 'organization_member', 'government_officer', 'member'];
 
 function fail(status, error, extra) {
   const e = new Error(error);

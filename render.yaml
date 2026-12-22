@@ -128,6 +128,16 @@ services:
     staticPublishPath: .
     # หน้าเว็บจังหวัด /province และ /province/<ชื่อจังหวัด> ใช้ไฟล์เดียว province.html (grant_provincial_agent_p1.sql)
     routes:
+      # สมัครสมาชิก /register และหน้าสมัครของจังหวัด /province/<ชื่อจังหวัด>/register (ต้องอยู่ก่อน /province/*)
+      - type: rewrite
+        source: /register
+        destination: /signup.html
+      - type: rewrite
+        source: /province/:slug/register
+        destination: /signup.html
+      - type: rewrite
+        source: /provinces
+        destination: /province.html
       - type: rewrite
         source: /province
         destination: /province.html

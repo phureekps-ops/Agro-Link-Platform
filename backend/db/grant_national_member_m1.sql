@@ -18,6 +18,7 @@
 SET client_min_messages = warning;
 DO $$
 BEGIN
+  IF to_regclass('membership.registration') IS NOT NULL THEN RAISE EXCEPTION 'รัน grant_national_member_m2.sql ไปแล้ว ไม่ต้องรันไฟล์นี้ซ้ำ'; END IF;
   IF to_regclass('authn.login_identity') IS NULL THEN RAISE EXCEPTION 'ต้องรัน grant_auth_login.sql ก่อน'; END IF;
   IF to_regclass('provincial.region_history') IS NULL THEN RAISE EXCEPTION 'ต้องรัน grant_provincial_agent_p5.sql ก่อน'; END IF;
   IF to_regclass('procurement.demo_organization') IS NULL THEN RAISE EXCEPTION 'ต้องรัน grant_rice_demo_r7.sql ก่อน'; END IF;

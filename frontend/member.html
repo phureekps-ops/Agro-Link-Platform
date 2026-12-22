@@ -38,6 +38,7 @@
     <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-top:18px;">กลับไปหน้าเข้าสู่ระบบ</a>
   </div>
 
+<script src="js/districts.js"></script>
 <script src="js/agrolink-auth.js" data-mode="manage"></script>
 <script>
 (function () {
@@ -45,7 +46,8 @@
   var X = window.AgroLinkAuth; var esc = X.esc;
   var $ = function (id) { return document.getElementById(id); };
   var view = $("view");
-  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน/องค์กร" };
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน/องค์กร", member: "สมาชิก ยังไม่ได้เปิดบริการ" };
+  var BST = { active: "เปิดใช้แล้ว", review: "รอทีมงานตรวจสอบ", rejected: "ไม่ผ่านการตรวจสอบ ติดต่อทีมงาน", not_activated: "ยังไม่เปิดบริการ", contact: "ทีมงานจะติดต่อกลับ" }; var catalog = null;
   var TYPE = { individual: "สมาชิกบุคคล", organization: "สมาชิกองค์กร" };
   var VER = { verified: "ตรวจสอบตัวตนแล้ว", contact: "ยืนยันเบอร์หรือ LINE แล้ว", none: "ยังไม่ได้ยืนยันตัวตน" };
   var ERR = {
@@ -58,9 +60,14 @@
     different_person: "เลขบัตรประชาชนของสองบัญชีไม่ตรงกัน จึงรวมเป็นสมาชิกเดียวไม่ได้ ถ้าข้อมูลผิดให้ติดต่อทีมงาน",
     different_organizations: "สององค์กรเชื่อมกันโดยตรงไม่ได้ ให้เชื่อมแต่ละองค์กรกับบัญชีเกษตรกรหรือบัญชีบุคคลของผู้ดูแล",
     account_closed: "บัญชีนี้ปิดใช้งานแล้ว", link_not_found: "รายการนี้ถูกยกเลิกไปแล้ว", primary_account: "บัญชีหลักของเลขสมาชิกนี้แยกออกไม่ได้",
+    invalid_id_number: "เลข 13 หลักไม่ถูกต้อง กรุณาตรวจอีกครั้ง", id_mismatch: "เลขนี้ไม่ตรงกับเลขของบัญชีที่มีอยู่",
+    id_has_account: "เลขนี้มีบัญชี AgroLink อยู่แล้ว เข้าสู่ระบบบัญชีนั้น ขอรหัสเชื่อมบัญชี แล้วใส่รหัสในหน้านี้", phone_already_registered: "เบอร์นี้ใช้กับบัญชีเกษตรกรอื่นอยู่ กรุณาติดต่อทีมงาน",
+    verify_channel_first: "ผูกเบอร์มือถือหรือ LINE กับบัญชีนี้ก่อน ที่หน้าช่องทางเข้าสู่ระบบ", phone_required: "ผูกเบอร์มือถือกับบัญชีนี้ก่อน ที่หน้าช่องทางเข้าสู่ระบบ",
+    nothing_to_activate: "เปิดบริการที่เลือกครบแล้ว", business_in_use: "ประเภทธุรกิจที่เปิดบริการแล้วเอาออกเองไม่ได้ กรุณาติดต่อทีมงาน", coop_registration_no_taken: "เลขทะเบียนสหกรณ์นี้มีบัญชีอยู่แล้ว กรุณาติดต่อทีมงาน", activate_first: "เปิดบริการก่อน แล้วจึงเชื่อมบัญชีประเภทนี้",
     suggestion_expired: "ข้อมูลเปลี่ยนไปแล้ว โหลดหน้านี้ใหม่แล้วลองอีกครั้ง", try_again: "ข้อมูลเพิ่งเปลี่ยน กรุณาลองอีกครั้ง",
   };
-  var errText = function (e) { var b = (e && e.body) || {}; return ERR[b.error] || X.msg(b); };
+  var FIELD = { trade_name: "ชื่อกิจการ", full_name: "ชื่อ-นามสกุล", district_code: "อำเภอ", cooperative_registration_no: "เลขทะเบียนสหกรณ์", member_count_reported: "จำนวนสมาชิกสหกรณ์", businesses: "ประเภทธุรกิจ (เลือกอย่างน้อย 1)", business_note: "รายละเอียดบริการอื่น ๆ" };
+  var errText = function (e) { var b = (e && e.body) || {}; return b.field && FIELD[b.field] ? "กรุณาตรวจช่อง" + FIELD[b.field] : ERR[b.error] || X.msg(b); };
   function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); if (t) $("errorBox").scrollIntoView({ block: "center" }); }
   var dt = function (v) { return new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }); };
   function payload(tok) { try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; } }
@@ -100,11 +107,12 @@
     var opt = data.consents.filter(function (c) { return c.optional; }); var ack = data.consents.filter(function (c) { return !c.optional; }); var due = ack.filter(function (c) { return !c.granted; });
     view.innerHTML = (note ? '<div class="mb-ok" role="status">' + note + "</div>" : "") +
       '<div class="mb-card"><small>เลขสมาชิก · ' + TYPE[m.member_type] + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
-      "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a></div>' +
+      "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + (acc.type === "member" ? "" : ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a>') + "</div>" +
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +
       (m.previous_codes.length ? "<div><small>เลขเดิมที่รวมเข้ามา: " + m.previous_codes.map(esc).join(", ") + "</small></div>" : "") + "</div>" +
 
-      '<div class="sec-h">บัญชีในเลขสมาชิกนี้</div><ul class="mb-list" id="selfList">' + self.map(function (a) { return row(a, a.removable && self.length > 1 ? "แยกบัญชี" : ""); }).join("") + "</ul>" +
+      services() +
+      (self.length ? '<div class="sec-h">บัญชีในเลขสมาชิกนี้</div><ul class="mb-list" id="selfList">' + self.map(function (a) { return row(a, a.removable && self.length > 1 ? "แยกบัญชี" : ""); }).join("") + "</ul>" : "") +
       (mng.length ? '<div class="sec-h">องค์กรที่ดูแล</div><ul class="mb-list" id="manageList">' + mng.map(function (a) { return row(a, "เลิกดูแล"); }).join("") + "</ul>" : "") +
       (data.managers.length ? '<div class="sec-h">ผู้ดูแลองค์กรนี้</div><ul class="mb-list" id="managerList">' + data.managers.map(function (a) { return row(a, "ถอดออก"); }).join("") + "</ul>" : "") +
 
@@ -113,7 +121,7 @@
         return "<li><span><b>" + esc(s.account.name) + "</b><small>" + esc(s.account.kind_th) + '</small></span><span><button type="button" class="btn btn-ghost btn-sm" data-suggest="' + i + '">เชื่อม</button></span></li>';
       }).join("") + "</ul>" : "") +
       '<div class="mb-box"><label for="codeIn"><b>ใส่รหัสจากอีกบัญชี</b></label><div class="mb-row"><input type="text" id="codeIn" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น ABCD-2345"><button type="button" class="btn btn-primary" id="codeGo">ตรวจรหัส</button></div><div id="confirmBox" aria-live="polite"></div></div>' +
-      '<div class="mb-box"><b>หรือขอรหัสจากบัญชีนี้</b><div style="font-size:13px; color:#5b6b63;">แล้วเข้าสู่ระบบอีกบัญชี เปิดหน้านี้ และใส่รหัส</div><div id="codeOut"></div><div class="mb-row"><button type="button" class="btn btn-ghost" id="codeNew">ขอรหัสเชื่อมบัญชี</button></div></div>' +
+      (acc.type === "member" ? "" : '<div class="mb-box"><b>หรือขอรหัสจากบัญชีนี้</b><div style="font-size:13px; color:#5b6b63;">แล้วเข้าสู่ระบบอีกบัญชี เปิดหน้านี้ และใส่รหัส</div><div id="codeOut"></div><div class="mb-row"><button type="button" class="btn btn-ghost" id="codeNew">ขอรหัสเชื่อมบัญชี</button></div></div>') +
       '<p class="tip" style="margin-top:8px;">อย่าให้รหัสกับคนอื่น การเชื่อมไม่ทำให้อีกบัญชีเข้าใช้แทนกันได้ แต่จะแสดงว่าเป็นของคนเดียวกันหรือเป็นผู้ดูแล</p>' +
 
       '<div class="sec-h">ความยินยอม</div>' + opt.map(function (c) {
@@ -125,11 +133,52 @@
       (due.length ? '<div class="mb-row"><button type="button" class="btn btn-ghost" id="ackGo">อ่านแล้ว รับทราบ' + due.map(function (c) { return esc(c.title_th); }).join("และ") + "</button></div>" : "") + "</div>";
   }
 
+  /** ช่วง 2: ประเภทธุรกิจและการเปิดบริการ */
+  /** เปิดพอร์ทัลได้เมื่อเข้าอยู่ด้วยบัญชีนั้น หรือมี session ของพอร์ทัลนั้นในเบราว์เซอร์ */
+  var canOpen = function (p) { return Boolean(p && (p.subject_type === acc.type || localStorage.getItem(p.storage_key))); };
+  function openPortal(p) {
+    if (p.subject_type === acc.type) localStorage.setItem(p.storage_key, localStorage.getItem(acc.key));
+    window.location.href = p.url;
+  }
+  function services() {
+    if (!data.businesses) return "";
+    var a = data.activation; var wait = data.businesses.filter(function (b) { return b.status === "not_activated"; }).map(function (b) { return esc(b.th); }).join(", ");
+    var f = function (id, label, extra) { return '<div class="field" style="margin-top:8px;"><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" ' + (extra || "") + "></div>"; };
+    return '<div class="sec-h" id="open">ธุรกิจและบริการของฉัน</div>' + (data.businesses.length ? '<ul class="mb-list" id="bizList">' + data.businesses.map(function (b) {
+      return "<li><span><b>" + esc(b.th) + "</b><small>" + (b.code === "M01" && b.status === "review" ? "ใช้ได้แล้ว รอทีมงานตรวจสอบตัวตน" : BST[b.status]) + (b.note ? " · " + esc(b.note) : "") + "</small></span>" + (canOpen(b.portal) ? '<span><button type="button" class="btn btn-ghost btn-sm" data-portal="' + b.code + '">เปิดพอร์ทัล</button></span>' : "") + "</li>";
+    }).join("") + "</ul>" : "") +
+      (a ? '<div class="mb-box" id="actBox"><b>เปิดบริการ: ' + wait + "</b>" +
+        (a.id === "national" ? f("actId", "เลขบัตรประชาชน 13 หลัก", 'inputmode="numeric" maxlength="17" autocomplete="off"') + '<small style="color:#5b6b63;">' + (a.trade_name ? "ใช้ยืนยันตัวตน และเป็นเลขผู้เสียภาษีของกิจการ" : "ใช้ยืนยันตัวตน ระบบเก็บเป็นค่าแฮช ไม่เก็บเลขจริง") + "</small>" : a.id === "tax" ? f("actId", "เลขประจำตัวผู้เสียภาษี 13 หลัก", 'inputmode="numeric" maxlength="17" autocomplete="off"') : '<div style="font-size:13px; color:#5b6b63;">ใช้ข้อมูลของบัญชีที่มีอยู่ ทีมงานตรวจแล้วจึงเปิดให้</div>') +
+        (a.full_name ? f("actFull", "ชื่อ-นามสกุล", 'maxlength="200"') : "") + (a.trade_name ? f("actTrade", "ชื่อร้านหรือกิจการ", 'maxlength="200" placeholder="เว้นว่าง = ใช้ชื่อของท่าน"') : "") +
+        (a.cooperative ? f("actCoop", "เลขทะเบียนสหกรณ์", 'maxlength="60"') + f("actCount", "จำนวนสมาชิก (ไม่บังคับ)", 'inputmode="numeric" maxlength="7"') : "") +
+        (a.district ? '<div class="field" style="margin-top:8px;"><label for="actDist">อำเภอ</label><select id="actDist" style="width:100%;"><option value="">เลือกอำเภอ</option>' + (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).filter(function (x) { return x[2] === data.member.region_code; }).map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + "</option>"; }).join("") + "</select></div>" : "") +
+        '<div class="mb-row"><button type="button" class="btn btn-primary" id="actGo">เปิดบริการ</button></div></div>' : "") +
+      '<div class="mb-row"><button type="button" class="btn btn-ghost" id="bizEdit">เพิ่มหรือแก้ประเภทธุรกิจ</button></div><div id="bizForm"></div>';
+  }
+  async function editBusinesses() {
+    var box = $("bizForm"); if (box.innerHTML) { box.innerHTML = ""; return; }
+    if (!catalog) catalog = await X.api("GET", "/membership/signup-options");
+    var have = {}; data.businesses.forEach(function (b) { have[b.code] = b; }); var line = function (attr, code, th, on, lock, sub) { return '<label class="mb-check"><input type="checkbox" ' + attr + '="' + code + '"' + (on ? " checked" : "") + (lock ? " disabled" : "") + "><span>" + esc(th) + (sub ? "<small>" + sub + "</small>" : "") + "</span></label>"; };
+    box.innerHTML = '<div class="mb-box"><b>ประเภทธุรกิจ</b>' + catalog.businesses.filter(function (b) { return b.who.indexOf(data.member.member_type) >= 0; }).map(function (b) { var h = have[b.code]; var lock = h && ["active", "review"].indexOf(h.status) >= 0; return line("data-biz", b.code, b.th, h, lock, lock ? "เปิดบริการแล้ว" : b.contact ? "ทีมงานติดต่อกลับเพื่อเปิดบริการ" : ""); }).join("") +
+      '<div class="field" style="margin-top:8px;"><label for="bizNote">บริการอื่น ๆ (ถ้าเลือก)</label><input type="text" id="bizNote" maxlength="120" value="' + esc((have.M18 || {}).note || "") + '"></div><b>บริการที่สนใจ</b>' + catalog.interests.map(function (i) { return line("data-int", i.code, i.th, data.interests.indexOf(i.code) >= 0); }).join("") +
+      '<div class="mb-row"><button type="button" class="btn btn-primary" id="bizSave">บันทึก</button></div></div>';
+  }
+  async function activate() {
+    var v = function (id) { return $(id) ? $(id).value.trim() : undefined; };
+    var r = await api("POST", "/activate", { id_number: v("actId"), full_name: v("actFull"), trade_name: v("actTrade"), district_code: v("actDist"), cooperative_registration_no: v("actCoop"), member_count_reported: v("actCount") });
+    r.opened.forEach(function (o) { localStorage.setItem(o.storage_key, JSON.stringify(o.session)); });
+    // มีบัญชีจริงแล้ว: ใช้ session ของบัญชีนั้นต่อแทน session ของสมาชิกที่ยังไม่เปิดบริการ
+    if (acc.type === "member" && r.opened.length) { localStorage.removeItem("agrolink_member_session"); await show({ key: r.opened[0].storage_key, token: r.opened[0].session.access_token, type: r.opened[0].session.subject_type }); } else { data = r; }
+    draw("เปิดบริการแล้ว บริการของเกษตรกรใช้ได้ทันที ส่วนธุรกิจอื่นใช้ได้เมื่อทีมงานตรวจสอบเสร็จ" + r.opened.filter(function (o) { return o.claim; }).map(function (o) { return '<br>เก็บรหัสเข้าสู่ระบบนี้ไว้: <b style="overflow-wrap:anywhere;">' + esc(o.claim) + "</b>"; }).join("")); view.scrollIntoView();
+  }
+
   function confirmLink(p, body) {
     var box = $("confirmBox");
     box.innerHTML = '<div class="pend mb-box" style="background:#fffaeb; border-color:#e3c46b;">' + outcome(p) + '<div class="mb-row"><button type="button" class="btn btn-primary" id="linkYes">ยืนยันเชื่อม</button><button type="button" class="btn btn-ghost" id="linkNo">ไม่ใช่บัญชีนี้</button></div></div>';
     $("linkNo").addEventListener("click", function () { box.innerHTML = ""; });
-    $("linkYes").addEventListener("click", function () { run(this, async function () { data = await api("POST", "/link", body); draw("เชื่อมบัญชีแล้ว"); view.scrollIntoView(); }); });
+    $("linkYes").addEventListener("click", function () { run(this, async function () { var r = await api("POST", "/link", body);
+      if (r.relogin) { localStorage.removeItem("agrolink_member_session"); view.innerHTML = '<div class="mb-ok" role="status">รวมเข้ากับสมาชิกเลข ' + esc(r.linked.member_code) + ' แล้ว เข้าสู่ระบบด้วยบัญชีเดิมเพื่อใช้งานต่อ</div>'; return; }
+      data = r; draw("เชื่อมบัญชีแล้ว"); view.scrollIntoView(); }); });
     box.scrollIntoView({ block: "center" });
   }
 
@@ -139,6 +188,13 @@
     if (b.id === "codeGo") return run(b, async function () { $("confirmBox").innerHTML = ""; var code = $("codeIn").value.trim(); confirmLink(await api("POST", "/link/preview", { code: code }), { code: code }); });
     if (b.dataset.suggest) { var s = data.suggestions[Number(b.dataset.suggest)]; return confirmLink(s, { suggestion: s.suggestion }); }
     if (b.id === "codeNew") return run(b, async function () { var r = await api("POST", "/link-code", {}); $("codeOut").innerHTML = '<div class="mb-out" id="codeVal">' + esc(r.code) + '</div><div style="text-align:center; font-size:13px; color:#5b6b63;">ใช้ได้ครั้งเดียวถึง ' + new Date(r.expires_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.</div>"; });
+    if (b.dataset.portal) return openPortal(data.businesses.filter(function (x) { return x.code === b.dataset.portal; })[0].portal);
+    if (b.id === "bizEdit") return run(b, editBusinesses);
+    if (b.id === "bizSave") return run(b, async function () {
+      var get = function (attr) { return [].map.call(view.querySelectorAll("[" + attr + "]:checked"), function (x) { return x.getAttribute(attr); }); };
+      data = await api("PUT", "/businesses", { businesses: get("data-biz"), interests: get("data-int"), business_note: $("bizNote").value.trim() }); draw(data.activation ? "บันทึกแล้ว กรอกข้อมูลด้านล่างเพื่อเปิดบริการ" : "บันทึกแล้ว"); $("open").scrollIntoView();
+    });
+    if (b.id === "actGo") return run(b, activate);
     if (b.id === "consentSave") return run(b, async function () {
       var c = {}; view.querySelectorAll("[data-consent]").forEach(function (x) { c[x.dataset.consent] = x.checked; });
       data.consents = (await api("PUT", "/consents", { consents: c })).consents; draw("บันทึกความยินยอมแล้ว"); view.scrollIntoView();
@@ -164,7 +220,7 @@
     }
   }
   var list = sessions(); var want = new URLSearchParams(window.location.search).get("k");
-  if (!list.length) view.innerHTML = '<p class="tip">ยังไม่ได้เข้าสู่ระบบด้วยบัญชีเกษตรกรหรือบัญชีองค์กรในเบราว์เซอร์นี้ เข้าสู่ระบบที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้</p>';
+  if (!list.length) view.innerHTML = '<p class="tip">ยังไม่ได้เข้าสู่ระบบด้วยบัญชีเกษตรกรหรือบัญชีองค์กรในเบราว์เซอร์นี้ เข้าสู่ระบบที่พอร์ทัลของท่านก่อน แล้วกลับมาที่หน้านี้</p><a class="btn btn-ghost" style="display:block; text-align:center;" href="signup.html">สมัครสมาชิกใหม่</a>';
   else {
     var chosen = list.filter(function (a) { return a.key === want; })[0] || (list.length === 1 ? list[0] : null);
     if (chosen) show(chosen);

@@ -41,7 +41,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
     const txt = await res.text(); let json; try { json = JSON.parse(txt); } catch { json = txt; }
     assert.equal(res.status, expect, `${method} ${p} → ${res.status} ${String(txt).slice(0, 300)}`); return json;
   }
-  const tag = crypto.randomBytes(3).toString('hex'); const ADMIN = jwt.sign({ subjectType: 'platform' }, JWT_SECRET);
+  const tag = `t${crypto.randomBytes(3).toString('hex')}`; const ADMIN = jwt.sign({ subjectType: 'platform' }, JWT_SECRET);
   const phone = () => `08${digits(8)}`;
   async function farmer(name, nid = person(), region = 'TH-44') {
     const r = await call(null, 'POST', '/auth/register', { full_name: `${name} ${tag}`, phone: phone(), national_id: nid, region_code: region, district_code: `${region}-01` }, 201);
@@ -175,7 +175,7 @@ assert.equal((await call(f.tok, 'GET', '/auth/my-portals')).display_name, `ส�
   });
 
   await t.test('ความสอดคล้องของข้อมูลทั้งฐาน', async () => {
-    const r = await one(`SELECT (SELECT count(*) FROM membership.member m WHERE status = 'active' AND NOT EXISTS (SELECT 1 FROM membership.member_account a WHERE a.member_id = m.member_id AND a.relation = 'self' AND a.ended_at IS NULL))::int AS empty,
+    const r = await one(`SELECT (SELECT count(*) FROM membership.member m WHERE status = 'active' AND primary_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM membership.member_account a WHERE a.member_id = m.member_id AND a.relation = 'self' AND a.ended_at IS NULL))::int AS empty,
       (SELECT count(*) FROM membership.member m JOIN membership.member_account a USING (member_id) WHERE m.status = 'merged' AND a.ended_at IS NULL)::int AS merged_live,
       (SELECT count(*) FROM membership.member m JOIN membership.member k ON k.member_id = m.merged_into WHERE k.status <> 'active')::int AS chain`);
     assert.deepEqual(r, { empty: 0, merged_live: 0, chain: 0 });

@@ -105,6 +105,14 @@ router.get('/invites', route((req) => db(req, async (c) => {
       WHERE i.agent_org_id = $1 AND i.province_code = $2 AND ($4 OR i.is_default OR i.member_id = $3::uuid)
       GROUP BY i.invite_id, m.full_name ORDER BY i.is_default DESC, i.created_at DESC`, [org.org_id, t.province_code, org.me.member_id, all],
   )).rows;
+  // ระบบสมาชิก ช่วง 2: สมัครผ่านลิงก์แล้วแต่ยังไม่เปิดบริการ (ยังไม่มีบัญชีเกษตรกร/องค์กร จึงไม่อยู่ใน signups)
+  if ((await c.query(`SELECT to_regclass('membership.registration') IS NOT NULL AS ok`)).rows[0].ok) {
+    const w = new Map((await c.query(
+      `SELECT r.invite_id, count(*)::int AS n FROM membership.registration r JOIN membership.member m ON m.member_id = r.member_id AND m.status = 'active' AND m.primary_id IS NULL
+        WHERE r.invite_id = ANY($1::uuid[]) GROUP BY 1`, [rows.map((r) => r.invite_id)],
+    )).rows.map((r) => [r.invite_id, r.n]));
+    rows.forEach((r) => { r.waiting = w.get(r.invite_id) || 0; });
+  }
   return { province: t, invites: rows, can_manage_all: all };
 })));
 

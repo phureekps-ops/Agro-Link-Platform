@@ -1,10 +1,13 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-const { withSessionContext, logAccess } = require('../db/pool');
+const { withSessionContext, withServiceRole, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const M = require('../lib/nationalMember');
+const S = require('../lib/memberSignup');
+const C = require('../lib/memberCatalog');
+const A = require('../lib/authn');
 
 /**
  * ระบบสมาชิกระดับประเทศ ช่วง 1 (db/grant_national_member_m1.sql · lib/nationalMember.js)
@@ -16,6 +19,14 @@ const M = require('../lib/nationalMember');
  *   POST /membership/link/preview          { code } หรือ { suggestion } → ผลที่จะเกิด ยังไม่บันทึก
  *   POST /membership/link                  { code } หรือ { suggestion } → เชื่อม
  *   POST /membership/links/:id/end         ยกเลิกการเชื่อมบัญชี / เลิกเป็นผู้ดูแล
+ *
+ *   PUT  /membership/businesses            { businesses: ['M01', …], business_note?, interests? }  ประเภทธุรกิจและบริการที่สนใจ (ช่วง 2)
+ *   POST /membership/activate              { id_number, district_code?, trade_name?, full_name?, cooperative_registration_no? } เปิดบริการที่เลือกไว้
+ *
+ * สมัครสมาชิก (ช่วง 2 · db/grant_national_member_m2.sql · lib/memberSignup.js) · ไม่ต้องเข้าสู่ระบบ
+ *   GET  /membership/signup-options        ประเภทธุรกิจ บริการ ข้อความความยินยอม หน่วยงานดูแลรายจังหวัด เปิดรับ OTP หรือยัง
+ *   GET  /membership/referral/:code        รหัสผู้แนะนำใช้ได้ไหม
+ *   POST /membership/register              { signup_token (จาก OTP purpose=signup), member_type, name, region_code, businesses, consents, … } · assisted: true + Bearer ของพันธมิตร = เจ้าหน้าที่ช่วยสมัคร
  *
  * ส่วนกลาง · mount ที่ /admin
  *   GET  /admin/members?q=&region=&type=&verification=&page=   · GET /admin/members/stats · GET /admin/members/:id
@@ -36,15 +47,36 @@ async function txn(c, fn) {
 
 /* ---------------------------------------------------------------- สมาชิก */
 const member = express.Router();
+
+// ---- สมัคร (ก่อน requireAuth)
+member.get('/signup-options', route(() => withServiceRole(async (c) => {
+  const open = (await c.query(`SELECT to_regclass('membership.registration') IS NOT NULL AS ok`)).rows[0].ok;
+  return { open: open && A.methods().phone_otp, businesses: C.BUSINESS.map(({ code, th, who, org, note }) => ({ code, th, who, note: note || false, contact: org === null })), interests: C.INTERESTS, offices: await S.offices(c),
+    slugs: Object.fromEntries((await c.query('SELECT slug, iso_code FROM registry.province WHERE slug IS NOT NULL')).rows.map((r) => [r.slug, r.iso_code])),
+    consents: open ? (await c.query('SELECT purpose, optional, title_th, detail_th, url FROM membership.consent_purpose ORDER BY sort')).rows : [] };
+})));
+member.get('/referral/:code', route((req) => withServiceRole(async (c) => {
+  const i = await S.inviteBy(c, req.params.code); return i ? { valid: true, agent_name: i.agent_name, province: i.province_name_th } : { valid: false };
+})));
+member.post('/register', route(async (req) => {
+  const b = req.body || {}; const by = b.assisted ? await S.assistant(req) : null;
+  const r = await withServiceRole((c) => txn(c, () => S.register(c, b, by)));
+  const { member_id: id, ...view } = r;
+  // เจ้าหน้าที่ช่วยสมัคร: ไม่ส่ง session ของสมาชิกให้เครื่องของเจ้าหน้าที่
+  return by ? view : { ...view, session: A.issueSession('member', id, { amr: ['otp'], displayName: r.name }) };
+}));
+
 member.use(requireAuth);
 function me(req) {
   const { subjectType, subjectId } = req.subject;
   if (subjectType === 'organization_member') fail(403, 'owner_only');
-  if (!['farmer', 'organization'].includes(subjectType)) fail(403, 'member_subject_required');
+  if (!['farmer', 'organization', 'member'].includes(subjectType)) fail(403, 'member_subject_required');
   const p = jwt.decode(String(req.get('authorization') || '').split(' ')[1] || '') || {}; // ตรวจลายเซ็นแล้วใน requireAuth
   return { type: subjectType, id: subjectId, amr: Array.isArray(p.amr) ? p.amr : [] };
 }
-const mdb = (req, fn) => { const s = me(req); return withSessionContext(s.type, s.id, (c) => fn(c, s)); };
+// สมาชิกที่ยังไม่มีบัญชีไม่มี session context ของฐานข้อมูล (และไม่มีข้อมูลที่ต้องใช้) — ประวัติของแกนสมาชิกอยู่ใน membership.event
+const mdb = (req, fn) => { const s = me(req); return s.type === 'member' ? withServiceRole((c) => fn(c, s)) : withSessionContext(s.type, s.id, (c) => fn(c, s)); };
+const audit = (c, s, table, id) => (s.type === 'member' ? null : logAccess(c, 'write', table, id));
 
 /** บัญชีที่แนะนำให้เชื่อม: ผูกเบอร์/LINE เดียวกันและยืนยันแล้ว และเชื่อมกันได้จริง */
 async function suggestions(c, s) {
@@ -55,19 +87,29 @@ async function suggestions(c, s) {
   }
   return out;
 }
+/** ช่วง 2: ประเภทธุรกิจ สถานะการเปิดบริการ และบริการที่สนใจ (ยังไม่รัน m2 = ไม่แสดง) */
+async function services(c, m) {
+  if (!(await c.query(`SELECT to_regclass('membership.member_business') IS NOT NULL AS ok`)).rows[0].ok) return { businesses: null };
+  const list = await S.businesses(c, m);
+  return { businesses: list, activation: await S.activationNeeds(c, m, list), interests: (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ORDER BY code', [m.member_id])).rows.map((x) => x.code) };
+}
 async function view(c, s) {
   const m = await M.memberOf(c, s); const { rows: prev } = await c.query('SELECT member_code FROM membership.member WHERE merged_into = $1 ORDER BY created_at', [m.member_id]);
   return {
-    member: { member_code: m.member_code, member_type: m.member_type, name: m.display_name, province: m.province_name_th, district_code: m.district_code, verification: m.verification, created_at: m.created_at, previous_codes: prev.map((x) => x.member_code) },
+    member: { member_code: m.member_code, region_code: m.region_code, member_type: m.member_type, name: m.display_name, province: m.province_name_th, district_code: m.district_code, verification: m.verification, created_at: m.created_at, previous_codes: prev.map((x) => x.member_code) },
     accounts: (await M.links(c, m.member_id)).map(({ subject_id: id, ...x }) => ({ ...x, current: x.subject_type === s.type && id === s.id })),
-    managers: await M.managers(c, m.member_id), consents: await M.consents(c, m.member_id), suggestions: await suggestions(c, s),
+    managers: await M.managers(c, m.member_id), consents: await M.consents(c, m.member_id), ...(await services(c, m)), suggestions: await suggestions(c, s),
   };
 }
 member.get('/me', route((req) => mdb(req, view)));
 member.put('/consents', route((req) => mdb(req, (c, s) => txn(c, async () => {
   const m = await M.memberOf(c, s); const r = await M.setConsents(c, m.member_id, req.body && req.body.consents, M.actorOf(s));
-  await logAccess(c, 'write', 'membership.consent', m.member_id); return { consents: r };
+  await audit(c, s, 'membership.consent', m.member_id); return { consents: r };
 }))));
+member.put('/businesses', route((req) => mdb(req, (c, s) => txn(c, async () => {
+  await M.ready(c, 'membership.member_business'); const m = await M.memberOf(c, s); await S.updateBusinesses(c, m, req.body || {}); await audit(c, s, 'membership.member_business', m.member_id); return view(c, s);
+}))));
+member.post('/activate', route((req) => mdb(req, (c, s) => txn(c, async () => { await M.ready(c, 'membership.member_business'); const opened = await S.activate(c, s, req.body || {}); return { opened, ...(await view(c, s)) }; }))));
 member.post('/link-code', route((req) => mdb(req, (c, s) => txn(c, () => M.createCode(c, s)))));
 
 /** บัญชีอีกฝั่งจากคำขอ พร้อมหลักฐานว่าเข้าใช้ได้ */
@@ -85,7 +127,8 @@ async function target(c, s, body, use) {
 member.post('/link/preview', route((req) => mdb(req, async (c, s) => { await M.ready(c); return M.planView(await M.plan(c, s, await target(c, s, req.body, false))); })));
 member.post('/link', route((req) => mdb(req, (c, s) => txn(c, async () => {
   await M.ready(c); const r = await M.link(c, s, await target(c, s, req.body, true));
-  await logAccess(c, 'write', 'membership.member_account', (await M.memberOf(c, s)).member_id); return { linked: r, ...(await view(c, s)) };
+  if (s.type === 'member') return { linked: r, relogin: true }; // เลขใหม่ถูกรวมแล้ว — ใช้บัญชีเดิมต่อ
+  await audit(c, s, 'membership.member_account', (await M.memberOf(c, s)).member_id); return { linked: r, ...(await view(c, s)) };
 }))));
 member.post('/links/:id/end', route((req) => mdb(req, (c, s) => txn(c, async () => {
   if (!UUID_RE.test(req.params.id)) fail(404, 'link_not_found');
@@ -102,13 +145,13 @@ const adb = (req, fn) => withSessionContext('platform', req.subject.subjectId, a
 const by = (req) => `admin:${req.subject.adminId || 'platform'}`;
 const PAGE = 50;
 // สมาชิกที่นับในสถิติ: ไม่รวมข้อมูลตัวอย่าง พันธมิตรจังหวัด และบัญชีที่ปิดทั้งหมด
-const COUNTED = `status = 'active' AND NOT demo AND NOT is_agent AND open_accounts > 0`;
+const COUNTED = `status = 'active' AND NOT demo AND NOT is_agent AND (open_accounts > 0 OR accounts = 0)`;
 
 admin.get('/members/stats', route((req) => adb(req, async (c) => {
   const t = (await c.query(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE member_type = 'individual')::int AS individuals, count(*) FILTER (WHERE member_type = 'organization')::int AS organizations,
             count(*) FILTER (WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')::int AS new_month,
-            count(*) FILTER (WHERE verification = 'verified')::int AS verified, count(*) FILTER (WHERE accounts > 1)::int AS multi_account, count(*) FILTER (WHERE region_code IS NULL)::int AS no_province
+            count(*) FILTER (WHERE verification = 'verified')::int AS verified, count(*) FILTER (WHERE accounts > 1)::int AS multi_account, count(*) FILTER (WHERE region_code IS NULL)::int AS no_province, count(*) FILTER (WHERE accounts = 0)::int AS not_activated
        FROM membership.v_member WHERE ${COUNTED}`,
   )).rows[0];
   const missing = (await c.query(
@@ -117,7 +160,7 @@ admin.get('/members/stats', route((req) => adb(req, async (c) => {
   )).rows[0].n;
   const consent = (await c.query(
     `SELECT p.purpose, p.title_th, count(v.member_id) FILTER (WHERE x.granted AND x.version = p.version)::int AS granted, count(v.member_id) FILTER (WHERE x.version IS NULL)::int AS unanswered
-       FROM membership.consent_purpose p LEFT JOIN membership.v_member v ON v.status = 'active' AND NOT v.demo AND NOT v.is_agent AND v.open_accounts > 0
+       FROM membership.consent_purpose p LEFT JOIN membership.v_member v ON v.status = 'active' AND NOT v.demo AND NOT v.is_agent AND (v.open_accounts > 0 OR v.accounts = 0)
        LEFT JOIN LATERAL (SELECT granted, version FROM membership.consent k WHERE k.member_id = v.member_id AND k.purpose = p.purpose ORDER BY k.consent_id DESC LIMIT 1) x ON true
       GROUP BY p.purpose ORDER BY p.sort`,
   )).rows;
@@ -141,20 +184,31 @@ admin.get('/members', route((req) => adb(req, async (c) => {
       `%${q.replace(/[%_\\]/g, '\\$&')}%`);
     }
   }
+  if (['legacy', 'web', 'main_web', 'provincial_web', 'referral', 'staff'].includes(req.query.source)) add('source = ?', req.query.source);
+  if (req.query.activated === '0') where.push('accounts = 0');
   const page = Math.min(Math.max(parseInt(req.query.page, 10) || 1, 1), 10000);
   const rows = (await c.query(
-    `SELECT member_id, member_code, member_type, display_name, region_code, province_name_th, verification, accounts, managed, org_types, has_farmer, demo, created_at, count(*) OVER ()::int AS n
+    `SELECT member_id, member_code, member_type, display_name, region_code, province_name_th, verification, accounts, managed, org_types, has_farmer, demo, source, created_at, count(*) OVER ()::int AS n
        FROM membership.v_member v WHERE ${where.join(' AND ')} ORDER BY created_at DESC, member_id LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`, args,
   )).rows;
   await logAccess(c, 'read', 'membership.member', null);
   return { page, page_size: PAGE, total: rows.length ? rows[0].n : 0, members: rows.map(({ n: _n, org_types: ot, has_farmer: hf, ...r }) => ({ ...r, kinds_th: [...(hf ? ['เกษตรกร'] : []), ...(ot || []).map(M.orgTh)] })) };
 })));
 
+/** สมัครจากไหน ใครชวน ใครช่วยสมัคร */
+async function registration(c, id) {
+  if (!(await c.query(`SELECT to_regclass('membership.registration') IS NOT NULL AS ok`)).rows[0].ok) return null;
+  return (await c.query(
+    `SELECT r.channel, r.created_at, p.province_name_th AS page_province, i.code, i.label, a.org_name AS agent_name, s.full_name AS assisted_by
+       FROM membership.registration r LEFT JOIN registry.province p ON p.iso_code = r.page_province LEFT JOIN provincial.invite i ON i.invite_id = r.invite_id LEFT JOIN identity.organization a ON a.org_id = i.agent_org_id
+       LEFT JOIN identity.organization_member s ON r.assisted_by = 'staff:' || s.member_id WHERE r.member_id = $1`, [id],
+  )).rows[0] || null;
+}
 admin.get('/members/:id', route((req) => adb(req, async (c) => {
   if (!UUID_RE.test(req.params.id)) fail(404, 'member_not_found');
   const m = (await c.query('SELECT * FROM membership.v_member WHERE member_id = $1', [req.params.id])).rows[0]; if (!m) fail(404, 'member_not_found');
   await logAccess(c, 'read', 'membership.member', m.member_id);
-  return { member: m, accounts: await M.links(c, m.member_id), managers: await M.managers(c, m.member_id), consents: await M.consents(c, m.member_id), events: await M.events(c, m.member_id),
+  return { member: m, accounts: await M.links(c, m.member_id), managers: await M.managers(c, m.member_id), consents: await M.consents(c, m.member_id), events: await M.events(c, m.member_id), ...(await services(c, m)), registration: await registration(c, m.member_id),
     previous_codes: (await c.query('SELECT member_code FROM membership.member WHERE merged_into = $1 ORDER BY created_at', [m.member_id])).rows.map((x) => x.member_code) };
 })));
 admin.post('/member-links/:id/end', route((req) => adb(req, (c) => txn(c, async () => {

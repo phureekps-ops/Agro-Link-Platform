@@ -34,6 +34,8 @@
     invalid_phone: 'เบอร์มือถือไม่ถูกต้อง',
     otp_wait: 'กรุณารอ {retry_after} วินาทีก่อนขอรหัสใหม่',
     otp_too_many: 'ขอรหัสบ่อยเกินไป กรุณาลองใหม่ภายหลัง',
+    signup_busy: 'มีผู้สมัครพร้อมกันจำนวนมาก กรุณาลองใหม่อีกครั้งภายหลัง',
+    agent_login_required: 'เซสชันพันธมิตรจังหวัดหมดอายุ เข้าสู่ระบบพอร์ทัลพันธมิตรแล้วลองใหม่',
     otp_wrong_code: 'รหัสไม่ถูกต้อง (ลองได้อีก {attempts_left} ครั้ง)',
     otp_expired: 'รหัสหมดอายุ กรุณาขอรหัสใหม่',
     otp_locked: 'ใส่รหัสผิดหลายครั้ง กรุณาขอรหัสใหม่',
@@ -122,7 +124,7 @@
   // องค์ประกอบที่ใช้ซ้ำ: ขอ OTP/ยืนยัน · ปุ่ม LINE · เลือกบัญชี
   // ---------------------------------------------------------------------------
   /**
-   * opts: { purpose: 'login'|'bind', bindToken?, accessToken?, types?, onResult(data), onError(text) }
+   * opts: { purpose: 'login'|'bind'|'signup', assisted? (พันธมิตรช่วยสมัคร), bindToken?, accessToken?, types?, onResult(data), onError(text) }
    */
   function phoneFlow(box, opts) {
     var node = el(
@@ -152,7 +154,7 @@
       if (!phone) { opts.onError(MSG.invalid_phone); return; }
       q('.al-send').disabled = true; q('.al-resend').disabled = true;
       try {
-        var r = await api('POST', '/auth/otp/request', { phone: phone, purpose: opts.purpose, bind_token: opts.bindToken || undefined }, opts.accessToken);
+        var r = await api('POST', '/auth/otp/request', { phone: phone, purpose: opts.purpose, bind_token: opts.bindToken || undefined, assisted: opts.assisted || undefined }, opts.accessToken);
         challenge = r.challenge_id;
         q('.al-sent').textContent = 'ส่งรหัส 6 หลักไปที่ ' + r.phone_masked + ' แล้ว (ใช้ได้ 5 นาที)';
         q('.al-step1').style.display = 'none'; q('.al-step2').style.display = '';

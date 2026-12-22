@@ -3,7 +3,7 @@
  *
  * ผู้ใช้ (เกษตรกร หน่วยงาน เจ้าหน้าที่สหกรณ์ เจ้าหน้าที่รัฐ)
  *   GET  /auth/methods                    ช่องทางที่เปิดใช้ (ตาม env ที่ตั้งไว้ใน Render)
- *   POST /auth/otp/request                ขอรหัส OTP ทาง SMS  { phone, purpose: login|bind, bind_token? }
+ *   POST /auth/otp/request                ขอรหัส OTP ทาง SMS  { phone, purpose: login|bind|signup, bind_token? }
  *   POST /auth/otp/verify                 ยืนยันรหัส          { challenge_id, code, subject_types?, bind_token? }
  *   POST /auth/line/start                 เริ่ม LINE Login → { url }   { mode: login|bind, return_to, subject_types?, bind_token? }
  *   GET  /auth/line/callback              LINE ส่งกลับมา → redirect ไป return_to#al_code=… (ไม่ส่ง token ใน URL)
@@ -30,6 +30,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const A = require('../lib/authn');
 const sms = require('../lib/sms');
 const adminAuth = require('../lib/adminAuth');
+const PV = require('../lib/provincial');
 
 const router = express.Router();
 const { fail } = A;
@@ -46,7 +47,9 @@ const OTP_RESEND_S = (() => {
 })();
 const OTP_MAX_PER_PHONE_HOUR = 5;
 const OTP_MAX_PER_IP_HOUR = 20;
+const OTP_MAX_PER_AGENT_HOUR = 200;
 const OTP_MAX_ATTEMPTS = 5;
+const SIGNUP_MAX_PER_HOUR = Number(process.env.SIGNUP_OTP_MAX_PER_HOUR) > 0 ? Number(process.env.SIGNUP_OTP_MAX_PER_HOUR) : 300;
 const ADMIN_MAX_FAILS = 5;
 const ADMIN_LOCK_MIN = 15;
 
@@ -89,7 +92,7 @@ async function describe(c, subjects) {
   const o = ids('organization');
   if (o.length) {
     (await c.query('SELECT org_id AS id, org_name, org_type FROM identity.organization WHERE org_id = ANY($1::uuid[])', [o]))
-      .rows.forEach((r) => out.push({ subject_type: 'organization', subject_id: r.id, display_name: r.org_name, detail: `บัญชีหน่วยงาน · ${r.org_type}` }));
+      .rows.forEach((r) => out.push({ subject_type: 'organization', subject_id: r.id, display_name: r.org_name, detail: `บัญชีหน่วยงาน · ${PV.ORG_TYPE_TH[r.org_type] || r.org_type}` }));
   }
   const m = ids('organization_member');
   if (m.length) {
@@ -98,6 +101,11 @@ async function describe(c, subjects) {
          JOIN identity.organization o ON o.org_id = m.org_id
         WHERE m.member_id = ANY($1::uuid[]) AND m.status = 'Active' AND m.auth_subject_id IS NOT NULL`, [m],
     )).rows.forEach((r) => out.push({ subject_type: 'organization_member', subject_id: r.id, display_name: r.full_name, detail: `เจ้าหน้าที่ · ${r.org_name}` }));
+  }
+  const mb = ids('member');
+  if (mb.length) {
+    (await c.query(`SELECT member_id AS id, display_name, member_code FROM membership.member WHERE member_id = ANY($1::uuid[]) AND status = 'active'`, [mb]))
+      .rows.forEach((r) => out.push({ subject_type: 'member', subject_id: r.id, display_name: r.display_name, detail: `สมาชิก ${r.member_code} · ยังไม่ได้เปิดบริการ` }));
   }
   const g = ids('government_officer');
   if (g.length) {
@@ -205,9 +213,13 @@ router.post('/otp/request', wrap(async (req, res) => {
   const b = req.body || {};
   const phone = A.normalizePhone(b.phone);
   if (!phone) fail(400, 'invalid_phone');
-  const purpose = b.purpose === 'bind' ? 'bind' : 'login';
+  const purpose = ['bind', 'signup'].includes(b.purpose) ? b.purpose : 'login';
+  // สมัครใหม่ส่ง SMS ถึงเบอร์ที่ไม่รู้จัก — รับเฉพาะมือถือไทย และจำกัดยอดรวมทั้งระบบต่อชั่วโมง (กันยิงให้เสียค่า SMS)
+  if (purpose === 'signup' && !/^\+66[689]\d{8}$/.test(phone)) fail(400, 'invalid_phone');
   const bindSubject = purpose === 'bind' ? bindAuth(req, b) : null;
-  const ip = ipHash(req);
+  // เจ้าหน้าที่พันธมิตรจังหวัดช่วยสมัครหลายคนจากเครื่องเดียว (เช่น วันอบรม): นับต่อพันธมิตรแทนต่อ IP
+  const helper = purpose === 'signup' && b.assisted ? await require('../lib/memberSignup').assistant(req) : null; // eslint-disable-line global-require
+  const ip = helper ? A.hmacHex('ip', `agent:${helper.orgId}`) : ipHash(req);
   const out = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`otp:${phone}`]);
     const r = (await c.query(
@@ -218,9 +230,13 @@ router.post('/otp/request', wrap(async (req, res) => {
     if (r.since != null && r.since < OTP_RESEND_S) fail(429, 'otp_wait', { retry_after: Math.ceil(OTP_RESEND_S - r.since) });
     if (r.hour >= OTP_MAX_PER_PHONE_HOUR) fail(429, 'otp_too_many');
     const ipCount = (await c.query(`SELECT count(*)::int AS n FROM authn.otp_challenge WHERE ip_hash = $1 AND created_at > now() - interval '1 hour'`, [ip])).rows[0].n;
-    if (ipCount >= OTP_MAX_PER_IP_HOUR) fail(429, 'otp_too_many');
+    if (ipCount >= (helper ? OTP_MAX_PER_AGENT_HOUR : OTP_MAX_PER_IP_HOUR)) fail(429, 'otp_too_many');
+    if (purpose === 'signup') {
+      const n = (await c.query(`SELECT count(*)::int AS n FROM authn.otp_challenge WHERE purpose = 'signup' AND created_at > now() - interval '1 hour'`)).rows[0].n;
+      if (n >= SIGNUP_MAX_PER_HOUR) { console.warn(`[otp] signup SMS limit reached (${SIGNUP_MAX_PER_HOUR}/hour)`); fail(429, 'signup_busy'); }
+    }
     // ไม่บอกว่าเบอร์นี้มีบัญชีหรือไม่ (กันการไล่เดาเบอร์) — ถ้าไม่มีบัญชีก็ไม่ส่ง SMS แต่ตอบเหมือนกัน
-    const deliver = purpose === 'bind' || (await findByPhone(c, phone)).length > 0;
+    const deliver = purpose !== 'login' || (await findByPhone(c, phone)).length > 0;
     const id = crypto.randomUUID();
     const code = A.otpCode();
     await c.query(
@@ -281,6 +297,15 @@ router.post('/otp/verify', wrap(async (req, res) => {
       await bindIdentity(c, f, 'phone', ch.phone);
     }
     await touch(c, 'phone', ch.phone);
+    if (ch.purpose === 'signup') {
+      // สมัครสมาชิกใหม่ (routes/membership.js) · เบอร์ที่มีบัญชีอยู่แล้ว = เสนอให้เข้าบัญชีเดิมด้วย
+      const open = found.length ? await describe(c, found.map((x) => ({ type: x.type, id: x.id }))) : [];
+      return {
+        signup_token: A.signAux('signup', { ph: ch.phone, ch: ch.challenge_id }, '30m'), phone_masked: A.maskPhone(ch.phone),
+        person_exists: await require('../lib/memberSignup').personOn(c, open), // eslint-disable-line global-require
+        existing: open.length ? await loginResult(c, open.map((x) => ({ type: x.subject_type, id: x.subject_id })), ['otp']) : null,
+      };
+    }
     return loginResult(c, found, ['otp'], types);
   });
   if (wrong) fail(400, wrong.left > 0 ? 'otp_wrong_code' : 'otp_locked', { attempts_left: Math.max(0, wrong.left) });
@@ -789,4 +814,4 @@ router.use((err, _req, res, next) => {
 });
 
 module.exports = router;
-module.exports.helpers = { describe };
+module.exports.helpers = { describe, findByPhone };

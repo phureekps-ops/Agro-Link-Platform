@@ -155,6 +155,11 @@ function populateProviderDistrictOptions(provinceCode) {
 providerRegionSelect.addEventListener("change", () => {
   populateProviderDistrictOptions(providerRegionSelect.value);
 });
+// จังหวัดจากหน้าเว็บจังหวัด (?region=TH-44 · signup.html ส่งต่อมาเมื่อยังไม่เปิดสมัครด้วย OTP) — ใส่ให้เมื่อช่องจังหวัดแสดง
+orgTypeSelect.addEventListener("change", () => {
+  const r = new URLSearchParams(window.location.search).get("region");
+  if (r && !providerRegionSelect.value) { providerRegionSelect.value = r; populateProviderDistrictOptions(providerRegionSelect.value); }
+});
 
 // Shows/hides + toggles required on the จังหวัด/อำเภอ fields the instant
 // the org_type selection changes, rather than only validating at submit —

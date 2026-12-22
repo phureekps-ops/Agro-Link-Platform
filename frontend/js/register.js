@@ -57,6 +57,11 @@ function populateDistrictOptions(provinceCode) {
 
 // Changing province invalidates whatever district was picked for the old
 // one, so always reset the district select alongside repopulating it.
+// จังหวัดจากหน้าเว็บจังหวัด (?region=TH-44 · signup.html ส่งต่อมาเมื่อยังไม่เปิดสมัครด้วย OTP)
+window.addEventListener("DOMContentLoaded", () => {
+  const r = new URLSearchParams(window.location.search).get("region");
+  if (r && !regionSelect.value) { regionSelect.value = r; populateDistrictOptions(regionSelect.value); }
+});
 regionSelect.addEventListener("change", () => {
   populateDistrictOptions(regionSelect.value);
 });

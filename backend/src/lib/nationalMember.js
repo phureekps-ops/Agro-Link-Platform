@@ -19,8 +19,8 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ไม่มี 0 O 1 I
 const orgTh = (t) => PV.ORG_TYPE_TH[t] || t;
 const actorOf = (s) => `${s.type}:${s.id}`;
 
-async function ready(c) {
-  if (!(await c.query(`SELECT to_regclass('membership.v_member') IS NOT NULL AS ok`)).rows[0].ok) fail(503, 'membership_not_ready');
+async function ready(c, table = 'membership.v_member') {
+  if (!(await c.query('SELECT to_regclass($1) IS NOT NULL AS ok', [table])).rows[0].ok) fail(503, 'membership_not_ready');
 }
 
 /** รายละเอียดบัญชี: ชื่อ ประเภท สถานะ และข้อมูลที่ใช้เทียบว่าเป็นคนเดียวกัน (ไม่ส่งออกหน้าเว็บ) */
@@ -42,6 +42,10 @@ function samePerson(a, b) {
 
 async function memberOf(c, s) {
   await ready(c);
+  if (s.type === 'member') { // สมัครแล้วยังไม่เปิดบริการ (ช่วง 2) · รวมเข้าเลขอื่นแล้ว = ต้องเข้าสู่ระบบใหม่
+    const m = (await c.query(`SELECT * FROM membership.v_member WHERE member_id = $1 AND status = 'active'`, [s.id])).rows[0];
+    return m || fail(401, 'account_not_found');
+  }
   const id = (await c.query('SELECT membership.ensure_member($1, $2) AS id', [s.type, s.id])).rows[0].id;
   if (!id) fail(404, 'subject_not_found');
   return (await c.query('SELECT * FROM membership.v_member WHERE member_id = $1', [id])).rows[0];
@@ -59,7 +63,7 @@ async function consents(c, memberId) {
       ORDER BY p.sort`, [memberId],
   )).rows;
 }
-async function setConsents(c, memberId, answers, by) {
+async function setConsents(c, memberId, answers, by, channel = 'member_page') {
   if (!answers || typeof answers !== 'object' || Array.isArray(answers) || !Object.keys(answers).length) fail(400, 'invalid_input', { field: 'consents' });
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`consent:${memberId}`]);
   const cur = new Map((await consents(c, memberId)).map((x) => [x.purpose, x]));
@@ -70,13 +74,14 @@ async function setConsents(c, memberId, answers, by) {
     // บันทึกเฉพาะเมื่อคำตอบเปลี่ยน หรือยังไม่เคยตอบข้อความรุ่นนี้
     if (p.granted === granted && p.answered_at && !p.outdated) continue;
     // eslint-disable-next-line no-await-in-loop
-    await c.query(`INSERT INTO membership.consent (member_id, purpose, version, granted, channel, given_by) VALUES ($1, $2, $3, $4, 'member_page', $5)`, [memberId, purpose, p.version, granted, by]);
+    await c.query(`INSERT INTO membership.consent (member_id, purpose, version, granted, channel, given_by) VALUES ($1, $2, $3, $4, $5, $6)`, [memberId, purpose, p.version, granted, channel, by]);
   }
   return consents(c, memberId);
 }
 
 // ---------------------------------------------------------------- พิสูจน์ว่าเข้าใช้ได้ทั้งสองบัญชี
 async function createCode(c, s) {
+  if (s.type === 'member') fail(409, 'activate_first');
   await memberOf(c, s);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`linkcode:${actorOf(s)}`]);
   const n = (await c.query(`SELECT count(*)::int AS n FROM membership.link_code WHERE subject_type = $1 AND subject_id = $2 AND created_at > now() - interval '1 hour'`, [s.type, s.id])).rows[0].n;
@@ -110,9 +115,14 @@ async function sameChannel(c, s, amr) {
 /** ผลที่จะเกิดเมื่อเชื่อมบัญชี s กับ o (ยังไม่บันทึก) */
 async function plan(c, s, o) {
   const [ma, mb] = [await memberOf(c, s), await memberOf(c, o)];
-  const [a, b] = [await account(c, s.type, s.id), await account(c, o.type, o.id)];
+  const [a, b] = [s.type === 'member' ? {} : await account(c, s.type, s.id), await account(c, o.type, o.id)];
   if (a.closed || b.closed) fail(409, 'account_closed');
   if (ma.member_id === mb.member_id) fail(409, 'already_linked');
+  if (s.type === 'member') {
+    // เลขที่เพิ่งสมัครยังไม่มีบัญชี → ใช้เลขเดิมของบัญชีอีกฝั่ง (ไม่ต้องเทียบเลขบัตร เพราะเลขใหม่ไม่มีข้อมูลหรือสิทธิ์ใด) · เบอร์ใหม่ไม่ถูกผูกกับบัญชีเดิม
+    if (ma.member_type !== mb.member_type) fail(409, 'activate_first');
+    return { result: 'merge', keep: mb, drop: ma, other: b, otherMember: mb };
+  }
   if (ma.member_type !== mb.member_type) {
     const [person, org] = ma.member_type === 'individual' ? [ma, mb] : [mb, ma];
     const orgAcc = org === ma ? a : b;
@@ -163,6 +173,11 @@ async function link(c, s, o) {
       // eslint-disable-next-line no-await-in-loop
       await c.query(`INSERT INTO membership.consent (member_id, purpose, version, granted, channel, given_by) VALUES ($1, $2, $3, $4, 'merge', $5)`, [keep.member_id, d.purpose, d.version, d.optional ? want : true, by]);
     }
+  }
+  if (s.type === 'member') {
+    await c.query(`INSERT INTO membership.member_business (member_id, code, note) SELECT $2, code, note FROM membership.member_business WHERE member_id = $1 AND removed_at IS NULL ON CONFLICT (member_id, code) DO UPDATE SET removed_at = NULL`, [drop.member_id, keep.member_id]);
+    await c.query('INSERT INTO membership.member_interest (member_id, code) SELECT $2, code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ON CONFLICT (member_id, code) DO UPDATE SET removed_at = NULL', [drop.member_id, keep.member_id]);
+    await c.query(`UPDATE authn.login_identity SET revoked_at = now() WHERE subject_type = 'member' AND subject_id = $1 AND revoked_at IS NULL`, [drop.member_id]);
   }
   await log(c, keep.member_id, 'merged', { from: drop.member_code, proof: o.proof }, by);
   await log(c, drop.member_id, 'merged_away', { into: keep.member_code, proof: o.proof }, by);
@@ -218,4 +233,4 @@ async function managers(c, memberId) {
 }
 const events = async (c, memberId, limit = 50) => (await c.query('SELECT kind, detail, actor, created_at FROM membership.event WHERE member_id = $1 ORDER BY event_id DESC LIMIT $2', [memberId, limit])).rows;
 
-module.exports = { fail, ready, account, publicAccount, memberOf, consents, setConsents, createCode, byCode, sameChannel, plan, planView, link, unlink, links, managers, events, orgTh, actorOf };
+module.exports = { fail, ready, account, log, publicAccount, memberOf, consents, setConsents, createCode, byCode, sameChannel, plan, planView, link, unlink, links, managers, events, orgTh, actorOf };

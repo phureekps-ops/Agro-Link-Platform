@@ -31,7 +31,7 @@ const PAGE_ST = { draft: ["ร่าง (ยังไม่ส่งตรวจ
 const districtName = (code) => { const d = (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).find((x) => x[0] === code); return d ? d[1] : ""; };
 const SITE = new URL("../", window.location.href).href;
 const provinceUrl = (slug) => (["localhost", "127.0.0.1"].includes(window.location.hostname) ? `${SITE}province.html?p=${slug}` : `${SITE}province/${slug}`);
-const joinUrls = (code) => ({ farmer: `${SITE}register.html?ref=${code}`, org: `${SITE}register-provider.html?ref=${code}` });
+const joinUrls = (code) => ({ join: `${SITE}signup.html?ref=${code}`, farmer: `${SITE}register.html?ref=${code}`, org: `${SITE}register-provider.html?ref=${code}` });
 
 let me = null;
 const can = (perm) => Boolean(me && me.me && me.me.perms.includes(perm));
@@ -178,12 +178,12 @@ async function invites() {
     return `<div class="item-card" data-inv="${i.invite_id}">
       <div class="row"><span class="title">${esc(i.label)} · ${esc(i.code)}</span>
         <span class="badge ${i.active ? "status-approved" : "status-declined"}">${i.active ? "ใช้งาน" : "ปิดแล้ว"}</span></div>
-      <div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong> · เกษตรกร ${num(i.farmers)} · องค์กร ${num(i.organizations)} · สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}</div>
+      <div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong> · เกษตรกร ${num(i.farmers)} · องค์กร ${num(i.organizations)}${i.waiting ? ` · ยังไม่เปิดบริการ ${num(i.waiting)}` : ""} · สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
-        <div class="ag-qr" data-qr="${esc(u.farmer)}"></div>
+        <div class="ag-qr" data-qr="${esc(u.join)}"></div>
         <div style="flex:1; min-width:240px;">
-          <div class="detail-line">เกษตรกร: <span class="ag-link">${esc(u.farmer)}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.farmer)}">คัดลอก</button></div>
-          <div class="detail-line">องค์กร/ร้านค้า: <span class="ag-link">${esc(u.org)}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.org)}">คัดลอก</button></div>
+          <div class="detail-line">ลิงก์สมัคร: <span class="ag-link">${esc(u.join)}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.join)}">คัดลอก</button></div>
+          ${i.active && can("invite") ? `<div class="detail-line"><a class="btn btn-ghost btn-sm" href="${esc(u.join)}&amp;assist=1" target="_blank" rel="noopener">ช่วยสมัครสมาชิก</a> <span class="muted">กรอกแทนสมาชิกที่อยู่กับท่าน รหัส OTP ส่งไปที่เบอร์ของสมาชิก</span></div>` : ""}
           ${i.is_default ? '<div class="detail-line muted">ลิงก์ของปุ่มสมัครบนหน้าเว็บจังหวัด</div>'
     : !(d.can_manage_all || i.mine) ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-toggle="${i.invite_id}" data-on="${i.active ? 0 : 1}">${i.active ? "ปิดลิงก์" : "เปิดลิงก์อีกครั้ง"}</button>`}
         </div></div></div>`;

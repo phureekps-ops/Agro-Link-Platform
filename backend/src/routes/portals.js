@@ -13,7 +13,7 @@
  */
 const express = require('express');
 
-const { withSessionContext } = require('../db/pool');
+const { withSessionContext, withServiceRole } = require('../db/pool');
 const { requireAuth, STAFF_ROLE_TO_BUSINESS_ROLES } = require('../middleware/auth');
 
 const PORTALS = {
@@ -115,6 +115,12 @@ router.use(requireAuth);
 router.get('/', async (req, res, next) => {
   const { subjectType, subjectId } = req.subject;
   try {
+    // สมาชิกที่ยังไม่เปิดบริการ (grant_national_member_m2.sql) → หน้าบัญชีสมาชิก
+    if (subjectType === 'member') {
+      const m = await withServiceRole(async (c) => (await c.query(`SELECT display_name FROM membership.member WHERE member_id = $1 AND status = 'active'`, [subjectId])).rows[0]);
+      return res.json({ subject_type: subjectType, display_name: m ? m.display_name : null, org_name: null, kyb_status: null, org_type: null, no_portal_type: false,
+        portals: m ? [{ key: 'member', status: 'ready', name_th: 'บัญชีสมาชิก', desc_th: 'เลขสมาชิกและการเปิดบริการ', icon: '🪪', url: 'member.html', storage_key: 'agrolink_member_session' }] : [] });
+    }
     const result = await withSessionContext(subjectType, subjectId, async (c) => {
       if (subjectType === 'farmer') {
         const f = (await c.query('SELECT full_name FROM identity.farmer WHERE farmer_id = $1', [subjectId])).rows[0];
