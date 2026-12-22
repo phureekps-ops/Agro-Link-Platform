@@ -33,6 +33,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "transport-overview": "งานขนส่งทุกระบบ & ตรวจรถ",
   "truck-queues": "คิวรถ",
   hubs: "ศูนย์รับส่งสินค้าและรวมเที่ยว",
+  borders: "ด่านและงานข้ามแดน",
   "equipment-returns": "คืนตู้และหาง",
   "transport-routes": "เส้นทางประจำ",
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",

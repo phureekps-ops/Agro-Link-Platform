@@ -102,6 +102,7 @@
           <button type="button" class="logistics-nav-item" data-page="rfq">📢 ประกาศงานขนส่ง / เสนอราคา</button>
           <button type="button" class="logistics-nav-item" data-page="gb-transport">📦 ประมูลรวมออเดอร์ (เสนอค่าขนส่ง) <span id="gbTransportBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
           <button type="button" class="logistics-nav-item" data-page="transport-jobs">🚚 งานเรียกรถ (Transport Network) <span id="tnJobsBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
+          <button type="button" class="logistics-nav-item" data-page="backhaul">↩️ หางานเที่ยวกลับ</button>
           <button type="button" class="logistics-nav-item" data-page="empty-legs">🔄 รถเที่ยวเปล่า</button>
         </div>
       </nav>
@@ -170,6 +171,7 @@
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">หัวลากอยู่ในทะเบียนรถ (ลักษณะตัวถัง “หัวลาก”) · หางและตู้ลงทะเบียนที่นี่ แล้วจับคู่ตอนจัดรถให้งาน — ชิ้นใดติดงาน ระบบไม่จองทั้งชุด · ตู้และหางที่ต้องคืนอยู่ในรายการจนกว่าจะมีใบรับคืน</p>
         <div id="rigReturns"></div>
         <div id="rigEquipment"><div class="loading-line">กำลังโหลด…</div></div>
+        <div id="borderPermits"></div>
       </div>
 
       <div class="logistics-page" data-page-content="hub" style="display:none;">
@@ -441,6 +443,12 @@
         <div id="tnJobsPage"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="logistics-page" data-page-content="backhaul" style="display:none;">
+        <div class="section-title">↩️ หางานเที่ยวกลับ</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">บอกว่ารถจะว่างที่ไหนเมื่อไร ระบบเทียบการวิ่งเปล่ากับการแวะรับงาน หักค่าวิ่งเพิ่ม ค่ารอ และค่าเปลี่ยนอุปกรณ์ · งานที่ทำให้พลาดนัดด่าน กำหนดคืนตู้ หรืองานถัดไป ถูกตัดออกแม้ราคาสูงกว่า</p>
+        <div id="backhaulPage"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="logistics-page" data-page-content="empty-legs" style="display:none;">
     <div class="section-title">🔄 รถเที่ยวเปล่า</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
@@ -509,6 +517,7 @@
   <script src="../js/transport-file.js"></script>
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
+  <script src="../js/border-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ระบบขนส่งรวม ช่วง 6) — บัญชีองค์กรและเจ้าหน้าที่ศูนย์
@@ -521,14 +530,15 @@
   <script>
     // หาง ตู้ และการคืน (ระบบขนส่งรวม ช่วง 7)
     (function () {
-      let r = null; let q = null; const cfg = { api: AgroLinkLogisticsAPI, toast };
+      let r = null; let q = null; let p = null; const cfg = { api: AgroLinkLogisticsAPI, toast };
       document.querySelectorAll('[data-page="equipment"]').forEach((b) => b.addEventListener("click", () => {
-        if (r) { r.load(); q.load(); return; }
-        r = AgroLinkRig.returns(document.getElementById("rigReturns"), { ...cfg, onChange: () => q && q.load() }); q = AgroLinkRig.equipment(document.getElementById("rigEquipment"), cfg);
+        if (r) { r.load(); q.load(); p.load(); return; }
+        r = AgroLinkRig.returns(document.getElementById("rigReturns"), { ...cfg, onChange: () => q && q.load() }); q = AgroLinkRig.equipment(document.getElementById("rigEquipment"), cfg); p = AgroLinkBorder.permits(document.getElementById("borderPermits"), cfg);
       }));
     }());
   </script>
   <script src="js/transport-jobs.js"></script>
+  <script src="js/backhaul.js"></script>
   <script src="js/truck-queues.js"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js"></script>

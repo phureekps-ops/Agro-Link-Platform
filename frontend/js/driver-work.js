@@ -13,7 +13,8 @@
   const STAGE = { pickup: "รับสินค้า", delivery: "ส่งสินค้า", handover: "ถ่ายของให้รถอีกคัน" };
   const ERR = { invalid_driver_link: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากบริษัทขนส่ง", invalid_transition: "สถานะงานเปลี่ยนไปแล้ว", work_not_assigned: "งานนี้ไม่ได้มอบหมายให้ท่านแล้ว", work_handed_over: "งานนี้ส่งต่อให้รถคันอื่นแล้ว", event_too_old: "เก็บไว้เกิน 48 ชั่วโมง ส่งไม่ได้", delivery_proof_required: "ต้องถ่ายรูปหรือลงลายเซ็นตอนส่งก่อน",
     dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว",
-    equipment_mismatch: "เลขหัว/หาง/ตู้ไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", seal_mismatch: "เลขซีลไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", rig_not_ready: "บริษัทยังไม่ได้ระบุหางหรือตู้", scan_required: "กรอกเลขหางและเลขตู้", seal_required: "กรอกเลขซีล", temp_required: "กรอกอุณหภูมิในตู้", release_required: "ลานยังไม่ได้ตรวจปล่อย — แจ้งเจ้าหน้าที่ลาน", transfer_pending: "ส่งคำขอฝากไปแล้ว รอลานยืนยัน", custody_required: "งานนี้จบเมื่อลานยืนยันรับฝาก", slot_not_found: "ไม่พบช่องจอดนี้ในลาน" };
+    equipment_mismatch: "เลขหัว/หาง/ตู้ไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", seal_mismatch: "เลขซีลไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", rig_not_ready: "บริษัทยังไม่ได้ระบุหางหรือตู้", scan_required: "กรอกเลขหางและเลขตู้", seal_required: "กรอกเลขซีล", temp_required: "กรอกอุณหภูมิในตู้", release_required: "ลานยังไม่ได้ตรวจปล่อย — แจ้งเจ้าหน้าที่ลาน", transfer_pending: "ส่งคำขอฝากไปแล้ว รอลานยืนยัน", custody_required: "งานนี้จบเมื่อลานยืนยันรับฝาก", slot_not_found: "ไม่พบช่องจอดนี้ในลาน",
+    not_released: "ด่านยังไม่ปล่อยสินค้า — ยังรับสินค้าไม่ได้", handover_name_required: "กรอกชื่อคนขับ/ผู้แทนฝั่งลาว", both_signatures_required: "ต้องลงลายเซ็นครบทั้งสองฝ่าย" };
   let D = null; let OUT = []; let FAILED = []; let openId = null; let form = null; let sending = false; let dead = false; let files = []; let sign = null; let watchId = null; let points = []; let gps = ""; let lastPt = 0; let wake = null;
 
   // ---------------------------------------------------------------- ที่เก็บในเครื่อง
@@ -109,10 +110,10 @@
       ${done || (w.multi && !w.origin.handover && w.status !== "assigned") || (w.multi && w.status === "in_transit") ? "" : `<div style="margin-top:12px;"><div class="dw-h">📍 ${w.origin.handover ? "จุดนัดถ่ายสินค้าจากรถเดิม" : "จุดรับสินค้า"}</div>${place(w.origin)}</div>`}
       ${w.multi ? `${w.multi.on_board ? `<div class="dw-pill go" style="white-space:normal; margin-top:8px;">🚛 อยู่บนรถ ${num(w.multi.on_board)} ${esc(w.multi.unit || "")}</div>${w.multi.lots.length > 1 ? `<div class="dw-h">${w.multi.lots.map((l) => `${esc(l.product)} ${num(l.on_board)}`).join(" · ")}</div>` : ""}` : ""}${w.stops.map((s) => multiStop(w, s, done)).join("")}` : single ? `<div style="margin-top:12px;"><div class="dw-h">🏁 จุดส่งสินค้า</div>${done ? esc(w.stops[0].name || w.stops[0].province || "") : place(w.stops[0])}</div>` : w.stops.map((s) => `<div class="dw-stop"><div style="display:flex; justify-content:space-between;"><strong>จุดที่ ${s.seq} · ${num(s.quantity)} ${esc(s.quantity_unit || "")}</strong>${pill(s.status)}</div>${place(s)}<div class="dw-h">นัด ${esc(dt(s.planned_arrival_at))}${s.received_by ? ` · ผู้รับ ${esc(s.received_by)}` : ""}</div>
           <div class="dw-row">${s.next.includes("arrived") ? `<button class="dw-btn" data-go="arrived" data-w="${w.id}" data-s="${s.stop_id}">ถึงจุดนี้แล้ว</button>` : ""}${s.next.includes("delivered") ? `<button class="dw-btn" data-form="delivery" data-w="${w.id}" data-s="${s.stop_id}">📷 ส่งของที่จุดนี้</button>` : ""}${s.next.includes("failed") ? `<button class="dw-btn" data-form="failed" data-w="${w.id}" data-s="${s.stop_id}">ส่งไม่ได้</button>` : ""}</div></div>`).join("")}
-      ${rigInfo(w, done)}
+      ${borderInfo(w, done)}${rigInfo(w, done)}
       ${start && !p1 ? `<button class="dw-act sub" data-form="pickup" data-w="${w.id}">📷 ถ่ายรูปตอนรับสินค้า</button>` : ""}
-      ${w.multi && w.next.some((n) => n.status === "picked_up") && !w.origin.handover ? `<button class="dw-act sub" data-form="short" data-w="${w.id}" data-s="${esc((w.stops.find((s) => s.first) || {}).stop_id || "")}">ขึ้นของไม่ครบตามแผน</button>` : ""}
-      ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : w.rig && n.status === "picked_up" ? `<button class="dw-act" data-form="hook" data-w="${w.id}">✅ ${w.rig.returning ? "รับหาง/ตู้ขึ้นหัวลาก" : "รับชุดรถ + ตรวจซีล"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
+      ${w.multi && w.next.some((n) => n.status === "picked_up") && !w.origin.handover && !w.border && !w.rig ? `<button class="dw-act sub" data-form="short" data-w="${w.id}" data-s="${esc((w.stops.find((s) => s.first) || {}).stop_id || "")}">ขึ้นของไม่ครบตามแผน</button>` : ""}
+      ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : waiting(w) && n.status === "picked_up" ? '<button class="dw-act" disabled style="opacity:.55;">⏳ รอด่านปล่อยสินค้าก่อนจึงรับได้</button>' : !w.rig && n.status === "picked_up" && needSign(w, "import") ? `<button class="dw-act" data-form="border" data-w="${w.id}">✍️ รับสินค้าจากรถฝั่งลาว</button>` : w.rig && n.status === "picked_up" ? `<button class="dw-act" data-form="hook" data-w="${w.id}">✅ ${w.rig.returning ? "รับหาง/ตู้ขึ้นหัวลาก" : "รับชุดรถ + ตรวจซีล"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
       ${w.proofs.length ? `<div class="dw-h" style="margin-top:10px;">หลักฐานที่บันทึก: ${w.proofs.map((p) => `${STAGE[p.stage]} ${p.count} ไฟล์${p.wait ? " (รอส่ง)" : ""}`).join(" · ")}</div>` : ""}
       ${done ? "" : `<button class="dw-act warn" data-form="incident" data-w="${w.id}">⚠️ แจ้งเหตุขัดข้อง</button>`}${w.backup_open ? `<button class="dw-act sub" data-form="handover" data-w="${w.id}">📷 ถ่ายรูปตอนถ่ายของให้รถอีกคัน</button>` : ""}`;
   }
@@ -136,6 +137,19 @@
       ${done || !s.next.length ? "" : `<div class="dw-row">${s.next.includes("arrived") ? b('data-go="arrived"', "ถึงจุดนี้แล้ว") : ""}${s.next.includes("loaded") ? b('data-form="load"', "📦 รับของขึ้นรถ", true) : ""}${s.next.includes("delivered") ? b('data-form="delivery"', "📷 ส่งของที่จุดนี้", true) : ""}${s.next.includes("failed") ? b('data-form="failed"', "ส่งไม่ได้") : ""}</div>`}</div>`;
   }
   /** ช่องกรอกยอดจริงรายล็อต */
+  /** งานข้ามแดน (ช่วง 8): สถานะด่าน และช่องส่งมอบสองฝ่าย */
+  function borderInfo(w, done) {
+    const b = w.border; if (!b) return ""; const l = b.foreign_leg || {}; const ST2 = { pending: ["wait", "⏳ รอด่านปล่อยสินค้า"], held: ["bad", "⛔ ถูกกักที่ด่าน"], released: ["go", "🟢 ด่านปล่อยแล้ว"] }[b.release_status];
+    return `<div class="dw-stop"><strong>🛃 ${esc(b.direction_th)} ${esc(b.name)}</strong>${b.direction === "import" ? `<div class="dw-pill ${ST2[0]}" style="white-space:normal; margin-top:6px;">${ST2[1]}${b.release_status === "released" ? ` เลข ${esc(b.release_ref || "")}` : b.expected_at ? ` คาดว่า ${esc(dt(b.expected_at))}` : ""}${b.hold_reason ? ` — ${esc(b.hold_reason)}` : ""}</div>` : `<div>ต้องถึงด่านภายใน <strong>${esc(dt(b.cutoff_at))}</strong></div>`}${b.doc_ref ? `<div class="dw-h">เอกสาร ${esc(b.doc_ref)}</div>` : ""}${l.driver_name || l.plate || l.phone ? `<div class="dw-h">รถฝั่งลาว: ${[l.carrier_name, l.driver_name, l.plate].filter(Boolean).map(esc).join(" · ")}${l.phone ? ` <a href="tel:${esc(l.phone)}">${esc(l.phone)}</a>` : ""}</div>` : ""}${b.handed && !done ? '<div class="dw-pill go" style="margin-top:6px;">✍️ ส่งมอบที่ด่านแล้ว</div>' : ""}</div>`;
+  }
+  const needSign = (w, dir) => Boolean(w.border && w.border.need_handover && w.border.direction === dir);
+  const waiting = (w) => Boolean(w.border && w.border.direction === "import" && w.border.release_status !== "released");
+  const signBox = (id, t) => `<label>ลายเซ็น${t}</label><canvas class="dw-sign" data-bsign="${id}" aria-label="ช่องลงลายเซ็น${t}"></canvas><button type="button" class="dw-btn" data-bclr="${id}" style="margin-top:6px;">ล้าง</button>`;
+  const borderBlock = (w, seal) => { const imp = w.border.direction === "import"; const l = w.border.foreign_leg || {}; return `<div style="border-top:1px solid #e5e7eb; margin-top:14px; padding-top:8px;"><strong>${imp ? "รับสินค้าจากรถฝั่งลาว" : "ส่งมอบให้รถฝั่งลาว"}</strong><label>ชื่อคนขับ/ผู้แทนฝั่งลาว</label><input name="b_name" required maxlength="120" value="${esc(l.driver_name || "")}"><label>ทะเบียนรถฝั่งลาว</label><input name="b_plate" maxlength="40" value="${esc(l.plate || "")}">${seal ? `<label>เลขซีลที่เห็นจริง${w.border.has_seal ? "" : " (ถ้ามี)"}</label><input name="b_seal" maxlength="60" autocomplete="off"${w.border.has_seal ? " required" : ""}>` : ""}${signBox("from", imp ? "ผู้ส่ง (ฝั่งลาว)" : "ผู้ส่ง (ท่าน)")}${signBox("to", imp ? "ผู้รับ (ท่าน)" : "ผู้รับ (ฝั่งลาว)")}</div>`; };
+  let bsign = {};
+  function armPads() { bsign = {}; el.querySelectorAll("[data-bsign]").forEach((c) => { signature(c, el.querySelector(`[data-bclr="${c.dataset.bsign}"]`), (x) => { bsign[c.dataset.bsign] = x; }); }); }
+  /** ข้อมูลส่งมอบจากฟอร์ม · null = ยังลงนามไม่ครบ */
+  const handoverOf = (v) => (bsign.from && bsign.to ? { name: v.b_name, plate: v.b_plate, seal_no: v.b_seal || v.seal_no, sign_from: bsign.from.toDataURL("image/png"), sign_to: bsign.to.toDataURL("image/png") } : null);
   const lotInputs = (s, load) => s.lots.map((l) => `<div style="border-top:1px solid #e5e7eb; margin-top:10px; padding-top:6px;"><strong>${esc(l.product)}</strong> <span class="dw-h">${esc(l.lot_no)}${l.owner_name ? ` · ${esc(l.owner_name)}` : ""} · แผน ${num(l.planned)} ${esc(l.unit)}</span><div class="dw-row">${numIn(`g_${l.lot_id}`, load ? "ขึ้นรถจริง" : "รับดี", l.planned)}${load ? "" : numIn(`d_${l.lot_id}`, "เสียหาย") + numIn(`r_${l.lot_id}`, "ปฏิเสธรับ") + numIn(`m_${l.lot_id}`, "ขาด")}</div></div>`).join("");
   /** ตรวจยอดก่อนบันทึก (ใช้ได้เมื่อไม่มีสัญญาณ) · คืนข้อความเมื่อไม่ผ่าน */
   function readLots(s, v, load) {
@@ -154,13 +168,15 @@
   }
   const numIn = (n, l, v = "") => `<div><label>${l}</label><input name="${n}" type="number" min="0" step="0.001" inputmode="decimal" value="${esc(v)}"></div>`;
   function showForm() {
-    const w = works().find((x) => x.id === form.w); if (!w) { form = null; render(); return; } const s = form.s && w.stops.find((x) => x.stop_id === form.s); const k = form.kind; const inc = k === "incident"; const deliver = k === "delivery";
+    const w = works().find((x) => x.id === form.w); if (!w) { form = null; render(); return; } const s = form.s && w.stops.find((x) => x.stop_id === form.s); const k = form.kind; const inc = k === "incident"; const deliver = k === "delivery"; const out = deliver && needSign(w, "export") && (!s || !w.multi || s.seq === w.stops[w.stops.length - 1].seq);
+    if (k === "border") { el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">รับสินค้าที่ด่าน</div><div class="dw-h">${esc(w.ref_no)}</div>${borderBlock(w, true)}<button class="dw-act">ตรวจครบแล้ว — รับสินค้า</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`; files = []; sign = null; window.scrollTo(0, 0); armPads(); return; }
     if (["hook", "drop"].includes(k)) {
       const r = w.rig; const seal = r.container && !r.returning; el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">${k === "drop" ? "ฝากหาง/ตู้ที่ลาน" : "รับชุดรถ"}</div><div class="dw-h">${esc(w.ref_no)} · หัวลาก ${esc(w.plate || "")}${k === "drop" && r.drop ? ` · ${esc(r.drop.name)}` : ""}</div><div style="margin-top:8px;">อ่านเลขจากของจริงแล้วกรอก ระบบเทียบกับใบงานให้</div>
         <label>ทะเบียนหาง</label><input name="trailer" required maxlength="40" autocomplete="off">${r.container ? '<label>เลขตู้</label><input name="container" required maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="ABCU1234567">' : ""}${seal ? '<label>เลขซีล</label><input name="seal_no" required maxlength="60" autocomplete="off">' : ""}${r.reefer && !r.returning ? '<label>🌡 อุณหภูมิในตู้ (°C)</label><input name="temp_c" type="number" step="0.1" inputmode="decimal" required>' : ""}
         ${k === "drop" ? `<label>ช่องจอด (ถ้าทราบ)</label><input name="slot" maxlength="20" value="${esc((r.drop && r.drop.slot) || "")}"><label>สภาพหาง/ตู้</label><input name="condition" maxlength="300" placeholder="เช่น ปกติ ไม่มีรอย"><label>รูปหาง ตู้ และซีล</label><label class="dw-act sub" style="text-align:center; margin:0;">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" multiple id="pic" style="display:none;"></label><div class="dw-pics" id="pics"></div>` : ""}
+        ${k === "hook" && needSign(w, "import") ? borderBlock(w, false) : ""}
         <div role="alert" id="wrong" style="color:#b42318; font-weight:600; margin-top:8px;"></div><button class="dw-act">${k === "drop" ? "ขอให้ลานยืนยัน" : "ตรงแล้ว — รับขึ้นรถ"}</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
-      files = []; sign = null; window.scrollTo(0, 0); return;
+      files = []; sign = null; window.scrollTo(0, 0); armPads(); return;
     }
     if (["load", "short"].includes(k)) {
       el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">รับของขึ้นรถ</div><div class="dw-h">${esc(w.ref_no)} · จุดที่ ${s.seq} ${esc(s.name || "")}</div>${lotInputs(s, true)}<button class="dw-act">บันทึก + รับสินค้าแล้ว</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
@@ -173,15 +189,15 @@
       ${!inc && k !== "failed" ? `<label>${k === "pickup" ? "ชื่อผู้ส่งมอบ" : k === "handover" ? "ชื่อคนขับรถใหม่" : "ชื่อผู้รับสินค้า"}</label><input name="person_name" maxlength="120" ${s ? "required" : ""}>
         ${deliver && s && s.lots ? `<details style="margin-top:10px;" open><summary>จำนวนที่ส่งจริง</summary>${lotInputs(s, false)}</details><details style="margin-top:10px;"><summary>เลขซีล (ถ้ามีการเปิดตู้)</summary><div class="dw-row"><div><label>ซีลเดิม</label><input name="seal_open" maxlength="60"></div><div><label>ซีลใหม่</label><input name="seal_close" maxlength="60"></div></div></details>` : deliver ? `<details style="margin-top:10px;" ${s ? "open" : ""}><summary>จำนวนไม่ครบ/เสียหาย</summary><div class="dw-row">${numIn("qty_good", "รับดี", s ? s.quantity : "")}${numIn("qty_damaged", "เสียหาย")}${numIn("qty_rejected", "ปฏิเสธรับ")}${numIn("qty_missing", "ขาด")}</div></details>` : ""}
         ${w.reefer ? '<label>🌡 อุณหภูมิในตู้ (°C)</label><input name="temp_c" type="number" step="0.1" inputmode="decimal">' : ""}<label>หมายเหตุ</label><input name="note" maxlength="300">
-        <label>ลายเซ็น${k === "pickup" ? "ผู้ส่งมอบ" : "ผู้รับ"}</label><canvas class="dw-sign" id="sign" aria-label="ช่องลงลายเซ็น"></canvas><button type="button" class="dw-btn" id="clr" style="margin-top:6px;">ล้างลายเซ็น</button>` : ""}
-      <button class="dw-act">${inc ? "ส่งแจ้งเหตุ" : deliver ? (w.kind === "procurement_trip" ? "บันทึก + ถึงปลายทาง" : "บันทึก + ส่งถึงแล้ว") : "บันทึก"}</button>${deliver && !D.require_delivery_proof && !s ? '<button type="button" class="dw-act sub" data-skip>แจ้งส่งถึงโดยไม่แนบหลักฐาน</button>' : ""}<button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
-    files = []; sign = null; window.scrollTo(0, 0); const c = document.getElementById("sign"); if (c) signature(c);
+        ${out ? borderBlock(w, true) : `<label>ลายเซ็น${k === "pickup" ? "ผู้ส่งมอบ" : "ผู้รับ"}</label><canvas class="dw-sign" id="sign" aria-label="ช่องลงลายเซ็น"></canvas><button type="button" class="dw-btn" id="clr" style="margin-top:6px;">ล้างลายเซ็น</button>`}` : ""}
+      <button class="dw-act">${inc ? "ส่งแจ้งเหตุ" : deliver ? (w.kind === "procurement_trip" ? "บันทึก + ถึงปลายทาง" : "บันทึก + ส่งถึงแล้ว") : "บันทึก"}</button>${deliver && !D.require_delivery_proof && !s && !out ? '<button type="button" class="dw-act sub" data-skip>แจ้งส่งถึงโดยไม่แนบหลักฐาน</button>' : ""}<button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
+    files = []; sign = null; window.scrollTo(0, 0); const c = document.getElementById("sign"); if (c) signature(c); armPads();
   }
-  function signature(c) {
+  function signature(c, clr = document.getElementById("clr"), set = (x) => { sign = x; }) {
     const r = c.getBoundingClientRect(); c.width = Math.round(r.width * 2); c.height = Math.round(r.height * 2); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#111"; let on = false;
     const at = (e) => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) * 2, (e.clientY - b.top) * 2]; };
-    c.onpointerdown = (e) => { on = true; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...at(e)); }; c.onpointermove = (e) => { if (on) { g.lineTo(...at(e)); g.stroke(); sign = c; } }; c.onpointerup = c.onpointercancel = () => { on = false; };
-    document.getElementById("clr").onclick = () => { g.fillRect(0, 0, c.width, c.height); sign = null; };
+    c.onpointerdown = (e) => { on = true; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...at(e)); }; c.onpointermove = (e) => { if (on) { g.lineTo(...at(e)); g.stroke(); set(c); } }; c.onpointerup = c.onpointercancel = () => { on = false; };
+    clr.onclick = () => { g.fillRect(0, 0, c.width, c.height); set(null); };
   }
   /** ย่อรูปให้ด้านยาวไม่เกิน 1280 พิกเซล */
   async function shrink(file) {
@@ -192,12 +208,14 @@
   async function finish(msg) { form = null; render(); status(); toast(navigator.onLine ? msg : "เก็บไว้ในเครื่องแล้ว — ส่งเองเมื่อมีสัญญาณ"); flush(); }
   async function submit(f, skip) {
     const w = works().find((x) => x.id === form.w); const v = Object.fromEntries(new FormData(f)); const k = form.kind; const s = form.s && w.stops.find((x) => x.stop_id === form.s); const pics = files.map((data) => ({ kind: "photo", data })); if (sign) pics.push({ kind: "signature", data: sign.toDataURL("image/png") });
-    if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length) { toast(ERR.photo_or_signature_required, true); return; }
+    const hand = el.querySelector("[data-bsign]") ? handoverOf(v) : undefined; if (hand === null) { toast(ERR.both_signatures_required, true); return; }
+    if (k === "border") { f.querySelectorAll("button").forEach((b) => { b.disabled = true; }); await add(w, "status", { status: "picked_up", handover: hand }); await finish("บันทึกแล้ว"); return; }
+    if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length && !hand) { toast(ERR.photo_or_signature_required, true); return; }
     if (["hook", "drop"].includes(k)) {
       const bad = rigWrong(w.rig, v); if (bad && !form.sure) { form.sure = true; document.getElementById("wrong").textContent = `${bad} — ตรวจอีกครั้ง ถ้าของจริงเป็นเลขนี้ กดปุ่มอีกครั้งเพื่อแจ้งว่าเลขไม่ตรง (งานจะหยุดรอบริษัท)`; return; }
       if (k === "drop" && !pics.length) { toast("ถ่ายรูปหาง ตู้ และซีลก่อน", true); return; }
       f.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-      if (k === "drop") { await add(w, "drop", { ...v, tractor: w.plate, files: pics }); await finish("ส่งคำขอแล้ว — รอเจ้าหน้าที่ลานยืนยันก่อนปลดหัว"); } else { await add(w, "status", { status: "picked_up", rig: { ...v, tractor: w.plate }, ...(bad ? { mismatch: true } : {}) }); await finish(bad ? "แจ้งเลขไม่ตรงแล้ว" : "บันทึกแล้ว"); } return;
+      if (k === "drop") { await add(w, "drop", { ...v, tractor: w.plate, files: pics }); await finish("ส่งคำขอแล้ว — รอเจ้าหน้าที่ลานยืนยันก่อนปลดหัว"); } else { await add(w, "status", { status: "picked_up", rig: { ...v, tractor: w.plate }, handover: hand, ...(bad ? { mismatch: true } : {}) }); await finish(bad ? "แจ้งเลขไม่ตรงแล้ว" : "บันทึกแล้ว"); } return;
     }
     if (k === "incident" && v.code === "other" && v.detail.trim().length < 3) { toast(ERR.detail_required, true); return; }
     let real = null; if (s && s.lots && ["load", "short", "delivery"].includes(k)) { real = readLots(s, v, k !== "delivery"); if (real.error) { toast(real.error, true); return; } }
@@ -207,12 +225,13 @@
     const pt = skip ? {} : await here();
     if (k === "incident") { await add(w, "incident", { code: v.code, detail: v.detail, files: pics, ...pt }); await finish("แจ้งเหตุแล้ว — ผู้ว่าจ้างและบริษัทขนส่งได้รับข้อความ"); return; }
     if (k === "failed") { await add(w, "status", { status: "failed", stop_id: form.s, note: v.note }); await finish("บันทึกแล้ว"); return; }
+    if (hand && !pics.length) pics.push({ kind: "signature", data: hand.sign_to });
     if (!skip) await add(w, "proof", { stage: k, stop_id: k === "delivery" && s ? s.stop_id : undefined, person_name: v.person_name, qty_good: v.qty_good, qty_damaged: v.qty_damaged, qty_rejected: v.qty_rejected, qty_missing: v.qty_missing, note: [v.temp_c ? `อุณหภูมิ ${v.temp_c}°C` : "", v.note].filter(Boolean).join(" · "), files: pics, ...pt });
     if (k === "delivery") {
       const bad = ["qty_damaged", "qty_rejected", "qty_missing"].reduce((a, x) => a + Number(v[x] || 0), 0);
-      if (real) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, lots: real.lots, note: v.note, seal_open: v.seal_open, seal_close: v.seal_close });
+      if (real) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, lots: real.lots, note: v.note, seal_open: v.seal_open, seal_close: v.seal_close, handover: hand });
       else if (s) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, delivered_qty: v.qty_good === "" ? Math.max(0, s.quantity - bad) : Math.min(s.quantity, Number(v.qty_good)), note: v.note });
-      else await add(w, "status", { status: w.kind === "procurement_trip" ? "arrived" : "delivered", note: v.note, temp_c: v.temp_c });
+      else await add(w, "status", { status: w.kind === "procurement_trip" ? "arrived" : "delivered", note: v.note, temp_c: v.temp_c, handover: hand });
     }
     await finish(k === "delivery" ? "บันทึกส่งถึงแล้ว — ขอบคุณครับ" : "บันทึกหลักฐานแล้ว");
   }

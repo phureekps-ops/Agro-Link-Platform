@@ -288,6 +288,8 @@ app.use('/transport-network', require('./routes/transportBackup'));
 app.use('/transport-network', require('./routes/hub').open);
 app.use('/hub', require('./routes/hub').owner);
 app.use('/admin/hubs', require('./routes/hub').admin);
+app.use('/transport-network', require('./routes/border'));   // งานข้ามแดน (LG8)
+app.use('/admin/borders', require('./routes/border').admin);
 app.use('/transport-network', require('./routes/rig'));   // หาง ตู้ และภาระคืน (LG7)
 app.use('/admin/returns', require('./routes/rig').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
@@ -421,6 +423,7 @@ app.use('/dairy-iot', dairyIotRouter);
 app.use('/dairy-gov', dairyGovRouter);
 app.use('/dairy-public', dairyPublicRouter);
 // ระบบขนส่งรวม ช่วง 1 (LG1): ปฏิทินรถ/คนขับ เอกสาร ช่วงไม่ว่าง — ก่อน logisticsRouter
+app.use('/logistics/backhaul', require('./routes/backhaul'));   // งานเที่ยวกลับ (LG8)
 app.use('/logistics', require('./routes/logisticsTeam'));
 app.use('/logistics', require('./routes/transportBackup').carrier);
 app.use('/logistics/queues', require('./routes/truckQueue').carrier);

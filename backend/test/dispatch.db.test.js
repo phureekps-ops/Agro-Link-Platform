@@ -295,7 +295,7 @@ test('ระบบขนส่งรวม ช่วง 4: จัดสรรง
     v = await call(ADMIN, 'POST', '/admin/transport-demo/setup', {}, 201);
     assert.equal(v.trucks.length, 8);
     assert.equal(v.trucks.find((z) => z.license_plate === 'ดม-2001').queues, 5, 'รถคันเดียวอยู่ 5 คิว (O3)');
-    for (const s of [...v.scenarios, v.scenarios.find((z) => z.key === 'dropyard')]) {   // ปลดหัว: รันซ้ำได้ (คืนหาง/ตู้ตัวอย่างก่อน)
+    for (const s of [...v.scenarios, ...['dropyard', 'border', 'backhaul'].map((k) => v.scenarios.find((z) => z.key === k))]) {   // ปลดหัว ข้ามแดน: รันซ้ำได้ (คืนหาง/ตู้ตัวอย่างก่อน)
       const r = await call(ADMIN, 'POST', `/admin/transport-demo/scenarios/${s.key}`, {}, 201);
       if (process.env.DAIRY_TEST_VERBOSE) console.log(s.key, r.log);
       assert.ok(r.log.length >= 2, s.key);

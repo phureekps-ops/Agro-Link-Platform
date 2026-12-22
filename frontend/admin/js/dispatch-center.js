@@ -6,7 +6,7 @@
   const API = AgroLinkAdminAPI; const Q = window.AgroLinkTruckQueue; const { esc, num, dt, L } = Q;
   const WF = window.AgroLinkWorkFile; const AB = "/admin/work-control"; let C = null; let RULE = null; let PF = null;
   let tab = "live"; let jobId = null; let demo = false; let D = null; let S = null; let T = null; let RESULT = null; let seq = 0; let picked = "";
-  const BLOCK = { vehicle_inactive: "ปิดใช้งานรถ", vehicle_suspended: "ทีมงานระงับรถ", vehicle_not_verified: "ยังไม่ตรวจเอกสารรถ", membership_required: "ไม่เป็นสมาชิกผู้ขนส่ง/รถยังไม่ชำระ", fee_overdue: "ค้างค่าธรรมเนียม", not_tractor: "ไม่ใช่หัวลาก", tractor_only: "เป็นหัวลาก ไม่มีหาง", class_unknown: "ไม่ระบุขนาดรถ", class_too_small: "รถเล็กกว่าที่ขอ",
+  const BLOCK = { vehicle_inactive: "ปิดใช้งานรถ", vehicle_suspended: "ทีมงานระงับรถ", vehicle_not_verified: "ยังไม่ตรวจเอกสารรถ", membership_required: "ไม่เป็นสมาชิกผู้ขนส่ง/รถยังไม่ชำระ", fee_overdue: "ค้างค่าธรรมเนียม", no_border_permit: "ไม่มีสิทธิ์ข้ามแดน", not_tractor: "ไม่ใช่หัวลาก", tractor_only: "เป็นหัวลาก ไม่มีหาง", class_unknown: "ไม่ระบุขนาดรถ", class_too_small: "รถเล็กกว่าที่ขอ",
     capacity_unknown: "ไม่ระบุความจุ", over_capacity: "น้ำหนักเกินความจุ", not_refrigerated: "ไม่ใช่รถเย็น", insurance_expired: "ประกันหมดอายุ", registration_expired: "ทะเบียน/ภาษีหมดอายุ", busy: "ติดงานช่วงเวลานี้", route_daily_limit: "เส้นทางครบจำนวนเที่ยวต่อวัน", day_off: "ไม่ใช่วันของรถคันนี้", out_of_period: "นอกช่วงสัญญา",
     queue_unavailable: "ปิดรับงานในคิว", queue_closed_day: "คิวไม่เปิดวันนั้น", queue_closed_hours: "นอกเวลาเปิดคิว", replaced_truck: "รถ/ผู้ขนส่งที่ขอเปลี่ยน" };
   const FACTOR = { route: "ตรงเส้นทาง", ready: "ว่างไม่กระชั้น", distance: "ใกล้ต้นทาง", capacity: "ใช้ความจุคุ้ม", history: "ประวัติส่งตรงเวลา/ตอบรับ" };

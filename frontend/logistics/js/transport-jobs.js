@@ -24,6 +24,7 @@
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
   const F = window.AgroLinkFleet;
   const MS = window.AgroLinkMultiStop;
+  const BD = window.AgroLinkBorder;   // งานข้ามแดน (ช่วง 8)
   const RG = window.AgroLinkRig;   // หัวลาก หาง ตู้ (ช่วง 7)
   const errText = (e) => MS.errText(e) || (F && F.errorText(e && e.body)) || ERR[(e && e.body && e.body.error) || (e && e.message)] || (e && e.message) || "ไม่สำเร็จ";
   const warnText = (w) => (W[w.code] ? W[w.code](w) : (F && F.warningText(w)) || w.code);
@@ -58,7 +59,7 @@
         <span class="badge ${j.backup || bidding ? "status-pending" : "status-active"}">${j.backup ? "🚚 ต้องการรถสำรอง" : bidding ? "เปิดเสนอราคา" : "ราคาระบบ"}</span></div>
       ${j.backup ? `<div class="detail-line"><strong>รถใหม่ต้องถึง${j.backup.after_pickup ? "จุดนัดถ่ายสินค้า" : "จุดรับ"}ภายใน ${dt(j.backup.pickup_at)}</strong></div>` : ""}
       <div class="detail-line">${escapeHtml(j.origin_province)} → ${escapeHtml(j.dest_province)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(CARGO[j.cargo_type] || j.cargo_type)}${temp(j)}</div>
-      ${MS.summary(j.multi)}${RG.board(j.rig)}
+      ${MS.summary(j.multi)}${RG.board(j.rig)}${BD.board(j.border)}
       <div class="detail-line">รถ ${escapeHtml(j.vehicle_name)} · รับสินค้า ${when(j)} · ผู้เรียกรถ ${escapeHtml(j.requester_name || "")}</div>
       ${j.requirements ? `<div class="detail-line muted">ข้อกำหนด: ${escapeHtml(j.requirements)}</div>` : ""}
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
@@ -103,7 +104,7 @@
       <div class="detail-line">รับสินค้า ${when(j)} · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${escapeHtml(j.vehicle_name)}${temp(j)}</div>
       ${j.plan_start_at && j.plan_end_at && !["cancelled"].includes(j.status) ? `<div class="detail-line">🕒 จองรถไว้ ${escapeHtml(F.range(j.plan_start_at, j.plan_end_at))}</div>` : ""}
       ${j.vehicle ? `<div class="detail-line">รถ ${escapeHtml(j.vehicle.license_plate)}${j.vehicle.refrigerated ? " ❄️" : ""} · ${j.driver ? `คนขับ ${escapeHtml(j.driver.name)}` : '<strong style="color:#9a5b00;">ยังไม่กำหนดคนขับ</strong>'}</div>` : ""}
-      ${RG.card(j.rig, { job: j })}
+      ${BD.card(j.border, { job: j })}${RG.card(j.rig, { job: j })}
       ${(j.warnings || []).map((w) => `<div class="detail-line" style="color:#9a5b00;">⚠️ ${escapeHtml(warnText(w))}</div>`).join("")}
       ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">ถึงโดยประมาณ ${dt(j.eta_at)}</div>` : ""}
       ${trailLine(j)}
@@ -229,6 +230,7 @@
       return;
     }
     const rd = t.closest("[data-rdrop]"); if (rd) { const j = MINE.find((x) => x.job_id === rd.dataset.rdrop); RG.drop({ job: j, save: async (b) => { await AgroLinkLogisticsAPI.post(`/transport-network/carrier/jobs/${j.job_id}/drop`, b); toast("ส่งคำขอฝากแล้ว — รอลานยืนยัน"); await load(); } }); return; }
+    if (BD.click(t, { api: AgroLinkLogisticsAPI, jobs: MINE, toast, reload: load })) return;
     const wf = t.closest("[data-wfile]"); if (wf) { AgroLinkWorkFile.open({ api: AgroLinkLogisticsAPI, kind: "transport_job", id: wf.dataset.wfile, toast, onChange: load, readOnly: window.LOGISTICS_STAFF_ROLE === "logistics.viewer" }); return; }
     const sg = t.closest("[data-stopgo], [data-short]");
     if (sg) {
@@ -274,6 +276,9 @@
         toast("ออกลิงก์ใหม่แล้ว — ส่งลิงก์ใหม่ให้คนขับ");
       } else if (a.dataset.step) {
         const j = MINE.find((x) => x.job_id === a.dataset.step);
+        const hand = j.border && j.border.scope === "th_only" && !j.border.handover && !j.origin.handover && a.dataset.to === (j.border.direction === "import" ? "picked_up" : "delivered");
+        if (hand && j.border.direction === "import" && j.border.release_status !== "released") { toast("ด่านยังไม่ปล่อยสินค้า จึงรับสินค้าไม่ได้", true); return; }
+        if (hand) { BD.sign({ job: j, save: async (b) => { await AgroLinkLogisticsAPI.post(`${P}/${j.job_id}/status`, { status: a.dataset.to, ...b }); toast("บันทึกส่งมอบที่ด่านแล้ว"); await load(); } }); return; }
         if (j.rig && a.dataset.to === "picked_up") { RG.hook({ job: j, save: async (b) => { await AgroLinkLogisticsAPI.post(`${P}/${j.job_id}/status`, { status: "picked_up", ...b }); toast("รับชุดรถแล้ว"); await load(); } }); return; }
         await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.step}/status`, { status: a.dataset.to });
         toast("อัปเดตสถานะแล้ว");

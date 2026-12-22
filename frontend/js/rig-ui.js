@@ -200,5 +200,6 @@ window.AgroLinkRig = (() => {
     });
     load(); return { load };
   }
-  return { errText, say, fields, board, card, requesterClick, pick, chosen, hook, drop, returns, equipment, yard, SIZE };
+  const local = (v) => (v ? new Date(new Date(v).getTime() + 7 * 3600e3).toISOString().slice(0, 16) : "");
+  return { kit: { f, s, c, opt, btn, badge, dialog, foot, head, pics, thumbs, iso, local, scanFields }, errText, say, fields, board, card, requesterClick, pick, chosen, hook, drop, returns, equipment, yard, SIZE };
 })();

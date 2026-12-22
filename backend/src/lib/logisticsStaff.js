@@ -19,7 +19,7 @@ const FLEET_READ = [
   ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
   ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/transport-network\/(work\/[^/]+\/[^/]+|compensation-rules)$/], ['GET', /^\/logistics\/(performance|driver-links)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
-const RIG_READ = [['GET', /^\/transport-network\/(equipment|returns)(\/.*)?$/]];   // ช่วง 7
+const RIG_READ = [['GET', /^\/transport-network\/(equipment|returns|borders|border-permits|border-jobs)(\/.*)?$/]];   // ช่วง 7–8
 const HUB_READ = [['GET', /^\/hub\/.+$/]];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
@@ -34,7 +34,7 @@ const RULES = {
   ],
   'logistics.fleet': [
     ...COMMON, ...FLEET_READ, ...RIG_READ,
-    ['POST', /^\/transport-network\/(equipment(\/[^/]+\/status)?|carrier\/jobs\/[^/]+\/rig|returns\/[^/]+\/(ready|close))$/], ['PUT', /^\/transport-network\/equipment\/[^/]+$/],
+    ['POST', /^\/transport-network\/(equipment(\/[^/]+\/status)?|carrier\/jobs\/[^/]+\/rig|returns\/[^/]+\/(ready|close)|border-permits(\/[^/]+\/withdraw)?)$/], ['GET', /^\/logistics\/backhaul\/options$/], ['POST', /^\/logistics\/backhaul\/search$/], ['PUT', /^\/transport-network\/equipment\/[^/]+$/],
     ['POST', /^\/logistics\/(vehicles|drivers)(\/[^/]+\/status)?$/], ['PUT', /^\/logistics\/(vehicles|drivers)\/[^/]+$/],
     ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/(queues|routes)\/.+$/],
     ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],
@@ -57,6 +57,7 @@ const RULES = {
 
 // ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบแทนบริษัท
 RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
+  ['POST', /^\/logistics\/backhaul\/accept$/],
   ['POST', /^\/transport-network\/(jobs\/[^/]+\/backup\/quote|backups\/[^/]+\/cancel)$/]];
 
 function allowed(role, method, path) {

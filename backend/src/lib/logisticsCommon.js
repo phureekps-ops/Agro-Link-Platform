@@ -70,7 +70,7 @@ const findOwners = async (c, q) => (await c.query(
       AND ($2 = '' OR o.org_name ILIKE '%' || replace(replace($2, '%', ''), '_', '\\_') || '%') ORDER BY o.org_name LIMIT 50`, [OWNER_ROLES, str(q).slice(0, 80)],
 )).rows;
 /** ชื่อผู้ทำรายการในประวัติ (คอลัมน์ actor) */
-const ACTOR_NAME = `CASE WHEN l.actor LIKE 'org:%' THEN (SELECT org_name FROM identity.organization WHERE org_id::text = substr(l.actor, 5))
+const ACTOR_NAME = `CASE WHEN l.actor = 'driver_link' OR l.actor LIKE 'driver:%' THEN 'คนขับ' WHEN l.actor LIKE 'org:%' THEN (SELECT org_name FROM identity.organization WHERE org_id::text = substr(l.actor, 5))
   WHEN l.actor LIKE 'staff:%' THEN (SELECT s.full_name || ' (' || o.org_name || ')' FROM identity.organization_member s JOIN identity.organization o ON o.org_id = s.org_id WHERE s.member_id::text = substr(l.actor, 7))
   WHEN l.actor = 'system' THEN 'ระบบ' ELSE 'ทีมงาน AgroLink' END`;
 /** ฟิลด์ที่เปลี่ยนจริง (เวลา HH:MM · ตัวเลขจากฐานข้อมูลเป็นข้อความ) */

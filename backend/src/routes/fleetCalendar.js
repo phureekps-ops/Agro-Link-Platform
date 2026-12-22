@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization, requirePlatform } = require('../middleware/auth');
 const FB = require('../lib/fleetBooking');
+const BD = require('../lib/border');
 
 /**
  * ระบบขนส่งรวม ช่วง 1 (db/grant_logistics_core_lg1.sql)
@@ -134,6 +135,7 @@ router.post('/works/:kind/:id/plan', wrap((req) => db(req, (c, me) => txn(c, asy
   const vehicle = (await c.query('SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [row.carrier_vehicle_id])).rows[0];
   const driver = (await c.query('SELECT * FROM logistics.carrier_driver WHERE driver_id = $1', [row.driver_id])).rows[0];
   const warnings = await FB.assertAssignable(c, { me, vehicle, driver, plan, kind: req.params.kind, id: req.params.id });
+  if (req.params.kind === 'transport_job') BD.assertCutoff(await BD.assertPermitted(c, row.job_id, { vehicle, driver, plan }), row, plan, (await FB.settings(c)).load_minutes);   // ข้ามแดน (ช่วง 8)
   await c.query(
     `UPDATE ${w.table} SET plan_start_at = $2, plan_end_at = $3, updated_at = now()${req.params.kind === 'procurement_trip' ? ", planned_date = ($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date" : ''} WHERE ${w.pk} = $1`,
     [req.params.id, plan.start.toISOString(), plan.end.toISOString()],

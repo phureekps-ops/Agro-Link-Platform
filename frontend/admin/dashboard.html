@@ -112,6 +112,7 @@
           <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
           <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
           <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
+          <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
           <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
           <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
           <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
@@ -1120,6 +1121,11 @@
         <div id="adminHubs"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="borders" style="display:none;">
+        <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">งานที่รอปล่อยสินค้า · ตรวจสิทธิ์ข้ามแดนของรถและคนขับ · จุดส่งมอบของแต่ละด่าน — ระบบจัดรถเฉพาะช่วงไทย ช่วงลาวเก็บเป็นข้อมูลอ้างอิง</p>
+        <div id="adminBorders"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="equipment-returns" style="display:none;">
         <p style="font-size:13px; color:var(--gray-500); margin:0 0 12px;">ตู้และหางที่ยังไม่คืนทุกงาน ใครถืออยู่ ใครต้องคืน เลยกำหนดเท่าไร · ปิดแทนได้เมื่อมีใบรับคืนหรือหลักฐานโอนเท่านั้น</p>
         <div id="adminReturns"><div class="loading-line">กำลังโหลด…</div></div>
@@ -1500,6 +1506,7 @@
   <script src="../js/transport-route-ui.js"></script>
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
+  <script src="../js/border-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ช่วง 6)
@@ -1509,6 +1516,11 @@
         if (!h) h = AgroLinkHub.mount(document.getElementById("adminHubs"), { api: AgroLinkAdminAPI, base: "/admin/hubs", admin: true, toast });
         h.home();
       }));
+    }());
+    // ด่านและงานข้ามแดน (ช่วง 8)
+    (function () {
+      let r = null;
+      document.querySelectorAll('[data-page="borders"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkBorder.admin(document.getElementById("adminBorders"), { api: AgroLinkAdminAPI, toast }); }));
     }());
     // คืนตู้และหาง (ช่วง 7)
     (function () {

@@ -18,7 +18,7 @@ window.AgroLinkMultiStop = (() => {
     const b = (e && e.body) || {}; const t = ERR[b.error];
     if (b.error === "lot_balance") return b.lots.map((l) => `${l.product}: มี ${num(l.quantity, 3)} ${l.unit} แต่ส่งรวม ${num(l.delivered, 3)}${l.over ? " — เกินล็อต" : ` ยังเหลือ ${num(l.quantity - l.delivered, 3)}`}`).join(" · ");
     if (b.error === "plan_conflict") return `${t}: ${b.checks.map((c) => c.detail).join(" · ")}`;
-    const g = window.AgroLinkRig && window.AgroLinkRig.errText(e); if (!t && g) return g;   // หัวลาก หาง ตู้ (ช่วง 7)
+    const g = window.AgroLinkRig && window.AgroLinkRig.errText(e); const bd = window.AgroLinkBorder && window.AgroLinkBorder.errText(e); if (bd) return bd; if (!t && g) return g;   // ข้ามแดน (ช่วง 8) · หัวลาก หาง ตู้ (ช่วง 7)
     if (b.error === "invalid_input" && b.field) { const m = /^(stops|lots)\[(\d+)\]\.?(.*)$/.exec(b.field); return m ? `${m[1] === "stops" ? "จุดที่" : "ล็อตที่"} ${Number(m[2]) + 1}: กรอก${PART[m[3]] || m[3]}ให้ถูกต้อง` : `ข้อมูลไม่ครบ: ${b.field}`; }
     if (["over_lot_quantity", "lot_quantity_mismatch", "over_on_board"].includes(b.error)) return `${b.product || b.lot_no}: ${t} (แผน ${num(b.planned, 3)} ${b.unit || ""}${b.got !== undefined ? ` กรอก ${num(b.got, 3)}` : ""}${b.on_board !== undefined ? ` บนรถ ${num(b.on_board, 3)}` : ""})`;
     return t || null;
@@ -60,7 +60,8 @@ window.AgroLinkMultiStop = (() => {
   // ---------------------------------------------------------------- แบบฟอร์มเรียกรถหลายจุด
   const tomorrow = () => new Date(Date.now() + 7 * 3600e3 + 864e5).toISOString().slice(0, 10);
   function form(el, { api, options, toast, onDone }) {
-    const F = { lots: [{ no: "L1" }], stops: [{ kind: "pickup" }, { kind: "delivery" }], seq: 1 }; let hubs = []; let ready = null; const rig = window.AgroLinkRig ? window.AgroLinkRig.fields({ api, onChange: () => stale() }) : null; const say = (e) => toast(errText(e) || (e && e.message) || "ไม่สำเร็จ", true);
+    const F = { lots: [{ no: "L1" }], stops: [{ kind: "pickup" }, { kind: "delivery" }], seq: 1 }; let hubs = []; let ready = null; const rig = window.AgroLinkRig ? window.AgroLinkRig.fields({ api, onChange: () => stale() }) : null;
+    const border = window.AgroLinkBorder ? window.AgroLinkBorder.fields({ api, onChange: () => stale(), onFill: (k, p) => { const x = F.stops[k === "origin" ? 0 : F.stops.length - 1]; Object.assign(x, { hub_id: "", name: p.name, address: x.address || p.name, province: p.province, point: `${p.lat}, ${p.lng}` }); stale(); draw(); } }) : null; const say = (e) => toast(errText(e) || (e && e.message) || "ไม่สำเร็จ", true);
     const inp = (s, i, k, label, ph = "", extra = "") => `<div class="field"><label>${label}</label><input data-stop="${i}" data-k="${k}" value="${esc(s[k] || "")}" placeholder="${esc(ph)}" ${extra}></div>`;
     const cell = "padding:4px;"; const small = "min-width:0; width:100%; padding:9px 10px; box-sizing:border-box; border:1px solid #d1d5db; border-radius:8px; background:#fff; font:inherit; font-size:14px;";
     function lotRow(l, i) {
@@ -97,17 +98,17 @@ window.AgroLinkMultiStop = (() => {
           <div class="field"><label>หาผู้ขนส่ง</label><select data-m="pricing_mode">${sel("pricing_mode", { fixed: "ราคาระบบ — ระบบหารถให้", bidding: "เปิดให้ผู้ขนส่งเสนอราคา" }, "fixed")}</select></div>
           <div class="field full"><label>ค่าบริการเพิ่มเติม</label><div>${options.surcharges.filter((s) => s.code !== "extra_stop").map((s) => `<label style="display:inline-flex; align-items:center; gap:6px; margin:0 14px 6px 0; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" data-msur="${esc(s.code)}"${sur.includes(s.code) ? " checked" : ""}> ${esc(s.name_th)} (${num(s.amount)})</label>`).join("")}<span class="muted" style="font-size:13px;">จุดที่เกิน 2 จุดคิดค่าจุดส่งเพิ่มให้อัตโนมัติ</span></div></div>
           <div class="field full"><label>ข้อกำหนดเพิ่มเติม (ไม่บังคับ)</label><input data-m="requirements" maxlength="500" value="${esc(v("requirements"))}"></div></div>
-        <div data-rigslot></div>
+        <div data-rigslot></div><div data-borderslot></div>
         <label style="display:inline-flex; gap:8px; align-items:center; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" data-m="optimize"${v("optimize", true) ? " checked" : ""}> ให้ระบบเรียงจุดให้ระยะทางสั้นที่สุด</label>
         <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-check>🧮 ตรวจแผนและราคา</button><button type="button" class="btn btn-ghost btn-sm" data-compare>⚖️ เปรียบเทียบวิธีส่ง</button></div>
         <div data-cmp></div><div data-out></div></div>`;
-      balance(); rigSync(); if (rig) el.querySelector("[data-rigslot]").appendChild(rig.node);
+      balance(); rigSync(); if (rig) el.querySelector("[data-rigslot]").appendChild(rig.node); if (border) el.querySelector("[data-borderslot]").appendChild(border.node);
     }
     function rigSync() { if (rig) rig.setClass(el.querySelector('[data-m="vehicle_class"]').value); }
     const stale = () => { if (ready) { ready = null; const o = el.querySelector("[data-out]"); if (o) o.innerHTML = '<div class="detail-line muted">แก้ข้อมูลแล้ว — กดตรวจแผนอีกครั้งก่อนเรียกรถ</div>'; } };
     function body() {
       const m = {}; el.querySelectorAll("[data-m]").forEach((x) => { m[x.dataset.m] = x.type === "checkbox" ? x.checked : x.value; }); const picks = F.stops.filter((s) => s.kind === "pickup").length;
-      return { ...m, rig: rig ? rig.read() : undefined, payer: "requester", surcharges: [...el.querySelectorAll("[data-msur]:checked")].map((x) => ({ code: x.dataset.msur })), ...(m.pricing_mode === "bidding" ? { bid_hours: 24 } : {}),
+      return { ...m, rig: rig ? rig.read() : undefined, border: border ? border.read() : undefined, payer: "requester", surcharges: [...el.querySelectorAll("[data-msur]:checked")].map((x) => ({ code: x.dataset.msur })), ...(m.pricing_mode === "bidding" ? { bid_hours: 24 } : {}),
         lots: F.lots.map((l) => { const t = /^\s*(-?[\d.]+)\s*(?:-|–|ถึง|to)\s*(-?[\d.]+)\s*$/.exec(l.temp || ""); return { lot_no: l.no, product: l.product, cargo_type: l.cargo_type || "vegetable_fruit", quantity: Number(l.quantity), unit: l.unit, weight_tons: Number(l.weight_tons), owner_name: l.owner_name, ...(l.temp ? { temp_min_c: t ? Number(t[1]) : NaN, temp_max_c: t ? Number(t[2]) : null } : {}) }; }),
         stops: F.stops.map((s) => { const [lat, lng] = String(s.point || "").split(",").map((x) => Number(x.trim())); return { kind: s.kind, ...(s.hub_id ? { hub_id: s.hub_id } : { name: s.name, address: s.address, province: s.province, lat, lng, contact_name: s.contact_name, contact_phone: s.contact_phone }), due_to: s.due_to ? `${s.due_to}:00+07:00` : null, lots: s.kind === "pickup" && picks === 1 ? [] : F.lots.map((l) => ({ lot_no: l.no, quantity: Number((s.q || {})[l.no] || 0) })) }; }) };
     }

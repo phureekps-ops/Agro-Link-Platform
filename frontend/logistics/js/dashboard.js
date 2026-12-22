@@ -21,6 +21,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   equipment: "หาง ตู้ และการคืน",
   "service-area": "พื้นที่ให้บริการ",
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
+  backhaul: "หางานเที่ยวกลับ",
   "empty-legs": "รถเที่ยวเปล่า",
   "transport-jobs": "งานเรียกรถ (Transport Network)",
 };

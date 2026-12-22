@@ -17,6 +17,7 @@
 const FB = require('./fleetBooking');
 const L3 = require('./freightL3');
 const { TH_PROVINCE_NAME } = require('./thProvinces');
+const { PERMIT_OK } = require('./border');
 
 const { httpErr } = FB;
 const TIER_TH = { own: 'รถของเจ้าของงาน', route_primary: 'รถหลักของเส้นทาง', route_support: 'รถประจำเพิ่ม/รถสำรองของเส้นทาง', queue: 'รถในคิว', regional: 'รถในภูมิภาค', national: 'เปิดทั้งประเทศ', override: 'ทีมงานเสนอข้ามลำดับ' };
@@ -53,7 +54,7 @@ async function withBackup(c, j) {
   return { ...j, ...(m ? { weight_tons: Math.max(0.001, m.on_board_tons) } : {}), backup: { ...b, skip_org: !b.prior_vehicle_id || b.incident_code === 'carrier_cancelled' }, ...(h ? { origin_province: h.province, origin_lat: h.lat, origin_lng: h.lng, duration_min: h.duration_min ?? j.duration_min } : {}) };
 }
 /** งานหัวลาก (ช่วง 7): ใครจัดหาหาง/ตู้ · null = งานรถทั่วไป */
-const RIG = '(SELECT w.need FROM logistics.work_rig w WHERE w.job_id = transport_job.job_id) AS rig_need';
+const RIG = '(SELECT w.need FROM logistics.work_rig w WHERE w.job_id = transport_job.job_id) AS rig_need, (SELECT b.border_id FROM logistics.work_border b WHERE b.job_id = transport_job.job_id AND b.scope = \'cross\') AS cross_border_id';   // cross = รถไทยข้ามแดนเอง ต้องมีสิทธิ์ (ช่วง 8)
 const lockJob = async (c, id) => withBackup(c, (await c.query(
   `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day, ${RIG} FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE`, [id],
 )).rows[0]);
@@ -130,6 +131,7 @@ async function facts(c, j, plan, list) {
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz, $3::timestamptz)
                     AND NOT (b.source_kind = 'route_reservation' AND (b.source_id = ANY($6::uuid[]) OR EXISTS (SELECT 1 FROM logistics.route_reservation z WHERE z.reservation_id = b.source_id AND z.status = 'reserved' AND z.release_at <= now())))) AS busy,
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz - interval '3 hours', $3::timestamptz + interval '3 hours')) AS tight,
+            ($7::uuid IS NULL OR ${PERMIT_OK('carrier_vehicle_id', 'v.carrier_vehicle_id', '$7::uuid', '$4')}) AS permit_ok,
             loc.last_lat::float8 AS lat, loc.last_lng::float8 AS lng, h.done, h.on_time, q.replaced, f.asked, f.said_yes
        FROM v JOIN identity.organization o ON o.org_id = v.org_id
        LEFT JOIN LATERAL (SELECT k.last_lat, k.last_lng FROM procurement.transport_job k WHERE k.carrier_vehicle_id = v.carrier_vehicle_id AND k.last_located_at > now() - interval '12 hours' ORDER BY k.last_located_at DESC LIMIT 1) loc ON true
@@ -138,7 +140,7 @@ async function facts(c, j, plan, list) {
        LEFT JOIN LATERAL (SELECT count(*)::int AS replaced FROM logistics.backup_request w WHERE w.prior_org_id = v.org_id AND w.status = 'confirmed' AND w.confirmed_at > now() - interval '180 days') q ON true
        LEFT JOIN LATERAL (SELECT count(*)::int AS asked, (count(*) FILTER (WHERE x.status = 'accepted'))::int AS said_yes FROM logistics.dispatch_offer x
                            WHERE x.org_id = v.org_id AND x.status IN ('accepted', 'declined', 'expired') AND x.offered_at > now() - interval '90 days') f ON true`,
-    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve],
+    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve, j.cross_border_id || null],
   )).rows;
   return new Map(rows.map((r) => [r.carrier_vehicle_id, r]));
 }
@@ -152,6 +154,7 @@ function blocked(j, x, v) {
   if (v.require_verified && v.review_status !== 'verified') return 'vehicle_not_verified';
   if (v.member !== 'member' || !v.vehicle_paid) return 'membership_required';
   if (v.fee_blocked) return 'fee_overdue';
+  if (v.permit_ok === false) return 'no_border_permit';
   if (j.rig_need && v.body_type !== 'tractor') return 'not_tractor';
   if (!j.rig_need && v.body_type === 'tractor') return 'tractor_only';
   if (!v.wheel_class) return 'class_unknown';
@@ -446,4 +449,4 @@ function startJob() {
   }), { firstDelayMs: 20e3 });
 }
 
-module.exports = { RIG, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
+module.exports = { RIG, facts, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
