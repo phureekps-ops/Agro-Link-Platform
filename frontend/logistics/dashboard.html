@@ -41,6 +41,7 @@
   .logistics-breadcrumb { font-size: 14.5px; }
   .logistics-breadcrumb-sep { opacity: 0.5; margin: 0 6px; }
   @media (max-width: 860px) {
+    #fleetCalendar { width: calc(100vw - 28px); }
     .logistics-shell { flex-direction: column; }
     .logistics-sidebar { width: 100%; flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 14px; }
     .logistics-sidebar-brand { border-bottom: none; margin-bottom: 0; padding: 0 10px 0 0; }
@@ -72,6 +73,7 @@
         </div>
         <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">จัดการกองรถ</div>
+          <button type="button" class="logistics-nav-item" data-page="fleet-calendar">🗓️ ปฏิทินรถและคนขับ</button>
           <button type="button" class="logistics-nav-item" data-page="fleet">🚛 ทะเบียนรถบรรทุก/รถพ่วง</button>
           <button type="button" class="logistics-nav-item" data-page="service-area">🗺️ พื้นที่ให้บริการ</button>
         </div>
@@ -131,6 +133,12 @@
     </div>
       </div>
 
+      <div class="logistics-page" data-page-content="fleet-calendar" style="display:none;">
+        <div class="section-title">🗓️ ปฏิทินรถและคนขับ</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รวมงานจากทุกระบบในที่เดียว — รถหนึ่งคันและคนขับหนึ่งคนรับได้หนึ่งงานต่อหนึ่งช่วงเวลา ระบบไม่ให้จัดงานที่เวลาทับกัน · กดที่แถบงานเพื่อดูรายละเอียดหรือเลื่อนเวลา</p>
+        <div id="fleetCalendar"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="logistics-page" data-page-content="fleet" style="display:none;">
     <div class="section-title">🚛 ทะเบียนรถบรรทุก/รถพ่วง</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
@@ -179,6 +187,25 @@
       <div class="field">
         <label for="vehicleInsuranceInput">ประกันภัยรถหมดอายุ</label>
         <input type="date" id="vehicleInsuranceInput" />
+      </div>
+      <div class="field">
+        <label for="vehicleRegExpInput">ภาษี/ทะเบียนรถหมดอายุ</label>
+        <input type="date" id="vehicleRegExpInput" />
+      </div>
+      <div class="field">
+        <label for="vehicleBodySelect">ลักษณะตัวถัง</label>
+        <select id="vehicleBodySelect">
+          <option value="">ไม่ระบุ</option><option value="open">กระบะเปิด</option><option value="cage">รถคอก</option><option value="box">ตู้ทึบ</option><option value="reefer">ตู้เย็น</option>
+          <option value="flatbed">พื้นเรียบ</option><option value="tank">ถังของเหลว</option><option value="dump">ดัมพ์</option><option value="container">หางบรรทุกตู้คอนเทนเนอร์</option><option value="other">อื่น ๆ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="vehicleVolumeInput">ปริมาตรบรรทุก (ลบ.ม.)</label>
+        <input type="number" id="vehicleVolumeInput" min="0.1" step="0.1" placeholder="เช่น 40" />
+      </div>
+      <div class="field">
+        <label for="vehicleLengthInput">ความยาวพื้นที่บรรทุก (เมตร)</label>
+        <input type="number" id="vehicleLengthInput" min="0.1" step="0.1" placeholder="เช่น 7.2" />
       </div>
       <input type="hidden" id="vehicleEditId" />
     </form>
@@ -389,7 +416,9 @@
   <script src="js/api.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="../js/group-buy-shipment.js"></script>
+  <script src="../js/fleet-ui.js"></script>
   <script src="js/dashboard.js"></script>
+  <script src="js/fleet-calendar.js"></script>
   <script src="js/transport-jobs.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

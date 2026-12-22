@@ -6,6 +6,7 @@ const { loadMe, need, txn } = require('./ricetrade');
 const TT = require('../lib/tripTracking');
 const FL = require('../lib/freightL3');
 const CS = require('../lib/carrierScore');
+const FB = require('../lib/fleetBooking');
 
 const router = express.Router();
 
@@ -25,7 +26,7 @@ const router = express.Router();
  *   GET  /transport/fleet                       รถ/คนขับของตน (ทะเบียนเดิมจากพอร์ทัลโลจิสติกส์)
  *   GET  /transport/backhaul                    L3: งานเที่ยวกลับ — งานเปิดรับข้อเสนอที่ต้นทางตรงกับจังหวัด/ภาคที่รถของตนจะว่าง (ปลายทางเที่ยวเดิม · รถเที่ยวเปล่าที่ประกาศ)
  *   PUT  /transport/orders/:id/bid              { price_per_ton, vehicle_class, trucks_per_day?, available_from?, note? } · POST .../bid/withdraw
- *   POST /transport/trips/:id/assign            { carrier_vehicle_id, driver_id, planned_date } — เตือนเมื่อบรรทุกเกินความจุ/ค่าสมาชิกรถยังไม่ชำระ
+ *   POST /transport/trips/:id/assign            { carrier_vehicle_id, driver_id, planned_date, plan_start_at?, plan_end_at? } — เวลาทับกับงานอื่น = 409 time_conflict · เตือนเมื่อบรรทุกเกินความจุ/ค่าสมาชิกรถยังไม่ชำระ
  *   POST /transport/trips/:id/depart · /arrive  สถานะเที่ยว
  *   POST /transport/orders/:id/trips            { planned_tons } — เพิ่มเที่ยว (ผู้ขนส่งที่ได้งาน/ผู้จ่าย) ไม่เกินปริมาณที่ยังไม่ได้จัดเที่ยว
  * การส่งมอบ: ผู้ขายอ้าง trip_id ตอนบันทึกเที่ยวส่งมอบ (POST /allocations/:id/deliveries ใน routes/ricetrade.js)
@@ -81,7 +82,7 @@ const ORDER_COLS = `t.order_id, t.order_no, t.allocation_id, t.round_id, t.shipp
   t.created_at, po.po_number, r.round_no, r.product_description,
   (SELECT count(*)::int FROM procurement.transport_bid b WHERE b.order_id = t.order_id AND b.status = 'active') AS bid_count,
   (SELECT COALESCE(json_agg(json_build_object('trip_id', x.trip_id, 'trip_seq', x.trip_seq, 'planned_tons', x.planned_tons,
-     'planned_date', to_char(x.planned_date, 'YYYY-MM-DD'), 'status', x.status, 'vehicle', x.vehicle_snapshot, 'driver', x.driver_snapshot,
+     'planned_date', to_char(x.planned_date, 'YYYY-MM-DD'), 'plan_start_at', x.plan_start_at, 'plan_end_at', x.plan_end_at, 'status', x.status, 'vehicle', x.vehicle_snapshot, 'driver', x.driver_snapshot,
      'warnings', x.warnings, 'departed_at', x.departed_at, 'arrived_at', x.arrived_at, 'delivery_id', x.delivery_id,
      'delivery_status', d.status, 'delivered_tons', d.quantity, 'carrier_vehicle_id', x.carrier_vehicle_id, 'driver_id', x.driver_id,
      -- L2: คิวลงสินค้า · ตำแหน่งล่าสุด · ลิงก์คนขับ · ที่มาของการถึงปลายทาง
@@ -460,27 +461,24 @@ router.post('/transport/trips/:id/assign', wrap(async (req, res) => {
     const d = (await c.query(`SELECT *, to_char(license_expires_on, 'YYYY-MM-DD') AS exp FROM logistics.carrier_driver WHERE driver_id = $1 AND org_id = $2 AND status = 'active'`, [did, me])).rows[0];
     if (!d) fail(404, 'driver_not_found');
     if (d.exp < date) fail(409, 'driver_license_expired', { license_expires_on: d.exp });
-    // รถหรือคนขับคันเดียวกันวันเดียวกันในงานอื่นที่ยังไม่จบ = เตือน (อาจวิ่งได้หลายเที่ยวต่อวัน)
-    const warnings = [];
+    // ช่วงเวลาที่ใช้รถ (LG1): ไม่ระบุ = 08:00–17:00 ของวันที่วิ่ง · วิ่งได้หลายเที่ยวต่อวันถ้าเวลาไม่ทับ · ทับกับงานอื่นทุกระบบ = จัดไม่ได้
+    const plan = FB.readPlan(b, { start: FB.bkk(date, '08:00'), end: FB.bkk(date, '17:00') });
+    if (FB.ymd(plan.start) !== date) fail(400, 'plan_date_mismatch', { planned_date: date });
+    const warnings = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'procurement_trip', id: x.trip_id });
     const cap = Number(v.capacity_ton || v.gvw_tons || 0);
     if (v.capacity_ton && Number(x.planned_tons) > Number(v.capacity_ton) + 1e-9) warnings.push({ code: 'over_capacity', capacity_ton: Number(v.capacity_ton), planned_tons: Number(x.planned_tons) });
     if (!cap) warnings.push({ code: 'capacity_unknown' });
     if (!v.membership_ok) warnings.push({ code: 'vehicle_membership_unpaid' });
     if (x.pickup_to_text < date) warnings.push({ code: 'after_pickup_window', pickup_to: x.pickup_to_text });
-    const busy = (await c.query(
-      `SELECT count(*)::int AS n FROM procurement.transport_trip y WHERE y.trip_id <> $1 AND y.planned_date = $2 AND y.status IN ('assigned', 'in_transit')
-          AND (y.carrier_vehicle_id = $3 OR y.driver_id = $4)`, [x.trip_id, date, vid, did],
-    )).rows[0].n;
-    if (busy) warnings.push({ code: 'same_day_other_trip', trips: busy });
     await c.query(
       `UPDATE procurement.transport_trip SET carrier_vehicle_id = $2, driver_id = $3, planned_date = $4, status = 'assigned', warnings = $5, updated_at = now(),
-              vehicle_snapshot = $6, driver_snapshot = $7 WHERE trip_id = $1`,
+              vehicle_snapshot = $6, driver_snapshot = $7, plan_start_at = $8, plan_end_at = $9 WHERE trip_id = $1`,
       [x.trip_id, vid, did, date, JSON.stringify(warnings),
         JSON.stringify({ plate: v.license_plate, province: v.plate_province, wheel_class: v.wheel_class, capacity_ton: v.capacity_ton === null ? null : Number(v.capacity_ton) }),
-        JSON.stringify({ name: d.full_name, phone: d.phone, license_no: d.license_no, license_class: d.license_class, license_expires_on: d.exp })],
+        JSON.stringify({ name: d.full_name, phone: d.phone, license_no: d.license_no, license_class: d.license_class, license_expires_on: d.exp }), plan.start.toISOString(), plan.end.toISOString()],
     );
     await logAccess(c, 'write', 'procurement.transport_trip', x.trip_id);
-    return { trip_id: x.trip_id, status: 'assigned', warnings };
+    return { trip_id: x.trip_id, status: 'assigned', warnings, plan_start_at: plan.start, plan_end_at: plan.end };
   }));
   res.json(out);
 }));

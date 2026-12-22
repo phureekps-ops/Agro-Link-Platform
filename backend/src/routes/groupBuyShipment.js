@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const S = require('../lib/groupBuyShipment');
+const FB = require('../lib/fleetBooking');
 
 const router = express.Router();
 
@@ -17,7 +18,8 @@ const router = express.Router();
  *   POST /shipment-stops/:id/status         ผู้ขนส่ง: arrived | delivered { received_by, delivered_qty? } | failed { note }
  *
  * ตรวจกับเงื่อนไขจุดรับของ (lib/groupBuyShipment.js checkTrip): รถใหญ่เกิน/น้ำหนักรวมเกิน/บรรทุกเกิน/ใบขับขี่หมดอายุ = ห้าม
- * นอกวัน-เวลารับของ/เกินปริมาณลงของต่อวัน/ประกันหมดอายุ/รถหรือคนขับมีเที่ยวอื่นในวันเดียวกัน = เตือน (บันทึกไว้ในเที่ยว)
+ * เวลาทับกับงานอื่นของรถ/คนขับ (ทุกระบบ — LG1) = ห้าม
+ * นอกวัน-เวลารับของ/เกินปริมาณลงของต่อวัน/ประกันหมดอายุ = เตือน (บันทึกไว้ในเที่ยว)
  * ส่งมอบครบ = ผู้ขนส่งบันทึกผู้รับ · ผู้ซื้อยืนยันรับของด้วย GRN ตามเดิม (ใบส่งสินค้า → delivered)
  */
 router.use(requireAuth, requireOrganization);
@@ -111,35 +113,37 @@ router.post('/transport/bookings/:id/trips', wrap(async (req, res) => {
       return { ...s, note };
     });
 
-    const busy = (await client.query(
-      `SELECT bool_or(carrier_vehicle_id = $2) AS vehicle, bool_or(driver_id = $3) AS driver
-         FROM procurement.shipment_trip
-        WHERE carrier_org_id = $1 AND (carrier_vehicle_id = $2 OR driver_id = $3)
-          AND (status IN ('loading', 'in_transit')
-               OR (status = 'planned' AND (planned_departure_at AT TIME ZONE 'Asia/Bangkok')::date
-                                        = ($4::timestamptz AT TIME ZONE 'Asia/Bangkok')::date))`,
-      [me, vehicle.carrier_vehicle_id, driver.driver_id, t.departure.toISOString()],
-    )).rows[0];
-    const check = S.checkTrip({
-      vehicle, driver, departure: t.departure, stops, busy: { vehicle: !!busy.vehicle, driver: !!busy.driver },
-    });
+    const check = S.checkTrip({ vehicle, driver, departure: t.departure, stops });
+    // ช่วงเวลาที่ใช้รถ (LG1): ก่อนออกรถ (ขึ้นของ) ถึงหลังจุดส่งสุดท้าย (ลงของ) · ทับกับงานอื่นทุกระบบ = วางแผนไม่ได้
+    const cfg = await FB.settings(client);
+    const lastArrival = Math.max(t.departure.getTime(), ...t.stops.map((s) => s.plannedArrival.getTime()));
+    let plan;
+    try {
+      plan = FB.readPlan(req.body, { start: new Date(t.departure.getTime() - cfg.load_minutes * 60e3), end: new Date(lastArrival + Math.max(1, cfg.unload_minutes) * 60e3) });
+    } catch (e) { if (e.body) fail(e.status, e.body.error); throw e; }
+    const ready = FB.readiness({ vehicle, driver, end: plan.end, cfg });
+    const seenCodes = new Set([...check.errors, ...check.warnings].map((x) => x.code));
+    check.errors.push(...ready.errors.filter((x) => !seenCodes.has(x.code)));
+    check.warnings.push(...ready.warnings.filter((x) => !seenCodes.has(x.code)));
+    (await FB.conflicts(client, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver.driver_id, start: plan.start, end: plan.end }))
+      .forEach((x) => check.errors.push({ code: `${x.resource}_time_conflict`, ...x }));
     // ค่าสมาชิกรายคัน (grant_carrier_membership.sql): รถยังไม่ชำระ → เตือน ไม่บล็อกงานที่ได้รับแล้ว
     if (!(await client.query('SELECT procurement.vehicle_membership_ok($1) AS ok', [vehicle.carrier_vehicle_id])).rows[0].ok) {
       check.warnings.push({ code: 'vehicle_membership_unpaid' });
     }
     if (check.errors.length) fail(409, 'trip_check_failed', check);
-    if (t.dryRun) return { dry_run: true, ...check };
+    if (t.dryRun) return { dry_run: true, ...check, plan_start_at: plan.start, plan_end_at: plan.end };
 
     const trip = (await client.query(
       `INSERT INTO procurement.shipment_trip
          (trip_no, booking_id, group_buy_id, carrier_org_id, carrier_vehicle_id, driver_id, vehicle_snapshot, driver_snapshot,
-          planned_departure_at, warnings)
+          planned_departure_at, warnings, plan_start_at, plan_end_at)
        VALUES ('TRIP-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYYMMDD') || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6)),
-               $1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING trip_id, trip_no, status, planned_departure_at`,
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING trip_id, trip_no, status, planned_departure_at, plan_start_at, plan_end_at`,
       [bk.booking_id, bk.group_buy_id, me, vehicle.carrier_vehicle_id, driver.driver_id,
         JSON.stringify(S.vehicleSnapshot(vehicle)), JSON.stringify(S.driverSnapshot(driver)), t.departure.toISOString(),
-        JSON.stringify(check.warnings)],
+        JSON.stringify(check.warnings), plan.start.toISOString(), plan.end.toISOString()],
     )).rows[0];
     for (let i = 0; i < stops.length; i += 1) {
       // eslint-disable-next-line no-await-in-loop

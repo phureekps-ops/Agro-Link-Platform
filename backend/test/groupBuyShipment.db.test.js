@@ -206,9 +206,10 @@ test('Collective Procurement ส่วน C: งานตั้งเวลา +
     trips.a = await plan(fleet.ten, fleet.driver, stopA);
     assert.match(trips.a.trip_no, /^TRIP-\d{8}-/);
     assert.equal(trips.a.warnings.length, 3);
-    // รถคันเดียวกันวันเดียวกัน → เตือน · ผู้ซื้อ B ไม่มีจุดรับของ จึงไม่มีข้อจำกัด
-    r = await plan(fleet.ten, fleet.driver2, [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: mon }], { dry_run: true }, 200);
-    assert.ok(r.warnings.some((w) => w.code === 'vehicle_has_other_trip'));
+    // รถคันเดียวกันเวลาทับกัน → จัดไม่ได้ (LG1 ปฏิทินจองกลาง) · ผู้ซื้อ B ไม่มีจุดรับของ จึงไม่มีข้อจำกัด
+    r = await plan(fleet.ten, fleet.driver2, [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: mon }], { dry_run: true }, 409);
+    assert.deepEqual(r.errors.map((e) => e.code), ['vehicle_time_conflict']);
+    assert.equal(r.errors[0].label, trips.a.trip_no);
     trips.b = await plan(fleet.six, fleet.driver2, [{ delivery_note_id: nB.delivery_note_id, quantity: 10, planned_arrival_at: mon }]);
     assert.equal((await plan(fleet.six, fleet.driver2, [{ delivery_note_id: nB.delivery_note_id, quantity: 1, planned_arrival_at: mon }], {}, 409)).error, 'over_planned_quantity');
 

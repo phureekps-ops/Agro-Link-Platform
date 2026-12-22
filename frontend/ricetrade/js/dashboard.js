@@ -63,6 +63,8 @@ const ALLOC_ERR = {
 };
 const errText = (err) => {
   const b = (err && err.body) || {};
+  const fleet = b.error !== "driver_license_expired" && typeof AgroLinkFleet !== "undefined" ? AgroLinkFleet.errorText(b) : null; // ปฏิทินจองรถ (LG1)
+  if (fleet) return fleet;
   if (b.error === "offer_exceeds_free_stock" || b.error === "insufficient_free_stock") return `${ERR[b.error]} (ขายได้ ${num(b.free_stock)} ตัน)`;
   if (b.error === "delivery_exceeds_order") return `${ERR[b.error]} (ส่งได้อีก ${num(b.remaining)} ตัน)`;
   if (b.error === "invalid_follow_up_quantity") return `ปริมาณรอบเพิ่มต้องมากกว่า 0 และไม่เกินส่วนที่ขาด ${num(b.max)} ตัน`;

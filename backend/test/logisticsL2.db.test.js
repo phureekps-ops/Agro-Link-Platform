@@ -86,9 +86,10 @@ test('ระบบขนส่งกลาง L2: คิวลงสินค้
   const bid = (await call(B.tok, 'GET', '/ricetrade/transport/orders/mine')).find((x) => x.order_id === to.order_id).bids[0];
   await call(B.tok, 'POST', `/ricetrade/transport/orders/${to.order_id}/award`, { bid_id: bid.bid_id });
   const veh = await call(K.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: `83-${tag.slice(0, 4)}`, wheel_class: '10w', capacity_ton: 25 }, 201);
-  const drv = await call(K.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: 'DL123456', license_expires_on: day(400) }, 201);
+  const drv = await call(K.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: `DL${tag}`, license_expires_on: day(400) }, 201);
   const [t1, t2, t3] = to.trips.map((x) => x.trip_id);
-  for (const id of [t1, t2, t3]) await call(K.tok, 'POST', `/ricetrade/transport/trips/${id}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(1) });
+  // วิ่งหลายเที่ยวต่อวันได้เมื่อเวลาไม่ทับกัน (LG1)
+  for (const [i, id] of [t1, t2, t3].entries()) await call(K.tok, 'POST', `/ricetrade/transport/trips/${id}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(1), plan_start_at: `${day(1)}T${String(1 + i * 3).padStart(2, '0')}:00:00+07:00`, plan_end_at: `${day(1)}T${String(4 + i * 3).padStart(2, '0')}:00:00+07:00` });
   const at = (hh) => new Date(`${day(1)}T${hh}:00+07:00`).toISOString();
   const tr = (id) => `/ricetrade/transport/trips/${id}`;
 

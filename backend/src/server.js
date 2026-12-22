@@ -275,6 +275,7 @@ app.use('/admin', require('./routes/adminCoopFees'));
 // ทีมงานอนุมัติการเปิดตลาดประมูลของสหกรณ์รายเดียว (grant_market_open_approval.sql)
 app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
+app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
@@ -405,6 +406,8 @@ app.use('/dairy-partner', dairyPartnerRouter);
 app.use('/dairy-iot', dairyIotRouter);
 app.use('/dairy-gov', dairyGovRouter);
 app.use('/dairy-public', dairyPublicRouter);
+// ระบบขนส่งรวม ช่วง 1 (LG1): ปฏิทินรถ/คนขับ เอกสาร ช่วงไม่ว่าง — ก่อน logisticsRouter
+app.use('/logistics/fleet', require('./routes/fleetCalendar'));
 app.use('/logistics', logisticsRouter);
 app.use('/aquaculture', aquacultureRouter);
 app.use('/support', supportRouter);
@@ -425,11 +428,14 @@ app.use((req, res) => {
   res.status(404).json({ error: 'not_found', path: req.path });
 });
 
+const fleetBooking = require('./lib/fleetBooking');
 // Central error handler — keeps stack traces out of API responses.
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   // ข้อผิดพลาดจากการตรวจข้อมูล (เช่น รูปไม่ถูกต้อง src/lib/media.js) — ตอบตามที่กำหนด ไม่ใช่ 500
   if (err && err.expose && err.status && err.status < 500) return res.status(err.status).json(err.expose);
+  // ปฏิทินจองรถ/คนขับ (grant_logistics_core_lg1.sql): เวลาทับกับงานอื่น — ทุกเส้นทางที่แตะงานขนส่งตอบแบบเดียวกัน
+  if (fleetBooking.isConflict(err)) return res.status(409).json(fleetBooking.conflictBody(err));
   if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'payload_too_large' });
   console.error('[http] unhandled error', err);
   const status = err.status || 500;

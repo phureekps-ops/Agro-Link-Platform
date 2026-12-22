@@ -442,8 +442,11 @@ router.get('/vehicles', async (req, res, next) => {
  * คืน { value } หรือ { error }
  */
 const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
+// ลักษณะตัวถัง (grant_logistics_core_lg1.sql): กระบะเปิด · รถคอก · ตู้ทึบ · ตู้เย็น · พื้นเรียบ · ถังของเหลว · ดัมพ์ · หางบรรทุกตู้คอนเทนเนอร์
+const BODY_TYPES = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'container', 'other'];
 const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,
-  wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, is_refrigerated`;
+  wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, is_refrigerated,
+  body_type, volume_cbm, cargo_length_m, to_char(registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, review_status, review_note, reviewed_at`;
 const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function readVehicle(body) {
@@ -465,7 +468,17 @@ function readVehicle(body) {
   if (insurance && !DATE_RE.test(insurance)) return { error: 'invalid_insurance_expires_on' };
   // รถตู้เย็น (grant_transport_network_p2.sql) · ไม่ส่งมา = POST ไม่ใช่ตู้เย็น / PUT คงค่าเดิม
   const reefer = b.is_refrigerated === undefined || b.is_refrigerated === null ? null : Boolean(b.is_refrigerated);
-  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer] };
+  const bodyType = b.body_type ? String(b.body_type) : null;
+  if (bodyType && !BODY_TYPES.includes(bodyType)) return { error: 'invalid_body_type', valid: BODY_TYPES };
+  const volume = optNum(b.volume_cbm);
+  if (volume !== null && (!Number.isFinite(volume) || volume <= 0 || volume > 999)) return { error: 'invalid_volume_cbm' };
+  const length = optNum(b.cargo_length_m);
+  if (length !== null && (!Number.isFinite(length) || length <= 0 || length > 30)) return { error: 'invalid_cargo_length_m' };
+  const regExp = b.registration_expires_on ? String(b.registration_expires_on) : null;
+  if (regExp && !DATE_RE.test(regExp)) return { error: 'invalid_registration_expires_on' };
+  // ไม่ส่งช่องเพิ่มของ LG1 มาเลย (หน้าเดิม/ระบบภายนอก) = คงค่าเดิม
+  const keepExtra = ['body_type', 'volume_cbm', 'cargo_length_m', 'registration_expires_on'].every((k) => b[k] === undefined);
+  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer, bodyType, volume, length, regExp], keepExtra };
 }
 
 /**
@@ -482,8 +495,9 @@ router.post('/vehicles', async (req, res, next) => {
     const row = await withSessionContext('organization', subjectId, async (client) => {
       const { rows } = await client.query(
         `INSERT INTO logistics.carrier_vehicle
-           (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on, is_refrigerated)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false))
+           (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on, is_refrigerated,
+            body_type, volume_cbm, cargo_length_m, registration_expires_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), $10, $11, $12, $13)
          RETURNING ${VEHICLE_COLUMNS}`,
         [subjectId, ...v.value],
       );
@@ -507,10 +521,13 @@ router.put('/vehicles/:id', async (req, res, next) => {
       const { rows } = await client.query(
         `UPDATE logistics.carrier_vehicle
             SET vehicle_type = $3, license_plate = $4, capacity_ton = $5, wheel_class = $6, gvw_tons = $7,
-                plate_province = $8, insurance_expires_on = $9, is_refrigerated = COALESCE($10, is_refrigerated), updated_at = now()
+                plate_province = $8, insurance_expires_on = $9, is_refrigerated = COALESCE($10, is_refrigerated),
+                body_type = CASE WHEN $15 THEN body_type ELSE $11 END, volume_cbm = CASE WHEN $15 THEN volume_cbm ELSE $12::numeric END,
+                cargo_length_m = CASE WHEN $15 THEN cargo_length_m ELSE $13::numeric END,
+                registration_expires_on = CASE WHEN $15 THEN registration_expires_on ELSE $14::date END, updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
           RETURNING ${VEHICLE_COLUMNS}`,
-        [req.params.id, subjectId, ...v.value],
+        [req.params.id, subjectId, ...v.value, v.keepExtra],
       );
       if (rows[0]) await logAccess(client, 'write', 'logistics.carrier_vehicle', req.params.id);
       return rows[0] || null;
@@ -563,7 +580,7 @@ router.post('/vehicles/:id/status', async (req, res, next) => {
 // เลขใบขับขี่เห็นเฉพาะผู้ขนส่งเอง — ผู้ขาย/ผู้ซื้อเห็นชื่อ เบอร์โทร และประเภทใบขับขี่ในเที่ยวรถเท่านั้น
 // =============================================================================
 const DRIVER_COLUMNS = `driver_id, full_name, phone, license_no, license_class,
-  to_char(license_expires_on, 'YYYY-MM-DD') AS license_expires_on, status, created_at, updated_at`;
+  to_char(license_expires_on, 'YYYY-MM-DD') AS license_expires_on, status, created_at, updated_at, review_status, review_note, reviewed_at`;
 function readDriver(body) {
   const b = body || {};
   const fullName = String(b.full_name || '').trim();

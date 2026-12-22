@@ -90,8 +90,8 @@ test('ระบบขนส่งกลาง L4: คะแนนผู้ขน
   const bid0 = (await call(B.tok, 'GET', '/ricetrade/transport/orders/mine')).find((x) => x.order_id === to.order_id).bids[0];
   const trips = (await call(B.tok, 'POST', `/ricetrade/transport/orders/${to.order_id}/award`, { bid_id: bid0.bid_id })).trips.map((x) => x.trip_id);
   const veh = await call(K1.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: `85-${tag.slice(0, 4)}`, wheel_class: '10w', capacity_ton: 25 }, 201);
-  const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: 'DL123456', license_expires_on: day(400) }, 201);
-  for (const id of trips) await call(K1.tok, 'POST', `${tr(id)}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(0) });
+  const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: `DL${tag}`, license_expires_on: day(400) }, 201);
+  for (const [i, id] of trips.entries()) await call(K1.tok, 'POST', `${tr(id)}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(0), plan_start_at: `${day(0)}T${String(1 + i * 3).padStart(2, '0')}:00:00+07:00`, plan_end_at: `${day(0)}T${String(4 + i * 3).padStart(2, '0')}:00:00+07:00` });
   await call(B.tok, 'PUT', `/ricetrade/dock/points/${pt.point_id}/config`, { slot_minutes: 60, trucks_per_slot: 2, lead_hours: 0, booking_required: false, geofence_m: 500 });
   const slot = (hh) => new Date(`${day(1)}T${hh}:00+07:00`).toISOString();
 
@@ -102,7 +102,7 @@ test('ระบบขนส่งกลาง L4: คะแนนผู้ขน
       await call(K1.tok, 'POST', `${tr(trips[i])}/depart`, {});
     }
     await call(K1.tok, 'POST', `${tr(trips[0])}/positions`, { positions: [{ lat: 15.1, lng: 100.4 }] });
-    for (const id of trips) await call(K1.tok, 'POST', `${tr(id)}/arrive`, {});
+    for (const [i, id] of trips.entries()) await call(K1.tok, 'POST', `${tr(id)}/arrive`, {});
     await call(B.tok, 'POST', `/ricetrade/dock/bookings/${bks[0]}/check-in`, {});
     await call(B.tok, 'POST', `/ricetrade/dock/bookings/${bks[0]}/complete`, {});
     await call(B.tok, 'POST', `/ricetrade/dock/bookings/${bks[1]}/check-in`, {});

@@ -30,6 +30,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "rice-control": "Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)",
   commodities: "สินค้า · ความต้องการ · เอกสาร · ราคา",
   "seller-fees": "ค่าธรรมเนียมการขาย",
+  "transport-overview": "งานขนส่งทุกระบบ & ตรวจรถ",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",

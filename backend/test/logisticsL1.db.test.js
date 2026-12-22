@@ -127,13 +127,17 @@ test('ระบบขนส่งกลาง L1: คำสั่งขนส่
 
   await t.test('ผู้ขนส่งกำหนดรถ + คนขับรายเที่ยว (ตรวจเจ้าของ/ใบขับขี่ · เตือนเกินความจุ) → ออกเดินทาง → ถึงปลายทาง', async () => {
     const veh = await call(K1.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: `82-${tag.slice(0, 4)}`, wheel_class: '10w', capacity_ton: 15 }, 201);
-    const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: 'DL123456', license_class: 'ท.2', license_expires_on: day(400) }, 201);
-    const old = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายใบหมด อายุ', phone: '0812345679', license_no: 'DL999999', license_expires_on: day(-1) }, 201);
+    const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: `DL${tag}`, license_class: 'ท.2', license_expires_on: day(400) }, 201);
+    const old = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายใบหมด อายุ', phone: '0812345679', license_no: `DX${tag}`, license_expires_on: day(-1) }, 201);
     const fleet = await call(K1.tok, 'GET', '/ricetrade/transport/fleet');
     assert.equal(fleet.vehicles.length, 1);
     const asg = { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(2) };
     await call(K2.tok, 'POST', `/ricetrade/transport/trips/${trips[0].trip_id}/assign`, asg, 404);
     assert.equal((await call(K1.tok, 'POST', `/ricetrade/transport/trips/${trips[0].trip_id}/assign`, { ...asg, driver_id: old.driver_id }, 409)).error, 'driver_license_expired');
+    // LG1: รถติดช่วงอื่น (ซ่อมบำรุง/งานของระบบอื่น) ในเวลาเดียวกัน → จัดไม่ได้
+    const block = await call(K1.tok, 'POST', '/logistics/fleet/blocks', { vehicle_id: asg.carrier_vehicle_id, start_at: `${asg.planned_date}T09:00:00+07:00`, end_at: `${asg.planned_date}T10:00:00+07:00`, reason: 'ซ่อมบำรุง' }, 201);
+    assert.equal((await call(K1.tok, 'POST', `/ricetrade/transport/trips/${trips[0].trip_id}/assign`, asg, 409)).error, 'time_conflict');
+    await call(K1.tok, 'POST', `/logistics/fleet/blocks/${block.block_id}/cancel`, {});
     const r = await call(K1.tok, 'POST', `/ricetrade/transport/trips/${trips[0].trip_id}/assign`, asg);
     assert.deepEqual(r.warnings.map((w) => w.code), ['over_capacity']);
     assert.equal((await call(K1.tok, 'POST', `/ricetrade/transport/trips/${trips[1].trip_id}/depart`, {}, 409)).error, 'trip_status_conflict');

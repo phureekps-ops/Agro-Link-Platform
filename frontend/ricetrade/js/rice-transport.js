@@ -38,9 +38,16 @@ const TRIP_WARN = {
   vehicle_membership_unpaid: () => "ค่าสมาชิกรถคันนี้ยังไม่ชำระ", after_pickup_window: (w) => `วันวิ่งเลยช่วงรับสินค้า (ถึง ${dOnly(w.pickup_to)})`,
   same_day_other_trip: (w) => `รถ/คนขับมีงานอื่นวันเดียวกันอีก ${num(w.trips, 0)} เที่ยว`,
 };
+/** เวลาจบก่อนเวลาเริ่ม = จบวันถัดไป (งานข้ามคืน) */
+function trPlan(id) {
+  const d = trEl("date", id).value; const a = trEl("ts", id).value; const b = trEl("te", id).value;
+  if (!d || !a || !b) return {};
+  const end = b > a ? d : new Date(new Date(`${d}T00:00:00Z`).getTime() + 864e5).toISOString().slice(0, 10);
+  return { plan_start_at: `${d}T${a}:00+07:00`, plan_end_at: `${end}T${b}:00+07:00` };
+}
 const trToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const trEl = (n, k) => document.querySelector(`[data-tr="${n}"][data-k="${CSS.escape(k)}"]`);
-const trWarn = (ws) => (ws || []).map((w) => `<div style="color:#b54708; font-size:12.5px;">⚠ ${esc(TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : w.code)}</div>`).join("");
+const trWarn = (ws) => (ws || []).map((w) => `<div style="color:#b54708; font-size:12.5px;">⚠ ${esc(TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : AgroLinkFleet.warningText(w) || w.code)}</div>`).join("");
 const trVehicle = (v) => (v ? `${esc(v.plate)}${v.province ? ` ${esc(v.province)}` : ""}<br><span class="muted">${esc(TR_VCLASS[v.wheel_class] || v.wheel_class || "")}${v.capacity_ton ? ` · ${num(v.capacity_ton)} ตัน` : ""}</span>` : '<span class="muted">-</span>');
 const trDriver = (d) => (d ? `${esc(d.name)}<br><span class="muted">${esc(d.phone || "")}</span>` : '<span class="muted">-</span>');
 const trRoute = (t) => `<div class="detail-line">📍 ${esc(t.origin_address)} จ.${esc(t.origin_province)} → ${esc(t.destination_address)}${t.destination_address && t.destination_address.includes(t.destination_province) ? "" : ` จ.${esc(t.destination_province)}`}</div>`;
@@ -170,7 +177,9 @@ function tripTable(t, carrier) {
     const fleet = TR_FLEET || { vehicles: [], drivers: [] };
     const vSel = `<select data-tr="veh" data-k="${id}" style="min-width:150px;"><option value="">— เลือกรถ —</option>${fleet.vehicles.map((v) => `<option value="${esc(v.carrier_vehicle_id)}"${v.carrier_vehicle_id === x.carrier_vehicle_id ? " selected" : ""}>${esc(v.license_plate)} · ${esc(TR_VCLASS[v.wheel_class] || v.wheel_class || v.vehicle_type)}${v.capacity_ton ? ` · ${num(v.capacity_ton)} ต.` : ""}${v.membership_ok ? "" : " (ค่าสมาชิกค้าง)"}</option>`).join("")}</select>`;
     const dSel = `<select data-tr="drv" data-k="${id}" style="min-width:150px;"><option value="">— เลือกคนขับ —</option>${fleet.drivers.map((d) => `<option value="${esc(d.driver_id)}"${d.driver_id === x.driver_id ? " selected" : ""}${d.license_valid ? "" : " disabled"}>${esc(d.full_name)}${d.license_valid ? "" : " (ใบขับขี่หมดอายุ)"}</option>`).join("")}</select>`;
-    const date = `<input type="date" data-tr="date" data-k="${id}" value="${esc(x.planned_date || t.pickup_from)}" style="max-width:150px;">`;
+    const hm = (d, def) => (d ? AgroLinkFleet.toInput(d).slice(11) : def);
+    const date = `<input type="date" data-tr="date" data-k="${id}" value="${esc(x.planned_date || t.pickup_from)}" style="max-width:150px;">
+      <div style="display:flex; gap:4px; align-items:center; margin-top:4px;"><input type="time" data-tr="ts" data-k="${id}" aria-label="เวลาเริ่มใช้รถ" value="${hm(x.plan_start_at, "08:00")}" style="max-width:105px;">–<input type="time" data-tr="te" data-k="${id}" aria-label="เวลาจบ" value="${hm(x.plan_end_at, "17:00")}" style="max-width:105px;"></div>`;
     const acts = [
       editable ? `<button type="button" class="btn btn-primary btn-sm" data-tr-assign="${id}">${x.status === "assigned" ? "แก้ไข" : "กำหนดรถ"}</button>` : "",
       x.status === "assigned" ? `<button type="button" class="btn btn-ghost btn-sm" data-tr-move="depart" data-t="${id}">🚚 ออกเดินทาง</button>` : "",
@@ -331,8 +340,8 @@ function trCarrierClick(e) {
   } else if (as) {
     const id = as.dataset.trAssign;
     run(as, () => API.post(`/ricetrade/transport/trips/${id}/assign`, {
-      carrier_vehicle_id: trEl("veh", id).value, driver_id: trEl("drv", id).value, planned_date: trEl("date", id).value,
-    }), (r) => (r.warnings.length ? `กำหนดรถแล้ว — ⚠ ${r.warnings.map((w) => (TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : w.code)).join(" · ")}` : "กำหนดรถและคนขับแล้ว"), loadCarrierJobs);
+      carrier_vehicle_id: trEl("veh", id).value, driver_id: trEl("drv", id).value, planned_date: trEl("date", id).value, ...trPlan(id),
+    }), (r) => (r.warnings.length ? `กำหนดรถแล้ว — ⚠ ${r.warnings.map((w) => (TRIP_WARN[w.code] ? TRIP_WARN[w.code](w) : AgroLinkFleet.warningText(w) || w.code)).join(" · ")}` : "กำหนดรถและคนขับแล้ว"), loadCarrierJobs);
   } else if (mv) {
     const act = mv.dataset.trMove;
     run(mv, () => API.post(`/ricetrade/transport/trips/${mv.dataset.t}/${act}`, {}), act === "depart" ? "บันทึกออกเดินทางแล้ว" : "บันทึกถึงปลายทางแล้ว", loadCarrierJobs);

@@ -8,6 +8,7 @@
 const LOGISTICS_PAGE_BREADCRUMB_TH = {
   overview: "ภาพรวม",
   shipments: "งานขนส่งที่ได้รับมอบหมาย",
+  "fleet-calendar": "ปฏิทินรถและคนขับ",
   fleet: "ทะเบียนรถบรรทุก/รถพ่วง",
   "service-area": "พื้นที่ให้บริการ",
   rfq: "ประกาศงานขนส่ง / เสนอราคา",
@@ -316,8 +317,9 @@ const FLEET_ERR_TH = {
   invalid_wheel_class: "ขนาดรถไม่ถูกต้อง", invalid_gvw_tons: "น้ำหนักรวมไม่ถูกต้อง", invalid_capacity_ton: "น้ำหนักบรรทุกไม่ถูกต้อง",
   invalid_full_name: "กรอกชื่อ-นามสกุลคนขับ", invalid_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)", invalid_license_no: "เลขใบขับขี่ไม่ถูกต้อง",
   invalid_license_expires_on: "เลือกวันหมดอายุใบขับขี่", missing_required_fields: "กรอกประเภทรถและทะเบียนรถ",
+  invalid_volume_cbm: "ปริมาตรบรรทุกไม่ถูกต้อง", invalid_cargo_length_m: "ความยาวพื้นที่บรรทุกไม่ถูกต้อง (ไม่เกิน 30 เมตร)",
 };
-const fleetErr = (err) => { const c = (err.body && err.body.error) || err.message; return FLEET_ERR_TH[c] || c; };
+const fleetErr = (err) => { const c = (err.body && err.body.error) || err.message; return (err.body && err.body.detail) || FLEET_ERR_TH[c] || c; };
 
 let vehicleCache = [];
 
@@ -330,7 +332,8 @@ function vehicleCard(v) {
         <span class="badge ${isActive ? "status-active" : "status-declined"}">${isActive ? "ใช้งานอยู่" : "ปิดใช้งาน"}</span>
       </div>
       ${v.capacity_ton ? `<div class="detail-line">น้ำหนักบรรทุก ${Number(v.capacity_ton).toLocaleString("th-TH")} ตัน</div>` : ""}
-      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.is_refrigerated ? " · ❄️ รถตู้เย็น" : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
+      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.is_refrigerated ? " · ❄️ รถตู้เย็น" : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}${v.registration_expires_on ? ` · ภาษีถึง ${thaiDateOnly(v.registration_expires_on)}${v.registration_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
+      <div class="detail-line muted">การตรวจเอกสาร: ${{ unverified: "ยังไม่ส่งตรวจ", pending: "รอทีมงานตรวจ", verified: "✔ ผ่านแล้ว", rejected: "ไม่ผ่าน", suspended: "ถูกระงับ" }[v.review_status] || "-"} — แนบเอกสารได้ที่ปฏิทินรถและคนขับ</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-edit="${v.carrier_vehicle_id}">แก้ไข</button>
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-toggle-status="${v.carrier_vehicle_id}" data-current-status="${v.status}">
@@ -372,6 +375,8 @@ function setVehicleForm(v) {
   set("vehicleWheelSelect", x.wheel_class || ""); set("vehicleGvwInput", x.gvw_tons == null ? "" : Number(x.gvw_tons));
   set("vehicleProvinceInput", x.plate_province); set("vehicleInsuranceInput", x.insurance_expires_on);
   document.getElementById("vehicleReeferInput").checked = Boolean(x.is_refrigerated);
+  set("vehicleRegExpInput", x.registration_expires_on); set("vehicleBodySelect", x.body_type || "");
+  set("vehicleVolumeInput", x.volume_cbm == null ? "" : Number(x.volume_cbm)); set("vehicleLengthInput", x.cargo_length_m == null ? "" : Number(x.cargo_length_m));
   document.getElementById("vehicleAddBtn").textContent = x.carrier_vehicle_id ? "บันทึกการแก้ไขรถ" : "เพิ่มรถ";
   document.getElementById("vehicleCancelEditBtn").style.display = x.carrier_vehicle_id ? "" : "none"; // .btn ตั้ง display เอง ใช้ hidden ไม่ได้
 }
@@ -394,6 +399,8 @@ document.getElementById("vehicleAddBtn").addEventListener("click", async () => {
     plate_province: document.getElementById("vehicleProvinceInput").value.trim() || null,
     insurance_expires_on: document.getElementById("vehicleInsuranceInput").value || null,
     is_refrigerated: document.getElementById("vehicleReeferInput").checked,
+    registration_expires_on: document.getElementById("vehicleRegExpInput").value || null, body_type: document.getElementById("vehicleBodySelect").value || null,
+    volume_cbm: num("vehicleVolumeInput"), cargo_length_m: num("vehicleLengthInput"),
   };
   const btn = document.getElementById("vehicleAddBtn");
   btn.disabled = true;

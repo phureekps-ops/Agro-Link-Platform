@@ -36,9 +36,10 @@ window.AgroLinkShipmentUI = (() => {
     vehicle_membership_unpaid: () => "รถคันนี้ยังไม่ได้ชำระค่าสมาชิกรายคัน (หรือหมดอายุ) — งานนี้ทำต่อได้ แต่ควรชำระก่อนรับงานใหม่",
     vehicle_class_unknown: () => "ยังไม่ได้ระบุขนาดรถ — ระบบตรวจกับข้อจำกัดของจุดรับของไม่ได้ (แก้ที่ทะเบียนรถ)",
     vehicle_gvw_unknown: () => "ยังไม่ได้ระบุน้ำหนักรวมของรถ — ระบบตรวจกับน้ำหนักที่จุดรับของรับได้ไม่ได้",
+    vehicle_time_conflict: (w) => window.AgroLinkFleet.conflictLine(w), driver_time_conflict: (w) => window.AgroLinkFleet.conflictLine(w),
     vehicle_has_other_trip: () => "รถคันนี้มีเที่ยวอื่นในวันเดียวกัน", driver_has_other_trip: () => "คนขับคนนี้มีเที่ยวอื่นในวันเดียวกัน",
   };
-  const warningText = (w) => (MSG[w.code] ? MSG[w.code](w) : w.code);
+  const warningText = (w) => (MSG[w.code] ? MSG[w.code](w) : (window.AgroLinkFleet && AgroLinkFleet.warningText(w)) || w.code);
   const ERR = {
     over_planned_quantity: (b) => `ปริมาณเกินที่เหลือให้วางแผน ${b.delivery_note_no || ""} (เหลือ ${qty(b.remaining_qty)})`,
     booking_not_accepted: () => "ต้องรับงานก่อนจึงวางแผนเที่ยวรถได้",
@@ -53,6 +54,8 @@ window.AgroLinkShipmentUI = (() => {
   const errText = (err) => {
     const b = (err && err.body) || {};
     if (b.error === "trip_check_failed") return `แผนนี้ใช้ไม่ได้: ${(b.errors || []).map(warningText).join(" · ")}`;
+    const fe = window.AgroLinkFleet && AgroLinkFleet.errorText(b);
+    if (fe) return fe;
     return ERR[b.error] ? ERR[b.error](b) : (b.error || (err && err.message) || "เกิดข้อผิดพลาด");
   };
   const localInput = (d) => { const x = new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60e3); return x.toISOString().slice(0, 16); };

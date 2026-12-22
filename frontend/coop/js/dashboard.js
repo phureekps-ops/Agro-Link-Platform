@@ -1634,6 +1634,7 @@ document.getElementById("shipmentForm").addEventListener("submit", async (e) => 
     await AgroLinkCoopAPI.post("/coop/logistics/shipments", {
       carrier_id: carrierId, vehicle_id: vehicleId || undefined, destination_name: destinationName,
       driver_name: driverName || undefined, created_by: createdBy,
+      scheduled_at: document.getElementById("shipmentScheduledInput").value ? `${document.getElementById("shipmentScheduledInput").value}:00+07:00` : undefined,
     });
     toast("วางแผนการจัดส่งใหม่เรียบร้อยแล้ว");
     document.getElementById("shipmentForm").reset();

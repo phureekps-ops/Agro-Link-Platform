@@ -90,7 +90,7 @@ test('ระบบขนส่งกลาง L3: ค่าขนส่งรา
   const aDel = await buy(B.tok, S.tok, L1, pt, 42, 'delivered');
   const ord = (o) => ({ pickup_from: day(0), pickup_to: day(5), method: 'open', tender_hours: 24, ...o });
   const veh = await call(K1.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: `84-${tag.slice(0, 4)}`, wheel_class: '10w', capacity_ton: 25 }, 201);
-  const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: 'DL123456', license_expires_on: day(400) }, 201);
+  const drv = await call(K1.tok, 'POST', '/logistics/drivers', { full_name: 'นายขับ ปลอดภัย', phone: '0812345678', license_no: `DL${tag}`, license_expires_on: day(400) }, 201);
   let to; let trips;
   const tr = (id) => `/ricetrade/transport/trips/${id}`;
 
@@ -102,7 +102,7 @@ test('ระบบขนส่งกลาง L3: ค่าขนส่งรา
     await call(K1.tok, 'PUT', `/ricetrade/transport/orders/${to.order_id}/bid`, { price_per_ton: 400, vehicle_class: '10w' });
     const bid = (await call(S.tok, 'GET', '/ricetrade/transport/orders/mine')).find((x) => x.order_id === to.order_id).bids[0];
     trips = (await call(S.tok, 'POST', `/ricetrade/transport/orders/${to.order_id}/award`, { bid_id: bid.bid_id })).trips;
-    for (const x of trips) await call(K1.tok, 'POST', `${tr(x.trip_id)}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(0) });
+    for (const [i, x] of trips.entries()) await call(K1.tok, 'POST', `${tr(x.trip_id)}/assign`, { carrier_vehicle_id: veh.carrier_vehicle_id, driver_id: drv.driver_id, planned_date: day(0), plan_start_at: `${day(0)}T${String(1 + i * 3).padStart(2, '0')}:00:00+07:00`, plan_end_at: `${day(0)}T${String(4 + i * 3).padStart(2, '0')}:00:00+07:00` });
   });
 
   await t.test('ผู้ขนส่งออกใบแจ้งหนี้ค่าขนส่งให้ผู้ขายจากเที่ยวที่ถึงปลายทาง + ค่ารอลงสินค้าจากคิว → ผู้ขายจ่าย → ผู้ขนส่งยืนยัน', async () => {

@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { withSessionContext, withServiceRole, logAccess } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const RD = require('../lib/roadDistance');
+const FB = require('../lib/fleetBooking');
 const FP = require('../lib/freightPricing');
 const PP = require('../lib/promptpay');
 
@@ -22,7 +23,7 @@ const PP = require('../lib/promptpay');
  * ผู้ขนส่งสมาชิก (องค์กรบทบาทผู้ขนส่ง ผ่าน KYB)
  *   GET  /carrier/jobs               งานที่เปิดรับ (เห็นจังหวัด สินค้า น้ำหนัก ราคา — ยังไม่เห็นที่อยู่/เบอร์) + งานของตน + ข้อเสนอของตน
  *   POST /carrier/jobs/:id/accept    ราคาระบบ: รายแรกที่กดได้งาน · PUT /carrier/jobs/:id/bid { price, note? } · POST .../bid/withdraw
- *   POST /carrier/jobs/:id/assign    { carrier_vehicle_id, driver_id } รถ/คนขับของตน (ใบขับขี่ไม่หมดอายุ) · เตือนน้ำหนักเกิน/ไม่ใช่รถตู้เย็น
+ *   POST /carrier/jobs/:id/assign    { carrier_vehicle_id, driver_id, plan_start_at?, plan_end_at? } รถ/คนขับของตน (ใบขับขี่ไม่หมดอายุ) · เตือนน้ำหนักเกิน/ไม่ใช่รถตู้เย็น
  *   POST /carrier/jobs/:id/status    { status: picked_up | in_transit | delivered, note? } — ออกเดินทาง = เวลาถึงโดยประมาณจากระยะทางถนน
  *   POST /carrier/jobs/:id/payment-received   ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว (ผู้จ่ายจ่ายตรงให้ผู้ขนส่ง)
  *   GET  /carrier/fees?month=YYYY-MM  ใบแจ้งยอดค่าธรรมเนียม AgroLink รายเดือน (งานเรียกรถ + ประมูลรวมออเดอร์) + QR พร้อมเพย์ยอดค้างชำระ
@@ -113,7 +114,7 @@ const full = (j) => ({
   origin: { name: j.origin_name, address: j.origin_address, province: j.origin_province, lat: n(j.origin_lat), lng: n(j.origin_lng), contact_name: j.origin_contact_name, contact_phone: j.origin_contact_phone },
   destination: { name: j.dest_name, address: j.dest_address, province: j.dest_province, lat: n(j.dest_lat), lng: n(j.dest_lng), receiver_name: j.receiver_name, receiver_phone: j.receiver_phone },
   quote: j.quote, fee_percent: n(j.fee_percent), fee_amount: n(j.fee_amount), vehicle: j.vehicle_snapshot, driver: j.driver_snapshot,
-  warnings: j.warnings, assigned_at: j.assigned_at, picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at,
+  plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, warnings: j.warnings, assigned_at: j.assigned_at, picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at,
   delivered_at: j.delivered_at, completed_at: j.completed_at, received_by: j.received_by, payment_received_at: j.payment_received_at,
   cancel_reason: j.cancel_reason, cancelled_at: j.cancelled_at,
   location: ACTIVE_DRIVER.includes(j.status) && j.last_located_at
@@ -507,7 +508,12 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
   )).rows[0];
   if (!d) fail(404, 'driver_not_found');
   if (d.expired) fail(409, 'driver_license_expired');
-  const warn = [];
+  // ช่วงเวลาที่ใช้รถ: ผู้ขนส่งกำหนด หรือประมาณจากเวลารับ + เวลาขับ + ขึ้น/ลงสินค้า · ทับกับงานอื่นของรถ/คนขับ = จัดไม่ได้
+  const cfg = await FB.settings(c);
+  const from = FB.bkk(FB.ymd(new Date(j.pickup_date.getTime() - j.pickup_date.getTimezoneOffset() * 60e3)), str(j.pickup_time_from).slice(0, 5) || '08:00');
+  const plan = FB.readPlan(req.body, j.plan_start_at && j.plan_end_at ? { start: j.plan_start_at, end: j.plan_end_at }
+    : { start: from, end: new Date(from.getTime() + (cfg.load_minutes + cfg.unload_minutes + (Number(j.duration_min) || 120)) * 60e3) });
+  const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id });
   if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) warn.push({ code: 'overweight', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
   if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) warn.push({ code: 'not_refrigerated' });
   const vehicle = { license_plate: v.license_plate, plate_province: v.plate_province || null, wheel_class: v.wheel_class || null,
@@ -519,9 +525,10 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
   await c.query(`UPDATE procurement.transport_job SET carrier_vehicle_id = $2, driver_id = $3, vehicle_snapshot = $4, driver_snapshot = $5, warnings = $6,
                   driver_token = $7, driver_token_issued_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN now() ELSE driver_token_issued_at END,
                   driver_opened_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN NULL ELSE driver_opened_at END,
-                  updated_at = now() WHERE job_id = $1`, [j.job_id, vid, did, JSON.stringify(vehicle), JSON.stringify(driver), JSON.stringify(warn), token]);
+                  plan_start_at = $8, plan_end_at = $9, updated_at = now() WHERE job_id = $1`,
+  [j.job_id, vid, did, JSON.stringify(vehicle), JSON.stringify(driver), JSON.stringify(warn), token, plan.start.toISOString(), plan.end.toISOString()]);
   await event(c, j.job_id, 'vehicle_assigned', `org:${me}`, `${v.license_plate} · ${d.full_name}`);
-  return { ok: true, vehicle, driver, warnings: warn, driver_token: token };
+  return { ok: true, vehicle, driver, warnings: warn, driver_token: token, plan_start_at: plan.start, plan_end_at: plan.end };
 }))));
 
 /** รับสินค้า → ออกเดินทาง → ส่งถึง (ผู้ขนส่งในพอร์ทัล หรือ คนขับผ่านลิงก์รายเที่ยว) */
