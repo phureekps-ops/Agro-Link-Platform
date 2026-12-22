@@ -281,6 +281,9 @@ app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
 app.use('/admin', require('./routes/dispatchAdmin').admin);
+app.use('/admin', require('./routes/transportBackup').admin);
+app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)
+app.use('/transport-network', require('./routes/transportBackup'));
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
@@ -413,6 +416,7 @@ app.use('/dairy-gov', dairyGovRouter);
 app.use('/dairy-public', dairyPublicRouter);
 // ระบบขนส่งรวม ช่วง 1 (LG1): ปฏิทินรถ/คนขับ เอกสาร ช่วงไม่ว่าง — ก่อน logisticsRouter
 app.use('/logistics', require('./routes/logisticsTeam'));
+app.use('/logistics', require('./routes/transportBackup').carrier);
 app.use('/logistics/queues', require('./routes/truckQueue').carrier);
 app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/routes', require('./routes/transportRoutes').carrier);

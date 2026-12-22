@@ -10,6 +10,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   shipments: "งานขนส่งที่ได้รับมอบหมาย",
   "fleet-calendar": "ปฏิทินรถและคนขับ",
   "job-offers": "งานที่เสนอถึงฉัน",
+  performance: "ผลงานแยกเส้นทาง",
   "truck-queues": "คิวรถของฉัน",
   "queue-owner": "คิวที่ฉันดูแล",
   "transport-routes": "เส้นทางประจำของฉัน",
@@ -459,6 +460,7 @@ function driverCard(d) {
       <div class="detail-line ${expired ? "" : "muted"}">หมดอายุ ${thaiDateOnly(d.license_expires_on)}${expired ? ' <strong style="color:#b42318;">— หมดอายุแล้ว วางแผนเที่ยวรถไม่ได้</strong>' : ""}</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-driver-edit="${d.driver_id}">แก้ไข</button>
+        ${active ? `<button type="button" class="btn btn-ghost btn-sm" data-driver-link="${d.driver_id}">📱 ลิงก์คนขับ (ทุกงาน)</button>` : ""}
         <button type="button" class="btn btn-ghost btn-sm" data-driver-toggle="${d.driver_id}" data-current-status="${d.status}">${active ? "ปิดใช้งาน" : "เปิดใช้งานอีกครั้ง"}</button>
       </div>
     </div>`;
@@ -503,6 +505,18 @@ document.getElementById("driverSaveBtn").addEventListener("click", async () => {
   }
 });
 document.getElementById("driverListSection").addEventListener("click", async (e) => {
+  // ช่วง 5: ลิงก์เดียวเห็นทุกงานของคนขับ (ออกใหม่ = ลิงก์เดิมใช้ไม่ได้) — แสดงครั้งเดียว
+  const lk = e.target.closest("[data-driver-link]");
+  if (lk) {
+    if (!window.confirm("ออกลิงก์คนขับ ใช้ได้ 30 วัน เห็นทุกงานที่จัดให้คนขับคนนี้ — ถ้าเคยออกไว้ ลิงก์เดิมจะใช้ไม่ได้ทันที")) return;
+    try {
+      const r = await AgroLinkLogisticsAPI.post(`/logistics/drivers/${lk.dataset.driverLink}/work-link`, {}); const url = new URL(`../driver-work.html#t=${r.token}`, window.location.href).href; const msg = `งานขนส่งของคุณ${r.driver_name} — เปิดลิงก์นี้เพื่อดูงาน นำทาง ถ่ายรูปหลักฐาน และแจ้งเหตุ: ${url}`;
+      const box = document.createElement("div"); box.className = "detail-line"; box.style.cssText = "background:#fffbea; border:1px solid #f2c94c; border-radius:8px; padding:10px; margin-top:8px; overflow-wrap:anywhere;";
+      box.innerHTML = `<strong>ลิงก์ของ ${escapeHtml(r.driver_name)}</strong> (แสดงครั้งเดียว)<br><code style="user-select:all;">${escapeHtml(url)}</code><div class="action-row"><a class="btn btn-ghost btn-sm" href="https://line.me/R/msg/text/?${encodeURIComponent(msg)}" target="_blank" rel="noopener">ส่งทาง LINE</a><a class="btn btn-ghost btn-sm" href="sms:${escapeHtml(r.phone)}?body=${encodeURIComponent(msg)}">SMS</a></div>`;
+      lk.closest(".item-card").appendChild(box); toast("ออกลิงก์แล้ว");
+    } catch (err) { toast((err.body && err.body.error === "staff_permission_denied") ? "บทบาทของท่านออกลิงก์ไม่ได้" : "ออกลิงก์ไม่สำเร็จ", true); }
+    return;
+  }
   const edit = e.target.closest("[data-driver-edit]");
   const tog = e.target.closest("[data-driver-toggle]");
   if (edit) { setDriverForm(driverCache.find((d) => d.driver_id === edit.dataset.driverEdit)); return; }

@@ -189,7 +189,7 @@ window.AgroLinkGroupBuyUI = (() => {
         : x.stop_status === "failed" ? esc(x.note || "")
           : x.stop_status === "arrived" ? `ถึง ${dt(x.arrived_at)}` : `ถึงโดยประมาณ ${dt(x.planned_arrival_at)}`;
       return `<div class="detail-line">🚛 ${esc(x.trip_no)} · <strong>${esc(state)}</strong> · ${qty(x.quantity)} ${esc(n.quantity_unit || "")} · ${when}
-        <br><span class="muted">รถ ${esc(v.license_plate || "")} ${esc(v.plate_province || "")}${v.wheel_class ? ` (${esc(WHEEL_TH[v.wheel_class] || v.wheel_class)})` : ""} · คนขับ ${esc(d.full_name || "")} โทร ${esc(d.phone || "")} · ${esc(x.carrier_name || "")}</span></div>`;
+        <br><span class="muted">รถ ${esc(v.license_plate || "")} ${esc(v.plate_province || "")}${v.wheel_class ? ` (${esc(WHEEL_TH[v.wheel_class] || v.wheel_class)})` : ""} · คนขับ ${esc(d.full_name || "")} โทร ${esc(d.phone || "")} · ${esc(x.carrier_name || "")}</span>${x.trip_id && window.AgroLinkWorkFile ? ` <button type="button" class="btn btn-ghost btn-sm" style="width:auto;" data-gb-file="${esc(x.trip_id)}">📁 หลักฐานส่งสินค้า</button>` : ""}</div>`;
     });
     if (n.dispatch_vehicle_plate || n.dispatch_driver_name || n.dispatch_eta) {
       lines.push(`<div class="detail-line">🚚 ผู้ขายส่งเอง${n.dispatch_eta ? ` · ถึงโดยประมาณ ${dt(n.dispatch_eta)}` : ""}
@@ -1147,6 +1147,7 @@ window.AgroLinkGroupBuyUI = (() => {
       btn.disabled = true;
       try { await fn(); if (okMsg) say(okMsg); if (reload) await reload(); } catch (err) { say(errText(err), true); btn.disabled = false; }
     };
+    container.addEventListener("click", (e) => { const f = e.target.closest("[data-gb-file]"); if (f) window.AgroLinkWorkFile.open({ api, kind: "group_buy_trip", id: f.dataset.gbFile, toast: say, readOnly: true }); });
     container.addEventListener("input", (e) => {
       const fill = e.target.closest("[data-gb-fill-all]");
       const one = e.target.closest("[data-gb-bid-price]");

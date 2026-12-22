@@ -162,7 +162,7 @@ function tripTable(t, carrier) {
   if (!t.trips.length) return '<div class="detail-line muted">ยังไม่มีเที่ยวรถ</div>';
   // L2 (rice-tracking.js): คิว/ตำแหน่งล่าสุด + ปุ่มเปิดแผงติดตาม/จองคิว ใต้ตาราง
   const l2 = (x) => `${typeof tripL2Line === "function" ? tripL2Line(x) : ""}${typeof openTracking === "function" && t.status === "awarded"
-    ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-trk-open="${esc(x.trip_id)}" data-h="${esc(t.order_id)}">📍 ติดตาม / คิว</button>` : ""}${
+    ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-trk-open="${esc(x.trip_id)}" data-h="${esc(t.order_id)}">📍 ติดตาม / คิว</button>` : ""}${window.AgroLinkWorkFile && t.status === "awarded" ? ` <button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-tr-file="${esc(x.trip_id)}">📁 หลักฐาน / แจ้งเหตุ</button>` : ""}${
     // L4: ผู้จ่ายค่าขนส่งให้คะแนนเที่ยวที่ถึงปลายทาง
     !carrier && typeof openRating === "function" && x.status === "arrived"
       ? ` <button type="button" class="btn btn-ghost btn-sm" style="margin-top:4px;" data-rate-open="${esc(x.trip_id)}" data-h="r-${esc(t.order_id)}">⭐ ให้คะแนน</button>` : ""}`;
@@ -317,6 +317,8 @@ function carrierOpenCard(t) {
       <div class="detail-line muted">ผู้จ่ายเห็นราคาทุกราย ผู้ขนส่งไม่เห็นราคาของกันและกัน · แก้/ถอนได้จนปิดรับข้อเสนอหรือมอบงาน</div>
     </div>`;
 }
+// ช่วง 5: แฟ้มงานของเที่ยว (หลักฐาน เหตุขัดข้อง ประวัติรถ)
+document.addEventListener("click", (e) => { const f = e.target.closest("[data-tr-file]"); if (f && window.AgroLinkWorkFile) window.AgroLinkWorkFile.open({ api: API, kind: "procurement_trip", id: f.dataset.trFile, toast }); });
 function trCarrierClick(e) {
   const go = e.target.closest("[data-bh-go]");
   if (go) {

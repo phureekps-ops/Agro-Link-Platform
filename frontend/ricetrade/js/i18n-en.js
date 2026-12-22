@@ -2965,5 +2965,6 @@ window.AGROLINK_I18N_EN = {
 "รถคันนี้จองไว้ให้เส้นทางประจำ": "This truck is reserved for dedicated route",
 "ใช้รถที่จองไว้กับงานนี้?": "Use the reserved truck for this job?",
 "งานนี้ไม่ได้ใช้รถคันที่จองไว้": "This job does not use the reserved truck",
+"หลักฐาน / แจ้งเหตุ": "Proof / report issue",
 "การจองรอบนี้จบหรือยกเลิกแล้ว — โหลดหน้าใหม่": "This reservation has ended or was cancelled \u2014 reload the page"
 };

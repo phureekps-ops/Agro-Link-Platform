@@ -9,6 +9,8 @@ const FP = require('../lib/freightPricing');
 const PP = require('../lib/promptpay');
 const LS = require('../lib/logisticsStaff');
 const DP = require('../lib/dispatch');
+const BK = require('../lib/backup');
+const WP = require('../lib/workProof');
 
 /**
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
@@ -70,8 +72,8 @@ async function txn(c, fn) {
 const route = (fn, code = 200) => async (req, res, next) => {
   try { res.status(code).json(await fn(req)); } catch (err) { send(res, next, err); }
 };
-const event = (c, jobId, status, actor, note = null, tempC = null) => c.query(
-  'INSERT INTO procurement.transport_job_event (job_id, status, note, actor, temp_c) VALUES ($1, $2, $3, $4, $5)', [jobId, status, note, actor, tempC],
+const event = (c, jobId, status, actor, note = null, tempC = null, at = null) => c.query(
+  'INSERT INTO procurement.transport_job_event (job_id, status, note, actor, temp_c, created_at) VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()))', [jobId, status, note, actor, tempC, at],
 );
 
 /** ผู้เรียกรถ: องค์กร (บัญชีองค์กร) หรือ เกษตรกร */
@@ -114,19 +116,23 @@ function base(j) {
     agreed_price: n(j.agreed_price), carrier_name: j.carrier_name, created_at: j.created_at,
   };
 }
+/** จุดรับสินค้า — งานที่เปลี่ยนเป็นรถสำรองหลังรับของแล้ว = จุดนัดถ่ายของ (ช่วง 5) */
+const originOf = (j) => (j.pickup_override
+  ? { name: 'จุดนัดถ่ายสินค้า', address: j.pickup_override.address, province: j.pickup_override.province, lat: j.pickup_override.lat, lng: j.pickup_override.lng, contact_name: j.pickup_override.contact_name, contact_phone: j.pickup_override.contact_phone, handover: true }
+  : { name: j.origin_name, address: j.origin_address, province: j.origin_province, lat: n(j.origin_lat), lng: n(j.origin_lng), contact_name: j.origin_contact_name, contact_phone: j.origin_contact_phone });
 const full = (j) => ({
   ...base(j),
-  origin: { name: j.origin_name, address: j.origin_address, province: j.origin_province, lat: n(j.origin_lat), lng: n(j.origin_lng), contact_name: j.origin_contact_name, contact_phone: j.origin_contact_phone },
+  origin: originOf(j),
   destination: { name: j.dest_name, address: j.dest_address, province: j.dest_province, lat: n(j.dest_lat), lng: n(j.dest_lng), receiver_name: j.receiver_name, receiver_phone: j.receiver_phone },
   quote: j.quote, fee_percent: n(j.fee_percent), fee_amount: n(j.fee_amount), vehicle: j.vehicle_snapshot, driver: j.driver_snapshot,
   plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, warnings: j.warnings, assigned_at: j.assigned_at, picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at,
   delivered_at: j.delivered_at, completed_at: j.completed_at, received_by: j.received_by, payment_received_at: j.payment_received_at,
   cancel_reason: j.cancel_reason, cancelled_at: j.cancelled_at,
   location: ACTIVE_DRIVER.includes(j.status) && j.last_located_at
-    ? { lat: n(j.last_lat), lng: n(j.last_lng), accuracy_m: n(j.last_accuracy_m), at: j.last_located_at } : null,
+    ? { lat: n(j.last_lat), lng: n(j.last_lng), accuracy_m: n(j.last_accuracy_m), at: j.last_located_at, stale: isStale(j) } : null,
 });
 async function events(c, jobId) {
-  return (await c.query('SELECT status, note, temp_c, created_at FROM procurement.transport_job_event WHERE job_id = $1 ORDER BY event_id', [jobId])).rows
+  return (await c.query('SELECT status, note, temp_c, created_at FROM procurement.transport_job_event WHERE job_id = $1 ORDER BY created_at, event_id', [jobId])).rows
     .map((e) => ({ ...e, temp_c: n(e.temp_c) }));
 }
 
@@ -137,6 +143,8 @@ async function byToken(c, token, lock = false) {
   if (!j) fail(404, 'job_not_found');
   return j;
 }
+/** ไม่มีสัญญาณเกิน 5 นาที = ไม่แสดงเป็นตำแหน่งสด */
+const isStale = (j) => Date.now() - new Date(j.last_located_at).getTime() > 5 * 60e3;
 function trackView(j, ev) {
   const showDriver = ACTIVE_DRIVER.includes(j.status);
   return {
@@ -148,17 +156,22 @@ function trackView(j, ev) {
     driver: showDriver && j.driver_snapshot ? { name: firstName(j.driver_snapshot.name), phone: j.driver_snapshot.phone } : null,
     picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at, delivered_at: j.delivered_at, completed_at: j.completed_at,
     can_confirm: j.status === 'delivered',
-    // ผู้รับเห็นเหตุการณ์ + อุณหภูมิ · ไม่เห็นหมายเหตุภายใน (ราคา ชื่อเต็มคนขับ)
-    events: ev.filter((e) => e.status !== 'driver_link')
-      .map((e) => ({ ...e, note: ['open', 'assigned', 'vehicle_assigned', 'payment_received'].includes(e.status) ? null : e.note })),
+    // ผู้รับเห็นเหตุการณ์ + อุณหภูมิ · ไม่เห็นหมายเหตุภายใน (ราคา ชื่อเต็มคนขับ รายละเอียดเหตุขัดข้อง)
+    events: ev.filter((e) => !['driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status))
+      .map((e) => ({ ...e, note: ['open', 'assigned', 'vehicle_assigned', 'payment_received', 'incident', 'backup_requested'].includes(e.status) ? null : e.note })),
     // ตำแหน่งรถแสดงเฉพาะช่วงกำลังขนส่ง (PDPA) · ปลายทางสำหรับวาดแผนที่
-    location: j.status === 'in_transit' && j.last_located_at ? { lat: n(j.last_lat), lng: n(j.last_lng), at: j.last_located_at } : null,
+    location: j.status === 'in_transit' && j.last_located_at ? { lat: n(j.last_lat), lng: n(j.last_lng), at: j.last_located_at, stale: isStale(j) } : null,
     dest_point: j.status === 'in_transit' ? { lat: n(j.dest_lat), lng: n(j.dest_lng) } : null,
   };
 }
 router.get('/track/:token', async (req, res, next) => {
   try {
-    res.json(await withServiceRole(async (c) => { const j = await byToken(c, str(req.params.token)); return trackView(j, await events(c, j.job_id)); }));
+    res.json(await withServiceRole(async (c) => { 
+      const j = await byToken(c, str(req.params.token));
+      // รูปตอนส่งของให้ผู้รับดูได้ · ลายเซ็นไม่แสดงในลิงก์
+      const proof = (await WP.proofs(c, 'transport_job', j.job_id)).filter((p) => p.stage === 'delivery').map((p) => ({ person_name: p.person_name, recorded_at: p.recorded_at, qty_good: p.qty_good, qty_damaged: p.qty_damaged, qty_missing: p.qty_missing, files: p.files.filter((f) => f.kind === 'photo') }));
+      return { ...trackView(j, await events(c, j.job_id)), proofs: proof };
+    }));
   } catch (err) { send(res, next, err); }
 });
 router.post('/track/:token/confirm', async (req, res, next) => {
@@ -186,7 +199,7 @@ function driverView(j, ev) {
   const active = ACTIVE_DRIVER.includes(j.status);
   // ที่อยู่ละเอียดและเบอร์ผู้ติดต่อเห็นเฉพาะระหว่างงาน (PDPA)
   const place = (kind) => (kind === 'origin'
-    ? { name: j.origin_name, province: j.origin_province, ...(active ? { address: j.origin_address, lat: n(j.origin_lat), lng: n(j.origin_lng), contact_name: j.origin_contact_name, contact_phone: j.origin_contact_phone } : {}) }
+    ? (active ? originOf(j) : { name: j.origin_name, province: j.origin_province })
     : { name: j.dest_name, province: j.dest_province, ...(active ? { address: j.dest_address, lat: n(j.dest_lat), lng: n(j.dest_lng), contact_name: j.receiver_name, contact_phone: j.receiver_phone } : {}) });
   return {
     job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity), quantity_unit: j.quantity_unit,
@@ -201,7 +214,7 @@ function driverView(j, ev) {
     cash: j.payment_method === 'cash' ? { amount: n(j.agreed_price), from: j.payer === 'receiver' ? 'receiver' : 'requester' } : null,
     next: { assigned: 'picked_up', picked_up: 'in_transit', in_transit: 'delivered' }[j.status] || null,
     tracking: active, eta_at: j.status === 'in_transit' ? j.eta_at : null, last_located_at: j.last_located_at,
-    events: ev.filter((e) => !['payment_received', 'driver_link'].includes(e.status)).map((e) => ({ status: e.status, temp_c: e.temp_c, created_at: e.created_at, note: ['open', 'assigned'].includes(e.status) ? null : e.note })),
+    events: ev.filter((e) => !['payment_received', 'driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status)).map((e) => ({ status: e.status, temp_c: e.temp_c, created_at: e.created_at, note: ['open', 'assigned'].includes(e.status) ? null : e.note })),
   };
 }
 router.get('/driver/:token', async (req, res, next) => {
@@ -226,7 +239,12 @@ router.post('/driver/:token/location', async (req, res, next) => {
     res.json(await withServiceRole((c) => txn(c, async () => {
       const j = await byDriverToken(c, str(req.params.token), true);
       if (!ACTIVE_DRIVER.includes(j.status)) fail(409, 'not_tracking');
-      const b = req.body || {};
+      return savePosition(c, j, req.body || {}, new Date());
+    })));
+  } catch (err) { send(res, next, err); }
+});
+/** บันทึกตำแหน่ง ณ เวลา at (ส่งย้อนหลังได้) — ตำแหน่งเก่าไม่ทับตำแหน่งที่ใหม่กว่า */
+async function savePosition(c, j, b, at) {
       const pt = RD.cleanPoint(b);
       if (!pt) bad('lat');
       const acc = b.accuracy_m === undefined || b.accuracy_m === null ? null : Number(b.accuracy_m);
@@ -234,25 +252,24 @@ router.post('/driver/:token/location', async (req, res, next) => {
       const spd = b.speed_kmh === undefined || b.speed_kmh === null ? null : Number(b.speed_kmh);
       if (spd !== null && !(spd >= 0 && spd < 300)) bad('speed_kmh');
       if (acc !== null && acc > LOC_MAX_ACCURACY_M) return { ok: true, stored: false, reason: 'inaccurate' };
-      if (j.last_located_at && Date.now() - new Date(j.last_located_at).getTime() < LOC_MIN_SEC * 1000) return { ok: true, stored: false, reason: 'too_soon' };
+      const gap = j.last_located_at ? at.getTime() - new Date(j.last_located_at).getTime() : Infinity;
+      if (Math.abs(gap) < LOC_MIN_SEC * 1000) return { ok: true, stored: false, reason: 'too_soon' };
       // เวลาถึงโดยประมาณจากตำแหน่งจริง: ระยะที่เหลือ (เส้นตรง × ตัวคูณถนน) × อัตราเวลาต่อกิโลเมตรของเส้นทางนี้
       let eta = null;
-      if (j.status === 'in_transit') {
+      if (j.status === 'in_transit' && gap > 0 && Date.now() - at.getTime() < 10 * 60e3) {
         const left = RD.estimate(pt, { lat: Number(j.dest_lat), lng: Number(j.dest_lng) }).distance_km;
         const pace = Number(j.distance_km) > 0 && Number(j.duration_min) > 0 ? Number(j.duration_min) / Number(j.distance_km) : 60 / 50;
         eta = Math.round(Math.min(left, Number(j.distance_km) || left) * pace);
       }
-      await c.query(
-        `UPDATE procurement.transport_job SET last_lat = $2, last_lng = $3, last_accuracy_m = $4, last_located_at = now(),
+      if (gap > 0) await c.query(
+        `UPDATE procurement.transport_job SET last_lat = $2, last_lng = $3, last_accuracy_m = $4, last_located_at = $6,
                 eta_at = CASE WHEN $5::int IS NULL THEN eta_at ELSE now() + make_interval(mins => $5::int) END WHERE job_id = $1`,
-        [j.job_id, pt.lat, pt.lng, acc === null ? null : Math.round(acc * 10) / 10, eta],
+        [j.job_id, pt.lat, pt.lng, acc === null ? null : Math.round(acc * 10) / 10, eta, at],
       );
-      await c.query(`INSERT INTO procurement.transport_job_location (job_id, lat, lng, accuracy_m, speed_kmh, job_status) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [j.job_id, pt.lat, pt.lng, acc === null ? null : Math.round(acc * 10) / 10, spd === null ? null : Math.round(spd * 10) / 10, j.status]);
-      return { ok: true, stored: true, eta_min: eta };
-    })));
-  } catch (err) { send(res, next, err); }
-});
+      await c.query(`INSERT INTO procurement.transport_job_location (job_id, lat, lng, accuracy_m, speed_kmh, job_status, recorded_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [j.job_id, pt.lat, pt.lng, acc === null ? null : Math.round(acc * 10) / 10, spd === null ? null : Math.round(spd * 10) / 10, j.status, at]);
+      return { ok: true, stored: true, newest: gap > 0, eta_min: eta };
+}
 
 router.use('/jobs', requireAuth);
 router.use('/carrier', requireAuth);
@@ -349,6 +366,15 @@ router.post('/jobs', route(async (req) => {
   return db(req, (c) => txn(c, () => insertJob(c, me, p)));
 }, 201));
 
+/** เหตุที่ยังเปิด + คำขอรถสำรองที่ค้าง + จำนวนหลักฐาน (รายละเอียดอยู่ในแฟ้มงาน /transport-network/work/:kind/:id) */
+async function alertsOf(c, jobId) {
+  const r = (await c.query(
+    `SELECT (SELECT json_agg(json_build_object('incident_id', i.incident_id, 'code', i.code, 'detail', i.detail, 'occurred_at', i.occurred_at) ORDER BY i.created_at) FROM logistics.work_incident i WHERE i.work_kind = 'transport_job' AND i.work_id = $1 AND i.status = 'open') AS incidents,
+            (SELECT json_build_object('backup_id', b.backup_id, 'status', b.status, 'backup_no', b.backup_no) FROM logistics.backup_request b WHERE b.job_id = $1 AND b.status IN ('pending', 'offering')) AS backup,
+            (SELECT count(*)::int FROM logistics.work_proof p WHERE p.work_kind = 'transport_job' AND p.work_id = $1) AS proofs, (SELECT count(*)::int FROM logistics.work_leg l WHERE l.work_kind = 'transport_job' AND l.work_id = $1) AS legs`, [jobId],
+  )).rows[0];
+  return { incidents: (r.incidents || []).map((i) => ({ ...i, code_th: BK.CODE_TH[i.code] })), backup: r.backup, proofs: r.proofs, legs: r.legs };
+}
 /** ผู้เรียกรถเห็นว่ากำลังเสนองานให้กลุ่มใดอยู่ (ไม่เห็นชื่อผู้ขนส่งจนกว่าจะรับงาน) */
 async function dispatchView(c, jobId) {
   const d = (await c.query(
@@ -375,6 +401,7 @@ router.get('/jobs/mine', route(async (req) => {
       }
       x.accepting = isOpen(j);
       if (j.status === 'open') x.dispatch = await dispatchView(c, j.job_id); // eslint-disable-line no-await-in-loop
+      else Object.assign(x, await alertsOf(c, j.job_id)); // eslint-disable-line no-await-in-loop
       out.push(x);
     }
     return out;
@@ -432,7 +459,7 @@ router.post('/jobs/:id/cancel', route(async (req) => db(req, (c) => txn(c, async
   const { j, me } = await myJob(c, req, str(req.params.id));
   const reason = str(req.body && req.body.reason);
   if (reason.length < 2 || reason.length > 500) bad('reason');
-  if (!['open', 'assigned'].includes(j.status)) fail(409, 'cannot_cancel');
+  if (!['open', 'assigned'].includes(j.status) || j.pickup_override) fail(409, 'cannot_cancel');   // pickup_override = สินค้าอยู่บนรถเดิม รอถ่ายของ
   await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), cancelled_by = $3, updated_at = now()
                   WHERE job_id = $1`, [j.job_id, reason, me.actor]);
   await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [j.job_id]);
@@ -466,6 +493,14 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
         AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now())
       ORDER BY j.pickup_date, j.created_at LIMIT 200`, [me],
   )).rows : [];
+  // งานที่ต้องการรถสำรองและไม่มีผู้รับในกลุ่มที่มีสิทธิ์ (ช่วง 5) — ราคาและจุดรับตามคำขอรถสำรอง
+  if (memberOk && !fees.blocked) {
+    for (const b of (await c.query(
+      `SELECT ${JOB_COLS}, b.backup_price, b.pickup_at, b.handover, b.after_pickup FROM logistics.backup_request b JOIN logistics.dispatch_run r ON r.job_id = b.job_id AND r.backup_id = b.backup_id AND r.status = 'board'
+         JOIN ${JOB_FROM.replace('procurement.transport_job j', 'procurement.transport_job j ON j.job_id = b.job_id')}
+        WHERE b.status = 'offering' AND b.prior_org_id <> $1 AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1) ORDER BY b.pickup_at LIMIT 50`, [me],
+    )).rows) open.unshift({ ...b, system_price: b.backup_price, pricing_mode: 'fixed', status: 'open', agreed_price: null, carrier_name: null, my_bid: null, origin_province: b.handover ? b.handover.province : b.origin_province, backup: { pickup_at: b.pickup_at, after_pickup: b.after_pickup } });
+  }
   const openOut = [];
   for (const j of open) {
     // eslint-disable-next-line no-await-in-loop
@@ -474,7 +509,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
       ...base(j),
       requester_name: j.requester_org_name || firstName(j.requester_farmer_name),
       fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
-      my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null,
+      my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null, backup: j.backup || null,
     });
   }
   const mine = (await c.query(`SELECT ${JOB_COLS} FROM ${JOB_FROM} WHERE j.carrier_org_id = $1 ORDER BY j.pickup_date DESC, j.created_at DESC LIMIT 200`, [me])).rows;
@@ -482,9 +517,15 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
   for (const j of mine) {
     // eslint-disable-next-line no-await-in-loop
     mineOut.push({ ...full(j), requester_name: j.requester_org_name || j.requester_farmer_name, events: await events(c, j.job_id), net_amount: Math.round((Number(j.agreed_price) - Number(j.fee_amount)) * 100) / 100,
-      driver_token: ACTIVE_DRIVER.includes(j.status) ? j.driver_token : null, driver_opened_at: j.driver_opened_at });
+      driver_token: ACTIVE_DRIVER.includes(j.status) ? j.driver_token : null, driver_opened_at: j.driver_opened_at, ...(await alertsOf(c, j.job_id)) }); // eslint-disable-line no-await-in-loop
   }
-  return { member: memberOk, fee_blocked: fees.blocked, overdue_amount: Number(fees.overdue), open: openOut, mine: mineOut };
+  // งานที่ส่งต่อให้รถสำรองแล้ว: เห็นช่วงของตนเท่านั้น
+  const handed = (await c.query(
+    `SELECT DISTINCT ON (l.work_id) l.work_id AS job_id, j.job_no, j.cargo_desc, j.origin_province, j.dest_province, l.license_plate, l.started_at, l.ended_at, l.price::float8 AS price, i.code
+       FROM logistics.work_leg l JOIN procurement.transport_job j ON j.job_id = l.work_id LEFT JOIN logistics.backup_request b ON b.backup_id = l.backup_id LEFT JOIN logistics.work_incident i ON i.incident_id = b.incident_id
+      WHERE l.work_kind = 'transport_job' AND l.carrier_org_id = $1 AND l.end_reason = 'backup' AND j.carrier_org_id IS DISTINCT FROM $1 ORDER BY l.work_id, l.seq DESC LIMIT 100`, [me],
+  )).rows.map((h) => ({ ...h, code_th: BK.CODE_TH[h.code] || null }));
+  return { handed_over: handed, member: memberOk, fee_blocked: fees.blocked, overdue_amount: Number(fees.overdue), open: openOut, mine: mineOut };
 })));
 
 async function carrierJob(c, req, id, me) {
@@ -507,10 +548,11 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
   const me = await carrier(c, req, { provider: true });
   await DP.tick(c);
   const rows = (await c.query(
-    `SELECT ${JOB_COLS}, f.offer_id, f.tier, f.price AS offer_price, f.reason, f.status AS offer_status, f.offered_at, f.expires_at, f.responded_at, f.decline_reason, f.driver_id AS default_driver_id, f.reservation_id,
+    `SELECT ${JOB_COLS}, f.offer_id, f.tier, f.price AS offer_price, f.reason, f.status AS offer_status, f.offered_at, f.expires_at, f.responded_at, f.decline_reason, f.driver_id AS default_driver_id, f.reservation_id, bk.after_pickup AS bk_after, bk.handover AS bk_handover, bk.backup_id AS bk_id,
             v.license_plate AS offer_plate, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
        FROM logistics.dispatch_offer f JOIN ${JOB_FROM.replace('procurement.transport_job j', 'procurement.transport_job j ON j.job_id = f.job_id')}
        JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN logistics.dispatch_run r ON r.job_id = f.job_id
+       LEFT JOIN logistics.backup_request bk ON bk.backup_id = f.backup_id
       WHERE f.org_id = $1 AND (f.status = 'offered' OR f.offered_at > now() - interval '7 days') ORDER BY (f.status = 'offered') DESC, CASE WHEN f.status = 'offered' THEN f.expires_at END, f.offered_at DESC LIMIT 100`, [me],
   )).rows;
   const out = [];
@@ -522,7 +564,8 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
       offer_id: x.offer_id, tier: x.tier, tier_th: DP.TIER_TH[x.tier], reason: x.reason, status: x.offer_status, offered_at: x.offered_at, expires_at: x.expires_at, responded_at: x.responded_at, decline_reason: x.decline_reason,
       license_plate: x.offer_plate, default_driver_id: x.default_driver_id, uses_reservation: Boolean(x.reservation_id), plan_start_at: x.offer_start, plan_end_at: x.offer_end,
       price: Number(x.offer_price), fee_percent: fee.fee_percent, fee_amount: fee.fee_amount, net: Math.round((Number(x.offer_price) - fee.fee_amount) * 100) / 100,
-      job: { ...b, status: undefined, agreed_price: undefined, carrier_name: undefined, requester_name: x.requester_org_name || firstName(x.requester_farmer_name) },
+      backup: x.bk_id ? { after_pickup: x.bk_after } : null,
+      job: { ...b, ...(x.bk_handover ? { origin_province: x.bk_handover.province, distance_km: n(x.bk_handover.distance_km) ?? b.distance_km } : {}), status: undefined, agreed_price: undefined, carrier_name: undefined, requester_name: x.requester_org_name || firstName(x.requester_farmer_name) },
     });
   }
   const drivers = (await c.query(`SELECT driver_id, full_name FROM logistics.carrier_driver WHERE org_id = $1 AND status = 'active' ORDER BY full_name`, [me])).rows;
@@ -549,6 +592,15 @@ router.post('/carrier/offers/:id/decline', answer((c, req) => txn(c, async () =>
 router.post('/carrier/jobs/:id/accept', route(async (req) => db(req, (c) => txn(c, async () => {
   const me = await carrier(c, req);
   const j = await carrierJob(c, req, str(req.params.id), null);
+  // รถสำรองบนกระดาน: ระบุรถที่ไปแทนทันที
+  if (j.status !== 'open' && (await c.query(`SELECT 1 FROM logistics.backup_request WHERE job_id = $1 AND status = 'offering'`, [j.job_id])).rowCount) {
+    await sameWorld(c, j, me);
+    const vid = str(req.body && req.body.carrier_vehicle_id); const did = str(req.body && req.body.driver_id);
+    if (!UUID_RE.test(vid)) fail(400, 'vehicle_required');
+    if (did && !UUID_RE.test(did)) fail(404, 'driver_not_found');
+    const x = await DP.acceptBackupOnBoard(c, { jobId: j.job_id, me, vehicleId: vid, driverId: did || null, actor: LS.actor(req), award: awardTo(c, LS.actor(req)), assign: assignTo(c, LS.actor(req)) });
+    return { status: 'assigned', ...x };
+  }
   if (j.pricing_mode !== 'fixed') fail(409, 'bidding_job');
   if (j.status !== 'open') fail(409, 'job_taken');
   await sameWorld(c, j, me);
@@ -592,7 +644,9 @@ router.post('/carrier/jobs/:id/bid/withdraw', route(async (req) => db(req, (c) =
 router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(c, async () => {
   const me = await carrier(c, req, { provider: true });
   const j = await carrierJob(c, req, str(req.params.id), me);
-  if (!['assigned', 'picked_up'].includes(j.status)) fail(409, 'job_not_assignable');
+  if (!ACTIVE_DRIVER.includes(j.status)) fail(409, 'job_not_assignable');
+  // เปลี่ยนรถ/คนขับของบริษัทเดียวกันระหว่างทาง (ช่วง 5): ต้องบอกเหตุ — ประวัติรถเดิมเก็บใน logistics.work_leg
+  if (j.status !== 'assigned' && j.carrier_vehicle_id && j.carrier_vehicle_id !== str(req.body && req.body.carrier_vehicle_id) && str(req.body && req.body.reason).length < 3) fail(400, 'change_reason_required');
   const vid = str(req.body && req.body.carrier_vehicle_id);
   const did = str(req.body && req.body.driver_id);
   if (!UUID_RE.test(vid)) fail(404, 'vehicle_not_found');
@@ -631,12 +685,13 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
                   driver_opened_at = CASE WHEN driver_token IS DISTINCT FROM $7 THEN NULL ELSE driver_opened_at END,
                   plan_start_at = $8, plan_end_at = $9, updated_at = now() WHERE job_id = $1`,
   [j.job_id, vid, did, JSON.stringify(vehicle), driver ? JSON.stringify(driver) : null, JSON.stringify(warn), token, plan.start.toISOString(), plan.end.toISOString()]);
-  await event(c, j.job_id, 'vehicle_assigned', actor, `${v.license_plate}${d ? ` · ${d.full_name}` : ' · ยังไม่กำหนดคนขับ'}`);
+  const why = str(body && body.reason).slice(0, 150);
+  await event(c, j.job_id, 'vehicle_assigned', actor, `${j.vehicle_snapshot && !j.backup && j.vehicle_snapshot.license_plate !== v.license_plate ? `${j.vehicle_snapshot.license_plate} → ` : ''}${v.license_plate}${d ? ` · ${d.full_name}` : ' · ยังไม่กำหนดคนขับ'}${why ? ` · ${why}` : ''}`);
   return { ok: true, vehicle, driver, warnings: warn, driver_token: token, plan_start_at: plan.start, plan_end_at: plan.end };
 }
 
-/** รับสินค้า → ออกเดินทาง → ส่งถึง (ผู้ขนส่งในพอร์ทัล หรือ คนขับผ่านลิงก์รายเที่ยว) */
-async function applyStatus(c, j, body, actor) {
+/** รับสินค้า → ออกเดินทาง → ส่งถึง (ผู้ขนส่งในพอร์ทัล หรือ คนขับจากมือถือ) · at = เวลาที่กดจริงเมื่อส่งย้อนหลังตอนไม่มีสัญญาณ */
+async function applyStatus(c, j, body, actor, at = null) {
   const to = str(body && body.status);
   if (!STEP[to]) bad('status');
   if (j.status !== STEP[to]) fail(409, 'invalid_transition', { from: j.status, to });
@@ -649,9 +704,15 @@ async function applyStatus(c, j, body, actor) {
     if (!Number.isFinite(tempC) || tempC < -40 || tempC > 60) bad('temp_c');
     tempC = Math.round(tempC * 10) / 10;
   }
-  const set = { picked_up: 'picked_up_at = now()', in_transit: 'departed_at = now(), eta_at = now() + make_interval(mins => COALESCE(duration_min, 0)::int)', delivered: 'delivered_at = now()' }[to];
-  await c.query(`UPDATE procurement.transport_job SET status = $2, ${set}, updated_at = now() WHERE job_id = $1`, [j.job_id, to]);
-  await event(c, j.job_id, to, actor, note, tempC);
+  if (to === 'delivered' && (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0].r
+    && !(await c.query(`SELECT 1 FROM logistics.work_proof WHERE work_kind = 'transport_job' AND work_id = $1 AND stage = 'delivery'`, [j.job_id])).rowCount) fail(409, 'delivery_proof_required');
+  // เวลาไม่ย้อนก่อนขั้นก่อนหน้า และไม่อยู่ในอนาคต
+  const prev = Math.max(...[j.assigned_at, j.picked_up_at, j.departed_at].filter(Boolean).map((x) => new Date(x).getTime()));
+  const when = at ? new Date(Math.min(Date.now(), Math.max(at.getTime(), prev))) : null;
+  const set = { picked_up: 'picked_up_at = COALESCE($3, now())', in_transit: 'departed_at = COALESCE($3, now()), eta_at = COALESCE($3, now()) + make_interval(mins => COALESCE((pickup_override->>\'duration_min\')::numeric, duration_min, 0)::int)', delivered: 'delivered_at = COALESCE($3, now())' }[to];
+  await c.query(`UPDATE procurement.transport_job SET status = $2, ${set}, updated_at = now() WHERE job_id = $1`, [j.job_id, to, when]);
+  await event(c, j.job_id, to, actor, note, tempC, when);
+  if (to !== 'delivered') await BK.originalContinues(c, j, actor);
   return { ok: true, status: to };
 }
 router.post('/carrier/jobs/:id/status', route(async (req) => db(req, (c) => txn(c, async () => {
@@ -754,3 +815,4 @@ module.exports.parseJob = parseJob;
 module.exports.insertJob = insertJob;
 module.exports.acceptDeps = { awardTo, assignTo };
 module.exports.requesterOf = requester;
+module.exports.driverApi = { driverView, events, applyStatus, savePosition, JOB_COLS, JOB_FROM, ACTIVE_DRIVER, TOKEN_RE };

@@ -31,7 +31,7 @@
     const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
     const STEPS = [["assigned", "ได้ผู้ขนส่งแล้ว"], ["picked_up", "รับสินค้าแล้ว"], ["in_transit", "กำลังขนส่ง"], ["delivered", "ส่งถึงแล้ว"], ["completed", "ยืนยันรับแล้ว"]];
     const EV = { open: "เรียกรถ", assigned: "ได้ผู้ขนส่ง", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้าที่ต้นทาง", in_transit: "ออกเดินทาง",
-      delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก" };
+      delivered: "ส่งถึงปลายทาง", payment_received: "ผู้ขนส่งได้รับค่าขนส่ง", completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก", incident: "มีเหตุขัดข้อง", backup_requested: "กำลังจัดรถสำรอง", backup_confirmed: "เปลี่ยนเป็นรถสำรอง" };
     let map = null;
     async function loadLeaflet() {
       if (window.L) return window.L;
@@ -86,10 +86,11 @@
           ${j.status === "in_transit" && j.eta_at ? `<div class="trk-big" style="margin-top:8px;">⏱ ถึงโดยประมาณ ${dt(j.eta_at)}</div>
             <div class="detail-line muted">${j.location ? "คำนวณจากตำแหน่งรถล่าสุด" : "คำนวณจากระยะทางถนน"} อาจคลาดเคลื่อนตามสภาพจราจร</div>` : ""}
           ${j.location ? `<div id="trkMap" style="height:280px; border-radius:12px; margin-top:10px; overflow:hidden;"></div>
-            <div class="detail-line muted">ตำแหน่งรถล่าสุด ${dt(j.location.at)} — อัปเดตอัตโนมัติ</div>` : ""}
+            <div class="detail-line muted">${j.location.stale ? `⚠️ ไม่มีสัญญาณจากรถตั้งแต่ ${dt(j.location.at)} — จุดบนแผนที่เป็นตำแหน่งเก่า` : `ตำแหน่งรถล่าสุด ${dt(j.location.at)} — อัปเดตอัตโนมัติ`}</div>` : ""}
           ${j.delivered_at ? `<div class="detail-line">ส่งถึงเมื่อ ${dt(j.delivered_at)}</div>` : ""}
           ${j.completed_at ? `<div class="detail-line">ยืนยันรับเมื่อ ${dt(j.completed_at)}</div>` : ""}
         </div>
+        ${(j.proofs || []).length ? `<div class="panel" style="margin-top:12px;"><div class="detail-line"><strong>หลักฐานส่งสินค้า</strong></div>${j.proofs.map((p) => `<div class="detail-line">${dt(p.recorded_at)}${p.person_name ? ` · ผู้รับ ${esc(p.person_name)}` : ""}${p.qty_damaged ? ` · เสียหาย ${esc(p.qty_damaged)}` : ""}${p.qty_missing ? ` · ขาด ${esc(p.qty_missing)}` : ""}</div><div style="display:flex; gap:8px; flex-wrap:wrap;">${p.files.map((f) => `<a href="${esc(API_BASE + f.url)}" target="_blank" rel="noopener"><img src="${esc(API_BASE + f.url)}" alt="รูปตอนส่งสินค้า" loading="lazy" style="width:110px; height:110px; object-fit:cover; border-radius:8px; border:1px solid #d1d5db;"></a>`).join("")}</div>`).join("")}</div>` : ""}
         ${j.can_confirm ? `<div class="panel" style="margin-top:12px;"><div class="detail-line"><strong>ได้รับสินค้าครบแล้วใช่ไหม</strong></div>
           <div class="form-grid"><div class="field"><label>ชื่อผู้รับ (ไม่บังคับ)</label><input id="trkWho" maxlength="120"></div></div>
           <button type="button" class="btn btn-approve btn-sm" id="trkConfirm">ยืนยันได้รับสินค้า</button></div>` : ""}

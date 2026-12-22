@@ -188,16 +188,19 @@
         ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong>${v ? ` · รถ ${esc(v.license_plate)}${v.plate_province ? ` ${esc(v.plate_province)}` : ""} (${esc(v.type_name || "")}${v.refrigerated ? " ตู้เย็น" : ""})` : " · รอผู้ขนส่งกำหนดรถ"}
           ${d && ["assigned", "picked_up", "in_transit"].includes(j.status) ? ` · คนขับ ${esc(d.name)} <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ""}</div>` : ""}
         ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">⏱ ถึงโดยประมาณ <strong>${dt(j.eta_at)}</strong></div>` : ""}
-        ${j.location ? `<div class="detail-line">📍 ตำแหน่งรถล่าสุด ${dt(j.location.at)} · <a href="https://www.google.com/maps?q=${j.location.lat},${j.location.lng}" target="_blank" rel="noopener">ดูบนแผนที่</a></div>` : ""}
+        ${j.location ? `<div class="detail-line">📍 ตำแหน่งรถ${j.location.stale ? " (ไม่มีสัญญาณ — ข้อมูลเก่า)" : "ล่าสุด"} ${dt(j.location.at)} · <a href="https://www.google.com/maps?q=${j.location.lat},${j.location.lng}" target="_blank" rel="noopener">ดูบนแผนที่</a></div>` : ""}
         ${(j.events || []).some((e) => e.temp_c !== null && e.temp_c !== undefined) ? `<div class="detail-line">🌡 อุณหภูมิที่คนขับบันทึก: ${(j.events || []).filter((e) => e.temp_c !== null && e.temp_c !== undefined).map((e) => `${esc(TEMP_AT[e.status] || e.status)} ${e.temp_c}°C`).join(" · ")}</div>` : ""}
         ${j.payment_received_at ? '<div class="detail-line muted">ผู้ขนส่งบันทึกว่าได้รับค่าขนส่งแล้ว</div>' : ""}
         ${j.cancel_reason ? `<div class="detail-line muted">เหตุผลที่ยกเลิก: ${esc(j.cancel_reason)}</div>` : ""}
         ${finding}
+        ${(j.incidents || []).map((i) => `<div class="detail-line" style="color:#b42318;">⚠️ <strong>${esc(i.code_th)}</strong>${i.detail ? ` — ${esc(i.detail)}` : ""}</div>`).join("")}
+        ${j.backup ? `<div class="detail-line"><span class="badge status-pending">${j.backup.status === "pending" ? "รอท่านอนุมัติรถสำรองและราคา" : "กำลังหารถสำรอง — รถเดิมยังรับผิดชอบจนกว่ารถใหม่ยืนยัน"}</span></div>` : ""}
         ${bids}
         <div class="action-row">
           ${j.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(trackUrl)}">🔗 คัดลอกลิงก์ติดตามให้ผู้รับสินค้า</button>` : ""}
+          ${j.carrier_name && j.status !== "cancelled" && window.AgroLinkWorkFile ? `<button type="button" class="btn ${j.backup && j.backup.status === "pending" ? "btn-primary" : "btn-ghost"} btn-sm" data-wfile="${j.job_id}">📁 แฟ้มงาน / แจ้งเหตุ / รถสำรอง${j.proofs ? ` · หลักฐาน ${j.proofs}` : ""}</button>` : ""}
           ${j.status === "delivered" ? `<button type="button" class="btn btn-approve btn-sm" data-confirm="${j.job_id}">ยืนยันได้รับสินค้า</button>` : ""}
-          ${["open", "assigned"].includes(j.status) ? `<button type="button" class="btn btn-decline btn-sm" data-cancel="${j.job_id}">ยกเลิกงาน</button>` : ""}
+          ${["open", "assigned"].includes(j.status) && !j.origin.handover ? `<button type="button" class="btn btn-decline btn-sm" data-cancel="${j.job_id}">ยกเลิกงาน</button>` : ""}
         </div></div>`;
     }
     async function loadJobs() {
@@ -245,6 +248,8 @@
         } catch (err) { btn.disabled = false; toast(errText(err), true); }
         return;
       }
+      const wf = t.closest("[data-wfile]");
+      if (wf) { window.AgroLinkWorkFile.open({ api, kind: "transport_job", id: wf.dataset.wfile, toast, onChange: loadJobs }); return; }
       const copy = t.closest("[data-copy]");
       if (copy) {
         try { await navigator.clipboard.writeText(copy.dataset.copy); toast("คัดลอกลิงก์แล้ว — ส่งให้ผู้รับสินค้าทาง LINE/SMS ได้เลย"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", copy.dataset.copy); } // eslint-disable-line no-alert

@@ -17,7 +17,7 @@ const FLEET_READ = [
   ['GET', /^\/logistics\/(vehicles|drivers|service-area|shipments|shipments\/[^/]+|empty-legs|empty-legs\/mine)$/],
   ['GET', /^\/logistics\/shipments\/[^/]+\/tracking$/],
   ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
-  ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/procurement\/transport\/bookings$/],
+  ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/transport-network\/(work\/[^/]+\/[^/]+|compensation-rules)$/], ['GET', /^\/logistics\/(performance|driver-links)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
@@ -28,6 +28,8 @@ const RULES = {
     ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/(queues|routes)\/.+$/],
     ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],
     ['POST', /^\/transport-network\/carrier\/jobs\/[^/]+\/(assign|status|driver-link)$/],
+    // ช่วง 5: แจ้งเหตุขัดข้อง และออก/ยกเลิกลิงก์คนขับ
+    ['POST', /^\/transport-network\/work\/[^/]+\/[^/]+\/incidents$/], ['POST', /^\/logistics\/drivers\/[^/]+\/work-link(\/revoke)?$/],
     ['POST', /^\/procurement\/(transport\/bookings\/[^/]+\/trips|shipment-trips\/[^/]+\/status|shipment-stops\/[^/]+\/status)$/],
     ['POST', /^\/storage\/upload$/],
   ],
@@ -43,7 +45,8 @@ const RULES = {
 };
 
 // ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบแทนบริษัท
-RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/accept)$/]];
+RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
+  ['POST', /^\/transport-network\/(jobs\/[^/]+\/backup\/quote|backups\/[^/]+\/cancel)$/]];
 
 function allowed(role, method, path) {
   const p = path.replace(/\/+$/, '') || '/';

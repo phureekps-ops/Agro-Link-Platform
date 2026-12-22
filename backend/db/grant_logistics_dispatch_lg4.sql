@@ -11,6 +11,7 @@
 -- ============================================================
 DO $$ BEGIN
   IF to_regclass('logistics.route_reservation') IS NULL THEN RAISE EXCEPTION 'ต้องรัน grant_logistics_route_lg3.sql ก่อน'; END IF;
+  IF to_regclass('logistics.backup_request') IS NOT NULL THEN RAISE EXCEPTION 'รัน grant_logistics_backup_lg5.sql ไปแล้ว — ไม่ต้องรันไฟล์นี้ซ้ำ (ฐานข้อมูลพร้อมใช้อยู่แล้ว)'; END IF;
   IF to_regprocedure('procurement.is_demo_org(uuid)') IS NULL THEN RAISE EXCEPTION 'ต้องรัน grant_rice_demo_r7.sql ก่อน'; END IF;
 END $$;
 

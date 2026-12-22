@@ -99,7 +99,7 @@ window.AgroLinkShipmentUI = (() => {
           <tbody>${rows}</tbody></table></div>` : ""}
         <div class="action-row">
           ${acts.map(([st, label, cls]) => `<button type="button" class="btn ${cls} btn-sm" data-sh-trip="${esc(t.trip_id)}" data-status="${st}">${label}</button>`).join("")}
-          ${t.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-sh-print="${esc(t.trip_id)}" data-booking="${esc(b.booking_id)}">พิมพ์ใบคุมรถ</button>` : ""}
+          ${t.status !== "cancelled" ? `<button type="button" class="btn btn-ghost btn-sm" data-sh-print="${esc(t.trip_id)}" data-booking="${esc(b.booking_id)}">พิมพ์ใบคุมรถ</button>${window.AgroLinkWorkFile ? `<button type="button" class="btn btn-ghost btn-sm" data-sh-file="${esc(t.trip_id)}">📁 หลักฐาน / แจ้งเหตุ</button>` : ""}` : ""}
         </div>
       </div>`;
   }
@@ -224,6 +224,8 @@ window.AgroLinkShipmentUI = (() => {
           say(errText(err), true);
           b.disabled = false;
         }
+      } else if ((b = t("[data-sh-file]"))) {
+        window.AgroLinkWorkFile.open({ api, kind: "group_buy_trip", id: b.dataset.shFile, toast: say });
       } else if ((b = t("[data-sh-trip]"))) {
         const st = b.dataset.status;
         let note;

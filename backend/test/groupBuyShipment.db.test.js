@@ -248,8 +248,21 @@ test('Collective Procurement ส่วน C: งานตั้งเวลา +
     assert.equal(mineA.shipments[0].stop_status, 'delivered');
     assert.equal(mineA.shipments[0].received_by, 'นายโกดัง');
 
-    await call(L.tok, 'POST', `/procurement/shipment-trips/${trips.b.trip_id}/status`, { status: 'in_transit' });
+    // หน้าคนขับเดียวทุกงาน (ช่วง 5): ออกเดินทาง → ส่งไม่สำเร็จ + หลักฐานที่จุดส่ง
+    const lk = await call(L.tok, 'POST', `/logistics/drivers/${fleet.driver2.driver_id}/work-link`, {}, 201);
+    const phone = async (method, p, body) => { const x = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', 'X-Driver-Token': lk.token }, body: body && JSON.stringify(body) }); return x.json(); };
+    const ev = (kind, data) => ({ event_id: crypto.randomUUID(), work_kind: 'group_buy_trip', work_id: trips.b.trip_id, kind, recorded_at: new Date().toISOString(), data });
+    const dw = (await phone('GET', '/driver-work')).works.find((w) => w.id === trips.b.trip_id);
+    assert.deepEqual([dw.next.map((x) => x.status), dw.stops.length], [['loading', 'in_transit'], 1]);
+    let sent = (await phone('POST', '/driver-work/events', { events: [ev('status', { status: 'in_transit' }), ev('position', { lat: 14, lng: 100.5, accuracy_m: 12 })] })).results;
+    assert.ok(sent.every((x) => x.ok) && sent[1].stored === 1, JSON.stringify(sent));
     const sb = await stopOf(trips.b.trip_id);
+    const PNG = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
+    sent = (await phone('POST', '/driver-work/events', { events: [ev('proof', { stage: 'delivery', stop_id: sb, files: [{ data: PNG }] }), ev('proof', { stage: 'delivery', stop_id: sa, files: [{ data: PNG }] }), ev('status', { status: 'cancelled' })] })).results;
+    assert.deepEqual(sent.map((x) => x.error || 'ok'), ['ok', 'stop_not_found', 'invalid_status']);
+    const see = (o, id, code = 200) => call(o.tok, 'GET', `/transport-network/work/group_buy_trip/${id}`, undefined, code);
+    assert.deepEqual([(await see(B, trips.b.trip_id)).role, (await see(B, trips.b.trip_id)).proofs.length, (await see(S, trips.b.trip_id)).role], ['buyer', 1, 'requester']);
+    await see(L2, trips.b.trip_id, 403); await see(B, trips.a.trip_id, 403);
     assert.equal((await call(L.tok, 'POST', `/procurement/shipment-stops/${sb}/status`, { status: 'failed' }, 400)).error, 'reason_required');
     const f = await call(L.tok, 'POST', `/procurement/shipment-stops/${sb}/status`, { status: 'failed', note: 'ผู้รับไม่อยู่ โกดังปิด' });
     assert.equal(f.trip_completed, true);

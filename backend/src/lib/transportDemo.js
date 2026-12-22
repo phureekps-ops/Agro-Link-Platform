@@ -112,6 +112,8 @@ const SCENARIOS = [
   { key: 'overflow', title: 'งานล้น 6 งานเวลาเดียวกัน', expect: 'รถแต่ละคันรับได้งานเดียว งานที่เหลือเลื่อนไปคิว รถอิสระ และทั้งประเทศ', jobs: 6, play: async (x) => { await x.acceptAny(); } },
   { key: 'override', title: 'ทีมงานเสนอข้ามลำดับ (เหตุฉุกเฉิน)', expect: 'ทีมงานเลือกรถอิสระพร้อมเหตุผล → ข้อเสนอของรถหลักถูกถอน → รถอิสระรับ', jobs: 1, play: async (x) => { await x.override('ดม-3001'); await x.accept('ดม-3001'); } },
   { key: 'nationwide', title: 'ไม่มีใครรับ → เปิดทั้งประเทศ', expect: 'ทุกระดับหมดเวลา → งานขึ้นกระดานงาน → รถอิสระกดรับ', jobs: 1, play: async (x) => { for (let i = 0; i < 8 && !(await x.onBoard()); i += 1) await x.timeout(); await x.board('td_indep'); } }, // eslint-disable-line no-await-in-loop
+  { key: 'breakdown', title: 'รถเสียก่อนรับสินค้า → รถสำรอง', expect: 'รถหลักรับงานแล้วแจ้งรถเสีย → รถเดิมรับผิดชอบจนรถสำรองยืนยัน → ประวัติรถทั้งสองคันอยู่ในแฟ้มงาน', jobs: 1, play: async (x) => { await x.accept('ดม-1001'); await x.breakdown('ดม-1001'); await x.accept('ดม-1002'); await x.file(); } },
+  { key: 'transfer', title: 'รถเสียกลางทาง → ถ่ายของขึ้นรถใหม่', expect: 'รับสินค้าแล้วรถเสีย → ผู้เรียกรถอนุมัติจุดนัดและค่าขนส่งสองช่วง → รถใหม่รับช่วงต่อ → รถเดิมตอบรับค่าช่วงของตน', jobs: 1, play: async (x) => { await x.accept('ดม-1001', true); await x.pickup('ดม-1001'); await x.transfer('ดม-1001'); await x.acceptFirst(); await x.file(); } },
 ];
 async function runScenario({ key, db, adminAuth }) {
   const s = SCENARIOS.find((x) => x.key === key); if (!s) throw httpErr(404, 'scenario_not_found');
@@ -120,7 +122,9 @@ async function runScenario({ key, db, adminAuth }) {
   const o = await db(orgs); const { call } = RD.apiClient({ base: base(), adminAuth }); const id = (k) => o[k].org_id; const shipper = id('td_shipper'); const orgIds = Object.values(o).map((x) => x.org_id);
   const log = []; const say = (t) => log.push(t);
   // เริ่มใหม่: ยกเลิกงานตัวอย่างที่ค้าง (คืนเวลารถ)
-  for (const j of (await call(shipper, 'GET', '/transport-network/jobs/mine')).filter((x) => ['open', 'assigned'].includes(x.status))) await call(shipper, 'POST', `/transport-network/jobs/${j.job_id}/cancel`, { reason: 'เริ่มสถานการณ์ตัวอย่างใหม่' }); // eslint-disable-line no-await-in-loop
+  for (const j of (await call(shipper, 'GET', '/transport-network/jobs/mine')).filter((x) => ['open', 'assigned'].includes(x.status) && !x.origin.handover)) await call(shipper, 'POST', `/transport-network/jobs/${j.job_id}/cancel`, { reason: 'เริ่มสถานการณ์ตัวอย่างใหม่' }); // eslint-disable-line no-await-in-loop
+  // งานที่รับสินค้าแล้ว/รอถ่ายของ ยกเลิกผ่านหน้าปกติไม่ได้ — ปิดเฉพาะงานขององค์กรตัวอย่าง
+  await db((c) => c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = 'เริ่มสถานการณ์ตัวอย่างใหม่', cancelled_at = now(), cancelled_by = 'platform', updated_at = now() WHERE requester_org_id = $1 AND status IN ('assigned', 'picked_up', 'in_transit')`, [shipper]));
   const jobs = [];
   for (let i = 0; i < s.jobs; i += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -133,8 +137,24 @@ async function runScenario({ key, db, adminAuth }) {
       WHERE f.job_id = $1 AND f.status = 'offered' ORDER BY f.score DESC, v.license_plate`, [jobId])).rows);
   const show = async (jobId) => { const l = await live(jobId); if (l.length) say(`เสนอ${DP.TIER_TH[l[0].tier]}: ${l.map((f) => f.license_plate).join(', ')}`); return l; };
   const [first] = jobs;
+  const holder = () => db(async (c) => (await c.query('SELECT carrier_org_id FROM procurement.transport_job WHERE job_id = $1', [first.job_id])).rows[0].carrier_org_id);
   const x = {
-    async accept(plate) { const f = (await live(first.job_id)).find((y) => y.license_plate === plate); if (!f) throw httpErr(409, 'scenario_mismatch', { log, detail: `ไม่มีข้อเสนอถึง ${plate}` }); await call(f.org_id, 'POST', `/transport-network/carrier/offers/${f.offer_id}/accept`, {}); say(`${plate} รับงาน ${f.job_no} — ล็อกเวลารถในปฏิทินแล้ว`); },
+    async accept(plate, withDriver = false) { const f = (await live(first.job_id)).find((y) => y.license_plate === plate); if (!f) throw httpErr(409, 'scenario_mismatch', { log, detail: `ไม่มีข้อเสนอถึง ${plate}` }); const drv = withDriver ? (await call(f.org_id, 'GET', '/logistics/drivers')).find((d) => d.full_name === TRUCKS.find((z) => z.plate === plate).driver) : null; await call(f.org_id, 'POST', `/transport-network/carrier/offers/${f.offer_id}/accept`, drv ? { driver_id: drv.driver_id } : {}); say(`${plate} รับงาน ${f.job_no} — ล็อกเวลารถในปฏิทินแล้ว`); },
+    // ---- ช่วง 5: เหตุขัดข้องและรถสำรอง
+    async breakdown(plate) { await call(await holder(), 'POST', `/transport-network/carrier/jobs/${first.job_id}/backup`, { code: 'breakdown', detail: 'ข้อมูลตัวอย่าง: เครื่องยนต์ขัดข้อง' }); say(`${plate} แจ้งรถเสีย — งานยังเป็นของ ${plate} จนกว่ารถสำรองยืนยัน`); await show(first.job_id); },
+    async pickup(plate) { await call(await holder(), 'POST', `/transport-network/carrier/jobs/${first.job_id}/status`, { status: 'picked_up' }); await call(await holder(), 'POST', `/transport-network/carrier/jobs/${first.job_id}/status`, { status: 'in_transit' }); say(`${plate} รับสินค้าและออกเดินทาง`); },
+    async transfer(plate) {
+      const total = Number(first.freight_price); const b = Math.round(total * 0.7);
+      const r = await call(await holder(), 'POST', `/transport-network/carrier/jobs/${first.job_id}/backup`, { code: 'breakdown', detail: 'ข้อมูลตัวอย่าง: เพลาขับหัก', backup_price: b, prior_amount: total - b, handover: { address: 'ปั๊มน้ำมันวังน้อย', province: TO, lat: 14.2269, lng: 100.7166, contact_name: 'คนขับตัวอย่าง', contact_phone: '0800000000' } });
+      say(`${plate} รถเสียกลางทาง — เสนอจุดนัดถ่ายของที่วังน้อย ค่ารถใหม่ ${b.toLocaleString('th-TH')} บาท ค่าช่วงรถเดิม ${(total - b).toLocaleString('th-TH')} บาท`);
+      await call(shipper, 'POST', `/transport-network/backups/${r.backup_id}/approve`, {}); say('ผู้เรียกรถอนุมัติ — ระบบเริ่มหารถสำรอง'); await show(first.job_id);
+    },
+    async acceptFirst() { for (let i = 0; i < 8; i += 1) { const l = await live(first.job_id); if (l.length) { await x.accept(l[0].license_plate); return; } if (await x.onBoard()) break; await x.timeout(); } throw httpErr(409, 'scenario_mismatch', { log, detail: 'ไม่มีรถสำรองว่าง' }); }, // eslint-disable-line no-await-in-loop
+    async file() {
+      const d = await call(shipper, 'GET', `/transport-network/work/transport_job/${first.job_id}`);
+      say(`แฟ้มงาน: ${d.legs.map((l) => `${l.license_plate} (${l.end_reason === 'backup' ? 'ส่งต่อ' : 'รับผิดชอบอยู่'}${l.price !== null ? ` ${l.price.toLocaleString('th-TH')} บาท` : ''})`).join(' → ')}`);
+      const k = d.cases[0]; if (k) { const p = await db(async (c) => (await c.query('SELECT payee_org_id FROM logistics.compensation_case WHERE case_id = $1', [k.case_id])).rows[0].payee_org_id); await call(p, 'POST', `/transport-network/cases/${k.case_id}/respond`, { accept: true }); say(`รถเดิมตอบรับ${k.kind_th} ${k.amount.toLocaleString('th-TH')} บาท (${k.case_no}) — รอทีมงานอนุมัติ`); }
+    },
     async decline(plate, reason) { const f = (await live(first.job_id)).find((y) => y.license_plate === plate); if (!f) throw httpErr(409, 'scenario_mismatch', { log, detail: `ไม่มีข้อเสนอถึง ${plate}` }); await call(f.org_id, 'POST', `/transport-network/carrier/offers/${f.offer_id}/decline`, { reason }); say(`${plate} ไม่รับงาน: ${reason}`); await show(first.job_id); },
     async timeout() {
       await db(async (c) => { await c.query(`UPDATE logistics.dispatch_offer SET expires_at = now() - interval '1 second' WHERE job_id = $1 AND status = 'offered' AND org_id = ANY($2::uuid[])`, [first.job_id, orgIds]); await DP.advance(c, first.job_id); });

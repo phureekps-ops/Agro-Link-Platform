@@ -130,7 +130,17 @@ test('ระบบขนส่งกลาง L2: คิวลงสินค้
     assert.equal((await call(null, 'GET', '/ricetrade-driver/trip', undefined, 401, { 'X-Trip-Token': `dt_${'0'.repeat(64)}` })).error, 'invalid_trip_token');
     const info = await call(null, 'GET', '/ricetrade-driver/trip', undefined, 200, H);
     assert.deepEqual([info.order_no, info.status, info.destination.name, new Date(info.booking.slot_start).toISOString()], [to.order_no, 'assigned', 'โรงงานสระบุรี', at('08:00')]);
-    await call(null, 'POST', '/ricetrade-driver/depart', {}, 200, H);
+    // หน้าคนขับเดียวทุกงาน (ช่วง 5) ใช้ลิงก์รายเที่ยวเดิมได้ และเดินสถานะชุดเดียวกัน
+    const D = { 'X-Driver-Token': tok1 }; const ev = (kind, data) => ({ event_id: crypto.randomUUID(), work_kind: 'procurement_trip', work_id: t1, kind, recorded_at: new Date().toISOString(), data });
+    const dw = await call(null, 'GET', '/driver-work', undefined, 200, D);
+    assert.deepEqual([dw.works.length, dw.works[0].id, dw.works[0].next], [1, t1, [{ status: 'in_transit' }]]);
+    const PNG = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64')}`;
+    const sent = await call(null, 'POST', '/driver-work/events', { events: [ev('proof', { stage: 'pickup', files: [{ kind: 'photo', data: PNG }] }), ev('status', { status: 'in_transit' }), ev('incident', { code: 'temperature', detail: 'ฝาครอบหลุด' })] }, 200, D);
+    assert.ok(sent.results.every((x) => x.ok), JSON.stringify(sent));
+    const dos = await call(S.tok, 'GET', `/transport-network/work/procurement_trip/${t1}`);
+    assert.deepEqual([dos.proofs.length, dos.incidents[0].code, dos.role, dos.legs[0].license_plate !== null], [1, 'temperature', 'requester', true]);
+    await call(X.tok, 'GET', `/transport-network/work/procurement_trip/${t1}`, undefined, 403);
+    assert.equal((await call(null, 'POST', '/ricetrade-driver/depart', {}, 409, H)).error, 'trip_status_conflict');
     const now = Date.now();
     const far = await call(null, 'POST', '/ricetrade-driver/positions', { positions: [
       { lat: 15.70, lng: 100.12, speed_kmh: 70, recorded_at: new Date(now - 120000).toISOString() },

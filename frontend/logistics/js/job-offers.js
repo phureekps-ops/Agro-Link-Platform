@@ -23,7 +23,7 @@
   function offer(o) {
     const j = o.job;
     return `<div class="item-card" data-offer="${o.offer_id}" style="border-left:4px solid var(--green-700, #15803d);">
-      <div class="row"><span class="title" style="font-size:17px;">${place(j)}</span><span class="badge status-pending" style="font-size:14px;">เหลือ <strong data-left="${o.offer_id}">${left(o)}</strong></span></div>
+      ${o.backup ? `<div style="margin-bottom:6px;"><span class="badge status-pending">🚚 งานรถสำรอง${o.backup.after_pickup ? " — ถ่ายสินค้าจากรถเดิมที่จุดนัด" : ""}</span></div>` : ""}<div class="row"><span class="title" style="font-size:17px;">${place(j)}</span><span class="badge status-pending" style="font-size:14px;">เหลือ <strong data-left="${o.offer_id}">${left(o)}</strong></span></div>
       <div class="detail-line">${esc(j.job_no)} · ${esc(j.cargo_desc)} (${esc(L.cargo[j.cargo_type] || j.cargo_type)}) · <strong>${money(j.weight_tons)} ตัน</strong> · ${money(j.distance_km)} กม.${j.temp_min_c !== null && j.temp_min_c !== undefined ? ` · ❄️ ${j.temp_min_c}–${j.temp_max_c}°C` : ""}</div>
       <div class="detail-line">🕒 ใช้รถ ${esc(F.range(o.plan_start_at, o.plan_end_at))} · 🚛 <strong>${esc(o.license_plate)}</strong>${o.uses_reservation ? ' · <span class="badge status-active">ใช้รอบที่จองไว้</span>' : ""}</div>
       ${j.requirements ? `<div class="detail-line muted">ข้อกำหนด: ${esc(j.requirements)}</div>` : ""}

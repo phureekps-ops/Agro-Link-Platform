@@ -20,7 +20,7 @@ admin.use(['/dispatch', '/transport-demo'], requireAuth, requirePlatform);
 const db = (req, fn) => withSessionContext('platform', req.subject.subjectId, fn);
 const actor = (req) => (req.subject.adminId ? `admin:${req.subject.adminId}` : 'platform');
 
-const JOB = `j.job_id, j.job_no, j.cargo_type, j.cargo_desc, j.weight_tons::float8 AS weight_tons, j.vehicle_class, j.origin_province, j.dest_province, j.system_price::float8 AS price, j.pricing_mode, j.status AS job_status, j.created_at,
+const JOB = `j.job_id, j.job_no, j.cargo_type, j.cargo_desc, j.weight_tons::float8 AS weight_tons, j.vehicle_class, j.origin_province, j.dest_province, COALESCE((SELECT b.backup_price FROM logistics.backup_request b WHERE b.job_id = j.job_id AND b.status = 'offering'), j.system_price)::float8 AS price, (SELECT b.backup_no FROM logistics.backup_request b WHERE b.job_id = j.job_id AND b.status = 'offering') AS backup_no, j.pricing_mode, j.status AS job_status, j.created_at,
   COALESCE(ro.org_name, rf.full_name) AS requester_name, ca.org_name AS carrier_name, j.vehicle_snapshot->>'license_plate' AS plate, procurement.is_demo_org(j.requester_org_id) AS demo`;
 const FROM = `procurement.transport_job j LEFT JOIN identity.organization ro ON ro.org_id = j.requester_org_id LEFT JOIN identity.farmer rf ON rf.farmer_id = j.requester_farmer_id LEFT JOIN identity.organization ca ON ca.org_id = j.carrier_org_id`;
 
@@ -55,8 +55,8 @@ admin.get('/dispatch/jobs/:id', wrap((req) => db(req, async (c) => {
   const job = (await c.query(`SELECT ${JOB} FROM ${FROM} WHERE j.job_id = $1`, [req.params.id])).rows[0] || fail(404, 'job_not_found');
   const h = await DP.history(c, req.params.id);
   let candidates = null;
-  if (job.job_status === 'open') {
-    const j = (await c.query(`SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day FROM procurement.transport_job WHERE job_id = $1`, [req.params.id])).rows[0];
+  if (job.job_status === 'open' || job.backup_no) {
+    const j = await DP.withBackup(c, (await c.query(`SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day FROM procurement.transport_job WHERE job_id = $1`, [req.params.id])).rows[0]);
     const plan = h.run ? { start: h.run.plan_start_at, end: h.run.plan_end_at } : await DP.planOf(c, j);
     const profile = await DP.profileFor(c, j.cargo_type, h.run && h.run.profile_id);
     candidates = [];

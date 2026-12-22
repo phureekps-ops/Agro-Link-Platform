@@ -161,17 +161,16 @@ router.post('/transport/bookings/:id/trips', wrap(async (req, res) => {
 
 const TRIP_NEXT = { planned: ['loading', 'in_transit', 'cancelled'], loading: ['in_transit', 'cancelled'] };
 
-router.post('/shipment-trips/:id/status', wrap(async (req, res) => {
-  needUuid(req.params.id, 'trip_not_found');
-  const me = req.subject.subjectId;
-  const next = String((req.body && req.body.status) || '');
-  const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 500) : null;
-  const out = await db(req, async (client) => {
+/** เปลี่ยนสถานะเที่ยว — ใช้ทั้งพอร์ทัลผู้ขนส่งและหน้าคนขับ (routes/driverWork.js) */
+async function tripStatus(client, me, id, body) {
+    needUuid(id, 'trip_not_found');
+    const next = String((body && body.status) || '');
+    const note = body && body.note ? String(body.note).trim().slice(0, 500) : null;
     await requireCarrier(client, me);
     const trip = (await client.query(
       `SELECT t.trip_id, t.status, t.booking_id, b.status AS booking_status
          FROM procurement.shipment_trip t JOIN procurement.transport_booking b ON b.booking_id = t.booking_id
-        WHERE t.trip_id = $1 AND t.carrier_org_id = $2 FOR UPDATE OF t, b`, [req.params.id, me],
+        WHERE t.trip_id = $1 AND t.carrier_org_id = $2 FOR UPDATE OF t, b`, [id, me],
     )).rows[0];
     if (!trip) fail(404, 'trip_not_found');
     if (!(TRIP_NEXT[trip.status] || []).includes(next)) fail(409, 'invalid_status_transition', { current_status: trip.status });
@@ -202,22 +201,22 @@ router.post('/shipment-trips/:id/status', wrap(async (req, res) => {
     }
     await logAccess(client, 'write', 'procurement.shipment_trip', trip.trip_id);
     return { status: next };
-  });
-  res.json(out);
+}
+router.post('/shipment-trips/:id/status', wrap(async (req, res) => {
+  res.json(await db(req, (client) => tripStatus(client, req.subject.subjectId, req.params.id, req.body)));
 }));
 
-router.post('/shipment-stops/:id/status', wrap(async (req, res) => {
-  needUuid(req.params.id, 'stop_not_found');
-  const me = req.subject.subjectId;
-  const b = req.body || {};
-  const next = String(b.status || '');
-  const note = b.note ? String(b.note).trim().slice(0, 500) : null;
-  const out = await db(req, async (client) => {
+/** บันทึกผลที่จุดส่ง — ใช้ทั้งพอร์ทัลผู้ขนส่งและหน้าคนขับ */
+async function stopStatus(client, me, id, body) {
+    needUuid(id, 'stop_not_found');
+    const b = body || {};
+    const next = String(b.status || '');
+    const note = b.note ? String(b.note).trim().slice(0, 500) : null;
     await requireCarrier(client, me);
     const st = (await client.query(
       `SELECT s.stop_id, s.trip_id, s.status, s.quantity, t.status AS trip_status
          FROM procurement.shipment_stop s JOIN procurement.shipment_trip t ON t.trip_id = s.trip_id
-        WHERE s.stop_id = $1 AND t.carrier_org_id = $2 FOR UPDATE OF s, t`, [req.params.id, me],
+        WHERE s.stop_id = $1 AND t.carrier_org_id = $2 FOR UPDATE OF s, t`, [id, me],
     )).rows[0];
     if (!st) fail(404, 'stop_not_found');
     if (st.trip_status !== 'in_transit') fail(409, 'trip_not_in_transit', { trip_status: st.trip_status });
@@ -243,8 +242,10 @@ router.post('/shipment-stops/:id/status', wrap(async (req, res) => {
     const settled = await S.settleTrip(client, st.trip_id);
     await logAccess(client, 'write', 'procurement.shipment_stop', st.stop_id);
     return { status: next, trip_completed: settled.tripCompleted, booking_delivered: settled.bookingDelivered };
-  });
-  res.json(out);
+}
+router.post('/shipment-stops/:id/status', wrap(async (req, res) => {
+  res.json(await db(req, (client) => stopStatus(client, req.subject.subjectId, req.params.id, req.body)));
 }));
 
 module.exports = router;
+module.exports.driverApi = { tripStatus, stopStatus };

@@ -4,6 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex" />
+<script>
+  // ช่วง 5: ลิงก์เดิมเปิดหน้าคนขับใหม่ (ถ่ายรูปหลักฐาน แจ้งเหตุ ใช้ได้เมื่อไม่มีสัญญาณ) — หน้านี้เก็บไว้สำหรับเบราว์เซอร์รุ่นเก่า
+  (function () { var t = /[?&]t=([^&]+)/.exec(location.search); if (t && window.indexedDB && window.fetch) location.replace("driver-work.html#t=" + t[1]); }());
+</script>
 <title>AgroLink — งานของคนขับ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
