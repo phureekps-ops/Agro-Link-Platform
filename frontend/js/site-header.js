@@ -41,7 +41,8 @@
         ['machinery','บริการเรียกเครื่องจักรกล','Farm machinery booking'],
         ['satellite','ประโยชน์จากดาวเทียม','Benefits of satellite data'],
         ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
-        ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions']
+        ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions'],
+        ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -66,7 +67,7 @@
       topics.forEach(function(t,i) {
         var li = document.createElement('li'), link = document.createElement('a');
         link.href = base + '#topic-' + t[0];
-        link.innerHTML = '<span aria-hidden="true">0'+(i+1)+'</span><b></b>';
+        link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b>';
         caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
         var videoPath = {
           role: 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4',
@@ -77,7 +78,8 @@
           machinery: 'assets/video/AgroLink_Machinery.mp4',
           satellite: 'assets/video/AgroLink_Satellite.mp4',
           income: 'assets/video/AgroLink_Farm_Income.mp4',
-          fertilizer: 'assets/video/AgroLink_Fertilizer.mp4'
+          fertilizer: 'assets/video/AgroLink_Fertilizer.mp4',
+          queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
