@@ -226,7 +226,7 @@ router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
   )).rows[0];
   if (!s) fail(404, 'statement_not_found');
   const lines = (await c.query(
-    `SELECT kind, revenue_type, base_amount, share_amount, note FROM provincial.statement_line WHERE statement_id = $1 AND NOT voided`, [s.statement_id],
+    `SELECT * FROM provincial.statement_line WHERE statement_id = $1 AND NOT voided`, [s.statement_id],
   )).rows;
   const manual = lines.filter((l) => l.kind === 'manual').map((l) => ({ amount: Number(l.share_amount), note: l.note }));
   const byProvince = (await c.query(

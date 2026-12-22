@@ -533,7 +533,8 @@ const STMT_ST = { approved: ["อนุมัติแล้ว รอโอน"
 function groupTable(groups) {
   if (!groups.length) return '<div class="detail-line muted">ยังไม่มีรายการ</div>';
   return `<table class="ag-tbl"><thead><tr><th>ประเภทรายได้</th><th class="ag-num">รายการ</th><th class="ag-num">ค่าธรรมเนียมที่ได้รับ (ฐาน)</th><th class="ag-num">ส่วนแบ่ง</th></tr></thead>
-    <tbody>${groups.map((g) => `<tr><td>${esc(g.label)}${g.reversals ? ` <span class="muted" style="font-size:12px;">(หักคืน ${num(g.reversals)} รายการ)</span>` : ""}</td>
+    <tbody>${groups.map((g) => `<tr><td>${esc(g.label)}${g.reversals ? ` <span class="muted" style="font-size:12px;">(หักคืน ${num(g.reversals)} รายการ)</span>` : ""}
+        ${g.sides && Object.keys(g.sides).length ? `<div class="muted" style="font-size:12px;">${["buyer", "seller"].filter((k) => g.sides[k] !== undefined).map((k) => `${k === "buyer" ? "ฝั่งผู้ซื้อ" : "ฝั่งผู้ขาย"} ${baht(g.sides[k])}`).join(" · ")}${g.capped ? ` · ติดเพดานรวม ${num(g.capped)} รายการ` : ""}</div>` : ""}</td>
       <td class="ag-num">${g.revenue_type === "manual" ? "–" : num(g.count)}</td><td class="ag-num">${g.revenue_type === "manual" ? "–" : baht(g.base_amount)}</td>
       <td class="ag-num ${g.share_amount < 0 ? "ag-neg" : ""}">${baht(g.share_amount)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -565,7 +566,7 @@ async function revenue() {
     </div>
     <div class="section-title" style="font-size:16px;">อัตราส่วนแบ่งปัจจุบัน</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภทรายได้ของ AgroLink</th><th class="ag-num">ส่วนแบ่งของท่าน</th></tr></thead>
-      <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}</td><td class="ag-num">${num(r.share_percent)}%</td></tr>`).join("")}</tbody></table>
+      <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}${r.mode === "two_sided" ? `<div class="muted" style="font-size:12px;">แบ่งสองฝั่ง: ผู้ซื้อในจังหวัดของท่านคิดจาก ${num(r.buyer_portion)}% ของค่าธรรมเนียม ผู้ขายคิดจาก ${num(100 - r.buyer_portion)}%</div>` : ""}</td><td class="ag-num">${num(r.share_percent)}%</td></tr>`).join("")}</tbody></table>
       <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
         ใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · ค่าธรรมเนียมที่ถูกยกเลิกภายหลังจะหักคืนในรอบถัดไป · ค่าแพ็กเกจสหกรณ์ยังไม่นับ</div></div>
     <div class="section-title" style="font-size:16px;">ประมาณการเดือนนี้ แยกตามประเภท</div>

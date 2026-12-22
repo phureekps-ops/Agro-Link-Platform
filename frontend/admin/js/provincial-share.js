@@ -6,6 +6,7 @@
   if (!el) return;
   const ST = { draft: ["ร่าง", "status-pending"], approved: ["อนุมัติแล้ว รอโอน", "status-active"], paid: ["โอนแล้ว", "status-approved"], void: ["ยกเลิก", "status-declined"] };
   const KIND = { share: "ส่วนแบ่ง", reversal: "หักคืน", manual: "ปรับยอด" };
+  const SIDE = { buyer: "ฝั่งผู้ซื้อ", seller: "ฝั่งผู้ขาย" };
   const ERR = { rule_in_use: "อัตรานี้ถูกใช้ในใบแจ้งยอดที่อนุมัติแล้ว — ตั้งอัตราใหม่ให้มีผลเดือนถัดไปแทน", base_rule_required: "อัตราทั่วไปแถวแรกปิดไม่ได้ (ตั้งเป็น 0% แทน)",
     agent_not_found: "ไม่พบพันธมิตร", statement_locked: "ใบแจ้งยอดนี้อนุมัติแล้ว แก้ไม่ได้", statement_not_draft: "ใบนี้ไม่ใช่ร่างแล้ว", negative_total: "ยอดรวมติดลบ — ปรับยอดหรือรวมกับรอบถัดไป",
     statement_not_approved: "ต้องอนุมัติก่อนบันทึกการโอน", nothing_to_pay: "ยอดเป็นศูนย์ ไม่ต้องโอน", statement_not_voidable: "ใบที่โอนแล้วยกเลิกไม่ได้", invalid_input: "ข้อมูลไม่ถูกต้อง" };
@@ -35,7 +36,7 @@
         <td>${r.is_base ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-off="${r.rule_id}">ปิด</button>`}</td></tr>`;
       el.innerHTML = `
         <div class="section-title" style="font-size:16px;">💰 อัตราส่วนแบ่งรายได้พันธมิตร</div>
-        <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายในจังหวัด ระหว่างที่พันธมิตรถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
+        <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายในจังหวัด ระหว่างที่พันธมิตรถือเขต (ช่วงที่เขตถูกระงับไม่นับ) · บริการที่แบ่งสองฝั่ง คูณอัตรานี้กับส่วนของแต่ละฝั่ง ·
           แต่ละรายการใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · อัตราเฉพาะพันธมิตร (ตามสัญญา) ใช้แทนอัตราทั่วไป · ค่าแพ็กเกจสหกรณ์ยังไม่มีบันทึกยอดเงินในระบบ จึงยังไม่นับ</p>
         <div class="summary-grid" style="margin-bottom:10px;">${rs.types.map((x) => { const r = nowRate(x.revenue_type); return `<div class="stat-card"><div class="label">${escapeHtml(x.label)}</div><div class="value">${r ? r.share_percent : 0}%</div><div class="sub">อัตราทั่วไปเดือนนี้</div></div>`; }).join("")}</div>
         <div class="panel" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13.5px;" id="psRules">
@@ -77,10 +78,10 @@
       <div class="detail-line">${d.summary.groups.map((g) => `${escapeHtml(g.label)}: ฐาน ${baht(g.base_amount)} → <strong>${baht(g.share_amount)}</strong>`).join(" · ") || "ไม่มีรายการ"}</div>
       <div style="max-height:320px; overflow:auto; margin:8px 0;"><table style="width:100%; border-collapse:collapse; font-size:12.5px;" id="psLines">
         <thead><tr style="text-align:left; color:var(--gray-500);"><th>ชนิด</th><th>ประเภท/เลขที่</th><th>ผู้จ่าย</th><th>จังหวัด</th><th>รับเงิน</th><th style="text-align:right;">ฐาน</th><th style="text-align:right;">%</th><th style="text-align:right;">ส่วนแบ่ง</th><th></th></tr></thead>
-        <tbody>${d.lines.map((l) => `<tr style="border-top:1px solid #f1f3f1;${l.voided ? " text-decoration:line-through; color:#9ca3af;" : ""}"><td>${KIND[l.kind]}</td>
-          <td>${l.kind === "manual" ? escapeHtml(l.note) : `${escapeHtml(l.revenue_type)} ${escapeHtml(l.source_no || "")}`}</td><td>${escapeHtml(l.payer_name || "")}</td><td>${escapeHtml(l.province_name_th || "")}</td>
-          <td>${l.recognized_at ? new Date(l.recognized_at).toLocaleDateString("th-TH") : ""}</td><td style="text-align:right;">${l.kind === "manual" ? "" : baht(l.base_amount)}</td>
-          <td style="text-align:right;">${l.share_percent === null ? "" : l.share_percent}</td><td style="text-align:right;">${baht(l.share_amount)}</td>
+        <tbody>${d.lines.map((l) => `<tr style="border-top:1px solid #f1f3f1;${l.voided ? " text-decoration:line-through; color:#9ca3af;" : ""}"><td>${KIND[l.kind]}${SIDE[l.side] ? `<div class="muted">${SIDE[l.side]}</div>` : ""}</td>
+          <td>${l.kind === "manual" ? escapeHtml(l.note) : `${escapeHtml(l.revenue_type)} ${escapeHtml(l.source_no || "")}`}</td><td>${escapeHtml(l.payer_name || "")}</td><td>${escapeHtml(l.province_name_th || "")}${SIDE[l.side] && l.party_name ? `<div class="muted">${escapeHtml(l.party_name)}</div>` : ""}</td>
+          <td>${l.recognized_at ? new Date(l.recognized_at).toLocaleDateString("th-TH") : ""}</td><td style="text-align:right;">${l.kind === "manual" ? "" : baht(l.base_amount)}${SIDE[l.side] ? `<div class="muted">จาก ${baht(l.fee_amount)}</div>` : ""}</td>
+          <td style="text-align:right;">${l.share_percent === null ? "" : l.share_percent}</td><td style="text-align:right;">${baht(l.share_amount)}${l.capped ? '<div class="muted">ติดเพดาน</div>' : ""}</td>
           <td>${l.kind === "manual" && s.status === "draft" ? `<button type="button" class="btn btn-ghost btn-sm" data-unadj="${l.line_id}">ลบ</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
       <div class="detail-line"><strong>รวมส่วนแบ่ง ${baht(s.share_total)} บาท</strong> (ฐาน ${baht(s.base_total)} บาท)</div>
       ${s.status === "draft" ? `<div class="form-grid"><div class="field"><label>ปรับยอด (บาท, ติดลบ = หัก)</label><input id="psAdjAmt" type="number" step="0.01"></div>
@@ -136,4 +137,5 @@
 
   // โหลดเมื่อเปิดหน้า "พันธมิตรจังหวัด" ในแอดมิน
   document.querySelectorAll('[data-page="provincial-agents"]').forEach((b) => b.addEventListener("click", load));
+  document.addEventListener("share-policy-changed", load); // เปลี่ยนวิธีแบ่ง (share-policy.js) แล้วใบร่างถูกคำนวณใหม่
 }());

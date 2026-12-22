@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const PS = require('../lib/provincialShare');
+const SP = require('../lib/sharePolicy');
 const PK = require('../lib/provincialKpi');
 
 /**
@@ -18,6 +19,11 @@ const PK = require('../lib/provincialKpi');
  *   GET  /admin/provincial/share-rules                        อัตราที่ใช้งาน (ทั่วไป + เฉพาะตัวแทน)
  *   POST /admin/provincial/share-rules                        { revenue_type, share_percent, effective_from: YYYY-MM, agent_org_id?, note? }
  *   POST /admin/provincial/share-rules/:id/deactivate         ปิดอัตรา (อัตราทั่วไปแถวแรกปิดไม่ได้)
+ * ระบบสมาชิกระดับประเทศ ช่วง 7 ส่วนแบ่งสองฝั่ง (db/grant_national_member_m7.sql · lib/sharePolicy.js)
+ *   GET  /admin/provincial/share-policies                     วิธีแบ่งของแต่ละบริการ ทุกรุ่น
+ *   POST /admin/provincial/share-policies                     { revenue_type, mode: payer|two_sided, buyer_portion?, cap_percent, effective_from: YYYY-MM, note? } → รุ่นใหม่
+ *   POST /admin/provincial/share-policies/:id/cancel          ยกเลิกรุ่นที่ยังไม่ถูกใช้
+ *   POST /admin/provincial/share-simulate                     ตัวอย่างหนึ่งรายการ + จำลองกับค่าธรรมเนียมจริงย้อนหลัง (ไม่บันทึก)
  *   POST /admin/provincial/statements/generate                { period: YYYY-MM, agent_org_id? } สร้าง/คำนวณใบร่างใหม่
  *   GET  /admin/provincial/statements?period=&status=         · GET /admin/provincial/statements/:id (สรุป + รายการ)
  *   POST /admin/provincial/statements/:id/adjust              { amount, note } ปรับยอด (ใบร่าง) · POST .../adjust/:lineId/remove
@@ -250,6 +256,59 @@ router.post('/provincial/share-rules/:id/deactivate', route((req) => db(req, (c)
   return { ok: true };
 }))));
 
+/* ---------------- ช่วง 7: วิธีแบ่งสองฝั่ง + เครื่องมือจำลอง ---------------- */
+router.get('/provincial/share-policies', route((req) => db(req, async (c) => {
+  const services = (await PS.available(c)).map((k) => ({ revenue_type: k, label: PS.TYPES[k].th, two_sided_ok: Boolean(PS.TYPES[k].parties) }));
+  const month = PS.bkkMonth();
+  if (!(await SP.ready(c))) return { ready: false, services, policies: [], current_month: month };
+  const policies = await SP.list(c);
+  for (const s of services) {
+    const act = policies.filter((p) => p.revenue_type === s.revenue_type && p.active);
+    s.current = act.find((p) => p.effective_from <= month) || null; // เรียงเดือนล่าสุดก่อน
+    s.upcoming = act.filter((p) => p.effective_from > month).pop() || null;
+  }
+  return { ready: true, services, policies, current_month: month };
+})));
+
+router.post('/provincial/share-policies', route((req) => db(req, (c) => txn(c, async () => {
+  const r = await SP.create(c, req.body || {}, { types: PS.TYPES, month: PS.bkkMonth(), by: by(req) });
+  const drafts = r.unchanged ? 0 : await PS.refreshDrafts(c, r.policy.revenue_type, r.policy.effective_from, by(req));
+  await logAccess(c, 'write', 'provincial.share_policy', r.policy.policy_id);
+  return { ok: true, ...r, drafts_recalculated: drafts };
+})), 201));
+
+router.post('/provincial/share-policies/:id/cancel', route((req) => db(req, (c) => txn(c, async () => {
+  const p = await SP.cancel(c, req.params.id, { month: PS.bkkMonth() });
+  const drafts = await PS.refreshDrafts(c, p.revenue_type, p.effective_from, by(req));
+  await logAccess(c, 'write', 'provincial.share_policy', p.policy_id);
+  return { ok: true, drafts_recalculated: drafts };
+}))));
+
+router.post('/provincial/share-simulate', route((req) => db(req, async (c) => {
+  const b = req.body || {};
+  const mode = b.mode === 'payer' ? 'payer' : 'two_sided';
+  const amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e10) fail(400, 'invalid_input', { field: 'amount' });
+  const feePct = SP.pct(b.fee_percent, 'fee_percent');
+  const rate = SP.pct(b.share_percent, 'share_percent');
+  const portion = mode === 'two_sided' ? SP.pct(b.buyer_portion, 'buyer_portion') : null;
+  const cap = SP.pct(b.cap_percent, 'cap_percent');
+  const logistics = SP.pct(b.logistics_percent == null || b.logistics_percent === '' ? 0 : b.logistics_percent, 'logistics_percent');
+  const fee = Math.round(amount * feePct) / 100;
+  const has = (k) => b[k] !== false; // ฝั่งนี้มีพันธมิตรดูแลหรือไม่
+  const example = SP.split({ fee, mode, rateBuyer: has('buyer_partner') ? rate : null, rateSeller: has('seller_partner') ? rate : null, ratePayer: rate, portion, cap, other: Math.floor(fee * logistics) / 100 });
+  const out = { amount, example };
+  if (b.revenue_type) {
+    const type = PV.str(b.revenue_type);
+    if (!PS.TYPES[type]) fail(400, 'invalid_input', { field: 'revenue_type' });
+    if (mode === 'two_sided' && !PS.TYPES[type].parties) fail(409, 'one_sided_service');
+    const months = Number(b.months || 3);
+    if (!Number.isInteger(months) || months < 1 || months > 12) fail(400, 'invalid_input', { field: 'months' });
+    out.real = { revenue_type: type, label: PS.TYPES[type].th, months, ...(await PS.simulateReal(c, { type, months, mode, rate, portion, cap })) };
+  }
+  return out;
+})));
+
 router.post('/provincial/statements/generate', route((req) => db(req, (c) => txn(c, async () => {
   const b = req.body || {};
   const period = PV.str(b.period);
@@ -304,9 +363,12 @@ async function loadStatement(c, id, lock = false) {
 router.get('/provincial/statements/:id', route((req) => db(req, async (c) => {
   await loadStatement(c, req.params.id);
   const s = (await c.query(`SELECT ${STMT_COLS} FROM provincial.statement s JOIN identity.organization o ON o.org_id = s.agent_org_id WHERE s.statement_id = $1`, [req.params.id])).rows[0];
+  const two = await SP.ready(c);
   const lines = (await c.query(
     `SELECT l.line_id, l.kind, l.revenue_type, l.source_no, l.payer_org_id, l.payer_name, l.province_code, p.province_name_th, l.recognized_at,
-            l.base_amount::float AS base_amount, l.share_percent::float AS share_percent, l.share_amount::float AS share_amount, l.note, l.voided, l.created_by
+            l.base_amount::float AS base_amount, l.share_percent::float AS share_percent, l.share_amount::float AS share_amount, l.note, l.voided, l.created_by${two ? `,
+            l.side, l.capped, l.fee_amount::float AS fee_amount, (SELECT v.version_no FROM provincial.share_policy v WHERE v.policy_id = l.policy_id) AS policy_version,
+            CASE WHEN l.party_type = 'farmer' THEN 'เกษตรกร' ELSE (SELECT x.org_name FROM identity.organization x WHERE x.org_id = l.party_id) END AS party_name` : ''}
        FROM provincial.statement_line l LEFT JOIN registry.province p ON p.province_code = l.province_code
       WHERE l.statement_id = $1 ORDER BY (l.kind = 'manual'), l.revenue_type, l.recognized_at, l.line_id`, [s.statement_id],
   )).rows;
