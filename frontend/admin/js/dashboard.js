@@ -22,6 +22,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "plot-ai": "AI วิเคราะห์แปลง",
   "dairy-directory": "ทะเบียนตลาดน้ำนม",
   "ldd-soil": "ข้อมูลดิน กพด. (ปุ๋ยสั่งตัด)",
+  agrimap: "น้ำ/ความเสี่ยงภูมิอากาศ (Agri-Map)",
   "featured-listings": "รายการแนะนำ",
   "market-approvals": "อนุมัติเปิดตลาดประมูล",
   "group-buys": "รวมออเดอร์ประมูลร่วม",

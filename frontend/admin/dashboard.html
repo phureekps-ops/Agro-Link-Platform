@@ -26,8 +26,19 @@
   .admin-sidebar-brand-name { font-weight: 700; font-size: 16px; }
   .admin-sidebar-brand-sub { font-size: 12px; color: rgba(255,255,255,0.7); }
   .admin-nav { flex: 1; overflow-y: auto; }
-  .admin-nav-group { margin-bottom: 16px; }
-  .admin-nav-group-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: rgba(255,255,255,0.5); padding: 0 10px 6px; }
+  .admin-nav-search { width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: #fff; font: inherit; font-size: 13.5px; }
+  .admin-nav-search::placeholder { color: rgba(255,255,255,0.65); }
+  .admin-nav-group { margin-bottom: 4px; }
+  .admin-nav-group-title { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: none; color: #fff; font-family: inherit; font-size: 14px; font-weight: 600; padding: 10px; border-radius: 8px; cursor: pointer; }
+  .admin-nav-group-title > span:first-child { flex: 1; }
+  .admin-nav-group-title:hover { background: rgba(255,255,255,0.08); }
+  .admin-nav-group-title::after { content: ""; width: 7px; height: 7px; flex: 0 0 auto; border-right: 2px solid rgba(255,255,255,0.7); border-bottom: 2px solid rgba(255,255,255,0.7); transform: rotate(-45deg); }
+  .admin-nav-group-title[aria-expanded="true"]::after { transform: rotate(45deg); }
+  .admin-nav-group.has-active > .admin-nav-group-title[aria-expanded="false"] { background: rgba(255,255,255,0.16); }
+  .admin-nav-group-count { background: #c0392b; color: #fff; border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+  .admin-nav-list { padding: 2px 0 8px 10px; }
+  .admin-nav-empty { padding: 10px; font-size: 13px; color: rgba(255,255,255,0.7); }
+  .admin-nav [hidden] { display: none; }
   .admin-nav-item {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
     background: none; border: none; color: rgba(255,255,255,0.85); font-family: inherit; font-size: 13.5px;
@@ -37,15 +48,15 @@
   .admin-nav-item.active { background: rgba(255,255,255,0.16); color: #fff; font-weight: 600; }
   .admin-sidebar-footer { font-size: 11px; color: rgba(255,255,255,0.5); padding: 12px 10px 0; border-top: 1px solid rgba(255,255,255,0.15); margin-top: 12px; }
   .admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* ตารางกว้างเลื่อนในกรอบของตัวเอง ไม่ดันทั้งหน้าให้ล้นจอ */
+  .admin-main > .container { width: 100%; box-sizing: border-box; }
   .admin-breadcrumb { font-size: 14.5px; }
   .admin-breadcrumb-sep { opacity: 0.5; margin: 0 6px; }
   @media (max-width: 860px) {
     .admin-shell { flex-direction: column; }
     .admin-sidebar { width: 100%; flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 14px; }
     .admin-sidebar-brand { border-bottom: none; margin-bottom: 0; padding: 0 10px 0 0; }
-    .admin-nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; overflow-y: visible; }
-    .admin-nav-group { margin-bottom: 0; display: flex; align-items: center; gap: 4px; }
-    .admin-nav-group-title { display: none; }
+    .admin-nav { flex: 1 0 100%; margin-top: 10px; overflow-y: visible; }
     .admin-sidebar-footer { display: none; }
   }
 </style>
@@ -61,76 +72,100 @@
           <div class="admin-sidebar-brand-sub">พอร์ทัลผู้ดูแลระบบ</div>
         </div>
       </div>
-      <nav class="admin-nav">
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">ภาพรวม</div>
-          <button type="button" class="admin-nav-item active" data-page="overview">📊 ภาพรวม &amp; สุขภาพระบบ</button>
-          <button type="button" class="admin-nav-item" data-page="traffic">🌐 ผู้เข้าชมเว็บไซต์</button>
+      <nav class="admin-nav" aria-label="เมนูผู้ดูแลระบบ">
+        <input type="search" id="adminNavSearch" class="admin-nav-search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" />
+        <div class="admin-nav-group" data-group="overview">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-overview"><span>📊 ภาพรวม</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-overview">
+            <button type="button" class="admin-nav-item active" data-page="overview">📊 ภาพรวม &amp; สุขภาพระบบ</button>
+            <button type="button" class="admin-nav-item" data-page="traffic">🌐 ผู้เข้าชมเว็บไซต์</button>
+            <button type="button" class="admin-nav-item" data-page="support">💬 ข้อความสนับสนุน</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">คิวอนุมัติ</div>
-          <button type="button" class="admin-nav-item" data-page="approvals">✅ KYC / KYB / บทบาทธุรกิจ</button>
-          <button type="button" class="admin-nav-item" data-page="awd">🌱 คาร์บอนเครดิต (AWD)</button>
+        <div class="admin-nav-group" data-group="approvals">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-approvals"><span>✅ รออนุมัติ</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-approvals">
+            <button type="button" class="admin-nav-item" data-page="approvals">✅ KYC / KYB / บทบาทธุรกิจ</button>
+            <button type="button" class="admin-nav-item" data-page="awd">🌱 คาร์บอนเครดิต (AWD)</button>
+            <button type="button" class="admin-nav-item" data-page="market-approvals">🔔 อนุมัติเปิดตลาดประมูล <span id="marketApprovalCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">เกษตรกรและองค์กร</div>
-          <button type="button" class="admin-nav-item" data-page="farmers">🧑‍🌾 เกษตรกรทั้งหมด</button>
-          <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
+        <div class="admin-nav-group" data-group="members">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและพันธมิตร</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-members">
+            <button type="button" class="admin-nav-item" data-page="farmers">🧑‍🌾 เกษตรกรทั้งหมด</button>
+            <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
+            <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
+            <button type="button" class="admin-nav-item" data-page="gov-officers">🏛️ เจ้าหน้าที่ภาครัฐ</button>
+            <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ พันธมิตรจังหวัด (Provincial Portal)</button>
+            <button type="button" class="admin-nav-item" data-page="productive-alliance">🤝🏛️ พันธมิตรเพื่อการผลิต</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">ระบบคะแนน</div>
-          <button type="button" class="admin-nav-item" data-page="credit-model">🧠 โมเดลคะแนนเครดิต</button>
+        <div class="admin-nav-group" data-group="plans">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-plans"><span>📦 แพ็กเกจและค่าธรรมเนียม</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-plans">
+            <button type="button" class="admin-nav-item" data-page="farmer-plans">⭐ แพ็กเกจเกษตรกร (ฟรี / Pro / Max) <span id="farmerPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
+            <button type="button" class="admin-nav-item" data-page="coop-plans">📦 แพ็กเกจสหกรณ์ (ฟรี / Pro / Max)</button>
+            <button type="button" class="admin-nav-item" data-page="supplier-plans">🌱 แพ็กเกจผู้จำหน่ายสินค้า (ฟรี / Pro / Max) <span id="supplierPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
+            <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">สหกรณ์และภาครัฐ</div>
-          <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
-          <button type="button" class="admin-nav-item" data-page="coop-plans">📦 แพ็กเกจสหกรณ์ (ฟรี / Pro / Max)</button>
-          <button type="button" class="admin-nav-item" data-page="supplier-plans">🌱 แพ็กเกจผู้จำหน่ายสินค้า (ฟรี / Pro / Max) <span id="supplierPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
-          <button type="button" class="admin-nav-item" data-page="farmer-plans">⭐ แพ็กเกจเกษตรกร (ฟรี / Pro / Max) <span id="farmerPlanReqCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
-          <button type="button" class="admin-nav-item" data-page="gov-officers">🏛️ เจ้าหน้าที่ภาครัฐ</button>
-          <button type="button" class="admin-nav-item" data-page="productive-alliance">🤝🏛️ พันธมิตรเพื่อการผลิต</button>
-          <button type="button" class="admin-nav-item" data-page="dairy-directory">🥛 ทะเบียนตลาดน้ำนม</button>
+        <div class="admin-nav-group" data-group="market">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-market"><span>🛒 ตลาดและประมูล</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-market">
+            <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
+            <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
+            <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
+            <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
+            <button type="button" class="admin-nav-item" data-page="dairy-directory">🥛 ทะเบียนตลาดน้ำนม</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">ข้อมูลภาคสนาม</div>
-          <button type="button" class="admin-nav-item" data-page="field-survey">📋 แบบสำรวจภาคสนาม (RAP-T)</button>
-          <button type="button" class="admin-nav-item" data-page="satellite">🛰️ ข้อมูลดาวเทียม</button>
-          <button type="button" class="admin-nav-item" data-page="plot-ai">🤖 AI วิเคราะห์แปลง</button>
-          <button type="button" class="admin-nav-item" data-page="ldd-soil">🧪 ข้อมูลดิน กพด. (ปุ๋ยสั่งตัด)</button>
-          <button type="button" class="admin-nav-item" data-page="agrimap">🌊 น้ำ/ความเสี่ยงภูมิอากาศ (Agri-Map)</button>
+        <div class="admin-nav-group" data-group="transport">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-transport"><span>🚚 ขนส่ง</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-transport">
+            <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
+            <button type="button" class="admin-nav-item" data-page="transport-overview">🚛 งานขนส่งทุกระบบ &amp; ตรวจรถ</button>
+            <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
+            <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
+            <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
+            <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
+            <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
+            <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
+            <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
+            <button type="button" class="admin-nav-item" data-page="partner-api">🔌 คู่ค้าเชื่อมระบบ (API)</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">ตลาดและโปรโมท</div>
-          <button type="button" class="admin-nav-item" data-page="featured-listings">⭐ รายการแนะนำ</button>
-          <button type="button" class="admin-nav-item" data-page="market-approvals">🔔 อนุมัติเปิดตลาดประมูล <span id="marketApprovalCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
-          <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
-          <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
-          <button type="button" class="admin-nav-item" data-page="seller-fees">💳 ค่าธรรมเนียม & ค่าสมาชิก</button>
-          <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ พันธมิตรจังหวัด (Provincial Portal)</button>
-          <button type="button" class="admin-nav-item" data-page="insurance">🛡️ บริษัทประกันภัย</button>
-          <button type="button" class="admin-nav-item" data-page="transport-overview">🚛 งานขนส่งทุกระบบ &amp; ตรวจรถ</button>
-          <button type="button" class="admin-nav-item" data-page="dispatch-center">🎯 ศูนย์ควบคุมการจ่ายงานขนส่ง</button>
-          <button type="button" class="admin-nav-item" data-page="truck-queues">📋 คิวรถ</button>
-          <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
-          <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
-          <button type="button" class="admin-nav-item" data-page="partner-api">🔌 คู่ค้าเชื่อมระบบ (API)</button>
-          <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
-          <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
-          <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
-          <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
-          <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
-          <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
-          <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
-          <button type="button" class="admin-nav-item" data-page="procurement-fees">💼 ค่าธรรมเนียมระบบจัดซื้อ (ข้อตกลง · สรุปยอด)</button>
-          <button type="button" class="admin-nav-item" data-page="procurement-desk">🧑‍💼 เจ้าหน้าที่จัดซื้อ (ดูรอบ · ร่างผลจัดสรร)</button>
-          <button type="button" class="admin-nav-item" data-page="procurement-reports">📊 รายงาน &amp; KPI ระบบจัดซื้อ</button>
-          <button type="button" class="admin-nav-item" data-page="procurement-demo">🧪 ธุรกรรมตัวอย่าง (DEMO)</button>
-          <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
+        <div class="admin-nav-group" data-group="procurement">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-procurement"><span>🌾 จัดซื้อข้าวและวัตถุดิบ</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-procurement">
+            <button type="button" class="admin-nav-item" data-page="rice-control">🛰️ Control Tower (ข้าว · อาหารสัตว์ · ปุ๋ย)</button>
+            <button type="button" class="admin-nav-item" data-page="rice-trade">🌾 ระบบรวบรวมข้าว (หยง / ล็อต)</button>
+            <button type="button" class="admin-nav-item" data-page="procurement-desk">🧑‍💼 เจ้าหน้าที่จัดซื้อ (ดูรอบ · ร่างผลจัดสรร)</button>
+            <button type="button" class="admin-nav-item" data-page="commodities">🌽 สินค้า & ความต้องการวัตถุดิบ</button>
+            <button type="button" class="admin-nav-item" data-page="procurement-reports">📊 รายงาน &amp; KPI ระบบจัดซื้อ</button>
+            <button type="button" class="admin-nav-item" data-page="procurement-fees">💼 ค่าธรรมเนียมระบบจัดซื้อ (ข้อตกลง · สรุปยอด)</button>
+            <button type="button" class="admin-nav-item" data-page="procurement-demo">🧪 ธุรกรรมตัวอย่าง (DEMO)</button>
+          </div>
         </div>
-        <div class="admin-nav-group">
-          <div class="admin-nav-group-title">การเงิน</div>
-          <button type="button" class="admin-nav-item" data-page="capital-topup">🔄 เติมทุนหมุนเวียนสหกรณ์</button>
+        <div class="admin-nav-group" data-group="finance">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-finance"><span>💰 สินเชื่อและประกัน</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-finance">
+            <button type="button" class="admin-nav-item" data-page="credit-model">🧠 โมเดลคะแนนเครดิต</button>
+            <button type="button" class="admin-nav-item" data-page="capital-topup">🔄 เติมทุนหมุนเวียนสหกรณ์</button>
+            <button type="button" class="admin-nav-item" data-page="insurance">🛡️ บริษัทประกันภัย</button>
+          </div>
         </div>
+        <div class="admin-nav-group" data-group="field">
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-field"><span>🛰️ ข้อมูลแปลงและภาคสนาม</span><span class="admin-nav-group-count" hidden></span></button>
+          <div class="admin-nav-list" id="adminNav-field">
+            <button type="button" class="admin-nav-item" data-page="field-survey">📋 แบบสำรวจภาคสนาม (RAP-T)</button>
+            <button type="button" class="admin-nav-item" data-page="satellite">🛰️ ข้อมูลดาวเทียม</button>
+            <button type="button" class="admin-nav-item" data-page="plot-ai">🤖 AI วิเคราะห์แปลง</button>
+            <button type="button" class="admin-nav-item" data-page="ldd-soil">🧪 ข้อมูลดิน กพด. (ปุ๋ยสั่งตัด)</button>
+            <button type="button" class="admin-nav-item" data-page="agrimap">🌊 น้ำ/ความเสี่ยงภูมิอากาศ (Agri-Map)</button>
+          </div>
+        </div>
+        <div class="admin-nav-empty" id="adminNavEmpty" hidden>ไม่พบเมนู</div>
       </nav>
       <div class="admin-sidebar-footer">
         พอร์ทัลผู้ดูแลระบบ (Platform Ops) — ทุกฟีเจอร์รวมอยู่ในหน้าเดียว เช่นเดียวกับพอร์ทัลสหกรณ์
@@ -1497,6 +1532,7 @@
   <script src="js/ldd-soil.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/dashboard.js"></script>
+  <script src="js/nav-groups.js"></script>
   <script src="js/rice-control-tower.js"></script>
   <script src="js/procurement-fees.js"></script>
   <script src="js/procurement-desk.js"></script>
