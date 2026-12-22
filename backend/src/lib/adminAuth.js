@@ -35,9 +35,10 @@ async function adminState() {
 async function getAdmin(adminId) {
   const hit = adminCache.get(adminId);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.row;
+  // to_jsonb: ฐานข้อมูลที่ยังไม่รัน grant_national_member_m8.sql ไม่มีคอลัมน์ duties → null = สิทธิ์เต็มเหมือนเดิม
   const row = await withServiceRole(async (c) => (await c.query(
-    `SELECT admin_id, email, display_name, active, must_change_password, mfa_enabled_at
-       FROM authn.platform_admin WHERE admin_id = $1`, [adminId],
+    `SELECT admin_id, email, display_name, active, must_change_password, mfa_enabled_at, to_jsonb(p)->'duties' AS duties
+       FROM authn.platform_admin p WHERE admin_id = $1`, [adminId],
   )).rows[0] || null);
   adminCache.set(adminId, { at: Date.now(), row });
   return row;

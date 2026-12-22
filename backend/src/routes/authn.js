@@ -30,6 +30,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const A = require('../lib/authn');
 const sms = require('../lib/sms');
 const adminAuth = require('../lib/adminAuth');
+const DUTY = require('../lib/adminDuty');
 const PV = require('../lib/provincial');
 
 const router = express.Router();
@@ -665,7 +666,7 @@ function requireNamedAdmin(req, res, next) {
 const adminOnly = [requireAuth, requirePlatform, requireNamedAdmin];
 
 router.get('/admin/me', requireAuth, allowPwPending, requirePlatform, requireNamedAdmin, (req, res) => {
-  res.json({ admin_id: req.admin.adminId, email: req.admin.email, display_name: req.admin.displayName, must_change_password: req.admin.mustChangePassword });
+  res.json({ admin_id: req.admin.adminId, email: req.admin.email, display_name: req.admin.displayName, must_change_password: req.admin.mustChangePassword, duties: req.admin.duties, duty_list: DUTY.DUTIES });
 });
 
 router.post('/admin/password', requireAuth, allowPwPending, requirePlatform, requireNamedAdmin, wrap(async (req, res) => {
@@ -682,7 +683,7 @@ router.post('/admin/password', requireAuth, allowPwPending, requirePlatform, req
 }));
 
 const ADMIN_COLS = `admin_id, email, display_name, active, mfa_enabled_at IS NOT NULL AS mfa_enabled, must_change_password,
-  (locked_until > now()) AS locked, last_login_at, created_at`;
+  (locked_until > now()) AS locked, last_login_at, created_at, to_jsonb(platform_admin)->'duties' AS duties`;
 
 router.get('/admin/accounts', ...adminOnly, wrap(async (_req, res) => {
   res.json(await db(async (c) => (await c.query(`SELECT ${ADMIN_COLS} FROM authn.platform_admin ORDER BY created_at`)).rows));
@@ -694,12 +695,15 @@ router.post('/admin/accounts', ...adminOnly, wrap(async (req, res) => {
   const name = String(b.display_name || '').trim();
   if (!validEmail(email)) fail(400, 'invalid_email');
   if (name.length < 2 || name.length > 120) fail(400, 'invalid_display_name');
+  const ready = await dutyReady();
+  const duties = ready ? DUTY.parse(b.duties) : null; // ผู้ดูแลใหม่ต้องระบุหน้าที่เสมอ
+  if (ready && !duties) fail(400, 'duties_required');
   const temp = A.tempPassword();
   const hash = await A.hashPassword(temp);
   try {
     const row = await db(async (c) => (await c.query(
-      `INSERT INTO authn.platform_admin (email, display_name, password_hash, must_change_password, created_by)
-       VALUES ($1, $2, $3, true, $4) RETURNING ${ADMIN_COLS}`, [email, name, hash, req.admin.adminId],
+      `INSERT INTO authn.platform_admin (email, display_name, password_hash, must_change_password, created_by${ready ? ', duties' : ''})
+       VALUES ($1, $2, $3, true, $4${ready ? ', $5::text[]' : ''}) RETURNING ${ADMIN_COLS}`, [email, name, hash, req.admin.adminId, ...(ready ? [duties] : [])],
     )).rows[0]);
     adminAuth.invalidate();
     res.status(201).json({ ...row, temp_password: temp });
@@ -709,17 +713,19 @@ router.post('/admin/accounts', ...adminOnly, wrap(async (req, res) => {
   }
 }));
 
-async function updateAdmin(req, res, sql, { notSelf = false, keepOneActive = false } = {}) {
+const dutyReady = () => db(async (c) => (await c.query(`SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'authn.platform_admin'::regclass AND attname = 'duties' AND NOT attisdropped) AS ok`)).rows[0].ok);
+async function updateAdmin(req, res, sql, { notSelf = false, keepOneActive = false, args = [] } = {}) {
   const id = req.params.id;
   if (!isUuid(id)) fail(404, 'admin_not_found');
   if (notSelf && id === req.admin.adminId) fail(409, 'cannot_apply_to_self');
   const row = await tx(async (c) => {
     await c.query(`SELECT pg_advisory_xact_lock(hashtext('authn.admin.manage'))`);
     if (keepOneActive) {
-      const n = (await c.query('SELECT count(*)::int AS n FROM authn.platform_admin WHERE active AND mfa_enabled_at IS NOT NULL AND admin_id <> $1', [id])).rows[0].n;
+      // ต้องเหลือเจ้าของระบบที่เข้าได้จริงอย่างน้อย 1 คน
+      const n = (await c.query(`SELECT count(*)::int AS n FROM authn.platform_admin WHERE active AND mfa_enabled_at IS NOT NULL AND admin_id <> $1 AND COALESCE(to_jsonb(platform_admin)->'duties' ? 'owner', true)`, [id])).rows[0].n;
       if (n < 1) fail(409, 'last_active_admin');
     }
-    const r = (await c.query(`${sql} WHERE admin_id = $1 RETURNING ${ADMIN_COLS}`, [id])).rows[0];
+    const r = (await c.query(`${sql} WHERE admin_id = $1 RETURNING ${ADMIN_COLS}`, [id, ...args])).rows[0];
     if (!r) fail(404, 'admin_not_found');
     return r;
   });
@@ -731,6 +737,13 @@ router.post('/admin/accounts/:id/deactivate', ...adminOnly, wrap(async (req, res
 }));
 router.post('/admin/accounts/:id/activate', ...adminOnly, wrap(async (req, res) => {
   res.json(await updateAdmin(req, res, 'UPDATE authn.platform_admin SET active = true'));
+}));
+/** กำหนดหน้าที่ของผู้ดูแล { duties: [...] } — มีผลทันที */
+router.post('/admin/accounts/:id/duties', ...adminOnly, wrap(async (req, res) => {
+  if (!(await dutyReady())) fail(503, 'not_ready');
+  const duties = DUTY.parse((req.body || {}).duties);
+  if (!duties) fail(400, 'duties_required');
+  res.json(await updateAdmin(req, res, 'UPDATE authn.platform_admin SET duties = $2::text[]', { notSelf: true, keepOneActive: !duties.includes('owner'), args: [duties] }));
 }));
 router.post('/admin/accounts/:id/unlock', ...adminOnly, wrap(async (req, res) => {
   res.json(await updateAdmin(req, res, 'UPDATE authn.platform_admin SET locked_until = NULL, failed_count = 0'));

@@ -335,10 +335,10 @@ test('real login: phone OTP, LINE Login, one-time legacy claim binding, account 
 
   let admin2Id; let temp2; let admin2;
   await t.test('second admin: temporary password, forced enrollment and password change; every change is logged per admin', async () => {
-    const created = await call(admin1.access_token, 'POST', '/auth/admin/accounts', { email: 'ops2@example.com', display_name: 'ผู้ดูแลสอง' }, 201);
+    const created = await call(admin1.access_token, 'POST', '/auth/admin/accounts', { email: 'ops2@example.com', display_name: 'ผู้ดูแลสอง', duties: ['owner'] }, 201);
     admin2Id = created.admin_id;
     temp2 = created.temp_password;
-    await call(admin1.access_token, 'POST', '/auth/admin/accounts', { email: 'ops2@example.com', display_name: 'ซ้ำ' }, 409);
+    await call(admin1.access_token, 'POST', '/auth/admin/accounts', { email: 'ops2@example.com', display_name: 'ซ้ำ', duties: ['viewer'] }, 409);
     const l = await call(null, 'POST', '/auth/admin/login', { email: 'ops2@example.com', password: temp2 });
     assert.equal(l.mfa_enroll_required, true);
     admin2 = await call(null, 'POST', '/auth/admin/enroll', { enroll_token: l.enroll_token, code: totpAt(l.secret) });

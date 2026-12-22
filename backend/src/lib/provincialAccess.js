@@ -20,10 +20,11 @@ const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.viewer'];
  * lead_own   ดูแลผู้มุ่งหวังที่ตนรับผิดชอบ
  * lead_view  เห็น Pipeline ของทุกคน (อ่าน)
  * lead_all   แก้/มอบหมายผู้มุ่งหวังของทุกคน
+ * export     ขอและดาวน์โหลดไฟล์รายชื่อสมาชิกที่ส่วนกลางอนุมัติ
  */
 const PERMS = {
-  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all'],
-  'agent.manager': ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all'],
+  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export'],
+  'agent.manager': ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export'],
   'agent.sales': ['view', 'invite', 'lead_own'],
   'agent.viewer': ['view', 'lead_view'],
 };

@@ -25,6 +25,8 @@
   .ac-form input, .ac-form select { padding:8px 10px; border:1px solid #cfd8d3; border-radius:8px; font:inherit; min-width:200px; }
   .ac-secret { background:#fff7e0; border:1px dashed #d9a400; border-radius:10px; padding:10px 12px; margin:10px 0; font-size:14px; }
   .ac-secret code { font-size:18px; letter-spacing:1px; user-select:all; }
+  .ac-form > div { max-width:100%; min-width:0; } .ac-form input, .ac-form select { max-width:100%; box-sizing:border-box; }
+  .ac-form .ac-duty, .ac-duty { display:flex; gap:8px; align-items:flex-start; font-size:13.5px; padding:4px 0; font-weight:400 !important; } .ac-duty input { flex:none; min-width:0 !important; width:auto; margin-top:4px; } .ac-duty small { color:#5b6b63; display:block; }
   .ac-empty { color:#5b6b63; font-size:14px; padding:6px 0; }
   .ac-scroll { overflow-x:auto; }
   #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1b3a1f; color:#fff; padding:10px 16px; border-radius:10px; display:none; z-index:9; }
@@ -47,12 +49,14 @@
       <div class="ac-card">
         <h3>ผู้ดูแลระบบ</h3>
         <p class="sub">แต่ละคนมีบัญชีของตัวเอง เข้าด้วยอีเมล + รหัสผ่าน + รหัส 6 หลักจากแอป Authenticator · ใส่รหัสผิด 5 ครั้งล็อก 15 นาที</p>
-        <div class="ac-scroll"><table class="ac-table"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>สถานะ</th><th>เข้าล่าสุด</th><th></th></tr></thead><tbody id="admins"></tbody></table></div>
+        <div class="ac-scroll"><table class="ac-table"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>หน้าที่</th><th>สถานะ</th><th>เข้าล่าสุด</th><th></th></tr></thead><tbody id="admins"></tbody></table></div>
         <form class="ac-form" id="addAdmin" style="margin-top:12px">
           <div><label for="newName">ชื่อผู้ดูแลใหม่</label><input id="newName" required minlength="2" /></div>
           <div><label for="newEmail">อีเมล</label><input id="newEmail" type="email" required /></div>
+          <fieldset id="newDuties" style="flex-basis:100%; border:0; padding:0; margin:4px 0 0;"></fieldset>
           <button class="ac-btn primary" type="submit">เพิ่มผู้ดูแล</button>
         </form>
+        <div id="dutyEdit"></div>
         <div id="adminSecret"></div>
       </div>
 
@@ -92,7 +96,7 @@
     const KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน", organization_member: "เจ้าหน้าที่หน่วยงาน", government_officer: "เจ้าหน้าที่ภาครัฐ" };
     const ERR = {
       cannot_apply_to_self: "ทำกับบัญชีตัวเองไม่ได้", last_active_admin: "ต้องเหลือผู้ดูแลที่ใช้งานได้อย่างน้อย 1 คน",
-      email_already_exists: "อีเมลนี้มีอยู่แล้ว", invalid_email: "อีเมลไม่ถูกต้อง", reason_required: "กรุณาระบุเหตุผล (5–300 ตัวอักษร)",
+      duties_required: "เลือกหน้าที่อย่างน้อย 1 ข้อ", not_ready: "ต้องรัน grant_national_member_m8.sql ก่อน", email_already_exists: "อีเมลนี้มีอยู่แล้ว", invalid_email: "อีเมลไม่ถูกต้อง", reason_required: "กรุณาระบุเหตุผล (5–300 ตัวอักษร)",
       query_too_short: "พิมพ์อย่างน้อย 2 ตัวอักษร",
     };
     function toast(t, err) { const el = $("toast"); el.textContent = t; el.className = err ? "err" : ""; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = "none"; }, 3500); }
@@ -104,8 +108,14 @@
 
     function secretBox(target, html) { $(target).innerHTML = '<div class="ac-secret">' + html + "</div>"; }
 
+    // หน้าที่ของผู้ดูแล (backend lib/adminDuty.js) — "เจ้าของระบบ" ทำได้ทุกอย่าง จึงไม่ต้องเลือกข้ออื่นร่วม
+    let DUTY = []; let admins = [];
+    const dutyBoxes = (sel) => DUTY.map((d) => `<label class="ac-duty"><input type="checkbox" value="${d.key}" ${sel.includes(d.key) ? "checked" : ""}><span><b>${esc(d.th)}</b><small>${esc(d.does)}</small></span></label>`).join("");
+    const picked = (box) => [...box.querySelectorAll("input:checked")].map((x) => x.value);
+    const dutyTh = (a) => (a.duties || ["owner"]).map((k) => `<span class="ac-pill">${esc((DUTY.find((d) => d.key === k) || { th: k }).th)}</span>`).join("");
+
     async function loadAdmins() {
-      const rows = await API.get("/auth/admin/accounts");
+      const rows = await API.get("/auth/admin/accounts"); admins = rows;
       $("admins").innerHTML = rows.map((a) => {
         const pills = [
           a.active ? '<span class="ac-pill">ใช้งาน</span>' : '<span class="ac-pill bad">ปิดใช้งาน</span>',
@@ -117,11 +127,12 @@
         const btn = (act, label, cls) => `<button class="ac-btn ${cls || ""}" data-act="${act}" data-id="${a.admin_id}" data-name="${esc(a.display_name)}">${label}</button>`;
         const acts = self ? '<span class="ac-pill">คุณ</span>' : [
           a.locked ? btn("unlock", "ปลดล็อก") : "",
+          a.duties ? btn("duties", "กำหนดหน้าที่") : "",
           btn("reset-password", "รีเซ็ตรหัสผ่าน"),
           btn("reset-mfa", "รีเซ็ต MFA"),
           a.active ? btn("deactivate", "ปิดใช้งาน", "danger") : btn("activate", "เปิดใช้งาน"),
         ].join("");
-        return `<tr><td>${esc(a.display_name)}</td><td>${esc(a.email)}</td><td>${pills}</td><td>${when(a.last_login_at)}</td><td>${acts}</td></tr>`;
+        return `<tr><td>${esc(a.display_name)}</td><td>${esc(a.email)}</td><td>${dutyTh(a)}</td><td>${pills}</td><td>${when(a.last_login_at)}</td><td>${acts}</td></tr>`;
       }).join("");
       $("actAdmin").innerHTML = '<option value="">ทุกคน</option>' + rows.map((a) => `<option value="${a.admin_id}">${esc(a.display_name)} (${esc(a.email)})</option>`).join("");
     }
@@ -129,6 +140,11 @@
       const b = e.target.closest("[data-act]");
       if (!b) return;
       const act = b.dataset.act; const name = b.dataset.name;
+      if (act === "duties") {
+        const a = admins.find((x) => x.admin_id === b.dataset.id);
+        $("dutyEdit").innerHTML = `<div class="ac-secret" style="background:#f7faf8; border-style:solid; border-color:#cfd8d3;"><b>หน้าที่ของ ${esc(name)}</b><div id="dutyBoxes">${dutyBoxes(a.duties)}</div><button type="button" class="ac-btn primary" id="dutySave" data-id="${a.admin_id}">บันทึกหน้าที่</button><button type="button" class="ac-btn" id="dutyClose">ปิด</button></div>`;
+        $("dutyEdit").scrollIntoView({ behavior: "smooth", block: "nearest" }); return;
+      }
       const ask = { deactivate: "ปิดใช้งานบัญชี " + name + " ? (เข้าระบบไม่ได้ทันที)", "reset-mfa": "รีเซ็ต MFA ของ " + name + " ? (ต้องสแกน QR ใหม่ตอนเข้าครั้งถัดไป)", "reset-password": "ออกรหัสผ่านชั่วคราวใหม่ให้ " + name + " ?" }[act];
       if (ask && !window.confirm(ask)) return;
       b.disabled = true;
@@ -139,12 +155,17 @@
         await loadAdmins(); loadActions();
       } catch (err) { fail(err); } finally { b.disabled = false; }
     });
+    $("dutyEdit").addEventListener("click", async (e) => {
+      if (e.target.id === "dutyClose") { $("dutyEdit").innerHTML = ""; return; }
+      if (e.target.id !== "dutySave") return;
+      try { await API.post(`/auth/admin/accounts/${e.target.dataset.id}/duties`, { duties: picked($("dutyBoxes")) }); $("dutyEdit").innerHTML = ""; toast("บันทึกแล้ว มีผลทันที"); await loadAdmins(); loadActions(); } catch (err) { fail(err); }
+    });
     $("addAdmin").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        const r = await API.post("/auth/admin/accounts", { display_name: $("newName").value.trim(), email: $("newEmail").value.trim() });
+        const r = await API.post("/auth/admin/accounts", { display_name: $("newName").value.trim(), email: $("newEmail").value.trim(), duties: picked($("newDuties")) });
         secretBox("adminSecret", `สร้างบัญชี <b>${esc(r.display_name)}</b> (${esc(r.email)}) แล้ว · รหัสผ่านชั่วคราว: <code>${esc(r.temp_password)}</code><br>แสดงครั้งเดียว — ส่งให้เจ้าตัวทางช่องทางที่ปลอดภัย เจ้าตัวจะต้องสแกน QR ตั้ง MFA และเปลี่ยนรหัสผ่านตอนเข้าครั้งแรก`);
-        $("newName").value = ""; $("newEmail").value = "";
+        $("newName").value = ""; $("newEmail").value = ""; $("newDuties").querySelectorAll("input").forEach((x) => { x.checked = false; });
         await loadAdmins(); loadActions();
       } catch (err) { fail(err); }
     });
@@ -174,8 +195,10 @@
       } catch (err) { fail(err); }
     });
 
-    const METHOD = { LOGIN: "เข้าสู่ระบบ", LOGIN_ENROLL: "เข้าสู่ระบบ (ตั้ง MFA ครั้งแรก)", LOGIN_FAIL: "เข้าสู่ระบบไม่สำเร็จ", MFA_FAIL: "รหัส MFA ผิด", BOOTSTRAP: "สร้างผู้ดูแลคนแรก" };
+    const METHOD = { GET: "เปิดดูข้อมูลส่วนบุคคล", LOGIN: "เข้าสู่ระบบ", LOGIN_ENROLL: "เข้าสู่ระบบ (ตั้ง MFA ครั้งแรก)", LOGIN_FAIL: "เข้าสู่ระบบไม่สำเร็จ", MFA_FAIL: "รหัส MFA ผิด", BOOTSTRAP: "สร้างผู้ดูแลคนแรก" };
+    let seeActions = false;
     async function loadActions() {
+      if (!seeActions) return;
       const id = $("actAdmin").value;
       const rows = await API.get("/auth/admin/actions" + (id ? "?admin_id=" + id : ""));
       $("actions").innerHTML = rows.length ? rows.map((r) => `<tr><td>${when(r.at)}</td><td>${esc(r.display_name || "—")}</td>
@@ -184,7 +207,13 @@
         : '<tr><td class="ac-empty" colspan="4">ยังไม่มีรายการ</td></tr>';
     }
     $("actAdmin").addEventListener("change", loadActions);
-    loadAdmins().then(loadActions).catch(fail);
+    // แสดงเฉพาะส่วนที่มีหน้าที่: เจ้าของระบบ = ทุกส่วน · สมาชิก = กู้บัญชี · ข้อมูลส่วนบุคคล = ประวัติการกระทำ
+    API.get("/auth/admin/me").then(async (me) => {
+      DUTY = me.duty_list; const own = me.duties.includes("owner"); seeActions = own || me.duties.includes("privacy"); const card = (id) => $(id).closest(".ac-card"); const hide = (id, ok) => { if (!ok) card(id).style.display = "none"; };
+      $("newDuties").innerHTML = `<label style="margin:0;">หน้าที่ (เลือกได้หลายข้อ)</label>${dutyBoxes([])}`;
+      hide("admins", own); hide("searchForm", own || me.duties.includes("members")); hide("actions", own || me.duties.includes("privacy"));
+      if (own) await loadAdmins(); if (own || me.duties.includes("privacy")) await loadActions();
+    }).catch(fail);
   })();
   </script>
 </body>

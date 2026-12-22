@@ -93,6 +93,8 @@
         <div class="admin-nav-group" data-group="members">
           <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและพันธมิตร</span><span class="admin-nav-group-count" hidden></span></button>
           <div class="admin-nav-list" id="adminNav-members">
+            <button type="button" class="admin-nav-item" data-page="national-command">🏛️ ศูนย์บัญชาการสมาชิก</button>
+            <button type="button" class="admin-nav-item" data-page="data-security">🔒 ความปลอดภัยข้อมูลสมาชิก <span id="dataExportCount" style="display:none; background:#c0392b; color:#fff; border-radius:9px; padding:1px 7px; font-size:11px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="national-members">🪪 สมาชิกทั้งประเทศ</button>
             <button type="button" class="admin-nav-item" data-page="member-dashboard">📈 สมาชิกและธุรกรรม</button>
             <button type="button" class="admin-nav-item" data-page="member-queue">🙋 ติดตามสมาชิกใหม่ <span id="memberQueueCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
@@ -1130,6 +1132,16 @@
     <div id="memberDashboard"></div>
       </div>
 
+      <div class="admin-page" data-page-content="national-command" style="display:none;">
+    <div class="section-title">🏛️ ศูนย์บัญชาการสมาชิกระดับประเทศ</div>
+    <div id="nationalCommand"></div>
+      </div>
+
+      <div class="admin-page" data-page-content="data-security" style="display:none;">
+    <div class="section-title">🔒 ความปลอดภัยข้อมูลสมาชิก</div>
+    <div id="dataSecurity"></div>
+      </div>
+
       <div class="admin-page" data-page-content="member-queue" style="display:none;">
     <div class="section-title">🙋 ติดตามสมาชิกใหม่</div>
     <p class="muted" style="font-size:13px;">สมาชิกที่ส่วนกลางต้องติดต่อเอง: จังหวัดยังไม่มีพันธมิตร ธุรกิจที่ยังไม่มีบัญชีรองรับ ผู้ที่ไม่ได้ยินยอมให้พันธมิตรติดต่อ และรายที่พันธมิตรยังไม่ติดต่อเกิน 3 วัน</p>
@@ -1651,6 +1663,10 @@
   <script src="../js/campaigns.js"></script>
   <script src="../js/member-dashboard.js"></script>
   <script src="js/member-queue.js"></script>
+  <script src="js/command-center.js"></script>
+  <script src="../js/data-export-ui.js"></script>
+  <script src="js/data-security.js"></script>
+  <script src="js/duty-nav.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>
   <script src="js/supplier-plans.js"></script>

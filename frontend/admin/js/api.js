@@ -104,11 +104,19 @@ const AgroLinkAdminAPI = (() => {
       throw new Error("session_expired");
     }
     if (res.status === 403) {
+      // ผู้ดูแลที่ยังเข้าระบบอยู่แต่ไม่มีหน้าที่ในส่วนนี้ (backend lib/adminDuty.js) — ไม่ออกจากระบบ
+      const b = await res.clone().json().catch(() => null);
+      if (b && b.error === "duty_required") {
+        const err = new Error("บัญชีของคุณไม่มีหน้าที่ในส่วนนี้ ขอสิทธิ์จากเจ้าของระบบ");
+        err.status = 403; err.body = b;
+        throw err;
+      }
       clearSession();
       window.location.href = "index.html?reason=not_an_admin";
       throw new Error("not_an_admin");
     }
 
+    if (options.blob && res.ok) return res.blob();
     const isJson = (res.headers.get("content-type") || "").includes("application/json");
     const body = isJson ? await res.json().catch(() => null) : null;
 
@@ -129,6 +137,7 @@ const AgroLinkAdminAPI = (() => {
   // same shape as put(), just a different HTTP verb for a partial update
   // (closing a warning early) rather than a full replace.
   const patch = (path, data) => request(path, { method: "PATCH", body: JSON.stringify(data) });
+  const postBlob = (path, data) => request(path, { method: "POST", body: JSON.stringify(data), blob: true }); // ไฟล์ดาวน์โหลด (.xlsx)
   const del = (path) => request(path, { method: "DELETE" });
 
   return {
@@ -141,6 +150,7 @@ const AgroLinkAdminAPI = (() => {
     post,
     put,
     patch,
+    postBlob,
     del,
   };
 })();

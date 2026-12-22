@@ -316,9 +316,12 @@ app.use('/membership', membership.member);
 app.use('/admin', membership.admin);
 // ช่วง 3: ส่งต่อและติดตามสมาชิกใหม่ — พันธมิตรจังหวัดและคิวส่วนกลาง (grant_national_member_m3.sql)
 app.use('/agent', require('./routes/memberFollowup').agent);
+app.use('/agent', require('./routes/adminCommand').agent); // ช่วง 8: ขอไฟล์รายชื่อสมาชิก (ส่วนกลางอนุมัติ)
 app.use('/admin', require('./routes/memberFollowup').admin);
 app.use('/admin/campaigns', require('./routes/campaigns')); // ช่วง 5: ผลของลิงก์แนะนำทุกจังหวัด (grant_national_member_m5.sql)
 app.use('/admin', require('./routes/adminProvincial'));
+// ช่วง 8: ศูนย์บัญชาการ ส่งออกรายชื่อแบบมีผู้อนุมัติ อายุข้อมูล ซ้อมกู้คืน และตรวจรับ (grant_national_member_m8.sql)
+app.use('/admin', require('./routes/adminCommand').admin);
 app.use('/public/provinces', require('./routes/publicProvince'));
 // พอร์ทัลบริษัทประกันภัย ระยะ 1 (grant_insurance_i1.sql) — บริษัท /insurance · ผู้ยื่น (เกษตรกร/สหกรณ์) /insure · ทีมงาน /admin/insurance
 app.use('/insurance', require('./routes/insurance'));
@@ -509,6 +512,7 @@ require('./lib/marketNotify').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();
+require('./routes/adminCommand').start();
 // WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)
 require('./routes/workosPhase3').start();
 

@@ -13,7 +13,7 @@
     const q = search.value.trim().toLowerCase(); let found = 0;
     groups.forEach((g) => {
       let hit = 0; const whole = q && head(g).firstElementChild.textContent.toLowerCase().includes(q);
-      items(g).forEach((b) => { const show = !q || whole || b.textContent.toLowerCase().includes(q); b.hidden = !show; if (show) hit += 1; });
+      items(g).forEach((b) => { const show = !b.dataset.off && (!q || whole || b.textContent.toLowerCase().includes(q)); b.hidden = !show; if (show) hit += 1; });
       const on = q ? hit > 0 : g.dataset.group === open;
       g.hidden = hit === 0; found += hit; head(g).setAttribute("aria-expanded", String(on)); g.querySelector(".admin-nav-list").hidden = !on;
       g.classList.toggle("has-active", items(g).some((b) => b.classList.contains("active")));

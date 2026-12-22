@@ -19,6 +19,11 @@ async function followups() {
   if (mail !== null) document.getElementById("fqMailSave").addEventListener("click", async () => {
     try { await AgroLinkAgentAPI.put("/organization/notify-email", { notify_email: document.getElementById("fqMail").value.trim() }); toast("บันทึกอีเมลแล้ว"); } catch (e) { toast(e.message === "invalid_email" ? "รูปแบบอีเมลไม่ถูกต้อง" : AgroLinkFollowups.errText(e), true); }
   });
+  // ช่วง 8: ขอไฟล์รายชื่อ (เจ้าของและผู้จัดการ) — ส่วนกลางอนุมัติก่อนดาวน์โหลด
+  if (me.me.perms.includes("export")) {
+    const dx = document.createElement("details"); dx.className = "panel"; dx.style.marginTop = "14px"; dx.innerHTML = '<summary>ขอไฟล์รายชื่อสมาชิก (Excel)</summary><div id="dxBox" style="margin-top:10px;"></div>'; content.appendChild(dx);
+    dx.addEventListener("toggle", () => { if (dx.open && !dx.dataset.on) { dx.dataset.on = "1"; AgroLinkExports.mount(document.getElementById("dxBox"), { api: AgroLinkAgentAPI, base: "/agent/data-exports", hq: false, toast, regions: me.territories.filter((t) => ["pilot", "active"].includes(t.status)).map((t) => ({ iso: t.iso_code, name: t.province_name_th })) }); } });
+  }
   await AgroLinkFollowups.create({ el: document.getElementById("fqBox"), api: AgroLinkAgentAPI, base: "/agent/followups", params: () => ({ province }), hq: false, toast, onCount: followupBadge, invite: fqInvite }).load();
 }
 

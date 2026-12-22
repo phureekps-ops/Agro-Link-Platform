@@ -1164,7 +1164,7 @@ router.get('/provinces', async (req, res, next) => {
   try {
     const rows = await withSessionContext('platform', subjectId, async (client) => {
       const result = await client.query(
-        `SELECT province_code, province_name_th, region_th
+        `SELECT province_code, province_name_th, region_th, iso_code
            FROM registry.province
           ORDER BY region_th, province_name_th`,
       );

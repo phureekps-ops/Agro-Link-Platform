@@ -112,6 +112,7 @@ const AgroLinkAgentAPI = (() => {
     }
 
     if (res.status === 204) return null;
+    if (options.blob && res.ok) return res.blob();
 
     const isJson = (res.headers.get("content-type") || "").includes("application/json");
     const body = isJson ? await res.json().catch(() => null) : null;
@@ -139,5 +140,6 @@ const AgroLinkAgentAPI = (() => {
     post,
     put,
     del,
+    postBlob: (path, data) => request(path, { method: "POST", body: JSON.stringify(data), blob: true }),
   };
 })();

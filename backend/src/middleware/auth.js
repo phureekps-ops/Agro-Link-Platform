@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const adminAuth = require('../lib/adminAuth');
+const adminDuty = require('../lib/adminDuty');
 
 /**
  * Verifies the `Authorization: Bearer <jwt>` header issued by POST /auth/login
@@ -53,13 +54,18 @@ function requireAuth(req, res, next) {
     if (payload.subjectType === 'platform') req.subject.adminId = payload.adminId || null;
     // token ที่เซิร์ฟเวอร์เซ็นให้ธุรกรรมตัวอย่าง (lib/riceDemo.js) — ให้ตัวจัดการ error ส่งสาเหตุจริงกลับไปที่บันทึกของทีมงาน
     req.demoToken = payload.demo === true;
-    return next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'token_expired' });
     }
     return res.status(401).json({ error: 'invalid_token' });
   }
+  // ผู้ดูแลระบบ: ตรวจว่าบัญชียังใช้งานและมีหน้าที่ตรงกับเส้นทางทุกครั้ง แม้เส้นทางที่ใช้ร่วมกับผู้ใช้อื่น (/storage, /transport-network ฯลฯ)
+  // /auth/admin ตรวจเองในลำดับถัดไป เพราะต้องยอมให้เปลี่ยนรหัสผ่านชั่วคราวได้
+  if (req.subject.subjectType === 'platform' && !/^\/auth\/admin(\/|$)/.test((req.originalUrl || '').split('?')[0])) {
+    return requirePlatform(req, res, next).catch(next);
+  }
+  return next();
 }
 
 /**
@@ -98,27 +104,41 @@ function requireOrganization(req, res, next) {
  *   - ยังไม่มีผู้ดูแลสักคน (หรือยังไม่รัน migration) → ยอมรับ token รหัสกลางแบบเดิม
  *   - มีแล้ว → token ต้องมี adminId ของบัญชีที่ยัง active · ต้องเปลี่ยนรหัสผ่านชั่วคราวก่อนจึงทำรายการได้
  *   - คำขอที่เปลี่ยนข้อมูลทุกครั้งบันทึก admin_id ลง authn.admin_action_log (รู้ว่าใครทำอะไร)
- * req.admin = { adminId, email, displayName } เมื่อเป็นผู้ดูแลรายบุคคล
+ *   - สิทธิ์ตามหน้าที่ (lib/adminDuty.js · grant_national_member_m8.sql) ตรวจจากเส้นทางเต็มที่นี่ที่เดียว → 403 duty_required
+ *   - เปิดดูข้อมูลส่วนบุคคลสำเร็จ บันทึกเป็น GET ในประวัติผู้ดูแลด้วย
+ * req.admin = { adminId, email, displayName, duties } เมื่อเป็นผู้ดูแลรายบุคคล
  */
+const lastRead = new Map(); // เปิดหน้าเดิมซ้ำใน 10 นาทีบันทึกครั้งเดียว (หน้าแอดมินโหลดหลายส่วนเองทุกครั้งที่เปิด)
+function firstRead(adminId, path) {
+  const k = `${adminId}|${path}`; const now = Date.now(); if (now - (lastRead.get(k) || 0) < 600e3) return false;
+  if (lastRead.size > 5000) lastRead.clear();
+  lastRead.set(k, now); return true;
+}
 async function requirePlatform(req, res, next) {
   if (!req.subject || req.subject.subjectType !== 'platform') {
     return res.status(403).json({ error: 'platform_subject_required' });
   }
+  if (req.platformChecked) return next(); // ตรวจและบันทึกแล้วใน requireAuth
   const st = await adminAuth.adminState();
   const { adminId } = req.subject;
   if (st.migrated && (st.count > 0 || adminId)) {
     if (!adminId) return res.status(401).json({ error: 'admin_reauth_required' });
     const a = await adminAuth.getAdmin(adminId);
     if (!a || !a.active) return res.status(401).json({ error: 'admin_inactive' });
-    req.admin = { adminId: a.admin_id, email: a.email, displayName: a.display_name, mustChangePassword: a.must_change_password };
+    req.admin = { adminId: a.admin_id, email: a.email, displayName: a.display_name, mustChangePassword: a.must_change_password, duties: a.duties || ['owner'] };
     if (a.must_change_password && !req.allowPasswordChangePending) {
       return res.status(403).json({ error: 'password_change_required' });
     }
   }
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    const path = (req.originalUrl || req.url || '').split('?')[0];
+  const path = (req.originalUrl || req.url || '').split('?')[0];
+  if (req.admin && !adminDuty.allowed(req.admin.duties, req.method, path)) {
+    if (req.method !== 'GET') adminAuth.logAction(adminId, req.method, path, 403, req);
+    return res.status(403).json({ error: 'duty_required' });
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) || (adminDuty.personalRead(req.method, path) && firstRead(adminId, path))) {
     res.on('finish', () => { adminAuth.logAction(adminId, req.method, path, res.statusCode, req); });
   }
+  req.platformChecked = true;
   return next();
 }
 

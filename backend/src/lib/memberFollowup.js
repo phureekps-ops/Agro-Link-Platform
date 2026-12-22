@@ -290,4 +290,4 @@ function start() {
   require('./jobs').schedule('member-new-email', 5 * 60e3, () => withServiceRole((c) => flushNotices(c)), { firstDelayMs: 60e3 }); // eslint-disable-line global-require
 }
 
-module.exports = { ready, withTraining, one, demand, attended, unattended, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };
+module.exports = { ready, withTraining, scoped, one, demand, attended, unattended, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };
