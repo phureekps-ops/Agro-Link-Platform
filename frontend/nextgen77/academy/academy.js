@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const admin=new URLSearchParams(location.search).get('admin')==='1';
 const api='https://agrolink-backend-vhv6.onrender.com/nextgen77';
-const login='<a class="cta" href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
+const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
 const date=x=>new Date(x).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',year:'numeric',month:'long',day:'numeric'});
 let token,course={lessons:preview,state:{done:0}},member=false,active=0,page=0;
 try{token=JSON.parse(admin?localStorage.getItem('agrolink_admin_session'):sessionStorage.getItem('ng77_login'))?.access_token}catch{}
@@ -17,7 +17,7 @@ function menu(){
  const s=course.state;
  $('account').innerHTML=member?esc(s.learner)+' <button class="soft" id="leave">ออกจากห้องเรียน</button>':login;
  if(member)$('leave').onclick=leave;
- $('meter').innerHTML=(member?'ผ่านแล้ว '+s.done+' / 12 บท':'ทดลองเรียนฟรี 2 บท')+'<progress max="12" value="'+s.done+'"></progress>'+(member?(s.certificate?'ผ่านหลักสูตรแล้ว':'บันทึกผลในบัญชีนี้'):'เข้าสู่ระบบเพื่อบันทึกผล');
+ $('meter').innerHTML=(member?'ผ่านแล้ว '+s.done+' / 12 บท':'ทดลองเรียน 2 บท')+'<progress max="12" value="'+s.done+'"></progress>'+(member?(s.certificate?'ผ่านหลักสูตรแล้ว':'บันทึกผลในบัญชีนี้'):'เข้าสู่ระบบเพื่อบันทึกผล');
  $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('');
 }
 function go(i){return '<button data-to="'+i+'">'+(i===12?'ไปหน้าสอบ':i===13?'ดูใบรับรอง':'ไปบทที่ '+(i+1))+' →</button>'}
