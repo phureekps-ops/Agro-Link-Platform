@@ -7,6 +7,7 @@ const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
+const Q = require('../lib/marketQuality');
 const TJ = require('./transportJobs');
 
 /**
@@ -16,7 +17,7 @@ const TJ = require('./transportJobs');
  *   POST /quotes { lines: [{ product_id, branch_id, qty }], modes: { branch_id: mode }, deliver_to } · GET /quotes/:id
  *   POST /orders { quote_id, note } · GET /orders?tab= · GET /orders/:id · GET /orders/:id/files/:file
  *   POST /orders/:id/accept|withdraw · /deliveries/:d/receive · /changes · /changes/:h/accept|decline|withdraw|escalate
- *        /payments · /payments/:p/confirm|reject (เงินคืน) · /transport-job
+ *        /payments · /payments/:p/confirm|reject (เงินคืน) · /transport-job · /recalls/:k/:line { left_qty, note } ตอบเรียกคืน
  * คำสั่งซื้อของคนอื่นตอบ 404 เหมือนไม่มี
  */
 const router = express.Router();
@@ -81,6 +82,7 @@ act('/changes', async (c, s, req, b, a, me) => { const id = await S.change(c, s,
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'buyer', req.params.h, v, b, a));
 act('/payments', async (c, s, req, b, a, me) => { const id = await S.pay(c, s, 'buyer', { ...b, kind: 'pay' }, a); await S.attach(c, s, 'payment', id, b.file_ids, [me]); });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'buyer', req.params.p, v === 'confirm', b, a));
+act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req.params.line, b));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'buyer', TJ.requesterOf(req), b));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => S.fileOf(c, await saleOf(c, me, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }

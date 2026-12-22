@@ -150,13 +150,14 @@ function readProduct(b, s) {
   const sku = str(b.sku); if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/.test(sku)) bad('sku');
   const unit = str(b.unit); if (!s.units.includes(unit)) bad('unit', { valid: s.units });
   const base = text(b.base_unit, 'base_unit', 0, 30); const factor = num(b.pack_factor, 'pack_factor', { above: true, required: Boolean(base) }); if (factor !== null && !base) bad('base_unit');
+  const lo = num(b.temp_min_c, 'temp_min_c', { min: -40, max: 40, dp: 1, required: false }); const hi = num(b.temp_max_c, 'temp_max_c', { min: -40, max: 40, dp: 1, required: false }); if ((lo === null) !== (hi === null) || (lo !== null && lo > hi)) bad(lo === null ? 'temp_min_c' : 'temp_max_c');
   const { spec, errors } = M.checkSpec(s.fields, b.spec); if (errors.length) specError(errors);
-  return { sku, name: text(b.name, 'name', 2, 200), brand: text(b.brand, 'brand', 0, 100), description: text(b.description, 'description', 0, 2000), spec, unit, base, factor, weight: num(b.weight_kg, 'weight_kg', { above: true, required: false }) };
+  return { sku, name: text(b.name, 'name', 2, 200), brand: text(b.brand, 'brand', 0, 100), description: text(b.description, 'description', 0, 2000), spec, unit, base, factor, weight: num(b.weight_kg, 'weight_kg', { above: true, required: false }), lo, hi };
 }
 const dupSku = (e) => { if (e.code === '23505') fail(409, 'sku_used'); throw e; };
 async function insertProduct(c, me, x, s, p, branchIds) {
-  const id = (await c.query(`INSERT INTO market.product (org_id, category_code, schema_id, sku, name, brand, description, spec, unit, base_unit, pack_factor, weight_kg, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING product_id`,
-    [me, s.category_code, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, x.actor]).catch(dupSku)).rows[0].product_id;
+  const id = (await c.query(`INSERT INTO market.product (org_id, category_code, schema_id, sku, name, brand, description, spec, unit, base_unit, pack_factor, weight_kg, created_by, temp_min_c, temp_max_c) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING product_id`,
+    [me, s.category_code, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, x.actor, p.lo, p.hi]).catch(dupSku)).rows[0].product_id;
   if (branchIds.length) await c.query('INSERT INTO market.product_branch (product_id, branch_id, org_id) SELECT $1, unnest($2::uuid[]), $3', [id, branchIds, me]);
   return id;
 }
@@ -178,7 +179,7 @@ const PRICE_COLS = `s.price_set_id, s.product_id, s.branch_id, b.name AS branch_
 const PRICE_FROM = 'market.price_set s JOIN market.product p USING (product_id) LEFT JOIN market.branch b ON b.branch_id = s.branch_id LEFT JOIN identity.organization o ON o.org_id = s.buyer_org_id';
 const prices = async (c, me, x, id) => (await c.query(`SELECT ${PRICE_COLS}, (s.status = 'active' AND s.valid @> now()) AS now_on FROM ${PRICE_FROM} WHERE p.org_id = $1 AND s.product_id = $2 AND ($3::uuid[] IS NULL OR s.branch_id IS NULL OR s.branch_id = ANY($3::uuid[]))
    ORDER BY (s.status = 'proposed') DESC, (s.status = 'active' AND (upper(s.valid) IS NULL OR upper(s.valid) > now())) DESC, s.audience, lower(s.valid) DESC LIMIT 60`, [me, id, x.branches])).rows;
-const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand, l.reserved, l.status, l.hold_reason, (l.expires_on - (now() AT TIME ZONE 'Asia/Bangkok')::date) AS days_left`;
+const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand, l.reserved, l.status, l.hold_by, l.hold_reason, (l.expires_on - (now() AT TIME ZONE 'Asia/Bangkok')::date) AS days_left`;
 const lotOut = (l) => ({ ...l, on_hand: Number(l.on_hand), reserved: Number(l.reserved), expired: l.days_left !== null && l.days_left < 0, available: l.status === 'ok' && (l.days_left === null || l.days_left >= 0) ? Math.round((l.on_hand - l.reserved) * 1000) / 1000 : 0 });
 async function detail(c, me, x, id) {
   const p = await productOf(c, me, x, id);
@@ -187,7 +188,7 @@ async function detail(c, me, x, id) {
   const newer = p.schema_status === 'published' ? null : (await c.query(`SELECT revision, fields, units, track_lots, track_expiry FROM market.category_schema WHERE category_code = $1 AND status = 'published'`, [p.category_code])).rows[0] || null;
   const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
   const { org_id: _o, created_by: _c, ...out } = p;
-  return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
+  return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), temp_min_c: p.temp_min_c === null ? null : Number(p.temp_min_c), temp_max_c: p.temp_max_c === null ? null : Number(p.temp_max_c), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
     branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id) };
 }
 router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
@@ -203,8 +204,8 @@ router.put('/products/:id', write(async (c, me, x, req, b) => {
   const s = await schemaNow(c, old.category_code); const p = readProduct({ ...b, sku: b.sku === undefined ? old.sku : b.sku }, s); // บันทึกใหม่ = ใช้แบบฟอร์มรุ่นล่าสุด
   // หน่วยขายผูกกับสต๊อกและราคาที่ตั้งไว้ — มีของหรือราคาแล้วเปลี่ยนไม่ได้
   if (p.unit !== old.unit && (await c.query(`SELECT 1 FROM market.lot WHERE product_id = $1 UNION ALL SELECT 1 FROM market.price_set WHERE product_id = $1 AND status IN ('active', 'proposed') LIMIT 1`, [old.product_id])).rowCount) fail(409, 'unit_in_use');
-  await c.query('UPDATE market.product SET schema_id = $2, sku = $3, name = $4, brand = $5, description = $6, spec = $7, unit = $8, base_unit = $9, pack_factor = $10, weight_kg = $11, version = version + 1, updated_at = now() WHERE product_id = $1',
-    [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight]).catch(dupSku);
+  await c.query('UPDATE market.product SET schema_id = $2, sku = $3, name = $4, brand = $5, description = $6, spec = $7, unit = $8, base_unit = $9, pack_factor = $10, weight_kg = $11, temp_min_c = $12, temp_max_c = $13, version = version + 1, updated_at = now() WHERE product_id = $1',
+    [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, p.lo, p.hi]).catch(dupSku);
   await M.log(c, { org: me, subject: 'product', id: old.product_id, action: 'updated', detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, old.product_id);
 }));
 router.post('/products/:id/photo', write(async (c, me, x, req, b) => {
@@ -276,7 +277,8 @@ router.post('/lots/:id/damage', write(async (c, me, x, req, b) => {
 }));
 for (const act of ['hold', 'release']) router.post(`/lots/:id/${act}`, write(async (c, me, x, req, b) => {
   const l = await lotOf(c, me, x, req.params.id); const hold = act === 'hold'; if ((l.status === 'hold') === hold) fail(409, hold ? 'lot_on_hold' : 'lot_not_on_hold'); const reason = text(b.reason, 'reason', 3, 300);
-  await c.query('UPDATE market.lot SET status = $2, hold_reason = $3 WHERE lot_id = $1', [l.lot_id, hold ? 'hold' : 'ok', hold ? reason : null]);
+  if (!hold && l.hold_by === 'qc') fail(409, 'qc_must_pass'); if (!hold && l.hold_by === 'recall') fail(409, 'recall_open');   // ผลตรวจและการเรียกคืนร้านปล่อยเองไม่ได้
+  await c.query('UPDATE market.lot SET status = $2, hold_reason = $3, hold_by = $4 WHERE lot_id = $1', [l.lot_id, hold ? 'hold' : 'ok', hold ? reason : null, hold ? 'staff' : null]);
   await M.move(c, l.lot_id, { kind: act, reason, actor: x.actor }); return lotNow(c, l.lot_id);
 }));
 router.get('/lots/:id/moves', read(async (c, me, x, req) => {
@@ -327,8 +329,8 @@ router.get('/buyers', read(async (c, me, x, req) => {
 }));
 
 // ------------------------------------------------------------------ นำเข้าจากไฟล์
-const BASE_COLS = [['sku', 'รหัสสินค้า', true], ['name', 'ชื่อสินค้า', true], ['brand', 'ยี่ห้อ'], ['unit', 'หน่วยขาย', true], ['base_unit', 'หน่วยย่อย'], ['pack_factor', 'จำนวนหน่วยย่อยต่อหน่วยขาย'], ['weight_kg', 'น้ำหนักต่อหน่วยขาย (กก.)'], ['description', 'รายละเอียด'], ['price', 'ราคาทั่วไปต่อหน่วย'], ['price2_min', 'ราคาขั้นที่ 2 เริ่มที่จำนวน'], ['price2', 'ราคาขั้นที่ 2 ต่อหน่วย'], ['qty', 'จำนวนรับเข้า'], ['lot_no', 'เลขล็อต'], ['expires_on', 'วันหมดอายุ (ปปปป-ดด-วว)']];
-const colsOf = (s) => { const f = s.fields.map((v) => [`spec.${v.key}`, `${v.label}${v.unit ? ` (${v.unit})` : ''}`, v.required, v]); return [...BASE_COLS.slice(0, 8), ...f, ...BASE_COLS.slice(8)]; };
+const BASE_COLS = [['sku', 'รหัสสินค้า', true], ['name', 'ชื่อสินค้า', true], ['brand', 'ยี่ห้อ'], ['unit', 'หน่วยขาย', true], ['base_unit', 'หน่วยย่อย'], ['pack_factor', 'จำนวนหน่วยย่อยต่อหน่วยขาย'], ['weight_kg', 'น้ำหนักต่อหน่วยขาย (กก.)'], ['temp_min_c', 'อุณหภูมิเก็บต่ำสุด (°C)'], ['temp_max_c', 'อุณหภูมิเก็บสูงสุด (°C)'], ['description', 'รายละเอียด'], ['price', 'ราคาทั่วไปต่อหน่วย'], ['price2_min', 'ราคาขั้นที่ 2 เริ่มที่จำนวน'], ['price2', 'ราคาขั้นที่ 2 ต่อหน่วย'], ['qty', 'จำนวนรับเข้า'], ['lot_no', 'เลขล็อต'], ['expires_on', 'วันหมดอายุ (ปปปป-ดด-วว)']];
+const colsOf = (s) => { const f = s.fields.map((v) => [`spec.${v.key}`, `${v.label}${v.unit ? ` (${v.unit})` : ''}`, v.required, v]); return [...BASE_COLS.slice(0, 10), ...f, ...BASE_COLS.slice(10)]; };
 const head = ([, label, req]) => (req ? `${label} *` : label);
 const norm = (h) => str(h).replace(/\*\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 router.get('/import/template.xlsx', async (req, res, next) => {

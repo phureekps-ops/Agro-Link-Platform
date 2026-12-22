@@ -12,6 +12,7 @@ const DP = require('../lib/dispatch');
 const BK = require('../lib/backup');
 const WP = require('../lib/workProof');
 const MS = require('../lib/multiStop');
+const MR = require('../lib/marketRound');
 const RG = require('../lib/rig');
 const BD = require('../lib/border');
 const FN = require('../lib/finance');
@@ -493,7 +494,7 @@ router.post('/jobs/:id/stops/:sid/settle', route(async (req) => db(req, (c) => t
   const { j, me } = await myJob(c, req, str(req.params.id)); const action = str(req.body && req.body.action); if (!['retry', 'return'].includes(action)) bad('action');
   const r = await MS.settleFailed(c, j, str(req.params.sid), action, req.body.note);
   await event(c, j.job_id, action === 'retry' ? 'stop_retry' : 'stop_returned', me.actor, `จุดที่ ${r.stop.seq} ${r.stop.name || r.stop.province}`);
-  await closeIfDone(c, j, r.left, me.actor);
+  await closeIfDone(c, j, r.left, me.actor); await MR.hook(c, j);
   return { ok: true, status: r.status };
 }))));
 
@@ -603,7 +604,7 @@ router.post('/jobs/:id/cancel', route(async (req) => db(req, (c) => txn(c, async
   await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), cancelled_by = $3, updated_at = now()
                   WHERE job_id = $1`, [j.job_id, reason, me.actor]);
   await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [j.job_id]);
-  await event(c, j.job_id, 'cancelled', me.actor, reason);
+  await event(c, j.job_id, 'cancelled', me.actor, reason); await MR.hook(c, j);
   return { ok: true, status: 'cancelled' };
 }))));
 
@@ -873,6 +874,7 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   if (loaded) { const short = loaded.rows.filter((x) => x.missing); if (short.length) await BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: 'quantity_mismatch', detail: `ขึ้นรถไม่ครบ: ${short.map((x) => `${x.product} (${x.lot_no}) ขาด ${x.missing} ${x.unit}`).join(' · ')}`, source: 'system', actor, at: when || new Date() }); }
   if (to === 'in_transit' && stops) await c.query(`UPDATE logistics.work_stop SET eta_at = COALESCE($2, now()) + (planned_at - (SELECT planned_at FROM logistics.work_stop WHERE job_id = $1 AND seq = 1)) - make_interval(mins => (SELECT load_minutes FROM logistics.transport_settings)::int) WHERE job_id = $1 AND status = 'pending' AND planned_at IS NOT NULL`, [j.job_id, when]);
   if (to !== 'delivered') await BK.originalContinues(c, j, actor); else if (rig) await RG.afterDelivered(c, j);
+  if (stops) await MR.hook(c, j);   // รอบส่งของตลาดหลายหมวด: ยอดขึ้นรถจริง → ตัดสต๊อกของแต่ละร้าน
   return { ok: true, status: to };
 }
 const STOP_TH = { arrived: 'ถึงจุด', loaded: 'รับสินค้าที่จุด', delivered: 'ส่งแล้วที่จุด', failed: 'ส่งไม่ได้ที่จุด' };
@@ -892,7 +894,7 @@ async function stopStatus(c, j0, stopId, d, actor, at = null, { hub = false, cus
   const name = `${STOP_TH[d.status]} ${r.stop.seq} ${r.stop.name || r.stop.province}`;
   await event(c, j.job_id, `stop_${d.status}`, actor, `${name}${r.rows ? ` · ${r.rows.map((x) => `${x.product} ${x.good} ${x.unit}`).join(', ')}` : ''}${d.note ? ` · ${str(d.note)}` : ''}`.slice(0, 300), null, when);
   if (r.problem || r.failed) await BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: r.failed ? 'delivery_failed' : 'quantity_mismatch', detail: `จุดที่ ${r.stop.seq}: ${r.failed ? str(d.note) : r.problem}`, source: hub ? 'system' : actor.startsWith('driver') ? 'driver' : 'carrier', actor, at: when });
-  const done = await closeIfDone(c, j, r.left, actor, when);
+  const done = await closeIfDone(c, j, r.left, actor, when); await MR.hook(c, j);
   return { ok: true, status: done ? 'delivered' : j.status, stop_status: d.status, stops_left: r.left };
 }
 async function closeIfDone(c, j, left, actor, when = new Date()) {

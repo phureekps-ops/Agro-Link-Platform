@@ -2,6 +2,7 @@
  * พนักงานประจำสาขาของร้านค้า (ตลาดหลายหมวด ช่วง 1 · grant_market_core_mk1.sql)
  *   market.manager  สินค้า ล็อต สต๊อก เสนอราคา และรับ/ตอบคำสั่งซื้อของสาขาที่ดูแล (เจ้าของร้านเป็นผู้อนุมัติราคา)
  *   market.stock    รับของเข้า ปรับยอด กักและปล่อยล็อต ส่งของและรับของกลับ
+ *   market.qc       บันทึกผลตรวจคุณภาพและกักล็อต
  *   market.viewer   ดูอย่างเดียว
  *   gate()  ต่อหน้า /market-seller — แปลง token พนักงานเป็นองค์กรต้นสังกัด (requireAuth) และวาง req.marketBranches = สาขาที่เห็นได้
  *           บัญชีเจ้าของร้าน (token องค์กร) ผ่านไปตามเดิม = เห็นทุกสาขา
@@ -9,17 +10,20 @@
  */
 const jwt = require('jsonwebtoken');
 
-const ROLES = ['market.manager', 'market.stock', 'market.viewer'];
-const ROLE_TH = { 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.viewer': 'ดูอย่างเดียว' };
+const ROLES = ['market.manager', 'market.stock', 'market.qc', 'market.viewer'];
+const ROLE_TH = { 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.qc': 'ผู้ตรวจคุณภาพ', 'market.viewer': 'ดูอย่างเดียว' };
 const STOCK = [['POST', /^\/lots\/receive$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
-  ['POST', /^\/orders\/[^/]+\/(send|restock)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close)$/]];
+  ['POST', /^\/orders\/[^/]+\/(send|restock)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close|takeback)$/],
+  ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/ready$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/depart$/]];
+const QC = [['POST', /^\/lots\/[^/]+\/qc$/]];
 const RULES = {
   'market.viewer': [['POST', /^\/price-check$/]],
   'market.stock': STOCK,
-  'market.manager': [...STOCK, ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/],
+  'market.qc': [...QC, ['POST', /^\/lots\/[^/]+\/hold$/], ['POST', /^\/price-check$/]],
+  'market.manager': [...STOCK, ...QC, ['POST', /^\/lots\/[^/]+\/process$/], ['POST', /^\/rounds$/], ['PUT', /^\/rounds\/[^/]+(\/loads\/[^/]+)?$/], ['POST', /^\/rounds\/[^/]+\/(close|reopen|cancel|sales|assign|suggest|loads)$/], ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/remove$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/(remove|preview|call)$/], ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/],
     ['POST', /^\/orders\/[^/]+\/(confirm|reject|changes|transport-job)$/], ['POST', /^\/orders\/[^/]+\/changes\/[^/]+\/(accept|decline|withdraw|escalate)$/]],
 };
-const OWNER_ONLY = [/^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/, /^\/account$/, /^\/fees(\/|$)/, /^\/orders\/[^/]+\/payments(\/|$)/];
+const OWNER_ONLY = [/^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/, /^\/account$/, /^\/fees(\/|$)/, /^\/ship-groups(\/|$)/, /^\/orders\/[^/]+\/payments(\/|$)/];
 
 function allowed(role, method, path) {
   const p = path.replace(/\/+$/, '') || '/';

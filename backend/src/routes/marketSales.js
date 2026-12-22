@@ -44,6 +44,7 @@ act('/send', async (c, s, req, b, a, f) => { const id = await S.send(c, s, b, a)
 act('/restock', (c, s, req, b, a) => S.restock(c, s, b, a));
 act('/deliveries/:d/arrive', async (c, s, req, b, a, f) => { const id = await S.arrive(c, s, req.params.d, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/deliveries/:d/close', (c, s, req, b, a) => S.receive(c, s, req.params.d, 'seller', {}, a));
+act('/deliveries/:d/takeback', (c, s, req, b, a) => S.receive(c, s, req.params.d, 'seller', {}, a, { back: true }));
 act('/changes', async (c, s, req, b, a, f) => { const id = await S.change(c, s, 'seller', b, a); await S.attach(c, s, 'change', id, b.file_ids, f); });
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'seller', req.params.h, v, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'seller', TJ.requesterOf(req), b));

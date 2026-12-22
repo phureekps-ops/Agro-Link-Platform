@@ -175,34 +175,47 @@ async function stop(c, s, side, reason, actor) {
 // ------------------------------------------------------------------ ส่งและรับของ
 const needConfirmed = (s) => { if (s.status !== 'confirmed') fail(409, 'wrong_status', { status: s.status }); };
 const requestId = (b) => { const r = str(b.request_id) || null; if (r && !/^[\w.-]{8,80}$/.test(r)) bad('request_id'); return r; };
+/** เลือกล็อตให้จำนวนที่จะส่ง (หมดอายุก่อนออกก่อน) จากของที่กันไว้ · ล็อตที่ถูกกักหรือหมดอายุหลังสั่งซื้อปล่อยแล้วจัดล็อตอื่นแทน · want = [{ line, qty }] → [{ line_id, lot_id, qty }] */
+async function allocate(c, s, want, actor) {
+  const ids = want.map((w) => w.line.line_id);
+  for (const a of (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 AND (l.status <> 'ok' OR l.expires_on < (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY a.lot_id`, [ids])).rows) { await M.move(c, a.lot_id, { kind: 'unreserve', res: -a.qty, ref: s.sale_no, actor }); await c.query('UPDATE market.sale_alloc SET qty = 0 WHERE line_id = $1 AND lot_id = $2', [a.line_id, a.lot_id]); } // eslint-disable-line no-await-in-loop
+  const has = new Map((await c.query('SELECT line_id, sum(qty)::float8 AS q FROM market.sale_alloc WHERE line_id = ANY($1::uuid[]) GROUP BY 1', [ids])).rows.map((x) => [x.line_id, x.q]));
+  // ส่งแทนของที่ถูกปฏิเสธหรือขาด: ของที่กันไว้เดิมออกไปแล้ว ต้องกันเพิ่มก่อน
+  const more = want.filter((w) => w.qty > (has.get(w.line.line_id) || 0)).map((w) => ({ line_id: w.line.line_id, product_id: w.line.product_id, branch_id: s.branch_id, qty: r3(w.qty - (has.get(w.line.line_id) || 0)), name: w.line.name, unit: w.line.unit })); if (more.length) await reserve(c, more, actor, s.sale_no);
+  const alloc = (await c.query('SELECT a.line_id, a.lot_id, a.qty::float8 AS qty, l.expires_on FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 ORDER BY a.lot_id FOR UPDATE OF l', [ids])).rows; const out = [];
+  for (const w of want) {
+    let left = w.qty; for (const a of alloc.filter((x) => x.line_id === w.line.line_id).sort((x, y) => (x.expires_on || Infinity) - (y.expires_on || Infinity))) { if (left <= 0) break; const k = Math.min(left, a.qty); left = r3(left - k); out.push({ line_id: w.line.line_id, lot_id: a.lot_id, qty: k }); }
+    if (left > 0) fail(409, 'stock_changed');
+  }
+  return out;
+}
+/** ของออกจากร้านจริง: ตัดสต๊อกรายล็อตและเปิดเที่ยวส่ง · out = [{ line_id, lot_id, qty }] ที่กันไว้แล้ว */
+async function ship(c, s, out, t, actor) {
+  const d = (await c.query(`INSERT INTO market.delivery (sale_id, trip_no, vehicle, driver, driver_phone, note, request_id, sent_by, load_id, track_token, sent_at) VALUES ($1, (SELECT count(*) + 1 FROM market.delivery WHERE sale_id = $1), $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, now())) RETURNING delivery_id, trip_no`,
+    [s.sale_id, t.vehicle || null, t.driver || null, t.phone || null, t.note || null, t.request_id || null, actor, t.load_id || null, t.track_token || null, t.at || null])).rows[0]; const sum = new Map();
+  for (const x of out.slice().sort((p, q) => (p.lot_id < q.lot_id ? -1 : 1))) {
+    /* eslint-disable no-await-in-loop */
+    await M.move(c, x.lot_id, { kind: 'sale', hand: -x.qty, res: -x.qty, ref: `${s.sale_no}/${d.trip_no}`, actor }); await c.query('UPDATE market.sale_alloc SET qty = qty - $3 WHERE line_id = $1 AND lot_id = $2', [x.line_id, x.lot_id, x.qty]);
+    await c.query('INSERT INTO market.delivery_line (delivery_id, line_id, lot_id, qty_sent) VALUES ($1, $2, $3, $4)', [d.delivery_id, x.line_id, x.lot_id, x.qty]); sum.set(x.line_id, r3((sum.get(x.line_id) || 0) + x.qty));
+    /* eslint-enable no-await-in-loop */
+  }
+  for (const [id, q] of sum) await c.query('UPDATE market.sale_line SET moving_qty = moving_qty + $2 WHERE line_id = $1', [id, q]); // eslint-disable-line no-await-in-loop
+  await require('./marketQuality').touch(c, out.map((x) => x.lot_id)); // eslint-disable-line global-require
+  await bump(c, s); await say(c, s, 'sent', actor, { trip: d.trip_no }); await notify(c, s, 'buyer', s.mode === 'pickup' ? 'ร้านส่งมอบของแล้ว' : 'ของออกจากร้านแล้ว', `${s.sale_no} เที่ยวที่ ${d.trip_no} — ตรวจนับแล้วบันทึกรับ`); return d.delivery_id;
+}
+/** เงื่อนไขก่อนส่งของหรือจัดขึ้นรถ */
+async function gate(c, s) {
+  needConfirmed(s); if (s.pay_when === 'before') { const m = await money(c, s); if (m.balance > 0) fail(409, 'not_paid_yet', { balance: m.balance, sale_no: s.sale_no }); }
+  if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open', { sale_no: s.sale_no });
+}
+const roundOf = async (c, s) => (await c.query(`SELECT r.round_id, r.round_no, r.name, r.window_from, l.load_id, l.seq, COALESCE(l.status, 'plan') AS status, g.ready_at FROM market.ship_sale g JOIN market.ship_round r USING (round_id) LEFT JOIN market.ship_load l ON l.load_id = g.load_id WHERE g.sale_id = $1 AND g.active`, [s.sale_id])).rows[0] || null;
 async function send(c, s, b, actor) {
   const rid = requestId(b); if (rid) { const d = (await c.query('SELECT delivery_id FROM market.delivery WHERE sale_id = $1 AND request_id = $2', [s.sale_id, rid])).rows[0]; if (d) return d.delivery_id; }
-  needConfirmed(s); if (s.pay_when === 'before') { const m = await money(c, s); if (m.balance > 0) fail(409, 'not_paid_yet', { balance: m.balance }); }
-  if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open');
+  await gate(c, s); const rd = await roundOf(c, s); if (rd) fail(409, 'in_round', { round_no: rd.round_no });
   const all = await linesOf(c, s); const want = (Array.isArray(b.lines) ? b.lines : []).map((x) => ({ line: all.find((l) => l.line_id === str(x && x.line_id)) || bad('lines'), qty: num(x.qty, 'qty', { above: true }) })); if (!want.length || new Set(want.map((w) => w.line.line_id)).size !== want.length) bad('lines');
   for (const w of want) if (w.qty > w.line.left) fail(409, 'more_than_left', { name: w.line.name, left: w.line.left });
   const phone = str(b.driver_phone).replace(/[\s-]/g, '') || null; if (phone && !/^\+?[0-9]{9,12}$/.test(phone)) bad('driver_phone');
-  const d = (await c.query(`INSERT INTO market.delivery (sale_id, trip_no, vehicle, driver, driver_phone, note, request_id, sent_by) VALUES ($1, (SELECT count(*) + 1 FROM market.delivery WHERE sale_id = $1), $2, $3, $4, $5, $6, $7) RETURNING delivery_id, trip_no`, [s.sale_id, text(b.vehicle, 'vehicle', 0, 60), text(b.driver, 'driver', 0, 120), phone, text(b.note, 'note', 0, 300), rid, actor])).rows[0];
-  // ส่งแทนของที่ถูกปฏิเสธหรือขาด: ของที่กันไว้เดิมออกไปแล้ว ต้องกันเพิ่มก่อน
-  // ล็อตที่ถูกกักหรือหมดอายุหลังสั่งซื้อ: ปล่อยแล้วจัดล็อตอื่นแทน
-  for (const a of (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 AND (l.status <> 'ok' OR l.expires_on < (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY a.lot_id`, [want.map((w) => w.line.line_id)])).rows) { await M.move(c, a.lot_id, { kind: 'unreserve', res: -a.qty, ref: s.sale_no, actor }); await c.query('UPDATE market.sale_alloc SET qty = 0 WHERE line_id = $1 AND lot_id = $2', [a.line_id, a.lot_id]); } // eslint-disable-line no-await-in-loop
-  const has = new Map((await c.query('SELECT line_id, sum(qty)::float8 AS q FROM market.sale_alloc WHERE line_id = ANY($1::uuid[]) GROUP BY 1', [want.map((w) => w.line.line_id)])).rows.map((r) => [r.line_id, r.q]));
-  const more = want.filter((w) => w.qty > (has.get(w.line.line_id) || 0)).map((w) => ({ line_id: w.line.line_id, product_id: w.line.product_id, branch_id: s.branch_id, qty: r3(w.qty - (has.get(w.line.line_id) || 0)), name: w.line.name, unit: w.line.unit })); if (more.length) await reserve(c, more, actor, s.sale_no);
-  const alloc = (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty, l.expires_on FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 ORDER BY a.lot_id FOR UPDATE OF l`, [want.map((w) => w.line.line_id)])).rows; const out = [];
-  for (const w of want) {
-    let left = w.qty; for (const a of alloc.filter((x) => x.line_id === w.line.line_id).sort((x, y) => (x.expires_on || Infinity) - (y.expires_on || Infinity))) {
-      if (left <= 0) break; const k = Math.min(left, a.qty); left = r3(left - k); out.push({ line_id: w.line.line_id, lot_id: a.lot_id, qty: k });
-    }
-    if (left > 0) fail(409, 'stock_changed');
-  }
-  for (const x of out.sort((p, q) => (p.lot_id < q.lot_id ? -1 : 1))) {
-    /* eslint-disable no-await-in-loop */
-    await M.move(c, x.lot_id, { kind: 'sale', hand: -x.qty, res: -x.qty, ref: `${s.sale_no}/${d.trip_no}`, actor }); await c.query('UPDATE market.sale_alloc SET qty = qty - $3 WHERE line_id = $1 AND lot_id = $2', [x.line_id, x.lot_id, x.qty]);
-    await c.query('INSERT INTO market.delivery_line (delivery_id, line_id, lot_id, qty_sent) VALUES ($1, $2, $3, $4)', [d.delivery_id, x.line_id, x.lot_id, x.qty]);
-    /* eslint-enable no-await-in-loop */
-  }
-  for (const w of want) await c.query('UPDATE market.sale_line SET moving_qty = moving_qty + $2 WHERE line_id = $1', [w.line.line_id, w.qty]); // eslint-disable-line no-await-in-loop
-  await bump(c, s); await say(c, s, 'sent', actor, { trip: d.trip_no }); await notify(c, s, 'buyer', s.mode === 'pickup' ? 'ร้านส่งมอบของแล้ว' : 'ของออกจากร้านแล้ว', `${s.sale_no} เที่ยวที่ ${d.trip_no} — ตรวจนับแล้วบันทึกรับ`); return d.delivery_id;
+  return ship(c, s, await allocate(c, s, want, actor), { vehicle: text(b.vehicle, 'vehicle', 0, 60), driver: text(b.driver, 'driver', 0, 120), phone, note: text(b.note, 'note', 0, 300), request_id: rid }, actor);
 }
 const tripOf = async (c, s, id) => (isUuid(id) ? (await c.query('SELECT * FROM market.delivery WHERE delivery_id = $1 AND sale_id = $2 FOR UPDATE', [id, s.sale_id])).rows[0] : null) || fail(404, 'delivery_not_found');
 async function arrive(c, s, id, b, actor) {
@@ -210,20 +223,21 @@ async function arrive(c, s, id, b, actor) {
   await c.query(`UPDATE market.delivery SET status = 'arrived', arrived_at = now(), receiver_name = $2 WHERE delivery_id = $1`, [d.delivery_id, text(b.receiver_name, 'receiver_name', 2, 120)]); await bump(c, s); await say(c, s, 'arrived', actor, { trip: d.trip_no }); await notify(c, s, 'buyer', 'ของส่งถึงแล้ว', `${s.sale_no} เที่ยวที่ ${d.trip_no} — ตรวจนับแล้วบันทึกรับ`); return d.delivery_id;
 }
 /** ผู้ซื้อบันทึกจำนวนจริง · ร้านปิดตามจำนวนที่ส่งได้เมื่อส่งถึงแล้วเกินเวลาที่กำหนด (ไม่ปิดเอง) */
-async function receive(c, s, id, side, b, actor) {
+async function receive(c, s, id, side, b, actor, { back = false } = {}) {
   const d = await tripOf(c, s, id); if (d.status === 'received') { if (side === 'buyer' && d.received_by === 'buyer') return d.delivery_id; fail(409, 'wrong_status', { status: d.status }); }
-  if (side === 'seller') { const st = await setting(c); if (d.status !== 'arrived' || Date.now() - d.arrived_at < st.accept_days * 864e5) fail(409, 'too_early', { days: st.accept_days }); }
+  if (back && !d.came_back) fail(409, 'not_came_back');
+  if (side === 'seller' && !back) { const st = await setting(c); if (d.status !== 'arrived' || Date.now() - d.arrived_at < st.accept_days * 864e5) fail(409, 'too_early', { days: st.accept_days }); }
   const rows = (await c.query('SELECT delivery_id, line_id, lot_id, qty_sent::float8 AS sent FROM market.delivery_line WHERE delivery_id = $1 ORDER BY line_id, lot_id FOR UPDATE', [d.delivery_id])).rows; const got = new Map();
   for (const line of new Set(rows.map((r) => r.line_id))) {
     /* eslint-disable no-await-in-loop */
-    const total = r3(rows.filter((r) => r.line_id === line).reduce((a, r) => a + r.sent, 0)); const x = side === 'seller' ? { accepted: total } : (Array.isArray(b.lines) ? b.lines : []).find((l) => l && str(l.line_id) === line) || bad('lines');
-    let rej = side === 'seller' ? 0 : num(x.rejected ?? 0, 'rejected'); let miss = side === 'seller' ? 0 : num(x.missing ?? 0, 'missing'); const ok = num(x.accepted, 'accepted'); if (r3(ok + rej + miss) !== total) fail(400, 'count_mismatch', { line_id: line, sent: total }); const why = text(x.reason, 'reason', rej + miss > 0 ? 3 : 0, 300);
+    const total = r3(rows.filter((r) => r.line_id === line).reduce((a, r) => a + r.sent, 0)); const x = back ? { accepted: 0, rejected: total, reason: 'ส่งไม่ได้ ของตีกลับ' } : side === 'seller' ? { accepted: total } : (Array.isArray(b.lines) ? b.lines : []).find((l) => l && str(l.line_id) === line) || bad('lines');
+    let rej = side === 'seller' && !back ? 0 : num(x.rejected ?? 0, 'rejected'); let miss = side === 'seller' ? 0 : num(x.missing ?? 0, 'missing'); const ok = num(x.accepted, 'accepted'); if (r3(ok + rej + miss) !== total) fail(400, 'count_mismatch', { line_id: line, sent: total }); const why = text(x.reason, 'reason', rej + miss > 0 ? 3 : 0, 300);
     for (const r of rows.filter((z) => z.line_id === line)) { const j = Math.min(rej, r.sent); const m = Math.min(miss, r3(r.sent - j)); rej = r3(rej - j); miss = r3(miss - m); await c.query('UPDATE market.delivery_line SET qty_accepted = $4, qty_rejected = $5, qty_missing = $6, reason = $7 WHERE delivery_id = $1 AND line_id = $2 AND lot_id = $3', [r.delivery_id, line, r.lot_id, r3(r.sent - j - m), j, m, why]); }
     await c.query('UPDATE market.sale_line SET moving_qty = moving_qty - $2, accepted_qty = accepted_qty + $3 WHERE line_id = $1', [line, total, ok]); got.set(line, { ok, total });
     /* eslint-enable no-await-in-loop */
   }
   await c.query(`UPDATE market.delivery SET status = 'received', received_at = now(), received_by = $2, receiver_name = COALESCE($3, receiver_name) WHERE delivery_id = $1`, [d.delivery_id, side, side === 'buyer' ? text(b.receiver_name, 'receiver_name', 0, 120) : null]);
-  const lost = [...got.values()].some((g) => g.ok < g.total); await bump(c, s); await say(c, s, lost ? 'received_short' : 'received', actor, { trip: d.trip_no }); await notify(c, s, other(side), lost ? 'ผู้ซื้อรับของไม่ครบ' : side === 'buyer' ? 'ผู้ซื้อรับของครบแล้ว' : 'ร้านปิดการส่งตามจำนวนที่ส่ง', `${s.sale_no} เที่ยวที่ ${d.trip_no}`); await settle(c, s, actor); return d.delivery_id;
+  const lost = [...got.values()].some((g) => g.ok < g.total); await bump(c, s); await say(c, s, back ? 'came_back' : lost ? 'received_short' : 'received', actor, { trip: d.trip_no }); await notify(c, s, other(side), back ? 'ส่งไม่ได้ ร้านรับของกลับแล้ว' : lost ? 'ผู้ซื้อรับของไม่ครบ' : side === 'buyer' ? 'ผู้ซื้อรับของครบแล้ว' : 'ร้านปิดการส่งตามจำนวนที่ส่ง', `${s.sale_no} เที่ยวที่ ${d.trip_no}`); await settle(c, s, actor); return d.delivery_id;
 }
 /** ของที่ผู้ซื้อปฏิเสธ ร้านตรวจแล้วรับกลับเข้าล็อตเดิม */
 async function restock(c, s, b, actor) {
@@ -242,7 +256,7 @@ async function change(c, s, side, b, actor) {
   if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open');
   if (kind === 'drop') { needConfirmed(s); lines = readQty(all, b.lines, (l) => l.left); } else if (kind === 'cancel') { needConfirmed(s); if (all.some((l) => l.moving + l.accepted > 0)) fail(409, 'already_sent'); } else if (kind === 'return') {
     if (side !== 'buyer') fail(403, 'buyer_only'); if (!['confirmed', 'completed'].includes(s.status)) fail(409, 'wrong_status', { status: s.status }); lines = readQty(all, b.lines, (l) => r3(l.accepted - l.returned));
-    const st = await setting(c); if ((await c.query(`SELECT 1 FROM unnest($2::uuid[]) x(line_id) WHERE NOT EXISTS (SELECT 1 FROM market.delivery d JOIN market.delivery_line l USING (delivery_id) WHERE d.sale_id = $1 AND l.line_id = x.line_id AND d.received_at > now() - make_interval(days => $3) AND l.qty_accepted > 0)`, [s.sale_id, lines.map((l) => l.line_id), st.return_days])).rowCount) fail(409, 'return_too_late', { days: st.return_days });
+    const st = await setting(c); if ((await c.query(`SELECT 1 FROM unnest($2::uuid[]) x(line_id) WHERE NOT EXISTS (SELECT 1 FROM market.delivery d JOIN market.delivery_line l USING (delivery_id) WHERE d.sale_id = $1 AND l.line_id = x.line_id AND d.received_at > now() - make_interval(days => $3) AND l.qty_accepted > 0) AND NOT EXISTS (SELECT 1 FROM market.recall_item i JOIN market.recall k USING (recall_id) WHERE i.line_id = x.line_id AND k.status <> 'closed')`, [s.sale_id, lines.map((l) => l.line_id), st.return_days])).rowCount) fail(409, 'return_too_late', { days: st.return_days });
   } else bad('kind');
   const id = (await c.query('INSERT INTO market.sale_change (sale_id, kind, side, lines, reason, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING change_id', [s.sale_id, kind, side, JSON.stringify(lines), reason, actor])).rows[0].change_id;
   await bump(c, s); await say(c, s, `ask_${kind}`, actor, { reason });
@@ -257,8 +271,9 @@ async function apply(c, s, id, { decidedBy, answer = null, lines = null, waive =
   /* eslint-disable no-await-in-loop */
   if (ch.kind === 'cancel') { agreed = all.filter((l) => l.left > 0).map((l) => ({ line_id: l.line_id, qty: l.left })); if (all.some((l) => l.moving + l.accepted > 0)) fail(409, 'already_sent'); await c.query('UPDATE market.sale_charge SET waived = true WHERE sale_id = $1', [s.sale_id]); }
   if (ch.kind !== 'return') {
+    const rd = await roundOf(c, s); if (rd && rd.status === 'called') fail(409, 'in_round', { round_no: rd.round_no });
     for (const l of agreed) { const x = all.find((a) => a.line_id === l.line_id); if (l.qty > x.left) fail(409, 'more_than_left', { name: x.name, left: x.left }); await c.query('UPDATE market.sale_line SET dropped_qty = dropped_qty + $2 WHERE line_id = $1', [l.line_id, l.qty]); }
-    await release(c, s, actor, (await linesOf(c, s)).map((l) => [l.line_id, l.left]));
+    const now = await linesOf(c, s); await release(c, s, actor, now.map((l) => [l.line_id, l.left])); if (rd && now.every((l) => l.left <= 0)) await c.query('DELETE FROM market.ship_sale WHERE sale_id = $1 AND active', [s.sale_id]);
   } else {
     for (const l of agreed) {
       const x = all.find((a) => a.line_id === l.line_id); if (l.qty > r3(x.accepted - x.returned)) fail(409, 'more_than_left', { name: x.name, left: r3(x.accepted - x.returned) }); await c.query('UPDATE market.sale_line SET returned_qty = returned_qty + $2 WHERE line_id = $1', [l.line_id, l.qty]);
@@ -349,14 +364,14 @@ const LIST_COLS = `s.sale_id, s.sale_no, s.status, s.mode, s.pay_when, s.buyer_n
   (SELECT json_build_object('kind', h.kind, 'side', h.side, 'status', h.status) FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status IN ('open', 'escalated')) AS change`;
 const LIST_FROM = 'market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id JOIN market.v_sale_money m ON m.sale_id = s.sale_id';
 /** รอฝ่ายนี้ทำอะไรอยู่หรือไม่ (ใช้เรียงและนับตัวเลขบนเมนู) */
-const TODO = { seller: `(s.status = 'placed' OR (s.status = 'confirmed' AND (EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.moving_qty + l.accepted_qty + l.dropped_qty < l.qty) AND (s.pay_when = 'after' OR m.balance <= 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'pay' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'buyer') OR (s.status IN ('completed', 'cancelled') AND m.balance < 0 AND m.pending = 0))`,
-  buyer: `(s.status = 'priced' OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') OR (s.status = 'confirmed' AND m.balance > 0 AND m.pending = 0 AND (s.pay_when = 'before' OR EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.accepted_qty > 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'refund' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'seller'))` };
+const TODO = { seller: `(s.status = 'placed' OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.came_back AND d.status <> 'received') OR (s.status = 'confirmed' AND (EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.moving_qty + l.accepted_qty + l.dropped_qty < l.qty) AND (s.pay_when = 'after' OR m.balance <= 0) AND NOT EXISTS (SELECT 1 FROM market.ship_sale g WHERE g.sale_id = s.sale_id AND g.active))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'pay' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'buyer') OR (s.status IN ('completed', 'cancelled') AND m.balance < 0 AND m.pending = 0))`,
+  buyer: `(s.status = 'priced' OR EXISTS (SELECT 1 FROM market.recall_item i JOIN market.recall k USING (recall_id) WHERE i.sale_id = s.sale_id AND k.status <> 'closed' AND i.ack_at IS NULL) OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') OR (s.status = 'confirmed' AND m.balance > 0 AND m.pending = 0 AND (s.pay_when = 'before' OR EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.accepted_qty > 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'refund' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'seller'))` };
 async function view(c, s0, side) {
   const s = (await c.query(`SELECT s.*, b.name AS branch_name, b.address AS branch_address, b.province_code AS branch_province, b.lat::float8 AS branch_lat, b.lng::float8 AS branch_lng, b.contact_name AS branch_contact, b.contact_phone AS branch_phone, o.org_name AS seller_name FROM market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id WHERE s.sale_id = $1`, [s0.sale_id])).rows[0];
   const st = await setting(c); const m = await money(c, s); const live = ['confirmed', 'completed'].includes(s.status);
   const lines = (await c.query(`SELECT line_id, product_id, sku, name, unit, spec, weight_kg::float8 AS weight_kg, category_code, qty::float8 AS qty, unit_price::float8 AS unit_price, moving_qty::float8 AS moving, accepted_qty::float8 AS accepted, dropped_qty::float8 AS dropped, returned_qty::float8 AS returned, (qty - moving_qty - accepted_qty - dropped_qty)::float8 AS "left", round((qty - dropped_qty - returned_qty) * unit_price, 2)::float8 AS amount, fee_percent::float8 AS fee_percent FROM market.sale_line WHERE sale_id = $1 ORDER BY name`, [s.sale_id])).rows;
   const files = (await c.query('SELECT x.file_id, x.purpose, x.ref_id, o.original_filename AS name, o.content_type FROM market.sale_file x JOIN storage.file_object o USING (file_id) WHERE x.sale_id = $1 ORDER BY x.created_at', [s.sale_id])).rows; const of = (id) => files.filter((f) => f.ref_id === id);
-  const trips = (await c.query(`SELECT d.delivery_id, d.trip_no, d.status, d.vehicle, d.driver, d.driver_phone, d.note, d.receiver_name, d.sent_at, d.arrived_at, d.received_at, d.received_by, (SELECT json_agg(json_build_object('line_id', x.line_id, 'lot_id', x.lot_id, 'lot_no', t.lot_no, 'name', l.name, 'unit', l.unit, 'sent', x.qty_sent, 'accepted', x.qty_accepted, 'rejected', x.qty_rejected, 'missing', x.qty_missing, 'restocked', x.qty_restocked, 'reason', x.reason) ORDER BY l.name, t.lot_no)
+  const trips = (await c.query(`SELECT d.delivery_id, d.trip_no, d.status, d.vehicle, d.driver, d.driver_phone, d.note, d.receiver_name, d.sent_at, d.arrived_at, d.received_at, d.received_by, d.load_id, d.track_token, d.driver_count, d.came_back, (SELECT json_agg(json_build_object('line_id', x.line_id, 'lot_id', x.lot_id, 'lot_no', t.lot_no, 'name', l.name, 'unit', l.unit, 'sent', x.qty_sent, 'accepted', x.qty_accepted, 'rejected', x.qty_rejected, 'missing', x.qty_missing, 'restocked', x.qty_restocked, 'reason', x.reason) ORDER BY l.name, t.lot_no)
      FROM market.delivery_line x JOIN market.sale_line l USING (line_id) JOIN market.lot t ON t.lot_id = x.lot_id WHERE x.delivery_id = d.delivery_id) AS lines FROM market.delivery d WHERE d.sale_id = $1 ORDER BY d.trip_no`, [s.sale_id])).rows;
   const changes = (await c.query('SELECT change_id, kind, side, lines, agreed, waive_shipping, reason, status, answer, decided_by, created_at, escalated_at, decided_at FROM market.sale_change WHERE sale_id = $1 ORDER BY created_at DESC', [s.sale_id])).rows; const open = changes.find((h) => ['open', 'escalated'].includes(h.status));
   const pays = (await c.query(`SELECT p.payment_id, p.kind, p.amount::float8 AS amount, p.method, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.bank_ref, p.status, p.created_at, p.decided_at, p.reason, p.bank_ref IS NOT NULL AND EXISTS (SELECT 1 FROM market.payment z JOIN market.sale q USING (sale_id) WHERE z.bank_ref = p.bank_ref AND z.sale_id <> p.sale_id AND z.status <> 'rejected' AND q.seller_org_id = $2) AS ref_used_elsewhere FROM market.payment p WHERE p.sale_id = $1 ORDER BY p.created_at DESC`, [s.sale_id, s.seller_org_id])).rows;
@@ -366,14 +381,16 @@ async function view(c, s0, side) {
   let account = null;
   if (side === 'buyer' && live && m.balance > 0) { const a = (await c.query('SELECT promptpay_id, bank_name, account_no, account_name FROM market.seller_account WHERE org_id = $1', [s.seller_org_id])).rows[0]; if (a) { const amt = m.balance; account = { ...a, promptpay_id: a.promptpay_id && PP.mask(a.promptpay_id), qr: a.promptpay_id ? PP.svg(PP.payload(a.promptpay_id, amt)) : null, qr_amount: amt }; } }
   const fee = side === 'buyer' ? null : (await c.query(`SELECT charge_no, base_amount::float8 AS base_amount, fee_amount::float8 AS fee_amount, status FROM market.fee_charge WHERE sale_id = $1 ORDER BY created_at DESC LIMIT 1`, [s.sale_id])).rows[0] || null;
-  const returnable = new Set(['confirmed', 'completed'].includes(s.status) ? (await c.query(`SELECT DISTINCT x.line_id::text AS id FROM market.delivery d JOIN market.delivery_line x USING (delivery_id) WHERE d.sale_id = $1 AND x.qty_accepted > 0 AND d.received_at > now() - make_interval(days => $2)`, [s.sale_id, st.return_days])).rows.map((r) => r.id) : []);
+  const returnable = new Set(['confirmed', 'completed'].includes(s.status) ? (await c.query(`SELECT DISTINCT x.line_id::text AS id FROM market.delivery d JOIN market.delivery_line x USING (delivery_id) WHERE d.sale_id = $1 AND x.qty_accepted > 0 AND (d.received_at > now() - make_interval(days => $2) OR EXISTS (SELECT 1 FROM market.recall_item i JOIN market.recall k USING (recall_id) WHERE i.line_id = x.line_id AND k.status <> 'closed'))`, [s.sale_id, st.return_days])).rows.map((r) => r.id) : []);
   const hs = changes.map((h, i) => ({ ...h, decided_by: String(h.decided_by || '').startsWith('team:') ? 'team' : h.decided_by, files: of(h.change_id), can_escalate: h.status === 'declined' ? i === 0 && h.side === side && !String(h.decided_by).startsWith('team:') : h.status === 'open' && side !== 'team' && Date.now() - h.created_at >= st.answer_days * 864e5 }));
   const wait = (k) => pays.filter((p) => p.status === 'reported' && p.kind === k).reduce((n, p) => n + p.amount, 0); const conf = s.status === 'confirmed'; const some = lines.some((l) => l.left > 0); const none = lines.every((l) => l.moving + l.accepted === 0);
   const due = r3(m.balance - wait('pay')); const back = r3(-m.balance - wait('refund')); const truck = conf && some && !jobs.some((j) => !['delivered', 'completed', 'cancelled'].includes(j.status));
   const can = side === 'team' ? {} : { cancel: conf && none && some && !open, drop: conf && !none && some && !open, ...(side === 'buyer' ? { accept: s.status === 'priced', withdraw_order: ['placed', 'priced'].includes(s.status), pay: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, return: !open && lines.some((l) => returnable.has(l.line_id) && l.accepted > l.returned), truck: truck && s.mode === 'buyer_arranges' }
     : { confirm: s.status === 'placed', reject: ['placed', 'priced'].includes(s.status), send: conf && some && !open && (s.pay_when === 'after' || m.balance <= 0), got_money: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, refund: back > 0 && ['confirmed', 'completed', 'cancelled'].includes(s.status) ? back : 0, truck: truck && s.mode === 'seller_delivers' }) };
+  const rd = await roundOf(c, s); if (rd) Object.assign(can, { send: false, truck: false, add_round: false }); else if (side === 'seller') can.add_round = conf && some && !open && s.mode === 'seller_delivers';
+  const recalls = (await c.query('SELECT k.recall_id, k.recall_no, k.status, k.reason, k.advice, k.opened_at, i.line_id, i.qty::float8 AS qty, i.ack_at, i.left_qty::float8 AS left_qty, i.ack_note, l.name, l.unit FROM market.recall_item i JOIN market.recall k USING (recall_id) JOIN market.sale_line l ON l.line_id = i.line_id WHERE i.sale_id = $1 ORDER BY k.opened_at DESC', [s.sale_id])).rows;
   const { quote_id: _q, buyer_id: _i, ...pub } = s;
-  return { ...pub, side, can, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
+  return { ...pub, side, can, recalls, round: side === 'buyer' ? (rd && { window_from: rd.window_from, status: rd.status }) : rd, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
     trips: trips.map((d) => ({ ...d, files: of(d.delivery_id), can_close: side === 'seller' && d.status === 'arrived' && Date.now() - d.arrived_at >= st.accept_days * 864e5 })), payments: pays.map((p) => ({ ...p, files: of(p.payment_id), ref_used_elsewhere: side === 'buyer' ? undefined : p.ref_used_elsewhere })),
     jobs, account, fee, log, return_days: st.return_days, accept_days: st.accept_days, answer_days: st.answer_days };
 }
@@ -381,7 +398,7 @@ async function view(c, s0, side) {
 /** เรียกรถจาก AgroLink สำหรับเที่ยวถัดไป: ร้านเรียกเมื่อร้านจัดส่ง · ผู้ซื้อเรียกเมื่อหารถเอง · me = ผู้เรียกรถ (transportJobs.requesterOf) */
 async function truck(c, s, side, me, b) {
   const TJ = require('../routes/transportJobs'); // eslint-disable-line global-require
-  needConfirmed(s); if (s.mode !== (side === 'seller' ? 'seller_delivers' : 'buyer_arranges')) fail(409, 'wrong_mode', { mode: s.mode });
+  needConfirmed(s); if (s.mode !== (side === 'seller' ? 'seller_delivers' : 'buyer_arranges')) fail(409, 'wrong_mode', { mode: s.mode }); const rd = await roundOf(c, s); if (rd) fail(409, 'in_round', { round_no: rd.round_no });
   const lines = (await c.query(`SELECT l.name, l.unit, (l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)::float8 AS "left", l.weight_kg::float8 AS kg, k.cargo_type FROM market.sale_line l JOIN market.category k USING (category_code) WHERE l.sale_id = $1 AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty ORDER BY l.name`, [s.sale_id])).rows; if (!lines.length) fail(409, 'nothing_left');
   const f = (await c.query('SELECT name, address, province_code, lat::float8 AS lat, lng::float8 AS lng, contact_name, contact_phone FROM market.branch WHERE branch_id = $1', [s.branch_id])).rows[0]; const d = s.deliver_to; const kg = lines.every((l) => l.kg) ? lines.reduce((n, l) => n + l.kg * l.left, 0) : null;
   const trip = (await c.query('SELECT count(*)::int + 1 AS n FROM market.delivery WHERE sale_id = $1', [s.sale_id])).rows[0].n;
@@ -402,4 +419,4 @@ function start() {
   const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-sale-expiry', 60e3, () => withSessionContext('platform', null, async (c) => { if ((await c.query(`SELECT to_regclass('market.sale') IS NOT NULL AS ok`)).rows[0].ok) await expireDue(c); }), { firstDelayMs: 35e3 }); // eslint-disable-line global-require
 }
-module.exports = { again, start, today, sendFile, ISO, r3, setting, buyerActor, quote, quoteView, place, expireDue, confirm, stop, send, arrive, receive, restock, change, answer, decide, pay, decidePay, settle, attach, view, say, truck, fileOf, LIST_COLS, LIST_FROM, TODO };
+module.exports = { allocate, ship, gate, roundOf, linesOf, money, notify, needConfirmed, again, start, today, sendFile, ISO, r3, setting, buyerActor, quote, quoteView, place, expireDue, confirm, stop, send, arrive, receive, restock, change, answer, decide, pay, decidePay, settle, attach, view, say, truck, fileOf, LIST_COLS, LIST_FROM, TODO };

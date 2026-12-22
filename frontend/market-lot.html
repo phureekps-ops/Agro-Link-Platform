@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<title>AgroLink — ข้อมูลล็อตสินค้า</title>
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/market.css" />
+</head>
+<body>
+  <header class="app-header"><div class="brand"><span>🌱</span><span>AgroLink — ข้อมูลล็อตสินค้า</span></div></header>
+  <main class="container" id="lot" style="max-width:560px;"><div class="loading-line">กำลังโหลด…</div></main>
+  <script src="js/api.js"></script>
+  <script>
+  // เปิดจาก QR บนกล่องของตลาดหลายหมวด (backend /market-lot/:token · grant_market_fresh_mk3.sql) — ไม่ต้องเข้าสู่ระบบ ไม่มีผู้ซื้อหรือราคา
+  (async function () {
+    const el = document.getElementById("lot"); const t = new URLSearchParams(location.search).get("t") || ""; const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const day = (v) => new Date(`${v}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" }); const time = (v) => new Date(v).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" }); const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const QC = { pass: "ผ่านเกณฑ์", hold: "ไม่ผ่าน กักไว้", fail: "ไม่ผ่าน", conditional: "ให้ใช้แบบมีเงื่อนไข" }; const row = (a, b) => (b ? `<div><span>${a}</span><span style="text-align:right;">${b}</span></div>` : "");
+    try {
+      const r = await fetch(`${API_BASE}/market-lot/${encodeURIComponent(t)}`); if (!r.ok) throw new Error(r.status); const l = await r.json();
+      el.innerHTML = `${l.recall ? `<div class="mk-note" style="border-color:#d98b80;background:#fdf1ef;"><b>ร้านเรียกคืนสินค้าล็อตนี้</b><div>${esc(l.recall.reason)}</div><div><b>${esc(l.recall.advice)}</b></div><div class="mk-sub">${esc(l.recall.recall_no)} · ${time(l.recall.opened_at)}</div></div>` : ""}
+        <div class="panel mk-p"><h2 style="margin:0 0 2px;font-size:21px;">${esc(l.product)}</h2><div class="mk-sub" style="margin-bottom:10px;">${esc(l.category)} · ล็อต ${esc(l.lot_no)}</div><div class="mo-sum">${row("ร้าน", `${esc(l.seller)}<br><span class="mk-sub">${esc(l.branch)} ${esc(l.province)}</span>`)}${row("ที่มา", esc(l.origin))}${row("วันผลิต", l.produced_on && day(l.produced_on))}${row("หมดอายุ", l.expires_on && `${day(l.expires_on)}${l.expires_on < today ? ' <b style="color:#a02c20;">หมดอายุแล้ว</b>' : ""}`)}${row("เก็บที่", l.temp_min_c !== null && `${l.temp_min_c} ถึง ${l.temp_max_c} °C`)}${row("ตรวจคุณภาพล่าสุด", l.qc && `${QC[l.qc.result]}<br><span class="mk-sub">${esc(l.qc.checkpoint)} ${time(l.qc.at)}</span>`)}${l.from.map((f) => row("ทำมาจาก", `${esc(f.product)} ล็อต ${esc(f.lot_no)}${f.origin ? `<br><span class="mk-sub">${esc(f.origin)}</span>` : ""}`)).join("")}</div></div>`;
+    } catch (e) { el.innerHTML = '<div class="empty-state">ไม่พบล็อตนี้ สแกน QR อีกครั้ง หรือถามร้านโดยบอกเลขล็อตบนป้าย</div>'; }
+  }());
+  </script>
+</body>
+</html>
