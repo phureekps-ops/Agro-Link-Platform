@@ -20,7 +20,7 @@ const PAGE = 50;
 const STAGE_TH = { new: 'ยังไม่ติดต่อ', contacted: 'ติดต่อแล้ว', introduced: 'แนะนำบริการแล้ว', ready: 'ตรวจสอบตัวตนแล้ว', closed: 'หยุดติดตาม' };
 const REASON_TH = { no_partner: 'จังหวัดยังไม่มีพันธมิตร', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้พันธมิตรติดต่อ', late: `พันธมิตรยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
 const CONTACT_KINDS = ['call', 'visit', 'line', 'meeting', 'note'];
-const KIND_TH = { call: 'โทร', visit: 'เยี่ยม', line: 'LINE', meeting: 'นัดพบ', note: 'บันทึก', assign: 'มอบหมาย', introduced: 'แนะนำบริการแล้ว', closed: 'หยุดติดตาม', reopened: 'กลับมาติดตาม', phone_viewed: 'เปิดดูเบอร์' };
+const KIND_TH = { call: 'โทร', visit: 'เยี่ยม', line: 'LINE', meeting: 'นัดพบ', note: 'บันทึก', assign: 'มอบหมาย', introduced: 'แนะนำบริการแล้ว', closed: 'หยุดติดตาม', reopened: 'กลับมาติดตาม', phone_viewed: 'เปิดดูเบอร์', training: 'อบรม' };
 const NEEDS_HQ = C.BUSINESS.filter((b) => b.org === null).map((b) => b.code);
 const END_OF_TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Bangkok') + interval '1 day') AT TIME ZONE 'Asia/Bangkok'`;
 
@@ -48,6 +48,7 @@ function scoped(ctx, memberId = null) {
       SELECT v.member_id, v.member_code, v.member_type, v.display_name, v.contact_name, v.region_code, v.province_name_th, v.district_code, v.created_at, v.source, v.accounts, v.org_types, v.has_farmer, v.verification,
              k.ok AS consented, b.needs_hq, b.codes AS business_codes, t.agent_org_id AS partner_id, t.agent_name AS partner_name,
              f.next_action, f.next_action_at, f.first_contact_at, f.last_contact_at, f.introduced_at, f.closed_at, f.closed_reason, f.owner_admin, f.owner_admin_name,
+             ${ctx.training ? `tn.need AS training_need, ta.attended_at AS trained_at, CASE WHEN tn.need IS NOT NULL AND (ta.attended_at IS NULL OR tn.updated_at > ta.attended_at) THEN tn.need = 'want' ELSE COALESCE(ta.result = 'needs_help', false) END` : 'NULL::text AS training_need, NULL::timestamptz AS trained_at, false'} AS wants_training,
              s.member_id AS owner_staff_id, s.full_name AS owner_staff_name,
              CASE WHEN t.agent_org_id IS NULL THEN 'no_partner' WHEN b.needs_hq THEN 'business' WHEN NOT k.ok THEN 'no_consent'
                   WHEN pf.first_contact_at IS NULL AND pf.introduced_at IS NULL AND pf.closed_at IS NULL AND v.verification <> 'verified' AND v.created_at < now() - interval '${LATE_DAYS} days' THEN 'late' END AS reason
@@ -58,6 +59,8 @@ function scoped(ctx, memberId = null) {
         LEFT JOIN membership.follow_up pf ON pf.member_id = v.member_id AND pf.office = t.agent_org_id::text
         LEFT JOIN identity.organization_member s ON s.member_id = f.owner_staff_id AND s.org_id = f.agent_org_id AND s.status = 'Active'
               AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))
+        ${ctx.training ? `LEFT JOIN membership.training_need tn ON tn.member_id = v.member_id
+        LEFT JOIN LATERAL (SELECT e.attended_at, e.result FROM membership.training_entry e WHERE e.member_id = v.member_id AND e.attended_at IS NOT NULL ORDER BY e.attended_at DESC LIMIT 1) ta ON true` : ''}
         CROSS JOIN LATERAL (SELECT COALESCE((SELECT x.granted AND x.version = cp.version FROM membership.consent x JOIN membership.consent_purpose cp ON cp.purpose = x.purpose
                     WHERE x.member_id = v.member_id AND x.purpose = 'partner_contact' ORDER BY x.consent_id DESC LIMIT 1), false) AS ok) k
         CROSS JOIN LATERAL (SELECT COALESCE(bool_or(mb.code = ANY($2::text[])), false) AS needs_hq, array_agg(mb.code ORDER BY mb.code) AS codes FROM membership.member_business mb WHERE mb.member_id = v.member_id AND mb.removed_at IS NULL) b
@@ -81,6 +84,7 @@ function view(ctx, r) {
     created_at: r.created_at, source: r.source, activated: r.accounts > 0, verification: r.verification, consented: r.consented,
     businesses: codes.length ? codes.map((x) => C.BY_CODE.get(x).th) : [...(r.has_farmer ? ['เกษตรกร'] : []), ...(r.org_types || []).map(M.orgTh)],
     stage: r.stage, stage_th: STAGE_TH[r.stage], next_action: r.next_action, next_action_at: r.next_action_at, last_contact_at: r.last_contact_at, closed_reason: r.closed_reason,
+    training: { need: r.training_need, wants: r.wants_training, trained_at: r.trained_at },
     owner: hq ? (r.owner_admin ? { id: r.owner_admin, name: r.owner_admin_name, me: r.owner_admin === ctx.actor } : null) : (r.owner_staff_id ? { id: r.owner_staff_id, name: r.owner_staff_name, me: r.owner_staff_id === ctx.staffId } : null),
     ...(hq ? { reason: r.reason, reason_th: REASON_TH[r.reason] || null, partner_name: r.partner_name } : {}),
     can_work: canWork(ctx, r), can_call: canWork(ctx, r) && open,
@@ -104,16 +108,16 @@ async function list(c, ctx, query) {
   const owner = PV.str(query.owner); const col = hq ? 'q.owner_admin' : 'q.owner_staff_id::text';
   if (owner === 'none') where.push(`${col} IS NULL`); else if (owner === 'me') add(`${col} = ?::text`, hq ? ctx.actor : ctx.staffId); else if (owner) { if (hq || !UUID_RE.test(owner)) fail(400, 'invalid_input', { field: 'owner' }); add(`${col} = ?`, owner); }
   const base = and(where); const stage = PV.str(query.stage) || 'open'; const due = `w.stage <> 'closed' AND w.next_action_at < ${END_OF_TODAY}`; let pick = 'true';
-  if (stage === 'due') pick = due; else if (stage === 'open') pick = `w.stage IN ('new', 'contacted', 'introduced')`; else if (STAGE_TH[stage]) { args.push(stage); pick = `w.stage = $${args.length}`; } else if (stage !== 'all') fail(400, 'invalid_input', { field: 'stage' });
+  if (stage === 'due') pick = due; else if (stage === 'training') pick = `w.wants_training AND w.stage <> 'closed'`; else if (stage === 'open') pick = `w.stage IN ('new', 'contacted', 'introduced')`; else if (STAGE_TH[stage]) { args.push(stage); pick = `w.stage = $${args.length}`; } else if (stage !== 'all') fail(400, 'invalid_input', { field: 'stage' });
   const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), 2000); args.push(PAGE, (page - 1) * PAGE);
   // คำนวณขอบเขตครั้งเดียว แล้วนับและตัดหน้าจากชุดเดียวกัน
   const got = (await c.query(
     `WITH ${sql.replace('q AS (', 'q AS MATERIALIZED (')}, w AS MATERIALIZED (SELECT q.* FROM q ${base})
      SELECT (SELECT json_object_agg(g.stage, g.n) FROM (SELECT stage, count(*)::int AS n FROM w GROUP BY stage) g) AS counts, (SELECT count(*)::int FROM w WHERE ${due}) AS due,
-            (SELECT count(*)::int FROM w WHERE ${pick}) AS total, (SELECT count(*)::int FROM q WHERE NOT q.consented AND q.member_type = 'individual') AS hidden,
+            (SELECT count(*)::int FROM w WHERE w.wants_training AND w.stage <> 'closed') AS training, (SELECT count(*)::int FROM w WHERE ${pick}) AS total, (SELECT count(*)::int FROM q WHERE NOT q.consented AND q.member_type = 'individual') AS hidden,
             (SELECT json_agg(r) FROM (SELECT w.* FROM w WHERE ${pick} ORDER BY (${due}) DESC NULLS LAST, (w.stage = 'new') DESC, w.next_action_at NULLS LAST, w.created_at, w.member_id LIMIT $${args.length - 1} OFFSET $${args.length}) r) AS rows`, args)).rows[0];
   const keys = Object.keys(STAGE_TH); const n = (k) => (got.counts || {})[k] || 0;
-  return { members: (got.rows || []).map((r) => view(ctx, r)), counts: Object.fromEntries(keys.map((k) => [k, n(k)])), due: got.due, total: got.total, page, page_size: PAGE, stages: keys.map((k) => ({ stage: k, stage_th: STAGE_TH[k] })), ...(hq ? { reasons: Object.entries(REASON_TH).map(([k, th]) => ({ reason: k, th })) } : { hidden: got.hidden }) };
+  return { members: (got.rows || []).map((r) => view(ctx, r)), counts: Object.fromEntries(keys.map((k) => [k, n(k)])), due: got.due, wants_training: ctx.training ? got.training : null, total: got.total, page, page_size: PAGE, stages: keys.map((k) => ({ stage: k, stage_th: STAGE_TH[k] })), ...(hq ? { reasons: Object.entries(REASON_TH).map(([k, th]) => ({ reason: k, th })) } : { hidden: got.hidden }) };
 }
 /** สมาชิกหนึ่งรายที่หน่วยงานนี้ดูแล · นอกขอบเขต = ไม่พบ (ไม่บอกว่ามีอยู่) */
 async function one(c, ctx, id, { work = false } = {}) {
@@ -132,7 +136,25 @@ async function detail(c, ctx, id) {
       WHERE x.member_id = $1${hq ? '' : ' AND x.office = $2'} ORDER BY x.happened_at DESC, x.contact_id DESC LIMIT 200`, hq ? [id] : [id, ctx.office])).rows
     .map((x) => ({ contact_id: x.contact_id, kind: x.kind, kind_th: KIND_TH[x.kind], note: x.note, happened_at: x.happened_at, by: x.actor_name, ...(hq ? { office: x.office === 'hq' ? 'ส่วนกลาง' : x.office_name } : {}) }));
   const interests = (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ORDER BY code', [id])).rows.map((x) => (C.INTERESTS.find((i) => i.code === x.code) || { th: x.code }).th);
-  return { member: { ...view(ctx, r), interests }, contacts };
+  return { member: { ...view(ctx, r), interests, services: await services(c, r) }, contacts, trainings: ctx.training ? await trainings(c, id) : [] };
+}
+
+/** บริการที่ควรแนะนำสมาชิกรายนี้ และสถานะการเปิดใช้ (ช่วง 4) */
+async function services(c, r) {
+  const S = require('./memberSignup'); // eslint-disable-line global-require
+  const chosen = (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL', [r.member_id])).rows.map((x) => x.code);
+  return C.recommend(await S.businesses(c, r), chosen).map(({ code, th, status, chosen: want }) => ({ code, th, status, chosen: want }));
+}
+const trainings = async (c, id) => (await c.query(
+  `SELECT t.title, t.starts_at, e.attended_at, e.result, e.result_note FROM membership.training_entry e JOIN membership.training t USING (training_id) WHERE e.member_id = $1 AND e.cancelled_at IS NULL AND t.cancelled_at IS NULL ORDER BY t.starts_at DESC LIMIT 20`, [id])).rows;
+/** ความต้องการของสมาชิกใหม่ในขอบเขตของหน่วยงาน — จำนวนอย่างเดียว รวมผู้ที่ไม่ยินยอมให้ติดต่อ */
+async function demand(c, ctx) {
+  const { sql, args } = scoped(ctx);
+  const r = (await c.query(`WITH ${sql.replace('q AS (', 'q AS MATERIALIZED (')} SELECT (SELECT count(*)::int FROM q) AS members, (SELECT count(*)::int FROM q WHERE wants_training) AS wants_training, (SELECT count(*)::int FROM q WHERE accounts = 0) AS not_activated,
+      (SELECT json_object_agg(code, n) FROM (SELECT i.code, count(*)::int AS n FROM q JOIN membership.member_interest i USING (member_id) WHERE i.removed_at IS NULL GROUP BY 1) x) AS interests,
+      (SELECT json_object_agg(code, n) FROM (SELECT b.code, count(*)::int AS n FROM q JOIN membership.member_business b USING (member_id) WHERE b.removed_at IS NULL GROUP BY 1) x) AS businesses`, args)).rows[0];
+  const rank = (o, name) => Object.entries(o || {}).map(([code, n]) => ({ code, th: name(code), n })).sort((a, b) => b.n - a.n);
+  return { members: r.members, wants_training: r.wants_training, not_activated: r.not_activated, interests: rank(r.interests, (k) => (C.INTERESTS.find((i) => i.code === k) || { th: k }).th), businesses: rank(r.businesses, (k) => C.BY_CODE.get(k).th) };
 }
 
 // ---------------------------------------------------------------- ทำงาน (เรียกในธุรกรรม)
@@ -203,6 +225,27 @@ async function onRegistered(c, memberId) {
   await save(c, ctx, memberId, { owner_staff_id: s.member_id }); await log(c, ctx, memberId, 'assign', `มอบหมายให้ ${s.full_name} (ผู้ชวนหรือช่วยสมัคร)`); return s.member_id;
 }
 
+// ---------------------------------------------------------------- อบรม (ช่วง 4 · lib/memberTraining.js)
+/** ใส่ข้อมูลอบรมในคิวเมื่อรัน m4 แล้ว */
+async function withTraining(c, ctx) { return { ...ctx, training: (await c.query(`SELECT to_regclass('membership.training') IS NOT NULL AS ok`)).rows[0].ok }; }
+/** เข้าอบรม = ได้รับการแนะนำบริการแล้ว · เฉพาะสมาชิกในจังหวัดของผู้จัด (ส่วนกลาง = ทุกจังหวัด) */
+async function attended(c, office, id, at, title) {
+  if (office.office !== 'hq' && !(await c.query('SELECT 1 FROM membership.member WHERE member_id = $1 AND region_code = $2', [id, office.region])).rowCount) return;
+  const ctx = { ...office, actor: 'system', name: 'ระบบ' }; await lock(c, ctx, id); await save(c, ctx, id, {});
+  await c.query(`UPDATE membership.follow_up SET first_contact_at = LEAST(first_contact_at, $3::timestamptz), last_contact_at = GREATEST(last_contact_at, $3::timestamptz), introduced_at = COALESCE(introduced_at, $3::timestamptz) WHERE member_id = $1 AND office = $2`, [id, office.office, at]);
+  await log(c, ctx, id, 'training', `เข้าอบรม ${title}`, at);
+}
+/** ยกเลิกเช็กชื่อ: คำนวณการติดต่อใหม่จากบันทึกที่เหลือ */
+async function unattended(c, ctx, id, at, title) {
+  await lock(c, ctx, id); if (!(await c.query('SELECT 1 FROM membership.follow_up WHERE member_id = $1 AND office = $2', [id, ctx.office])).rowCount) return;
+  await c.query(
+    `UPDATE membership.follow_up f SET first_contact_at = x.a, last_contact_at = x.b, introduced_at = CASE WHEN f.introduced_at = $3::timestamptz THEN x.t ELSE f.introduced_at END, updated_at = now()
+       FROM (SELECT min(y.at) AS a, max(y.at) AS b, min(y.at) FILTER (WHERE y.training) AS t FROM (SELECT happened_at AS at, false AS training FROM membership.contact WHERE member_id = $1 AND office = $2 AND kind IN ('call', 'visit', 'line', 'meeting')
+               UNION ALL SELECT e.attended_at, true FROM membership.training_entry e JOIN membership.training t USING (training_id) WHERE e.member_id = $1 AND t.office = $2 AND e.attended_at IS NOT NULL) y) x
+      WHERE f.member_id = $1 AND f.office = $2`, [id, ctx.office, at]);
+  await log(c, ctx, id, 'training', `ยกเลิกการเช็กชื่อ ${title}`);
+}
+
 // ---------------------------------------------------------------- อีเมลแจ้งสมาชิกใหม่
 const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkthai.com').replace(/\/+$/, '');
 const GAP_MIN = 60;      // รวมเป็นฉบับเดียว ไม่เกินชั่วโมงละฉบับต่อหน่วยงาน
@@ -240,4 +283,4 @@ function start() {
   require('./jobs').schedule('member-new-email', 5 * 60e3, () => withServiceRole((c) => flushNotices(c)), { firstDelayMs: 60e3 }); // eslint-disable-line global-require
 }
 
-module.exports = { ready, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };
+module.exports = { ready, withTraining, one, demand, attended, unattended, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };

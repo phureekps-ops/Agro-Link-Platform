@@ -10,6 +10,7 @@ window.AgroLinkFollowups = (function () {
   const iso = (v) => (v ? new Date(`${v}:00+07:00`).toISOString() : null);
   const nameOf = (list, code) => { const x = (list || []).find((r) => r[0] === code); return x ? x[1] : ""; };
   const BADGE = { new: "status-pending", contacted: "sev-info", introduced: "status-active", ready: "status-approved", closed: "status-declined" };
+  const SVC = { ready: "ใช้ได้แล้ว", review: "รอตรวจสอบ", not_activated: "ยังไม่เปิดบริการ", contact: "ทีมงานติดต่อกลับ", rejected: "ไม่ผ่านการตรวจสอบ" };
   const KINDS = [["call", "โทร"], ["visit", "เยี่ยม"], ["line", "LINE"], ["meeting", "นัดพบ"], ["note", "บันทึกอย่างเดียว"]];
   const FIELD = { kind: "วิธีติดต่อ", note: "ผลการติดต่อ (อย่างน้อย 2 ตัวอักษร)", next_action: "นัดครั้งถัดไป", next_action_at: "วันเวลานัด", reason: "เหตุผลที่หยุดติดตาม (อย่างน้อย 2 ตัวอักษร)", staff_id: "ผู้รับผิดชอบ", happened_at: "วันเวลาที่ติดต่อ" };
   const ERR = {
@@ -24,7 +25,7 @@ window.AgroLinkFollowups = (function () {
     const districts = typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []; const provs = typeof TH_PROVINCES !== "undefined" ? TH_PROVINCES : [];
     const query = () => { const p = { ...(o.params ? o.params() : {}), ...f }; return new URLSearchParams(Object.entries(p).filter(([, v]) => v !== "" && v !== null && v !== undefined)); };
     const openTotal = () => d.counts.new + d.counts.contacted + d.counts.introduced;
-    const chips = () => [["open", "กำลังติดตาม", openTotal()], ["due", "นัดถึงกำหนด", d.due], ...d.stages.map((s) => [s.stage, s.stage_th, d.counts[s.stage]])]
+    const chips = () => [["open", "กำลังติดตาม", openTotal()], ["due", "นัดถึงกำหนด", d.due], ...(d.wants_training === null ? [] : [["training", "รออบรม", d.wants_training]]), ...d.stages.map((s) => [s.stage, s.stage_th, d.counts[s.stage]])]
       .map(([k, th, n]) => `<button type="button" class="btn btn-sm ${f.stage === k ? "btn-primary" : "btn-ghost"}" data-fq-stage="${k}" aria-pressed="${f.stage === k}">${esc(th)} ${num(n)}</button>`).join("");
     const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
 
@@ -43,6 +44,9 @@ window.AgroLinkFollowups = (function () {
       const m = x.member; const closed = m.stage === "closed"; const id = m.member_id;
       return `<div class="panel" style="margin-top:8px;">
         ${m.interests.length ? `<div class="detail-line">สนใจ: ${esc(m.interests.join(", "))}</div>` : ""}
+        ${m.services && m.services.length ? `<div class="detail-line">บริการที่ควรแนะนำ: ${m.services.map((s) => `${esc(s.th)} <span class="muted">(${SVC[s.status]})</span>`).join(" · ")}</div>` : ""}
+        ${d.wants_training === null ? "" : `<div class="detail-line">อบรม: ${m.training.need === "self" ? "สมาชิกใช้งานเองได้" : m.training.wants ? "อยากอบรม" : m.training.trained_at ? "เข้าอบรมแล้ว" : "ยังไม่ได้ตอบ"}${m.can_work ? ` ${m.training.wants ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-fq-need="want">อยากอบรม</button>'} ${m.training.need === "self" ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-fq-need="self">ใช้งานเองได้</button>'}` : ""}</div>`}
+        ${(x.trainings || []).map((t) => `<div class="detail-line muted">${dt(t.starts_at)} ${esc(t.title)}: ${t.attended_at ? { passed: "ใช้งานได้แล้ว", needs_help: "ต้องช่วยเพิ่ม" }[t.result] || "เข้าอบรมแล้ว" : new Date(t.starts_at) > new Date() ? "ลงทะเบียนไว้" : "ไม่ได้เข้าอบรม"}${t.result_note ? ` (${esc(t.result_note)})` : ""}</div>`).join("")}
         ${m.can_call ? '<div class="detail-line" data-fq-phonebox><button type="button" class="btn btn-ghost btn-sm" data-fq-phone>แสดงเบอร์โทร</button> <span class="muted">ระบบบันทึกทุกครั้งที่เปิดดู</span></div>' : m.can_work && !m.consented ? '<div class="detail-line muted">สมาชิกไม่ได้ยินยอมให้พันธมิตรติดต่อ จึงไม่แสดงผู้ติดต่อและเบอร์ ส่วนกลางดูแลแทน</div>' : ""}
         ${!hq && d.can_assign ? `<div class="field" style="max-width:340px; margin-top:10px;"><label for="fqS${id}">ผู้รับผิดชอบ</label><select id="fqS${id}" data-fq-assign><option value="">ยังไม่มอบหมาย</option>${opts(d.staff.map((s) => [s.member_id, s.full_name]), m.owner ? m.owner.id : "")}</select></div>` : ""}
         ${hq && m.owner && !m.owner.me ? '<div class="detail-line"><button type="button" class="btn btn-ghost btn-sm" data-fq-claim>รับเรื่องต่อ</button></div>' : ""}
@@ -77,7 +81,7 @@ window.AgroLinkFollowups = (function () {
     /** ทำรายการแล้ว: แทนที่การ์ดนั้นและตัวเลข โดยไม่ปิดรายละเอียดที่เปิดอยู่ */
     async function refresh(box, x) {
       const t = document.createElement("div"); t.innerHTML = card(x.member); const n = t.firstElementChild; n.querySelector("[data-fq-detail]").innerHTML = detailHtml(x); const b = n.querySelector("[data-fq-open]"); b.setAttribute("aria-expanded", "true"); b.textContent = "ปิด"; box.replaceWith(n);
-      try { const r = await api.get(`${base}?${query()}`); Object.assign(d, { counts: r.counts, due: r.due }); const c = el.querySelector("[data-fq-chips]"); if (c) c.innerHTML = chips(); } catch (e) { /* ตัวเลขปรับรอบถัดไป */ }
+      try { const r = await api.get(`${base}?${query()}`); Object.assign(d, { counts: r.counts, due: r.due, wants_training: r.wants_training }); const c = el.querySelector("[data-fq-chips]"); if (c) c.innerHTML = chips(); } catch (e) { /* ตัวเลขปรับรอบถัดไป */ }
       if (o.onCount) o.onCount();
     }
     let timer; const refilter = () => { f.page = 1; load(); };
@@ -96,6 +100,7 @@ window.AgroLinkFollowups = (function () {
       try {
         if (has("open")) { slot.innerHTML = detailHtml(await api.get(url)); b.setAttribute("aria-expanded", "true"); b.textContent = "ปิด"; } else if (has("claim")) { const x = await api.post(`${url}/claim`, {}); o.toast("รับเรื่องแล้ว"); await refresh(box, x); } else if (has("phone")) {
           const r = await api.post(`${url}/phone`, {}); box.querySelector("[data-fq-phonebox]").innerHTML = `<a class="btn btn-ghost btn-sm" href="tel:${esc(r.phone)}">โทร ${esc(r.phone)}</a>`; return;
+        } else if (has("need")) { const x = await api.post(`${url}/training-need`, { need: b.dataset.fqNeed }); o.toast("บันทึกแล้ว"); await refresh(box, x);
         } else if (has("save")) {
           const v = {}; box.querySelectorAll("[data-k]").forEach((i) => { v[i.dataset.k] = i.type === "checkbox" ? i.checked && !i.disabled : i.value.trim(); }); v.next_action_at = iso(v.next_action_at);
           if (v.kind === "note" && !v.next_action && !v.next_action_at) { delete v.next_action; delete v.next_action_at; }

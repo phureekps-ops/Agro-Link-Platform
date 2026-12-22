@@ -166,13 +166,14 @@
 
   // ---------------------------------------------------------------- 3. สำเร็จ
   function done(r) {
+    var training = null; try { training = sessionStorage.getItem("agrolink_training"); } catch (e) { training = null; } // มาจากลิงก์อบรม (training.html)
     var office = opt.offices[r.region_code];
     if (r.session) localStorage.setItem("agrolink_member_session", JSON.stringify(r.session));
     $("sub").hidden = true;
     view.innerHTML = '<div class="ok-line" role="status" style="text-align:center;">สมัครสมาชิกสำเร็จ</div><div style="text-align:center;">เลขสมาชิกของ <b>' + esc(r.name) + '</b></div><div class="su-code" id="code">' + esc(r.member_code) + "</div>" +
       '<p class="tip">' + (office ? "ดูแลโดย " + esc(office) : "ดูแลโดยสำนักงานใหญ่ AgroLink") + " · เข้าสู่ระบบครั้งต่อไปด้วยเบอร์ " + esc(otp.phone_masked) + "</p>" +
       (assist ? '<p class="tip">ให้สมาชิกจดเลขนี้ไว้ แล้วเข้าสู่ระบบด้วยเบอร์ของตนเพื่อเปิดบริการ</p><button type="button" class="btn btn-primary full" id="again">สมัครคนต่อไป</button>'
-        : '<a class="btn btn-primary full" href="/member.html?k=agrolink_member_session#open">เปิดบริการที่เลือกไว้</a><p style="font-size:13px; color:#5b6b63; text-align:center;">ใช้เลขบัตรประชาชนหรือเลขประจำตัวผู้เสียภาษี ทำภายหลังก็ได้</p>');
+        : (training ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/training.html">ไปลงทะเบียนอบรมต่อ</a>' : "") + '<a class="btn ' + (training ? "btn-ghost" : "btn-primary") + ' full" href="/member.html?k=agrolink_member_session#open">เปิดบริการที่เลือกไว้</a><p style="font-size:13px; color:#5b6b63; text-align:center;">ใช้เลขบัตรประชาชนหรือเลขประจำตัวผู้เสียภาษี ทำภายหลังก็ได้</p>');
     view.scrollIntoView(); if ($("again")) $("again").addEventListener("click", function () { otp = null; lockOrg = false; $("sub").hidden = false; stepPhone(); });
   }
 

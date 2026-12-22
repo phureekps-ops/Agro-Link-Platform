@@ -95,6 +95,7 @@
           <div class="admin-nav-list" id="adminNav-members">
             <button type="button" class="admin-nav-item" data-page="national-members">🪪 สมาชิกทั้งประเทศ</button>
             <button type="button" class="admin-nav-item" data-page="member-queue">🙋 ติดตามสมาชิกใหม่ <span id="memberQueueCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
+            <button type="button" class="admin-nav-item" data-page="trainings">🎓 อบรมสมาชิก</button>
             <button type="button" class="admin-nav-item" data-page="farmers">🧑‍🌾 เกษตรกรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
@@ -1127,6 +1128,12 @@
     <div id="memberQueue"></div>
       </div>
 
+      <div class="admin-page" data-page-content="trainings" style="display:none;">
+    <div class="section-title">🎓 อบรมสมาชิก</div>
+    <p class="muted" style="font-size:13px;">รอบอบรมของส่วนกลางและของพันธมิตรทุกจังหวัด การอบรมไม่เป็นเงื่อนไขของบริการใด</p>
+    <div id="memberTrainings"></div>
+      </div>
+
       <div class="admin-page" data-page-content="provincial-agents" style="display:none;">
     <div class="section-title">🗺️ พันธมิตรจังหวัด AgroLink</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1623,6 +1630,7 @@
   <script src="js/region-changes.js"></script>
   <script src="js/members.js"></script>
   <script src="../js/followup-queue.js"></script>
+  <script src="../js/training-admin.js"></script>
   <script src="js/member-queue.js"></script>
   <script src="js/insurance-admin.js"></script>
   <script src="js/farmer-plans.js"></script>

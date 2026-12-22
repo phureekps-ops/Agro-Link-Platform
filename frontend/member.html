@@ -111,7 +111,7 @@
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +
       (m.previous_codes.length ? "<div><small>เลขเดิมที่รวมเข้ามา: " + m.previous_codes.map(esc).join(", ") + "</small></div>" : "") + "</div>" +
 
-      services() +
+      services() + recommended() + '<div id="trainBox">' + trainBox() + "</div>" +
       (self.length ? '<div class="sec-h">บัญชีในเลขสมาชิกนี้</div><ul class="mb-list" id="selfList">' + self.map(function (a) { return row(a, a.removable && self.length > 1 ? "แยกบัญชี" : ""); }).join("") + "</ul>" : "") +
       (mng.length ? '<div class="sec-h">องค์กรที่ดูแล</div><ul class="mb-list" id="manageList">' + mng.map(function (a) { return row(a, "เลิกดูแล"); }).join("") + "</ul>" : "") +
       (data.managers.length ? '<div class="sec-h">ผู้ดูแลองค์กรนี้</div><ul class="mb-list" id="managerList">' + data.managers.map(function (a) { return row(a, "ถอดออก"); }).join("") + "</ul>" : "") +
@@ -155,6 +155,25 @@
         '<div class="mb-row"><button type="button" class="btn btn-primary" id="actGo">เปิดบริการ</button></div></div>' : "") +
       '<div class="mb-row"><button type="button" class="btn btn-ghost" id="bizEdit">เพิ่มหรือแก้ประเภทธุรกิจ</button></div><div id="bizForm"></div>';
   }
+  // ---- ช่วง 4: บริการแนะนำ และรอบอบรม (backend /membership/trainings · grant_national_member_m4.sql)
+  var SST = { ready: "ใช้ได้แล้ว", review: "รอทีมงานตรวจสอบ", not_activated: "เปิดบริการก่อนใช้งาน", contact: "ทีมงานจะติดต่อกลับ", rejected: "ไม่ผ่านการตรวจสอบ ติดต่อทีมงาน" }; var train = null;
+  function recommended() {
+    var r = data.recommended || []; if (!r.length) return "";
+    return '<div class="sec-h">บริการที่เหมาะกับท่าน</div><ul class="mb-list" id="svcList">' + r.slice(0, 4).map(row).join("") + "</ul>" + (r.length > 4 ? "<details><summary>ดูบริการอื่นอีก " + (r.length - 4) + ' รายการ</summary><ul class="mb-list">' + r.slice(4).map(row).join("") + "</ul></details>" : "");
+    function row(s) {
+      return "<li><span><b>" + esc(s.th) + "</b><small>" + SST[s.status] + (s.chosen ? " · ท่านเลือกไว้" : " · สำหรับ" + esc(s.via)) + "</small></span>" + (s.status === "ready" && canOpen(s.portal) ? '<span><button type="button" class="btn btn-ghost btn-sm" data-service="' + s.code + '">เริ่มใช้</button></span>' : "") + "</li>";
+    }
+  }
+  var tdt = function (v) { return new Date(v).toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) + " น."; };
+  function trainBox() {
+    if (!train) return ""; var n = train.need; var pick = function (v, t) { return '<button type="button" class="btn ' + (n === v ? "btn-primary" : "btn-ghost") + '" aria-pressed="' + (n === v) + '" data-need="' + v + '">' + t + "</button>"; };
+    return '<div class="sec-h" id="training">อบรมการใช้งาน</div><p class="tip">ไม่บังคับ ท่านเปิดบริการและซื้อขายได้เลยโดยไม่ต้องอบรม</p><div class="mb-row">' + pick("self", "ใช้งานเองได้") + pick("want", "อยากเข้าอบรม") + "</div>" +
+      (train.upcoming.length ? '<ul class="mb-list" id="trainList">' + train.upcoming.map(function (t) {
+        return "<li><span><b>" + esc(t.title) + "</b><small>" + tdt(t.starts_at) + " · " + (t.mode === "online" ? "ออนไลน์" : esc(t.venue)) + "</small><small>" + (t.status === "cancelled" ? "ยกเลิกแล้ว: " + esc(t.cancel_reason) : t.mine ? (t.mine.attended_at ? "เข้าอบรมแล้ว" : "ลงทะเบียนแล้ว") : "จัดโดย " + esc(t.organizer) + (t.seats_left === 0 ? " · ที่นั่งเต็ม" : "")) + '</small></span><span><a class="btn btn-ghost btn-sm" href="/training.html?c=' + esc(t.code) + '">' + (t.mine || t.seats_left === 0 || t.status === "cancelled" ? "ดูรอบนี้" : "ลงทะเบียน") + "</a></span></li>";
+      }).join("") + "</ul>" : '<p style="font-size:14px;">' + (n === "want" ? "ยังไม่มีรอบอบรมในจังหวัดของท่าน เจ้าหน้าที่เห็นว่าท่านอยากอบรมแล้ว" : "ยังไม่มีรอบอบรมในจังหวัดของท่าน") + "</p>") +
+      (train.history.length ? "<details><summary>เคยเข้าอบรม " + train.history.length + " รอบ</summary>" + train.history.map(function (t) { return '<div style="font-size:14px; padding:4px 0;">' + tdt(t.starts_at) + " " + esc(t.title) + "</div>"; }).join("") + "</details>" : "");
+  }
+  async function loadTraining() { try { train = await api("GET", "/trainings"); } catch (e) { train = null; } if ($("trainBox")) $("trainBox").innerHTML = trainBox(); if (train && window.location.hash === "#training" && $("training")) $("training").scrollIntoView(); }
   async function editBusinesses() {
     var box = $("bizForm"); if (box.innerHTML) { box.innerHTML = ""; return; }
     if (!catalog) catalog = await X.api("GET", "/membership/signup-options");
@@ -189,6 +208,8 @@
     if (b.dataset.suggest) { var s = data.suggestions[Number(b.dataset.suggest)]; return confirmLink(s, { suggestion: s.suggestion }); }
     if (b.id === "codeNew") return run(b, async function () { var r = await api("POST", "/link-code", {}); $("codeOut").innerHTML = '<div class="mb-out" id="codeVal">' + esc(r.code) + '</div><div style="text-align:center; font-size:13px; color:#5b6b63;">ใช้ได้ครั้งเดียวถึง ' + new Date(r.expires_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.</div>"; });
     if (b.dataset.portal) return openPortal(data.businesses.filter(function (x) { return x.code === b.dataset.portal; })[0].portal);
+    if (b.dataset.service) return openPortal(data.recommended.filter(function (x) { return x.code === b.dataset.service; })[0].portal);
+    if (b.dataset.need) return run(b, async function () { train = await api("PUT", "/trainings/need", { need: b.dataset.need === train.need ? null : b.dataset.need }); $("trainBox").innerHTML = trainBox(); });
     if (b.id === "bizEdit") return run(b, editBusinesses);
     if (b.id === "bizSave") return run(b, async function () {
       var get = function (attr) { return [].map.call(view.querySelectorAll("[" + attr + "]:checked"), function (x) { return x.getAttribute(attr); }); };
@@ -214,7 +235,8 @@
   async function show(a) {
     acc = a; showErr("");
     var u = new URL(window.location.href); u.searchParams.set("k", a.key); history.replaceState(null, "", u.toString());
-    try { data = await api("GET", "/me"); draw(); } catch (e) {
+    train = null;
+    try { data = await api("GET", "/me"); draw(); loadTraining(); } catch (e) {
       if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
       showErr(errText(e)); view.innerHTML = "";
     }

@@ -11,4 +11,10 @@
     queue.load();
   }));
   count();
+  // รอบอบรม (backend /admin/trainings · grant_national_member_m4.sql) · หน้าจอใช้ ../js/training-admin.js
+  let training = null;
+  document.querySelectorAll('[data-page="trainings"]').forEach((x) => x.addEventListener("click", () => {
+    if (!training) training = AgroLinkTraining.create({ el: document.getElementById("memberTrainings"), api: AgroLinkAdminAPI, base: "/admin/trainings", hq: true, toast });
+    training.load();
+  }));
 }());

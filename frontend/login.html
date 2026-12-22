@@ -251,6 +251,7 @@
         return;
       }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });
+      if (new URLSearchParams(location.search).get('next') === 'training' && ready.length) { location.replace('/training.html'); return; } // กลับไปลงทะเบียน/เช็กชื่ออบรมต่อ
       // ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ (เช่น บริษัทประกันภัย) — เก็บ session ให้หน้า "จังหวัดของบัญชี" ใช้ได้
       if (mine.no_portal_type) localStorage.setItem("agrolink_account_session", JSON.stringify(session));
       if (ready.length === 1 && mine.portals.length === 1) { window.location.href = ready[0].url; return; }

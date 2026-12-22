@@ -242,6 +242,6 @@ async function sendImage(c, res, fileId, cache = 'private, max-age=60') {
 module.exports = {
   saveCover, sendImage, subdomains, subdomainUrl,
   ORG_TYPE_TH, LIVE, HOLDING, STATUS_TH, PAGE_FIELDS, httpErr, str,
-  province, provinceBySlug, provinceByIso, territories, stats, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
+  province, provinceBySlug, provinceByIso, territories, stats, newCode, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
   NEWS_MAX, COVER_TYPES, COVER_MAX, FEATURED_MAX, cleanFeatured, consenting,
 };

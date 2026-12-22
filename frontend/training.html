@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — อบรมสมาชิก</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+  /* ลงทะเบียนและเช็กชื่ออบรมจากลิงก์/QR (backend /membership/trainings · grant_national_member_m4.sql) */
+  .tr-card { border: 1px solid #cfe3d6; background: #f4f8f5; border-radius: 12px; padding: 14px 16px; margin: 8px 0; overflow-wrap: anywhere; }
+  .tr-card h2 { margin: 0 0 6px; font-size: 19px; color: #14532d; }
+  .tr-card div { margin-top: 4px; font-size: 14.5px; }
+  .tip { font-size: 13px; color: #5b6b63; margin: 10px 0; }
+  .ok-line { color: #14532d; background: #e8f5ec; border-radius: 10px; padding: 12px; margin: 10px 0; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick:hover, .acc-pick:focus-visible { border-color: #1f7a4d; }
+  .acc-pick small { display: block; color: #5b6b63; }
+  .full { width: 100%; text-align: center; display: block; box-sizing: border-box; margin-top: 8px; }
+</style>
+</head>
+<body class="login-page">
+  <div class="login-card" style="max-width:520px;">
+    <div class="login-brand"><span class="leaf">🎓</span><h1 id="title">อบรมสมาชิก AgroLink</h1></div>
+    <div id="errorBox" class="error-box" role="alert"></div>
+    <div id="view" aria-live="polite"><div class="loading-line">กำลังโหลด…</div></div>
+  </div>
+<script src="/js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth; var esc = X.esc; var $ = function (id) { return document.getElementById(id); }; var view = $("view");
+  var q = new URLSearchParams(window.location.search); var KEY = "agrolink_training";
+  // ไปสมัครหรือเข้าสู่ระบบแล้วกลับมาทำต่อที่รอบเดิม
+  try { if (q.get("c") || q.get("in")) sessionStorage.setItem(KEY, window.location.search); else q = new URLSearchParams(sessionStorage.getItem(KEY) || ""); } catch (e) { /* ไม่จำก็ใช้ลิงก์เดิมได้ */ }
+  var code = q.get("c"); var token = q.get("in"); var info; var acc;
+  var ERR = { training_not_found: "ไม่พบรอบอบรมนี้ อาจยกเลิกแล้วหรือลิงก์ไม่ครบ", training_full: "ที่นั่งเต็มแล้ว", training_ended: "การอบรมรอบนี้จบแล้ว", training_cancelled: "รอบนี้ยกเลิกแล้ว", checkin_closed: "เช็กชื่อได้ตั้งแต่ 2 ชั่วโมงก่อนเริ่ม จนถึง 2 ชั่วโมงหลังจบ", not_registered: "ยังไม่ได้ลงทะเบียนรอบนี้",
+    owner_only: "บัญชีพนักงานรายคนลงทะเบียนไม่ได้ ใช้บัญชีสมาชิกของท่าน", membership_not_ready: "ระบบอบรมกำลังเตรียมเปิดใช้ กรุณาลองใหม่ภายหลัง" };
+  function err(e) { var b = (e && e.body) || {}; $("errorBox").textContent = e ? (e.status === 401 ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่" : ERR[b.error] || X.msg(b)) : ""; $("errorBox").classList.toggle("show", Boolean(e)); }
+  var when = function (t) { var o = { timeZone: "Asia/Bangkok" }; var d = function (v) { return new Date(v).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: o.timeZone }); }; var h = function (v) { return new Date(v).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: o.timeZone }); };
+    return d(t.starts_at) === d(t.ends_at) ? d(t.starts_at) + " " + h(t.starts_at) + "–" + h(t.ends_at) + " น." : d(t.starts_at) + " " + h(t.starts_at) + " น. ถึง " + d(t.ends_at) + " " + h(t.ends_at) + " น."; };
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i); if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session" || k === "agrolink_insurance_demo_session") continue;
+      var s; var p; try { s = JSON.parse(localStorage.getItem(k)); p = JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { continue; }
+      if (["farmer", "organization", "member"].indexOf(p.subjectType) < 0 || (p.exp && p.exp * 1000 < Date.now()) || seen[p.subjectId]) continue; seen[p.subjectId] = true;
+      out.push({ token: s.access_token, type: p.subjectType, name: s.display_name || s.org_name || "" });
+    }
+    return out;
+  }
+  var KIND = { farmer: "บัญชีเกษตรกร", organization: "บัญชีกิจการหรือองค์กร", member: "สมาชิก" }; var list = sessions();
+  var card = function (t) {
+    return '<div class="tr-card"><h2>' + esc(t.title) + "</h2><div>" + when(t) + "</div><div>" + (t.mode === "online" ? "อบรมออนไลน์" : esc(t.venue)) + (t.province ? " · จังหวัด" + esc(t.province) : "") + "</div><div>จัดโดย " + esc(t.organizer) + (t.trainer ? " · วิทยากร " + esc(t.trainer) : "") + "</div><div>หัวข้อ: " +
+      t.topics.map(function (x) { return esc(x.th); }).join(", ") + "</div>" + (t.detail ? "<div>" + esc(t.detail) + "</div>" : "") + (!token && t.seats_left !== null && t.status === "upcoming" ? "<div>เหลือ " + t.seats_left.toLocaleString("th-TH") + " ที่นั่ง</div>" : "") + "</div>";
+  };
+  var ACK = "ผู้จัดเห็นชื่อ เลขสมาชิก อำเภอ และประเภทธุรกิจของท่านในรายชื่อผู้เข้าอบรม ไม่เห็นเบอร์โทร";
+  function draw(mine) {
+    var html = card(info);
+    if (info.status === "cancelled") { view.innerHTML = html + '<p class="tip">รอบนี้ยกเลิกแล้ว: ' + esc(info.cancel_reason) + "</p>"; return; }
+    if (info.status === "past" && !(token && info.open)) { view.innerHTML = html + '<p class="tip">การอบรมรอบนี้จบแล้ว</p>'; return; }
+    if (!list.length) {
+      view.innerHTML = html + '<p class="tip">' + (token ? "เข้าสู่ระบบเพื่อเช็กชื่อ" : "เข้าสู่ระบบเพื่อลงทะเบียน") + ' ยังไม่เป็นสมาชิกสมัครได้ฟรี</p><a class="btn btn-primary full" href="/login.html?next=training">เข้าสู่ระบบ</a><a class="btn btn-ghost full" href="/signup.html">สมัครสมาชิก</a>'; return;
+    }
+    if (!acc) { view.innerHTML = html + '<p class="tip">เลือกบัญชีที่ใช้</p>' + list.map(function (a, i) { return '<button type="button" class="acc-pick" data-pick="' + i + '"><b>' + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small></button>"; }).join(""); return; }
+    if (token) { view.innerHTML = html + (info.open ? '<p class="tip">' + ACK + '</p><button type="button" class="btn btn-primary full" id="in">เช็กชื่อเข้าอบรม' + (acc.name ? " (" + esc(acc.name) + ")" : "") + "</button>" : '<p class="tip">' + ERR.checkin_closed + "</p>") + other(); return; }
+    if (mine && mine.attended_at) { view.innerHTML = html + '<div class="ok-line">ท่านเข้าอบรมรอบนี้แล้ว</div>' + other(); return; }
+    if (mine) { view.innerHTML = html + '<div class="ok-line">ลงทะเบียนแล้ว วันอบรมสแกน QR ที่หน้างานเพื่อเช็กชื่อ</div>' + (mine.online_url ? '<a class="btn btn-primary full" href="' + esc(mine.online_url) + '" target="_blank" rel="noopener">เปิดห้องอบรมออนไลน์</a>' : "") + '<button type="button" class="btn btn-ghost full" id="leave">ยกเลิกการลงทะเบียน</button>' + other(); return; }
+    view.innerHTML = html + (info.seats_left === 0 ? '<p class="tip">ที่นั่งเต็มแล้ว</p>' : '<p class="tip">' + ACK + '</p><button type="button" class="btn btn-primary full" id="join">ลงทะเบียน' + (acc.name ? " (" + esc(acc.name) + ")" : "") + "</button>") + other();
+  }
+  var other = function () { return (list.length > 1 ? '<button type="button" class="btn btn-ghost full" id="swap">ใช้บัญชีอื่น</button>' : "") + '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>'; };
+  var api = function (m, p, b) { return X.api(m, "/membership/trainings" + p, b, acc && acc.token); };
+  var find = function (r) { return (r.upcoming.concat(r.history).filter(function (x) { return x.code === code; })[0] || {}).mine; };
+  async function pick(a) { acc = a; draw(token ? null : find(await api("GET", ""))); }
+  view.addEventListener("click", async function (e) {
+    var b = e.target.closest("button"); if (!b) return; err(); b.disabled = true;
+    try {
+      if (b.dataset.pick !== undefined) await pick(list[Number(b.dataset.pick)]);
+      else if (b.id === "swap") { acc = null; draw(); } else if (b.id === "join" || b.id === "leave") { var r = await api("POST", "/" + code + (b.id === "join" ? "/register" : "/cancel"), { ack: true }); info = await X.api("GET", "/membership/trainings/public/" + code); draw(find(r)); if (b.id === "leave") try { sessionStorage.removeItem(KEY); } catch (x) { /* ไม่มีผล */ } } else if (b.id === "in") {
+        var c = await api("POST", "/checkin", { token: token, ack: true }); try { sessionStorage.removeItem(KEY); } catch (x) { /* ไม่มีผล */ }
+        view.innerHTML = card(info) + '<div class="ok-line"><b>' + (c.checked_in.first ? "เช็กชื่อเรียบร้อย" : "ท่านเช็กชื่อไปแล้ว") + "</b></div>" + '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>';
+      }
+    } catch (x) { err(x); if (x.status === 401) { list = list.filter(function (a) { return a !== acc; }); acc = null; draw(); } }
+    if (b.isConnected) b.disabled = false;
+  });
+  (async function () {
+    if (!code && !token) { view.innerHTML = '<p class="tip">เปิดหน้านี้จากลิงก์หรือ QR ของรอบอบรม หรือดูรอบอบรมในจังหวัดของท่านที่บัญชีสมาชิก</p><a class="btn btn-primary full" href="/member.html#training">ดูรอบอบรม</a>'; return; }
+    if (token) $("title").textContent = "เช็กชื่อเข้าอบรม";
+    try { info = await X.api("GET", "/membership/trainings/" + (token ? "checkin/" + encodeURIComponent(token) : "public/" + encodeURIComponent(code))); } catch (e) { view.innerHTML = '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>'; err(e); return; }
+    if (list.length === 1 && info.status !== "cancelled") { try { await pick(list[0]); } catch (e) { acc = null; list = e.status === 401 ? [] : list; draw(); if (e.status !== 401) err(e); } } else draw();
+  }());
+})();
+</script>
+<script src="/js/track.js"></script>
+</body>
+</html>

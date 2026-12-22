@@ -28,10 +28,10 @@ const BUSINESS = [
 const BY_CODE = new Map(BUSINESS.map((b) => [b.code, b]));
 /** บริการที่สนใจ · m = ประเภทสมาชิกที่ระบบแนะนำไว้ก่อน */
 const INTERESTS = [
-  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M09'] },
+  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09'] },
   { code: 'RICE_PROCUREMENT', th: 'รวบรวมและจัดซื้อข้าว', m: ['M02', 'M06', 'M08'] },
   { code: 'FERTILIZER', th: 'ซื้อปุ๋ยและปัจจัยการผลิตร่วมกัน', m: ['M01', 'M02', 'M03'] },
-  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M08', 'M10', 'M11'] },
+  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17'] },
   { code: 'MACHINERY', th: 'เครื่องจักรกลและโดรน', m: ['M01', 'M12', 'M13'] },
   { code: 'CREDIT', th: 'สินเชื่อ', m: ['M01', 'M06', 'M14'] },
   { code: 'INSURANCE', th: 'ประกันภัย', m: ['M01', 'M15'] },
@@ -61,4 +61,23 @@ function validId13(v) {
   return (11 - (s % 11)) % 10 === Number(v[12]);
 }
 
-module.exports = { BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };
+/**
+ * ช่วง 4: บริการแนะนำของสมาชิก = บริการที่ตรงกับประเภทธุรกิจ + ที่สมาชิกเลือกไว้เอง · การอบรมไม่เกี่ยวกับสถานะ
+ *   status: ready ใช้ได้แล้ว · review รอทีมงานตรวจสอบ · not_activated ยังไม่เปิดบริการของธุรกิจนั้น · contact ทีมงานติดต่อกลับ · rejected
+ * @param list ผลจาก memberSignup.businesses() · @param chosen รหัสบริการที่สมาชิกสนใจ
+ */
+const FARMER_PAGE = { MARKETPLACE: 'marketplace.html', RICE_PROCUREMENT: 'rice-prices.html', FERTILIZER: 'fertilizer-mixing-group.html', TRANSPORT_NETWORK: 'transport-request.html', MACHINERY: 'machinery-marketplace.html',
+  INSURANCE: 'account-insurance.html?k=agrolink_farmer_session', CARBON: 'carbon-credit.html', DAIRY: 'dairy-member.html' };
+const RANK = ['ready', 'review', 'not_activated', 'contact', 'rejected'];
+function recommend(list, chosen = []) {
+  const want = new Set(chosen);
+  const st = (b) => (b.status === 'active' || (b.code === 'M01' && b.status === 'review') ? 'ready' : b.status); // บัญชีเกษตรกรใช้ได้ทันทีระหว่างรอตรวจ
+  return INTERESTS.map((s) => {
+    const fit = list.filter((b) => s.m.includes(b.code)); if (!fit.length && !want.has(s.code)) return null;
+    const via = [...(fit.length ? fit : list)].sort((a, b) => RANK.indexOf(st(a)) - RANK.indexOf(st(b)))[0]; if (!via) return null;
+    const portal = via.portal ? { ...via.portal, url: via.code === 'M01' && FARMER_PAGE[s.code] ? FARMER_PAGE[s.code] : via.portal.url } : null;
+    return { code: s.code, th: s.th, status: st(via), via: via.th, chosen: want.has(s.code), portal };
+  }).filter(Boolean).sort((a, b) => Number(b.chosen) - Number(a.chosen) || RANK.indexOf(a.status) - RANK.indexOf(b.status));
+}
+
+module.exports = { recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };

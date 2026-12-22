@@ -20,3 +20,10 @@ async function followups() {
   });
   await AgroLinkFollowups.create({ el: document.getElementById("fqBox"), api: AgroLinkAgentAPI, base: "/agent/followups", params: () => ({ province }), hq: false, toast, onCount: followupBadge }).load();
 }
+
+// แท็บ "อบรมสมาชิก" (backend /agent/trainings · grant_national_member_m4.sql) · หน้าจอใช้ ../../js/training-admin.js
+async function trainings() {
+  content.innerHTML = '<div class="muted" style="font-size:13px; margin-bottom:10px;">การอบรมช่วยให้สมาชิกเริ่มใช้งานได้เร็วขึ้น ไม่บังคับ สมาชิกที่ใช้งานเองได้เปิดบริการและซื้อขายได้ทันที</div><div id="trBox"><div class="loading-line">กำลังโหลด…</div></div>';
+  const at = province;
+  await AgroLinkTraining.create({ el: document.getElementById("trBox"), api: AgroLinkAgentAPI, base: "/agent/trainings", province: () => at, hq: false, toast }).load();
+}

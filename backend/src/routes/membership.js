@@ -6,6 +6,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const PV = require('../lib/provincial');
 const M = require('../lib/nationalMember');
 const S = require('../lib/memberSignup');
+const T = require('../lib/memberTraining');
 const C = require('../lib/memberCatalog');
 const A = require('../lib/authn');
 
@@ -27,6 +28,12 @@ const A = require('../lib/authn');
  *   GET  /membership/signup-options        ประเภทธุรกิจ บริการ ข้อความความยินยอม หน่วยงานดูแลรายจังหวัด เปิดรับ OTP หรือยัง
  *   GET  /membership/referral/:code        รหัสผู้แนะนำใช้ได้ไหม
  *   POST /membership/register              { signup_token (จาก OTP purpose=signup), member_type, name, region_code, businesses, consents, … } · assisted: true + Bearer ของพันธมิตร = เจ้าหน้าที่ช่วยสมัคร
+ *
+ * อบรม (ช่วง 4 · db/grant_national_member_m4.sql · lib/memberTraining.js) — ไม่อบรมก็ใช้บริการได้ทุกอย่าง
+ *   GET  /membership/trainings/public/:code · /membership/trainings/checkin/:token   ข้อมูลรอบจากลิงก์/QR (ไม่ต้องเข้าสู่ระบบ)
+ *   GET  /membership/trainings             รอบที่ลงทะเบียนได้และที่เคยเข้า
+ *   POST /membership/trainings/:code/register { ack: true } · /cancel · POST /membership/trainings/checkin { token, ack: true }
+ *   PUT  /membership/trainings/need        { need: 'want' | 'self' | null }
  *
  * ส่วนกลาง · mount ที่ /admin
  *   GET  /admin/members?q=&region=&type=&verification=&page=   · GET /admin/members/stats · GET /admin/members/:id
@@ -58,6 +65,8 @@ member.get('/signup-options', route(() => withServiceRole(async (c) => {
 member.get('/referral/:code', route((req) => withServiceRole(async (c) => {
   const i = await S.inviteBy(c, req.params.code); return i ? { valid: true, agent_name: i.agent_name, province: i.province_name_th } : { valid: false };
 })));
+member.get('/trainings/public/:code', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.publicView(c, req.params.code); })));
+member.get('/trainings/checkin/:token', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.checkinInfo(c, req.params.token); })));
 member.post('/register', route(async (req) => {
   const b = req.body || {}; const by = b.assisted ? await S.assistant(req) : null;
   const r = await withServiceRole((c) => txn(c, () => S.register(c, b, by)));
@@ -91,7 +100,8 @@ async function suggestions(c, s) {
 async function services(c, m) {
   if (!(await c.query(`SELECT to_regclass('membership.member_business') IS NOT NULL AS ok`)).rows[0].ok) return { businesses: null };
   const list = await S.businesses(c, m);
-  return { businesses: list, activation: await S.activationNeeds(c, m, list), interests: (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ORDER BY code', [m.member_id])).rows.map((x) => x.code) };
+  const chosen = (await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL ORDER BY code', [m.member_id])).rows.map((x) => x.code);
+  return { recommended: C.recommend(list, chosen), businesses: list, activation: await S.activationNeeds(c, m, list), interests: chosen };
 }
 async function view(c, s) {
   const m = await M.memberOf(c, s); const { rows: prev } = await c.query('SELECT member_code FROM membership.member WHERE merged_into = $1 ORDER BY created_at', [m.member_id]);
@@ -109,6 +119,12 @@ member.put('/consents', route((req) => mdb(req, (c, s) => txn(c, async () => {
 member.put('/businesses', route((req) => mdb(req, (c, s) => txn(c, async () => {
   await M.ready(c, 'membership.member_business'); const m = await M.memberOf(c, s); await S.updateBusinesses(c, m, req.body || {}); await audit(c, s, 'membership.member_business', m.member_id); return view(c, s);
 }))));
+const training = (fn) => route((req) => mdb(req, (c, s) => txn(c, async () => { await T.ready(c); const m = await M.memberOf(c, s); const out = await fn(c, m, req, s); await audit(c, s, 'membership.training_entry', m.member_id); return { ...(out || {}), ...(await T.forMember(c, m)) }; })));
+member.get('/trainings', route((req) => mdb(req, async (c, s) => { await T.ready(c); return T.forMember(c, await M.memberOf(c, s)); })));
+member.post('/trainings/checkin', training(async (c, m, req) => ({ checked_in: await T.checkin(c, m, (req.body || {}).token, (req.body || {}).ack) })));
+member.put('/trainings/need', training((c, m, req, s) => T.setNeed(c, m.member_id, (req.body || {}).need === undefined ? '' : req.body.need, M.actorOf(s))));
+member.post('/trainings/:code/register', training((c, m, req) => T.joinSelf(c, m, req.params.code, (req.body || {}).ack)));
+member.post('/trainings/:code/cancel', training((c, m, req) => T.leaveSelf(c, m, req.params.code)));
 member.post('/activate', route((req) => mdb(req, (c, s) => txn(c, async () => { await M.ready(c, 'membership.member_business'); const opened = await S.activate(c, s, req.body || {}); return { opened, ...(await view(c, s)) }; }))));
 member.post('/link-code', route((req) => mdb(req, (c, s) => txn(c, () => M.createCode(c, s)))));
 

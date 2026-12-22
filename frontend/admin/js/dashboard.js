@@ -43,6 +43,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "national-members": "สมาชิกทั้งประเทศ",
   "member-queue": "ติดตามสมาชิกใหม่",
+  trainings: "อบรมสมาชิก",
   "provincial-agents": "พันธมิตรจังหวัด",
   insurance: "บริษัทประกันภัย",
   "quality-disputes": "ข้อพิพาท & เคลม",

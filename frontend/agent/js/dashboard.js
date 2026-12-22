@@ -105,7 +105,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, followups, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ overview, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 
@@ -458,6 +458,8 @@ async function leadDetail(id, list) {
 let newLogin = null;
 async function team() {
   const d = await AgroLinkAgentAPI.get("/agent/team");
+  let academy = null; try { academy = new Map((await AgroLinkAgentAPI.get("/agent/trainings/academy")).academy.map((x) => [x.subject_id, x])); } catch (e) { academy = null; } // ยังไม่รัน grant_national_member_m4.sql = ไม่แสดงคอลัมน์
+  const lesson = (id) => { const x = academy.get(id); return x ? (x.passed ? "สอบผ่านแล้ว" : `เรียน ${num(x.done)}/12 บท`) : "ยังไม่เริ่ม"; };
   const loginUrl = new URL("index.html", window.location.href).href;
   content.innerHTML = `
     ${newLogin ? `<div class="panel" style="margin-bottom:12px; border:1px solid var(--green-700, #15803d);" id="newLogin">
@@ -468,15 +470,15 @@ async function team() {
     <div class="detail-line muted">ผู้จัดการ = เห็นทุกส่วน จัดการฝ่ายขาย/ผู้ดู และ Pipeline ของทุกคน · ฝ่ายขาย = ดูข้อมูลจังหวัด ดูแลผู้มุ่งหวังของตน สร้างลิงก์ชวนของตน · ดูอย่างเดียว = ภาพรวม สมาชิก Pipeline (อ่าน)
       · ทุกคนเห็นทุกจังหวัดในเขต · ส่วนแบ่งรายได้และหน้าเว็บจังหวัดแก้ได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>
     <div class="panel" style="overflow-x:auto;"><table class="ag-tbl" id="teamTbl"><thead><tr><th>ชื่อ</th><th>บทบาท</th><th class="ag-num">ผู้สมัครผ่านลิงก์</th><th class="ag-num">ผู้มุ่งหวังที่เปิดอยู่</th>
-      <th class="ag-num">เปิดใช้งานแล้ว</th><th class="ag-num">กิจกรรม 30 วัน</th><th>สถานะ</th><th></th></tr></thead>
+      <th class="ag-num">เปิดใช้งานแล้ว</th><th class="ag-num">กิจกรรม 30 วัน</th>${academy ? '<th><a href="/nextgen77/academy/" target="_blank" rel="noopener">Academy</a></th>' : ""}<th>สถานะ</th><th></th></tr></thead>
       <tbody>${d.team.map((m) => {
     const editable = m.status === "Active" && d.roles.some((r) => r.role_code === m.role_code) && m.member_id !== me.me.member_id;
     return `<tr data-member="${m.member_id}"><td>${esc(m.full_name)}<div class="muted" style="font-size:12px;">เพิ่มเมื่อ ${day(m.created_at)}</div></td>
         <td>${editable ? `<select data-role="${m.member_id}">${d.roles.map((r) => `<option value="${r.role_code}" ${r.role_code === m.role_code ? "selected" : ""}>${esc(r.role_th)}</option>`).join("")}</select>` : esc(m.role_th)}</td>
-        <td class="ag-num">${num(m.signups)}</td><td class="ag-num">${num(m.leads_open)}</td><td class="ag-num">${num(m.activations)}</td><td class="ag-num">${num(m.activities_30d)}</td>
+        <td class="ag-num">${num(m.signups)}</td><td class="ag-num">${num(m.leads_open)}</td><td class="ag-num">${num(m.activations)}</td><td class="ag-num">${num(m.activities_30d)}</td>${academy ? `<td>${lesson(m.member_id)}</td>` : ""}
         <td><span class="badge ${m.status === "Active" ? "status-approved" : "status-declined"}">${m.status === "Active" ? "ใช้งาน" : "ออกแล้ว"}</span></td>
         <td>${editable ? `<button type="button" class="btn btn-decline btn-sm" data-off="${m.member_id}">นำออกจากทีม</button>` : ""}</td></tr>`;
-  }).join("") || '<tr><td colspan="8" class="muted">ยังไม่มีพนักงาน</td></tr>'}</tbody></table></div>
+  }).join("") || '<tr><td colspan="9" class="muted">ยังไม่มีพนักงาน</td></tr>'}</tbody></table></div>
     <div class="section-title" style="font-size:16px;">เพิ่มพนักงาน</div>
     <div class="panel"><div class="form-grid">
       <div class="field"><label>ชื่อ-นามสกุล</label><input id="tmName" maxlength="120"></div>
