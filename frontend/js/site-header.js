@@ -9,6 +9,147 @@
   function init() {
     var header = document.getElementById("shHeader");
     if (!header) return;
+    var partners = header.querySelector('#sh-mega-partners .sh-col ul');
+    if (partners) {
+      var layout = document.createElement('style');
+      layout.textContent = '@media(max-width:767px){#sh-mega-partners .sh-mega-inner{grid-auto-flow:row}}';
+      header.appendChild(layout);
+    }
+    if (partners) [
+      ['home_millers_site','http://www.thairicemillers.org/','เว็บไซต์สมาคมโรงสีข้าวไทย','Thai Rice Millers Association website'],
+      ['home_exporters_site','https://www.thairiceexporters.or.th/','เว็บไซต์สมาคมผู้ส่งออกข้าวไทย','Thai Rice Exporters Association website'],
+      ['home_feed_site','https://www.thaifeedmill.org/','เว็บไซต์สมาคมผู้ผลิตอาหารสัตว์ไทย','Thai Feed Mill Association website']
+    ].forEach(function (item) {
+      var key = item[0], words = { th: item[2], en: item[3] };
+      if (partners.querySelector('[data-i18n="' + key + '"]')) return;
+      if (window.AGROLINK_I18N) window.AGROLINK_I18N[key] = words;
+      var entry = document.createElement('li');
+      entry.innerHTML = '<a href="' + item[1] + '" target="_blank" rel="noopener noreferrer"><span class="sh-mi" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h7M4 4v16h16v-7M11 13l10-10M14 3h7v7"/></svg></span><span><b data-i18n="' + key + '"></b></span></a>';
+      entry.querySelector('b').textContent = words[document.documentElement.lang] || words.th;
+      partners.appendChild(entry);
+    });
+    var province = header.querySelector('.sh-list > li > a.provincial-link');
+    if (province) {
+      var parent = province.parentElement;
+      var base = province.getAttribute('href').split('#')[0];
+      var topics = [
+        ['role','พันธมิตรจังหวัดทำอะไร','What provincial partners do'],
+        ['rice','บริการรวบรวมข้าวสาร','Milled rice aggregation'],
+        ['parcel','บริการจุดรับส่งพัสดุ','Parcel pickup and drop-off'],
+        ['fresh','บริการสั่งอาหารทะเลและอาหารสด','Seafood and fresh food orders'],
+        ['fruit','บริการสั่งผลไม้ท้ายตู้','Fruit orders at container unloading'],
+        ['machinery','บริการเรียกเครื่องจักรกล','Farm machinery booking'],
+        ['satellite','ประโยชน์จากดาวเทียม','Benefits of satellite data'],
+        ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
+        ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions']
+      ];
+      function caption(el, key, th, en) {
+        var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
+        dict[key] = {th:th,en:en};
+        el.setAttribute('data-i18n',key);
+        el.textContent = label(key,th);
+      }
+      parent.classList.add('sh-has-mega');
+      var trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'sh-link sh-trigger';
+      trigger.setAttribute('aria-expanded','false');
+      trigger.setAttribute('aria-controls','sh-province');
+      trigger.innerHTML = '<span></span><svg aria-hidden="true" class="sh-chev" width="10" height="7" viewBox="0 0 10 7"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+      parent.classList.add('pv-split');
+      caption(province,'pv_menu_title','พันธมิตรจังหวัด','Provincial partners');
+      caption(trigger.firstChild,'pv_menu_videos','เมนูวิดีโอพันธมิตรจังหวัด','Provincial partner videos');
+      var panel = document.createElement('div');
+      panel.id = 'sh-province';
+      panel.className = 'sh-mega';
+      panel.innerHTML = '<div class="pv-menu"><ol></ol><div class="pv-overview"></div></div>';
+      topics.forEach(function(t,i) {
+        var li = document.createElement('li'), link = document.createElement('a');
+        link.href = base + '#topic-' + t[0];
+        link.innerHTML = '<span aria-hidden="true">0'+(i+1)+'</span><b></b>';
+        caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
+        var videoPath = {
+          role: 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4',
+          rice: 'assets/video/AgroLink_Rice.mp4',
+          parcel: 'assets/video/AgroLink_Community_Parcel.mp4',
+          fresh: 'assets/video/AgroLink_Seafood_Fresh.mp4',
+          fruit: 'assets/video/AgroLink_Fruit.mp4',
+          machinery: 'assets/video/AgroLink_Machinery.mp4',
+          satellite: 'assets/video/AgroLink_Satellite.mp4',
+          income: 'assets/video/AgroLink_Farm_Income.mp4',
+          fertilizer: 'assets/video/AgroLink_Fertilizer.mp4'
+        }[t[0]];
+        if (videoPath) {
+          link.href = videoPath;
+          link.lastChild.insertAdjacentHTML('afterend','<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>');
+          var film = document.createElement('dialog');
+          if (typeof film.showModal === 'function') {
+            link.setAttribute('aria-haspopup','dialog');
+            var titleId = 'pv-film-title-' + t[0];
+            film.setAttribute('aria-labelledby',titleId);
+            film.id = 'pv-film-' + t[0];
+            film.className = 'pv-film';
+            film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
+            film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
+            var player = film.querySelector('video');
+            var closeFilm = film.querySelector('button');
+            caption(closeFilm,'pv_film_close','ปิด ×','Close ×');
+            document.body.appendChild(film);
+            link.addEventListener('click',function(event) {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              closeAll();
+              film.querySelector('strong').textContent = link.querySelector('b').textContent;
+              if (!player.hasAttribute('src')) player.src = link.href;
+              film.showModal();
+              var playing = player.play();
+              if (playing) playing.catch(function(){ /* Native controls remain available. */ });
+            });
+            closeFilm.addEventListener('click',function(){film.close();});
+            film.addEventListener('keydown',function(e){if(e.key==='Escape') e.stopPropagation();});
+            film.addEventListener('close',function(){
+              player.pause();
+              (mobileMq.matches && toggle ? toggle : trigger).focus();
+            });
+          }
+        }
+        li.appendChild(link);
+        panel.querySelector('ol').appendChild(li);
+      });
+      parent.appendChild(trigger);
+      var overview = document.createElement('a');
+      overview.className = 'pv-all';
+      overview.href = base;
+      caption(overview,'pv_overview','เข้าพอร์ทัลพันธมิตรจังหวัด →','Open provincial partner portal →');
+      panel.querySelector('.pv-overview').appendChild(overview);
+      parent.appendChild(panel);
+      var pvStyle = document.createElement('style');
+      pvStyle.textContent = `
+        .sh-list > .pv-split{display:flex;align-items:center;flex-wrap:nowrap}
+        .pv-split > .provincial-link{padding-right:2px}
+        .pv-split > button.sh-trigger{width:28px;padding:0;justify-content:center;flex:none}
+        .pv-split > .sh-trigger > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        .pv-split > .sh-trigger:focus-visible{outline:2px solid var(--sh-green)}
+        @media(max-width:1179px){
+          .sh-list > .pv-split{flex-wrap:wrap}
+          .pv-split > .provincial-link{flex:1;min-width:0}
+          .pv-split > button.sh-trigger{width:48px;height:48px}
+          .pv-split > #sh-province{flex:0 0 100%;min-width:0}
+        }
+        .pv-film::backdrop{background:rgba(3,18,13,.82)}
+        #sh-province{max-height:calc(100vh - 88px);overflow:auto}
+        #sh-province .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
+        #sh-province ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
+        #sh-province a{display:flex;align-items:center;gap:12px;border-radius:10px;padding:10px 12px;color:var(--sh-ink);font-size:15px;line-height:1.55}
+        #sh-province a:hover,#sh-province a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
+        #sh-province b{font-weight:600}
+        #sh-province span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
+        #sh-province .pv-overview{margin-top:12px;padding-top:8px;border-top:1px solid var(--sh-border)}
+        #sh-province .pv-all{width:fit-content;font-size:14px;color:var(--sh-green);font-weight:600}
+        @media(max-width:1179px){#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
+      `;
+      header.appendChild(pvStyle);
+    }
     var nav = document.getElementById("shNav");
     var toggle = document.getElementById("shToggle");
     var mobileMq = window.matchMedia("(max-width: 1179px)");

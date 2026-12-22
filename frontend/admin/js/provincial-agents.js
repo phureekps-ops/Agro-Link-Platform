@@ -1,4 +1,4 @@
-// ตัวแทน AgroLink ประจำจังหวัด — ส่วนกลาง (backend /admin/provincial/* · grant_provincial_agent_p1.sql)
+// พันธมิตรจังหวัด AgroLink — ส่วนกลาง (backend /admin/provincial/* · grant_provincial_agent_p1.sql)
 // มอบเขต (1 จังหวัด 1 ราย · 1 รายหลายจังหวัด) · เปลี่ยนสถานะ นำร่อง/ใช้งาน/ระงับ/สิ้นสุด · อนุมัติ/ตีกลับหน้าเว็บจังหวัด
 // โหลดหลัง js/dashboard.js (ใช้ AgroLinkAdminAPI, escapeHtml, toast)
 (function provincialAgents() {
@@ -8,9 +8,9 @@
   const NEXT = { pilot: [["active", "เปิดใช้งาน"], ["suspended", "ระงับ"], ["ended", "สิ้นสุด"]], active: [["suspended", "ระงับ"], ["ended", "สิ้นสุด"]],
     suspended: [["active", "เปิดคืน"], ["ended", "สิ้นสุด"]] };
   const PAGE = { draft: "ร่าง", pending: "รอตรวจ", published: "เผยแพร่", rejected: "ตีกลับ" };
-  const ERR = { province_taken: "จังหวัดนี้มีตัวแทนแล้ว — สิ้นสุดเขตเดิมก่อน", agent_not_verified: "ตัวแทนยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
+  const ERR = { province_taken: "จังหวัดนี้มีพันธมิตรแล้ว — สิ้นสุดเขตเดิมก่อน", agent_not_verified: "พันธมิตรยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
     invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
-  const FIELD = { province_code: "จังหวัด", agent_org_id: "ตัวแทน", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
+  const FIELD = { province_code: "จังหวัด", agent_org_id: "พันธมิตร", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
   const num = (v) => Number(v || 0).toLocaleString("th-TH");
   const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -30,8 +30,8 @@
       const rows = pv.provinces.filter((p) => (filter === "open" ? p.territory_id : filter === "none" ? !p.territory_id : true));
       el.innerHTML = `
         <div class="summary-grid" style="margin-bottom:14px;">
-          <div class="stat-card"><div class="label">จังหวัดที่มีตัวแทน</div><div class="value">${num(assigned.length)} / ${num(pv.provinces.length)}</div></div>
-          <div class="stat-card"><div class="label">ตัวแทนพร้อมรับเขต</div><div class="value">${num(ready.length)}</div><div class="sub">ผ่าน KYB + บทบาท · รอตรวจอีก ${num(ag.agents.length - ready.length)}</div></div>
+          <div class="stat-card"><div class="label">จังหวัดที่มีพันธมิตร</div><div class="value">${num(assigned.length)} / ${num(pv.provinces.length)}</div></div>
+          <div class="stat-card"><div class="label">พันธมิตรพร้อมรับเขต</div><div class="value">${num(ready.length)}</div><div class="sub">ผ่าน KYB + บทบาท · รอตรวจอีก ${num(ag.agents.length - ready.length)}</div></div>
           <div class="stat-card"><div class="label">หน้าเว็บรอตรวจ</div><div class="value">${num(pages.pages.length)}</div></div>
         </div>
         ${pages.pages.length ? `<div class="section-title" style="font-size:16px;">🌐 หน้าเว็บจังหวัดรอตรวจ</div>${pages.pages.map((p) => `<div class="item-card">
@@ -48,10 +48,10 @@
             <button type="button" class="btn btn-decline btn-sm" data-reject="${p.province_code}">ตีกลับ</button></div></div>`).join("")}` : ""}
         <div class="section-title" style="font-size:16px;">📍 77 จังหวัด</div>
         <div class="filter-bar"><div class="field"><label>แสดง</label><select id="pvFilter">
-          <option value="" ${filter === "" ? "selected" : ""}>ทุกจังหวัด</option><option value="open" ${filter === "open" ? "selected" : ""}>มีตัวแทนแล้ว</option>
-          <option value="none" ${filter === "none" ? "selected" : ""}>ยังไม่มีตัวแทน</option></select></div></div>
+          <option value="" ${filter === "" ? "selected" : ""}>ทุกจังหวัด</option><option value="open" ${filter === "open" ? "selected" : ""}>มีพันธมิตรแล้ว</option>
+          <option value="none" ${filter === "none" ? "selected" : ""}>ยังไม่มีพันธมิตร</option></select></div></div>
         <div class="panel" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13.5px;">
-          <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:6px;">จังหวัด</th><th>ตัวแทน / สถานะ</th><th style="text-align:right;">องค์กร</th>
+          <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:6px;">จังหวัด</th><th>พันธมิตร / สถานะ</th><th style="text-align:right;">องค์กร</th>
             <th style="text-align:right;">เกษตรกร</th><th style="text-align:right;">สมัครผ่านลิงก์</th><th>หน้าเว็บ</th><th>จัดการ</th></tr></thead>
           <tbody>${rows.map((p) => `<tr style="border-top:1px solid #eef0ee;" data-pv="${p.province_code}">
             <td style="padding:6px;"><a href="${provinceUrl(p.slug)}" target="_blank" rel="noopener">${escapeHtml(p.province_name_th)}</a><div class="muted" style="font-size:12px;">${escapeHtml(p.region_th)}</div>
@@ -64,14 +64,14 @@
     ? `<select data-next="${p.territory_id}" style="max-width:130px;"><option value="">เปลี่ยนสถานะ…</option>${NEXT[p.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`
     : `<button type="button" class="btn btn-ghost btn-sm" data-assign="${p.province_code}">มอบเขต</button>`}</td></tr>
             <tr data-form="${p.province_code}" style="display:none;"><td colspan="7" style="padding:8px 6px 14px;"><div class="form-grid">
-              <div class="field"><label>ตัวแทน</label><select data-f="agent_org_id"><option value="">— เลือกตัวแทน —</option>${ready.map((a) => `<option value="${a.org_id}">${escapeHtml(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>
+              <div class="field"><label>พันธมิตร</label><select data-f="agent_org_id"><option value="">— เลือกพันธมิตร —</option>${ready.map((a) => `<option value="${a.org_id}">${escapeHtml(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>
               <div class="field"><label>สถานะเริ่มต้น</label><select data-f="status"><option value="pilot">นำร่อง</option><option value="active">ใช้งาน</option></select></div>
               <div class="field"><label>วันเริ่ม</label><input type="date" data-f="starts_on" value="${today()}"></div>
               <div class="field"><label>วันสิ้นสุดสัญญา (ไม่บังคับ)</label><input type="date" data-f="ends_on"></div>
               <div class="field"><label>เลขที่สัญญา</label><input data-f="contract_no" maxlength="60"></div>
               <div class="field"><label>หมายเหตุ</label><input data-f="note" maxlength="500"></div></div>
               <button type="button" class="btn btn-primary btn-sm" data-assign-save="${p.province_code}">บันทึกการมอบเขต</button>
-              ${ready.length ? "" : '<span class="detail-line muted"> ยังไม่มีตัวแทนที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+              ${ready.length ? "" : '<span class="detail-line muted"> ยังไม่มีพันธมิตรที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
       // ภาพปกร่างที่รอตรวจ (ต้องส่ง token)
       el.querySelectorAll("[data-cover]").forEach(async (box) => {
         try {
@@ -98,7 +98,7 @@
     if (to === "ended") {
       note = window.prompt("เหตุผลที่สิ้นสุดเขต (ลิงก์ชวนของจังหวัดนี้จะปิด และหน้าเว็บจังหวัดจะถูกล้าง)"); // eslint-disable-line no-alert
       if (!note) { s.value = ""; return; }
-    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?${to === "suspended" ? "\nระหว่างระงับ ค่าธรรมเนียมที่ได้รับในจังหวัดนี้จะไม่นับส่วนแบ่งให้ตัวแทน (เปิดคืนแล้วนับต่อ ไม่นับย้อนหลัง)" : ""}`)) { s.value = ""; return; } // eslint-disable-line no-alert
+    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?${to === "suspended" ? "\nระหว่างระงับ ค่าธรรมเนียมที่ได้รับในจังหวัดนี้จะไม่นับส่วนแบ่งให้พันธมิตร (เปิดคืนแล้วนับต่อ ไม่นับย้อนหลัง)" : ""}`)) { s.value = ""; return; } // eslint-disable-line no-alert
     try {
       await AgroLinkAdminAPI.post(`/admin/provincial/territories/${s.dataset.next}/status`, { status: to, note });
       toast("เปลี่ยนสถานะแล้ว"); load();
@@ -118,7 +118,7 @@
         const body = { province_code: code };
         f.querySelectorAll("[data-f]").forEach((i) => { if (i.value.trim()) body[i.dataset.f] = i.value.trim(); });
         await AgroLinkAdminAPI.post("/admin/provincial/territories", body);
-        toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้ตัวแทน");
+        toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้พันธมิตร");
       } else if (ap) {
         await AgroLinkAdminAPI.post(`/admin/provincial/pages/${ap.dataset.approve}/approve`, {});
         toast("อนุมัติแล้ว — หน้าเว็บจังหวัดเผยแพร่ฉบับใหม่");

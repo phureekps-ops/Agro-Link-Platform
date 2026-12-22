@@ -24,7 +24,7 @@
 <body class="login-page">
   <div class="login-card" style="max-width:520px;">
     <div class="login-brand"><span class="leaf">📍</span><h1>จังหวัดของบัญชี</h1></div>
-    <p class="login-sub">จังหวัดใช้จัดบัญชีของท่านเข้าเครือข่ายจังหวัด (ตัวแทน AgroLink ประจำจังหวัด สถิติจังหวัด) — ขอเปลี่ยนได้เมื่อย้ายที่ตั้ง ทีมงาน AgroLink ตรวจและอนุมัติก่อนมีผล · บัญชีองค์กรเลือกได้ว่าจะแสดงชื่อบนหน้าเว็บจังหวัดหรือไม่</p>
+    <p class="login-sub">จังหวัดใช้จัดบัญชีของท่านเข้าเครือข่ายจังหวัด (พันธมิตรจังหวัด AgroLink สถิติจังหวัด) — ขอเปลี่ยนได้เมื่อย้ายที่ตั้ง ทีมงาน AgroLink ตรวจและอนุมัติก่อนมีผล · บัญชีองค์กรเลือกได้ว่าจะแสดงชื่อบนหน้าเว็บจังหวัดหรือไม่</p>
     <div id="errorBox" class="error-box"></div>
     <div id="view"><div class="loading-line">กำลังโหลด…</div></div>
     <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-top:14px;">กลับไปหน้าเข้าสู่ระบบ</a>
@@ -137,7 +137,7 @@
     try { c = await X.api("GET", "/listing-consent", undefined, tok); } catch (e) { box.innerHTML = ""; return; }
     var page = c.slug ? '<a href="' + (location.hostname === "localhost" || location.hostname === "127.0.0.1" ? "province.html?p=" + c.slug : "/province/" + c.slug) + '" target="_blank" rel="noopener">หน้าเว็บจังหวัด' + esc(c.province_name_th || "") + "</a>" : "หน้าเว็บจังหวัด";
     box.innerHTML = '<div class="sec-h">แสดงชื่อบนหน้าเว็บจังหวัด</div>' +
-      '<p class="tip">ถ้ายินยอม ' + page + ' จะแสดง: ' + esc(c.shows.join(" · ")) + ' ของ <b>' + esc(c.org_name) + '</b> — ไม่แสดงเบอร์โทร ที่อยู่ หรือข้อมูลบุคคล · ตัวแทนจังหวัดเลือกเป็น "สมาชิกเด่น" ได้ · ถอนความยินยอมได้ทุกเมื่อ มีผลทันที' +
+      '<p class="tip">ถ้ายินยอม ' + page + ' จะแสดง: ' + esc(c.shows.join(" · ")) + ' ของ <b>' + esc(c.org_name) + '</b> — ไม่แสดงเบอร์โทร ที่อยู่ หรือข้อมูลบุคคล · พันธมิตรจังหวัดเลือกเป็น "สมาชิกเด่น" ได้ · ถอนความยินยอมได้ทุกเมื่อ มีผลทันที' +
       (c.kyb_status !== "Verified" ? "<br><b>จะเริ่มแสดงเมื่อบัญชีผ่านการตรวจสอบ (KYB)</b>" : "") + "</p>" +
       '<label style="display:flex; gap:8px; align-items:center; margin:8px 0;"><input type="checkbox" id="lcOn"' + (c.consented ? " checked" : "") + ' style="width:auto;"> ยินยอมให้แสดงชื่อองค์กรบนหน้าเว็บจังหวัด</label>' +
       '<div class="field"><label>คำแนะนำสั้น ๆ (ไม่บังคับ ไม่เกิน 120 ตัวอักษร)</label><input id="lcTag" maxlength="120" value="' + esc(c.tagline || "") + '" placeholder="เช่น รับซื้อข้าวเปลือก สีข้าวกล้อง"></div>' +
