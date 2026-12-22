@@ -227,7 +227,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh2_about": {"th": "เกี่ยวกับเรา", "en": "About us"},
   "sh2_platform": {"th": "แพลตฟอร์ม", "en": "Platform"},
   "sh2_services": {"th": "บริการ", "en": "Services"},
-  "sh2_foryou": {"th": "สำหรับคุณ", "en": "For you"},
+  "sh2_foryou": {"th": "สหกรณ์/เกษตรกร", "en": "Co-ops / Farmers"},
   "sh2_partners": {"th": "พันธมิตร", "en": "Partners"},
   "sh2_news": {"th": "ข่าวสาร", "en": "News"},
   "sh2_mf_video_l": {"th": "ชมวิดีโอแนะนำ", "en": "Watch the introduction video"},
