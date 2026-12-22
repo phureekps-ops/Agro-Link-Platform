@@ -19,18 +19,22 @@ const FLEET_READ = [
   ['GET', /^\/logistics\/fleet\/.+$/], ['GET', /^\/logistics\/(queues|routes)(\/.*)?$/],
   ['GET', /^\/transport-network\/carrier\/(jobs|offers)$/], ['GET', /^\/transport-network\/(work\/[^/]+\/[^/]+|compensation-rules)$/], ['GET', /^\/logistics\/(performance|driver-links)$/], ['GET', /^\/procurement\/transport\/bookings$/],
 ];
+const RIG_READ = [['GET', /^\/transport-network\/(equipment|returns)(\/.*)?$/]];   // ช่วง 7
 const HUB_READ = [['GET', /^\/hub\/.+$/]];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
-  'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ, ...HUB_READ],
+  'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ, ...HUB_READ, ...RIG_READ],
   // ช่วง 6: รับเข้า ตรวจนับ จัดเก็บ และเรียกรถออก — เปิด/ปิดศูนย์ถาวรทำได้เฉพาะบัญชีองค์กร
   'logistics.hub': [
     ...COMMON, ...HUB_READ, ['GET', /^\/transport-network\/(jobs\/mine|hubs|pricing-options|work\/[^/]+\/[^/]+)$/],
     ['PUT', /^\/hub\/(hubs|lots)\/[^/]+$/], ['POST', /^\/hub\/hubs\/[^/]+\/(pause|resume|receipts|dispatch|dispatch\/preview)$/],
     ['POST', /^\/hub\/lots\/[^/]+\/(check|adjust|collect)$/], ['POST', /^\/hub\/stops\/[^/]+\/receive$/],
+    // ช่วง 7: ช่องจอด รับฝาก/ปล่อยหางและตู้
+    ['PUT', /^\/hub\/slots\/[^/]+$/], ['POST', /^\/hub\/(hubs\/[^/]+\/(slots|release)|slots\/[^/]+\/reserve|transfers\/[^/]+\/(confirm|refuse)|custody\/[^/]+\/emptied)$/],
   ],
   'logistics.fleet': [
-    ...COMMON, ...FLEET_READ,
+    ...COMMON, ...FLEET_READ, ...RIG_READ,
+    ['POST', /^\/transport-network\/(equipment(\/[^/]+\/status)?|carrier\/jobs\/[^/]+\/rig|returns\/[^/]+\/(ready|close))$/], ['PUT', /^\/transport-network\/equipment\/[^/]+$/],
     ['POST', /^\/logistics\/(vehicles|drivers)(\/[^/]+\/status)?$/], ['PUT', /^\/logistics\/(vehicles|drivers)\/[^/]+$/],
     ['POST', /^\/logistics\/fleet\/.+$/], ['POST', /^\/logistics\/(queues|routes)\/.+$/],
     ['POST', /^\/logistics\/shipments\/[^/]+\/(dispatch|pod|exceptions)$/], ['POST', /^\/logistics\/empty-legs(\/[^/]+\/status)?$/],

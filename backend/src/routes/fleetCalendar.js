@@ -79,11 +79,14 @@ router.get('/calendar', wrap((req) => db(req, async (c, me) => {
     `SELECT driver_id, full_name, phone, license_class, to_char(license_expires_on, 'YYYY-MM-DD') AS license_expires_on, status, review_status
        FROM logistics.carrier_driver WHERE org_id = $1 ORDER BY status, full_name`, [me],
   )).rows;
+  // หางและตู้ (ช่วง 7): จองพร้อมหัวลากและคนขับ
+  const equipment = (await c.query(`SELECT equipment_id, kind, registry_no, plate_province, type, size, is_reefer, status FROM logistics.equipment WHERE org_id = $1 ORDER BY status, kind DESC, registry_no`, [me])).rows;
   // การจองตามกุญแจกลาง: งานของบริษัทอื่น (รถ/คนขับคนเดียวกัน) เห็นเฉพาะช่วงเวลาที่ไม่ว่าง
   const bookings = (await c.query(
     `WITH k AS (
        SELECT 'vehicle' AS type, carrier_vehicle_id AS id, logistics.vehicle_key(license_plate, plate_province, carrier_vehicle_id) AS key FROM logistics.carrier_vehicle WHERE org_id = $1
-       UNION ALL SELECT 'driver', driver_id, logistics.driver_key(license_no, full_name, driver_id) FROM logistics.carrier_driver WHERE org_id = $1)
+       UNION ALL SELECT 'driver', driver_id, logistics.driver_key(license_no, full_name, driver_id) FROM logistics.carrier_driver WHERE org_id = $1
+       UNION ALL SELECT kind, equipment_id, logistics.equipment_key(kind, registry_no, plate_province, equipment_id) FROM logistics.equipment WHERE org_id = $1)
      SELECT k.type AS resource, k.id AS resource_id, (b.org_id = $1) AS own, b.booking_id, b.source_kind, b.source_id, b.label, b.status, lower(b.period) AS start_at, upper(b.period) AS end_at,
             w.std_status, w.shipper_name, w.cargo, w.tons, w.origin_province, w.dest_province, w.plate, w.driver_name, w.departed_at, w.arrived_at
        FROM k JOIN logistics.resource_booking b ON b.resource_key = k.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz, $3::timestamptz)
@@ -101,7 +104,7 @@ router.get('/calendar', wrap((req) => db(req, async (c, me) => {
             AND NOT EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.source_kind = w.source_kind AND b.source_id = w.source_id AND b.status = 'active')))
       ORDER BY w.work_date NULLS LAST LIMIT 100`, [me],
   )).rows.map((w) => ({ ...w, tons: n(w.tons) }));
-  return { from, days, vehicles, drivers, bookings, todo, settings: await FB.settings(c) };
+  return { from, days, vehicles, drivers, equipment, bookings, todo, settings: await FB.settings(c) };
 })));
 
 router.get('/check', wrap((req) => db(req, async (c, me) => {

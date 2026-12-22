@@ -23,11 +23,12 @@ const { UUID_RE, TIME_RE, CARGO, DAYS, fail, str, n, needUuid, list, wrap, txn, 
  *   POST /lots/:id/check | adjust | collect · PUT /lots/:id { zone, note, dest }
  *   GET  /labels?ids=…&site=                ป้าย QR
  *   POST /hubs/:id/dispatch/preview | dispatch   { lines: [{ hub_lot_id, quantity?, dest? }], vehicle_class, pickup_date, pickup_time_from?, pricing_mode, payment_method, optimize? } → งานเรียกรถหลายจุดส่ง
+ * ลานจอดหาง/ตู้ (ช่วง 7): routes/yard.js
  * ทีมงานเพิ่ม: POST /hubs/:id/approve | reject | reopen · GET /owners?q · GET/PUT /cargo-conflicts · GET/PUT /settings
  * สาธารณะ: GET /transport-network/lot/:token (สแกน QR — ไม่มีข้อมูลบุคคล)
  */
 const H_COLS = `h.hub_id, h.hub_no, h.owner_org_id, o.org_name AS owner_name, h.name, h.address, h.province, h.lat::float8 AS lat, h.lng::float8 AS lng, h.contact_name, h.contact_phone, to_char(h.open_from, 'HH24:MI') AS open_from, to_char(h.open_to, 'HH24:MI') AS open_to, h.open_days, h.cargo_types,
-  h.capacity_tons::float8 AS capacity_tons, h.cold_storage, h.accept_public, h.rules, h.status, h.status_note, h.created_at`;
+  h.capacity_tons::float8 AS capacity_tons, h.cold_storage, h.is_yard, h.accept_public, h.rules, h.status, h.status_note, h.created_at`;
 const H_SUM = `(SELECT COALESCE(sum(l.on_hand * l.unit_tons), 0)::float8 FROM logistics.hub_lot l WHERE l.hub_id = h.hub_id AND l.status = 'stored') AS tons, (SELECT count(*)::int FROM logistics.hub_lot l WHERE l.hub_id = h.hub_id AND l.status = 'stored') AS stored,
   (SELECT count(*)::int FROM logistics.hub_lot l WHERE l.hub_id = h.hub_id AND l.status = 'expected') AS waiting,
   (SELECT count(DISTINCT s.job_id)::int FROM logistics.work_stop s JOIN procurement.transport_job j ON j.job_id = s.job_id WHERE s.hub_id = h.hub_id AND s.kind = 'delivery' AND s.status IN ('pending', 'arrived') AND j.status IN ('assigned', 'picked_up', 'in_transit')) AS inbound`;
@@ -48,7 +49,7 @@ function readHub(b, old = {}) {
   if (has('open_days')) v.open_days = list(b.open_days, DAYS, 'invalid_open_days').sort();
   if (has('cargo_types')) v.cargo_types = list(b.cargo_types, CARGO, 'invalid_cargo_types');
   if (has('capacity_tons')) { const x = b.capacity_tons === null || b.capacity_tons === '' ? null : Number(b.capacity_tons); if (x !== null && !(x > 0 && x < 1e7)) fail(400, 'invalid_input', { field: 'capacity_tons' }); v.capacity_tons = x; }
-  for (const k of ['cold_storage', 'accept_public']) if (has(k)) v[k] = b[k] === true;
+  for (const k of ['cold_storage', 'accept_public', 'is_yard']) if (has(k)) v[k] = b[k] === true;
   return v;
 }
 
@@ -82,6 +83,7 @@ function build(isAdmin) {
     if (action === 'resume' && !isAdmin && h.paused_by === 'platform') fail(403, 'paused_by_platform');
     if (action === 'reject' && !note) fail(400, 'note_required');
     if (action === 'close' && (await c.query(`SELECT 1 FROM logistics.hub_lot WHERE hub_id = $1 AND status <> 'closed' LIMIT 1`, [h.hub_id])).rowCount) fail(409, 'hub_has_stock');
+    if (action === 'close' && (await c.query('SELECT 1 FROM logistics.custody WHERE hub_id = $1 AND end_at IS NULL LIMIT 1', [h.hub_id])).rowCount) fail(409, 'hub_has_equipment');
     await c.query('UPDATE logistics.hub SET status = $2, status_note = $3, paused_by = $4, updated_at = now() WHERE hub_id = $1', [h.hub_id, a[1], note, action === 'pause' ? (isAdmin ? 'platform' : 'owner') : null]);
     await HB.log(c, h.hub_id, action, { note }, actor(req)); return { ok: true, status: a[1] };
   }));
@@ -91,7 +93,7 @@ function build(isAdmin) {
   r.get('/hubs/:id/overview', wrap((req) => db(req, async (c, me) => {
     const h = await hubRow(c, req.params.id, me); const hub = (await c.query(`SELECT ${H_COLS}, ${H_SUM} FROM ${FROM} WHERE h.hub_id = $1`, [h.hub_id])).rows[0];
     const jobs = (await c.query(
-      `SELECT s.stop_id, s.job_id, s.kind, s.status, s.planned_at, s.eta_at, j.job_no, j.status AS job_status, j.vehicle_snapshot->>'license_plate' AS plate, ca.org_name AS carrier_name, j.driver_snapshot->>'name' AS driver_name, j.driver_snapshot->>'phone' AS driver_phone, j.pickup_date
+      `SELECT s.stop_id, s.job_id, s.kind, s.status, s.planned_at, s.eta_at, EXISTS (SELECT 1 FROM logistics.work_rig w WHERE w.job_id = s.job_id AND w.drop_hub_id = s.hub_id AND w.dropped_at IS NULL) AS drop_yard, j.job_no, j.status AS job_status, j.vehicle_snapshot->>'license_plate' AS plate, ca.org_name AS carrier_name, j.driver_snapshot->>'name' AS driver_name, j.driver_snapshot->>'phone' AS driver_phone, j.pickup_date
          FROM logistics.work_stop s JOIN procurement.transport_job j ON j.job_id = s.job_id LEFT JOIN identity.organization ca ON ca.org_id = j.carrier_org_id
         WHERE s.hub_id = $1 AND ((s.kind = 'delivery' AND s.status IN ('pending', 'arrived') AND j.status IN ('open', 'assigned', 'picked_up', 'in_transit')) OR (s.kind = 'pickup' AND s.status IN ('pending', 'arrived') AND j.status IN ('open', 'assigned', 'in_transit'))) ORDER BY COALESCE(s.eta_at, s.planned_at) LIMIT 200`, [h.hub_id],
     )).rows; const V = await MS.view(c, [...new Set(jobs.map((j) => j.job_id))]);
@@ -152,6 +154,8 @@ function build(isAdmin) {
     await HB.allocate(c, pv.plan, j.job_id, actor(req)); await HB.log(c, h.hub_id, 'dispatched', { job_no: j.job_no, lots: pv.plan.lots.length, stops: pv.plan.stops.length - 1 }, actor(req));
     return j;
   }, 201));
+
+  require('./yard')(r, { run, db, hubRow, actor }); // eslint-disable-line global-require
 
   if (isAdmin) {
     r.get('/owners', wrap((req) => db(req, async (c) => ({ owners: await findOwners(c, req.query.q) }))));

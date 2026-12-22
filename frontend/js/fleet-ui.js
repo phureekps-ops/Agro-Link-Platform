@@ -10,7 +10,7 @@ window.AgroLinkFleet = (() => {
   const dt = (d) => new Date(d).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const tm = (d) => new Date(d).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
   const range = (a, b) => (toInput(a).slice(0, 10) === toInput(b).slice(0, 10) ? `${dt(a)}–${tm(b)}` : `${dt(a)} – ${dt(b)}`);
-  const RES = { vehicle: "รถ", driver: "คนขับ" };
+  const RES = { vehicle: "รถ", driver: "คนขับ", trailer: "หาง", container: "ตู้" };
   const conflictLine = (c) => `${RES[c.resource] || "รถ"}ไม่ว่าง ${range(c.start_at, c.end_at)}${c.own ? ` (${c.label})` : " (งานของผู้ขนส่งรายอื่นที่ใช้รถ/คนขับคนเดียวกัน)"}`;
   const MSG = {
     vehicle_suspended: () => "รถคันนี้ถูกทีมงานระงับ — ติดต่อ AgroLink", driver_suspended: () => "คนขับคนนี้ถูกทีมงานระงับ — ติดต่อ AgroLink",

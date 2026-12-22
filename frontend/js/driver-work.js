@@ -9,10 +9,11 @@
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
   const num = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
   const ST = { assigned: ["รอรับสินค้า", "wait"], planned: ["รอขึ้นของ", "wait"], loading: ["กำลังขึ้นของ", "go"], picked_up: ["รับสินค้าแล้ว", "go"], in_transit: ["กำลังขนส่ง", "go"], loaded: ["รับแล้ว", ""], returned: ["ตีกลับ", "bad"], delivered: ["ส่งถึงแล้ว", ""], arrived: ["ถึงปลายทางแล้ว", ""], completed: ["เสร็จสิ้น", ""], cancelled: ["ยกเลิก", "bad"], pending: ["รอส่ง", "wait"], failed: ["ส่งไม่สำเร็จ", "bad"] };
-  const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", loading: "📦 เริ่มขึ้นของ", in_transit: "🚚 ออกเดินทาง", delivered: "📍 ส่งถึงแล้ว", arrived: "📍 ถึงปลายทางแล้ว", loaded: "📦 รับสินค้าที่จุดนี้", failed: "⛔ ส่งไม่ได้" };
+  const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", loading: "📦 เริ่มขึ้นของ", in_transit: "🚚 ออกเดินทาง", drop: "🅿️ ฝากหาง/ตู้ที่ลาน", delivered: "📍 ส่งถึงแล้ว", arrived: "📍 ถึงปลายทางแล้ว", loaded: "📦 รับสินค้าที่จุดนี้", failed: "⛔ ส่งไม่ได้" };
   const STAGE = { pickup: "รับสินค้า", delivery: "ส่งสินค้า", handover: "ถ่ายของให้รถอีกคัน" };
   const ERR = { invalid_driver_link: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากบริษัทขนส่ง", invalid_transition: "สถานะงานเปลี่ยนไปแล้ว", work_not_assigned: "งานนี้ไม่ได้มอบหมายให้ท่านแล้ว", work_handed_over: "งานนี้ส่งต่อให้รถคันอื่นแล้ว", event_too_old: "เก็บไว้เกิน 48 ชั่วโมง ส่งไม่ได้", delivery_proof_required: "ต้องถ่ายรูปหรือลงลายเซ็นตอนส่งก่อน",
-    dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว" };
+    dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว",
+    equipment_mismatch: "เลขหัว/หาง/ตู้ไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", seal_mismatch: "เลขซีลไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", rig_not_ready: "บริษัทยังไม่ได้ระบุหางหรือตู้", scan_required: "กรอกเลขหางและเลขตู้", seal_required: "กรอกเลขซีล", temp_required: "กรอกอุณหภูมิในตู้", release_required: "ลานยังไม่ได้ตรวจปล่อย — แจ้งเจ้าหน้าที่ลาน", transfer_pending: "ส่งคำขอฝากไปแล้ว รอลานยืนยัน", custody_required: "งานนี้จบเมื่อลานยืนยันรับฝาก", slot_not_found: "ไม่พบช่องจอดนี้ในลาน" };
   let D = null; let OUT = []; let FAILED = []; let openId = null; let form = null; let sending = false; let dead = false; let files = []; let sign = null; let watchId = null; let points = []; let gps = ""; let lastPt = 0; let wake = null;
 
   // ---------------------------------------------------------------- ที่เก็บในเครื่อง
@@ -52,7 +53,7 @@
     } catch (e) { if (e.status === 401) { dead = true; } else if (e.status && e.status < 500 && e.status !== 429) { FAILED.push({ text: `ส่งไม่ได้ (${ERR[e.message] || e.message})`, at: new Date() }); } }
     sending = false; status(); if (!form) render();
   }
-  const label = (ev) => (ev.kind === "status" ? (ACT[ev.data.status] || ev.data.status).replace(/^\S+ /, "") : ev.kind === "proof" ? `หลักฐาน${STAGE[ev.data.stage]}` : ev.kind === "incident" ? "แจ้งเหตุ" : "ตำแหน่ง");
+  const label = (ev) => (ev.kind === "status" ? (ACT[ev.data.status] || ev.data.status).replace(/^\S+ /, "") : ev.kind === "proof" ? `หลักฐาน${STAGE[ev.data.stage]}` : ev.kind === "incident" ? "แจ้งเหตุ" : ev.kind === "drop" ? "ขอฝากหาง/ตู้ที่ลาน" : "ตำแหน่ง");
   function status() {
     const n = OUT.filter((r) => r.ev.kind !== "position").length; const off = !navigator.onLine;
     net.style.display = off || n ? "" : "none"; net.textContent = off ? `ไม่มีสัญญาณ — ทำงานต่อได้ ระบบเก็บไว้ในเครื่อง${n ? ` (รอส่ง ${n} รายการ)` : ""}` : `กำลังส่ง ${n} รายการ…`;
@@ -73,12 +74,14 @@
   function view(w0) {
     const w = JSON.parse(JSON.stringify(w0));
     for (const { ev } of OUT.filter((r) => r.ev.work_id === w.id)) {
+      if (ev.data.mismatch) { w.wait = true; continue; }   // เลขไม่ตรง: งานไม่เดินต่อจนกว่าบริษัทแก้
       if (ev.kind === "status" && ev.data.stop_id) { const s = w.stops.find((x) => x.stop_id === ev.data.stop_id); if (s) { s.status = ev.data.status; s.next = ev.data.status === "arrived" ? (s.kind === "pickup" ? ["loaded"] : ["delivered", "failed"]) : ev.data.status === "failed" && w.multi ? ["delivered"] : []; s.wait = true; if (w.multi) { moveLots(w, s, ev.data); if (w.stops.every((x) => ["loaded", "delivered", "returned"].includes(x.status))) w.status = "delivered"; } } } else if (ev.kind === "status") {
         if (w.multi && ev.data.status === "picked_up") { const p = w.stops.find((x) => x.first); if (p) { p.status = "loaded"; moveLots(w, p, ev.data); } }
-        w.status = ev.data.status; w.wait = true; const n = { transport_job: { picked_up: "in_transit", in_transit: "delivered" }, procurement_trip: { in_transit: "arrived" }, group_buy_trip: { loading: "in_transit" } }[w.kind][ev.data.status]; w.next = n && !(w.multi && n === "delivered") ? [{ status: n }] : [];
+        w.status = ev.data.status; w.wait = true; const n = { transport_job: { picked_up: "in_transit", in_transit: "delivered" }, procurement_trip: { in_transit: "arrived" }, group_buy_trip: { loading: "in_transit" } }[w.kind][ev.data.status]; const park = w.rig && w.rig.mode === "drop"; w.next = n && !((w.multi || park) && n === "delivered") ? [{ status: n }] : []; if (park && ev.data.status === "in_transit") w.rig.can_drop = !w.multi;
         if (w.multi && ev.data.status === "in_transit") w.stops.forEach((s) => { if (s.status === "pending" && !s.first) s.next = s.kind === "pickup" ? ["arrived", "loaded"] : ["arrived", "delivered", "failed"]; });
         if (w.kind === "group_buy_trip" && ev.data.status === "in_transit") w.stops.forEach((s) => { if (!s.next.length && s.status === "pending") s.next = ["arrived", "delivered", "failed"]; });
       }
+      if (ev.kind === "drop") { w.wait = true; w.rig.can_drop = false; w.rig.transfer = { kind: "drop", status: "pending", wait: true }; }
       if (ev.kind === "proof") w.proofs.push({ stage: ev.data.stage, stop_id: ev.data.stop_id, person_name: ev.data.person_name, recorded_at: ev.recorded_at, count: ev.data.files.length, wait: true });
     }
     return w;
@@ -106,11 +109,24 @@
       ${done || (w.multi && !w.origin.handover && w.status !== "assigned") || (w.multi && w.status === "in_transit") ? "" : `<div style="margin-top:12px;"><div class="dw-h">📍 ${w.origin.handover ? "จุดนัดถ่ายสินค้าจากรถเดิม" : "จุดรับสินค้า"}</div>${place(w.origin)}</div>`}
       ${w.multi ? `${w.multi.on_board ? `<div class="dw-pill go" style="white-space:normal; margin-top:8px;">🚛 อยู่บนรถ ${num(w.multi.on_board)} ${esc(w.multi.unit || "")}</div>${w.multi.lots.length > 1 ? `<div class="dw-h">${w.multi.lots.map((l) => `${esc(l.product)} ${num(l.on_board)}`).join(" · ")}</div>` : ""}` : ""}${w.stops.map((s) => multiStop(w, s, done)).join("")}` : single ? `<div style="margin-top:12px;"><div class="dw-h">🏁 จุดส่งสินค้า</div>${done ? esc(w.stops[0].name || w.stops[0].province || "") : place(w.stops[0])}</div>` : w.stops.map((s) => `<div class="dw-stop"><div style="display:flex; justify-content:space-between;"><strong>จุดที่ ${s.seq} · ${num(s.quantity)} ${esc(s.quantity_unit || "")}</strong>${pill(s.status)}</div>${place(s)}<div class="dw-h">นัด ${esc(dt(s.planned_arrival_at))}${s.received_by ? ` · ผู้รับ ${esc(s.received_by)}` : ""}</div>
           <div class="dw-row">${s.next.includes("arrived") ? `<button class="dw-btn" data-go="arrived" data-w="${w.id}" data-s="${s.stop_id}">ถึงจุดนี้แล้ว</button>` : ""}${s.next.includes("delivered") ? `<button class="dw-btn" data-form="delivery" data-w="${w.id}" data-s="${s.stop_id}">📷 ส่งของที่จุดนี้</button>` : ""}${s.next.includes("failed") ? `<button class="dw-btn" data-form="failed" data-w="${w.id}" data-s="${s.stop_id}">ส่งไม่ได้</button>` : ""}</div></div>`).join("")}
+      ${rigInfo(w, done)}
       ${start && !p1 ? `<button class="dw-act sub" data-form="pickup" data-w="${w.id}">📷 ถ่ายรูปตอนรับสินค้า</button>` : ""}
       ${w.multi && w.next.some((n) => n.status === "picked_up") && !w.origin.handover ? `<button class="dw-act sub" data-form="short" data-w="${w.id}" data-s="${esc((w.stops.find((s) => s.first) || {}).stop_id || "")}">ขึ้นของไม่ครบตามแผน</button>` : ""}
-      ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
+      ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : w.rig && n.status === "picked_up" ? `<button class="dw-act" data-form="hook" data-w="${w.id}">✅ ${w.rig.returning ? "รับหาง/ตู้ขึ้นหัวลาก" : "รับชุดรถ + ตรวจซีล"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
       ${w.proofs.length ? `<div class="dw-h" style="margin-top:10px;">หลักฐานที่บันทึก: ${w.proofs.map((p) => `${STAGE[p.stage]} ${p.count} ไฟล์${p.wait ? " (รอส่ง)" : ""}`).join(" · ")}</div>` : ""}
       ${done ? "" : `<button class="dw-act warn" data-form="incident" data-w="${w.id}">⚠️ แจ้งเหตุขัดข้อง</button>`}${w.backup_open ? `<button class="dw-act sub" data-form="handover" data-w="${w.id}">📷 ถ่ายรูปตอนถ่ายของให้รถอีกคัน</button>` : ""}`;
+  }
+  /** หัวลาก หาง ตู้ (ช่วง 7) */
+  function rigInfo(w, done) {
+    const r = w.rig; if (!r) return ""; const t = r.transfer; const p = r.drop;
+    return `<div class="dw-stop"><strong>🚛 ชุดหัวลาก</strong><div>หาง <strong>${esc(r.trailer ? r.trailer.no : "ยังไม่ระบุ")}</strong>${r.container_size || r.container ? ` · ตู้ <strong>${esc(r.container ? r.container.no : "ยังไม่ระบุ")}</strong>` : ""}${r.seal_no ? ` · ซีล ${esc(r.seal_no)}` : ""}${r.reefer ? " · ❄️ ตู้เย็น" : ""}</div>${r.no_open ? '<div style="color:#b42318; font-weight:600;">ห้ามเปิดซีลระหว่างทาง</div>' : ""}
+      ${p ? `<div class="dw-h">🅿️ ปลดหัวที่ ${esc(p.name)}${p.slot ? ` ช่อง ${esc(p.slot)}` : ""}</div>` : ""}${t && t.kind === "drop" && t.status === "pending" ? `<div class="dw-pill wait" style="white-space:normal; margin-top:6px;">${t.wait ? "รอส่งข้อมูล" : "รอเจ้าหน้าที่ลานยืนยัน"} — ยังห้ามออกจากลาน ท่านยังรับผิดชอบหาง/ตู้</div>` : ""}${t && t.kind === "drop" && t.status === "cancelled" && !done ? `<div class="dw-pill bad" style="white-space:normal; margin-top:6px;">ลานไม่รับฝาก: ${esc(t.closed_reason || "")}</div>` : ""}${r.dropped_at ? '<div class="dw-pill go" style="white-space:normal; margin-top:6px;">ลานรับฝากแล้ว — ปลดหัวไปรับงานต่อได้</div>' : ""}
+      ${r.can_drop ? `<button class="dw-act" data-form="drop" data-w="${w.id}">${ACT.drop}</button>` : ""}</div>`;
+  }
+  const plateCore = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Zก-๙]/g, "").replace(/^(.*[0-9])[ก-๙]+$/, "$1");
+  /** เทียบเลขกับใบงานในเครื่อง (ใช้ได้เมื่อไม่มีสัญญาณ) → ข้อความเมื่อไม่ตรง */
+  function rigWrong(r, v) {
+    const bad = [["หาง", r.trailer && r.trailer.no, v.trailer], ["ตู้", r.container && r.container.no, v.container], ["ซีล", r.returning ? null : r.seal_no, v.seal_no]].filter(([, want, got]) => want && got !== undefined && plateCore(want) !== plateCore(got)); return bad.length ? bad.map(([t, , got]) => `เลข${t} ${got || "(ว่าง)"} ไม่ตรงใบงาน`).join(" · ") : null;
   }
   const lotLine = (l) => `${esc(l.product)} <strong>${num(l.planned)}</strong> ${esc(l.unit)}${l.good != null && l.good !== l.planned ? ` <span style="color:#b42318;">(ดี ${num(l.good)})</span>` : ""}`;
   function multiStop(w, s, done) {
@@ -139,6 +155,13 @@
   const numIn = (n, l, v = "") => `<div><label>${l}</label><input name="${n}" type="number" min="0" step="0.001" inputmode="decimal" value="${esc(v)}"></div>`;
   function showForm() {
     const w = works().find((x) => x.id === form.w); if (!w) { form = null; render(); return; } const s = form.s && w.stops.find((x) => x.stop_id === form.s); const k = form.kind; const inc = k === "incident"; const deliver = k === "delivery";
+    if (["hook", "drop"].includes(k)) {
+      const r = w.rig; const seal = r.container && !r.returning; el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">${k === "drop" ? "ฝากหาง/ตู้ที่ลาน" : "รับชุดรถ"}</div><div class="dw-h">${esc(w.ref_no)} · หัวลาก ${esc(w.plate || "")}${k === "drop" && r.drop ? ` · ${esc(r.drop.name)}` : ""}</div><div style="margin-top:8px;">อ่านเลขจากของจริงแล้วกรอก ระบบเทียบกับใบงานให้</div>
+        <label>ทะเบียนหาง</label><input name="trailer" required maxlength="40" autocomplete="off">${r.container ? '<label>เลขตู้</label><input name="container" required maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="ABCU1234567">' : ""}${seal ? '<label>เลขซีล</label><input name="seal_no" required maxlength="60" autocomplete="off">' : ""}${r.reefer && !r.returning ? '<label>🌡 อุณหภูมิในตู้ (°C)</label><input name="temp_c" type="number" step="0.1" inputmode="decimal" required>' : ""}
+        ${k === "drop" ? `<label>ช่องจอด (ถ้าทราบ)</label><input name="slot" maxlength="20" value="${esc((r.drop && r.drop.slot) || "")}"><label>สภาพหาง/ตู้</label><input name="condition" maxlength="300" placeholder="เช่น ปกติ ไม่มีรอย"><label>รูปหาง ตู้ และซีล</label><label class="dw-act sub" style="text-align:center; margin:0;">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" multiple id="pic" style="display:none;"></label><div class="dw-pics" id="pics"></div>` : ""}
+        <div role="alert" id="wrong" style="color:#b42318; font-weight:600; margin-top:8px;"></div><button class="dw-act">${k === "drop" ? "ขอให้ลานยืนยัน" : "ตรงแล้ว — รับขึ้นรถ"}</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
+      files = []; sign = null; window.scrollTo(0, 0); return;
+    }
     if (["load", "short"].includes(k)) {
       el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">รับของขึ้นรถ</div><div class="dw-h">${esc(w.ref_no)} · จุดที่ ${s.seq} ${esc(s.name || "")}</div>${lotInputs(s, true)}<button class="dw-act">บันทึก + รับสินค้าแล้ว</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
       files = []; sign = null; window.scrollTo(0, 0); return;
@@ -170,6 +193,12 @@
   async function submit(f, skip) {
     const w = works().find((x) => x.id === form.w); const v = Object.fromEntries(new FormData(f)); const k = form.kind; const s = form.s && w.stops.find((x) => x.stop_id === form.s); const pics = files.map((data) => ({ kind: "photo", data })); if (sign) pics.push({ kind: "signature", data: sign.toDataURL("image/png") });
     if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length) { toast(ERR.photo_or_signature_required, true); return; }
+    if (["hook", "drop"].includes(k)) {
+      const bad = rigWrong(w.rig, v); if (bad && !form.sure) { form.sure = true; document.getElementById("wrong").textContent = `${bad} — ตรวจอีกครั้ง ถ้าของจริงเป็นเลขนี้ กดปุ่มอีกครั้งเพื่อแจ้งว่าเลขไม่ตรง (งานจะหยุดรอบริษัท)`; return; }
+      if (k === "drop" && !pics.length) { toast("ถ่ายรูปหาง ตู้ และซีลก่อน", true); return; }
+      f.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      if (k === "drop") { await add(w, "drop", { ...v, tractor: w.plate, files: pics }); await finish("ส่งคำขอแล้ว — รอเจ้าหน้าที่ลานยืนยันก่อนปลดหัว"); } else { await add(w, "status", { status: "picked_up", rig: { ...v, tractor: w.plate }, ...(bad ? { mismatch: true } : {}) }); await finish(bad ? "แจ้งเลขไม่ตรงแล้ว" : "บันทึกแล้ว"); } return;
+    }
     if (k === "incident" && v.code === "other" && v.detail.trim().length < 3) { toast(ERR.detail_required, true); return; }
     let real = null; if (s && s.lots && ["load", "short", "delivery"].includes(k)) { real = readLots(s, v, k !== "delivery"); if (real.error) { toast(real.error, true); return; } }
     f.querySelectorAll("button").forEach((b) => { b.disabled = true; });

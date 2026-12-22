@@ -443,10 +443,10 @@ router.get('/vehicles', async (req, res, next) => {
  */
 const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
 // ลักษณะตัวถัง (grant_logistics_core_lg1.sql): กระบะเปิด · รถคอก · ตู้ทึบ · ตู้เย็น · พื้นเรียบ · ถังของเหลว · ดัมพ์ · หางบรรทุกตู้คอนเทนเนอร์
-const BODY_TYPES = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'container', 'other'];
+const BODY_TYPES = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'container', 'other', 'tractor'];
 const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,
   wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, is_refrigerated,
-  body_type, volume_cbm, cargo_length_m, to_char(registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, review_status, review_note, reviewed_at`;
+  body_type, volume_cbm, cargo_length_m, to_char(registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, coupling, review_status, review_note, reviewed_at`;
 const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function readVehicle(body) {
@@ -476,9 +476,11 @@ function readVehicle(body) {
   if (length !== null && (!Number.isFinite(length) || length <= 0 || length > 30)) return { error: 'invalid_cargo_length_m' };
   const regExp = b.registration_expires_on ? String(b.registration_expires_on) : null;
   if (regExp && !DATE_RE.test(regExp)) return { error: 'invalid_registration_expires_on' };
+  const coupling = b.coupling ? String(b.coupling) : null;   // หัวลาก (LG7): ขนาดสลักพ่วง (นิ้ว)
+  if (coupling && !['2', '3.5'].includes(coupling)) return { error: 'invalid_coupling', valid: ['2', '3.5'] };
   // ไม่ส่งช่องเพิ่มของ LG1 มาเลย (หน้าเดิม/ระบบภายนอก) = คงค่าเดิม
   const keepExtra = ['body_type', 'volume_cbm', 'cargo_length_m', 'registration_expires_on'].every((k) => b[k] === undefined);
-  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer, bodyType, volume, length, regExp], keepExtra };
+  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer, bodyType, volume, length, regExp, bodyType === 'tractor' ? coupling : null], keepExtra };
 }
 
 /**
@@ -496,8 +498,8 @@ router.post('/vehicles', async (req, res, next) => {
       const { rows } = await client.query(
         `INSERT INTO logistics.carrier_vehicle
            (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on, is_refrigerated,
-            body_type, volume_cbm, cargo_length_m, registration_expires_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), $10, $11, $12, $13)
+            body_type, volume_cbm, cargo_length_m, registration_expires_on, coupling)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), $10, $11, $12, $13, $14)
          RETURNING ${VEHICLE_COLUMNS}`,
         [subjectId, ...v.value],
       );
@@ -522,9 +524,9 @@ router.put('/vehicles/:id', async (req, res, next) => {
         `UPDATE logistics.carrier_vehicle
             SET vehicle_type = $3, license_plate = $4, capacity_ton = $5, wheel_class = $6, gvw_tons = $7,
                 plate_province = $8, insurance_expires_on = $9, is_refrigerated = COALESCE($10, is_refrigerated),
-                body_type = CASE WHEN $15 THEN body_type ELSE $11 END, volume_cbm = CASE WHEN $15 THEN volume_cbm ELSE $12::numeric END,
-                cargo_length_m = CASE WHEN $15 THEN cargo_length_m ELSE $13::numeric END,
-                registration_expires_on = CASE WHEN $15 THEN registration_expires_on ELSE $14::date END, updated_at = now()
+                body_type = CASE WHEN $16 THEN body_type ELSE $11 END, volume_cbm = CASE WHEN $16 THEN volume_cbm ELSE $12::numeric END,
+                cargo_length_m = CASE WHEN $16 THEN cargo_length_m ELSE $13::numeric END, coupling = CASE WHEN $16 THEN coupling ELSE $15 END,
+                registration_expires_on = CASE WHEN $16 THEN registration_expires_on ELSE $14::date END, updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
           RETURNING ${VEHICLE_COLUMNS}`,
         [req.params.id, subjectId, ...v.value, v.keepExtra],

@@ -52,8 +52,10 @@ async function withBackup(c, j) {
   const h = b.handover || j.pickup_override;   // เคยถ่ายของแล้วเปลี่ยนรถอีกครั้งก่อนถึงจุดนัด = จุดนัดเดิม
   return { ...j, ...(m ? { weight_tons: Math.max(0.001, m.on_board_tons) } : {}), backup: { ...b, skip_org: !b.prior_vehicle_id || b.incident_code === 'carrier_cancelled' }, ...(h ? { origin_province: h.province, origin_lat: h.lat, origin_lng: h.lng, duration_min: h.duration_min ?? j.duration_min } : {}) };
 }
+/** งานหัวลาก (ช่วง 7): ใครจัดหาหาง/ตู้ · null = งานรถทั่วไป */
+const RIG = '(SELECT w.need FROM logistics.work_rig w WHERE w.job_id = transport_job.job_id) AS rig_need';
 const lockJob = async (c, id) => withBackup(c, (await c.query(
-  `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE`, [id],
+  `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day, ${RIG} FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE`, [id],
 )).rows[0]);
 const offerable = (j) => Boolean(j) && (j.status === 'open' || Boolean(j.backup));
 const priceOf = (j) => Number(j.backup ? j.backup.backup_price : j.system_price);
@@ -121,7 +123,7 @@ async function facts(c, j, plan, list) {
   const reserve = list.map((x) => x.reservation_id).filter(Boolean);
   const rows = (await c.query(
     `WITH v AS (SELECT v.*, logistics.vehicle_key(v.license_plate, v.plate_province, v.carrier_vehicle_id) AS key FROM logistics.carrier_vehicle v WHERE v.carrier_vehicle_id = ANY($1::uuid[]))
-     SELECT v.carrier_vehicle_id, v.org_id, v.key, v.license_plate, v.plate_province, v.wheel_class, v.capacity_ton::float8 AS capacity_ton, v.is_refrigerated, v.status, v.review_status, o.org_name,
+     SELECT v.carrier_vehicle_id, v.org_id, v.key, v.license_plate, v.plate_province, v.wheel_class, v.body_type, v.capacity_ton::float8 AS capacity_ton, v.is_refrigerated, v.status, v.review_status, o.org_name,
             (v.insurance_expires_on < $4::date) AS insurance_expired, (v.registration_expires_on < $4::date) AS registration_expired,
             procurement.transport_member_status(v.org_id) AS member, procurement.transport_fee_blocked(v.org_id) AS fee_blocked, procurement.vehicle_membership_ok(v.carrier_vehicle_id) AS vehicle_paid,
             (procurement.is_demo_org(v.org_id) = procurement.is_demo_org($5)) AS same_world, (SELECT require_verified FROM logistics.transport_settings) AS require_verified,
@@ -150,11 +152,13 @@ function blocked(j, x, v) {
   if (v.require_verified && v.review_status !== 'verified') return 'vehicle_not_verified';
   if (v.member !== 'member' || !v.vehicle_paid) return 'membership_required';
   if (v.fee_blocked) return 'fee_overdue';
+  if (j.rig_need && v.body_type !== 'tractor') return 'not_tractor';
+  if (!j.rig_need && v.body_type === 'tractor') return 'tractor_only';
   if (!v.wheel_class) return 'class_unknown';
   if (CLASS_RANK[v.wheel_class] < CLASS_RANK[base(j.vehicle_class)]) return 'class_too_small';
   if (!(v.capacity_ton > 0)) return 'capacity_unknown';
   if (Number(j.weight_tons) > v.capacity_ton) return 'over_capacity';
-  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) return 'not_refrigerated';
+  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated && !j.rig_need) return 'not_refrigerated';   // งานหัวลาก: ความเย็นอยู่ที่หาง/ตู้
   if (v.insurance_expired) return 'insurance_expired';
   if (v.registration_expired) return 'registration_expired';
   if (v.busy) return 'busy';
@@ -436,8 +440,10 @@ function startJob() {
     if (!(await c.query(`SELECT to_regclass('logistics.dispatch_run') IS NOT NULL AS ok`)).rows[0].ok) return;
     await tick(c); await notify.flush(c);
     if (!(await c.query(`SELECT to_regclass('logistics.backup_request') IS NOT NULL AS ok`)).rows[0].ok) return;
-    await require('./backup').lateScan(c); await require('./workNotify').flush(c); // eslint-disable-line global-require
+    await require('./backup').lateScan(c); // eslint-disable-line global-require
+    if ((await c.query(`SELECT to_regclass('logistics.return_task') IS NOT NULL AS ok`)).rows[0].ok) await require('./rig').scan(c); // eslint-disable-line global-require
+    await require('./workNotify').flush(c); // eslint-disable-line global-require
   }), { firstDelayMs: 20e3 });
 }
 
-module.exports = { acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
+module.exports = { RIG, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };

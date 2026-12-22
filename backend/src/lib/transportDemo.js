@@ -21,9 +21,11 @@ const TRUCKS = [
   { org: 'td_carrier_a', plate: 'ดม-1001', driver: 'นายหนึ่ง ตัวอย่าง', role: 'primary' }, { org: 'td_carrier_a', plate: 'ดม-1002', driver: 'นายสอง ตัวอย่าง', role: 'secondary' }, { org: 'td_carrier_a', plate: 'ดม-1003', driver: 'นายสาม ตัวอย่าง', role: 'backup' },
   { org: 'td_carrier_b', plate: 'ดม-2001', driver: 'นายสี่ ตัวอย่าง', queues: [0, 1, 2, 3, 4] }, { org: 'td_carrier_b', plate: 'ดม-2002', driver: 'นายห้า ตัวอย่าง', queues: [0, 1] },
   { org: 'td_indep', plate: 'ดม-3001', driver: 'นายหก ตัวอย่าง', queues: [] }, { org: 'td_indep', plate: 'ดม-3002', driver: 'นายเจ็ด ตัวอย่าง', queues: [] },
+  { org: 'td_carrier_a', plate: 'ดม-4001', driver: 'นายแปด ตัวอย่าง', tractor: true },   // หัวลาก (ช่วง 7)
 ];
 const QUEUES = [['ตลาดไท', 'ปทุมธานี', 'market'], ['สี่มุมเมือง', 'ปทุมธานี', 'agri'], ['อยุธยา', 'พระนครศรีอยุธยา', 'general'], ['ศรีเมือง', 'ราชบุรี', 'market'], ['ขอนแก่น', 'ขอนแก่น', 'coop']];
 const FROM = 'ปทุมธานี'; const TO = 'พระนครศรีอยุธยา'; const PLATE_PROVINCE = 'ปทุมธานี';
+const TRAILER = 'ดม-9001'; const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const base = () => `http://127.0.0.1:${process.env.PORT || 4000}`;
 
 async function orgs(c) {
@@ -86,7 +88,7 @@ async function setup({ db, adminAuth }) {
     // eslint-disable-next-line no-await-in-loop
     let v = (await call(me, 'GET', '/logistics/vehicles')).find((x) => x.license_plate === t.plate);
     // eslint-disable-next-line no-await-in-loop
-    if (!v) v = await call(me, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: t.plate, plate_province: PLATE_PROVINCE, wheel_class: '10w', capacity_ton: 15, body_type: 'cage' });
+    if (!v) v = await call(me, 'POST', '/logistics/vehicles', { vehicle_type: 'Truck', license_plate: t.plate, plate_province: PLATE_PROVINCE, wheel_class: '10w', capacity_ton: 15, body_type: 'cage', ...(t.tractor ? { vehicle_type: 'Trailer', wheel_class: 'trailer', capacity_ton: 32, body_type: 'tractor', coupling: '2' } : {}) });
     // eslint-disable-next-line no-await-in-loop
     if (!(await call(me, 'GET', '/logistics/drivers')).some((d) => d.full_name === t.driver)) await call(me, 'POST', '/logistics/drivers', { full_name: t.driver, phone: '0800000000', license_no: `DEMO${t.plate.replace(/\D/g, '')}`, license_expires_on: RD.bkkDay(720) });
     for (const i of t.queues || []) {
@@ -108,6 +110,11 @@ async function setup({ db, adminAuth }) {
     const h = await call(co, 'POST', '/hub/hubs', { name: '[DEMO] ศูนย์กระจายสินค้าวังน้อย', address: 'ถ.พหลโยธิน วังน้อย', province: TO, lat: 14.2269, lng: 100.7166, contact_name: 'เจ้าหน้าที่ตัวอย่าง', contact_phone: '0800000000', capacity_tons: 200, rules: 'ข้อมูลตัวอย่าง' });
     await call('admin', 'POST', `/admin/hubs/hubs/${h.hub_id}/approve`, {});
   }
+  // ลานจอดตู้ หาง (ช่วง 7)
+  const hub = (await call(co, 'GET', '/hub/hubs')).hubs.find((h) => h.status === 'active');
+  if (hub && !hub.is_yard) await call(co, 'PUT', `/hub/hubs/${hub.hub_id}`, { is_yard: true });
+  if (hub && !(await call(co, 'GET', `/hub/hubs/${hub.hub_id}/yard`)).slots.length) { await call(co, 'POST', `/hub/hubs/${hub.hub_id}/slots`, { codes: ['P1', 'P2'], has_power: true }); await call(co, 'POST', `/hub/hubs/${hub.hub_id}/slots`, { codes: ['A1', 'A2', 'A3'] }); }
+  if (!(await call(id('td_carrier_a'), 'GET', '/transport-network/equipment')).equipment.some((e) => e.registry_no === TRAILER)) await call(id('td_carrier_a'), 'POST', '/transport-network/equipment', { kind: 'trailer', registry_no: TRAILER, plate_province: PLATE_PROVINCE, type: 'skeleton', size: '40hc', coupling: '2', max_load_tons: 30, tare_tons: 5 });
   return db(view);
 }
 
@@ -124,6 +131,7 @@ const SCENARIOS = [
   // ช่วง 6: หลายจุดส่ง รวมออเดอร์ ศูนย์สหกรณ์ (own = เตรียมงานเอง)
   { key: 'multidrop', title: 'ตู้ผลไม้ลงหลายจุด (500 / 800 / 700 ลัง)', expect: 'รถคันเดียวส่ง 3 ตลาด → ยอดบนรถเหลือ 1,500 / 700 / 0 ลัง · กรอกเกินล็อตระบบไม่รับ', jobs: 0, play: async (x) => { await x.multidrop(); } },
   { key: 'merge', title: 'รวม 3 ออเดอร์เป็นเที่ยวเดียว', expect: 'ตรวจความจุ สินค้า อุณหภูมิ เวลา เส้นทาง → เรียงจุดส่งให้ → เทียบราคากับการแยกส่ง', jobs: 0, play: async (x) => { await x.merge(); } },
+  { key: 'dropyard', title: 'ปลดหัวลาก ฝากตู้เย็นที่ลาน → คืนตู้เปล่า', expect: 'ช่องไม่มีไฟระบบไม่รับ → ลานยืนยันแล้วหัวลากว่าง ตู้ยังมีผู้รับผิดชอบ → เที่ยวจบแต่ภาระคืนยังอยู่จนมีใบรับคืน', jobs: 0, play: async (x) => { await x.dropyard(); } },
   { key: 'crossdock', title: 'ลงของที่ศูนย์สหกรณ์ → รถเล็กกระจายต่อ', expect: 'ศูนย์ตรวจรับผูกล็อตเดิม พิมพ์ป้าย QR → จัดรถออกหลายปลายทาง → เส้นทางของล็อตครบทุกช่วง', jobs: 0, play: async (x) => { await x.crossdock(); } },
 ];
 async function runScenario({ key, db, adminAuth }) {
@@ -136,6 +144,10 @@ async function runScenario({ key, db, adminAuth }) {
   for (const j of (await call(shipper, 'GET', '/transport-network/jobs/mine')).filter((x) => ['open', 'assigned'].includes(x.status) && !x.origin.handover)) await call(shipper, 'POST', `/transport-network/jobs/${j.job_id}/cancel`, { reason: 'เริ่มสถานการณ์ตัวอย่างใหม่' }); // eslint-disable-line no-await-in-loop
   // งานที่รับสินค้าแล้ว/รอถ่ายของ ยกเลิกผ่านหน้าปกติไม่ได้ — ปิดเฉพาะงานขององค์กรตัวอย่าง
   await db((c) => c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = 'เริ่มสถานการณ์ตัวอย่างใหม่', cancelled_at = now(), cancelled_by = 'platform', updated_at = now() WHERE requester_org_id = ANY($1::uuid[]) AND status IN ('assigned', 'picked_up', 'in_transit')`, [[shipper, id('td_coop')]]));
+  // หาง/ตู้ตัวอย่างที่ค้างจากรอบก่อน (ช่วง 7): ปิดภาระด้วยหลักฐานตัวอย่าง แล้วคืนช่องจอด
+  await db((c) => c.query(`UPDATE logistics.return_task SET state = 'ready', updated_at = now() WHERE closed_at IS NULL AND state = 'in_use' AND equipment_id IN (SELECT equipment_id FROM logistics.equipment WHERE org_id = ANY($1::uuid[]))`, [orgIds]));
+  for (const t of (await db((c) => c.query('SELECT t.task_id FROM logistics.return_task t JOIN logistics.equipment e ON e.equipment_id = t.equipment_id WHERE t.closed_at IS NULL AND e.org_id = ANY($1::uuid[])', [orgIds]))).rows) await call('admin', 'POST', `/admin/returns/${t.task_id}/close`, { receipt_no: 'DEMO-RESET', note: 'เริ่มสถานการณ์ตัวอย่างใหม่', files: [{ kind: 'photo', data: PNG }] }); // eslint-disable-line no-await-in-loop
+  await db((c) => c.query(`UPDATE logistics.custody SET end_at = GREATEST(now(), start_at), end_reason = 'demo_reset' WHERE end_at IS NULL AND equipment_id IN (SELECT equipment_id FROM logistics.equipment WHERE org_id = ANY($1::uuid[]))`, [orgIds]));
   const jobs = [];
   for (let i = 0; i < s.jobs; i += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -154,10 +166,10 @@ async function runScenario({ key, db, adminAuth }) {
   const TALAD = { name: 'ตลาดไท', address: 'ตลาดไท คลองหลวง', province: FROM, lat: 14.0817, lng: 100.6276, contact_name: 'ผู้ส่งตัวอย่าง', contact_phone: '0800000000' };
   const COMMON = { vehicle_class: '10w', pickup_date: RD.bkkDay(3), pickup_time_from: '06:00', payer: 'requester', payment_method: 'transfer', pricing_mode: 'fixed' }; const num = (v) => Number(v).toLocaleString('th-TH');
   /** รถตัวอย่างรับงานพร้อมคนขับ แล้ววิ่งจนถึงก่อนส่งจุดแรก */
-  const drive = async (j) => {
+  const drive = async (j, prepare = null) => {
     first = j; jobs.push(j); await show(j.job_id); const f = (await live(j.job_id))[0]; if (!f) throw httpErr(409, 'scenario_mismatch', { log, detail: 'ไม่มีรถว่าง' });
     const drv = (await call(f.org_id, 'GET', '/logistics/drivers')).find((d) => d.full_name === TRUCKS.find((z) => z.plate === f.license_plate).driver); await call(f.org_id, 'POST', `/transport-network/carrier/offers/${f.offer_id}/accept`, { driver_id: drv.driver_id });
-    const go = (status) => call(f.org_id, 'POST', `/transport-network/carrier/jobs/${j.job_id}/status`, { status }); await go('picked_up'); await go('in_transit'); say(`${f.license_plate} รับงาน ขึ้นสินค้า และออกเดินทาง`); return f.org_id;
+    const go = async (status) => call(f.org_id, 'POST', `/transport-network/carrier/jobs/${j.job_id}/status`, { status, ...(status === 'picked_up' && prepare ? { rig: await prepare(f.org_id) } : {}) }); await go('picked_up'); await go('in_transit'); say(`${f.license_plate} รับงาน ขึ้นสินค้า และออกเดินทาง`); return f.org_id;
   };
   const multiOf = async (owner, jobId) => (await call(owner, 'GET', '/transport-network/jobs/mine')).find((y) => y.job_id === jobId).multi;
   const stopDone = (org, jobId, s, extra = {}) => call(org, 'POST', `/transport-network/carrier/jobs/${jobId}/stops/${s.stop_id}/status`, { status: 'delivered', ...extra });
@@ -175,6 +187,25 @@ async function runScenario({ key, db, adminAuth }) {
       say(`มี 3 ออเดอร์แยกกัน: ${made.map((j) => `${j.job_no} ${num(j.freight_price)} บาท`).join(' · ')}`); const ids = made.map((j) => j.job_id);
       const k = await call(shipper, 'POST', '/transport-network/jobs/merge/check', { job_ids: ids, vehicle_class: '10w' }); for (const y of k.checks) say(`${y.ok ? '✅' : '❌'} ${y.detail}`); say(`ลำดับจุด: ${k.stops.map((s) => s.name).join(' → ')}`);
       const j = await call(shipper, 'POST', '/transport-network/jobs/merge', { job_ids: ids, vehicle_class: '10w' }); say(`รวมเป็น ${j.job_no} ค่าขนส่ง ${num(j.freight_price)} บาท (แยกส่ง ${num(k.separate_price)} บาท)`); const org = await drive(j); const s = (await multiOf(shipper, j.job_id)).stops[1]; await stopDone(org, j.job_id, s); say(`ส่งออเดอร์แรกที่ ${s.name} แล้ว — ผู้รับแต่ละรายมีลิงก์ติดตามของตน`);
+    },
+    async dropyard() {
+      const co = id('td_coop'); const hub = (await call(co, 'GET', '/hub/hubs')).hubs.find((h) => h.status === 'active' && h.is_yard); if (!hub) throw httpErr(409, 'demo_not_set_up'); const yard = () => call(co, 'GET', `/hub/hubs/${hub.hub_id}/yard`);
+      const E = (await call(shipper, 'GET', '/transport-network/equipment')).equipment.find((e) => e.kind === 'container' && e.is_reefer) || await call(shipper, 'POST', '/transport-network/equipment', { kind: 'container', registry_no: 'DEMU1234560', type: 'reefer', size: '40hc', tare_tons: 4.5, owner_name: '[DEMO] สายเรือตัวอย่าง' }).then(async () => (await call(shipper, 'GET', '/transport-network/equipment')).equipment.find((e) => e.kind === 'container'));
+      const depot = { name: '[DEMO] ลานคืนตู้', address: 'ลานตู้ตัวอย่าง', province: 'กรุงเทพมหานคร', lat: 13.7306, lng: 100.7779, contact_name: 'ลานตู้ตัวอย่าง', contact_phone: '0800000000' };
+      const j = await call(shipper, 'POST', '/transport-network/jobs', { ...COMMON, vehicle_class: 'trailer', cargo_type: 'vegetable_fruit', cargo_desc: '[DEMO] แอปเปิลตู้เย็น', weight_tons: 18, temp_min_c: 2, temp_max_c: 8, origin: TALAD, rig: { need: 'tractor_trailer', mode: 'drop', container_size: '40hc', reefer: true, no_open: true, container_id: E.equipment_id, drop_hub_id: hub.hub_id, sell_hours: 48, return: { by: 'requester', depot, due_at: `${RD.bkkDay(7)}T17:00:00+07:00`, late_fee_per_day: 2000 } } });
+      say(`เรียกรถ ${j.job_no}: ตู้เย็น ${E.registry_no} ปลดหัวที่ ${hub.name} · คืนตู้ภายใน 7 วัน ค่าขนส่ง ${num(j.freight_price)} บาท`);
+      const scan = { trailer: TRAILER, container: E.registry_no, seal_no: 'DEMO-SEAL', temp_c: 4 };
+      const org = await drive(j, async (me) => { const t = (await call(me, 'GET', '/transport-network/equipment')).equipment.find((e) => e.registry_no === TRAILER); await call(me, 'POST', `/transport-network/carrier/jobs/${j.job_id}/rig`, { trailer_id: t.equipment_id }); say(`จัดหาง ${TRAILER} — หัวลาก คนขับ หาง และตู้จองพร้อมกันทั้งชุด`); return scan; });
+      const t = await call(org, 'POST', `/transport-network/carrier/jobs/${j.job_id}/drop`, { ...scan, condition: 'ปกติ', files: [{ kind: 'photo', data: PNG }] }); say(`คนขับขอฝาก ${t.transfer_no} — หัวลากยังรับผิดชอบจนกว่าลานยืนยัน`);
+      const slots = (await yard()).slots; const slot = (p) => slots.find((z) => z.has_power === p && !z.parked.length).slot_id;
+      try { await call(co, 'POST', `/hub/transfers/${t.transfer_id}/confirm`, { slot_id: slot(false), power_ok: true }); } catch (e) { if (!e.detail || e.detail.error !== 'power_not_ready') throw e; say('ลานเลือกช่องไม่มีไฟให้ตู้เย็น — ระบบไม่รับ'); }
+      // ข้อมูลตัวอย่างไม่เกิดค่าธรรมเนียม
+      await db((c) => c.query('UPDATE procurement.transport_job SET fee_amount = 0 WHERE job_id = $1 AND procurement.is_demo_org(requester_org_id)', [j.job_id]));
+      const k = await call(co, 'POST', `/hub/transfers/${t.transfer_id}/confirm`, { slot_id: slot(true), power_ok: true }); say(`ลานรับฝากช่อง ${k.slot} — หัวลาก ดม-4001 และคนขับรับงานใหม่ได้ทันที หางและตู้ยังอยู่ในความดูแลของลาน`);
+      await call(shipper, 'POST', `/transport-network/jobs/${j.job_id}/confirm-received`, {}); const r = (await call(shipper, 'GET', '/transport-network/returns')).returns.find((z) => z.registry_no === E.registry_no); say(`เที่ยวสินค้าเสร็จสิ้น แต่ภาระคืนตู้ ${r.task_no} ยังค้าง (${r.responsible_name})`);
+      await call(co, 'POST', `/hub/custody/${(await yard()).parked.find((z) => z.registry_no === E.registry_no).custody_id}/emptied`, {}); say('ลงสินค้าครบ ตู้ว่าง — เริ่มรอคืน');
+      try { await call(shipper, 'POST', `/transport-network/returns/${r.task_id}/close`, { receipt_no: 'DEMO-EIR' }); } catch (e) { if (!e.detail || e.detail.error !== 'return_proof_required') throw e; say('ปิดภาระโดยไม่แนบใบรับคืน — ระบบไม่ยอม'); }
+      await call(shipper, 'POST', `/transport-network/returns/${r.task_id}/close`, { receipt_no: 'DEMO-EIR', files: [{ kind: 'photo', data: PNG }] }); say('แนบใบรับคืน DEMO-EIR — ปิดภาระคืนตู้แล้ว');
     },
     async crossdock() {
       const co = id('td_coop'); const hub = (await call(co, 'GET', '/hub/hubs')).hubs.find((h) => h.status === 'active'); if (!hub) throw httpErr(409, 'demo_not_set_up');

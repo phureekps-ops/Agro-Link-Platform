@@ -291,11 +291,11 @@ test('ระบบขนส่งรวม ช่วง 4: จัดสรรง
   await t.test('ข้อมูลตัวอย่าง [DEMO]: ตั้งค่าซ้ำได้ · ทุกสถานการณ์ผ่าน · ไม่ปนกับข้อมูลจริง', async () => {
     await call(A.tok, 'POST', '/admin/transport-demo/setup', {}, 403);
     let v = await call(ADMIN, 'POST', '/admin/transport-demo/setup', {}, 201);
-    assert.ok(v.ready && v.trucks.length === 7);
+    assert.ok(v.ready && v.trucks.length === 8);
     v = await call(ADMIN, 'POST', '/admin/transport-demo/setup', {}, 201);
-    assert.equal(v.trucks.length, 7);
+    assert.equal(v.trucks.length, 8);
     assert.equal(v.trucks.find((z) => z.license_plate === 'ดม-2001').queues, 5, 'รถคันเดียวอยู่ 5 คิว (O3)');
-    for (const s of v.scenarios) {
+    for (const s of [...v.scenarios, v.scenarios.find((z) => z.key === 'dropyard')]) {   // ปลดหัว: รันซ้ำได้ (คืนหาง/ตู้ตัวอย่างก่อน)
       const r = await call(ADMIN, 'POST', `/admin/transport-demo/scenarios/${s.key}`, {}, 201);
       if (process.env.DAIRY_TEST_VERBOSE) console.log(s.key, r.log);
       assert.ok(r.log.length >= 2, s.key);

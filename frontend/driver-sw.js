@@ -1,5 +1,5 @@
 // หน้าคนขับเปิดได้เมื่อไม่มีสัญญาณ (ระบบขนส่งรวม ช่วง 5) — เก็บเฉพาะไฟล์หน้าเว็บนี้ ไม่เก็บข้อมูลงาน (ข้อมูลอยู่ใน IndexedDB ของเครื่อง)
-const CACHE = "agrolink-driver-v2";
+const CACHE = "agrolink-driver-v3";
 const FILES = ["driver-work.html", "css/style.css", "js/api.js", "js/driver-work.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith("agrolink-driver-") && x !== CACHE).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });

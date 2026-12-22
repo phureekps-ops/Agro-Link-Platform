@@ -56,7 +56,7 @@ admin.get('/dispatch/jobs/:id', wrap((req) => db(req, async (c) => {
   const h = await DP.history(c, req.params.id);
   let candidates = null;
   if (job.job_status === 'open' || job.backup_no) {
-    const j = await DP.withBackup(c, (await c.query(`SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day FROM procurement.transport_job WHERE job_id = $1`, [req.params.id])).rows[0]);
+    const j = await DP.withBackup(c, (await c.query(`SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day, ${DP.RIG} FROM procurement.transport_job WHERE job_id = $1`, [req.params.id])).rows[0]);
     const plan = h.run ? { start: h.run.plan_start_at, end: h.run.plan_end_at } : await DP.planOf(c, j);
     const profile = await DP.profileFor(c, j.cargo_type, h.run && h.run.profile_id);
     candidates = [];

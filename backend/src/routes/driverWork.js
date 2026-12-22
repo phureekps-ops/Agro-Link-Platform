@@ -6,6 +6,7 @@ const TT = require('../lib/tripTracking');
 const WP = require('../lib/workProof');
 const BK = require('../lib/backup');
 const MS = require('../lib/multiStop');
+const RG = require('../lib/rig');
 const TJ = require('./transportJobs').driverApi;
 const GB = require('./groupBuyShipment').driverApi;
 const { UUID_RE, fail, str, wrap, txn } = require('../lib/logisticsCommon');
@@ -13,7 +14,7 @@ const { UUID_RE, fail, str, wrap, txn } = require('../lib/logisticsCommon');
 /**
  * หน้าคนขับเดียวทุกงาน (ระบบขนส่งรวม ช่วง 5) · mount ที่ /driver-work · ไม่ต้องมีบัญชี — ส่งรหัสใน header X-Driver-Token
  *   GET  /          งานของคนขับ (งานเรียกรถ · ระบบจัดซื้อ · ประมูลรวมออเดอร์) พร้อมขั้นถัดไป
- *   POST /events    { events: [{ event_id, work_kind, work_id, kind: status|proof|incident|position, recorded_at, data }] } ≤ 50 รายการ
+ *   POST /events    { events: [{ event_id, work_kind, work_id, kind: status|proof|incident|position|drop, recorded_at, data }] } ≤ 50 รายการ
  *                   ส่งย้อนหลังได้ 48 ชั่วโมงเมื่อไม่มีสัญญาณ · event_id ซ้ำ = คืนผลเดิม ไม่เกิดรายการซ้ำ · ผลแยกรายการ
  * รหัสที่ใช้ได้: ลิงก์คนขับ dw_… (ทุกงานของคนขับ) · ลิงก์รายงานเดิมของงานเรียกรถ · ลิงก์รายเที่ยวเดิมของระบบจัดซื้อ dt_…
  */
@@ -50,11 +51,14 @@ async function resolve(token) {
 // ---------------------------------------------------------------- งานของคนขับ
 const loadJob = async (c, id, lock) => (await c.query(`SELECT ${TJ.JOB_COLS} FROM ${TJ.JOB_FROM} WHERE j.job_id = $1${lock ? ' FOR UPDATE OF j' : ''}`, [id])).rows[0];
 async function jobView(c, id) {
-  const j = await loadJob(c, id); const v = TJ.driverView(j, await TJ.events(c, id)); const m = await MS.one(c, id); const live = TJ.ACTIVE_DRIVER.includes(j.status);
+  const j = await loadJob(c, id); const v = TJ.driverView(j, await TJ.events(c, id)); const m = await MS.one(c, id); const live = TJ.ACTIVE_DRIVER.includes(j.status); const g = (await RG.view(c, [id])).get(id) || null; const parking = Boolean(g && g.mode === 'drop' && !g.dropped_at);
+  // ปลดหัวฝากลาน (ช่วง 7): จุดลานจบด้วยใบรับฝากที่ลานยืนยัน ไม่ใช่ปุ่มส่งถึง
+  const before = m ? m.stops.filter((s) => !MS.DONE.includes(s.status) && s.seq < m.stops.length).length : 0; const pend = g && g.transfer && g.transfer.status === 'pending' ? g.transfer : null;
+  const rig = g && { mode: g.mode, need: g.need, trailer: g.trailer && { no: g.trailer.no, type_th: g.trailer.type_th }, container: g.container && { no: g.container.no, type_th: g.container.type_th }, container_size: g.container_size, reefer: g.reefer, no_open: g.no_open, seal_no: g.seal_no, drop: g.drop, hooked: Boolean(g.hooked_at), dropped_at: g.dropped_at, transfer: g.transfer && { transfer_no: g.transfer.transfer_no, kind: g.transfer.kind, status: g.transfer.status, closed_reason: g.transfer.closed_reason }, returning: (await c.query('SELECT 1 FROM logistics.return_task WHERE return_job_id = $1 LIMIT 1', [id])).rowCount > 0, can_drop: parking && j.status === 'in_transit' && !pend && !before };
   // หลายจุด (ช่วง 6): จุดแรก = จุดรับของงาน · ที่อยู่และเบอร์เห็นเฉพาะระหว่างงาน
   const stops = m && m.stops.filter((s) => s.seq > 1 || !v.origin.handover).map((s) => ({ stop_id: s.stop_id, seq: s.seq, kind: s.kind, first: s.seq === 1, hub: Boolean(s.hub_id), status: s.status, name: s.name, province: s.province, ...(live && !MS.DONE.includes(s.status) ? { address: s.address, lat: s.lat, lng: s.lng, contact_name: s.contact_name, contact_phone: s.contact_phone } : {}), planned_arrival_at: s.eta_at || s.planned_at, due_to: s.due_to, received_by: s.received_by, left_plan: s.left_plan,
-    lots: s.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, owner_name: l.owner_name, planned: l.planned, good: l.good, damaged: l.damaged, rejected: l.rejected, missing: l.missing })), next: j.status !== 'in_transit' || MS.DONE.includes(s.status) || s.seq === 1 ? [] : s.kind === 'pickup' ? (s.status === 'pending' ? ['arrived', 'loaded'] : ['loaded']) : s.status === 'pending' ? ['arrived', 'delivered', 'failed'] : s.status === 'arrived' ? ['delivered', 'failed'] : ['delivered'] }));
-  return { kind: 'transport_job', id, ref_no: v.job_no, status: v.status, next: v.next && !(m && v.next === 'delivered') ? [{ status: v.next }] : [], multi: m ? { on_board: m.on_board, on_board_tons: m.on_board_tons, unit: m.unit, lots: m.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, quantity: l.quantity, on_board: l.on_board })) } : null, cargo: v.cargo_desc, tons: v.weight_tons, quantity: v.quantity, quantity_unit: v.quantity_unit, carrier_name: v.carrier_name, plate: v.vehicle && v.vehicle.license_plate, reefer: v.reefer, temp_min_c: v.temp_min_c, temp_max_c: v.temp_max_c,
+    lots: s.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, owner_name: l.owner_name, planned: l.planned, good: l.good, damaged: l.damaged, rejected: l.rejected, missing: l.missing })), next: j.status !== 'in_transit' || MS.DONE.includes(s.status) || s.seq === 1 ? [] : s.kind === 'pickup' ? (s.status === 'pending' ? ['arrived', 'loaded'] : ['loaded']) : s.status === 'pending' ? ['arrived', 'delivered', 'failed'] : s.status === 'arrived' ? ['delivered', 'failed'] : ['delivered'] })).map((s) => (parking && s.seq === m.stops.length ? { ...s, next: s.next.filter((x) => x === 'arrived') } : s));
+  return { kind: 'transport_job', id, ref_no: v.job_no, status: v.status, next: v.next && !((m || parking) && v.next === 'delivered') ? [{ status: v.next }] : [], rig, multi: m ? { on_board: m.on_board, on_board_tons: m.on_board_tons, unit: m.unit, lots: m.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, quantity: l.quantity, on_board: l.on_board })) } : null, cargo: v.cargo_desc, tons: v.weight_tons, quantity: v.quantity, quantity_unit: v.quantity_unit, carrier_name: v.carrier_name, plate: v.vehicle && v.vehicle.license_plate, reefer: v.reefer, temp_min_c: v.temp_min_c, temp_max_c: v.temp_max_c,
     plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, pickup_date: v.pickup_date, requirements: v.requirements, distance_km: v.distance_km, eta_at: v.eta_at, cash: v.cash, origin: v.origin, stops: stops || [{ ...v.destination, seq: 1 }], tracking: v.tracking, last_located_at: v.last_located_at, events: v.events };
 }
 async function tripView(c, id) {
@@ -161,7 +165,7 @@ async function handle(c, who, e) {
   const kind = str(e.work_kind); const id = str(e.work_id); const d = e.data && typeof e.data === 'object' ? e.data : {};
   if (!UUID_RE.test(str(e.event_id))) fail(400, 'invalid_event_id');
   if (!WP.KINDS.includes(kind) || !UUID_RE.test(id)) fail(404, 'work_not_assigned');
-  if (!['status', 'proof', 'incident', 'position'].includes(e.kind)) fail(400, 'invalid_event_kind');
+  if (!['status', 'proof', 'incident', 'position', 'drop'].includes(e.kind)) fail(400, 'invalid_event_kind');
   const t = new Date(e.recorded_at || Date.now());
   if (Number.isNaN(t.getTime()) || t.getTime() < Date.now() - BACK_MS) fail(409, 'event_too_old');
   const at = new Date(Math.min(t.getTime(), Date.now()));
@@ -173,7 +177,11 @@ async function handle(c, who, e) {
   const actor = who.driver_id ? `driver:${who.driver_id}` : 'driver_link';
   let r;
   if (e.kind === 'position') r = current ? await positions(c, kind, id, d, at) : { stored: 0, stopped: true };
-  else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor); } else if (e.kind === 'proof') {
+  else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor); } else if (e.kind === 'drop') {
+    if (!current) fail(409, 'work_handed_over'); if (kind !== 'transport_job') fail(409, 'not_a_drop_job');
+    const x = await RG.drop(c, await loadJob(c, id, true), d, { actor, at, eventId: e.event_id }); r = { transfer_no: x.transfer_no, transfer_status: x.status };
+    await c.query(`INSERT INTO procurement.transport_job_event (job_id, status, note, actor, created_at) VALUES ($1, 'custody_requested', $2, $3, $4)`, [id, x.transfer_no, actor, at]);
+  } else if (e.kind === 'proof') {
     if (kind === 'group_buy_trip' && d.stage === 'delivery' && !(await c.query('SELECT 1 FROM procurement.shipment_stop WHERE stop_id = $1 AND trip_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
     if (kind === 'transport_job' && d.stop_id && !(await c.query('SELECT 1 FROM logistics.work_stop WHERE stop_id = $1 AND job_id = $2', [UUID_RE.test(str(d.stop_id)) ? d.stop_id : null, id])).rowCount) fail(404, 'stop_not_found');
     r = await WP.saveProof(c, { kind, id, stop_id: d.stop_id, carrier_org_id: w.carrier_org_id, license_plate: w.plate, driver_name: w.driver_name }, d, { eventId: e.event_id, at, actor });
@@ -204,6 +212,7 @@ router.post('/events', wrap((req) => db(req, async (c) => {
     // eslint-disable-next-line no-await-in-loop
     try { results.push({ event_id: e && e.event_id, ok: true, ...(await txn(c, () => handle(c, req.who, e || {}))) }); } catch (err) {
       if (!err.body) throw err;   // ระบบขัดข้อง: มือถือเก็บรายการไว้ส่งใหม่
+      if (['equipment_mismatch', 'seal_mismatch'].includes(err.body.error)) await txn(c, () => RG.reportMismatch(c, e.work_id, err, { actor: req.who.driver_id ? `driver:${req.who.driver_id}` : 'driver_link', at: new Date(Math.min(new Date(e.recorded_at || Date.now()).getTime(), Date.now())) })); // eslint-disable-line no-await-in-loop
       results.push({ event_id: e && e.event_id, ok: false, status_code: err.status, ...err.body });
     }
   }

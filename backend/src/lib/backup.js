@@ -15,7 +15,7 @@ const MS = require('./multiStop');
 const { httpErr } = require('./fleetBooking');
 
 const CODE_TH = { no_show: 'รถไม่มารับสินค้า', carrier_cancelled: 'ผู้ขนส่งแจ้งไม่ไปรับ', driver_unavailable: 'คนขับไม่พร้อม', breakdown: 'รถเสีย', late: 'รถมาช้ากว่ากำหนด', over_capacity: 'ความจุไม่พอ', cargo_not_allowed: 'รถบรรทุกสินค้านี้ไม่ได้',
-  accident: 'อุบัติเหตุ', temperature: 'อุณหภูมิผิดช่วง', seal: 'ซีลขาด/ไม่ตรง', quantity_mismatch: 'จำนวนไม่ตรง/สินค้าเสียหาย', delivery_failed: 'ส่งสินค้าไม่ได้', other: 'อื่น ๆ' };
+  accident: 'อุบัติเหตุ', temperature: 'อุณหภูมิผิดช่วง', seal: 'ซีลขาด/ไม่ตรง', quantity_mismatch: 'จำนวนไม่ตรง/สินค้าเสียหาย', delivery_failed: 'ส่งสินค้าไม่ได้', equipment_mismatch: 'เลขหัวลาก/หาง/ตู้ไม่ตรงใบงาน', custody_refused: 'ลานไม่รับฝาก', other: 'อื่น ๆ' };
 const ACTIVE = ['assigned', 'picked_up', 'in_transit'];
 const r2 = (x) => Math.round(x * 100) / 100;
 const str = (v) => String(v ?? '').trim();

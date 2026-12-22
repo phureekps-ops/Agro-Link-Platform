@@ -145,7 +145,7 @@ async function legs(c, stops) {
 const conflicts = async (c) => (await c.query('SELECT cargo_a, cargo_b, reason FROM logistics.cargo_conflict WHERE active')).rows;
 const hm = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** เงื่อนไขขึ้นรถคันเดียวกัน (M10): ความจุ · สินค้าเข้ากันได้ · อุณหภูมิ · เวลา · เส้นทาง (เมื่อรวมงาน) · แยกล็อตตามผู้ซื้อ */
-async function checks(c, plan, { vehicleClass, start, cfg, road, detour }) {
+async function checks(c, plan, { vehicleClass, start, cfg, road, detour, cold: coldRig }) {
   const L = loads(plan); const max = Math.max(...L.map((x) => x.tons)); const cap = CLASS_TONS[baseClass(vehicleClass)]; const out = [];
   out.push({ code: 'capacity', ok: max <= cap, detail: `น้ำหนักบนรถสูงสุด ${max.toLocaleString('th-TH')} ตัน (${FP.VEHICLE_TH[vehicleClass]} วางแผนได้ ${cap} ตัน)`, max_tons: max, limit_tons: cap });
   const types = [...new Set(plan.lots.map((l) => l.cargo_type))]; const hit = (await conflicts(c)).filter((x) => types.includes(x.cargo_a) && types.includes(x.cargo_b));
@@ -153,7 +153,7 @@ async function checks(c, plan, { vehicleClass, start, cfg, road, detour }) {
   const cold = plan.lots.filter((l) => l.temp_min_c !== null); const lo = Math.max(...cold.map((l) => l.temp_min_c)); const hi = Math.min(...cold.map((l) => l.temp_max_c)); let temp = 'ไม่ต้องควบคุมอุณหภูมิ'; let tempOk = true;
   if (cold.length) {
     temp = `ช่วงร่วม ${lo} ถึง ${hi} °C`;
-    if (lo > hi) { tempOk = false; temp = `ช่วงอุณหภูมิไม่ตรงกัน: ${cold.map((l) => `${l.product} ${l.temp_min_c}–${l.temp_max_c} °C`).join(' · ')}`; } else if (!/_reefer$/.test(vehicleClass)) { tempOk = false; temp += ' — ต้องใช้รถตู้เย็น'; } else if (hi < 0 && plan.lots.some((l) => l.temp_min_c === null && l.cargo_type !== 'frozen')) { tempOk = false; temp += ' — มีสินค้าที่ไม่แช่แข็งปนอยู่'; }
+    if (lo > hi) { tempOk = false; temp = `ช่วงอุณหภูมิไม่ตรงกัน: ${cold.map((l) => `${l.product} ${l.temp_min_c}–${l.temp_max_c} °C`).join(' · ')}`; } else if (!coldRig && !/_reefer$/.test(vehicleClass)) { tempOk = false; temp += ' — ต้องใช้รถตู้เย็น'; } else if (hi < 0 && plan.lots.some((l) => l.temp_min_c === null && l.cargo_type !== 'frozen')) { tempOk = false; temp += ' — มีสินค้าที่ไม่แช่แข็งปนอยู่'; }
   }
   out.push({ code: 'temperature', ok: tempOk, detail: temp, min_c: cold.length && lo <= hi ? lo : null, max_c: cold.length && lo <= hi ? hi : null });
   let t = start.getTime(); const at = [];
@@ -177,7 +177,7 @@ async function preview(c, plan0, o) {
   if (!FP.VEHICLE_CLASSES.includes(str(o.vehicle_class))) bad('vehicle_class');
   if (!DATE_RE.test(str(o.pickup_date))) bad('pickup_date'); const tf = str(o.pickup_time_from) || '08:00'; if (!TIME_RE.test(tf)) bad('pickup_time_from');
   const cfg = await settings(c); const plan = o.optimize ? await arrange(plan0, { keepFirst: o.keepFirst !== false }) : plan0;
-  const road = await legs(c, plan.stops); const x = await checks(c, plan, { vehicleClass: o.vehicle_class, start: FB.bkk(o.pickup_date, tf), cfg, road, detour: o.detour });
+  const road = await legs(c, plan.stops); const x = await checks(c, plan, { vehicleClass: o.vehicle_class, start: FB.bkk(o.pickup_date, tf), cfg, road, detour: o.detour, cold: Boolean(o.rig && o.rig.reefer === true) });
   const { lines, q } = await price(c, { vehicleClass: o.vehicle_class, km: road.km, tons: x.max, stops: plan.stops.length, surcharges: o.surcharges });
   plan.stops.forEach((s, i) => { Object.assign(s, { leg_km: road.legs[i].km, leg_min: road.legs[i].min, planned_at: x.at[i] }); });
   return { plan, checks: x.checks, ok: x.checks.every((k) => k.ok), distance_km: road.km, duration_min: Math.round((road.min + Math.max(0, plan.stops.length - 2) * cfg.stop_minutes) * 10) / 10, drive_min: road.min, source: road.source, max_tons: x.max, temp: x.temp, surcharges: lines, quote: q,

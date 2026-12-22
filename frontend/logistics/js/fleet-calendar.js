@@ -42,9 +42,9 @@
       background:${color}; opacity:${b.status === "done" ? 0.45 : 1}; color:#fff; border:${b.overdue ? "2px solid #b42318" : "0"}; ${SEL === b.booking_id ? "outline:3px solid #f59e0b;" : ""} border-radius:5px; font-size:11.5px; line-height:1; padding:0 5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:left; cursor:pointer;">${esc(text)}</button>`;
   }
   function grid() {
-    const list = mode === "vehicle" ? DATA.vehicles : DATA.drivers;
+    const rig = mode === "equipment"; const list = rig ? DATA.equipment || [] : mode === "vehicle" ? DATA.vehicles : DATA.drivers;
     const active = list.filter((r) => r.status === "active");
-    if (!active.length) return `<div class="empty-state">ยังไม่มี${mode === "vehicle" ? "รถ" : "คนขับ"}ที่ใช้งานอยู่ — เพิ่มที่เมนู "🚛 ทะเบียนรถบรรทุก/รถพ่วง"</div>`;
+    if (!active.length) return rig ? '<div class="empty-state">ยังไม่มีหางหรือตู้ — เพิ่มที่เมนู "🧰 หาง ตู้ และการคืน"</div>' : `<div class="empty-state">ยังไม่มี${mode === "vehicle" ? "รถ" : "คนขับ"}ที่ใช้งานอยู่ — เพิ่มที่เมนู "🚛 ทะเบียนรถบรรทุก/รถพ่วง"</div>`;
     const cols = Array.from({ length: days }, (_, i) => addDays(from, i));
     const now = (Date.now() - t0()) / (days * 864e5);
     const hours = days === 1 ? [0, 3, 6, 9, 12, 15, 18, 21] : null;
@@ -52,18 +52,18 @@
       : `<div style="flex:1; padding:6px 4px; border-left:1px solid var(--gray-300); font-size:12px; ${c === today() ? "background:var(--green-100); font-weight:700;" : ""}">${new Date(`${c}T00:00:00Z`).toLocaleDateString("th-TH", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })}</div>`)).join("");
     const n = (hours || cols).length;
     const rows = active.map((r) => {
-      const id = mode === "vehicle" ? r.carrier_vehicle_id : r.driver_id;
-      const bs = DATA.bookings.filter((b) => b.resource === mode && b.resource_id === id);
+      const id = rig ? r.equipment_id : mode === "vehicle" ? r.carrier_vehicle_id : r.driver_id;
+      const bs = DATA.bookings.filter((b) => b.resource === (rig ? r.kind : mode) && b.resource_id === id);
       const [rl, rc] = REVIEW[r.review_status] || [r.review_status, ""];
       return `<div style="display:flex; border-top:1px solid var(--gray-300);">
         <div style="width:170px; flex:none; padding:5px 8px; position:sticky; left:0; background:#fff; z-index:2; border-right:1px solid var(--gray-300);">
-          <div style="font-weight:700; font-size:13px;">${esc(mode === "vehicle" ? r.license_plate : r.full_name)}</div>
-          <button type="button" data-fc-docs="${esc(id)}" class="badge ${rc}" style="border:0; cursor:pointer;" title="ดูเอกสารและส่งตรวจ">${esc(rl)}</button></div>
+          <div style="font-weight:700; font-size:13px;">${esc(rig ? r.registry_no : mode === "vehicle" ? r.license_plate : r.full_name)}</div>
+          ${rig ? `<span class="muted" style="font-size:12px;">${r.kind === "trailer" ? "หาง" : "ตู้"}${r.size ? ` ${esc(r.size)}` : ""}${r.is_reefer ? " ❄️" : ""}</span>` : `<button type="button" data-fc-docs="${esc(id)}" class="badge ${rc}" style="border:0; cursor:pointer;" title="ดูเอกสารและส่งตรวจ">${esc(rl)}</button>`}</div>
         <div style="flex:1; position:relative; min-height:42px; background:repeating-linear-gradient(90deg, var(--gray-300) 0 1px, transparent 1px calc(100% / ${n}));">
           ${now > 0 && now < 1 ? `<div style="position:absolute; top:0; bottom:0; left:${(now * 100).toFixed(3)}%; width:2px; background:#b42318; opacity:.6;"></div>` : ""}${bs.map(bar).join("")}</div></div>`;
     }).join("");
     return `<div style="overflow-x:auto; border:1px solid var(--gray-300); border-radius:8px; background:#fff;"><div style="min-width:${days === 1 ? 900 : Math.max(760, 170 + days * 105)}px;">
-      <div style="display:flex;"><div style="width:170px; flex:none; padding:6px 8px; font-size:12px; font-weight:700; position:sticky; left:0; background:#fff; z-index:2; border-right:1px solid var(--gray-300);">${mode === "vehicle" ? "รถ" : "คนขับ"}</div>${head}</div>${rows}</div></div>`;
+      <div style="display:flex;"><div style="width:170px; flex:none; padding:6px 8px; font-size:12px; font-weight:700; position:sticky; left:0; background:#fff; z-index:2; border-right:1px solid var(--gray-300);">${rig ? "หาง/ตู้" : mode === "vehicle" ? "รถ" : "คนขับ"}</div>${head}</div>${rows}</div></div>`;
   }
   const planInputs = (key, a, b) => `<label style="font-size:13px;">เริ่ม <input type="datetime-local" data-fc-start="${esc(key)}" value="${F.toInput(a)}"></label>
       <label style="font-size:13px;">จบ <input type="datetime-local" data-fc-end="${esc(key)}" value="${F.toInput(b)}"></label>`;
@@ -117,7 +117,7 @@
         <button type="button" class="btn btn-ghost btn-sm" data-fc-nav="-1" aria-label="ก่อนหน้า">◀</button><button type="button" class="btn btn-ghost btn-sm" data-fc-nav="0">วันนี้</button><button type="button" class="btn btn-ghost btn-sm" data-fc-nav="1" aria-label="ถัดไป">▶</button>
         <input type="date" id="fcFrom" aria-label="เริ่มวันที่" value="${from}" style="max-width:160px;">
         <select id="fcDays" aria-label="ช่วงที่แสดง" style="max-width:120px;">${[[1, "1 วัน"], [7, "7 วัน"], [14, "14 วัน"]].map(([v, l]) => `<option value="${v}"${v === days ? " selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="fcMode" aria-label="แสดงตาม" style="max-width:150px;"><option value="vehicle"${mode === "vehicle" ? " selected" : ""}>ตามรถ</option><option value="driver"${mode === "driver" ? " selected" : ""}>ตามคนขับ</option></select></div>
+        <select id="fcMode" aria-label="แสดงตาม" style="max-width:150px;"><option value="vehicle"${mode === "vehicle" ? " selected" : ""}>ตามรถ</option><option value="driver"${mode === "driver" ? " selected" : ""}>ตามคนขับ</option><option value="equipment"${mode === "equipment" ? " selected" : ""}>ตามหาง/ตู้</option></select></div>
       <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12px; margin-bottom:8px;">${Object.values(KIND).map(([l, c]) => `<span><span style="display:inline-block; width:11px; height:11px; border-radius:2px; background:${c}; vertical-align:-1px;"></span> ${l}</span>`).join("")}</div>
       ${grid()}${detail()}${docsPanel()}
       <details class="panel" style="margin-top:12px;"><summary style="cursor:pointer; font-weight:700;">➕ เพิ่มช่วงไม่ว่าง (ซ่อมบำรุง · ลางาน)</summary>

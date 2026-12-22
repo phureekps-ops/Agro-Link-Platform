@@ -78,6 +78,7 @@
           <div class="logistics-nav-group-title">จัดการกองรถ</div>
           <button type="button" class="logistics-nav-item" data-page="fleet-calendar">🗓️ ปฏิทินรถและคนขับ</button>
           <button type="button" class="logistics-nav-item" data-page="fleet">🚛 ทะเบียนรถบรรทุก/รถพ่วง</button>
+          <button type="button" class="logistics-nav-item" data-page="equipment">🧰 หาง ตู้ และการคืน</button>
           <button type="button" class="logistics-nav-item" data-page="service-area">🗺️ พื้นที่ให้บริการ</button>
           <button type="button" class="logistics-nav-item" data-page="performance">📈 ผลงานแยกเส้นทาง</button>
           <button type="button" class="logistics-nav-item" data-page="team">👥 ทีมพนักงาน</button>
@@ -162,6 +163,13 @@
         <div class="section-title">🔔 งานที่เสนอถึงฉัน</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">งานราคาระบบที่ระบบเลือกรถของท่านก่อนเปิดให้รายอื่น — ตอบภายในเวลาที่แสดง ไม่ตอบ = เสนอรายถัดไป · รับงาน = ได้งานและจองเวลารถทันที</p>
         <div id="jobOffers"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="equipment" style="display:none;">
+        <div class="section-title">🧰 หาง ตู้ และการคืน</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">หัวลากอยู่ในทะเบียนรถ (ลักษณะตัวถัง “หัวลาก”) · หางและตู้ลงทะเบียนที่นี่ แล้วจับคู่ตอนจัดรถให้งาน — ชิ้นใดติดงาน ระบบไม่จองทั้งชุด · ตู้และหางที่ต้องคืนอยู่ในรายการจนกว่าจะมีใบรับคืน</p>
+        <div id="rigReturns"></div>
+        <div id="rigEquipment"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="hub" style="display:none;">
@@ -269,8 +277,12 @@
         <label for="vehicleBodySelect">ลักษณะตัวถัง</label>
         <select id="vehicleBodySelect">
           <option value="">ไม่ระบุ</option><option value="open">กระบะเปิด</option><option value="cage">รถคอก</option><option value="box">ตู้ทึบ</option><option value="reefer">ตู้เย็น</option>
-          <option value="flatbed">พื้นเรียบ</option><option value="tank">ถังของเหลว</option><option value="dump">ดัมพ์</option><option value="container">หางบรรทุกตู้คอนเทนเนอร์</option><option value="other">อื่น ๆ</option>
+          <option value="flatbed">พื้นเรียบ</option><option value="tank">ถังของเหลว</option><option value="dump">ดัมพ์</option><option value="container">หางบรรทุกตู้คอนเทนเนอร์</option><option value="tractor">หัวลาก (แยกหาง/ตู้)</option><option value="other">อื่น ๆ</option>
         </select>
+      </div>
+      <div class="field" id="vehicleCouplingField" style="display:none;">
+        <label for="vehicleCouplingSelect">ขนาดสลักพ่วงของหัวลาก</label>
+        <select id="vehicleCouplingSelect"><option value="">ไม่ระบุ</option><option value="2">2 นิ้ว</option><option value="3.5">3.5 นิ้ว</option></select>
       </div>
       <div class="field">
         <label for="vehicleVolumeInput">ปริมาตรบรรทุก (ลบ.ม.)</label>
@@ -496,6 +508,7 @@
   <script src="js/fleet-calendar.js"></script>
   <script src="../js/transport-file.js"></script>
   <script src="../js/multi-stop.js"></script>
+  <script src="../js/rig-ui.js"></script>
   <script src="../js/hub-ui.js"></script>
   <script>
     // ศูนย์รับส่งสินค้า (ระบบขนส่งรวม ช่วง 6) — บัญชีองค์กรและเจ้าหน้าที่ศูนย์
@@ -503,6 +516,16 @@
       const h = AgroLinkHub.mount(document.getElementById("logisticsHub"), { api: AgroLinkLogisticsAPI, toast });
       document.addEventListener("logistics-staff", () => h.staff(true));
       document.querySelectorAll('[data-page="hub"]').forEach((b) => b.addEventListener("click", () => h.home()));
+    }());
+  </script>
+  <script>
+    // หาง ตู้ และการคืน (ระบบขนส่งรวม ช่วง 7)
+    (function () {
+      let r = null; let q = null; const cfg = { api: AgroLinkLogisticsAPI, toast };
+      document.querySelectorAll('[data-page="equipment"]').forEach((b) => b.addEventListener("click", () => {
+        if (r) { r.load(); q.load(); return; }
+        r = AgroLinkRig.returns(document.getElementById("rigReturns"), { ...cfg, onChange: () => q && q.load() }); q = AgroLinkRig.equipment(document.getElementById("rigEquipment"), cfg);
+      }));
     }());
   </script>
   <script src="js/transport-jobs.js"></script>

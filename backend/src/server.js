@@ -288,6 +288,8 @@ app.use('/transport-network', require('./routes/transportBackup'));
 app.use('/transport-network', require('./routes/hub').open);
 app.use('/hub', require('./routes/hub').owner);
 app.use('/admin/hubs', require('./routes/hub').admin);
+app.use('/transport-network', require('./routes/rig'));   // หาง ตู้ และภาระคืน (LG7)
+app.use('/admin/returns', require('./routes/rig').admin);
 app.use('/transport-network', require('./routes/transportJobs'));
 app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
