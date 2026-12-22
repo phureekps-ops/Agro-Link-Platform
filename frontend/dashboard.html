@@ -12,11 +12,9 @@
      สมาชิกภาพ/คะแนน/แปลง/สัญญา/สินเชื่อ/แจ้งเตือน) — same structure as
      coop/dashboard.html's .coop-shell/.coop-sidebar/.coop-nav-item pattern
      (พอร์ทัลสหกรณ์), requested by the user so this page reads the same
-     way. The header above (portal-switcher links to marketplace.html/
-     machinery-marketplace.html/rfq.html/ฯลฯ, farmer name, logout) is
-     UNCHANGED — those are separate full pages, not merged into this SPA,
-     so they still need their own top-level links rather than becoming
-     sidebar tabs. UI-only below: does not change any data-loading logic —
+     way. Links to separate full pages (marketplace.html/rfq.html/ฯลฯ)
+     sit in the "บริการ" groups at the bottom of the sidebar; the header
+     keeps only the farmer name and logout. UI-only below: does not change any data-loading logic —
      every section still loads its own data on page load exactly as
      before (see js/dashboard.js's init()), these classes/JS only show/
      hide which section is currently on screen. */
@@ -37,6 +35,17 @@
   }
   .farmer-nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
   .farmer-nav-item.active { background: rgba(255,255,255,0.16); color: #fff; font-weight: 600; }
+  .farmer-menu-btn { display: none; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; background: rgba(255,255,255,0.12); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  a.farmer-nav-item { text-decoration: none; box-sizing: border-box; }
+  .farmer-services { border-top: 1px solid rgba(255,255,255,0.15); padding-top: 14px; }
+  .farmer-services-title { font-size: 11px; letter-spacing: 0.04em; color: rgba(255,255,255,0.65); padding: 0 10px 6px; }
+  .farmer-svc { margin-bottom: 4px; }
+  .farmer-svc summary { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
+  .farmer-svc summary::-webkit-details-marker { display: none; }
+  .farmer-svc summary:hover { background: rgba(255,255,255,0.08); }
+  .farmer-svc summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid rgba(255,255,255,0.7); border-bottom: 2px solid rgba(255,255,255,0.7); transform: rotate(-45deg); }
+  .farmer-svc[open] summary::after { transform: rotate(45deg); }
+  .farmer-svc .farmer-nav-item { padding-left: 20px; }
   .farmer-main { flex: 1; min-width: 0; }
   /* แพ็กเกจ ฟรี/Pro/Max (js/farmer-plan.js · grant_farmer_plans.sql) */
   .fp-tag { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px; background: rgba(255,255,255,0.16); color: #fff; white-space: nowrap; }
@@ -56,10 +65,12 @@
   .farmer-breadcrumb-sep { opacity: 0.5; margin: 0 6px; }
   @media (max-width: 860px) {
     .farmer-shell { flex-direction: column; }
-    .farmer-sidebar { width: 100%; flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 14px; }
-    .farmer-nav { display: flex; flex-wrap: wrap; gap: 4px; }
-    .farmer-nav-group { margin-bottom: 0; display: flex; align-items: center; gap: 4px; }
-    .farmer-nav-group-title { display: none; }
+    /* มือถือ: เมนูพับอยู่หลังปุ่มเดียว เลือกหน้าแล้วพับเอง เนื้อหาจึงอยู่บนจอทันที */
+    .farmer-sidebar { width: 100%; flex: 0 0 auto; padding: 10px 14px; }
+    .farmer-menu-btn { display: flex; }
+    .farmer-nav { display: none; padding-top: 12px; }
+    .farmer-nav.open { display: block; }
+    .farmer-nav-item { padding: 11px 10px; font-size: 15px; }
   }
 </style>
 </head>
@@ -68,27 +79,14 @@
     <div class="brand"><span>🌾</span><span>AgroLink Platform — พอร์ทัลเกษตรกร</span></div>
     <div class="who">
       <span class="name" id="farmerName">กำลังโหลด…</span>
-      <a href="marketplace.html" class="logout-btn" style="text-decoration:none;">ตลาดสินค้า</a>
-      <a href="machinery-marketplace.html" class="logout-btn" style="text-decoration:none;">เช่า/จองบริการเครื่องจักรกล</a>
-      <a href="transport-request.html" class="logout-btn" style="text-decoration:none;">🚚 เรียกรถขนส่ง</a>
-      <a href="rice-prices.html" class="logout-btn" style="text-decoration:none;">เปรียบเทียบราคารับซื้อข้าว</a>
-      <a href="buy-campaigns.html" class="logout-btn" style="text-decoration:none;">⚡ ประกาศรับซื้อด่วน</a>
-      <a href="fertilizer-calculator.html" class="logout-btn" style="text-decoration:none;">คำนวณสูตรปุ๋ย</a>
-      <a href="fertilizer-mixing-marketplace.html" class="logout-btn" style="text-decoration:none;">บริการผสมปุ๋ยสั่งตัด</a>
-      <a href="fertilizer-mixing-group.html" class="logout-btn" style="text-decoration:none;">รวมกลุ่มสั่งซื้อปุ๋ย</a>
-      <a href="carbon-credit.html" class="logout-btn" style="text-decoration:none;">ยืนยันข้าวคาร์บอนต่ำ (AWD)</a>
-      <a href="rfq.html" class="logout-btn" style="text-decoration:none;">ตลาดขอใบเสนอราคา (RFQ)</a>
-      <a href="shrimp-auction-farmer.html" class="logout-btn" style="text-decoration:none;">🦐 Auction Place (ประมูลราคาเพิ่ม)</a>
-      <a href="cage-farm.html" class="logout-btn" style="text-decoration:none;">🐟 ฟาร์ม/กระชังเลี้ยงปลา</a>
-      <a href="mushroom-member.html" class="logout-btn" style="text-decoration:none;">🍄 เห็ดฟางของฉัน</a>
-      <a href="dairy-member.html" class="logout-btn" style="text-decoration:none;">🐄 โคนมของฉัน</a>
       <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
     </div>
   </header>
 
   <div class="farmer-shell">
     <aside class="farmer-sidebar">
-      <nav class="farmer-nav">
+      <button type="button" class="farmer-menu-btn" id="farmerMenuBtn" aria-expanded="false" aria-controls="farmerNav">☰ เมนูและบริการ</button>
+      <nav class="farmer-nav" id="farmerNav">
         <div class="farmer-nav-group">
           <div class="farmer-nav-group-title">ภาพรวม</div>
           <button type="button" class="farmer-nav-item active" data-page="overview">📊 ภาพรวมบัญชี</button>
@@ -125,6 +123,36 @@
         <div class="farmer-nav-group">
           <div class="farmer-nav-group-title">การแจ้งเตือน</div>
           <button type="button" class="farmer-nav-item" data-page="notifications">🔔 แจ้งเตือนที่ยังไม่อ่าน</button>
+        </div>
+        <!-- บริการ (หน้าแยก) — แยกกลุ่มตามเรื่อง อยู่นอกกลุ่มแพ็กเกจที่ js/farmer-plan.js จัดให้ -->
+        <div class="farmer-services" id="farmerServices">
+          <div class="farmer-services-title">บริการ</div>
+          <details class="farmer-svc" name="farmer-svc" data-svc="soil" open>
+            <summary>🧪 ดินและปุ๋ย</summary>
+            <a class="farmer-nav-item" href="fertilizer-calculator.html">🧮 คำนวณสูตรปุ๋ย</a>
+            <a class="farmer-nav-item" href="fertilizer-mixing-marketplace.html">⚗️ บริการผสมปุ๋ยสั่งตัด</a>
+            <a class="farmer-nav-item" href="fertilizer-mixing-group.html">👥 รวมกลุ่มสั่งซื้อปุ๋ย</a>
+          </details>
+          <details class="farmer-svc" name="farmer-svc" data-svc="trade">
+            <summary>🛒 ซื้อขายสินค้า</summary>
+            <a class="farmer-nav-item" href="marketplace.html">🏪 ตลาดสินค้า</a>
+            <a class="farmer-nav-item" href="buy-campaigns.html">⚡ ประกาศรับซื้อด่วน</a>
+            <a class="farmer-nav-item" href="rice-prices.html">💰 เปรียบเทียบราคารับซื้อข้าว</a>
+            <a class="farmer-nav-item" href="rfq.html">📢 ตลาดขอใบเสนอราคา (RFQ)</a>
+            <a class="farmer-nav-item" href="shrimp-auction-farmer.html">🦐 Auction Place (ประมูลราคาเพิ่ม)</a>
+          </details>
+          <details class="farmer-svc" name="farmer-svc" data-svc="machine">
+            <summary>🚚 เครื่องจักรและขนส่ง</summary>
+            <a class="farmer-nav-item" href="machinery-marketplace.html">🚜 เช่า/จองบริการเครื่องจักรกล</a>
+            <a class="farmer-nav-item" href="transport-request.html">🚚 เรียกรถขนส่ง</a>
+          </details>
+          <details class="farmer-svc" name="farmer-svc" data-svc="farm">
+            <summary>🐟 ฟาร์มเฉพาะทาง</summary>
+            <a class="farmer-nav-item" href="carbon-credit.html">🌱 ยืนยันข้าวคาร์บอนต่ำ (AWD)</a>
+            <a class="farmer-nav-item" href="cage-farm.html">🐟 ฟาร์ม/กระชังเลี้ยงปลา</a>
+            <a class="farmer-nav-item" href="mushroom-member.html">🍄 เห็ดฟางของฉัน</a>
+            <a class="farmer-nav-item" href="dairy-member.html">🐄 โคนมของฉัน</a>
+          </details>
         </div>
       </nav>
     </aside>
@@ -305,6 +333,22 @@
   <script src="js/api.js"></script>
   <script src="js/membership-picker.js"></script>
   <script src="js/dashboard.js"></script>
+  <script>
+    // กลุ่มบริการ: เปิดทีละกลุ่ม และจำกลุ่มล่าสุดในเบราว์เซอร์นี้
+    (function () {
+      const KEY = "agrolink_farmer_svc_open"; const list = [...document.querySelectorAll(".farmer-svc")];
+      try { const k = localStorage.getItem(KEY); if (k !== null) list.forEach((d) => { d.open = d.dataset.svc === k; }); } catch { /* ใช้ค่าเริ่มต้น */ }
+      list.forEach((d) => d.querySelector("summary").addEventListener("click", () => {
+        const opening = !d.open; if (opening) list.forEach((x) => { if (x !== d) x.open = false; });
+        try { localStorage.setItem(KEY, opening ? d.dataset.svc : ""); } catch { /* ไม่จำก็ใช้งานได้ */ }
+      }));
+      // มือถือ: เปิด/ปิดเมนู
+      const btn = document.getElementById("farmerMenuBtn"); const nav = document.getElementById("farmerNav");
+      const menu = (on) => { nav.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); btn.textContent = on ? "✕ ปิดเมนู" : "☰ เมนูและบริการ"; };
+      btn.addEventListener("click", () => menu(!nav.classList.contains("open")));
+      document.addEventListener("click", (e) => { if (e.target.closest(".farmer-nav .farmer-nav-item")) menu(false); }, true); // ก่อน js/farmer-plan.js ที่หยุดเหตุการณ์ของเมนูที่ล็อก
+    }());
+  </script>
   <script src="js/farmer-plan.js"></script>
   <script src="js/farmer-fertilizer.js"></script>
   <script src="js/support-widget.js"></script>
