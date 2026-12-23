@@ -60,6 +60,10 @@ const branchList = async (c, me, x) => (await c.query(
           (SELECT count(*)::int FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE s.branch_id = b.branch_id AND m.status = 'Active') AS staff
      FROM market.branch b WHERE b.org_id = $1 AND b.kind = 'shop' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
 
+const USES = `SELECT EXISTS (SELECT 1 FROM market.ship_group_member WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.ship_round WHERE owner_org_id = $1) AS rounds, EXISTS (SELECT 1 FROM market.tail WHERE org_id = $1) AS tails,
+  EXISTS (SELECT 1 FROM market.plan WHERE seller_org_id = $1) OR EXISTS (SELECT 1 FROM market.slot s JOIN market.branch b USING (branch_id) WHERE b.org_id = $1) OR EXISTS (SELECT 1 FROM market.tank_type WHERE org_id = $1) AS water,
+  EXISTS (SELECT 1 FROM market.tech WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.unit WHERE org_id = $1) AS service, EXISTS (SELECT 1 FROM market.recall WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.lot l JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND l.status = 'hold') AS quality,
+  EXISTS (SELECT 1 FROM market.fuel_permit f WHERE f.org_id = $1) AS fuel, EXISTS (SELECT 1 FROM market.rfq_bid WHERE org_id = $1) AS rfqs`;
 router.get('/me', read(async (c, me, x, req) => {
   const branches = await branchList(c, me, x);
   const cats = (await c.query(
@@ -78,6 +82,8 @@ router.get('/me', read(async (c, me, x, req) => {
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
     rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
+    // เมนูของร้านแสดงตามหมวดที่ขาย และส่วนที่เคยใช้งานแล้ว
+    sells: (await c.query(`SELECT DISTINCT category_code FROM market.product WHERE org_id = $1 AND status <> 'archived'`, [me])).rows.map((r) => r.category_code), uses: (await c.query(USES, [me])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
 }));
 

@@ -124,6 +124,7 @@ document.getElementById("serviceRegionsSaveBtn").addEventListener("click", async
  */
 function showKybPendingNotice(orgName, kybStatus) {
   document.getElementById("orgName").textContent = orgName || "-";
+  window.AgroLinkSideNav.gate();
   const statusLabel = kybStatus === "Rejected" ? "ถูกปฏิเสธ" : "รอตรวจสอบ (KYB)";
   document.getElementById("mainContainer").innerHTML = `
     <div class="empty-state" style="padding:60px 24px;">
@@ -147,6 +148,7 @@ function showKybPendingNotice(orgName, kybStatus) {
  */
 function showRolePendingNotice(orgName, roleStatus) {
   document.getElementById("orgName").textContent = orgName || "-";
+  window.AgroLinkSideNav.gate();
   const body = !roleStatus
     ? {
         title: "องค์กรของท่านยังไม่มีบทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต",

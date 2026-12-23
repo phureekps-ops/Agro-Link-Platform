@@ -8,15 +8,23 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
 <link rel="stylesheet" href="../css/market.css" />
+<link rel="stylesheet" href="../css/seller-side.css" />
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🌱</span><div><strong>ร้านในตลาดใหม่</strong><small class="sl-sub">พอร์ทัลผู้ขาย AgroLink</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="mkTabs">☰ เมนู</button></div>
+    <nav class="sl-nav" id="mkTabs" aria-label="เมนูร้านค้า"></nav>
+    <div class="sl-foot"><a href="dashboard.html" class="sl-item" id="backLink">← พอร์ทัลผู้จำหน่าย</a></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🌱</span><span>ร้านในตลาดใหม่</span></div>
+    <div class="brand"><span id="slCrumb">ร้านในตลาดใหม่</span></div>
     <div class="who"><span class="name" id="orgName">กำลังโหลด…</span>
-      <a href="dashboard.html" class="logout-btn" id="backLink" style="text-decoration:none;">กลับพอร์ทัลผู้จำหน่าย</a>
       <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
-  <div class="container"><nav class="mk-tabs" id="mkTabs" aria-label="เมนูร้านค้า"></nav><main id="mkMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="container"><main id="mkMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  </div></div>
   <div class="toast" id="toast"></div>
   <script src="../js/provinces.js"></script>
   <script src="js/api.js"></script>
@@ -38,6 +46,7 @@
   <script src="js/market-service.js"></script>
   <script src="js/market-fuel.js"></script>
   <script src="js/market-ai.js"></script>
+  <script src="js/side-nav.js"></script>
   <script src="js/market.js"></script>
 </body>
 </html>

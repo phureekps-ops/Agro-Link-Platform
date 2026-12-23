@@ -29,27 +29,23 @@
   function show(key) {
     page = key;
     document.querySelectorAll("[data-sp-page]").forEach((el) => { el.style.display = el.dataset.spPage === key ? "" : "none"; });
-    nav.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === key));
+    renderNav();
     window.scrollTo(0, 0);
   }
 
+  const names = { plan: "แพ็กเกจของฉัน", ...Object.fromEntries(FIXED.map(([k, l]) => [k, l.replace(/^\S+ /, "")])) };
   function renderNav() {
-    const feats = data ? data.features : [];
-    const tab = (key, label, f) => {
+    const feats = data ? data.features : []; feats.forEach((f) => { names[f.page] = f.label; });
+    const tab = (key, label, f, extra = "") => {
       const lock = f && f.access !== "full";
       const tag = lock ? `<span class="sp-tag ${f.tier}">${f.access === "read" ? "ดูอย่างเดียว" : `🔒 ${TIER_TH[f.tier]}`}</span>` : "";
-      return `<button type="button" class="sp-tab${lock && f.access === "none" ? " locked" : ""}" data-go="${key}"${f ? ` data-feat="${f.key}"` : ""}>${esc(label)}${tag}</button>`;
+      return `<button type="button" class="sl-item${lock && f.access === "none" ? " locked" : ""}${key === page ? " on" : ""}" data-go="${key}"${f ? ` data-feat="${f.key}"` : ""}${key === page ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${tag}${extra}</button>`;
     };
-    let html = `<div class="sp-grp"><small>ทั่วไป</small><div>${FIXED.map(([k, l]) => tab(k, l)).join("")}<a class="sp-tab" href="market.html" style="text-decoration:none; color:inherit;">🏪 ร้านในตลาดใหม่<span class="sp-tag">ใหม่</span></a>${data && data.applies
-      ? tab("plan", `⭐ แพ็กเกจของฉัน`).replace("</button>", `<span class="sp-tag ${data.plan.tier}">${TIER_TH[data.plan.tier]}${data.plan.is_trial ? " ทดลอง" : ""}</span></button>`) : ""}</div></div>`;
-    ["free", "pro", "max"].forEach((tier) => {
-      const list = feats.filter((f) => f.tier === tier);
-      if (!list.length) return;
-      const open = !data.applies || RANK[data.plan.tier] >= RANK[tier];
-      html += `<div class="sp-grp"><small class="${tier}">${data.applies ? `แพ็กเกจ ${TIER_TH[tier]}${open ? "" : " 🔒"}` : "&nbsp;"}</small><div>${list.map((f) => tab(f.page, `${ICON[f.key] || ""} ${f.label}`, f)).join("")}</div></div>`;
-    });
-    nav.innerHTML = html;
-    nav.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === page));
+    const groups = [{ key: "main", name: "ทั่วไป", items: [...FIXED.map(([k, l]) => tab(k, l)), ...(data && data.applies ? [tab("plan", "⭐ แพ็กเกจของฉัน", null, `<span class="sp-tag ${data.plan.tier}">${TIER_TH[data.plan.tier]}${data.plan.is_trial ? " ทดลอง" : ""}</span>`)] : [])] }];
+    const items = (list) => list.map((f) => tab(f.page, `${ICON[f.key] || ""} ${f.label}`, f));
+    if (data && data.applies) ["free", "pro", "max"].forEach((tier) => groups.push({ key: `tier_${tier}`, name: `แพ็กเกจ ${TIER_TH[tier]}${RANK[data.plan.tier] >= RANK[tier] ? "" : " 🔒"}`, items: items(feats.filter((f) => f.tier === tier)) }));
+    else groups.push({ key: "all", name: "ขายและจัดซื้อ", items: items(feats) });
+    window.AgroLinkSideNav.draw(groups); window.AgroLinkSideNav.at(names[page] || "", 0);
   }
 
   nav.addEventListener("click", (e) => {
@@ -133,7 +129,6 @@
       data = { applies: false, features: ["catalog", "orders", "rfq", "auction", "contracts", "group_buy"].map((k) => ({ key: k, page: k, tier: "free", access: "full",
         label: { catalog: "แค็ตตาล็อกสินค้า", orders: "คำสั่งซื้อจากเกษตรกร/สหกรณ์", rfq: "ตลาดขอใบเสนอราคา (RFQ)", auction: "e-Auction (ประมูลราคา)", contracts: "สัญญาและใบสั่งซื้อ", group_buy: "ประมูลรวมออเดอร์" }[k] })) };
     }
-    renderNav();
     renderPlan();
     show(page);
   }

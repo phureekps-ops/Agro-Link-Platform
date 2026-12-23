@@ -1,7 +1,7 @@
 // สาขา สินค้า ล็อต สต๊อก และราคาหลายขั้น ของร้านค้าในตลาดหลายหมวด (backend /market-seller · grant_market_core_mk1.sql)
 // เจ้าของร้านและพนักงานสาขาใช้หน้าเดียวกัน — พนักงานเห็นเฉพาะสาขาของตน (เซิร์ฟเวอร์เป็นผู้ตรวจสิทธิ์จริง ตรงนี้แค่ซ่อนปุ่มที่ใช้ไม่ได้)
 (function marketSeller() {
-  const main = document.getElementById("mkMain"); const tabs = document.getElementById("mkTabs"); const toastEl = document.getElementById("toast");
+  const main = document.getElementById("mkMain"); const toastEl = document.getElementById("toast");
   const session = AgroLinkInputSupplierAPI.requireSessionOrRedirect(); if (!session) return;
   document.getElementById("logoutBtn").addEventListener("click", AgroLinkInputSupplierAPI.logout);
   const esc = (v) => String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -40,9 +40,25 @@
   const opts = (rows, sel, first) => `${first !== undefined ? `<option value="">${esc(first)}</option>` : ""}${rows.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(t)}</option>`).join("")}`;
   const field = (label, html, { hint, full } = {}) => `<div class="field${full ? " full" : ""}"><label>${label}</label>${html}${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
 
+  // ---------------------------------------------------------------- เมนูด้านข้าง 4 กลุ่ม (js/side-nav.js): แสดงเฉพาะเมนูที่ตรงกับหมวดที่ร้านขาย ที่เหลืออยู่ในกลุ่ม "เมนูอื่น" ท้ายสุด
+  const MENU = [["sell", "🛒 ขาย", ["ai", "orders", "rfqs", "service"]], ["goods", "📦 สินค้าและสต๊อก", ["products", "stock", "prices", "quality", "fuel", "import"]], ["ship", "🚚 จัดส่ง", ["rounds", "water", "tails", "trucks"]], ["shop", "⚙️ ตั้งค่าร้าน", ["branches", "money", "team", "log"]]];
+  const TABS = { ai: ["ผู้ช่วย AI"], orders: ["คำสั่งซื้อ", () => me.orders_todo], rfqs: ["ขอราคา", () => me.rfqs_todo, "สินค้าที่ผู้ซื้อขอราคาได้"], service: ["ช่างและเคลม", () => me.services_todo, "เครื่องใช้ไฟฟ้าและปั๊มน้ำ"],
+    products: ["สินค้า"], stock: ["สต๊อกและล็อต"], prices: ["ราคารออนุมัติ", () => me.pending_prices], quality: ["คุณภาพและย้อนกลับ", null, "ของกินและสินค้าที่มีวันหมดอายุ"], fuel: ["เชื้อเพลิง", null, "ผู้ขายเชื้อเพลิง"], import: ["นำเข้าจากไฟล์"],
+    rounds: ["รอบส่ง", null, "อาหารสดที่ส่งรวมหลายผู้ขาย"], water: ["ส่งประจำและถัง", () => me.plans_todo + me.tanks_todo, "น้ำดื่ม น้ำแข็ง และของที่ส่งเป็นประจำ"], tails: ["เปิดท้ายตู้", null, "ของสดที่ขายจากตู้คอนเทนเนอร์"], trucks: ["งานรถ"],
+    branches: ["สาขา"], money: ["รับเงินและค่าธรรมเนียม"], team: ["พนักงาน"], log: ["ประวัติ"] };
+  const allowed = (t) => (t === "ai" ? tab === "ai" || Boolean(me.ai) : t === "fuel" ? tab === "fuel" || me.fuel_types.some((y) => y.active) : ["trucks", "money", "team", "import", "log"].includes(t) ? owner() : true);
+  const todo = (t) => Number((TABS[t][1] && TABS[t][1]()) || 0);
+  /** เมนูนี้ตรงกับร้านหรือไม่: หมวดที่ขาย มีข้อมูลเดิม หรือมีงานรอ (me.uses ไม่มี = เซิร์ฟเวอร์รุ่นก่อน แสดงทุกเมนู) */
+  function fits(t) {
+    if (!me.uses || todo(t) || me.uses[t]) return true; const sold = me.categories.filter((k) => me.sells.includes(k.category_code)); const inGroup = (...g) => sold.some((k) => g.includes(k.group_code));
+    if (t === "service") return sold.some((k) => k.serials); if (t === "quality") return inGroup("fresh", "water", "ice") || sold.some((k) => k.track_lots || k.track_expiry); if (t === "fuel") return inGroup("fuel"); if (t === "rounds" || t === "tails") return inGroup("fresh"); if (t === "water") return inGroup("water", "ice");
+    if (t === "rfqs") return !sold.length || sold.some((k) => k.group_code !== "fuel"); return true;
+  }
   function drawTabs() {
-    const T = [...(tab === "ai" || me.ai ? [["ai", "🤖 ผู้ช่วย"]] : []), ["orders", `📄 คำสั่งซื้อ${me.orders_todo ? `<b>${me.orders_todo}</b>` : ""}`], ["rfqs", `📋 ขอราคา${me.rfqs_todo ? `<b>${me.rfqs_todo}</b>` : ""}`], ["rounds", "🚚 รอบส่ง"], ["water", `🔁 ส่งประจำและถัง${me.plans_todo + me.tanks_todo ? `<b>${me.plans_todo + me.tanks_todo}</b>` : ""}`], ["service", `🔧 ช่างและเคลม${me.services_todo ? `<b>${me.services_todo}</b>` : ""}`], ["tails", "🚢 เปิดท้ายตู้"], ...(tab === "fuel" || me.fuel_types.some((t) => t.active) ? [["fuel", "⛽ เชื้อเพลิง"]] : []), ...(owner() ? [["trucks", "🚛 งานรถ"]] : []), ["products", "📦 สินค้า"], ["quality", "🧪 คุณภาพและย้อนกลับ"], ["stock", "🧮 สต๊อกและล็อต"], ["prices", `🏷️ ราคารออนุมัติ${me.pending_prices ? `<b>${me.pending_prices}</b>` : ""}`], ["branches", "🏪 สาขา"], ...(owner() ? [["money", "💳 รับเงินและค่าธรรมเนียม"], ["team", "👥 พนักงาน"], ["import", "📥 นำเข้าจากไฟล์"], ["log", "🕘 ประวัติ"]] : [])];
-    tabs.innerHTML = T.map(([k, t]) => `<button type="button" class="mk-tab${k === tab ? " on" : ""}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ""}>${t}</button>`).join("");
+    const S = window.AgroLinkSideNav; const sum = (ts) => ts.reduce((n, t) => n + todo(t), 0); const all = MENU.map(([key, name, ts]) => ({ key, name, ts: ts.filter(allowed) }));
+    const item = (t, why) => `<button type="button" class="sl-item${t === tab ? " on" : ""}" data-tab="${t}"${t === tab ? ' aria-current="page"' : ""}><span>${TABS[t][0]}</span>${S.badge(todo(t))}${why ? `<small>สำหรับ${TABS[t][2]}</small>` : ""}</button>`;
+    S.draw([...all.map((g) => { const ts = g.ts.filter(fits); return { key: g.key, name: g.name, count: sum(ts), items: ts.map((t) => item(t)) }; }), { key: "more", name: "เมนูอื่น", closed: true, items: all.flatMap((g) => g.ts).filter((t) => !fits(t)).map((t) => item(t, true)) }]);
+    S.at(TABS[tab][0], sum(all.flatMap((g) => g.ts)));
   }
   const guide = () => {
     if (!me.branches.length) return owner() ? `<div class="mk-note"><b>เริ่มจากเพิ่มสาขาแรก</b> — สต๊อกและราคาผูกกับสาขา ร้านที่มีที่เดียวก็เพิ่มหนึ่งสาขา <button type="button" class="btn btn-primary btn-sm" data-tab="branches" style="margin-left:6px;">เพิ่มสาขา</button></div>` : '<div class="mk-note">ยังไม่มีสาขาที่คุณดูแล แจ้งเจ้าของร้านให้กำหนดสาขา</div>';
@@ -217,7 +233,7 @@
   });
   document.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (e.target.id === "mkForm") { const k = cur ? { ...form(cur), serials: cur.serials } : cat(val("pfCat")); const body = readForm(k); const p = await run(document.getElementById("pfSave"), () => (cur ? api("PUT", `/products/${cur.product_id}`, { ...body, expected_version: cur.version }) : api("POST", "/products", { ...body, category_code: k.category_code, branch_ids: [...document.querySelectorAll("[name=pfB]:checked")].map((i) => i.value) }))); if (p) { toast(cur ? "บันทึกแล้ว" : "เพิ่มสินค้าแล้ว ตั้งราคาและรับของเข้าต่อได้เลย"); editing = false; show(p); window.scrollTo(0, 0); } }
+    if (e.target.id === "mkForm") { const k = cur ? { ...form(cur), serials: cur.serials } : cat(val("pfCat")); const body = readForm(k); const p = await run(document.getElementById("pfSave"), () => (cur ? api("PUT", `/products/${cur.product_id}`, { ...body, expected_version: cur.version }) : api("POST", "/products", { ...body, category_code: k.category_code, branch_ids: [...document.querySelectorAll("[name=pfB]:checked")].map((i) => i.value) }))); if (p) { toast(cur ? "บันทึกแล้ว" : "เพิ่มสินค้าแล้ว ตั้งราคาและรับของเข้าต่อได้เลย"); editing = false; show(p); window.scrollTo(0, 0); run(null, refreshMe); } }
     if (e.target.id === "brForm") {
       const [lat, lng] = val("bfPt").split(",").map((x) => Number(x.trim())); const b = brEdit && brEdit !== "new" ? brEdit : null;
       const body = { name: val("bfName"), branch_code: val("bfCode"), province_code: val("bfProv"), address: val("bfAddr"), contact_name: val("bfCn"), contact_phone: val("bfPh"), lat: val("bfPt") ? lat : null, lng, open_from: val("bfFrom"), open_to: val("bfTo"), cutoff_time: val("bfCut"), pay_when: val("bfPay"), status: val("bfSt"), open_days: [...document.querySelectorAll("[name=bfDay]:checked")].map((i) => Number(i.value)), service_provinces: area(), expected_version: b ? b.version : undefined };
