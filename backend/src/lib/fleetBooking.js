@@ -11,6 +11,15 @@ const isConflict = (err) => Boolean(err && err.code === '23P01' && err.constrain
 /** error ของฐานข้อมูล (จองพร้อมกันพอดี) → 409 แบบเดียวกับการตรวจล่วงหน้า */
 const conflictBody = (err) => ({ error: 'time_conflict', detail: err.message, conflicts: [] });
 
+/** ธุรกรรมที่ฐานข้อมูลตัดทิ้งเพราะรอกันเอง (deadlock) ไม่มีผลใดค้าง ทำใหม่ได้ทันที · fn = ทั้งธุรกรรม */
+async function again(fn) { for (let i = 0; ; i += 1) { try { return await fn(); } catch (e) { if (i >= 2 || !e || e.code !== '40P01') throw e; } } } // eslint-disable-line no-await-in-loop
+/** เข้าคิวรถแล้วคนขับก่อนตรวจเวลาว่าง (กุญแจเดียวกับ logistics.lock_resource ใน grant_logistics_lock_lg11.sql) คนที่มาทีหลังจึงเห็นงานที่เพิ่งจอง */
+async function lockKeys(c, vehicleId, driverId) {
+  const q = (sql, id) => c.query(`SELECT pg_advisory_xact_lock(hashtextextended('booking:' || k.key, 0)) FROM (${sql}) k WHERE k.key IS NOT NULL`, [id]);
+  if (vehicleId) await q('SELECT logistics.vehicle_key(license_plate, plate_province, carrier_vehicle_id) AS key FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', vehicleId);
+  if (driverId) await q('SELECT logistics.driver_key(license_no, full_name, driver_id) AS key FROM logistics.carrier_driver WHERE driver_id = $1', driverId);
+}
+
 /** วันที่ + เวลาไทย → Date */
 const bkk = (date, hhmm) => new Date(`${date}T${hhmm}:00+07:00`);
 const ymd = (d) => new Date(new Date(d).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -80,6 +89,7 @@ async function assertAssignable(c, { me, vehicle, driver, plan, kind, id }) {
   const cfg = await settings(c);
   const r = readiness({ vehicle, driver, end: plan.end, cfg });
   if (r.errors.length) throw httpErr(409, r.errors[0].code, { ...r.errors[0], errors: r.errors });
+  await lockKeys(c, vehicle.carrier_vehicle_id, driver && driver.driver_id);
   const find = () => conflicts(c, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver && driver.driver_id, start: plan.start, end: plan.end, kind, id });
   let list = await find();
   // การจองรอบเส้นทางประจำที่ถึงเวลาคืนรถแล้ว (ช่วง 3) — คืนก่อนตัดสิน
@@ -122,4 +132,4 @@ async function useReservation(c, { me, body, vehicleId, kind, id, actor }) {
   return v;
 }
 
-module.exports = { useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };
+module.exports = { again, useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };

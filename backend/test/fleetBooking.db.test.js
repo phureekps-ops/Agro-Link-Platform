@@ -136,6 +136,23 @@ test('ระบบขนส่งรวม ช่วง 1: ปฏิทินจ
     }
   });
 
+  await t.test('หลายคนกดพร้อมกัน: ได้คิวเดียวต่อคันต่อคน ที่เหลือรู้ว่าติดงานไหน ไม่มีข้อผิดพลาดของระบบ (LG11)', async () => {
+    const send = async (p, body) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${T1.tok}` }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+    const more = []; for (let i = 0; i < 4; i += 1) more.push(await drv(T1, `นายชุด ${i} ${tag}`, `S${i}${tag}`)); // eslint-disable-line no-await-in-loop
+    const over = async () => (await db.query(`SELECT count(*)::int AS n FROM logistics.resource_booking a JOIN logistics.resource_booking b ON a.resource_key = b.resource_key AND a.booking_id < b.booking_id AND a.trip_key <> b.trip_key AND a.period && b.period WHERE a.org_id = $1 AND a.status <> 'cancelled' AND b.status <> 'cancelled'`, [T1.id])).rows[0].n;
+    for (let i = 0; i < 12; i += 1) {
+      /* eslint-disable no-await-in-loop */
+      const d = 30 + i; const jobs = await Promise.all([0, 1, 2, 3, 4, 5].map(() => job(T1, d))); // รถสองคัน คนขับสี่คน สลับคู่กัน
+      const res = await Promise.all(jobs.map((j, x) => send(`/transport-network/carrier/jobs/${j.job_id}/assign`, { carrier_vehicle_id: (x % 2 ? v1 : v2).carrier_vehicle_id, driver_id: more[(x + (x > 2 ? 1 : 0)) % 4].driver_id, ...plan(d, '08:00', '12:00') })));
+      assert.ok(res.every((r) => [200, 409].includes(r.status)), JSON.stringify(res)); const ok = res.filter((r) => r.status === 200).length; assert.ok(ok >= 1 && ok <= 2, `สำเร็จ ${ok}`);
+      for (const r of res.filter((z) => z.status === 409)) { assert.equal(r.body.error, 'time_conflict'); assert.ok(r.body.conflicts.length && jobs.some((j) => j.job_no === r.body.conflicts[0].label), 'บอกงานที่ติด'); }
+      // ช่วงซ่อมบำรุงไม่ผ่านการตรวจล่วงหน้าของการจัดรถ ฐานข้อมูลเป็นผู้กัน
+      const bl = await Promise.all([0, 1, 2, 3].map((x) => send('/logistics/fleet/blocks', { vehicle_id: v1.carrier_vehicle_id, start_at: at(d, `1${4 + x}:00`), end_at: at(d, `1${6 + x}:30`), reason: `ซ่อม ${x}` }))); assert.ok(bl.every((r) => [201, 409].includes(r.status)), JSON.stringify(bl)); assert.ok(bl.some((r) => r.status === 201));
+      /* eslint-enable no-await-in-loop */
+    }
+    assert.equal(await over(), 0); assert.ok(!/deadlock/.test(log), 'ไม่มี deadlock ใน log ของเซิร์ฟเวอร์');
+  });
+
   await t.test('ข้ามระบบ: ช่วงซ่อมบำรุง · เที่ยวรถสหกรณ์ (ผูกผู้ขนส่ง + ทะเบียนตรง) · หลายจุดส่งของสหกรณ์วันเดียวกันไม่ชนกันเอง', async () => {
     const bl = await call(T1.tok, 'POST', '/logistics/fleet/blocks', { vehicle_id: v2.carrier_vehicle_id, start_at: at(5, '08:00'), end_at: at(6, '18:00'), reason: 'เปลี่ยนยาง' }, 201);
     let r = await assign(T1, j3, v2, d2, plan(5, '09:00', '12:00'), 409);

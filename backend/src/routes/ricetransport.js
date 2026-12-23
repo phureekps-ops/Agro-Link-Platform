@@ -451,7 +451,7 @@ router.post('/transport/trips/:id/assign', wrap(async (req, res) => {
   needUuid(vid, 'vehicle_not_found');
   needUuid(did, 'driver_not_found');
   if (!DATE_RE.test(date)) fail(400, 'invalid_planned_date');
-  const out = await db(req, async (c) => txn(c, async () => {
+  const out = await db(req, (c) => FB.again(() => txn(c, async () => {
     need(await loadMe(c, me), 'carrier');
     const x = await lockCarrierTrip(c, me, req.params.id);
     if (!['planned', 'assigned'].includes(x.status)) fail(409, 'trip_already_started', { status: x.status });
@@ -480,7 +480,7 @@ router.post('/transport/trips/:id/assign', wrap(async (req, res) => {
     );
     await logAccess(c, 'write', 'procurement.transport_trip', x.trip_id);
     return { trip_id: x.trip_id, status: 'assigned', warnings, plan_start_at: plan.start, plan_end_at: plan.end };
-  }));
+  })));
   res.json(out);
 }));
 

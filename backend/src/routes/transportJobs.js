@@ -783,7 +783,7 @@ router.post('/carrier/jobs/:id/bid/withdraw', route(async (req) => db(req, (c) =
   return { ok: true };
 }))));
 
-router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(c, async () => {
+router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => FB.again(() => txn(c, async () => {
   const me = await carrier(c, req, { provider: true });
   const j = await carrierJob(c, req, str(req.params.id), me);
   if (!ACTIVE_DRIVER.includes(j.status)) fail(409, 'job_not_assignable');
@@ -807,7 +807,7 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => txn(
   const plan = FB.readPlan(req.body, j.plan_start_at && j.plan_end_at ? { start: j.plan_start_at, end: j.plan_end_at }
     : { start: from, end: new Date(from.getTime() + (cfg.load_minutes + cfg.unload_minutes + (Number(j.duration_min) || 120)) * 60e3) });
   return assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body: req.body, actor: LS.actor(req) });
-}))));
+})))));
 
 /** กำหนดรถ (และคนขับ) ให้งาน + ล็อกเวลาในปฏิทิน · driver = null ได้เมื่อรับงานจากข้อเสนอ (กำหนดคนขับทีหลังก่อนรับสินค้า) */
 async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, actor }) {

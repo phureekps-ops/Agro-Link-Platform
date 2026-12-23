@@ -124,7 +124,7 @@ router.get('/check', wrap((req) => db(req, async (c, me) => {
   return { available: !list.length && !r.errors.length, conflicts: list, errors: r.errors, warnings: r.warnings };
 })));
 
-router.post('/works/:kind/:id/plan', wrap((req) => db(req, (c, me) => txn(c, async () => {
+router.post('/works/:kind/:id/plan', wrap((req) => db(req, (c, me) => FB.again(() => txn(c, async () => {
   const w = WORKS[req.params.kind] || fail(404, 'work_not_found');
   needUuid(req.params.id, 'work_not_found');
   const plan = FB.readPlan(req.body);
@@ -142,10 +142,10 @@ router.post('/works/:kind/:id/plan', wrap((req) => db(req, (c, me) => txn(c, asy
   );
   await logAccess(c, 'write', w.table, req.params.id);
   return { ok: true, plan_start_at: plan.start, plan_end_at: plan.end, warnings };
-}))));
+})))));
 
 // ---------------------------------------------------------------- ช่วงไม่ว่าง (ซ่อมบำรุง · ลางาน)
-router.post('/blocks', wrap((req) => db(req, (c, me) => txn(c, async () => {
+router.post('/blocks', wrap((req) => db(req, (c, me) => FB.again(() => txn(c, async () => {
   const b = req.body || {};
   const type = b.vehicle_id ? 'vehicle' : 'driver';
   const id = str(b.vehicle_id || b.driver_id);
@@ -163,7 +163,7 @@ router.post('/blocks', wrap((req) => db(req, (c, me) => txn(c, async () => {
   )).rows[0];
   await logAccess(c, 'write', 'logistics.fleet_block', r.block_id);
   return { ok: true, block_id: r.block_id };
-})), 201));
+}))), 201));
 router.post('/blocks/:id/cancel', wrap((req) => db(req, async (c, me) => {
   needUuid(req.params.id, 'block_not_found');
   const r = await c.query(`UPDATE logistics.fleet_block SET status = 'cancelled', cancelled_at = now() WHERE block_id = $1 AND org_id = $2 AND status = 'active'`, [req.params.id, me]);
