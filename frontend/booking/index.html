@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — เข้าสู่ระบบผู้ให้บริการที่พัก</title>
+<title>AgroLink — เข้าสู่ระบบผู้ให้บริการที่พักและรถเช่า</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -14,7 +14,7 @@
       <span class="leaf">🏨</span>
       <h1>AgroLink Platform</h1>
     </div>
-    <p class="login-sub">พอร์ทัลผู้ให้บริการที่พัก — ตั้งห้องว่างและราคารายคืน รับการจอง เช็กอิน เช็กเอาต์ และดูแลเงินประกัน</p>
+    <p class="login-sub">พอร์ทัลผู้ให้บริการที่พักและรถเช่า — ตั้งห้องหรือรถและราคา รับการจอง เช็กอินหรือส่งมอบรถ และดูแลเงินประกัน</p>
 
     <div id="errorBox" class="error-box"></div>
 
@@ -22,15 +22,15 @@
       <div class="field">
         <label for="claimInput">รหัสเข้าใช้งาน</label>
         <input type="text" id="claimInput" placeholder="เช่น oidc|org-..." autocomplete="off" required />
-        <div class="hint">รหัสที่ได้ตอนสมัคร หรือรหัสพนักงานที่เจ้าของที่พักส่งให้</div>
+        <div class="hint">รหัสที่ได้ตอนสมัคร หรือรหัสพนักงานที่เจ้าของส่งให้</div>
       </div>
       <button type="submit" class="btn btn-primary" id="loginBtn">เข้าสู่ระบบ</button>
     </form>
 
     <a href="../login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">เข้าสู่ระบบพอร์ทัลอื่น</a>
 
-    <div class="divider">ที่พักยังไม่มีบัญชี?</div>
-    <a href="../register-provider.html?type=BookingProvider" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครเป็นผู้ให้บริการที่พัก</a>
+    <div class="divider">ยังไม่มีบัญชี?</div>
+    <a href="../register-provider.html?type=BookingProvider" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครเป็นผู้ให้บริการที่พักหรือรถเช่า</a>
   </div>
 
   <script src="../js/agrolink-auth.js" data-session-key="agrolink_booking_session" data-subject-types="organization,organization_member" data-next="dashboard.html"></script>

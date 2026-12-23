@@ -34,6 +34,6 @@ loginForm.addEventListener("submit", (e) => {
 
 const params = new URLSearchParams(window.location.search);
 if (params.get("reason") === "session_expired") showError("เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง");
-else if (params.get("reason") === "not_a_booking_org") showError("บัญชีนี้ไม่ใช่บัญชีผู้ให้บริการที่พัก กรุณาเข้าสู่ระบบด้วยบัญชีที่ถูกต้อง");
+else if (params.get("reason") === "not_a_booking_org") showError("บัญชีนี้ไม่ใช่บัญชีผู้ให้บริการที่พักและรถเช่า กรุณาเข้าสู่ระบบด้วยบัญชีที่ถูกต้อง");
 
 if (AgroLinkBookingAPI.getSession()) window.location.href = "dashboard.html";

@@ -75,6 +75,9 @@ async function quote(c, me, b) {
   if (n.guests > r.max_guests) fail(409, 'too_many_guests', { max: r.max_guests }); const x = await price(c, r.room_type_id, d, n.rooms, pickExtras(r, b.extras)); if (x.full_on.length) fail(409, 'rooms_full', { dates: x.full_on });
   const data = { kind: 'stay', place_id: p.branch_id, place_name: p.name, host: p.host, province: TH_PROVINCE_NAME[p.province_code], room_type_id: r.room_type_id, room_name: r.name, includes: r.includes, ...d, rooms: n.rooms, guests: n.guests, nights: x.nights, extras: x.extras, base: x.base, extra: x.extra, deposit: p.deposit, total: cents(x.base + x.extra), pay_when: p.pay_when, hold_hours: p.hold_hours, policy: policyOf(p),
     fee_percent: Number((await c.query('SELECT market.fee_now($1) AS n', [p.category_code])).rows[0].n) };
+  return saveQuote(c, me, data);
+}
+async function saveQuote(c, me, data) {
   await c.query(`DELETE FROM market.booking_quote WHERE buyer_type = $1 AND buyer_id = $2 AND used_at IS NULL AND expires_at < now() - interval '1 day'`, [me.type, me.id]);
   const id = (await c.query('INSERT INTO market.booking_quote (buyer_type, buyer_id, data, expires_at) SELECT $1, $2, $3, now() + make_interval(mins => quote_minutes) FROM market.setting WHERE id = 1 RETURNING quote_id', [me.type, me.id, data])).rows[0].quote_id;
   return quoteView(c, me, id);
@@ -84,6 +87,11 @@ async function quoteView(c, me, id) {
   const { fee_percent: _f, ...pub } = q.data; const bk = q.used_at ? (await c.query('SELECT booking_id FROM market.booking WHERE quote_id = $1', [id])).rows[0] : null; return { quote_id: q.quote_id, ...pub, expires_at: q.expires_at, expired: q.expires_at < new Date(), booking_id: bk ? bk.booking_id : null };
 }
 
+/** ใบเสนอราคา → ช่องของตาราง booking (คู่กับ lib/rental.js) */
+async function row(c, d) {
+  const p = await openPlace(c, d.place_id); if (d.from < today()) fail(409, 'quote_expired'); const at = (x, hhmm) => `${x}T${hhmm}:00+07:00`;
+  return { place: p, category: p.category_code, room: d.room_type_id, car: null, back: null, name: d.room_name, start: at(d.from, d.policy.checkin_from), end: at(d.to, d.policy.checkout_by), qty: d.rooms, guests: d.rooms * d.guests, price: { nights: d.nights, extras: d.extras }, base: d.base, extra: d.extra };
+}
 /**
  * ปรับยอดห้องรายคืนทั้งชุดในธุรกรรมเดียว · moves = [{ room, date, held, confirmed }] ส่วนต่างของแต่ละยอด (คืนเดียวกันรวมให้ก่อน)
  * ล็อกประเภทห้อง (กันแก้จำนวนห้องพร้อมกัน) แล้วล็อกแถวรายคืนเรียงตามห้องและวันที่ — จองหลายคืนพร้อมกันจึงไม่ค้างรอกันเอง
@@ -101,7 +109,8 @@ async function shift(c, moves) {
 }
 const rowsOf = async (c, id) => (await c.query(`SELECT to_char(stay_date, 'YYYY-MM-DD') AS date, room_type_id AS room, qty, price::float8 AS price, state FROM market.booking_night WHERE booking_id = $1 ORDER BY stay_date`, [id])).rows;
 /** กันห้องของการจองใหม่ */
-async function take(c, bk, nights, state) {
+async function take(c, bk, d, state) {
+  const { nights } = d;
   await shift(c, nights.map((n) => ({ room: bk.room_type_id, date: n.date, [state]: bk.qty })));
   await c.query('INSERT INTO market.booking_night (booking_id, stay_date, room_type_id, qty, price, state) SELECT $1, d, $2, $3, p, $4 FROM unnest($5::date[], $6::numeric[]) x(d, p)', [bk.booking_id, bk.room_type_id, bk.qty, state, nights.map((n) => n.date), nights.map((n) => n.price)]);
 }
@@ -120,6 +129,8 @@ async function swap(c, bk, room, nights) {
   await c.query('INSERT INTO market.booking_night (booking_id, stay_date, room_type_id, qty, price, state) SELECT $1, d, $2, $3, p, $4 FROM unnest($5::date[], $6::numeric[]) x(d, p)', [bk.booking_id, room, bk.qty, state, nights.map((n) => n.date), nights.map((n) => n.price)]);
 }
 
+/** ค่าเสริมที่ผู้ให้บริการตั้ง (ห้องและรถใช้รูปแบบเดียวกัน) */
+function readExtras(v) { const ex = Array.isArray(v) ? v : []; if (ex.length > 10) bad('extras'); return ex.map((e, i) => ({ key: `x${i + 1}`, name: text(e && e.name, 'extras', 2, 80), price: num(e && e.price, 'extras', { dp: 2, max: 1e5 }), per: str(e && e.per) === 'night' ? 'night' : 'stay' })); }
 /** ผู้ให้บริการตั้งจำนวนห้องใหม่: คืนต่อจากวันนี้ปรับตาม ต่ำกว่าที่จองหรือปิดไว้แล้วไม่ได้ */
 async function resize(c, room, rooms) {
   const over = (await c.query(`SELECT to_char(stay_date, 'YYYY-MM-DD') AS date FROM (SELECT * FROM market.room_night WHERE room_type_id = $1 AND stay_date >= $2 ORDER BY stay_date FOR UPDATE) n WHERE blocked + held + confirmed > $3 ORDER BY 1 LIMIT 10`, [room, today(), rooms])).rows; if (over.length) fail(409, 'rooms_in_use', { dates: over.map((x) => x.date) });
@@ -137,4 +148,4 @@ async function setNights(c, room, b) {
   return dates.length;
 }
 
-module.exports = { MAX_NIGHTS, WHY_SQL, FROM, ROOM, cents, today, addDays, nightsOf, datesOf, readDates, readPeople, search, place, openPlace, price, extraSum, quote, quoteView, policyOf, shift, rowsOf, take, firm, release, swap, resize, setNights, text };
+module.exports = { MAX_NIGHTS, WHY_SQL, FROM, ROOM, cents, today, addDays, nightsOf, datesOf, readDates, readPeople, search, place, openPlace, price, extraSum, quote, quoteView, saveQuote, pickExtras, readExtras, row, policyOf, shift, rowsOf, take, firm, release, swap, resize, setNights, text };

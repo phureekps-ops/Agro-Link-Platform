@@ -12,8 +12,9 @@ const MS = require('../lib/marketStaff');
 const SS = require('../lib/stayStaff');
 const Y = require('../lib/stay');
 const K = require('../lib/booking');
+const C = require('../lib/rental');
 
-const session = require('../lib/marketSession').session('BookingProvider', 'stay');
+const session = require('../lib/marketSession').session('BookingProvider', ['stay', 'rental']);
 
 const { needOwner, db, read, write, branchOf } = session;
 /**
@@ -37,7 +38,7 @@ const places = async (c, me, x, id = null) => (await c.query(`SELECT ${PLACE}, (
    FROM ${Y.FROM} WHERE p.org_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) AND ($3::uuid IS NULL OR b.branch_id = $3) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches, id])).rows.map((p) => ({ ...p, province: TH_PROVINCE_NAME[p.province_code] }));
 router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; const n = (await c.query(`SELECT count(*) FILTER (WHERE ${K.TODO.seller})::int AS todo, count(*) FILTER (WHERE b.status = 'confirmed' AND b.start_on <= (now() AT TIME ZONE 'Asia/Bangkok')::date)::int AS arriving, count(*) FILTER (WHERE b.status = 'in_service')::int AS inhouse FROM ${K.LIST_FROM} WHERE b.org_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0];
-  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, places: await places(c, me, x), counts: n, amenities: AMENITIES, today: Y.today(), categories: (await c.query(`SELECT category_code, name_th FROM market.category WHERE group_code = 'stay' ORDER BY sort_order`)).rows, has_account: (await c.query('SELECT 1 FROM market.seller_account WHERE org_id = $1', [me])).rowCount > 0 };
+  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, places: await places(c, me, x), counts: n, amenities: AMENITIES, today: Y.today(), categories: (await c.query(`SELECT category_code, name_th FROM market.category WHERE group_code = 'stay' ORDER BY sort_order`)).rows, rental: { places: (await c.query(`SELECT b.branch_id, b.name, b.status AS open_status, p.status, ${C.WHY_SQL} AS why FROM ${C.FROM} WHERE p.org_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows, to_check: (await c.query(`SELECT count(*)::int AS n FROM market.car z WHERE z.org_id = $1 AND z.status = 'check' AND ($2::uuid[] IS NULL OR z.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n }, has_account: (await c.query('SELECT 1 FROM market.seller_account WHERE org_id = $1', [me])).rowCount > 0 };
 }));
 function readRules(v) {
   if (!Array.isArray(v) || v.length > 5) bad('cancel_rules'); const r = v.map((z) => ({ days: num(z && z.days, 'cancel_rules', { max: 90, dp: 0 }), pct: num(z && z.pct, 'cancel_rules', { max: 100, dp: 0 }) })).sort((a, b) => b.days - a.days);
@@ -58,9 +59,10 @@ router.post('/places', write(async (c, me, x, req, b) => {
   await c.query('INSERT INTO market.stay_place (branch_id, org_id, category_code, description, amenities, house_rules, checkin_from, checkout_by, pay_when, hold_hours, deposit, cancel_rules, noshow_pct, noshow_hours) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)', [id, me, ...v.place]);
   await M.log(c, { org: me, branch: id, subject: 'place', id, action: 'created', detail: { name: v.branch[1] }, actor: x.actor }); return (await places(c, me, x, id))[0];
 }, 201));
+/** submit และรูปใช้ร่วมกับจุดรับรถ แต่ห้องและปฏิทินห้องใช้ได้เฉพาะที่พัก (จุดรับรถไม่มีหมวด) */
 const placeOf = async (c, me, x, id, lock = '') => { await branchOf(c, me, x, id, { lock }); return (await c.query(`SELECT * FROM market.stay_place WHERE branch_id = $1 ${lock}`, [id])).rows[0] || fail(404, 'branch_not_found'); };
 router.put('/places/:id', write(async (c, me, x, req, b) => {
-  needOwner(req); const old = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (b.expected_version !== undefined && Number(b.expected_version) !== old.version) fail(409, 'version_conflict', { version: old.version }); const v = await readPlace(c, b);
+  needOwner(req); const old = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (!old.category_code) fail(404, 'branch_not_found'); if (b.expected_version !== undefined && Number(b.expected_version) !== old.version) fail(409, 'version_conflict', { version: old.version }); const v = await readPlace(c, b);
   const was = (await c.query('SELECT name, address, province_code FROM market.branch WHERE branch_id = $1', [old.branch_id])).rows[0];
   await c.query('UPDATE market.branch SET branch_code = $2, name = $3, address = $4, province_code = $5, lat = $6, lng = $7, contact_name = $8, contact_phone = $9, status = $10, version = version + 1, updated_at = now() WHERE branch_id = $1', [old.branch_id, ...v.branch]).catch(dup);
   await c.query('UPDATE market.stay_place SET category_code = $2, description = $3, amenities = $4, house_rules = $5, checkin_from = $6, checkout_by = $7, pay_when = $8, hold_hours = $9, deposit = $10, cancel_rules = $11, noshow_pct = $12, noshow_hours = $13, version = version + 1, updated_at = now() WHERE branch_id = $1', [old.branch_id, ...v.place]);
@@ -70,26 +72,26 @@ router.put('/places/:id', write(async (c, me, x, req, b) => {
   await M.log(c, { org: me, branch: old.branch_id, subject: 'place', id: old.branch_id, action: 'updated', detail: { name: v.branch[1], changed: moved }, actor: x.actor }); return (await places(c, me, x, old.branch_id))[0];
 }));
 router.post('/places/:id/submit', write(async (c, me, x, req, b) => {
-  needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (p.status === 'suspended') fail(409, 'place_suspended'); const kind = str(b.license_kind); if (!['hotel', 'notice'].includes(kind)) bad('license_kind'); const no = text(b.license_no, 'license_no', 2, 80); const until = str(b.license_until) || null; if (until && (!M.isDate(until) || until < Y.today())) bad('license_until');
+  needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (p.status === 'suspended') fail(409, 'place_suspended'); const kind = str(b.license_kind); if (!(p.category_code ? ['hotel', 'notice'] : ['rental']).includes(kind)) bad('license_kind'); const no = text(b.license_no, 'license_no', 2, 80); const until = str(b.license_until) || null; if (until && (!M.isDate(until) || until < Y.today())) bad('license_until');
   const file = str(b.license_file); if (!isUuid(file) || !(await c.query(`SELECT 1 FROM storage.file_object WHERE file_id = $1 AND owner_subject_type = 'organization' AND owner_subject_id = $2`, [file, me])).rowCount) bad('license_file');
   await c.query(`UPDATE market.stay_place SET ask = COALESCE(ask, '{}'::jsonb) || $2, asked_at = now(), status = CASE WHEN status = 'approved' THEN status ELSE 'asked' END, updated_at = now() WHERE branch_id = $1`, [p.branch_id, { license_kind: kind, license_no: no, license_until: until, license_file: file }]);
-  await M.log(c, { org: me, branch: p.branch_id, subject: 'place', id: p.branch_id, action: 'submitted', detail: { license_no: no }, actor: x.actor }); return (await places(c, me, x, p.branch_id))[0];
+  await M.log(c, { org: me, branch: p.branch_id, subject: 'place', id: p.branch_id, action: 'submitted', detail: { license_no: no }, actor: x.actor }); return (await places(c, me, x, p.branch_id))[0] || { branch_id: p.branch_id };
 }));
 const image = async (c, req, me, v) => { let url; try { url = await media.acceptImage(c, v, { ownerOrgId: me, source: 'market.stay', req }); } catch (e) { if (e.expose) fail(400, e.expose.error); throw e; } if (url && url.length > 1500000) fail(400, 'photo_too_large'); return url; };
-router.post('/places/:id/photos', write(async (c, me, x, req, b) => { needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (p.photos.length >= 6) fail(409, 'too_many_photos', { max: 6 }); const u = await image(c, req, me, b.photo); if (!u) bad('photo'); await c.query('UPDATE market.stay_place SET photos = array_append(photos, $2), updated_at = now() WHERE branch_id = $1', [p.branch_id, u]); return (await places(c, me, x, p.branch_id))[0]; }));
-router.delete('/places/:id/photos/:n', write(async (c, me, x, req) => { needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); const i = Number(req.params.n); if (!Number.isInteger(i) || !p.photos[i]) fail(404, 'photo_not_found'); await c.query('UPDATE market.stay_place SET photos = $2, updated_at = now() WHERE branch_id = $1', [p.branch_id, p.photos.filter((_, j) => j !== i)]); return (await places(c, me, x, p.branch_id))[0]; }));
+router.post('/places/:id/photos', write(async (c, me, x, req, b) => { needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); if (p.photos.length >= 6) fail(409, 'too_many_photos', { max: 6 }); const u = await image(c, req, me, b.photo); if (!u) bad('photo'); await c.query('UPDATE market.stay_place SET photos = array_append(photos, $2), updated_at = now() WHERE branch_id = $1', [p.branch_id, u]); return (await places(c, me, x, p.branch_id))[0] || { branch_id: p.branch_id }; }));
+router.delete('/places/:id/photos/:n', write(async (c, me, x, req) => { needOwner(req); const p = await placeOf(c, me, x, req.params.id, 'FOR UPDATE'); const i = Number(req.params.n); if (!Number.isInteger(i) || !p.photos[i]) fail(404, 'photo_not_found'); await c.query('UPDATE market.stay_place SET photos = $2, updated_at = now() WHERE branch_id = $1', [p.branch_id, p.photos.filter((_, j) => j !== i)]); return (await places(c, me, x, p.branch_id))[0] || { branch_id: p.branch_id }; }));
 
 // ------------------------------------------------------------------ ประเภทห้องและปฏิทิน
 const roomOf = async (c, me, x, id, lock = '') => (isUuid(id) ? (await c.query(`SELECT * FROM market.room_type WHERE room_type_id = $1 AND org_id = $2 AND ($3::uuid[] IS NULL OR branch_id = ANY($3::uuid[])) ${lock}`, [id, me, x.branches])).rows[0] : null) || fail(404, 'room_not_found');
 const roomList = async (c, place) => (await c.query(`SELECT ${Y.ROOM}, r.status, r.version FROM market.room_type r WHERE r.branch_id = $1 ORDER BY (r.status = 'archived'), r.price, r.name`, [place])).rows;
 function readRoom(b) {
-  const ex = Array.isArray(b.extras) ? b.extras : []; if (ex.length > 10) bad('extras'); const status = str(b.status) || 'active'; if (!['active', 'paused', 'archived'].includes(status)) bad('status'); const n = (k, min, max) => { const v = num(b[k], k, { dp: 0, max }); if (v < min) bad(k); return v; };
-  const extras = ex.map((e, i) => ({ key: `x${i + 1}`, name: text(e && e.name, 'extras', 2, 80), price: num(e && e.price, 'extras', { dp: 2, max: 1e5 }), per: str(e && e.per) === 'night' ? 'night' : 'stay' }));
+  const status = str(b.status) || 'active'; if (!['active', 'paused', 'archived'].includes(status)) bad('status'); const n = (k, min, max) => { const v = num(b[k], k, { dp: 0, max }); if (v < min) bad(k); return v; };
+  const extras = Y.readExtras(b.extras);
   return [text(b.name, 'name', 2, 120), text(b.description, 'description', 0, 1000), text(b.includes, 'includes', 0, 300), n('max_guests', 1, 30), n('rooms', 0, 1000), num(b.price, 'price', { above: true, dp: 2, max: 1e6 }), num(b.weekend_price, 'weekend_price', { above: true, dp: 2, max: 1e6, required: false }), JSON.stringify(extras), status];
 }
 router.get('/rooms', read(async (c, me, x, req) => { const p = await placeOf(c, me, x, req.query.place); return { rooms: await roomList(c, p.branch_id) }; }));
 router.post('/rooms', write(async (c, me, x, req, b) => {
-  const p = await placeOf(c, me, x, b.place_id); const v = readRoom(b); if ((await c.query('SELECT count(*)::int AS n FROM market.room_type WHERE branch_id = $1', [p.branch_id])).rows[0].n >= 60) fail(409, 'room_limit', { max: 60 });
+  const p = await placeOf(c, me, x, b.place_id); if (!p.category_code) fail(404, 'branch_not_found'); const v = readRoom(b); if ((await c.query('SELECT count(*)::int AS n FROM market.room_type WHERE branch_id = $1', [p.branch_id])).rows[0].n >= 60) fail(409, 'room_limit', { max: 60 });
   const id = (await c.query('INSERT INTO market.room_type (branch_id, org_id, name, description, includes, max_guests, rooms, price, weekend_price, extras, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING room_type_id', [p.branch_id, me, ...v])).rows[0].room_type_id;
   await M.log(c, { org: me, branch: p.branch_id, subject: 'room', id, action: 'created', detail: { name: v[0], price: v[5], rooms: v[4] }, actor: x.actor }); return { room_type_id: id, rooms: await roomList(c, p.branch_id) };
 }, 201));
@@ -129,6 +131,7 @@ act('/approve', (c, k, req, b, a) => K.approve(c, k, a));
 act('/cancel', (c, k, req, b, a) => K.cancel(c, k, 'seller', b, a));
 act('/begin', async (c, k, req, b, a, f) => { const id = await K.begin(c, k, b, a); await K.attach(c, k, 'start', id, b.file_ids, f); });
 act('/finish', async (c, k, req, b, a, f) => { const id = await K.finish(c, k, b, a); await K.attach(c, k, 'finish', id, b.file_ids, f); });
+act('/agree', () => fail(403, 'not_your_request')); // ผู้เช่าเป็นผู้ยืนยันสภาพรถเท่านั้น
 act('/no-show', (c, k, req, b, a) => K.noShow(c, k, b, a));
 act('/changes', (c, k, req, b, a) => K.ask(c, k, 'seller', b, a));
 for (const v of ['accept', 'decline', 'withdraw']) act(`/changes/:h/${v}`, (c, k, req, b, a) => K.answer(c, k, 'seller', req.params.h, v, b, a));
@@ -143,8 +146,8 @@ router.get('/bookings/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me, x) => K.fileOf(c, await bookingOf(c, me, x, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });
 
-require('../lib/marketTeam').mount(router, { kind: 'stay', roles: SS.ROLES, needOwner, read, write });
+require('../lib/marketTeam').mount(router, { kind: ['stay', 'rental'], roles: SS.ROLES, needOwner, read, write });
 require('../lib/marketMoney').mount(router, { needOwner, read, write });
 
-router.get('/log', read(async (c, me, x, req) => { needOwner(req); return { log: (await c.query(`SELECT l.log_id, l.subject, l.action, l.detail, l.created_at, b.name AS place_name, m.full_name FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text WHERE l.org_id = $1 AND (l.subject IN ('place', 'room', 'booking', 'account') OR (l.subject = 'staff')) ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));
-module.exports = router;
+router.get('/log', read(async (c, me, x, req) => { needOwner(req); return { log: (await c.query(`SELECT l.log_id, l.subject, l.action, l.detail, l.created_at, b.name AS place_name, m.full_name FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text WHERE l.org_id = $1 AND (l.subject IN ('place', 'room', 'booking', 'account', 'car', 'car_type') OR (l.subject = 'staff')) ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));
+module.exports = Object.assign(router, { readRules });

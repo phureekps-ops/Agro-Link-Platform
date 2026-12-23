@@ -25,7 +25,7 @@ function session(role, kind) {
   const read = (fn) => wrap((req) => db(req, (c, me, x) => fn(c, me, x, req)));
   const write = (fn, code = 200) => wrap((req) => again(() => db(req, async (c, me, x) => { const r = await fn(c, me, x, req, req.body || {}); await logAccess(c, 'write', 'market', me); return r; }, { tx: true })), code);
   async function branchOf(c, me, x, id, { lock = '' } = {}) {
-    const b = isUuid(id) && (!x.branches || x.branches.includes(str(id))) ? (await c.query(`SELECT * FROM market.branch WHERE branch_id = $1 AND org_id = $2 AND kind = $3 ${lock}`, [str(id), me, kind])).rows[0] : null;
+    const b = isUuid(id) && (!x.branches || x.branches.includes(str(id))) ? (await c.query(`SELECT * FROM market.branch WHERE branch_id = $1 AND org_id = $2 AND kind = ANY($3::text[]) ${lock}`, [str(id), me, [].concat(kind)])).rows[0] : null;
     return b || fail(404, 'branch_not_found');
   }
   return { who, needOwner, db, read, write, branchOf };

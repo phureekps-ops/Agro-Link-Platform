@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — จองรถเช่า</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/market.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🌱</span><span>จองรถเช่า</span></div>
+    <div class="who"><span class="name" id="stWho"></span><a href="member-portals.html" class="logout-btn" id="stBack" style="text-decoration:none;">กลับพอร์ทัล</a></div>
+  </header>
+  <div class="container"><nav class="mk-tabs" id="stTabs" aria-label="เมนูรถเช่า"></nav><main id="stMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/provinces.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/market-order.js"></script>
+  <script src="js/booking.js"></script>
+  <script src="js/rent.js"></script>
+</body>
+</html>

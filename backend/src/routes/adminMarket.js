@@ -30,7 +30,7 @@ async function overview(c) {
               'products', (SELECT count(*) FROM market.product p WHERE p.schema_id = s.schema_id AND p.status <> 'archived')) ORDER BY s.revision DESC) FROM market.category_schema s WHERE s.category_code = k.category_code) AS forms,
             (SELECT count(*)::int FROM market.product p WHERE p.category_code = k.category_code AND p.status = 'active') AS active_products,
             (SELECT count(DISTINCT p.org_id)::int FROM market.product p WHERE p.category_code = k.category_code AND p.status = 'active') AS sellers,
-            (SELECT count(*)::int FROM market.stay_place p WHERE p.category_code = k.category_code AND p.status = 'approved') AS places,
+            CASE WHEN k.group_code = 'rental' THEN (SELECT count(DISTINCT p.branch_id)::int FROM market.stay_place p JOIN market.car z ON z.branch_id = p.branch_id JOIN market.car_type t USING (car_type_id) WHERE t.category_code = k.category_code AND p.status = 'approved') ELSE (SELECT count(*)::int FROM market.stay_place p WHERE p.category_code = k.category_code AND p.status = 'approved') END AS places,
             (SELECT count(*)::int FROM market.branch b WHERE b.status = 'active' AND b.kind = CASE WHEN k.group_code IN ('stay', 'rental') THEN k.group_code ELSE 'shop' END AND market.is_open(k.category_code, b.branch_id)) AS open_branches
        FROM market.category k ORDER BY k.sort_order, k.name_th`)).rows;
   const sw = (await c.query(`SELECT s.switch_id, s.category_code, s.province_code, s.branch_id, b.name AS branch_name, b.province_code AS branch_province, o.org_name, s.enabled, s.note, s.updated_by, s.updated_at FROM market.switch s
@@ -52,7 +52,7 @@ router.post('/categories', save(async (c, req, b) => {
   await M.log(c, { subject: 'category', id: code, action: 'created', actor: by(req) }); return overview(c);
 }, 201));
 router.put('/categories/:code', save(async (c, req, b) => {
-  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat({ serials: k.serials, ...b }); if (v[0] !== k.group_code && (BOOKED.includes(v[0]) || BOOKED.includes(k.group_code)) && (await c.query(`SELECT 1 FROM market.stay_place WHERE category_code = $1 UNION ALL SELECT 1 FROM market.product WHERE category_code = $1 LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use'); if (v[7] !== k.serials && (await c.query(`SELECT 1 FROM market.product WHERE category_code = $1 AND status <> 'archived' LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use');
+  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat({ serials: k.serials, ...b }); if (v[0] !== k.group_code && (BOOKED.includes(v[0]) || BOOKED.includes(k.group_code)) && (await c.query(`SELECT 1 FROM market.stay_place WHERE category_code = $1 UNION ALL SELECT 1 FROM market.car_type WHERE category_code = $1 UNION ALL SELECT 1 FROM market.product WHERE category_code = $1 LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use'); if (v[7] !== k.serials && (await c.query(`SELECT 1 FROM market.product WHERE category_code = $1 AND status <> 'archived' LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use');
   await c.query('UPDATE market.category SET group_code = $2, name_th = $3, description = $4, required_docs = $5, cargo_type = $6, sort_order = $7, max_hours = $8, serials = $9, updated_at = now() WHERE category_code = $1', [k.category_code, ...v]);
   await M.log(c, { subject: 'category', id: k.category_code, action: 'updated', detail: { required_docs: v[3] }, actor: by(req) }); return overview(c);
 }));

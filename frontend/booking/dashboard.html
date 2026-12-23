@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — พอร์ทัลผู้ให้บริการที่พัก</title>
+<title>AgroLink — พอร์ทัลที่พักและรถเช่า</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -11,16 +11,17 @@
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><span>🏨</span><span>พอร์ทัลที่พัก</span></div>
+    <div class="brand"><span>🏨</span><span>พอร์ทัลที่พักและรถเช่า</span></div>
     <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
-  <div class="container"><nav class="mk-tabs" id="bhTabs" aria-label="เมนูที่พัก"></nav><main id="bhMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="container"><nav class="mk-tabs" id="bhTabs" aria-label="เมนู"></nav><main id="bhMain"><div class="loading-line">กำลังโหลด…</div></main></div>
   <div class="toast" id="toast" role="status"></div>
   <script src="../js/provinces.js"></script>
   <script src="js/api.js"></script>
   <script src="../js/order-delivery.js"></script>
   <script src="../js/market-order.js"></script>
   <script src="../js/booking.js"></script>
+  <script src="js/rental.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

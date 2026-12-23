@@ -63,8 +63,8 @@ const TYPES = {
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
             FROM market.fee_charge WHERE sale_id IS NOT NULL`,
     parties: `SELECT f.charge_id, s.buyer_type, s.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.sale s USING (sale_id)` },
-  // การจองที่พัก (grant_market_stay_mk8.sql) — นับตามจังหวัดที่ตั้งของที่พัก ณ วันจอง ไม่ใช่จังหวัดผู้จองหรือที่อยู่บริษัท
-  booking_fee: { th: 'ค่าธรรมเนียมการจองที่พัก', table: 'market.booking', region: 'src.region_iso',
+  // การจองที่พักและรถเช่า (grant_market_stay_mk8.sql) — นับตามจังหวัดที่ตั้งของที่พักหรือจุดรับรถ ณ วันจอง ไม่ใช่จังหวัดผู้จองหรือที่อยู่บริษัท
+  booking_fee: { th: 'ค่าธรรมเนียมการจองที่พักและรถเช่า', table: 'market.booking', region: 'src.region_iso',
     sql: `SELECT f.charge_id AS source_id, f.charge_no AS source_no, f.seller_org_id AS payer, f.fee_amount AS amount, COALESCE(f.decided_at, f.created_at) AS at, f.status = 'paid' AS ok, k.region_code AS region_iso
             FROM market.fee_charge f JOIN market.booking k USING (booking_id)`,
     parties: `SELECT f.charge_id, k.buyer_type, k.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.booking k USING (booking_id)` },
