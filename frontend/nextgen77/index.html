@@ -162,7 +162,7 @@ function calc(){
     tr.cells[4].textContent=ok?fmt(a*b*d/10000):'—';
   }
   const mAps=f/10, qAps=mAps*3, tier=getTier(qAps);
-  const hqAmt=f*mode.hq/100, poolAmt=f*mode.pool/100;
+  const poolAmt=f*mode.pool/100;
   $('summary').innerHTML=ok
     ? [
         '<div>ส่วนแบ่งพันธมิตร / เดือน<strong>'+fmt(r)+' ฿</strong></div>',
@@ -174,7 +174,6 @@ function calc(){
   $('splitBar').innerHTML=ok
     ? [
         ['Platform Fee รวม / เดือน', fmt(f)+' ฿'],
-        ['AgroLink ส่วนกลาง ('+mode.hq+'%)', fmt(hqAmt)+' ฿'],
         ['กองทุน Tier & Academy (5%)', fmt(poolAmt/2)+' ฿'],
         ['สำรองธุรกรรม & การตลาด (5%)', fmt(poolAmt/2)+' ฿']
       ].map(([k,val])=>'<div class="split-pill"><small>'+k+'</small><b>'+val+'</b></div>').join('')
