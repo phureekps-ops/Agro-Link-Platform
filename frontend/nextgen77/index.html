@@ -84,7 +84,7 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 <label>รูปแบบธุรกรรม (Master Fee Split)
 <select id="dealMode">
 <option value="cross" selected>1. ดีลข้ามจังหวัด — ฝั่งผู้ซื้อ (รับ 35% | ส่วนกลาง 35% | ฝั่งขาย 20% | กองทุน 10%)</option>
-<option value="same">2. ดีลในจังหวัดเดียวกัน — ดูแล 2 ขา (รับ 55% | ส่วนกลาง 35% | กองทุน 10%)</option>
+<option value="same">2. ดีลในจังหวัดเดียวกัน — ดูแล 2 ขา (รับ 35% | ส่วนกลาง 55% | กองทุน 10%)</option>
 <option value="hq_provider">3. ดีลใหญ่ส่วนกลาง — ประกัน/ธนาคาร/Logistics (รับ 35% | ส่วนกลาง 55% | กองทุน 10%)</option>
 <option value="hq_buyer">4. ดีลใหญ่ส่วนกลาง — ผู้ซื้อรายใหญ่/โรงไฟฟ้า (รับ 20% | ส่วนกลาง 70% | กองทุน 10%)</option>
 </select>
@@ -104,7 +104,7 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 <script>
 const DEAL_MODES={
   cross:{label:'ดีลข้ามจังหวัด (ฝั่งซื้อ)',hq:35,partner:35,other:20,pool:10},
-  same:{label:'ดีลในจังหวัด (ครบ 2 ขา)',hq:35,partner:55,other:0,pool:10},
+  same:{label:'ดีลในจังหวัด (ครบ 2 ขา)',hq:55,partner:35,other:0,pool:10},
   hq_provider:{label:'ดีลใหญ่ส่วนกลาง (ประกัน/ธนาคาร/Logistics)',hq:55,partner:35,other:0,pool:10},
   hq_buyer:{label:'ดีลใหญ่ส่วนกลาง (ผู้ซื้อรายใหญ่/โรงไฟฟ้า)',hq:70,partner:20,other:0,pool:10}
 };
