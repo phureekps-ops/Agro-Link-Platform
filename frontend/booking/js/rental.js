@@ -9,7 +9,7 @@ window.AgroLinkHostRental = function hostRental(X) {
   const errText = (b) => (b.error === "car_booked" ? (b.bookings.length ? `รถคันนี้มีการจองอยู่ ${b.bookings.map((x) => `${x.booking_no} รับ ${time(x.start_at)}`).join(", ")} เปลี่ยนคันให้ผู้เช่าก่อน` : "ช่วงเวลานี้มีรายการซ่อมหรือการจองอยู่แล้ว") : ERR[b.error]);
   let d = null; const live = () => d.places.filter((p) => p.open_status !== "closed"); const places = () => X.me().rental.places;
   const pull = async () => { d = await api("GET", "/rental"); }; const took = async (r) => { d = r; await run(null, X.refresh); };
-  const tabs = () => (places().length ? [["carcal", "🗓️ ตารางรถ"], ["cars", `🚗 รถและราคา${X.me().rental.to_check ? `<b>${X.me().rental.to_check}</b>` : ""}`], ["pickups", "📍 จุดรับรถ"]] : []);
+  const tabs = () => (places().length ? [["carcal", "🗓️ ตารางรถ"], ["cars", "🚗 รถและราคา", X.me().rental.to_check], ["pickups", "📍 จุดรับรถ"]] : []);
   function guide(tab) {
     const ready = places().some((x) => !x.why.length); const p = places().find((x) => x.open_status !== "closed" && x.why.length && !(ready && x.why.includes("no_cars"))); // จุดที่ใช้คืนรถอย่างเดียวไม่ต้องเตือน
     if (!p || !owner()) return ""; const w = p.why.find((x) => x !== "category_closed") || "category_closed"; const go = { no_cars: ["cars", "ใส่รถ"], no_account: ["money", "ใส่บัญชีรับเงิน"], place_draft: ["pickups", "ส่งเอกสาร"], place_rejected: ["pickups", "ส่งเอกสารใหม่"], license_expired: ["pickups", "ส่งเอกสารใหม่"] }[w];

@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>
   .g-scope { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; }
   .g-scope select { padding:7px 10px; border:1px solid #d7ddd8; border-radius:9px; font:inherit; }
@@ -24,8 +25,24 @@
 </style>
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏛️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลเจ้าหน้าที่ภาครัฐ</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลเจ้าหน้าที่ภาครัฐ">
+      <div class="sl-group" data-sg="coop"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-coop"><span>สหกรณ์</span></button><div class="sl-list" id="sl-coop">
+        <a class="sl-item" href="dashboard.html">🏢 สหกรณ์ในเขต</a>
+        <a class="sl-item" href="dashboard.html#stats">📊 ภาพรวมเชิงสถิติ</a>
+      </div></div>
+      <div class="sl-group" data-sg="policy"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-policy"><span>ติดตามนโยบาย</span></button><div class="sl-list" id="sl-policy">
+        <a class="sl-item active" href="coop-lending.html">🤝 เงินทุนระหว่างสหกรณ์</a>
+        <a class="sl-item" href="dairy.html">🐄 นโยบายโคนม</a>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><a href="dashboard.html" style="color:#fff;opacity:.85;text-decoration:none;font-size:13px;margin-right:12px">← พอร์ทัลภาครัฐ</a>🏛️ ติดตามการเชื่อมโยงเงินทุนระหว่างสหกรณ์</div>
+    <div class="brand"><span id="slCrumb">ติดตามการเชื่อมโยงเงินทุนระหว่างสหกรณ์</span></div>
     <div class="who"><span class="name" id="officerName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
   <div class="cl-wrap">
@@ -33,8 +50,11 @@
     <div class="cl-card g-scope" id="scopeBox"></div>
     <div id="body"><div class="cl-empty">กำลังโหลด…</div></div>
   </div>
+  </div></div>
+
   <script src="js/api.js"></script>
   <script src="../js/coop-lending-common.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/coop-lending.js"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ async function followupBadge() {
     b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; b.title = `ยังไม่ติดต่อ ${s.new} · นัดถึงกำหนด ${s.due}`;
   } catch (e) { b.style.display = "none"; }
 }
-let fqInvite = null; // มาจากปุ่ม "ดูรายชื่อ" ของลิงก์แนะนำ (แท็บลิงก์ชวนสมัคร)
+let fqInvite = null; // มาจากปุ่ม "ดูรายชื่อ" ของลิงก์แนะนำ (เมนูลิงก์ชวนสมัคร)
 async function followups() {
   const owner = me.me.kind === "owner"; let mail = null;
   if (owner) { try { mail = (await AgroLinkAgentAPI.get("/organization/notify-email")).notify_email || ""; } catch (e) { mail = null; } }

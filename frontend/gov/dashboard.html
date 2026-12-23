@@ -7,23 +7,37 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏛️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลเจ้าหน้าที่ภาครัฐ</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลเจ้าหน้าที่ภาครัฐ">
+      <div class="sl-group" data-sg="coop"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-coop"><span>สหกรณ์</span></button><div class="sl-list" id="sl-coop">
+        <button type="button" class="sl-item" data-sp="home">🏢 สหกรณ์ในเขต</button>
+        <button type="button" class="sl-item" data-sp="stats">📊 ภาพรวมเชิงสถิติ</button>
+      </div></div>
+      <div class="sl-group" data-sg="policy"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-policy"><span>ติดตามนโยบาย</span></button><div class="sl-list" id="sl-policy">
+        <a class="sl-item" href="coop-lending.html">🤝 เงินทุนระหว่างสหกรณ์</a>
+        <a class="sl-item" href="dairy.html">🐄 นโยบายโคนม</a>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🏛️</span><span>AgroLink Platform — พอร์ทัลเจ้าหน้าที่ภาครัฐ</span></div>
-    <div class="who">
-      <a href="coop-lending.html" style="color:#fff;margin-right:12px;text-decoration:none">🤝 เงินทุนระหว่างสหกรณ์</a><a href="dairy.html" style="color:#fff;margin-right:12px;text-decoration:none">🐄 Dashboard โคนม</a><span class="name" id="officerName">กำลังโหลด…</span>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">พอร์ทัลเจ้าหน้าที่ภาครัฐ</span></div>
+    <div class="who"><span class="name" id="officerName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
 
   <div class="container" id="mainContainer">
+    <section class="sl-page" data-sl-page="home">
 
     <div class="section-title">👤 ข้อมูลของท่าน</div>
     <div id="profileSection" class="summary-grid">
       <div class="loading-line">กำลังโหลดข้อมูลเจ้าหน้าที่…</div>
     </div>
-
     <div class="section-title">🏢 สหกรณ์ในเขตความรับผิดชอบ</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
       หมายเหตุขอบเขต: ข้อมูลด้านล่างเป็นข้อมูลเชิงพรรณนา (descriptive) สำหรับติดตามภาพรวมเท่านั้น พอร์ทัลนี้เป็นแบบอ่านอย่างเดียว (read-only) —
@@ -35,7 +49,8 @@
 
     <div class="section-title" id="detailSectionTitle" style="display:none;">🔍 รายละเอียดสหกรณ์</div>
     <div id="cooperativeDetailSection" style="display:none;"></div>
-
+    </section>
+    <section class="sl-page" data-sl-page="stats" hidden>
     <div class="section-title">📊 ภาพรวมเชิงสถิติ (Analytics)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
       ข้อมูลสรุปเชิงพรรณนา (descriptive) จากฐานข้อมูลของสหกรณ์ในเขตความรับผิดชอบของท่าน — ไม่รวมข้อมูลคะแนนสินเชื่อรายบุคคลของเกษตรกร
@@ -61,12 +76,14 @@
     <div id="processingYieldSection" class="card-list">
       <div class="loading-line">กำลังโหลด…</div>
     </div>
-
+    </section>
   </div>
+  </div></div>
 
   <div class="toast" id="toast"></div>
 
   <script src="js/api.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

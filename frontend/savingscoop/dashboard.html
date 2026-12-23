@@ -7,37 +7,52 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏦</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลสหกรณ์ออมทรัพย์</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="tabs">☰ เมนู</button></div>
+    <nav class="sl-nav" id="tabs" data-static aria-label="เมนูพอร์ทัลสหกรณ์ออมทรัพย์">
+      <div class="sl-group" data-sg="market"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-market"><span>ตลาดสินเชื่อ</span></button><div class="sl-list" id="sl-market">
+        <button class="cl-tab sl-item active" data-tab="market">🔎 ตลาดโครงการขอกู้</button>
+        <button class="cl-tab sl-item" data-tab="offers">📨 ข้อเสนอของเรา</button>
+        <button class="cl-tab sl-item" data-tab="facilities">📑 วงเงินที่อนุมัติ</button>
+      </div></div>
+      <div class="sl-group" data-sg="pay"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-pay"><span>เบิกและโอน</span></button><div class="sl-list" id="sl-pay">
+        <button class="cl-tab sl-item" data-tab="queue">📥 รายการรอโอน</button>
+        <button class="cl-tab sl-item" data-tab="plans">🌾 แผนการผลิตรายงวด</button>
+        <button class="cl-tab sl-item" data-tab="assets">🚜 สินเชื่อเครื่องจักร</button>
+        <button class="cl-tab sl-item" data-tab="transfers">🏦 คำสั่งโอน</button>
+      </div></div>
+      <div class="sl-group" data-sg="money"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-money"><span>รับชำระและติดตาม</span></button><div class="sl-list" id="sl-money">
+        <button class="cl-tab sl-item" data-tab="money">💵 รับชำระ &amp; ค่าธรรมเนียม</button>
+        <button class="cl-tab sl-item" data-tab="notices">🔔 การทวงถาม</button>
+      </div></div>
+      <div class="sl-group" data-sg="setup"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-setup"><span>ตั้งค่า</span></button><div class="sl-list" id="sl-setup">
+        <button class="cl-tab sl-item" data-tab="lprofile">🏛️ ข้อมูลและนโยบายสินเชื่อ</button>
+        <button class="cl-tab sl-item" data-tab="setup">⚙️ บัญชีธนาคาร &amp; เจ้าหน้าที่</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🏦</span><span>พอร์ทัลสหกรณ์ออมทรัพย์ — สินเชื่อระหว่างสหกรณ์</span></div>
-    <div class="who">
-      <span class="name" id="orgName">กำลังโหลด…</span>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">สินเชื่อระหว่างสหกรณ์</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
   <div class="cl-wrap">
     <div id="kybBox"></div>
     <div id="sandboxBox"></div>
     <div id="statsBox" class="cl-stats"></div>
-    <div class="cl-tabs" id="tabs">
-      <button class="cl-tab active" data-tab="market">🔎 ตลาดโครงการขอกู้</button>
-      <button class="cl-tab" data-tab="offers">📨 ข้อเสนอของเรา</button>
-      <button class="cl-tab" data-tab="queue">📥 รายการรอโอน</button>
-      <button class="cl-tab" data-tab="plans">🌾 แผนการผลิตรายงวด</button>
-      <button class="cl-tab" data-tab="transfers">🏦 คำสั่งโอน</button>
-      <button class="cl-tab" data-tab="assets">🚜 สินเชื่อเครื่องจักร</button>
-      <button class="cl-tab" data-tab="facilities">📑 วงเงินที่อนุมัติ</button>
-      <button class="cl-tab" data-tab="lprofile">🏛️ ข้อมูลและนโยบายสินเชื่อ</button>
-      <button class="cl-tab" data-tab="money">💵 รับชำระ &amp; ค่าธรรมเนียม</button>
-      <button class="cl-tab" data-tab="setup">⚙️ บัญชีธนาคาร &amp; เจ้าหน้าที่</button>
-      <button class="cl-tab" data-tab="notices">🔔 การทวงถาม</button>
-    </div>
     <div id="view"></div>
   </div>
+  </div></div>
+
   <script src="js/api.js"></script>
   <script src="../js/coop-lending-common.js"></script>
   <script src="js/market.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 </html>

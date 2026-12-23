@@ -38,7 +38,7 @@ function exam(){
  return '<h2>ทดสอบความพร้อมเป็นพันธมิตรจังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
 }
 // ---- ข้อสอบคู่มือ 90 วัน: โจทย์ส่งมาหลังเข้าสู่ระบบ ตรวจที่ backend บอกคะแนนและหัวข้อที่ควรทบทวน
-const pbGate='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>สำหรับพันธมิตรจังหวัดและสมาชิกในทีม เข้าสู่ระบบที่พอร์ทัลพันธมิตรจังหวัด แล้วเปิดข้อสอบจากแท็บ "คู่มือ 90 วัน"</p><a class="cta" href="/agent/">ไปพอร์ทัลพันธมิตรจังหวัด</a>';
+const pbGate='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>สำหรับพันธมิตรจังหวัดและสมาชิกในทีม เข้าสู่ระบบที่พอร์ทัลพันธมิตรจังหวัด แล้วเปิดข้อสอบจากเมนู "คู่มือ 90 วัน"</p><a class="cta" href="/agent/">ไปพอร์ทัลพันธมิตรจังหวัด</a>';
 async function pbCall(answers){
  const res=await fetch(root+'/agent/playbook/exam',{method:answers?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:answers?JSON.stringify({answers}):undefined,cache:'no-store'});
  if([401,403].includes(res.status))throw Error('gate');

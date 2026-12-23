@@ -2,7 +2,7 @@
 // เซิร์ฟเวอร์เป็นผู้ตรวจสิทธิ์จริง ตรงนี้แค่ซ่อนปุ่มที่ใช้ไม่ได้ · รายละเอียดการจองอยู่ที่ js/booking.js
 (function stayHost() {
   const O = window.AgroLinkMarketOrder; const K = window.AgroLinkBooking; const { esc, num, baht, time, day, today } = O; const session = AgroLinkBookingAPI.requireSessionOrRedirect(); if (!session) return;
-  const main = document.getElementById("bhMain"); const tabs = document.getElementById("bhTabs"); const toastEl = document.getElementById("toast"); document.getElementById("logoutBtn").addEventListener("click", AgroLinkBookingAPI.logout);
+  const main = document.getElementById("bhMain"); const toastEl = document.getElementById("toast"); document.getElementById("logoutBtn").addEventListener("click", AgroLinkBookingAPI.logout);
   const val = (id) => (document.getElementById(id) || {}).value || ""; const add = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10); const prov = (c) => (TH_PROVINCES.find((p) => p[0] === c) || [])[1] || c;
   const FIELD = { branch_code: "รหัสที่พัก (อังกฤษหรือตัวเลข)", name: "ชื่อ", address: "ที่อยู่", province_code: "จังหวัด", lat: "ตำแหน่งบนแผนที่", contact_name: "ผู้ติดต่อ", contact_phone: "เบอร์โทร", category_code: "ประเภทที่พัก", checkin_from: "เวลาเช็กอิน", checkout_by: "เวลาเช็กเอาต์", hold_hours: "เวลารอโอน (1–72 ชั่วโมง)", deposit: "เงินประกัน", noshow_pct: "ส่วนที่คืนเมื่อไม่มา (0–100)", noshow_hours: "เวลาผ่อนผัน (1–48 ชั่วโมง)", cancel_rules: "เงื่อนไขยกเลิก วันต้องไม่ซ้ำ และยิ่งใกล้วันเข้าพักต้องคืนไม่มากกว่าเดิม",
     license_kind: "ชนิดเอกสาร", license_no: "เลขที่เอกสาร", license_until: "วันหมดอายุ (ต้องยังไม่ผ่าน)", license_file: "ไฟล์เอกสาร", max_guests: "จำนวนคนต่อห้อง (1–30)", rooms: "จำนวนห้อง", price: "ราคา", weekend_price: "ราคาศุกร์และเสาร์", extras: "ค่าเสริม ใส่ชื่อและราคาให้ครบ", from: "วันเริ่ม", to: "วันสิ้นสุด", days: "วันในสัปดาห์ ไม่มีวันที่ตรงในช่วงนี้", blocked: "จำนวนห้องที่ปิด", full_name: "ชื่อพนักงาน", national_id: "เลขบัตรประชาชน 13 หลัก", role_code: "หน้าที่", branch_ids: "ที่พักที่ดูแล", promptpay_id: "พร้อมเพย์ หรือกรอกธนาคารและเลขบัญชีแทน", bank_name: "ธนาคาร", account_no: "เลขที่บัญชี", account_name: "ชื่อบัญชี", photo: "รูป" };
@@ -22,8 +22,10 @@
   const W = (s) => (me.rental.places.length && !me.places.length ? K.word({ kind: "rental" }, s) : s);
   const refresh = async () => { me = await api("GET", "/me"); drawTabs(); };
   function drawTabs() {
-    const T = [["bookings", `📄 การจอง${me.counts.todo ? `<b>${me.counts.todo}</b>` : ""}`], ...(me.places.length || tab === "places" ? [["calendar", "🗓️ ปฏิทินห้อง"], ["rooms", "🛏️ ห้องและราคา"], ["places", "🏨 ที่พัก"]] : []), ...R.tabs(), ...(owner() ? [["team", "👥 พนักงาน"], ["money", "💳 บัญชีและค่าธรรมเนียม"], ["log", "🕘 ประวัติ"]] : [])];
-    tabs.innerHTML = T.map(([k, t]) => `<button type="button" class="mk-tab${k === tab ? " on" : ""}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ""}>${t}</button>`).join("");
+    const S = window.AgroLinkSideNav; const n = me.counts.todo; const item = ([k, t, c]) => `<button type="button" class="sl-item${k === tab ? " on" : ""}" data-tab="${k}"${k === tab ? ' aria-current="page"' : ""}><span>${t}</span>${S.badge(c)}</button>`;
+    const G = [["book", "การจอง", [["bookings", "📄 การจอง", n]]], ["stay", "ที่พัก", me.places.length || tab === "places" ? [["calendar", "🗓️ ปฏิทินห้อง"], ["rooms", "🛏️ ห้องและราคา"], ["places", "🏨 ที่พัก"]] : []], ["rental", "รถเช่า", R.tabs()], ["setup", "ตั้งค่า", owner() ? [["team", "👥 พนักงาน"], ["money", "💳 บัญชีและค่าธรรมเนียม"], ["log", "🕘 ประวัติ"]] : []]];
+    S.draw(G.map(([key, name, ts]) => ({ key, name, items: ts.map(item), count: ts.reduce((m, t) => m + (Number(t[2]) || 0), 0) }))); const now = G.flatMap(([, , ts]) => ts).find(([k]) => k === tab);
+    S.at(now ? now[1].replace(/^[^\p{L}\p{N}]+/u, "") : "พอร์ทัลที่พักและรถเช่า", n + (Number(me.rental.to_check) || 0));
   }
   /** บอกขั้นถัดไปของที่พักที่ยังรับจองไม่ได้ */
   function guide() {

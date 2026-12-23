@@ -164,7 +164,7 @@ async function members() {
 async function prospects() {
   const d = await AgroLinkAgentAPI.get(`/agent/coop-prospects?province=${province}`);
   const canLead = can("lead_own") || can("lead_all");
-  content.innerHTML = `<div class="detail-line muted">สหกรณ์ในทะเบียนทางการที่ยังดำเนินกิจการและยังไม่มีบัญชี AgroLink — ใช้เป็นรายชื่อเป้าหมายชวนเข้าระบบ (ส่งลิงก์ชวนสมัครจากแท็บ "ลิงก์แนะนำและแคมเปญ")${canLead ? ' · กด "เพิ่มเข้า Pipeline" เพื่อติดตามการชวน' : ""}</div>
+  content.innerHTML = `<div class="detail-line muted">สหกรณ์ในทะเบียนทางการที่ยังดำเนินกิจการและยังไม่มีบัญชี AgroLink — ใช้เป็นรายชื่อเป้าหมายชวนเข้าระบบ (ส่งลิงก์ชวนสมัครจากเมนู "ลิงก์แนะนำและแคมเปญ")${canLead ? ' · กด "เพิ่มเข้า Pipeline" เพื่อติดตามการชวน' : ""}</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>สหกรณ์</th><th>ประเภท</th><th>อำเภอ</th><th style="text-align:right;">สมาชิก</th><th>ก่อตั้ง</th><th></th></tr></thead>
       <tbody>${d.prospects.map((r) => `<tr><td>${esc(r.coop_name)}</td><td>${esc(r.coop_type || "")}</td><td>${esc(r.district || "")}</td><td style="text-align:right;">${r.member_count ? num(r.member_count) : "–"}</td><td>${esc(r.established_year || "")}</td>
         <td>${r.lead_id ? `<button type="button" class="btn btn-ghost btn-sm" data-open-lead="${r.lead_id}">อยู่ใน Pipeline</button>` : canLead ? `<button type="button" class="btn btn-ghost btn-sm" data-dir-lead="${r.directory_id}">เพิ่มเข้า Pipeline</button>` : ""}</td></tr>`).join("")

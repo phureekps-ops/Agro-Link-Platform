@@ -7,29 +7,42 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏪</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลตลาดค้าส่ง/พื้นที่ขายสินค้า</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลตลาดค้าส่ง/พื้นที่ขายสินค้า">
+      <div class="sl-group" data-sg="book"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-book"><span>งานจอง</span></button><div class="sl-list" id="sl-book">
+        <button type="button" class="sl-item" data-sp="home">📊 ภาพรวมและคำขอจอง</button>
+        <button type="button" class="sl-item" data-sp="history">📋 ประวัติคำขอจอง</button>
+      </div></div>
+      <div class="sl-group" data-sg="setup"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-setup"><span>พื้นที่ขาย</span></button><div class="sl-list" id="sl-setup">
+        <button type="button" class="sl-item" data-sp="listings">🏪 พื้นที่ประกาศ</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"><a href="../manage-roles.html" class="sl-item"><span>🧩 จัดการบทบาทธุรกิจ</span></a></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🏪</span><span>AgroLink Platform — พอร์ทัลตลาดค้าส่ง/ผู้ให้บริการพื้นที่ขายสินค้าเกษตร</span></div>
-    <div class="who">
-      <span class="name" id="orgName">กำลังโหลด…</span>
-      <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">พอร์ทัลตลาดค้าส่ง/พื้นที่ขายสินค้า</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
 
   <div class="container" id="mainContainer">
+    <section class="sl-page" data-sl-page="home">
 
     <div class="section-title">📊 ภาพรวม</div>
     <div id="summarySection" class="summary-grid">
       <div class="loading-line">กำลังโหลดข้อมูลภาพรวม…</div>
     </div>
-
     <div class="section-title">🧾 คำขอจองที่ต้องดำเนินการ</div>
     <div id="bookingReviewQueueSection" class="card-list">
       <div class="loading-line">กำลังโหลดคำขอจอง…</div>
     </div>
-
+    </section>
+    <section class="sl-page" data-sl-page="history" hidden>
     <div class="section-title">📋 ประวัติคำขอจองทั้งหมด</div>
     <div class="filter-bar">
       <div class="field">
@@ -46,7 +59,8 @@
     <div id="bookingHistorySection" class="card-list">
       <div class="loading-line">กำลังโหลดประวัติคำขอจอง…</div>
     </div>
-
+    </section>
+    <section class="sl-page" data-sl-page="listings" hidden>
     <div class="section-title">➕ เพิ่ม/แก้ไขพื้นที่ประกาศ</div>
     <form id="listingForm" class="panel">
       <input type="hidden" id="editingListingId" value="" />
@@ -96,18 +110,19 @@
       <button type="submit" class="btn btn-primary" id="listingSubmitBtn" style="max-width:220px;">เพิ่มพื้นที่ประกาศ</button>
       <button type="button" class="btn btn-ghost" id="listingCancelEditBtn" style="max-width:160px; display:none;">ยกเลิกการแก้ไข</button>
     </form>
-
     <div class="section-title">🏪 พื้นที่ประกาศของท่าน</div>
     <div id="listingListSection" class="card-list">
       <div class="loading-line">กำลังโหลดพื้นที่ประกาศ…</div>
     </div>
-
+    </section>
   </div>
+  </div></div>
 
   <div class="toast" id="toast"></div>
 
   <script src="../js/provinces.js"></script>
   <script src="js/api.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

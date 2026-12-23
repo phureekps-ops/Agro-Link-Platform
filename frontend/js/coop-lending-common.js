@@ -177,10 +177,6 @@ const CL = (() => {
     const s = document.createElement("style");
     s.textContent = `
       .cl-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 48px; box-sizing: border-box; }
-      .cl-tabs { display:flex; flex-wrap:wrap; gap:6px; margin: 4px 0 16px; }
-      .cl-tab { border:1px solid var(--gray-300,#d7ddd8); background:#fff; border-radius:20px; padding:7px 14px; font:inherit; font-size:14px; cursor:pointer; }
-      .cl-tab.active { background: var(--green-700,#2e7d32); color:#fff; border-color: var(--green-700,#2e7d32); font-weight:600; }
-      .cl-tab .cl-count { background:#f0b429; color:#1b3a1f; border-radius:20px; padding:0 7px; font-size:12px; font-weight:700; margin-left:4px; }
       .cl-card { background:#fff; border-radius: var(--radius,14px); box-shadow: var(--shadow, 0 2px 10px rgba(27,58,31,.08)); padding:16px 18px; margin-bottom:14px; }
       .cl-card h3 { margin:0 0 6px; font-size:16px; }
       .cl-row { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; }

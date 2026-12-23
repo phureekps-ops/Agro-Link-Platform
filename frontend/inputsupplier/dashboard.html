@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
-<link rel="stylesheet" href="../css/seller-side.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>
   /* แพ็กเกจพอร์ทัลผู้จำหน่าย ฟรี/Pro/Max (js/supplier-plan.js) */
   .sp-tag { font-size:10.5px; font-weight:700; border-radius:999px; padding:1px 7px; margin-left:4px; background:#eef4f0; color:#14532d; }
@@ -28,15 +28,13 @@
     <div class="sl-brand"><span class="sl-logo">🌱</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="spNav">☰ เมนู</button></div>
     <!-- เมนูจัดกลุ่มตามแพ็กเกจ ฟรี/Pro/Max (js/supplier-plan.js · grant_supplier_plans.sql) -->
     <nav class="sl-nav" id="spNav" aria-label="เมนูพอร์ทัลผู้จำหน่าย"></nav>
-    <div class="sl-foot"><a href="market.html" class="sl-item"><span>🏪 ร้านในตลาดใหม่</span><span class="sp-tag">ใหม่</span></a></div>
+    <div class="sl-foot"><a href="market.html" class="sl-item"><span>🏪 ร้านในตลาดใหม่</span><span class="sp-tag">ใหม่</span></a><a href="../ricetrade/dashboard.html" class="sl-item"><span>🌱 ประมูลขายปุ๋ย (ระบบจัดซื้อ)</span></a><a href="../manage-roles.html" class="sl-item"><span>🧩 จัดการบทบาทธุรกิจ</span></a></div>
   </aside>
   <div class="sl-main">
   <header class="app-header">
     <div class="brand"><span id="slCrumb">พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต</span></div>
     <div class="who">
       <span class="name" id="orgName">กำลังโหลด…</span>
-      <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
-      <a href="../ricetrade/dashboard.html" class="logout-btn" style="text-decoration:none;">🌱 ประมูลขายปุ๋ย (ระบบจัดซื้อ)</a>
       <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
     </div>
   </header>
@@ -342,7 +340,7 @@
   <script src="../js/offline-payment.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_inputsupplier_session"></script>
   <script src="../js/order-delivery.js"></script>
-  <script src="js/side-nav.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/supplier-plan.js"></script>
   <script src="../js/support-widget.js"></script>

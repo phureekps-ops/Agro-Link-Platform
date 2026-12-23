@@ -7,12 +7,36 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>.cl-back { color:#fff; opacity:.85; text-decoration:none; font-size:13px; margin-right:12px; }</style>
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏦</span><div><strong>AgroLink</strong><small class="sl-sub">ตลาดสินเชื่อระหว่างสหกรณ์</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="tabs">☰ เมนู</button></div>
+    <nav class="sl-nav" id="tabs" data-static aria-label="เมนูตลาดสินเชื่อระหว่างสหกรณ์">
+      <div class="sl-group" data-sg="market"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-market"><span>โครงการและวงเงิน</span></button><div class="sl-list" id="sl-market">
+        <button class="cl-tab sl-item active" data-tab="market">📣 โครงการขอกู้</button>
+        <button class="cl-tab sl-item" data-tab="plans">🌾 สินเชื่อการผลิตรายงวด</button>
+        <button class="cl-tab sl-item" data-tab="assets">🚜 สินเชื่อเครื่องจักร</button>
+        <button class="cl-tab sl-item" data-tab="facilities">📑 วงเงิน &amp; ชำระคืน</button>
+      </div></div>
+      <div class="sl-group" data-sg="pay"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-pay"><span>เบิกและโอน</span></button><div class="sl-list" id="sl-pay">
+        <button class="cl-tab sl-item" data-tab="items">🧾 รายการเบิก</button>
+        <button class="cl-tab sl-item" data-tab="transfers">🏦 คำสั่งโอน</button>
+        <button class="cl-tab sl-item" data-tab="notices">🔔 การทวงถาม</button>
+      </div></div>
+      <div class="sl-group" data-sg="coop"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-coop"><span>ข้อมูลสหกรณ์</span></button><div class="sl-list" id="sl-coop">
+        <button class="cl-tab sl-item" data-tab="profile">🏢 ข้อมูลสหกรณ์</button>
+        <button class="cl-tab sl-item" data-tab="accounts">💳 บัญชีธนาคาร</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"><a href="dashboard.html" class="sl-item"><span>← พอร์ทัลสหกรณ์</span></a></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><a class="cl-back" href="dashboard.html">← พอร์ทัลสหกรณ์</a>🏦 ตลาดสินเชื่อระหว่างสหกรณ์</div>
-    <div class="who"><span class="name" id="orgName"></span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
+    <div class="brand"><span id="slCrumb">ตลาดสินเชื่อระหว่างสหกรณ์</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
   <div class="cl-wrap">
     <div id="sandboxBox"></div>
@@ -23,22 +47,14 @@
       · สหกรณ์รับผิดชอบชำระคืนเต็มจำนวน แม้สมาชิกบางรายยังไม่ชำระ
     </div>
     <div id="statsBox" class="cl-stats"></div>
-    <div class="cl-tabs" id="tabs">
-      <button class="cl-tab active" data-tab="market">📣 โครงการขอกู้</button>
-      <button class="cl-tab" data-tab="profile">🏢 ข้อมูลสหกรณ์</button>
-      <button class="cl-tab" data-tab="plans">🌾 สินเชื่อการผลิตรายงวด</button>
-      <button class="cl-tab" data-tab="items">🧾 รายการเบิก</button>
-      <button class="cl-tab" data-tab="transfers">🏦 คำสั่งโอน</button>
-      <button class="cl-tab" data-tab="facilities">📑 วงเงิน &amp; ชำระคืน</button>
-      <button class="cl-tab" data-tab="assets">🚜 สินเชื่อเครื่องจักร</button>
-      <button class="cl-tab" data-tab="accounts">💳 บัญชีธนาคาร</button>
-      <button class="cl-tab" data-tab="notices">🔔 การทวงถาม</button>
-    </div>
     <div id="view"></div>
   </div>
+  </div></div>
+
   <script src="js/api.js"></script>
   <script src="../js/coop-lending-common.js"></script>
   <script src="js/lending-market.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/lending.js"></script>
 </body>
 </html>

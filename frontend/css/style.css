@@ -442,6 +442,11 @@ a { color: inherit; }
   .form-grid { grid-template-columns: 1fr; }
   .two-col { grid-template-columns: 1fr; }
 }
+/* ตารางของระบบสินเชื่อสหกรณ์: จอมือถือเลื่อนในกรอบของตัวเอง ไม่ดันทั้งหน้า */
+/* จอมือถือ: การ์ดตัวเลขสองคอลัมน์ เห็นภาพรวมได้ในจอเดียว */
+.summary-grid > .empty-state, .summary-grid > .loading-line { grid-column: 1 / -1; }
+@media (max-width: 640px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .summary-grid .stat-card { padding: 13px 14px; } .summary-grid .stat-card .value { overflow-wrap: anywhere; } }
+@media (max-width: 860px) { .cl-table { display: block; max-width: 100%; overflow-x: auto; } }
 
 /* ---------- Lender Portal: review-queue action controls ---------- */
 .btn-sm {

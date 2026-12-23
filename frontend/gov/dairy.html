@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>
   .dg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .dg-stat { background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; }
@@ -25,13 +26,32 @@
 </style>
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏛️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลเจ้าหน้าที่ภาครัฐ</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลเจ้าหน้าที่ภาครัฐ">
+      <div class="sl-group" data-sg="coop"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-coop"><span>สหกรณ์</span></button><div class="sl-list" id="sl-coop">
+        <a class="sl-item" href="dashboard.html">🏢 สหกรณ์ในเขต</a>
+        <a class="sl-item" href="dashboard.html#stats">📊 ภาพรวมเชิงสถิติ</a>
+      </div></div>
+      <div class="sl-group" data-sg="policy"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-policy"><span>ติดตามนโยบาย</span></button><div class="sl-list" id="sl-policy">
+        <a class="sl-item" href="coop-lending.html">🤝 เงินทุนระหว่างสหกรณ์</a>
+        <a class="sl-item active" href="dairy.html">🐄 นโยบายโคนม</a>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🐄</span><span>Dashboard นโยบายโคนม</span></div>
-    <div class="who"><a href="dashboard.html" style="color:#fff;margin-right:12px">← พอร์ทัลภาครัฐ</a><span class="name" id="officerName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
+    <div class="brand"><span id="slCrumb">Dashboard นโยบายโคนม</span></div>
+    <div class="who"><span class="name" id="officerName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
   <div class="container" id="content"><div class="loading-line">กำลังโหลด…</div></div>
+  </div></div>
+
   <script src="js/api.js"></script>
   <script src="../js/dairy-trace-view.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dairy.js"></script>
 </body>
 </html>

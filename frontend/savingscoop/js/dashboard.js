@@ -62,7 +62,7 @@
   const verifiedOps = () => accounts.filter((a) => a.verification_status === "Verified" && a.purpose === "operating");
   const accSelect = (name) => {
     const ops = verifiedOps();
-    if (!ops.length) return `<span class="cl-late">ยังไม่มีบัญชีธนาคารที่ตรวจแล้ว — เพิ่มที่แท็บ "บัญชีธนาคาร &amp; เจ้าหน้าที่"</span>`;
+    if (!ops.length) return `<span class="cl-late">ยังไม่มีบัญชีธนาคารที่ตรวจแล้ว — เพิ่มที่เมนู "บัญชีธนาคาร &amp; เจ้าหน้าที่"</span>`;
     return `<select name="${name}">${ops.map((a) => `<option value="${a.account_id}">${esc(CL.accLabel(a))}</option>`).join("")}</select>`;
   };
 
@@ -119,7 +119,7 @@
     const other = items.filter((i) => i.status !== "EvidenceComplete");
     view.innerHTML = `
       <div class="cl-card"><h3>เตรียมโอนเข้าบัญชีเฉพาะของสหกรณ์การเกษตร</h3>
-        <div class="cl-muted">เลือกรายการที่หลักฐานครบ (วงเงินเดียวกันโอนรวมครั้งเดียวได้) → ผู้จัดทำกด "เตรียมโอน" → ผู้อนุมัติอีกคนกดอนุมัติในแท็บ "คำสั่งโอน" ระบบจึงส่งคำสั่งไปธนาคาร
+        <div class="cl-muted">เลือกรายการที่หลักฐานครบ (วงเงินเดียวกันโอนรวมครั้งเดียวได้) → ผู้จัดทำกด "เตรียมโอน" → ผู้อนุมัติอีกคนกดอนุมัติในเมนู "คำสั่งโอน" ระบบจึงส่งคำสั่งไปธนาคาร
         · ถ้าเลยกำหนดโอน ค่าปรับ ${ov.settings.late_penalty_pct}% ต่อปีจะบวกเข้ายอดโอนและส่งต่อถึงผู้ขาย</div>
         <div class="cl-actions">จากบัญชี ${accSelect("from")} <button class="cl-btn" id="prepBtn" ${ready.length ? "" : "disabled"}>เตรียมโอนรายการที่เลือก</button></div>
       </div>
@@ -380,7 +380,7 @@
         ${reps.map((r) => `<tr><td>${esc(date(r.paid_on))}</td><td>${esc(r.borrower_name)}${r.asset_loan_id ? " (ค่างวดเครื่องจักร)" : ""}</td><td class="r">${CL.num(r.amount)}</td><td class="r">${CL.num(r.interest_part)}</td><td class="r">${CL.num(r.penalty_part)}</td><td class="r">${CL.num(r.principal_part)}</td><td>${esc(r.bank_ref || "")}</td></tr>`).join("") || '<tr><td colspan="7" class="cl-empty">ยังไม่มี</td></tr>'}</table></div>`;
     const fb = document.getElementById("feeBtn");
     if (fb) fb.onclick = async () => {
-      const r = await CL.act(fb, () => CL.post("/savings/fees/prepare", { amount: fees.outstanding, from_account_id: view.querySelector('[name="feeFrom"]').value }), "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในแท็บคำสั่งโอน");
+      const r = await CL.act(fb, () => CL.post("/savings/fees/prepare", { amount: fees.outstanding, from_account_id: view.querySelector('[name="feeFrom"]').value }), "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในเมนูคำสั่งโอน");
       if (r) refresh();
     };
   }

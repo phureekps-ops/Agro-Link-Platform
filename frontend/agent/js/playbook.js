@@ -11,7 +11,7 @@ function pbPlan(d) {
   const done = new Map(p.checks.map((x) => [x.item_key, x]));
   const link = { exam: `<a href="${PB_EXAM_URL}" target="_blank" rel="noopener">ไปทำข้อสอบคู่มือ</a>`,
     pipeline: can("lead_own") || can("lead_view") ? '<button type="button" class="pb-go" data-pb-tab="pipeline">เปิด Pipeline</button>' : "",
-    team: can("team") ? '<button type="button" class="pb-go" data-pb-tab="team">เปิดแท็บทีม</button>' : "",
+    team: can("team") ? '<button type="button" class="pb-go" data-pb-tab="team">เปิดเมนูทีม</button>' : "",
     kpi: '<button type="button" class="pb-go" data-pb-tab="kpi">เปิดเป้าหมายและ KPI</button>' };
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const dayText = p.day_no === null ? "ยังไม่ได้ตั้งวันเริ่ม" : p.day_no < 1 ? `เริ่มในอีก ${num(1 - p.day_no)} วัน` : p.day_no > 90 ? `ครบ 90 วันแล้ว (วันที่ ${num(p.day_no)})` : `วันที่ ${num(p.day_no)} จาก 90`;

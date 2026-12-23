@@ -7,27 +7,43 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🏘️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลกองทุนหมู่บ้าน</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลกองทุนหมู่บ้าน">
+      <div class="sl-group" data-sg="main"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-main"><span>กองทุน</span></button><div class="sl-list" id="sl-main">
+        <button type="button" class="sl-item" data-sp="home">📊 ภาพรวม</button>
+        <button type="button" class="sl-item" data-sp="orders">🛒 สั่งซื้อรวมกลุ่ม</button>
+        <button type="button" class="sl-item" data-sp="carbon">🌱 คาร์บอนเครดิต</button>
+        <button type="button" class="sl-item" data-sp="members">🔍 สมาชิกและข้อมูลเกษตรกร</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🏘️</span><span>AgroLink Platform — พอร์ทัลกองทุนหมู่บ้าน</span></div>
-    <div class="who">
-      <span class="name" id="orgName">กำลังโหลด…</span>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">พอร์ทัลกองทุนหมู่บ้าน</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
 
   <div class="container" id="mainContainer">
+    <section class="sl-page" data-sl-page="home">
 
     <div class="section-title">📊 ภาพรวม</div>
     <div id="summarySection" class="summary-grid">
       <div class="loading-line">กำลังโหลดข้อมูลภาพรวม…</div>
     </div>
-
+    </section>
+    <section class="sl-page" data-sl-page="orders" hidden>
     <div id="groupOrderWidget" style="margin-top:22px;"></div>
-
+    </section>
+    <section class="sl-page" data-sl-page="carbon" hidden>
     <div id="carbonModuleWidget" style="margin-top:22px;"></div>
-
+    </section>
+    <section class="sl-page" data-sl-page="members" hidden>
     <div id="membershipClaimsWidget"></div>
     <div class="section-title" style="margin-top:22px;">🔍 ข้อมูลเกษตรกรรอบด้าน (Farmer 360°)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 16px;">
@@ -55,12 +71,14 @@
     <div id="farmer360RosterSection" class="card-list">
       <div class="loading-line">กำลังโหลด…</div>
     </div>
-
+    </section>
   </div>
+  </div></div>
 
   <div class="toast" id="toast"></div>
 
   <script src="js/api.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/membership-claims-widget.js"></script>
   <script src="../js/support-widget.js"></script>

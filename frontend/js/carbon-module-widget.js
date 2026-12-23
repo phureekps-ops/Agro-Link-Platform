@@ -164,6 +164,7 @@
     }
 
     function cmToast(message, isError) {
+      if (isError && /plan_required$/.test(message)) return; // เมนูนอกแพ็กเกจ: แถบเมนูแสดงป้ายล็อกอยู่แล้ว ไม่ขึ้นข้อผิดพลาดทุกครั้งที่เปิดพอร์ทัล
       let toastEl = document.getElementById('toast');
       if (!toastEl) {
         toastEl = document.createElement('div');

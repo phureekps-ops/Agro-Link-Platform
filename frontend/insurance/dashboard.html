@@ -7,12 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>
   /* พอร์ทัลบริษัทประกันภัย ระยะ 1 (backend /insurance · grant_insurance_i1.sql) */
-  .in-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 16px; }
-  .in-tab { padding:8px 14px; border-radius:999px; border:1px solid var(--gray-200, #e5e7eb); background:#fff; cursor:pointer; font-size:14px; }
-  .in-tab.active { background:var(--green-900, #14532d); color:#fff; border-color:transparent; }
-  .in-tab .cnt { display:inline-block; min-width:18px; padding:0 6px; border-radius:999px; background:#f59e0b; color:#fff; font-size:11.5px; margin-left:4px; }
   .in-tbl { width:100%; border-collapse:collapse; font-size:14px; }
   .in-tbl th, .in-tbl td { padding:7px 8px; border-bottom:1px solid #eef0ee; text-align:left; vertical-align:top; }
   .in-tbl th { font-size:12.5px; color:var(--gray-500, #6b7280); font-weight:600; }
@@ -35,28 +32,39 @@
 </style>
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">🛡️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลบริษัทประกันภัย</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="tabs">☰ เมนู</button></div>
+    <nav class="sl-nav" id="tabs" data-static aria-label="เมนูพอร์ทัลบริษัทประกันภัย" style="display:none;">
+      <div class="sl-group" data-sg="main"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-main"><span>ภาพรวม</span></button><div class="sl-list" id="sl-main">
+        <button type="button" class="in-tab sl-item active" data-tab="overview">📊 ภาพรวม</button>
+      </div></div>
+      <div class="sl-group" data-sg="work"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-work"><span>งานประกันภัย</span></button><div class="sl-list" id="sl-work">
+        <button type="button" class="in-tab sl-item" data-tab="products">📦 แบบประกัน</button>
+        <button type="button" class="in-tab sl-item" data-tab="applications">📝 ใบสมัคร</button>
+        <button type="button" class="in-tab sl-item" data-tab="policies">📄 กรมธรรม์</button>
+        <button type="button" class="in-tab sl-item" data-tab="claims">🧾 เคลม</button>
+      </div></div>
+      <div class="sl-group" data-sg="money"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-money"><span>การเงิน</span></button><div class="sl-list" id="sl-money">
+        <button type="button" class="in-tab sl-item" data-tab="fees">💳 ค่าธรรมเนียม AgroLink</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>🛡️</span><span>AgroLink — พอร์ทัลบริษัทประกันภัย</span></div>
-    <div class="who">
-      <span class="name" id="orgName">กำลังโหลด…</span>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">พอร์ทัลบริษัทประกันภัย</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
 
   <div class="container" id="mainContainer">
-    <div class="in-tabs" id="tabs" style="display:none;">
-      <button type="button" class="in-tab active" data-tab="overview">📊 ภาพรวม</button>
-      <button type="button" class="in-tab" data-tab="products">📦 แบบประกัน</button>
-      <button type="button" class="in-tab" data-tab="applications">📝 ใบสมัคร</button>
-      <button type="button" class="in-tab" data-tab="policies">📄 กรมธรรม์</button>
-      <button type="button" class="in-tab" data-tab="claims">🧾 เคลม</button>
-      <button type="button" class="in-tab" data-tab="fees">💳 ค่าธรรมเนียม AgroLink</button>
-    </div>
     <div id="content"><div class="loading-line">กำลังโหลด…</div></div>
   </div>
+  </div></div>
 
   <div class="toast" id="toast"></div>
   <script src="js/api.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

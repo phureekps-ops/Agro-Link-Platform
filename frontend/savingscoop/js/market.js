@@ -23,7 +23,7 @@ window.LenderMarket = (function () {
     const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
     const d = await CL.get(`/savings/market/listings${qs ? `?${qs}` : ""}`);
     ctx.view.innerHTML = `
-      ${d.has_profile ? "" : '<div class="cl-card cl-flag">ยังไม่ได้กรอกข้อมูลและนโยบายสินเชื่อของสหกรณ์ — กรอกที่แท็บ "ข้อมูลและนโยบายสินเชื่อ" ก่อนยื่นข้อเสนอ และเพื่อให้ระบบแจ้งเตือนโครงการที่ตรงนโยบาย</div>'}
+      ${d.has_profile ? "" : '<div class="cl-card cl-flag">ยังไม่ได้กรอกข้อมูลและนโยบายสินเชื่อของสหกรณ์ — กรอกที่เมนู "ข้อมูลและนโยบายสินเชื่อ" ก่อนยื่นข้อเสนอ และเพื่อให้ระบบแจ้งเตือนโครงการที่ตรงนโยบาย</div>'}
       <div class="cl-card"><form id="flt" class="cl-form">
         <div><label>ประเภทโครงการ</label><select name="type"><option value="">ทั้งหมด</option>${optList(Object.entries(CL.PTYPE), filters.type)}</select></div>
         <div><label>จังหวัด</label><select name="province"><option value="">ทั้งหมด</option>${optList(CL.PROVINCES, filters.province)}</select></div>
@@ -108,7 +108,7 @@ window.LenderMarket = (function () {
       <div class="cl-card"><h3>ถาม–ตอบ</h3>${d.questions.map((q) => `<div class="cl-line" style="border-top:1px solid #eef1ee;padding-top:6px">${q.mine ? "<b>เรา</b>" : "ผู้ให้กู้รายหนึ่ง"}: ${esc(q.question)} <span class="cl-muted">${esc(dt(q.created_at))}</span>${q.answer ? `<div>↳ ${esc(q.answer)}</div>` : '<div class="cl-muted">รอผู้ขอกู้ตอบ</div>'}</div>`).join("") || '<div class="cl-muted">ยังไม่มี</div>'}
         ${open ? `<div class="cl-actions cl-inline"><select id="qKind">${optList([["question", "คำถาม"], ["document_request", "ขอเอกสารเพิ่มเติม"], ["visit_request", "ขอนัดเยี่ยมชมสหกรณ์"]], "question")}</select><input id="qText" style="min-width:340px" placeholder="พิมพ์คำถาม"><button class="cl-btn ghost" data-a="ask">ส่ง</button></div>` : ""}</div>
 
-      ${open ? `<div class="cl-card">${CL.compliancePanel(d.compliance)}${d.compliance && !d.compliance.ok ? '<div class="cl-muted">ส่งเอกสารคุณสมบัติที่แท็บ "ข้อมูลและนโยบายสินเชื่อ" — ผู้ดูแลแพลตฟอร์มตรวจก่อนยื่นข้อเสนอได้</div>' : ""}</div>` : ""}
+      ${open ? `<div class="cl-card">${CL.compliancePanel(d.compliance)}${d.compliance && !d.compliance.ok ? '<div class="cl-muted">ส่งเอกสารคุณสมบัติที่เมนู "ข้อมูลและนโยบายสินเชื่อ" — ผู้ดูแลแพลตฟอร์มตรวจก่อนยื่นข้อเสนอได้</div>' : ""}</div>` : ""}
       <div class="cl-card"><h3>ข้อเสนอของเรา</h3>
         <div class="cl-muted">ยอดผูกพันของเรา (วงเงินที่เปิดแล้ว + ข้อเสนอที่ยังมีผล): รวม ${baht(ex.total)} · กับผู้กู้รายนี้ ${baht(ex.borrower)} · จังหวัดนี้ ${baht(ex.province)} · ประเภทนี้ ${baht(ex.type)}${prof.allocatable_amount != null ? ` · เงินที่จัดสรรได้ ${baht(prof.allocatable_amount)}` : ""}</div>
         ${d.my_offers.map((o) => `<div class="cl-line" style="border-top:1px solid #eef1ee;padding-top:6px" data-o="${o.offer_id}">${pill(CL.OFFER_ST[o.status])} ${baht(o.amount)} · ${Number(o.rate_pct)}% · ${o.tenor_months} เดือน · ${o.repayment_type === "bullet" ? "ต้นครั้งเดียว" : `ผ่อนทุก ${o.interval_months} ด.`}
@@ -132,7 +132,7 @@ window.LenderMarket = (function () {
         <div class="cl-line">วงเงินรวม ${baht(ag.total_amount)} · ส่วนของเรา ${baht(myParty.amount)} (${num(myParty.share_pct)}%) · ผู้กู้ลงนาม ${ag.borrower_signed ? "✅" : "⏳"} · ${ag.parties.map((p) => `${esc(p.org_name)} ${p.signed ? "✅" : "⏳"}`).join(" · ")}</div>
         <div class="cl-actions"><button class="cl-btn blue" data-a="docx" data-ag="${ag.agreement_id}">⬇️ ดาวน์โหลดชุดเอกสารสัญญา (.docx)</button></div>
         ${ag.status === "Drafted" && !myParty.signed ? `<div class="cl-actions cl-inline">ฉบับลงนามของเรา <input type="file" id="signFile" accept="application/pdf,image/*"><button class="cl-btn" data-a="sign" data-ag="${ag.agreement_id}">อัปโหลดฉบับลงนาม</button></div>` : ""}
-        ${ag.status === "Signed" ? `<div class="cl-line">✅ ลงนามครบ — วงเงินเปิดแล้ว ติดตามรายการเบิกที่แท็บ "รายการรอโอน" และ "วงเงินที่อนุมัติ"</div>` : ""}
+        ${ag.status === "Signed" ? `<div class="cl-line">✅ ลงนามครบ — วงเงินเปิดแล้ว ติดตามรายการเบิกที่เมนู "รายการรอโอน" และ "วงเงินที่อนุมัติ"</div>` : ""}
         ${d.tranches && d.tranches.length ? `<div style="margin-top:10px">${CL.tranchePanel(d.tranches, (t) => {
     if (d.tranches[0].lead_lender_org_id !== d.me) return "";
     const file = t.has_delivery_file ? `<button class="cl-btn ghost" data-a="trfile" data-seq="${t.seq}">📎 หลักฐานส่งมอบ</button>` : "";

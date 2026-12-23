@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
+<link rel="stylesheet" href="../css/side-nav.css" />
 <style>
   .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .product-check {
@@ -19,22 +20,33 @@
 </style>
 </head>
 <body>
+  <div class="sl-shell">
+  <aside class="sl-side" id="slSide">
+    <div class="sl-brand"><span class="sl-logo">♻️</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลผู้ผลิตสินค้าจากชีวมวล</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="slNav">☰ เมนู</button></div>
+    <nav class="sl-nav" id="slNav" data-static aria-label="เมนูพอร์ทัลผู้ผลิตสินค้าจากชีวมวล">
+      <div class="sl-group" data-sg="main"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-main"><span>ร้านของฉัน</span></button><div class="sl-list" id="sl-main">
+        <button type="button" class="sl-item" data-sp="home">📊 ภาพรวม</button>
+        <button type="button" class="sl-item" data-sp="products">🌾 ประเภทสินค้าที่ผลิต</button>
+        <button type="button" class="sl-item" data-sp="profile">🪪 โปรไฟล์สาธารณะ</button>
+      </div></div>
+    </nav>
+    <div class="sl-foot"><a href="../manage-roles.html" class="sl-item"><span>🧩 จัดการบทบาทธุรกิจ</span></a></div>
+  </aside>
+  <div class="sl-main">
   <header class="app-header">
-    <div class="brand"><span>♻️</span><span>AgroLink Platform — พอร์ทัลผู้ผลิตสินค้าจากชีวมวล</span></div>
-    <div class="who">
-      <span class="name" id="orgName">กำลังโหลด…</span>
-      <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
-      <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
-    </div>
+    <div class="brand"><span id="slCrumb">พอร์ทัลผู้ผลิตสินค้าจากชีวมวล</span></div>
+    <div class="who"><span class="name" id="orgName">กำลังโหลด…</span><button class="logout-btn" id="logoutBtn">ออกจากระบบ</button></div>
   </header>
 
   <div class="container" id="mainContainer">
+    <section class="sl-page" data-sl-page="home">
 
     <div class="section-title">📊 ภาพรวม</div>
     <div id="summarySection" class="summary-grid">
       <div class="loading-line">กำลังโหลดข้อมูลภาพรวม…</div>
     </div>
-
+    </section>
+    <section class="sl-page" data-sl-page="products" hidden>
     <div class="section-title">🌾 ประเภทสินค้าจากชีวมวลที่ผลิต</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
       เลือกได้หลายประเภทพร้อมกัน — รายการที่เลือกจะแสดงในการ์ดของท่านที่หน้าทำเนียบผู้ผลิตสาธารณะ
@@ -46,7 +58,8 @@
       </div>
       <button type="button" class="btn btn-primary" id="productTypeSaveBtn" style="max-width:220px;">บันทึกประเภทสินค้า</button>
     </div>
-
+    </section>
+    <section class="sl-page" data-sl-page="profile" hidden>
     <div class="section-title">🪪 โปรไฟล์สาธารณะ (แสดงในทำเนียบผู้ผลิต)</div>
     <div class="panel">
       <div class="form-grid">
@@ -83,12 +96,14 @@
         <a href="../biomassproducer-directory.html" target="_blank">เปิดหน้าทำเนียบผู้ผลิต</a>
       </div>
     </div>
-
+    </section>
   </div>
+  </div></div>
 
   <div class="toast" id="toast"></div>
 
   <script src="js/api.js"></script>
+  <script src="../js/side-nav.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

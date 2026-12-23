@@ -56,7 +56,7 @@
   const own = (purposes) => accounts.filter((a) => a.owner_type === "organization" && a.owner_id === ov.org.org_id && purposes.includes(a.purpose) && a.verification_status === "Verified");
   const accSel = (name, purposes) => {
     const list = own(purposes);
-    if (!list.length) return '<span class="cl-late">ยังไม่มีบัญชีที่ตรวจแล้ว (เพิ่มที่แท็บ "บัญชีธนาคาร")</span>';
+    if (!list.length) return '<span class="cl-late">ยังไม่มีบัญชีที่ตรวจแล้ว (เพิ่มที่เมนู "บัญชีธนาคาร")</span>';
     return `<select name="${name}">${list.map((a) => `<option value="${a.account_id}">${esc(CL.accLabel(a))}${a.purpose === "loan_dedicated" ? " (บัญชีเฉพาะ)" : ""}</option>`).join("")}</select>`;
   };
 
@@ -128,7 +128,7 @@
           <div class="wide"><label>รายละเอียด</label><input name="description" required placeholder="เช่น ปุ๋ย 16-16-8 จำนวน 100 กระสอบ"></div>
           <div><label>เลขใบกำกับ/ใบแจ้งหนี้ (ถ้ามี)</label><input name="doc_no"></div>
           <div><button class="cl-btn" type="submit">สร้างรายการ</button></div>
-        </form>` : '<div class="cl-muted">ยังไม่มีวงเงินที่ใช้งานได้ — ยื่นขอกู้ที่แท็บ "ขอกู้"</div>'}
+        </form>` : '<div class="cl-muted">ยังไม่มีวงเงินที่ใช้งานได้ — ยื่นขอกู้ที่เมนู "ขอกู้"</div>'}
       </div>
       ${groups.map(([t, list]) => `<div class="section-title">${esc(t)} (${list.length})</div>${list.map(itemCard).join("") || '<div class="cl-empty">ไม่มี</div>'}`).join("")}`;
     if (active.length) bindNewItem(active);
@@ -150,7 +150,7 @@
     const payoutSel = (sellerType, sellerId) => {
       const list = accounts.filter((a) => a.purpose === "payout" && a.owner_type === sellerType && a.owner_id === sellerId && a.verification_status === "Verified");
       return `<div><label>บัญชีรับเงินของผู้ขาย</label>${list.length ? `<select name="payout_account_id">${list.map((a) => `<option value="${a.account_id}">${esc(CL.accLabel(a))}</option>`).join("")}</select>`
-        : '<div class="cl-muted">ยังไม่มี — เพิ่มที่แท็บ "บัญชีธนาคาร" (เพิ่มภายหลังได้ ก่อนส่งตรวจ)</div>'}</div>`;
+        : '<div class="cl-muted">ยังไม่มี — เพิ่มที่เมนู "บัญชีธนาคาร" (เพิ่มภายหลังได้ ก่อนส่งตรวจ)</div>'}</div>`;
     };
     const plotPick = async (farmerId) => {
       if (!farmerId) return "";
@@ -229,7 +229,7 @@
     } else if (a === "svc") {
       r = await CL.act(b, () => CL.patch(`/coop-lending/items/${id}`, { service_date: card.querySelector(".svc-date").value, service_area_rai: card.querySelector(".svc-area").value || null }), "บันทึกแล้ว");
     } else if (a === "pay") {
-      r = await CL.act(b, () => CL.post("/coop-lending/transfers/prepare-seller", { item_id: id }), (t) => `เตรียมจ่าย ${baht(t.amount)} แล้ว — ให้ผู้อนุมัติอีกคนกดอนุมัติในแท็บคำสั่งโอน`);
+      r = await CL.act(b, () => CL.post("/coop-lending/transfers/prepare-seller", { item_id: id }), (t) => `เตรียมจ่าย ${baht(t.amount)} แล้ว — ให้ผู้อนุมัติอีกคนกดอนุมัติในเมนูคำสั่งโอน`);
     }
     if (r) refresh();
   }
@@ -249,7 +249,7 @@
         (เตรียมดิน → ปัจจัย/เมล็ดพันธุ์ → เพาะปลูก → ใส่ปุ๋ย → ดูแลรักษา → เก็บเกี่ยว) — เบิกได้เฉพาะงวดที่เปิดอยู่
         และงวดถัดไปจะเปิดเมื่อส่งผลตรวจแปลง (ภาพหน้างาน + ผลภาพถ่ายดาวเทียมที่ระบบแนบให้อัตโนมัติ) แล้วสหกรณ์ออมทรัพย์ให้ผ่าน</div>
       <div class="cl-card"><h3>ยื่นแผนสินเชื่อการผลิตของสมาชิก</h3>
-        ${!active.length ? '<div class="cl-muted">ยังไม่มีวงเงินที่ให้กู้เพื่อปัจจัยการผลิต — ยื่นขอกู้ที่แท็บ "ขอกู้"</div>'
+        ${!active.length ? '<div class="cl-muted">ยังไม่มีวงเงินที่ให้กู้เพื่อปัจจัยการผลิต — ยื่นขอกู้ที่เมนู "ขอกู้"</div>'
           : !plotOpts.length ? '<div class="cl-muted">ยังไม่มีสมาชิกที่มีแปลงข้าว ข้าวโพดเลี้ยงสัตว์ หรือมันสำปะหลังที่ลงทะเบียนไว้</div>'
           : `<form id="planForm" class="cl-form">
           <div><label>วงเงิน</label><select name="facility_id">${active.map((f) => `<option value="${f.facility_id}">${esc(f.lender_name)} — คงเหลือ ${baht(f.available)}</option>`).join("")}</select></div>
@@ -341,7 +341,7 @@
       r = await CL.act(b, () => CL.post("/coop-lending/items", {
         facility_id: p.facility_id, plan_id: id, purpose: row.querySelector(".pi-purpose").value, source_type: "manual", seller_type: "organization", seller_id: seller,
         amount: Number(row.querySelector(".pi-amt").value), description: row.querySelector(".pi-desc").value, payout_account_id: payout ? payout.account_id : undefined,
-      }), "สร้างรายการแล้ว — แนบใบแจ้งหนี้และส่งตรวจที่แท็บ \"รายการเบิก\"");
+      }), "สร้างรายการแล้ว — แนบใบแจ้งหนี้และส่งตรวจที่เมนู \"รายการเบิก\"");
     } else if (b.dataset.pact === "check") {
       const file = row.querySelector(".pc-file").files[0];
       if (!file) { CL.toast("แนบภาพแปลงก่อน", true); return; }
@@ -391,11 +391,11 @@
       ${f.suspended_reason ? `<div class="cl-flag">${esc(f.suspended_reason)}</div>` : ""}
       <div class="cl-line">วงเงิน ${baht(f.limit_amount)} · คงเหลือ <b>${baht(f.available)}</b> · เงินต้นค้าง ${baht(f.outstanding)} · สินเชื่อเครื่องจักร ${baht(f.asset_committed)} · เบิกได้ถึง ${esc(date(f.available_until))} · คืนภายใน ${f.tranche_tenor_days} วันต่อรายการ</div>
       <div class="cl-actions cl-inline">บัญชีเฉพาะเงินกู้:
-        ${ded.length ? `<select class="ded">${ded.map((a) => `<option value="${a.account_id}" ${a.account_id === f.dedicated_account_id ? "selected" : ""}>${esc(CL.accLabel(a))}</option>`).join("")}</select>` : '<span class="cl-late">ยังไม่มี — เพิ่มที่แท็บบัญชีธนาคาร</span>'}
+        ${ded.length ? `<select class="ded">${ded.map((a) => `<option value="${a.account_id}" ${a.account_id === f.dedicated_account_id ? "selected" : ""}>${esc(CL.accLabel(a))}</option>`).join("")}</select>` : '<span class="cl-late">ยังไม่มี — เพิ่มที่เมนูบัญชีธนาคาร</span>'}
         ดอกเบี้ยที่สหกรณ์คิดกับสมาชิก (% ต่อปี) <input type="number" class="mrate" step="0.01" min="0" max="30" value="${f.member_rate_pct ?? ""}" style="min-width:90px">
         <button class="cl-btn ghost" data-fact="save">บันทึก</button>
         <button class="cl-btn blue" data-fact="debt">ดูยอดหนี้ & ชำระคืน</button></div>
-      <div class="debt"></div></div>`).join("") || '<div class="cl-empty">ยังไม่มีวงเงิน — ยื่นขอกู้ที่แท็บ "ขอกู้"</div>';
+      <div class="debt"></div></div>`).join("") || '<div class="cl-empty">ยังไม่มีวงเงิน — ยื่นขอกู้ที่เมนู "ขอกู้"</div>';
     view.onclick = async (e) => {
       const b = e.target.closest("[data-fact]");
       if (!b) return;
@@ -415,7 +415,7 @@
             <button class="cl-btn" data-fact="repay">เตรียมชำระคืน</button><span class="cl-muted">ตัดดอกเบี้ยค้างก่อน แล้วเงินต้นรายการที่ครบกำหนดก่อน</span></div>` : ""}`;
       } else if (b.dataset.fact === "repay") {
         const r = await CL.act(b, () => CL.post("/coop-lending/transfers/prepare-repayment", { facility_id: id, amount: card.querySelector(".ramt").value, from_account_id: card.querySelector('[name="rfrom"]').value }),
-          "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในแท็บคำสั่งโอน");
+          "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในเมนูคำสั่งโอน");
         if (r) refresh();
       }
     };
@@ -454,7 +454,7 @@
         <div class="cl-row"><div><b>${esc(a.asset_kind)} ${esc(a.brand_model)}</b> · ${esc(a.seller_name)}${a.farmer_name ? ` · สมาชิก ${esc(a.farmer_name)}` : ""}</div><div>${pill(ST[a.status])}</div></div>
         <div class="cl-line">กู้ ${baht(a.loan_amount)} · ${Number(a.rate_pct)}% · ${a.term_months} เดือน · ค่างวด ${baht(a.installment)} (${Number(a.income_ratio_pct)}% ของรายได้) · ผู้ให้กู้ ${esc(a.lender_name)}</div>
         ${a.decided_reason ? `<div class="cl-flag">${esc(a.decided_reason)}</div>` : ""}
-        ${a.status === "Approved" ? '<div class="cl-line">➡️ ไปที่แท็บ "รายการเบิก" → วัตถุประสงค์ "ซื้อเครื่องจักร/อุปกรณ์" เพื่อแนบหลักฐานการซื้อ</div>' : ""}
+        ${a.status === "Approved" ? '<div class="cl-line">➡️ ไปที่เมนู "รายการเบิก" → วัตถุประสงค์ "ซื้อเครื่องจักร/อุปกรณ์" เพื่อแนบหลักฐานการซื้อ</div>' : ""}
         ${a.due && a.due.length ? `<table class="cl-table"><tr><th>งวด</th><th>ครบกำหนด</th><th class="r">ค่างวด</th><th class="r">ชำระแล้ว</th><th class="r">ดอกเบี้ยผิดนัด</th></tr>${a.due.map((d) => `<tr><td>${d.seq}</td><td class="${d.overdue ? "cl-late" : ""}">${esc(date(d.due_date))}</td><td class="r">${CL.num(d.installment)}</td><td class="r">${CL.num(d.paid_amount)}</td><td class="r">${d.penalty ? CL.num(d.penalty) : "-"}</td></tr>`).join("")}</table>` : ""}
         ${a.status === "Active" ? `<div class="cl-actions cl-inline">ชำระ <input type="number" class="iamt" value="${a.due_now || ""}" step="0.01" min="1"> บาท จากบัญชี ${accSel("ifrom", ["operating", "loan_dedicated"])}<button class="cl-btn" data-xact="pay">เตรียมชำระค่างวด</button></div>` : ""}
       </div>`).join("")}`;
@@ -482,7 +482,7 @@
       if (!b) return;
       const card = b.closest("[data-asset]");
       const r = await CL.act(b, () => CL.post("/coop-lending/transfers/prepare-installment", { asset_loan_id: card.dataset.asset, amount: card.querySelector(".iamt").value, from_account_id: card.querySelector('[name="ifrom"]').value }),
-        "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในแท็บคำสั่งโอน");
+        "เตรียมชำระแล้ว — รอผู้อนุมัติอีกคนในเมนูคำสั่งโอน");
       if (r) refresh();
     };
   }
