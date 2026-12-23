@@ -35,6 +35,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-service": "เคลมและเลขเครื่อง",
   "market-stays": "ที่พัก รถเช่า และการจอง",
   "market-fuel": "เอกสารและชนิดเชื้อเพลิง",
+  "market-ai": "ผู้ช่วย AI ของผู้ขาย",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",

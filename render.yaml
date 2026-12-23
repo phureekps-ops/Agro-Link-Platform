@@ -95,6 +95,11 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # ผู้ช่วย AI ของผู้ขาย ใช้ Google Gemini (src/lib/aiProvider.js) — DEPLOY.md รายการ 2026-12-23 (114) · ไม่ใส่ = ผู้ช่วยไม่ทำงาน ส่วนอื่นปกติ
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
       # P7 (RAP-T readiness roadmap) — Sentinel Hub (Copernicus Data Space
       # Ecosystem) real NDVI integration, see backend/src/lib/sentinelHub.js.
       # sync: false (not generateValue) because these come from the user's

@@ -17,6 +17,7 @@ const S = require('../lib/marketSale');
 const U = require('../lib/marketUnit');
 const J = require('../lib/marketJob');
 const F = require('../lib/marketFuel');
+const MP = require('../lib/marketPrice');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -69,7 +70,8 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c),
+  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+   
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
@@ -262,17 +264,8 @@ router.get('/lots/:id/moves', read(async (c, me, x, req) => {
 
 // ------------------------------------------------------------------ ราคา
 router.post('/products/:id/prices', write(async (c, me, x, req, b) => {
-  const p = await productOf(c, me, x, req.params.id, { lock: true }); if (p.status === 'archived') fail(409, 'product_archived');
-  let branch = null; if (str(b.branch_id)) { branch = (await branchOf(c, me, x, b.branch_id)).branch_id; if (!(await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND branch_id = $2', [p.product_id, branch])).rowCount) fail(409, 'not_sold_here'); } else if (x.branches) bad('branch_id'); // ผู้จัดการเสนอได้เฉพาะราคาของสาขาตน
-  const audience = str(b.audience) || 'general'; if (!['general', 'group', 'contract'].includes(audience)) bad('audience');
-  const group = audience === 'group' ? str(b.group_code) : null; if (group !== null && !M.BUYER_GROUPS.some(([g]) => g === group)) bad('group_code');
-  let buyer = null; if (audience === 'contract') { buyer = str(b.buyer_org_id); if (!M.isUuid(buyer) || buyer === me || !(await c.query(`SELECT 1 FROM identity.organization WHERE org_id = $1 AND kyb_status = 'Verified'`, [buyer])).rowCount) bad('buyer_org_id'); }
-  const time = (k) => { const v = str(b[k]); if (!v) return null; const d = new Date(M.isDate(v) ? `${v}T00:00:00+07:00` : v); if (Number.isNaN(d.getTime())) bad(k); return d; };
-  const now = new Date(); let from = time('starts_at'); if (!from || from < now) from = now; const until = time('ends_at'); if (until && until <= from) bad('ends_at'); if (from - now > 366 * 864e5) bad('starts_at'); await F.checkPrice(c, p.fuel_type, from, until);
-  const id = await M.insertPrice(c, { product_id: p.product_id, branch_id: branch, audience, group_code: group, buyer_org_id: buyer, contract_ref: audience === 'contract' ? text(b.contract_ref, 'contract_ref', 0, 80) : null, from, until, status: 'proposed', note: text(b.note, 'note', 0, 300), created_by: x.actor }, M.readTiers(b.tiers));
-  if (!req.actingStaff) await M.activatePrice(c, id, x.actor);
-  await M.log(c, { org: me, branch, subject: 'price', id: p.product_id, action: req.actingStaff ? 'proposed' : 'set', detail: { name: p.name, audience }, actor: x.actor });
-  return { price_set_id: id, status: req.actingStaff ? 'proposed' : 'active', prices: await prices(c, me, x, p.product_id) };
+  const p = await productOf(c, me, x, req.params.id, { lock: true }); const r = await MP.save(c, me, x, p, b, Boolean(req.actingStaff), { branchOf });
+  return { price_set_id: r.id, status: r.status, prices: await prices(c, me, x, p.product_id) };
 }, 201));
 router.get('/prices/pending', read(async (c, me, x) => ({ prices: (await c.query(`SELECT ${PRICE_COLS}, p.name AS product_name, p.sku, p.unit, m.full_name AS proposed_by FROM ${PRICE_FROM} LEFT JOIN identity.organization_member m ON s.created_by = 'staff:' || m.member_id::text
    WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) ORDER BY s.created_at`, [me, x.branches])).rows })));
