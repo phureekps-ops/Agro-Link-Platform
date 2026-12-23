@@ -42,16 +42,16 @@ function readCat(b) {
   const group = str(b.group_code); if (!M.GROUPS.some(([g]) => g === group)) bad('group_code');
   const docs = Array.isArray(b.required_docs) ? [...new Set(b.required_docs.map(str))] : []; if (docs.some((d) => !DOCS.includes(d))) bad('required_docs');
   const cargo = str(b.cargo_type) || 'other'; if (!CARGO.includes(cargo)) bad('cargo_type');
-  return [group, text(b.name_th, 'name_th', 2, 80), text(b.description, 'description', 0, 500), docs, cargo, M.num(b.sort_order ?? 100, 'sort_order', { dp: 0, max: 9999 }), M.num(b.max_hours, 'max_hours', { min: 1, max: 72, dp: 0, required: false })];
+  return [group, text(b.name_th, 'name_th', 2, 80), text(b.description, 'description', 0, 500), docs, cargo, M.num(b.sort_order ?? 100, 'sort_order', { dp: 0, max: 9999 }), M.num(b.max_hours, 'max_hours', { min: 1, max: 72, dp: 0, required: false }), b.serials === undefined ? group === 'appliance' : b.serials === true];
 }
 router.post('/categories', save(async (c, req, b) => {
   const code = str(b.category_code).toLowerCase(); if (!/^[a-z][a-z0-9_]{1,39}$/.test(code)) bad('category_code');
-  await c.query('INSERT INTO market.category (category_code, group_code, name_th, description, required_docs, cargo_type, sort_order, max_hours, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [code, ...readCat(b), by(req)]).catch((e) => { if (e.code === '23505') fail(409, 'category_code_used'); throw e; });
+  await c.query('INSERT INTO market.category (category_code, group_code, name_th, description, required_docs, cargo_type, sort_order, max_hours, serials, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [code, ...readCat(b), by(req)]).catch((e) => { if (e.code === '23505') fail(409, 'category_code_used'); throw e; });
   await M.log(c, { subject: 'category', id: code, action: 'created', actor: by(req) }); return overview(c);
 }, 201));
 router.put('/categories/:code', save(async (c, req, b) => {
-  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat(b);
-  await c.query('UPDATE market.category SET group_code = $2, name_th = $3, description = $4, required_docs = $5, cargo_type = $6, sort_order = $7, max_hours = $8, updated_at = now() WHERE category_code = $1', [k.category_code, ...v]);
+  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat({ serials: k.serials, ...b }); if (v[7] !== k.serials && (await c.query(`SELECT 1 FROM market.product WHERE category_code = $1 AND status <> 'archived' LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use');
+  await c.query('UPDATE market.category SET group_code = $2, name_th = $3, description = $4, required_docs = $5, cargo_type = $6, sort_order = $7, max_hours = $8, serials = $9, updated_at = now() WHERE category_code = $1', [k.category_code, ...v]);
   await M.log(c, { subject: 'category', id: k.category_code, action: 'updated', detail: { required_docs: v[3] }, actor: by(req) }); return overview(c);
 }));
 const draftOf = async (c, code) => (await c.query(`SELECT * FROM market.category_schema WHERE category_code = $1 AND status = 'draft'`, [code])).rows[0] || null;

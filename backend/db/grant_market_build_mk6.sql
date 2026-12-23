@@ -64,7 +64,7 @@ ALTER TABLE market.sale_line
 ALTER TABLE market.sale_charge DROP CONSTRAINT IF EXISTS sale_charge_kind_check;
 ALTER TABLE market.sale_charge ADD CONSTRAINT sale_charge_kind_check CHECK (kind IN ('shipping', 'deposit', 'install', 'other', 'overweight', 'extra'));
 ALTER TABLE market.sale_file DROP CONSTRAINT IF EXISTS sale_file_purpose_check;
-ALTER TABLE market.sale_file ADD CONSTRAINT sale_file_purpose_check CHECK (purpose IN ('payment', 'delivery', 'receive', 'change', 'weigh', 'extra'));
+ALTER TABLE market.sale_file ADD CONSTRAINT sale_file_purpose_check CHECK (purpose IN ('payment', 'delivery', 'receive', 'change', 'weigh', 'extra', 'claim'));
 
 -- ---------------------------------------------------------------- 3. ค่าส่งเหมาเที่ยว
 CREATE TABLE IF NOT EXISTS market.ship_rate (

@@ -132,7 +132,7 @@ END $$;
 DROP TRIGGER IF EXISTS incident_claim ON logistics.work_incident;
 CREATE TRIGGER incident_claim BEFORE UPDATE OF status ON logistics.work_incident FOR EACH ROW EXECUTE FUNCTION logistics.trg_incident_claim();
 ALTER TABLE logistics.work_file DROP CONSTRAINT IF EXISTS work_file_owner_kind_check;
-ALTER TABLE logistics.work_file ADD CONSTRAINT work_file_owner_kind_check CHECK (owner_kind IN ('proof', 'incident', 'case', 'hub_lot', 'transfer', 'return', 'border_from', 'border_to', 'border_release', 'border_permit', 'extra', 'claim', 'payment'));
+ALTER TABLE logistics.work_file ADD CONSTRAINT work_file_owner_kind_check CHECK (owner_kind IN ('proof', 'incident', 'case', 'hub_lot', 'transfer', 'return', 'border_from', 'border_to', 'border_release', 'border_permit', 'extra', 'claim', 'payment', 'market_job_before', 'market_job_after'));
 
 -- ---------------------------------------------------------------- 4. ยอดค้างจ่ายและการจ่าย
 CREATE SEQUENCE IF NOT EXISTS logistics.settlement_seq;

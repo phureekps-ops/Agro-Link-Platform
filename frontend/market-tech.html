@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<title>AgroLink — งานของช่าง</title>
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/market.css" />
+<style>
+  /* หน้าของช่าง เปิดจากลิงก์ที่ร้านส่งให้ ไม่ต้องมีบัญชี (backend /market-tech · grant_market_appliance_mk7.sql) */
+  .mt { max-width:560px; margin:0 auto; padding:14px 12px 80px; }
+  .mt h1 { font-size:20px; margin:4px 0 14px; color:var(--green-900); } .mt .panel h2 { font-size:18px; margin:0 0 4px; }
+  .mt .big { display:block; width:100%; padding:15px; font-size:17px; margin-top:10px; } .mt .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .mt .row .btn { flex:1 1 130px; width:auto; padding:12px; font-size:15px; text-align:center; text-decoration:none; }
+  .mt input, .mt textarea { font-size:16px; } .mt .step { border-top:1px solid #e2e8e4; margin-top:12px; padding-top:12px; }
+</style>
+</head>
+<body>
+  <header class="app-header"><div class="brand"><span>🔧</span><span>AgroLink — งานของช่าง</span></div></header>
+  <main class="mt" id="app"><div class="loading-line">กำลังโหลด…</div></main>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/api.js"></script>
+  <script src="js/market-order.js"></script>
+  <script src="js/market-service.js"></script>
+  <script src="js/market-tech.js"></script>
+</body>
+</html>

@@ -49,3 +49,8 @@ details.mk-d { background:#fff; border-radius:12px; box-shadow:var(--shadow); pa
 .mb-line { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px 14px; align-items:center; border-top:1px solid #eef0ee; padding:11px 0; } .mb-line input { width:92px; padding:9px 10px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; text-align:right; } .mb-line .x { background:none; border:0; color:#a02c20; font:inherit; font-size:13.5px; cursor:pointer; padding:6px; } .mb-line .err { grid-column:1/-1; color:#a02c20; font-size:13.5px; }
 @media (max-width:860px) { .mo-cols, .mb-detail { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:640px) { .mb-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .mb-card .tx { padding:9px 10px 11px; } .mo-qty { grid-template-columns:minmax(0,1fr); } .mo-qty .set { justify-content:flex-start; } .mo-log time { width:auto; } }
+/* งานช่างและเคลม */
+.sv-pics { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; } .sv-pics img { width:84px; height:84px; object-fit:cover; border-radius:8px; border:1px solid var(--gray-300); display:block; }
+.sv-days { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; } .sv-days .mk-tab { padding:9px 13px; }
+.mo-form textarea, .mk-form textarea { width:100%; padding:10px 12px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; } .mo-qty select { padding:9px 10px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; background:#fff; } .mo-item .sv-why { width:100%; padding:9px 10px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; margin-top:8px; }
+.form-grid[hidden], .mk-form [hidden] { display:none !important; }

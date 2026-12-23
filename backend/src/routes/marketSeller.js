@@ -16,6 +16,8 @@ const M = require('../lib/marketCore');
 const L = require('../lib/marketLoad');
 const RF = require('../lib/marketRfq');
 const S = require('../lib/marketSale');
+const U = require('../lib/marketUnit');
+const J = require('../lib/marketJob');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -38,7 +40,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** พนักงานเห็นสินค้าที่ขายในสาขาของตนเท่านั้น */
 async function productOf(c, me, x, id, { lock = false, edit = false } = {}) {
   const p = M.isUuid(id) ? (await c.query(
-    `SELECT p.*, k.name_th AS category_name, k.required_docs, s.revision, s.fields, s.units, s.track_lots, s.track_expiry, s.status AS schema_status
+    `SELECT p.*, k.name_th AS category_name, k.required_docs, k.serials, s.revision, s.fields, s.units, s.track_lots, s.track_expiry, s.status AS schema_status
        FROM market.product p JOIN market.category k USING (category_code) JOIN market.category_schema s ON s.schema_id = p.schema_id
       WHERE p.product_id = $1 AND p.org_id = $2 AND ($3::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.product_branch pb WHERE pb.product_id = p.product_id AND pb.branch_id = ANY($3::uuid[]))) ${lock ? 'FOR UPDATE OF p' : ''}`, [str(id), me, x.branches])).rows[0] : null;
   if (!p) fail(404, 'product_not_found');
@@ -46,7 +48,7 @@ async function productOf(c, me, x, id, { lock = false, edit = false } = {}) {
   if (edit && x.branches && (await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND NOT branch_id = ANY($2::uuid[])', [p.product_id, x.branches])).rowCount) fail(403, 'shared_product');
   return p;
 }
-const schemaNow = async (c, code) => (await c.query(`SELECT s.*, k.name_th AS category_name, k.required_docs FROM market.category_schema s JOIN market.category k USING (category_code) WHERE s.category_code = $1 AND s.status = 'published'`, [str(code)])).rows[0] || bad('category_code');
+const schemaNow = async (c, code) => (await c.query(`SELECT s.*, k.name_th AS category_name, k.required_docs, k.serials FROM market.category_schema s JOIN market.category k USING (category_code) WHERE s.category_code = $1 AND s.status = 'published'`, [str(code)])).rows[0] || bad('category_code');
 const needVersion = (row, v) => { if (v !== undefined && Number(v) !== row.version) fail(409, 'version_conflict', { version: row.version }); };
 
 // ------------------------------------------------------------------ ร้านและสาขา
@@ -61,18 +63,19 @@ const branchList = async (c, me, x) => (await c.query(
 router.get('/me', read(async (c, me, x, req) => {
   const branches = await branchList(c, me, x);
   const cats = (await c.query(
-    `SELECT k.category_code, k.group_code, k.name_th, k.description, k.required_docs, s.schema_id, s.revision, s.fields, s.units, s.track_lots, s.track_expiry,
+    `SELECT k.category_code, k.group_code, k.name_th, k.description, k.required_docs, k.serials, s.schema_id, s.revision, s.fields, s.units, s.track_lots, s.track_expiry,
             ARRAY(SELECT b.branch_id FROM market.branch b WHERE b.org_id = $1 AND market.is_open(k.category_code, b.branch_id)) AS open_branches
        FROM market.category k JOIN market.category_schema s ON s.category_code = k.category_code AND s.status = 'published' ORDER BY k.sort_order, k.name_th`, [me])).rows;
   const docs = await M.missingDocs(c, me, Object.keys(M.DOC_TH));
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS,
+  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS,
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
+    services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
     rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
 }));
@@ -158,12 +161,13 @@ function readProduct(b, s) {
   const { spec, errors } = M.checkSpec(s.fields, b.spec); if (errors.length) specError(errors);
   // ของหนัก: ปริมาตร ความยาว และคิดเงินตามใบชั่ง (grant_market_build_mk6.sql)
   const f = L.FACT[unit] || {}; const weight = num(b.weight_kg, 'weight_kg', { above: true, required: false }) ?? f.kg ?? null; const basis = str(b.weigh_basis) || null; if (basis && !['origin', 'destination'].includes(basis)) bad('weigh_basis'); if (basis && !weight) bad('weight_kg');
-  return { m3: num(b.volume_m3, 'volume_m3', { above: true, dp: 5, max: 1000, required: false }) ?? f.m3 ?? null, len: num(b.length_m, 'length_m', { above: true, dp: 2, max: 100, required: false }), basis, tol: num(b.weigh_tol, 'weigh_tol', { dp: 2, max: 20, required: false }) ?? 2, sku, name: text(b.name, 'name', 2, 200), brand: text(b.brand, 'brand', 0, 100), description: text(b.description, 'description', 0, 2000), spec, unit, base, factor, weight, lo, hi };
+  const u = U.readTerms(b, s.serials); if (s.serials && !str(b.brand)) bad('brand');
+  return { ...u, m3: num(b.volume_m3, 'volume_m3', { above: true, dp: 5, max: 1000, required: false }) ?? f.m3 ?? null, len: num(b.length_m, 'length_m', { above: true, dp: 2, max: 100, required: false }), basis, tol: num(b.weigh_tol, 'weigh_tol', { dp: 2, max: 20, required: false }) ?? 2, sku, name: text(b.name, 'name', 2, 200), brand: text(b.brand, 'brand', 0, 100), description: text(b.description, 'description', 0, 2000), spec, unit, base, factor, weight, lo, hi };
 }
 const dupSku = (e) => { if (e.code === '23505') fail(409, 'sku_used'); throw e; };
 async function insertProduct(c, me, x, s, p, branchIds) {
-  const id = (await c.query(`INSERT INTO market.product (org_id, category_code, schema_id, sku, name, brand, description, spec, unit, base_unit, pack_factor, weight_kg, created_by, temp_min_c, temp_max_c, volume_m3, length_m, weigh_basis, weigh_tol) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING product_id`,
-    [me, s.category_code, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, x.actor, p.lo, p.hi, p.m3, p.len, p.basis, p.tol]).catch(dupSku)).rows[0].product_id;
+  const id = (await c.query(`INSERT INTO market.product (org_id, category_code, schema_id, sku, name, brand, description, spec, unit, base_unit, pack_factor, weight_kg, created_by, temp_min_c, temp_max_c, volume_m3, length_m, weigh_basis, weigh_tol, model, service, warranty) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING product_id`,
+    [me, s.category_code, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, x.actor, p.lo, p.hi, p.m3, p.len, p.basis, p.tol, p.model, p.service, p.warranty]).catch(dupSku)).rows[0].product_id;
   if (branchIds.length) await c.query('INSERT INTO market.product_branch (product_id, branch_id, org_id) SELECT $1, unnest($2::uuid[]), $3', [id, branchIds, me]);
   return id;
 }
@@ -211,8 +215,8 @@ router.put('/products/:id', write(async (c, me, x, req, b) => {
   const s = await schemaNow(c, old.category_code); const p = readProduct({ ...b, sku: b.sku === undefined ? old.sku : b.sku }, s); // บันทึกใหม่ = ใช้แบบฟอร์มรุ่นล่าสุด
   // หน่วยขายผูกกับสต๊อกและราคาที่ตั้งไว้ — มีของหรือราคาแล้วเปลี่ยนไม่ได้
   if (p.unit !== old.unit && (await c.query(`SELECT 1 FROM market.lot WHERE product_id = $1 UNION ALL SELECT 1 FROM market.price_set WHERE product_id = $1 AND status IN ('active', 'proposed') LIMIT 1`, [old.product_id])).rowCount) fail(409, 'unit_in_use');
-  await c.query('UPDATE market.product SET schema_id = $2, sku = $3, name = $4, brand = $5, description = $6, spec = $7, unit = $8, base_unit = $9, pack_factor = $10, weight_kg = $11, temp_min_c = $12, temp_max_c = $13, volume_m3 = $14, length_m = $15, weigh_basis = $16, weigh_tol = $17, version = version + 1, updated_at = now() WHERE product_id = $1',
-    [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, p.lo, p.hi, p.m3, p.len, p.basis, p.tol]).catch(dupSku);
+  await c.query('UPDATE market.product SET schema_id = $2, sku = $3, name = $4, brand = $5, description = $6, spec = $7, unit = $8, base_unit = $9, pack_factor = $10, weight_kg = $11, temp_min_c = $12, temp_max_c = $13, volume_m3 = $14, length_m = $15, weigh_basis = $16, weigh_tol = $17, model = $18, service = $19, warranty = $20, version = version + 1, updated_at = now() WHERE product_id = $1',
+    [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, p.lo, p.hi, p.m3, p.len, p.basis, p.tol, p.model, p.service, p.warranty]).catch(dupSku);
   await M.log(c, { org: me, subject: 'product', id: old.product_id, action: 'updated', detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, old.product_id);
 }));
 router.post('/products/:id/photo', write(async (c, me, x, req, b) => {
@@ -337,7 +341,7 @@ router.get('/buyers', read(async (c, me, x, req) => {
 
 // ------------------------------------------------------------------ นำเข้าจากไฟล์
 const BASE_COLS = [['sku', 'รหัสสินค้า', true], ['name', 'ชื่อสินค้า', true], ['brand', 'ยี่ห้อ'], ['unit', 'หน่วยขาย', true], ['base_unit', 'หน่วยย่อย'], ['pack_factor', 'จำนวนหน่วยย่อยต่อหน่วยขาย'], ['weight_kg', 'น้ำหนักต่อหน่วยขาย (กก.)'], ['temp_min_c', 'อุณหภูมิเก็บต่ำสุด (°C)'], ['temp_max_c', 'อุณหภูมิเก็บสูงสุด (°C)'], ['description', 'รายละเอียด'], ['price', 'ราคาทั่วไปต่อหน่วย'], ['price2_min', 'ราคาขั้นที่ 2 เริ่มที่จำนวน'], ['price2', 'ราคาขั้นที่ 2 ต่อหน่วย'], ['qty', 'จำนวนรับเข้า'], ['lot_no', 'เลขล็อต'], ['expires_on', 'วันหมดอายุ (ปปปป-ดด-วว)']];
-const colsOf = (s) => { const f = s.fields.map((v) => [`spec.${v.key}`, `${v.label}${v.unit ? ` (${v.unit})` : ''}`, v.required, v]); return [...BASE_COLS.slice(0, 10), ...f, ...BASE_COLS.slice(10)]; };
+const colsOf = (s) => { const f = s.fields.map((v) => [`spec.${v.key}`, `${v.label}${v.unit ? ` (${v.unit})` : ''}`, v.required, v]); const base = s.serials ? [...BASE_COLS.slice(0, 2), ['brand', 'ยี่ห้อ', true], ['model', 'รุ่น', true], ...BASE_COLS.slice(3, 7), ...BASE_COLS.slice(9, 10)] : BASE_COLS.slice(0, 10); return [...base, ...f, ...BASE_COLS.slice(10)]; };
 const head = ([, label, req]) => (req ? `${label} *` : label);
 const norm = (h) => str(h).replace(/\*\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 router.get('/import/template.xlsx', async (req, res, next) => {
