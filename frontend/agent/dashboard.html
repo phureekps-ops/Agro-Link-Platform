@@ -73,6 +73,13 @@
   .av-pay { background:#f3f8f4; border-radius:10px; padding:12px 14px; margin-top:12px; }
   .av-h { margin:16px 0 6px; font-size:15px; }
   .av-ev { margin:6px 0 0; padding-left:18px; font-size:13.5px; line-height:1.7; }
+  /* ลงสินค้า (js/landing.js) */
+  .ld-s { font-size:13.5px; line-height:1.65; color:#4a5a50; } .ld-h { font-size:16px; margin:0 0 8px; color:#14532d; } .ld-tabs { display:flex; gap:8px; margin:12px 0 14px; } .ld-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap:12px; margin-bottom:20px; }
+  .ld-card { display:block; width:100%; box-sizing:border-box; text-align:left; background:#fff; border:1px solid #d9e2dc; border-radius:12px; padding:14px 16px; font:inherit; color:inherit; cursor:pointer; } .ld-card:hover { border-color:#15803d; } .ld-card > span { display:block; } .ld-top { display:flex !important; justify-content:space-between; gap:8px; align-items:center; font-size:15px; } .ld-title { font-weight:700; font-size:16px; margin:6px 0 2px; color:#14532d; }
+  .ld-head { display:flex; justify-content:space-between; gap:12px; margin:12px 0; } .ld-head .badge { white-space:nowrap; } .ld-head h2 { margin:0 0 2px; font-size:20px; line-height:1.4; color:#14532d; } .ld-next { border:2px solid #15803d; } .ld-next p { margin:0 0 10px; font-size:16px; line-height:1.6; } .ld-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap:12px; } .ld-cols, .ld-next, .ld-sites { margin-bottom:12px; } #content > .panel { margin-bottom:12px; }
+  .ld-row, .ld-site { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:10px 0; border-top:1px solid #eef0ee; } .ld-row > div, .ld-site > div { min-width:0; overflow-wrap:anywhere; } .ld-row .btn, .ld-site .btn { flex:none; } .ld-count { padding:12px 0; border-top:1px solid #dfe7e1; } .ld-nums { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0; } .ld-nums label { flex:1 1 120px; font-size:14px; } .ld-nums input { display:block; width:100%; box-sizing:border-box; padding:10px 12px; margin-top:4px; border:1px solid #b9c7be; border-radius:8px; font:inherit; font-size:17px; } .ld-gn { font-weight:600; } .ld-ck { display:flex; gap:9px; align-items:center; margin:4px 0 12px; } .ld-ck input { width:20px; height:20px; }
+  .ld-next input[type=file] { padding:8px 0; border:0; } #ldSheet { display:none; }
+  @media print { body.sl-print, body { background:#fff; } .sl-side, .app-header, #content > *:not(#ldSheet), #provinceBar, .toast, body > *:not(.sl-shell) { display:none !important; } #ldSheet { display:block; font-size:13px; line-height:1.7; } #ldSheet h1 { font-size:18px; margin:0 0 6px; } #ldSheet table { width:100%; border-collapse:collapse; margin:10px 0; } #ldSheet th, #ldSheet td { border:1px solid #888; padding:6px 8px; text-align:left; } }
   .code-box { font-family:monospace; background:#f6f8f6; border:1px dashed #9ca3af; padding:8px 10px; border-radius:8px; word-break:break-all; }
 </style>
 </head>
@@ -96,6 +103,9 @@
         <button type="button" class="ag-tab sl-item" data-tab="pipeline" data-perm="lead_own,lead_view,lead_all">🧭 Pipeline</button>
         <button type="button" class="ag-tab sl-item" data-tab="invites" data-perm="view">🔗 ลิงก์แนะนำและแคมเปญ</button>
         <button type="button" class="ag-tab sl-item" data-tab="page" data-perm="view">🌐 หน้าเว็บจังหวัด</button>
+      </div></div>
+      <div class="sl-group" data-sg="dock"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-dock"><span>ตลาดปลายทาง</span></button><div class="sl-list" id="sl-dock">
+        <button type="button" class="ag-tab sl-item" data-tab="landing" data-perm="dock">🚚 ลงสินค้า</button>
       </div></div>
       <div class="sl-group" data-sg="money"><button type="button" class="sl-title" aria-expanded="true" aria-controls="sl-money"><span>รายได้และทีม</span></button><div class="sl-list" id="sl-money">
         <button type="button" class="ag-tab sl-item" data-tab="revenue" data-perm="revenue">💰 ส่วนแบ่งรายได้</button>
@@ -133,6 +143,7 @@
   <script src="../js/side-nav.js"></script>
   <script src="js/playbook.js"></script>
   <script src="js/advisors.js"></script>
+  <script src="js/landing.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

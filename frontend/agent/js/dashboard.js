@@ -76,7 +76,7 @@ async function init() {
   document.getElementById("orgName").textContent = me.me && me.me.kind === "staff" ? `${me.me.name} · ${me.me.role_th} · ${me.org.org_name}` : me.org.org_name;
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
-  if (!can("view")) { tab = "revenue"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ฝ่ายบัญชี
+  if (!can("view")) { tab = can("revenue") ? "revenue" : "landing"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ฝ่ายบัญชีและผู้ประสานงานตลาด
   await loadContracts();
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
@@ -106,14 +106,15 @@ async function init() {
     render();
   });
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
+  if (/^#landing=/.test(window.location.hash) && can("dock")) { tab = "landing"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากการแจ้งเตือน
   if (can("view")) followupBadge(); else document.getElementById("provinceBar").style.display = "none";
   return render();
 }
 
 async function render() {
-  if (tab === "revenue" || tab === "team" || tab === "advisors") {
+  if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-    try { await ({ team, revenue, advisors }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    try { await ({ team, revenue, advisors, landing }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
     return;
   }
   const t = current();

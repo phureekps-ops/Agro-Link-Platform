@@ -60,9 +60,10 @@ async function staffOf(c, orgId, memberId) {
   )).rows[0] || null;
 }
 /** ผู้จัดการแก้ได้เฉพาะฝ่ายขาย/ผู้ดูอย่างเดียว · เจ้าของแก้ได้ทุกบทบาท */
-const canGrant = (me, role) => (me.role === 'owner' ? AC.STAFF_ROLES.includes(role) : ['agent.sales', 'agent.finance', 'agent.viewer'].includes(role));
-/** ฝ่ายบัญชีใช้ได้หลังรัน grant_provincial_advisor_ad1.sql */
-const financeReady = async (c) => (await c.query(`SELECT 1 FROM identity.role WHERE role_code = 'agent.finance'`)).rowCount > 0;
+const canGrant = (me, role) => (me.role === 'owner' ? AC.STAFF_ROLES.includes(role) : ['agent.sales', 'agent.finance', 'agent.dock', 'agent.viewer'].includes(role));
+/** ฝ่ายบัญชีใช้ได้หลังรัน grant_provincial_advisor_ad1.sql · ผู้ประสานงานตลาดหลังรัน grant_market_landing_ld1.sql */
+const LATER = { 'agent.finance': 'advisor_not_ready', 'agent.dock': 'landing_not_ready' };
+const later = async (c) => { const has = (await c.query('SELECT role_code FROM identity.role WHERE role_code = ANY($1::text[])', [Object.keys(LATER)])).rows.map((r) => r.role_code); return Object.keys(LATER).filter((r) => !has.includes(r)); };
 
 router.get('/team', route((req) => db(req, async (c) => {
   const org = await agent(c, req, 'team');
@@ -78,8 +79,8 @@ router.get('/team', route((req) => db(req, async (c) => {
       WHERE m.org_id = $1 AND m.auth_subject_id IS NOT NULL ORDER BY (m.status = 'Active') DESC, m.created_at`, [org.org_id],
   )).rows.map((r) => ({ ...r, role_th: AC.ROLE_TH[r.role_code] || r.role_code }));
   await logAccess(c, 'read', 'identity.organization_member', null);
-  const fin = await financeReady(c);
-  return { team: rows, roles: AC.STAFF_ROLES.filter((r) => canGrant(org.me, r) && (fin || r !== 'agent.finance')).map((r) => ({ role_code: r, role_th: AC.ROLE_TH[r] })), max: MAX_STAFF };
+  const off = await later(c);
+  return { team: rows, roles: AC.STAFF_ROLES.filter((r) => canGrant(org.me, r) && !off.includes(r)).map((r) => ({ role_code: r, role_th: AC.ROLE_TH[r] })), max: MAX_STAFF };
 })));
 
 router.post('/team', route((req) => db(req, (c) => txn(c, async () => {
@@ -92,7 +93,7 @@ router.post('/team', route((req) => db(req, (c) => txn(c, async () => {
   const role = PV.str(b.role_code);
   if (!AC.STAFF_ROLES.includes(role)) fail(400, 'invalid_input', { field: 'role_code' });
   if (!canGrant(org.me, role)) fail(409, 'role_not_allowed');
-  if (role === 'agent.finance' && !(await financeReady(c))) fail(503, 'advisor_not_ready');
+  if (LATER[role] && (await later(c)).includes(role)) fail(503, LATER[role]);
   const n = (await c.query(`SELECT count(*)::int AS n FROM identity.organization_member WHERE org_id = $1 AND auth_subject_id IS NOT NULL AND status = 'Active'`, [org.org_id])).rows[0].n;
   if (n >= MAX_STAFF) fail(409, 'team_limit', { max: MAX_STAFF });
   const h = nationalIdLib.hash(nid);
@@ -126,7 +127,7 @@ router.post('/team/:id/role', route((req) => db(req, (c) => txn(c, async () => {
   const role = PV.str(req.body && req.body.role_code);
   if (!AC.STAFF_ROLES.includes(role)) fail(400, 'invalid_input', { field: 'role_code' });
   if (!canGrant(org.me, role)) fail(409, 'role_not_allowed');
-  if (role === 'agent.finance' && !(await financeReady(c))) fail(503, 'advisor_not_ready');
+  if (LATER[role] && (await later(c)).includes(role)) fail(503, LATER[role]);
   if (s.status !== 'Active') fail(409, 'staff_inactive');
   await c.query('SELECT identity.set_agent_staff_role($1, $2)', [s.member_id, role]);
   await logAccess(c, 'write', 'identity.organization_member', s.member_id);

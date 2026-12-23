@@ -25,7 +25,7 @@ ON CONFLICT (role_code) DO NOTHING;
 CREATE OR REPLACE FUNCTION identity.set_agent_staff_role(p_member_id uuid, p_role_code text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = identity, pg_temp AS $$
 BEGIN
-  IF p_role_code NOT IN ('agent.manager', 'agent.sales', 'agent.finance', 'agent.viewer') THEN
+  IF p_role_code NOT IN ('agent.manager', 'agent.sales', 'agent.finance', 'agent.dock', 'agent.viewer') THEN
     RAISE EXCEPTION 'role_code ไม่ใช่บทบาทของทีมตัวแทน: %', p_role_code;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM identity.organization_member m JOIN identity.organization o ON o.org_id = m.org_id

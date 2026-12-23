@@ -335,6 +335,7 @@ app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);
 const provincialContract = require('./routes/provincialContract'); // สัญญาแต่งตั้งตัวแทนจังหวัด (grant_provincial_contract_ct1.sql)
 app.use('/agent', provincialContract.agent);
+app.use('/agent', require('./routes/marketLanding')); // ศูนย์ลงสินค้า เช่น ตลาดไท (grant_market_landing_ld1.sql)
 app.use('/admin', provincialContract.admin);
 app.use('/membership', membership.member);
 app.use('/admin', membership.admin);
