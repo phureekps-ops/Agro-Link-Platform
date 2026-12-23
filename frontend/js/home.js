@@ -1,6 +1,6 @@
 Object.assign(window.AGROLINK_I18N, {
   "home_prov": {
-    "th": "พันธมิตรจังหวัด",
+    "th": "CEO จังหวัด",
     "en": "Provincial partners"
   },
   "home_ticket": {
@@ -164,7 +164,7 @@ Object.assign(window.AGROLINK_I18N, {
     "en": "Connect local cooperatives, farmers and businesses with the nationwide AgroLink network."
   },
   "home_apply": {
-    "th": "สมัครพันธมิตรจังหวัด",
+    "th": "สมัคร CEO จังหวัด",
     "en": "Apply as a partner"
   },
   "home_portal": {
