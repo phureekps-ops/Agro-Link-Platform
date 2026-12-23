@@ -24,15 +24,15 @@
       el.innerHTML = `
         <div class="section-title" style="font-size:16px; margin-top:18px;">📈 เทียบผลรายจังหวัด และเป้าหมาย</div>
         <div class="filter-bar"><div class="field"><label>เดือน</label><input type="month" id="pkPeriod" value="${period}" max="${thisMonth()}"></div>
-          <div class="field" style="align-self:end;"><label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="pkOnly" ${onlyAgents ? "checked" : ""}> เฉพาะจังหวัดที่มีพันธมิตรหรือมีเป้า</label></div></div>
+          <div class="field" style="align-self:end;"><label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="pkOnly" ${onlyAgents ? "checked" : ""}> เฉพาะจังหวัดที่มี CEO หรือมีเป้า</label></div></div>
         <div class="summary-grid" style="margin-bottom:10px;">
-          <div class="stat-card"><div class="label">จังหวัดที่มีพันธมิตร</div><div class="value">${d.summary.provinces_with_agent}</div></div>
+          <div class="stat-card"><div class="label">จังหวัดที่มี CEO</div><div class="value">${d.summary.provinces_with_agent}</div></div>
           <div class="stat-card"><div class="label">ตั้งเป้าแล้ว / ถึงเป้าทุกตัว</div><div class="value">${d.summary.provinces_targeted} / ${d.summary.provinces_on_target}</div></div>
           <div class="stat-card"><div class="label">GMV ทั้งประเทศ (เดือนนี้)</div><div class="value">${fmt(M.gmv, d.totals.gmv)}</div></div>
-          <div class="stat-card"><div class="label">ค่าธรรมเนียมที่ได้รับ</div><div class="value">${fmt(M.fee_revenue, d.totals.fee_revenue)}</div><div class="sub">ส่วนแบ่งพันธมิตร ${fmt(M.agent_share, d.totals.agent_share)} บาท</div></div>
+          <div class="stat-card"><div class="label">ค่าธรรมเนียมที่ได้รับ</div><div class="value">${fmt(M.fee_revenue, d.totals.fee_revenue)}</div><div class="sub">ส่วนแบ่ง CEO จังหวัด ${fmt(M.agent_share, d.totals.agent_share)} บาท</div></div>
         </div>
         <div class="panel" style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;" id="pkTable">
-          <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:5px 6px;">จังหวัด</th><th>พันธมิตร</th>${SHOW.map((k) => `<th style="text-align:right; padding:4px 6px;" title="${escapeHtml(M[k].def)}">${escapeHtml(M[k].th)}</th>`).join("")}<th></th></tr></thead>
+          <thead><tr style="text-align:left; color:var(--gray-500);"><th style="padding:5px 6px;">จังหวัด</th><th>CEO จังหวัด</th>${SHOW.map((k) => `<th style="text-align:right; padding:4px 6px;" title="${escapeHtml(M[k].def)}">${escapeHtml(M[k].th)}</th>`).join("")}<th></th></tr></thead>
           <tbody>${rows.map((r) => `<tr style="border-top:1px solid #eef0ee;" data-pk="${r.province_code}"><td style="padding:5px 6px;">${escapeHtml(r.province_name_th)}<div class="muted" style="font-size:11.5px;">${escapeHtml(r.region_th)}</div></td>
             <td>${r.agent_name ? escapeHtml(r.agent_name) : '<span class="muted">–</span>'}</td>${SHOW.map((k) => cell(r, k)).join("")}
             <td><button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;" data-edit="${r.province_code}">ตั้งเป้า</button></td></tr>
@@ -42,7 +42,7 @@
               <div class="field"><label>หมายเหตุ</label><input id="pkNote" maxlength="300"></div></div>
               <button type="button" class="btn btn-primary btn-sm" data-save="${r.province_code}">บันทึกเป้า</button>
               <span class="detail-line muted"> ช่องว่าง = ลบเป้าของตัวชี้วัดนั้นในเดือนที่เลือก</span></td></tr>` : ""}`).join("")
-    || `<tr><td colspan="${SHOW.length + 3}" class="muted" style="padding:8px;">ยังไม่มีจังหวัดที่มีพันธมิตรหรือมีเป้า — เอาเครื่องหมายช่องด้านบนออกเพื่อดูทุกจังหวัด</td></tr>`}</tbody></table></div>
+    || `<tr><td colspan="${SHOW.length + 3}" class="muted" style="padding:8px;">ยังไม่มีจังหวัดที่มี CEO หรือมีเป้า — เอาเครื่องหมายช่องด้านบนออกเพื่อดูทุกจังหวัด</td></tr>`}</tbody></table></div>
         <div class="detail-line muted">${d.metrics.map((m) => `<strong>${escapeHtml(m.th)}</strong>: ${escapeHtml(m.def)}`).join(" · ")}</div>`;
     } catch (err) { el.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
   }

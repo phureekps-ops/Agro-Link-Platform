@@ -6,12 +6,12 @@
   const ERR = { policy_backdated: "เริ่มใช้ย้อนหลังไม่ได้ — เลือกเดือนนี้หรือเดือนถัดไป", policy_in_use: "รุ่นของเดือนนี้ถูกใช้ในใบที่อนุมัติแล้ว — ตั้งรุ่นใหม่ให้เริ่มเดือนถัดไป",
     one_sided_service: "บริการนี้มีฝั่งเดียว แบ่งสองฝั่งไม่ได้", policy_not_found: "ไม่พบรุ่นนี้", not_ready: "ยังไม่ได้รัน grant_national_member_m7.sql" };
   const FIELD = { revenue_type: "บริการ", mode: "วิธีแบ่ง", buyer_portion: "สัดส่วนฝั่งผู้ซื้อ", cap_percent: "เพดานรวม", effective_from: "เดือนที่เริ่มใช้", amount: "มูลค่าธุรกรรม",
-    fee_percent: "ค่าธรรมเนียม %", share_percent: "อัตราของพันธมิตร", logistics_percent: "ส่วนแบ่งขนส่ง", note: "หมายเหตุ", months: "ช่วงเวลา" };
+    fee_percent: "ค่าธรรมเนียม %", share_percent: "อัตราของ CEO จังหวัด", logistics_percent: "ส่วนแบ่งขนส่ง", note: "หมายเหตุ", months: "ช่วงเวลา" };
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
   const baht = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
   const val = (id) => (document.getElementById(id) || {}).value || "";
   const how = (p) => (!p ? "–" : p.mode === "two_sided" ? `สองฝั่ง · ผู้ซื้อ ${p.buyer_portion}% / ผู้ขาย ${Math.round((100 - p.buyer_portion) * 100) / 100}%` : "ฝั่งผู้จ่ายฝั่งเดียว");
-  const PART = { agrolink: ["AgroLink ส่วนกลาง", "#14532d"], buyer: ["พันธมิตรฝั่งผู้ซื้อ", "#2563eb"], seller: ["พันธมิตรฝั่งผู้ขาย", "#d97706"], payer: ["พันธมิตรฝั่งผู้จ่าย", "#7c3aed"], logistics: ["คิว/เส้นทาง/ศูนย์ขนส่ง", "#64748b"] };
+  const PART = { agrolink: ["AgroLink ส่วนกลาง", "#14532d"], buyer: ["CEO จังหวัดฝั่งผู้ซื้อ", "#2563eb"], seller: ["CEO จังหวัดฝั่งผู้ขาย", "#d97706"], payer: ["CEO จังหวัดฝั่งผู้จ่าย", "#7c3aed"], logistics: ["คิว/เส้นทาง/ศูนย์ขนส่ง", "#64748b"] };
   let d = null; let showAll = false; let timer = null; let seq = 0;
 
   const css = `<style>
@@ -36,7 +36,7 @@
     const hist = d.policies.filter((p) => svc[p.revenue_type] && (showAll || (p.active && p.effective_from > d.current_month) || p.version_no > 1));
     el.innerHTML = `${css}
       <div class="section-title" style="font-size:16px;">⚖️ วิธีแบ่งต่อบริการ</div>
-      <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">สองฝั่ง = แบ่งค่าธรรมเนียมเป็นส่วนของผู้ซื้อและผู้ขาย แล้วคูณอัตราของพันธมิตรที่ดูแลจังหวัดฝั่งนั้น (อัตราตั้งในตารางถัดไป) · ฝั่งที่ไม่มีพันธมิตรดูแลเป็นของ AgroLink ·
+      <p class="muted" style="font-size:12.5px; margin:-4px 0 8px;">สองฝั่ง = แบ่งค่าธรรมเนียมเป็นส่วนของผู้ซื้อและผู้ขาย แล้วคูณอัตราของ CEO จังหวัดที่ดูแลจังหวัดฝั่งนั้น (อัตราตั้งในตารางถัดไป) · ฝั่งที่ไม่มี CEO ดูแลเป็นของ AgroLink ·
         ใช้รุ่นที่มีผล ณ เดือนที่ได้รับเงิน เริ่มย้อนหลังไม่ได้ และใบที่อนุมัติแล้วไม่เปลี่ยน</p>
       <div class="panel"><div class="sp-w"><table class="sp-t" id="spNow"><thead><tr><th>บริการ</th><th>ใช้อยู่เดือนนี้</th><th class="sp-n">เพดานรวม</th><th class="sp-n">รุ่น</th><th>รุ่นถัดไป</th></tr></thead>
         <tbody>${d.services.map((s) => `<tr><td>${escapeHtml(s.label)}</td><td>${how(s.current)}${s.two_sided_ok ? "" : ' <span class="muted" style="font-size:12px;">(มีฝั่งเดียว)</span>'}</td>
@@ -63,13 +63,13 @@
           <div class="field"><label for="smAmt">มูลค่าธุรกรรม (บาท)</label><input id="smAmt" type="number" min="1" value="1000000"></div>
           <div class="field"><label for="smFee">ค่าธรรมเนียมแพลตฟอร์ม %</label><input id="smFee" type="number" min="0" max="100" step="0.01" value="1"></div>
           <div class="field"><label for="smMode">วิธีแบ่ง</label><select id="smMode"><option value="two_sided">สองฝั่ง</option><option value="payer">ฝั่งผู้จ่ายฝั่งเดียว</option></select></div>
-          <div class="field"><label for="smRate">อัตราของพันธมิตร %</label><input id="smRate" type="number" min="0" max="100" step="0.01" value="40"></div>
+          <div class="field"><label for="smRate">อัตราของ CEO จังหวัด %</label><input id="smRate" type="number" min="0" max="100" step="0.01" value="40"></div>
           <div class="field"><label for="smPortion">สัดส่วนฝั่งผู้ซื้อ %</label><input id="smPortion" type="number" min="0" max="100" step="0.01" value="50"></div>
           <div class="field"><label for="smCap">เพดานรวมทุกผู้รับ %</label><input id="smCap" type="number" min="0" max="100" step="0.01" value="100"></div>
           <div class="field"><label for="smLog">ส่วนแบ่งขนส่ง %</label><input id="smLog" type="number" min="0" max="100" step="0.01" value="0"></div>
           <div class="field"><label for="smType">เทียบกับค่าธรรมเนียมจริง</label><select id="smType"><option value="">ไม่เทียบ</option>${d.services.map((s) => `<option value="${s.revenue_type}">${escapeHtml(s.label)}</option>`).join("")}</select></div>
           <div class="field"><label for="smMonths">ย้อนหลัง</label><select id="smMonths"><option value="1">เดือนนี้</option><option value="3" selected>3 เดือน</option><option value="6">6 เดือน</option><option value="12">12 เดือน</option></select></div></div>
-        <div class="sp-chk" id="smSides"><label><input type="checkbox" id="smB" checked> จังหวัดผู้ซื้อมีพันธมิตร</label><label><input type="checkbox" id="smS" checked> จังหวัดผู้ขายมีพันธมิตร</label></div>
+        <div class="sp-chk" id="smSides"><label><input type="checkbox" id="smB" checked> จังหวัดผู้ซื้อมี CEO</label><label><input type="checkbox" id="smS" checked> จังหวัดผู้ขายมี CEO</label></div>
         <div id="smOut"></div></div>`;
     modeUi(); simulate();
   }
@@ -94,8 +94,8 @@
       const x = r.example; const z = r.real;
       out.innerHTML = `<div class="detail-line" style="margin-top:12px;">ค่าธรรมเนียมรวม <strong>${baht(x.fee)} บาท</strong>${x.capped ? ' <span class="badge status-pending">ติดเพดานรวม</span>' : ""}</div>${parts(x, x.fee)}
         ${z ? `<div style="border-top:1px solid #eef0ee; margin-top:14px; padding-top:12px;" id="smReal"><strong>${escapeHtml(z.label)} — ค่าธรรมเนียมที่ได้รับจริง ${z.months === 1 ? "เดือนนี้" : `${z.months} เดือนล่าสุด`}</strong>
-          ${z.count ? `<div class="detail-line">${baht(z.count)}${z.truncated ? "+" : ""} รายการ รวม ${baht(z.fees)} บาท · ใช้อัตรา ${val("smRate")}% กับพันธมิตรทุกราย${z.capped ? ` · ติดเพดาน ${baht(z.capped)} รายการ` : ""}</div>${parts(z.result, z.fees)}
-            <div class="detail-line muted" style="margin-top:8px;">${val("smMode") === "two_sided" ? `มีพันธมิตรดูแลฝั่งผู้ซื้อ ${baht(z.covered.buyer)} รายการ ฝั่งผู้ขาย ${baht(z.covered.seller)} รายการ ครบสองฝั่ง ${baht(z.covered.both)} รายการ · ถ้าแบ่งฝั่งเดียวด้วยอัตราเดียวกัน พันธมิตรได้ ${baht(z.one_sided.payer)} บาท` : `มีพันธมิตรดูแลฝั่งผู้จ่าย ${baht(z.covered.payer)} รายการ`}</div>
+          ${z.count ? `<div class="detail-line">${baht(z.count)}${z.truncated ? "+" : ""} รายการ รวม ${baht(z.fees)} บาท · ใช้อัตรา ${val("smRate")}% กับ CEO จังหวัดทุกราย${z.capped ? ` · ติดเพดาน ${baht(z.capped)} รายการ` : ""}</div>${parts(z.result, z.fees)}
+            <div class="detail-line muted" style="margin-top:8px;">${val("smMode") === "two_sided" ? `มี CEO ดูแลฝั่งผู้ซื้อ ${baht(z.covered.buyer)} รายการ ฝั่งผู้ขาย ${baht(z.covered.seller)} รายการ ครบสองฝั่ง ${baht(z.covered.both)} รายการ · ถ้าแบ่งฝั่งเดียวด้วยอัตราเดียวกัน CEO จังหวัดได้ ${baht(z.one_sided.payer)} บาท` : `มี CEO ดูแลฝั่งผู้จ่าย ${baht(z.covered.payer)} รายการ`}</div>
             ${z.provinces.length ? `<div class="detail-line">จังหวัดที่ได้มากที่สุด: ${z.provinces.slice(0, 5).map((p) => `${escapeHtml(p.province)} ${baht(p.share)}`).join(" · ")}</div>` : ""}` : '<div class="detail-line muted">ยังไม่มีค่าธรรมเนียมที่ได้รับเงินในช่วงนี้</div>'}</div>` : ""}`;
     } catch (err) { if (my === seq) out.innerHTML = `<div class="detail-line" style="margin-top:12px; color:#b91c1c;">${escapeHtml(errText(err))}</div>`; }
   }

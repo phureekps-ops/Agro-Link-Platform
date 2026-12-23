@@ -13,6 +13,9 @@ const num = (v) => Number(v || 0).toLocaleString("th-TH");
 const money = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 0 });
 const day = (v) => (v ? new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "–");
 const ERR = {
+  advisor_not_ready: "ยังใช้ไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล", over_cap: "อัตราสูงกว่าเพดานที่ส่วนกลางกำหนด", advisor_limit: "จำนวนที่ปรึกษาครบตามที่กำหนด", advisor_not_found: "ไม่พบที่ปรึกษา", advisor_already_accepted: "ที่ปรึกษาตอบรับแล้ว",
+  advisor_ended: "ที่ปรึกษาพ้นตำแหน่งแล้ว", advisor_honorary: "ที่ปรึกษากิตติมศักดิ์ไม่มีส่วนแบ่ง", advisor_status_conflict: "สถานะเปลี่ยนไปแล้ว โหลดหน้าใหม่", suspended_by_hq: "ส่วนกลางเป็นผู้ระงับ ติดต่อส่วนกลาง", not_renewable: "ยังต่ออายุไม่ได้ ต่อได้ในช่วง 60 วันก่อนหมดอายุ",
+  identity_not_checked: "ตรวจเอกสารยืนยันตัวตนก่อนจ่าย", nothing_to_pay: "ไม่มียอดพร้อมจ่าย", amount_changed: "ยอดเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วตรวจอีกครั้ง", advisor_invite_fixed: "ลิงก์ของที่ปรึกษาเปิดหรือปิดตามสถานะที่ปรึกษา ไปที่เมนูที่ปรึกษา AgroLink",
   playbook_not_ready: "ยังบันทึกไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล",
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
   page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
@@ -20,10 +23,10 @@ const ERR = {
   agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้", role_not_allowed: "บทบาทของท่านกำหนดบทบาทนี้ไม่ได้", staff_exists: "มีพนักงานเลขบัตรนี้อยู่แล้ว",
   team_limit: "จำนวนพนักงานครบตามที่กำหนด", cannot_change_self: "แก้บัญชีของตัวเองไม่ได้", staff_inactive: "พนักงานคนนี้ออกจากทีมแล้ว",
   lead_exists: "สหกรณ์นี้อยู่ใน Pipeline แล้ว", already_registered: "สหกรณ์นี้สมัครเข้าระบบแล้ว", lead_not_yours: "ผู้มุ่งหวังนี้ไม่ได้อยู่ในความรับผิดชอบของท่าน",
-  cannot_assign: "มอบหมายได้เฉพาะเจ้าของบัญชี/ผู้จัดการ", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
+  cannot_assign: "มอบหมายได้เฉพาะ CEO จังหวัดและผู้จัดการสำนักงาน", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
   reopen_to_lead_first: "รายการที่ไม่สำเร็จต้องเปิดใหม่เป็น \"ผู้มุ่งหวัง\" ก่อน", org_already_linked: "องค์กรนี้ผูกกับผู้มุ่งหวังรายอื่นแล้ว", lead_not_found: "ไม่พบผู้มุ่งหวัง",
 };
-const FIELD_TH = { started_on: "วันเริ่มแผน", headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับพันธมิตร/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
+const FIELD_TH = { percent: "อัตรา %", reason: "เหตุผล", paid_on: "วันที่โอน", bank_ref: "เลขอ้างอิงการโอน", withheld: "ภาษีหัก ณ ที่จ่าย", started_on: "วันเริ่มแผน", headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับ CEO จังหวัด/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
   email: "อีเมล", line_id: "LINE ID", facebook_url: "Facebook (https://…)", label: "ชื่อลิงก์", goal: "เป้าผู้สมัคร (จำนวนเต็ม 1 ขึ้นไป)",
   full_name: "ชื่อ-นามสกุล", national_id: "เลขบัตรประชาชน 13 หลัก", role_code: "บทบาท", name: "ชื่อผู้มุ่งหวัง", phone_lead: "โทรศัพท์", lost_reason: "เหตุผลที่ไม่สำเร็จ",
   linked_org_id: "องค์กรที่สมัครแล้ว", note: "บันทึก", next_action_at: "วันนัดครั้งถัดไป", owner_member_id: "ผู้รับผิดชอบ", org_type: "ประเภท", kind: "ประเภทกิจกรรม", happened_at: "วันที่ทำ" };
@@ -55,13 +58,14 @@ async function init() {
     const b = err.body || {};
     document.getElementById("orgName").textContent = b.org_name || "-";
     if (err.message === "kyb_not_verified") return showGate(`ใบสมัครอยู่ในสถานะ: ${b.kyb_status === "Rejected" ? "ถูกปฏิเสธ" : "รอตรวจสอบ (KYB)"}`, "ทีมงาน AgroLink กำลังตรวจข้อมูลธุรกิจของท่าน");
-    if (err.message === "role_not_verified") return showGate("บทบาทพันธมิตรจังหวัดยังไม่ได้รับอนุมัติ", "ทีมงาน AgroLink จะอนุมัติบทบาทและมอบเขตจังหวัดให้ท่าน");
+    if (err.message === "role_not_verified") return showGate("บทบาท CEO จังหวัดยังไม่ได้รับอนุมัติ", "ทีมงาน AgroLink จะอนุมัติบทบาทและมอบเขตจังหวัดให้ท่าน");
     content.innerHTML = `<div class="empty-state">โหลดข้อมูลไม่สำเร็จ: ${esc(err.message)}</div>`;
     return null;
   }
   document.getElementById("orgName").textContent = me.me && me.me.kind === "staff" ? `${me.me.name} · ${me.me.role_th} · ${me.org.org_name}` : me.org.org_name;
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
+  if (!can("view")) { tab = "revenue"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ฝ่ายบัญชี
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
     let rev = null;
@@ -90,14 +94,14 @@ async function init() {
     render();
   });
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
-  followupBadge();
+  if (can("view")) followupBadge(); else document.getElementById("provinceBar").style.display = "none";
   return render();
 }
 
 async function render() {
-  if (tab === "revenue" || tab === "team") {
+  if (tab === "revenue" || tab === "team" || tab === "advisors") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-    try { await (tab === "team" ? team() : revenue()); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    try { await ({ team, revenue, advisors }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
     return;
   }
   const t = current();
@@ -177,7 +181,7 @@ async function invites() {
   const d = await AgroLinkAgentAPI.get(`/agent/invites?province=${province}`); const kindTh = new Map(d.kinds.map((k) => [k.code, k.th])); const used = d.kinds.filter((k) => d.invites.some((i) => i.kind === k.code));
   const shown = d.invites.filter((i) => !invKind || (invKind === "old" ? !i.kind : i.kind === invKind));
   content.innerHTML = `
-    <div class="muted" style="font-size:13px; margin-bottom:10px;">แจกลิงก์หรือ QR แยกตามกลุ่มเป้าหมายหรือกิจกรรม แล้วดูว่าแต่ละลิงก์ได้สมาชิกและธุรกรรมเท่าไร ใช้วัดผลงาน ไม่มีผลกับส่วนแบ่งรายได้</div>
+    <div class="muted" style="font-size:13px; margin-bottom:10px;">แจกลิงก์หรือ QR แยกตามกลุ่มเป้าหมายหรือกิจกรรม แล้วดูว่าแต่ละลิงก์ได้สมาชิกและธุรกรรมเท่าไร ใช้วัดผลงาน ไม่มีผลกับส่วนแบ่งรายได้ ยกเว้นลิงก์ประจำตัวของที่ปรึกษา AgroLink</div>
     <div class="panel" style="margin-bottom:12px;"><strong>รวมทุกลิงก์${can("invite_all") ? "" : "ของท่าน"}</strong><div id="invTotal">${d.kinds.length ? AgroLinkCampaigns.funnel(null) : '<div class="detail-line muted">ผลถึงขั้นธุรกรรมจะแสดงหลังรัน grant_national_member_m5.sql</div>'}</div></div>
     ${can("invite") ? `<details class="panel" style="margin-bottom:12px;" ${d.invites.length > 1 ? "" : "open"}><summary><strong>+ สร้างลิงก์ใหม่</strong></summary><div class="form-grid" style="margin-top:10px;">
       <div class="field"><label for="invLabel">ชื่อลิงก์</label><input id="invLabel" maxlength="100" placeholder="เช่น ประชุมใหญ่สหกรณ์ ม.ค. 2570"></div>
@@ -190,12 +194,12 @@ async function invites() {
     const u = joinUrls(i.code);
     return `<div class="item-card" data-inv="${i.invite_id}">
       <div class="row"><span class="title">${esc(i.label)}</span><span class="badge ${i.active ? "status-approved" : "status-declined"}">${i.active ? "ใช้งาน" : "ปิดแล้ว"}</span></div>
-      <div class="detail-line"><strong>${esc(i.code)}</strong>${i.kind ? ` · ${esc(kindTh.get(i.kind) || i.kind)}` : ""} <span class="muted">· สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}${i.is_default ? " · ลิงก์หลักของจังหวัด" : ""}</span></div>
+      <div class="detail-line"><strong>${esc(i.code)}</strong>${i.kind ? ` · ${esc(i.kind === "ADVISOR" ? "ที่ปรึกษา AgroLink" : kindTh.get(i.kind) || i.kind)}` : ""} <span class="muted">· สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}${i.is_default ? " · ลิงก์หลักของจังหวัด" : ""}</span></div>
       <div data-inv-stats data-goal="${i.goal || ""}">${d.kinds.length ? AgroLinkCampaigns.funnel(null) : `<div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong>${i.waiting ? ` · ยังไม่เปิดบริการ ${num(i.waiting)}` : ""}</div>`}</div>
       <div class="action-row" style="flex-wrap:wrap;">${i.active ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.join)}">คัดลอกลิงก์</button><button type="button" class="btn btn-ghost btn-sm" data-show-qr="${esc(u.join)}" aria-expanded="false">QR</button>` : ""}
         ${d.kinds.length ? `<button type="button" class="btn btn-ghost btn-sm" data-inv-people="${i.invite_id}">ดูรายชื่อ</button>` : ""}
         ${i.active && can("invite") ? `<a class="btn btn-ghost btn-sm" href="${esc(u.join)}&amp;assist=1" target="_blank" rel="noopener">ช่วยสมัครสมาชิก</a>` : ""}
-        ${i.is_default || !(d.can_manage_all || i.mine) || !can("invite") ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-toggle="${i.invite_id}" data-on="${i.active ? 0 : 1}">${i.active ? "ปิดลิงก์" : "เปิดลิงก์อีกครั้ง"}</button>`}</div>
+        ${i.is_default || i.kind === "ADVISOR" || !(d.can_manage_all || i.mine) || !can("invite") ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-toggle="${i.invite_id}" data-on="${i.active ? 0 : 1}">${i.active ? "ปิดลิงก์" : "เปิดลิงก์อีกครั้ง"}</button>`}</div>
       <div data-inv-qr></div></div>`;
   }).join("")}</div>`;
   if (document.getElementById("invFilter")) document.getElementById("invFilter").addEventListener("change", (e) => { invKind = e.target.value; render(); });
@@ -490,8 +494,8 @@ async function team() {
       <div class="code-box" style="margin:8px 0;">${esc(newLogin.code)}</div>
       <div class="detail-line">พนักงานเปิด <span class="ag-link">${esc(loginUrl)}</span> แล้ววางรหัสนี้ · ครั้งแรกระบบให้ผูกเบอร์มือถือ/LINE หลังจากนั้นเข้าด้วยเบอร์หรือ LINE ได้เลย</div>
       <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(newLogin.code)}">คัดลอกรหัส</button> <button type="button" class="btn btn-ghost btn-sm" id="nlDone">ปิด</button></div>` : ""}
-    <div class="detail-line muted">ผู้จัดการ = เห็นทุกส่วน จัดการฝ่ายขาย/ผู้ดู และ Pipeline ของทุกคน · ฝ่ายขาย = ดูข้อมูลจังหวัด ดูแลผู้มุ่งหวังของตน สร้างลิงก์ชวนของตน · ดูอย่างเดียว = ภาพรวม สมาชิก Pipeline (อ่าน)
-      · ทุกคนเห็นทุกจังหวัดในเขต · ส่วนแบ่งรายได้และหน้าเว็บจังหวัดแก้ได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>
+    <div class="detail-line muted">ผู้จัดการสำนักงาน = เห็นทุกส่วน จัดการทีมและ Pipeline ของทุกคน บันทึกการจ่ายที่ปรึกษา · ฝ่ายขายและดูแลสมาชิก = ดูข้อมูลจังหวัด ดูแลผู้มุ่งหวังของตน สร้างลิงก์ชวนของตน · ฝ่ายบัญชี = เฉพาะส่วนแบ่งรายได้ ใบแจ้งยอด และการจ่ายที่ปรึกษา · ดูอย่างเดียว = ภาพรวม สมาชิก Pipeline (อ่าน)
+      · แต่งตั้งที่ปรึกษาและกำหนดอัตราได้เฉพาะ CEO จังหวัด</div>
     <div class="panel" style="overflow-x:auto;"><table class="ag-tbl" id="teamTbl"><thead><tr><th>ชื่อ</th><th>บทบาท</th><th class="ag-num">ผู้สมัครผ่านลิงก์</th><th class="ag-num">ผู้มุ่งหวังที่เปิดอยู่</th>
       <th class="ag-num">เปิดใช้งานแล้ว</th><th class="ag-num">กิจกรรม 30 วัน</th>${academy ? '<th><a href="/nextgen77/academy/" target="_blank" rel="noopener">Academy</a></th>' : ""}<th>สถานะ</th><th></th></tr></thead>
       <tbody>${d.team.map((m) => {
@@ -548,7 +552,7 @@ async function revenue() {
     try {
       const s = await AgroLinkAgentAPI.get(`/agent/revenue/statements/${revDetail}`);
       const st = STMT_ST[s.statement.status] || ["", ""];
-      detail = `<div class="panel" id="stmtDetail" style="margin-top:12px;">
+      detail = `<div class="panel" id="stmtDetail" style="margin-top:12px; overflow-x:auto;">
         <div class="row" style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><strong>ใบแจ้งยอด ${esc(s.statement.statement_no)} · ${esc(periodTh(s.statement.period))}</strong>
           <span class="badge ${st[1]}">${esc(st[0])}</span></div>
         ${groupTable(s.summary.groups)}
@@ -571,9 +575,9 @@ async function revenue() {
       <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
         ใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · ค่าธรรมเนียมที่ถูกยกเลิกภายหลังจะหักคืนในรอบถัดไป · ค่าแพ็กเกจสหกรณ์ยังไม่นับ</div></div>
     <div class="section-title" style="font-size:16px;">ประมาณการเดือนนี้ แยกตามประเภท</div>
-    <div class="panel">${groupTable(d.preview.groups)}</div>
+    <div class="panel" style="overflow-x:auto;">${groupTable(d.preview.groups)}</div>
     <div class="section-title" style="font-size:16px;">ใบแจ้งยอดรายเดือน</div>
-    <div class="panel">${d.statements.length ? `<table class="ag-tbl"><thead><tr><th>เดือน</th><th>เลขที่</th><th>สถานะ</th><th class="ag-num">ฐาน</th><th class="ag-num">ส่วนแบ่ง</th><th></th></tr></thead>
+    <div class="panel" style="overflow-x:auto;">${d.statements.length ? `<table class="ag-tbl"><thead><tr><th>เดือน</th><th>เลขที่</th><th>สถานะ</th><th class="ag-num">ฐาน</th><th class="ag-num">ส่วนแบ่ง</th><th></th></tr></thead>
       <tbody>${d.statements.map((s) => `<tr><td>${esc(periodTh(s.period))}</td><td>${esc(s.statement_no)}</td>
         <td><span class="badge ${STMT_ST[s.status][1]}">${esc(STMT_ST[s.status][0])}</span>${s.status === "paid" ? `<div class="muted" style="font-size:12px;">โอน ${day(s.paid_on)}</div>` : ""}</td>
         <td class="ag-num">${baht(s.base_total)}</td><td class="ag-num"><strong>${baht(s.share_total)}</strong></td>

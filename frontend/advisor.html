@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — ที่ปรึกษา AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+  /* ที่ปรึกษา AgroLink (backend /membership/advisor · grant_provincial_advisor_ad1.sql) */
+  .tip { font-size: 14px; color: #4b5b50; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; line-height: 1.65; }
+  .ad-card { border: 1px solid #cfe3d6; background: #f4f8f5; border-radius: 12px; padding: 14px 16px; line-height: 1.7; margin-bottom: 12px; }
+  .ad-card h2 { margin: 0 0 4px; font-size: 19px; color: #14532d; }
+  .ad-pct { font-size: 26px; font-weight: 700; color: #14532d; }
+  .ad-new { border: 1px solid #ecd08a; background: #fff8e6; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; line-height: 1.65; }
+  .acc-pick { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 11px 12px; border: 1px solid #cfd8d3; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  .acc-pick small { display: block; color: #5b6b63; }
+  .full { width: 100%; box-sizing: border-box; text-align: center; display: block; margin-top: 8px; }
+  .ad-h { font-weight: 700; font-size: 16px; margin: 20px 0 6px; }
+  .ad-terms { margin: 6px 0 12px; padding-left: 20px; line-height: 1.7; font-size: 14.5px; }
+  .ad-check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; line-height: 1.6; cursor: pointer; }
+  .ad-check input { width: 19px; height: 19px; flex: none; margin: 3px 0 0; accent-color: #15803d; }
+  fieldset { border: 0; padding: 0; margin: 8px 0; } legend { font-weight: 600; line-height: 1.6; padding: 0; }
+  .ad-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 12px 0; }
+  .ad-sums div { border: 1px solid #e0e8e2; border-radius: 10px; padding: 10px 12px; }
+  .ad-sums span { display: block; font-size: 13px; color: #4b5b50; } .ad-sums b { font-size: 18px; color: #14532d; }
+  .ad-link { font-family: monospace; font-size: 13px; background: #f6f8f6; border: 1px dashed #9ca3af; padding: 8px 10px; border-radius: 8px; word-break: break-all; }
+  .ad-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .ad-qr svg { width: 190px; height: 190px; display: block; margin: 10px auto 0; }
+  .ad-list { list-style: none; padding: 0; margin: 0; }
+  .ad-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef0ee; line-height: 1.5; }
+  .ad-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; } .ad-list li > span:last-child { text-align: right; flex: none; max-width: 48%; }
+  .ad-list small { display: block; color: #5b6b63; font-size: 13px; }
+  .neg { color: #b91c1c; }
+</style>
+</head>
+<body class="login-page">
+  <div class="login-card" style="max-width:600px;">
+    <div class="login-brand"><span class="leaf">🤝</span><h1 id="title">ที่ปรึกษา AgroLink</h1></div>
+    <div id="errorBox" class="error-box" role="alert"></div>
+    <div id="view" style="text-align:left;"><div class="loading-line">กำลังโหลด…</div></div>
+  </div>
+<script src="/js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth; var esc = X.esc; var $ = function (id) { return document.getElementById(id); }; var view = $("view"); var KEY = "agrolink_advisor";
+  var code = new URLSearchParams(window.location.search).get("invite");
+  // ไปสมัครหรือเข้าสู่ระบบแล้วกลับมาตอบรับต่อ · เอารหัสออกจากแถบที่อยู่
+  try { if (code) { sessionStorage.setItem(KEY, code); history.replaceState(null, "", window.location.pathname); } else code = sessionStorage.getItem(KEY); } catch (e) { /* ไม่จำก็ใช้ลิงก์เดิมได้ */ }
+  var forget = function () { code = null; try { sessionStorage.removeItem(KEY); } catch (e) { /* ไม่มีผล */ } };
+  var ERR = { advisor_invite_invalid: "คำเชิญนี้ใช้ไม่ได้ อาจหมดอายุ ถูกใช้แล้ว หรือถูกยกเลิก ขอลิงก์ใหม่จาก CEO จังหวัด", advisor_not_ready: "ระบบที่ปรึกษากำลังเตรียมเปิดใช้ กรุณาลองใหม่ภายหลัง", terms_required: "กรุณายอมรับเงื่อนไขก่อน",
+    official_must_be_honorary: "ข้าราชการและพนักงานหน่วยงานรัฐรับส่วนแบ่งไม่ได้ ขอให้ CEO จังหวัดออกคำเชิญแบบกิตติมศักดิ์แทน", agent_cannot_be_advisor: "บัญชีของ CEO จังหวัดเป็นที่ปรึกษาไม่ได้ ใช้บัญชีสมาชิกอื่น", already_advisor: "บัญชีนี้เป็นที่ปรึกษาของ CEO รายนี้อยู่แล้ว",
+    province_not_open: "จังหวัดนี้ยังไม่เปิดหรือถูกระงับ ติดต่อ CEO จังหวัด", owner_only: "บัญชีพนักงานรายคนใช้ไม่ได้ ใช้บัญชีสมาชิกของท่าน", rate_changed: "CEO เปลี่ยนอัตราแล้ว โหลดหน้านี้ใหม่", advisor_ended: "ตำแหน่งนี้สิ้นสุดแล้ว", membership_not_ready: "ระบบสมาชิกกำลังเตรียมเปิดใช้" };
+  function err(e) { var b = (e && e.body) || {}; $("errorBox").textContent = e ? (e.status === 401 ? "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่" : b.field === "official" ? "กรุณาตอบคำถามเรื่องหน่วยงานรัฐ" : ERR[b.error] || X.msg(b)) : ""; $("errorBox").classList.toggle("show", Boolean(e)); if (e) $("errorBox").scrollIntoView({ block: "center" }); }
+  var baht = function (v) { return Number(v || 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " บาท"; };
+  var dt = function (v) { return new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }); };
+  var mon = function (p) { return new Date(p + "-01T00:00:00Z").toLocaleDateString("th-TH", { year: "numeric", month: "long", timeZone: "UTC" }); };
+  function sessions() {
+    var seen = {}; var out = [];
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i); if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session" || k === "agrolink_insurance_demo_session") continue;
+      var s; var p; try { s = JSON.parse(localStorage.getItem(k)); p = JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { continue; }
+      if (["farmer", "organization", "member"].indexOf(p.subjectType) < 0 || (p.exp && p.exp * 1000 < Date.now()) || seen[p.subjectId]) continue; seen[p.subjectId] = true;
+      out.push({ token: s.access_token, type: p.subjectType, name: s.display_name || s.org_name || "" });
+    }
+    return out;
+  }
+  var KIND = { farmer: "บัญชีเกษตรกร", organization: "บัญชีกิจการหรือองค์กร", member: "สมาชิก" }; var list = sessions(); var acc = null; var offer = null; var data = null;
+  var api = function (m, p, b) { return X.api(m, "/membership/advisor" + p, b, acc && acc.token); };
+  var terms = function (t) { return '<ul class="ad-terms">' + t.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; };
+  var foot = function () { return (list.length > 1 && acc ? '<button type="button" class="btn btn-ghost full" id="swap">ใช้บัญชีอื่น</button>' : "") + '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>'; };
+
+  function offerCard() {
+    return '<div class="ad-card"><h2>คำเชิญเป็นที่ปรึกษา AgroLink</h2><div>ถึง <b>' + esc(offer.name) + "</b></div><div>จาก " + esc(offer.agent_name) + " CEO จังหวัด" + esc(offer.province) + "</div>" +
+      (offer.kind === "paid" ? '<div style="margin-top:6px;">อัตราส่วนแบ่ง</div><div class="ad-pct">' + offer.percent + "%</div><div>ของส่วนแบ่งที่จังหวัดได้ จากการซื้อขายของสมาชิกที่ท่านแนะนำ เช่น จังหวัดได้ 350 บาท ท่านได้ " + (Math.floor(350 * offer.percent) / 100).toLocaleString("th-TH") + " บาท</div>" : "<div>" + esc(offer.kind_th) + "</div>") +
+      "<div><small>ตอบรับภายใน " + dt(offer.expires_at) + "</small></div></div>";
+  }
+  function drawOffer() {
+    var h = offerCard();
+    if (!list.length) { view.innerHTML = h + '<p class="tip">ตอบรับด้วยบัญชีสมาชิก AgroLink ของท่าน ยังไม่มีบัญชีสมัครได้ฟรี</p><a class="btn btn-primary full" href="/login.html?next=advisor">เข้าสู่ระบบ</a><a class="btn btn-ghost full" href="/signup.html">สมัครสมาชิก</a>'; return; }
+    if (!acc) { pickList(h); return; }
+    view.innerHTML = h + '<div class="ad-h">เงื่อนไข</div>' + terms(offer.terms) +
+      '<fieldset><legend>ท่านเป็นข้าราชการ พนักงาน หรือผู้บริหารของหน่วยงานรัฐหรือไม่</legend><label class="ad-check"><input type="radio" name="official" value="0"><span>ไม่เป็น</span></label><label class="ad-check"><input type="radio" name="official" value="1"><span>เป็น</span></label></fieldset>' +
+      '<label class="ad-check"><input type="checkbox" id="ack"><span>อ่านและยอมรับเงื่อนไขทั้งหมด</span></label><button type="button" class="btn btn-primary full" id="accept">ตอบรับเป็นที่ปรึกษา' + (acc.name ? " (" + esc(acc.name) + ")" : "") + "</button>" + foot();
+  }
+  function pickList(h) { view.innerHTML = (h || "") + '<p class="tip">เลือกบัญชีที่ใช้</p>' + list.map(function (a, i) { return '<button type="button" class="acc-pick" data-pick="' + i + '"><b>' + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small></button>"; }).join("") + foot(); }
+
+  var ST = { waiting: "รอจังหวัดได้รับเงิน", due: "รอ CEO จ่าย", paid: "จ่ายแล้ว" };
+  function one(a) {
+    var url = a.invite_code ? window.location.origin + "/signup.html?ref=" + a.invite_code : null; var paid = a.kind === "paid";
+    return '<section data-adv="' + a.advisor_id + '"><div class="ad-card"><h2>จังหวัด' + esc(a.province) + "</h2><div>" + esc(a.agent_name) + "</div><div>" + esc(a.status_th) + " · " + esc(a.kind_th) + " · " + dt(a.starts_on) + " ถึง " + dt(a.ends_on) + "</div>" +
+      (paid ? '<div class="ad-pct">' + (a.percent || 0) + "%</div><div>ของส่วนแบ่งที่จังหวัดได้จากสมาชิกที่ท่านแนะนำ" + (a.next_rate ? " และเปลี่ยนเป็น " + a.next_rate.percent + "% ตั้งแต่ " + mon(a.next_rate.effective_from) : "") + "</div>" : "") + (a.status !== "active" && a.status_note ? "<div>เหตุผล: " + esc(a.status_note) + "</div>" : "") + "</div>" +
+      (a.proposed && a.status !== "ended" ? '<div class="ad-new"><b>CEO เสนออัตราใหม่ ' + a.proposed.percent + "%</b><div>เริ่มใช้เดือนถัดไปหลังท่านกดรับทราบ ระหว่างนี้ใช้ " + (a.percent || 0) + '% ต่อ</div><button type="button" class="btn btn-primary btn-sm" data-rate="' + a.proposed.rate_id + '" style="margin-top:8px;">รับทราบอัตราใหม่</button></div>' : "") +
+      (url ? '<div class="ad-h">ลิงก์แนะนำของท่าน</div><p class="tip">ส่งให้ผู้ซื้อหรือผู้ขายที่ยังไม่เป็นสมาชิก ระบบนับเฉพาะผู้ที่สมัครผ่านลิงก์นี้</p><div class="ad-link" style="margin-top:8px;">' + esc(url) + '</div><div class="ad-row"><button type="button" class="btn btn-primary btn-sm" data-copy="' + esc(url) + '">คัดลอกลิงก์</button><button type="button" class="btn btn-ghost btn-sm" data-qr="' + esc(url) + '" aria-expanded="false">แสดง QR</button></div><div class="ad-qr"></div>' : "") +
+      (paid ? '<div class="ad-h">รายได้</div><div class="ad-sums"><div><span>ประมาณการ ยังไม่สรุป</span><b>' + baht(a.estimate.amount) + "</b></div><div><span>รอจังหวัดได้รับเงิน</span><b>" + baht(a.money.waiting) + "</b></div><div><span>รอ CEO จ่าย</span><b>" + baht(a.money.due) + "</b></div><div><span>จ่ายแล้ว ก่อนหักภาษี</span><b>" + baht(a.money.paid) + "</b></div></div>" : "") +
+      '<div class="ad-h">สมาชิกที่แนะนำ ' + a.referred.length.toLocaleString("th-TH") + " ราย</div>" + (a.referred.length ? '<ul class="ad-list">' + a.referred.map(function (m) { return "<li><span>" + esc(m.name) + "<small>สมัคร " + dt(m.joined_at) + (m.own ? " · ธุรกิจของท่านเอง ไม่นับส่วนแบ่ง" : "") + "</small></span><span>" + esc(m.step_th) + (paid && m.share ? "<small>" + baht(m.share) + "</small>" : "") + "</span></li>"; }).join("") + "</ul>" : '<p class="tip">ยังไม่มีสมาชิกสมัครผ่านลิงก์ของท่าน</p>') +
+      (paid && a.statements.length ? '<div class="ad-h">ใบแจ้งยอด</div><ul class="ad-list">' + a.statements.map(function (s) { return "<li><span>" + mon(s.period) + "<small>" + esc(s.statement_no) + "</small>" + s.groups.map(function (g) { return "<small>" + esc(g.label) + " " + g.count + " รายการ</small>"; }).join("") + '</span><span><b class="' + (s.total < 0 ? "neg" : "") + '">' + baht(s.total) + "</b><small>" + ST[s.status] + "</small>" + (s.paid_on ? "<small>" + dt(s.paid_on) + " อ้างอิง " + esc(s.bank_ref) + "</small>" + (s.withheld ? "<small>หักภาษี " + baht(s.withheld) + "</small>" : "") : "") + "</span></li>"; }).join("") + "</ul>" : "") +
+      '<details style="margin-top:16px;"><summary>เงื่อนไขและการลาออก</summary>' + terms(a.terms) + (a.status === "ended" ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-resign="1">ลาออกจากที่ปรึกษา</button><div class="ad-new" hidden style="margin-top:8px;">ลาออกแล้วรายการซื้อขายหลังจากนี้ไม่นับส่วนแบ่ง ยอดที่เกิดก่อนหน้ายังได้รับตามปกติ<div class="ad-row"><button type="button" class="btn btn-decline btn-sm" data-resign="2">ยืนยันลาออก</button><button type="button" class="btn btn-ghost btn-sm" data-resign="0">ไม่ลาออก</button></div></div>') + "</details></section>";
+  }
+  function draw() {
+    if (!data.length) { view.innerHTML = '<p class="tip">บัญชีนี้ยังไม่ได้เป็นที่ปรึกษา CEO จังหวัดเป็นผู้แต่งตั้งและส่งลิงก์เชิญให้ท่าน</p>' + foot(); return; }
+    view.innerHTML = data.map(one).join('<hr style="border:0; border-top:1px solid #dfe7e1; margin:24px 0;">') + '<div style="margin-top:18px;">' + foot() + "</div>";
+  }
+  async function pick(a) { acc = a; if (offer) { drawOffer(); return; } data = (await api("GET", "")).advisors; draw(); }
+  view.addEventListener("click", async function (e) {
+    var b = e.target.closest("button"); if (!b) return; err(); var sec = b.closest("[data-adv]"); var id = sec && sec.dataset.adv; b.disabled = true;
+    try {
+      if (b.dataset.pick !== undefined) await pick(list[Number(b.dataset.pick)]);
+      else if (b.id === "swap") { acc = null; if (offer) drawOffer(); else pickList(); }
+      else if (b.id === "accept") {
+        var o = view.querySelector("input[name=official]:checked");
+        data = (await api("POST", "/accept", { code: code, ack: $("ack").checked, terms_version: offer.terms_version, official: o ? o.value === "1" : undefined })).advisors; offer = null; forget(); draw(); window.scrollTo(0, 0);
+      } else if (b.dataset.rate) { data = (await api("POST", "/" + id + "/rate", { rate_id: b.dataset.rate })).advisors; draw(); }
+      else if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "คัดลอกแล้ว"; } catch (x) { b.textContent = "คัดลอกไม่ได้ กดค้างที่ลิงก์แทน"; } }
+      else if (b.dataset.qr) { var q = sec.querySelector(".ad-qr"); var open = b.getAttribute("aria-expanded") === "true"; q.innerHTML = open ? "" : (await api("GET", "/" + id + "/qr?text=" + encodeURIComponent(b.dataset.qr))).svg; b.setAttribute("aria-expanded", String(!open)); b.textContent = open ? "แสดง QR" : "ซ่อน QR"; }
+      else if (b.dataset.resign === "2") { data = (await api("POST", "/" + id + "/resign", {})).advisors; draw(); window.scrollTo(0, 0); }
+      else if (b.dataset.resign) sec.querySelector("details .ad-new").hidden = b.dataset.resign === "0";
+    } catch (x) { err(x); if (x.status === 401) { list = list.filter(function (a) { return a !== acc; }); acc = null; if (offer) drawOffer(); else start(); } }
+    if (b.isConnected) b.disabled = false;
+  });
+  async function start() {
+    if (!list.length) { view.innerHTML = '<p class="tip">เข้าสู่ระบบเพื่อดูตำแหน่งที่ปรึกษา ลิงก์แนะนำ และรายได้ของท่าน</p><a class="btn btn-primary full" href="/login.html?next=advisor">เข้าสู่ระบบ</a>'; return; }
+    if (list.length > 1) { // เลือกบัญชีที่เป็นที่ปรึกษาให้เองเมื่อมีบัญชีเดียว
+      var found = []; for (var i = 0; i < list.length; i += 1) { acc = list[i]; try { if ((await api("GET", "?brief=1")).advisors.length) found.push(list[i]); } catch (e) { /* บัญชีที่หมดอายุข้ามไป */ } } acc = null;
+      if (found.length !== 1) { pickList(); return; } await pick(found[0]); return;
+    }
+    await pick(list[0]);
+  }
+  (async function () {
+    try {
+      if (code) { try { offer = await X.api("GET", "/membership/advisor/invite/" + encodeURIComponent(code)); } catch (e) { if (e.status === 404) forget(); err(e); } }
+      if (offer) { if (list.length === 1) acc = list[0]; drawOffer(); } else await start();
+    } catch (e) { view.innerHTML = foot(); err(e); if (e.status === 401) view.innerHTML = '<a class="btn btn-primary full" href="/login.html?next=advisor">เข้าสู่ระบบ</a>'; }
+  }());
+})();
+</script>
+</body>
+</html>

@@ -12,11 +12,11 @@
   async function load() {
     try {
       const d = await AgroLinkAdminAPI.get("/admin/provincial/playbook");
-      el.innerHTML = `<div class="section-title" style="font-size:16px; margin-top:22px;">📘 คู่มือ 90 วันของพันธมิตร</div>
-        ${d.ready ? "" : '<div class="panel" style="border:1px solid #e3ae36;">ยังไม่ได้รัน grant_partner_playbook_pb1.sql พันธมิตรอ่านคู่มือได้ แต่ยังบันทึกเช็กลิสต์และสอบไม่ได้</div>'}
-        ${d.ready ? table(["จังหวัด", "พันธมิตร", "วันของแผน", "เช็กลิสต์", "อัปเดตล่าสุด"], d.provinces.map((p) => [e(p.province_name_th), e(p.org_name),
-    p.day_no === null ? "ยังไม่ตั้งวันเริ่ม" : p.day_no < 1 ? `เริ่ม ${day(p.started_on)}` : `วันที่ ${n(p.day_no)}`, `${n(p.done)}/${n(d.items)} ข้อ`, day(p.last_at)]), "ยังไม่มีจังหวัดที่มีพันธมิตร") : ""}
-        ${d.ready ? table(["ผู้สอบ", "พันธมิตร", "คะแนนสูงสุด", "ครั้งที่สอบ", "ผล"], d.exams.map((x) => [e(x.learner), e(x.org_name), `${n(x.best_score)}/${n(x.total)}`, n(x.attempts), x.passed_at ? `ผ่าน ${day(x.passed_at)}` : "ยังไม่ผ่าน"]), "ยังไม่มีผู้สอบ") : ""}
+      el.innerHTML = `<div class="section-title" style="font-size:16px; margin-top:22px;">📘 คู่มือ 90 วันของ CEO จังหวัด</div>
+        ${d.ready ? "" : '<div class="panel" style="border:1px solid #e3ae36;">ยังไม่ได้รัน grant_partner_playbook_pb1.sql CEO จังหวัดอ่านคู่มือได้ แต่ยังบันทึกเช็กลิสต์และสอบไม่ได้</div>'}
+        ${d.ready ? table(["จังหวัด", "CEO จังหวัด", "วันของแผน", "เช็กลิสต์", "อัปเดตล่าสุด"], d.provinces.map((p) => [e(p.province_name_th), e(p.org_name),
+    p.day_no === null ? "ยังไม่ตั้งวันเริ่ม" : p.day_no < 1 ? `เริ่ม ${day(p.started_on)}` : `วันที่ ${n(p.day_no)}`, `${n(p.done)}/${n(d.items)} ข้อ`, day(p.last_at)]), "ยังไม่มีจังหวัดที่มี CEO") : ""}
+        ${d.ready ? table(["ผู้สอบ", "CEO จังหวัด", "คะแนนสูงสุด", "ครั้งที่สอบ", "ผล"], d.exams.map((x) => [e(x.learner), e(x.org_name), `${n(x.best_score)}/${n(x.total)}`, n(x.attempts), x.passed_at ? `ผ่าน ${day(x.passed_at)}` : "ยังไม่ผ่าน"]), "ยังไม่มีผู้สอบ") : ""}
         <details class="panel" id="pbAnswers"><summary style="cursor:pointer; font-weight:700;">เฉลยข้อสอบคู่มือ (เฉพาะส่วนกลาง)</summary>
           <ol style="padding-left:22px;">${d.answers.map((a) => `<li style="margin:10px 0;">${e(a.q)}${a.hold ? ' <span class="badge status-pending">พักไว้ รอตรวจข้อกฎหมาย</span>' : ""}<br><strong>${e(a.answer)}</strong><div class="muted" style="font-size:12.5px;">${e(a.why)}</div></li>`).join("")}</ol></details>`;
     } catch (err) { el.innerHTML = `<div class="detail-line muted">โหลดคู่มือ 90 วันไม่สำเร็จ: ${e(err.message)}</div>`; }

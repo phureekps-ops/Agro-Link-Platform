@@ -2,8 +2,8 @@
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const admin=new URLSearchParams(location.search).get('admin')==='1';
 const root='https://agrolink-backend-vhv6.onrender.com',api=root+'/nextgen77';
-const PB=20; // ข้อสอบคู่มือ 90 วัน เฉพาะพันธมิตรจังหวัดและทีม (backend /agent/playbook/exam)
-const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
+const PB=20; // ข้อสอบคู่มือ 90 วัน เฉพาะ CEO จังหวัดและทีม (backend /agent/playbook/exam)
+const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็น CEO จังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
 const date=x=>new Date(x).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',year:'numeric',month:'long',day:'numeric'});
 let token,course={lessons:preview,state:{done:0}},member=false,active=0,page=0;
 try{token=JSON.parse(admin?localStorage.getItem('agrolink_admin_session'):sessionStorage.getItem('ng77_login'))?.access_token}catch{}
@@ -21,7 +21,7 @@ function menu(){
  $('account').innerHTML=member?esc(s.learner)+' <button class="soft" id="leave">ออกจากห้องเรียน</button>':login;
  if(member)$('leave').onclick=leave;
  $('meter').innerHTML=(member?'ผ่านแล้ว '+s.done+' / 12 บท':'ทดลองเรียน 2 บท')+'<progress max="12" value="'+s.done+'"></progress>'+(member?(s.certificate?'ผ่านหลักสูตรแล้ว':'บันทึกผลในบัญชีนี้'):'เข้าสู่ระบบเพื่อบันทึกผล');
- $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('')+'<button data-to="'+PB+'" aria-current="'+(active===PB)+'"><i>90</i><span>ข้อสอบคู่มือ 90 วัน<br><span class="note">สำหรับพันธมิตรจังหวัดและทีม</span></span></button>';
+ $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('')+'<button data-to="'+PB+'" aria-current="'+(active===PB)+'"><i>90</i><span>ข้อสอบคู่มือ 90 วัน<br><span class="note">สำหรับ CEO จังหวัดและทีม</span></span></button>';
 }
 function go(i){return '<button data-to="'+i+'">'+(i===12?'ไปหน้าสอบ':i===13?'ดูใบรับรอง':'ไปบทที่ '+(i+1))+' →</button>'}
 function question(item,i){return '<fieldset><legend>'+(i+1)+'. '+esc(item.q)+'</legend>'+item.options.map((x,j)=>'<label><input type="radio" name="q'+i+'" required value="'+j+'">'+esc(x)+'</label>').join('')+'</fieldset>'}
@@ -34,11 +34,11 @@ function lesson(i){
 }
 function exam(){
  const s=course.state;
- if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN77 PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตรพันธมิตรจังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้งพันธมิตรต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
- return '<h2>ทดสอบความพร้อมเป็นพันธมิตรจังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
+ if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN77 PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตร CEO จังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้ง CEO จังหวัดต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
+ return '<h2>ทดสอบความพร้อมเป็น CEO จังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
 }
 // ---- ข้อสอบคู่มือ 90 วัน: โจทย์ส่งมาหลังเข้าสู่ระบบ ตรวจที่ backend บอกคะแนนและหัวข้อที่ควรทบทวน
-const pbGate='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>สำหรับพันธมิตรจังหวัดและสมาชิกในทีม เข้าสู่ระบบที่พอร์ทัลพันธมิตรจังหวัด แล้วเปิดข้อสอบจากเมนู "คู่มือ 90 วัน"</p><a class="cta" href="/agent/">ไปพอร์ทัลพันธมิตรจังหวัด</a>';
+const pbGate='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>สำหรับ CEO จังหวัดและสมาชิกในทีม เข้าสู่ระบบที่พอร์ทัล CEO จังหวัด แล้วเปิดข้อสอบจากเมนู "คู่มือ 90 วัน"</p><a class="cta" href="/agent/">ไปพอร์ทัล CEO จังหวัด</a>';
 async function pbCall(answers){
  const res=await fetch(root+'/agent/playbook/exam',{method:answers?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:answers?JSON.stringify({answers}):undefined,cache:'no-store'});
  if([401,403].includes(res.status))throw Error('gate');
@@ -64,7 +64,7 @@ async function playbook(){
   try{
    const g=await pbCall(Object.fromEntries(d.questions.map((x,i)=>[x.id,Number(v.get('q'+i))])));
    if(!f.isConnected)return;
-   $('result').innerHTML='<div class="box"><b>'+(g.pass?'ผ่านแล้ว':'ยังไม่ผ่าน')+' ได้ '+g.score+' / '+g.total+' คะแนน</b>'+(g.review.length?'หัวข้อที่ควรทบทวน:<ul>'+g.review.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'ตอบถูกทุกข้อ')+'<p>'+(g.pass?'กลับไปทำเช็กลิสต์ต่อที่<a href="/agent/dashboard.html">พอร์ทัลพันธมิตรจังหวัด</a>':'ทบทวนในคู่มือแล้วแก้คำตอบด้านบน ส่งใหม่ได้ทันที')+'</p></div>';
+   $('result').innerHTML='<div class="box"><b>'+(g.pass?'ผ่านแล้ว':'ยังไม่ผ่าน')+' ได้ '+g.score+' / '+g.total+' คะแนน</b>'+(g.review.length?'หัวข้อที่ควรทบทวน:<ul>'+g.review.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'ตอบถูกทุกข้อ')+'<p>'+(g.pass?'กลับไปทำเช็กลิสต์ต่อที่<a href="/agent/dashboard.html">พอร์ทัล CEO จังหวัด</a>':'ทบทวนในคู่มือแล้วแก้คำตอบด้านบน ส่งใหม่ได้ทันที')+'</p></div>';
    $('result').scrollIntoView({block:'nearest'});
   }catch(err){if(f.isConnected){if(err.message==='gate')$('view').innerHTML=pbGate;else $('result').textContent=err.message}}finally{b.disabled=false}
  };

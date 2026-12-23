@@ -93,7 +93,7 @@
           </div>
         </div>
         <div class="admin-nav-group" data-group="members">
-          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและพันธมิตร</span><span class="admin-nav-group-count" hidden></span></button>
+          <button type="button" class="admin-nav-group-title" aria-expanded="true" aria-controls="adminNav-members"><span>👥 สมาชิกและ CEO จังหวัด</span><span class="admin-nav-group-count" hidden></span></button>
           <div class="admin-nav-list" id="adminNav-members">
             <button type="button" class="admin-nav-item" data-page="national-command">🏛️ ศูนย์บัญชาการสมาชิก</button>
             <button type="button" class="admin-nav-item" data-page="data-security">🔒 ความปลอดภัยข้อมูลสมาชิก <span id="dataExportCount" style="display:none; background:#c0392b; color:#fff; border-radius:9px; padding:1px 7px; font-size:11px;"></span></button>
@@ -106,7 +106,7 @@
             <button type="button" class="admin-nav-item" data-page="orgs">🏢 องค์กรทั้งหมด</button>
             <button type="button" class="admin-nav-item" data-page="cooperatives">🏢 จัดการสหกรณ์</button>
             <button type="button" class="admin-nav-item" data-page="gov-officers">🏛️ เจ้าหน้าที่ภาครัฐ</button>
-            <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ พันธมิตรจังหวัด (Provincial Portal)</button>
+            <button type="button" class="admin-nav-item" data-page="provincial-agents">🗺️ CEO จังหวัด (Provincial Portal)</button>
             <button type="button" class="admin-nav-item" data-page="productive-alliance">🤝🏛️ พันธมิตรเพื่อการผลิต</button>
           </div>
         </div>
@@ -1187,30 +1187,31 @@
 
       <div class="admin-page" data-page-content="member-queue" style="display:none;">
     <div class="section-title">🙋 ติดตามสมาชิกใหม่</div>
-    <p class="muted" style="font-size:13px;">สมาชิกที่ส่วนกลางต้องติดต่อเอง: จังหวัดยังไม่มีพันธมิตร ธุรกิจที่ยังไม่มีบัญชีรองรับ ผู้ที่ไม่ได้ยินยอมให้พันธมิตรติดต่อ และรายที่พันธมิตรยังไม่ติดต่อเกิน 3 วัน</p>
+    <p class="muted" style="font-size:13px;">สมาชิกที่ส่วนกลางต้องติดต่อเอง: จังหวัดยังไม่มี CEO ธุรกิจที่ยังไม่มีบัญชีรองรับ ผู้ที่ไม่ได้ยินยอมให้ CEO จังหวัดติดต่อ และรายที่ CEO จังหวัดยังไม่ติดต่อเกิน 3 วัน</p>
     <div id="memberQueue"></div>
       </div>
 
       <div class="admin-page" data-page-content="trainings" style="display:none;">
     <div class="section-title">🎓 อบรมสมาชิก</div>
-    <p class="muted" style="font-size:13px;">รอบอบรมของส่วนกลางและของพันธมิตรทุกจังหวัด การอบรมไม่เป็นเงื่อนไขของบริการใด</p>
+    <p class="muted" style="font-size:13px;">รอบอบรมของส่วนกลางและของ CEO จังหวัดทุกจังหวัด การอบรมไม่เป็นเงื่อนไขของบริการใด</p>
     <div id="memberTrainings"></div>
       </div>
 
       <div class="admin-page" data-page-content="campaigns" style="display:none;">
     <div class="section-title">🔗 ลิงก์แนะนำและแคมเปญ</div>
-    <p class="muted" style="font-size:13px;">ผลของลิงก์ที่พันธมิตรและส่วนกลางสร้าง ตั้งแต่เข้าชมจนถึงทำธุรกรรม รายการซื้อขายเดียวนับมูลค่าครั้งเดียว ใช้วัดผลงาน ไม่ใช้คิดส่วนแบ่ง</p>
+    <p class="muted" style="font-size:13px;">ผลของลิงก์ที่ CEO จังหวัดและส่วนกลางสร้าง ตั้งแต่เข้าชมจนถึงทำธุรกรรม รายการซื้อขายเดียวนับมูลค่าครั้งเดียว ใช้วัดผลงาน ไม่ใช้คิดส่วนแบ่ง</p>
     <div id="memberCampaigns"></div>
       </div>
 
       <div class="admin-page" data-page-content="provincial-agents" style="display:none;">
-    <div class="section-title">🗺️ พันธมิตรจังหวัด AgroLink</div>
+    <div class="section-title">🗺️ CEO จังหวัด AgroLink</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
-      1 จังหวัดมีพันธมิตร 1 ราย พันธมิตร 1 รายถือได้หลายจังหวัด · พันธมิตรต้องผ่าน KYB และบทบาท "พันธมิตรจังหวัด AgroLink" ก่อน (หน้า KYC / KYB) ·
-      สิ้นสุดเขต = ลิงก์ชวนของจังหวัดปิด และหน้าเว็บจังหวัดถูกล้างให้พันธมิตรรายใหม่
+      1 จังหวัดมี CEO 1 ราย CEO จังหวัด 1 รายถือได้หลายจังหวัด · CEO จังหวัดต้องผ่าน KYB และบทบาท "CEO จังหวัด AgroLink" ก่อน (หน้า KYC / KYB) ·
+      สิ้นสุดเขต = ลิงก์ชวนของจังหวัดปิด และหน้าเว็บจังหวัดถูกล้างให้ CEO จังหวัดรายใหม่
     </p>
     <div id="provincialAdmin"><div class="loading-line">กำลังโหลด…</div></div>
     <div id="provincialKpi"><div class="loading-line">กำลังโหลด…</div></div>
+    <div id="provincialAdvisors"></div>
     <div id="partnerPlaybook"></div>
     <div id="regionChanges"><div class="loading-line">กำลังโหลด…</div></div>
     <div id="sharePolicy" style="margin-top:22px;"></div>
@@ -1222,7 +1223,7 @@
     <div class="section-title">🛡️ บริษัทประกันภัย</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
       บริษัทประกันภัย (ผ่าน KYB) ลงแบบประกันและรับใบสมัครจากเกษตรกร/สหกรณ์ในพอร์ทัลของตน · เบี้ยโอนให้บริษัทโดยตรง ·
-      AgroLink คิดค่าธรรมเนียม % ของเบี้ยเมื่อบริษัทออกกรมธรรม์ — บริษัทแจ้งโอน ทีมงานยืนยันในหน้านี้ (นับเป็นรายได้ "ค่าธรรมเนียมประกันภัย" ของจังหวัดผู้เอาประกันสำหรับส่วนแบ่งพันธมิตร)
+      AgroLink คิดค่าธรรมเนียม % ของเบี้ยเมื่อบริษัทออกกรมธรรม์ — บริษัทแจ้งโอน ทีมงานยืนยันในหน้านี้ (นับเป็นรายได้ "ค่าธรรมเนียมประกันภัย" ของจังหวัดผู้เอาประกันสำหรับส่วนแบ่ง CEO จังหวัด)
     </p>
     <div id="insuranceAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
@@ -1399,7 +1400,7 @@
     <div class="section-title">💼 ค่าธรรมเนียมระบบจัดซื้อ — ข้อตกลง · ค่าธรรมเนียมที่เกิด · ใบสรุปยอดชำระ</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
       ตั้งค่าธรรมเนียมของการซื้อขายผ่านระบบจัดซื้อ (ข้าว · วัตถุดิบอาหารสัตว์ · ปุ๋ย) เป็น % / บาทต่อหน่วย / คงที่ แยกตามผู้ซื้อ ผู้ขาย หรือใบสั่งซื้อหลัก ·
-      ค่าธรรมเนียมเกิดเมื่อคู่สัญญาอนุมัติใบสรุปยอดชำระ · ผู้จ่ายแจ้งโอนในพอร์ทัล → ทีมงานยืนยันรับเงิน · นับเป็นรายได้ประเภท "ค่าธรรมเนียมระบบจัดซื้อ" ในส่วนแบ่งพันธมิตรจังหวัด
+      ค่าธรรมเนียมเกิดเมื่อคู่สัญญาอนุมัติใบสรุปยอดชำระ · ผู้จ่ายแจ้งโอนในพอร์ทัล → ทีมงานยืนยันรับเงิน · นับเป็นรายได้ประเภท "ค่าธรรมเนียมระบบจัดซื้อ" ในส่วนแบ่ง CEO จังหวัด
     </p>
     <div id="procFeeAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
@@ -1427,7 +1428,7 @@
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
       เดินธุรกรรมทีละขั้นผ่าน API จริงของระบบในนามองค์กรตัวอย่าง: ประกาศความต้องการ → จับคู่ผู้ขาย 5 ราย → เสนอราคา → ต่อรอง → ผลจัดสรร → ใบสั่งซื้อหลัก/รายผู้ขาย + จองสต็อก →
       ตรวจคุณภาพ → ส่งมอบหลายเที่ยว + ใบชั่ง → ตรวจรับ (รับ/หักราคา/ปฏิเสธ) → ใบสรุปยอด + ค่าธรรมเนียม → ชำระและปิดยอด ·
-      ข้อมูลตัวอย่างไม่นับใน KPI รวม ราคาตลาด รายได้ หรือส่วนแบ่งพันธมิตรจังหวัด และผู้ใช้จริงมองไม่เห็นองค์กรตัวอย่าง
+      ข้อมูลตัวอย่างไม่นับใน KPI รวม ราคาตลาด รายได้ หรือส่วนแบ่ง CEO จังหวัด และผู้ใช้จริงมองไม่เห็นองค์กรตัวอย่าง
     </p>
     <div id="procDemo"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
@@ -1714,6 +1715,7 @@
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/partner-playbook.js"></script>
+  <script src="js/provincial-advisors.js"></script>
   <script src="js/region-changes.js"></script>
   <script src="js/members.js"></script>
   <script src="../js/followup-queue.js"></script>

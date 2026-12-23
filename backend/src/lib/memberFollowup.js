@@ -19,7 +19,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const LATE_DAYS = 3;
 const PAGE = 50;
 const STAGE_TH = { new: 'ยังไม่ติดต่อ', contacted: 'ติดต่อแล้ว', introduced: 'แนะนำบริการแล้ว', ready: 'ตรวจสอบตัวตนแล้ว', closed: 'หยุดติดตาม' };
-const REASON_TH = { no_partner: 'จังหวัดยังไม่มีพันธมิตร', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้พันธมิตรติดต่อ', late: `พันธมิตรยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
+const REASON_TH = { no_partner: 'จังหวัดยังไม่มี CEO', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้ CEO จังหวัดติดต่อ', late: `CEO จังหวัดยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
 const CONTACT_KINDS = ['call', 'visit', 'line', 'meeting', 'note'];
 const KIND_TH = { call: 'โทร', visit: 'เยี่ยม', line: 'LINE', meeting: 'นัดพบ', note: 'บันทึก', assign: 'มอบหมาย', introduced: 'แนะนำบริการแล้ว', closed: 'หยุดติดตาม', reopened: 'กลับมาติดตาม', phone_viewed: 'เปิดดูเบอร์', training: 'อบรม' };
 const NEEDS_HQ = C.BUSINESS.filter((b) => b.org === null).map((b) => b.code);
@@ -276,7 +276,7 @@ async function flushNotices(c, { force = false } = {}) {
     if (!n || !n.n) continue;
     if (!o.email) { await c.query('UPDATE membership.office_notice SET seen_until = $2 WHERE office = $1', [o.office, n.upto]); continue; } // ไม่รับอีเมล: ไม่สะสมยอดเก่าไว้ส่งทีเดียวภายหลัง
     const link = o.office === 'hq' ? `${site()}/admin/dashboard.html` : `${site()}/agent/dashboard.html?tab=followups`;
-    const text = [`มีสมาชิกใหม่ ${n.n} ราย${o.names ? ` ในจังหวัด${o.names}` : ' ในจังหวัดที่ยังไม่มีพันธมิตร'}`, 'เข้าระบบเพื่อดูรายชื่อและนัดติดต่อ', link].join('\n');
+    const text = [`มีสมาชิกใหม่ ${n.n} ราย${o.names ? ` ในจังหวัด${o.names}` : ' ในจังหวัดที่ยังไม่มี CEO'}`, 'เข้าระบบเพื่อดูรายชื่อและนัดติดต่อ', link].join('\n');
     try {
       await mail.sendMail({ to: o.email, subject: `[AgroLink] สมาชิกใหม่ ${n.n} ราย รอการติดต่อ`, text });
       await c.query('UPDATE membership.office_notice SET seen_until = $2, last_sent_at = now(), last_try_at = now(), last_error = NULL WHERE office = $1', [o.office, n.upto]); sent += 1;

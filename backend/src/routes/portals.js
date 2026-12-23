@@ -35,7 +35,7 @@ const PORTALS = {
   savingscoop: { name_th: 'สหกรณ์ออมทรัพย์ / เครดิตยูเนี่ยน', desc_th: 'ตลาดสินเชื่อระหว่างสหกรณ์ — ยื่นข้อเสนอให้กู้ จ่ายตรงถึงผู้ขายตามหลักฐาน', icon: '🏦', url: 'savingscoop/dashboard.html', storage_key: 'agrolink_savingscoop_session' },
   biomassbuyer: { name_th: 'ผู้รับซื้อชีวมวล', desc_th: 'ระบุชนิดชีวมวลและสเปคที่ต้องการ', icon: '🏭', url: 'biomassbuyer/dashboard.html', storage_key: 'agrolink_biomassbuyer_session' },
   dairypartner: { name_th: 'คู่ค้าโคนม', desc_th: 'โรงงานแปรรูปนม ตลาดนมส่วนเกิน ผู้ขายอาหารสัตว์ สัตวแพทย์', icon: '🥛', url: 'dairy-partner.html', storage_key: 'agrolink_dairy_partner_session' },
-  agent: { name_th: 'พันธมิตรจังหวัด AgroLink', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
+  agent: { name_th: 'CEO จังหวัด AgroLink', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
   gov: { name_th: 'เจ้าหน้าที่ภาครัฐ', desc_th: 'ติดตามข้อมูลระดับพื้นที่และนโยบาย', icon: '🏛️', url: 'gov/dashboard.html', storage_key: 'agrolink_gov_session' },
   insurance: { name_th: 'บริษัทประกันภัย', desc_th: 'แบบประกัน ใบสมัคร กรมธรรม์ และเคลม จากเกษตรกรและสหกรณ์', icon: '🛡️', url: 'insurance/dashboard.html', storage_key: 'agrolink_insurance_session' },
   booking: { name_th: 'ผู้ให้บริการที่พักและรถเช่า', desc_th: 'ห้องว่าง ราคารายคืน การจอง เช็กอินและเช็กเอาต์', icon: '🏨', url: 'booking/dashboard.html', storage_key: 'agrolink_booking_session' },
@@ -74,7 +74,7 @@ const STAFF_PORTALS = {
   coop: 'Cooperative', dairy: 'Cooperative', lender: 'Lender', logistics: 'Logistics', machinery: null, dryingyard: 'DryingYardService',
   biomassproducer: 'BiomassProducer', biomassbuyer: 'BiomassBuyer',
   savingscoop: null, // สหกรณ์ออมทรัพย์ หรือ สหกรณ์เครดิตยูเนี่ยน
-  agent: 'ProvincialAgent', // ทีมของพันธมิตรจังหวัด (agent.*)
+  agent: 'ProvincialAgent', // ทีมของ CEO จังหวัด (agent.*)
 };
 
 const STATUS_RANK = { Verified: 2, Pending: 1, Rejected: 0 };

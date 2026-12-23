@@ -18,7 +18,7 @@
     el.innerHTML = `
       ${s.missing ? `<div class="error-box show">มี ${num(s.missing)} บัญชีที่ยังไม่มีเลขสมาชิก — รัน grant_national_member_m1.sql ซ้ำเพื่อออกเลขให้</div>` : ""}
       <div class="summary-grid" id="nmStats">${card("สมาชิกทั้งหมด", s.total, `บุคคล ${num(s.individuals)} · องค์กร ${num(s.organizations)}`)}${card("ใหม่เดือนนี้", s.new_month)}${card("ตรวจสอบตัวตนแล้ว", s.verified)}${card("ยังไม่เปิดบริการ", s.not_activated)}${card("ใช้หลายบัญชี", s.multi_account)}${card("ยังไม่ระบุจังหวัด", s.no_province)}</div>
-      <p class="muted" style="font-size:12.5px;">ไม่นับข้อมูลตัวอย่าง พันธมิตรจังหวัด และบัญชีที่ปิดแล้ว · ความยินยอม: ${s.consents.map((c) => `${h(c.title_th)} ${num(c.granted)} ราย`).join(" · ")}</p>
+      <p class="muted" style="font-size:12.5px;">ไม่นับข้อมูลตัวอย่าง CEO จังหวัด และบัญชีที่ปิดแล้ว · ความยินยอม: ${s.consents.map((c) => `${h(c.title_th)} ${num(c.granted)} ราย`).join(" · ")}</p>
       <div class="filter-bar">
         <div class="field"><label for="nmQ">ค้นหา</label><input id="nmQ" type="search" maxlength="80" placeholder="เลขสมาชิก หรือชื่อ" value="${h(f.q)}"></div>
         <div class="field"><label for="nmRegion">จังหวัด</label>${sel("nmRegion", [["", "ทุกจังหวัด"], ["none", "ยังไม่ระบุ"], ...PROVS.map((x) => [x[0], x[1]])], f.region)}</div>

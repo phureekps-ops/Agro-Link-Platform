@@ -58,7 +58,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "member-queue": "ติดตามสมาชิกใหม่",
   trainings: "อบรมสมาชิก",
   campaigns: "ลิงก์แนะนำและแคมเปญ",
-  "provincial-agents": "พันธมิตรจังหวัด",
+  "provincial-agents": "CEO จังหวัด",
   insurance: "บริษัทประกันภัย",
   "quality-disputes": "ข้อพิพาท & เคลม",
   "capital-topup": "เติมทุนหมุนเวียนสหกรณ์",
@@ -169,7 +169,7 @@ const ORG_TYPE_LABEL = {
   FarmerAidFund: "กองทุนสงเคราะห์เกษตรกร", AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร",
   SavingsCooperative: "สหกรณ์ออมทรัพย์",
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
-  ProvincialAgent: "พันธมิตรจังหวัด AgroLink",
+  ProvincialAgent: "CEO จังหวัด AgroLink",
 };
 
 // Farmer statuses reuse the same generic badge palette as everywhere else:

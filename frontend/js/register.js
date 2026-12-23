@@ -12,7 +12,7 @@ const REFERRAL_CODE = (() => {
   const note = document.createElement("div");
   note.className = "hint";
   note.style.margin = "0 0 12px";
-  note.textContent = `สมัครผ่านลิงก์ของพันธมิตรจังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
+  note.textContent = `สมัครผ่านลิงก์ของ CEO จังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
   form.prepend(note);
 })();
 

@@ -44,7 +44,7 @@
       var parent = province.parentElement;
       var base = province.getAttribute('href').split('#')[0];
       var topics = [
-        ['role','พันธมิตรจังหวัดทำอะไร','What provincial partners do'],
+        ['role','CEO จังหวัดทำอะไร','What a Provincial CEO does'],
         ['rice','บริการรวบรวมข้าวสาร','Milled rice aggregation'],
         ['parcel','บริการจุดรับส่งพัสดุ','Parcel pickup and drop-off'],
         ['fresh','บริการสั่งอาหารทะเลและอาหารสด','Seafood and fresh food orders'],
@@ -70,8 +70,8 @@
       trigger.setAttribute('aria-controls','sh-province');
       trigger.innerHTML = '<span></span><svg aria-hidden="true" class="sh-chev" width="10" height="7" viewBox="0 0 10 7"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
       parent.classList.add('pv-split');
-      caption(province,'pv_menu_title','พันธมิตรจังหวัด','Provincial partners');
-      caption(trigger.firstChild,'pv_menu_videos','เมนูวิดีโอพันธมิตรจังหวัด','Provincial partner videos');
+      caption(province,'pv_menu_title','CEO จังหวัด','Provincial CEOs');
+      caption(trigger.firstChild,'pv_menu_videos','เมนูวิดีโอ CEO จังหวัด','Provincial CEO videos');
       var panel = document.createElement('div');
       panel.id = 'sh-province';
       panel.className = 'sh-mega';
@@ -135,7 +135,7 @@
       var overview = document.createElement('a');
       overview.className = 'pv-all';
       overview.href = base;
-      caption(overview,'pv_overview','เข้าพอร์ทัลพันธมิตรจังหวัด →','Open provincial partner portal →');
+      caption(overview,'pv_overview','เข้าพอร์ทัล CEO จังหวัด →','Open Provincial CEO portal →');
       var nextGen = document.createElement('a');
       nextGen.className = 'pv-all';
       nextGen.href = '/nextgen77/';

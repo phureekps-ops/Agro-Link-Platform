@@ -126,7 +126,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "sh_m_coffee": {"th": "กาแฟ", "en": "Coffee"},
   "sh_m_contact": {"th": "ติดต่อเรา", "en": "Contact Us"},
   "sh_m_provincial": {"th": "สำนักงานส่วนภูมิภาค (AgroLink Provincial Ecosystem Partner)", "en": "Regional Offices (AgroLink Provincial Ecosystem Partner)"},
-  "sh_md_provincial": {"th": "เว็บไซต์พันธมิตรจังหวัด AgroLink", "en": "Websites of AgroLink provincial partners"},
+  "sh_md_provincial": {"th": "เว็บไซต์ CEO จังหวัด AgroLink", "en": "Websites of AgroLink Provincial CEOs"},
   "sh_m_coop": {"th": "สำหรับสหกรณ์", "en": "For Cooperatives"},
   "sh_m_corn": {"th": "ข้าวโพดครบวงจร", "en": "Integrated Corn"},
   "sh_m_demo": {"th": "ตัวอย่างการใช้งานทีละขั้นตอน", "en": "Step-by-step Walkthrough"},

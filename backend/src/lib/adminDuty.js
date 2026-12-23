@@ -7,10 +7,10 @@
  */
 const DUTIES = [
   { key: 'owner', th: 'เจ้าของระบบ', does: 'ทำได้ทุกอย่าง รวมถึงเพิ่มผู้ดูแลและกำหนดหน้าที่' },
-  { key: 'members', th: 'สมาชิกและพันธมิตร', does: 'ยืนยันตัวตน สมาชิก ติดตาม อบรม แคมเปญ พันธมิตรจังหวัด สหกรณ์ ตอบข้อความ และกู้บัญชีผู้ใช้' },
+  { key: 'members', th: 'สมาชิกและ CEO จังหวัด', does: 'ยืนยันตัวตน สมาชิก ติดตาม อบรม แคมเปญ CEO จังหวัด สหกรณ์ ตอบข้อความ และกู้บัญชีผู้ใช้' },
   { key: 'market', th: 'ตลาดและจัดซื้อ', does: 'ตลาดประมูล สินค้า คุณภาพ ข้อพิพาท ข้าวและวัตถุดิบ ตลาดน้ำนม' },
   { key: 'transport', th: 'ขนส่ง', does: 'จ่ายงาน คิวรถ เส้นทาง ศูนย์รับส่ง ด่าน ราคาค่าขนส่ง คู่ค้า API' },
-  { key: 'finance', th: 'การเงิน', does: 'ค่าธรรมเนียม แพ็กเกจ ส่วนแบ่งพันธมิตร การเงินขนส่ง สินเชื่อ และประกัน' },
+  { key: 'finance', th: 'การเงิน', does: 'ค่าธรรมเนียม แพ็กเกจ ส่วนแบ่ง CEO จังหวัด การเงินขนส่ง สินเชื่อ และประกัน' },
   { key: 'field', th: 'แปลงและภาคสนาม', does: 'ดาวเทียม แปลงเกษตร ดิน น้ำ แบบสำรวจ และคาร์บอน' },
   { key: 'privacy', th: 'ข้อมูลส่วนบุคคล', does: 'อนุมัติการส่งออกรายชื่อ อายุการเก็บข้อมูล ดูบันทึกการเข้าถึง ซ้อมกู้คืน และผลตรวจรับ' },
   { key: 'viewer', th: 'ดูอย่างเดียว', does: 'อ่านตัวเลขและรายการงานทุกพื้นที่ แต่ไม่เห็นรายชื่อสมาชิก และแก้ไขอะไรไม่ได้' },
@@ -29,6 +29,7 @@ const RULES = [
   ...R(['/admin/retention', '/admin/access-review', '/admin/restore-drills', '/admin/acceptance'], ['privacy'], { personal: true }),
   // ส่วนแบ่งพันธมิตร = การเงิน (อยู่ใต้ /admin/provincial)
   ...R(['/admin/provincial/share-rules', '/admin/provincial/share-policies', '/admin/provincial/share-simulate', '/admin/provincial/statements'], ['finance']),
+  ...R(['/admin/provincial/advisor-cap'], ['finance'], { read: ['finance', 'members'] }), ...R(['/admin/provincial/advisors'], ['members'], { read: ['members', 'finance'], personal: true }),
   ...R(['/admin/provincial/agents', '/admin/provincial/provinces', '/admin/provincial/kpi'], ['members'], { read: ANY }), ...R(['/admin/provincial'], ['members']),
   // สมาชิก
   ...R(['/admin/national-command', '/admin/member-dashboard', '/admin/campaigns'], ['members'], { read: ANY }),

@@ -98,7 +98,7 @@ test('ตัวแทนจังหวัด ระยะ 3: ทีม (บท�
   // ---- 3) ผู้จัดการ: เพิ่มฝ่ายขาย/ผู้ดูได้ · เพิ่ม/แก้ผู้จัดการไม่ได้ · แก้ตัวเองไม่ได้
   const S2 = await add(MT, 'สมชาย ฝ่ายขาย', 'agent.sales');
   assert.equal((await add(MT, 'ผู้จัดการใหม่', 'agent.manager', 409)).error, 'role_not_allowed');
-  assert.deepEqual((await call(MT, 'GET', '/agent/team')).roles.map((r) => r.role_code), ['agent.sales', 'agent.viewer']);
+  assert.deepEqual((await call(MT, 'GET', '/agent/team')).roles.map((r) => r.role_code), ['agent.sales', 'agent.finance', 'agent.viewer']);
   assert.equal((await call(MT, 'POST', `/agent/team/${M.member_id}/deactivate`, {}, 409)).error, 'cannot_change_self');
   await call(MT, 'POST', `/agent/team/${V.member_id}/role`, { role_code: 'agent.sales' });
   assert.equal((await call(VT, 'GET', '/agent/me')).me.role, 'agent.sales');

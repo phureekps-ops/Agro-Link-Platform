@@ -63,10 +63,12 @@ member.get('/signup-options', route(() => withServiceRole(async (c) => {
     slugs: Object.fromEntries((await c.query('SELECT slug, iso_code FROM registry.province WHERE slug IS NOT NULL')).rows.map((r) => [r.slug, r.iso_code])),
     consents: open ? (await c.query('SELECT purpose, optional, title_th, detail_th, url FROM membership.consent_purpose ORDER BY sort')).rows : [] };
 })));
+/** ผู้สมัครต้องรู้ว่าผู้แนะนำอาจได้ส่วนแบ่ง */
+const advisorOf = async (c, i) => { if (i.kind !== 'ADVISOR') return {}; const a = (await c.query('SELECT name, kind FROM provincial.advisor WHERE invite_id = $1', [i.invite_id])).rows[0]; return a ? { advisor: { name: a.name, paid: a.kind === 'paid' } } : {}; };
 member.get('/referral/:code', route((req) => withServiceRole(async (c) => {
   const i = await S.inviteBy(c, req.params.code); if (!i) return { valid: false };
   // ช่วง 5: กลุ่มเป้าหมายของลิงก์ → หน้าสมัครเลือกประเภทธุรกิจไว้ให้ก่อน
-  const kind = i.kind ? RF.KIND.get(i.kind) : null; return { valid: true, code: i.code, agent_name: i.agent_name, province: i.province_name_th, region_code: i.iso_code, business: (kind && kind.business) || null };
+  const kind = i.kind ? RF.KIND.get(i.kind) : null; return { valid: true, code: i.code, agent_name: i.agent_name, ...(await advisorOf(c, i)), province: i.province_name_th, region_code: i.iso_code, business: (kind && kind.business) || null };
 })));
 // ผู้เข้าชมจากลิงก์แนะนำ (นับครั้งเดียวต่อเครื่องต่อวัน · ไม่บอกผลให้ผู้เรียก)
 member.post('/referral/:code/visit', async (req, res) => { try { await withServiceRole((c) => RF.visit(c, req.params.code, req)); } catch (e) { console.error('[referral] visit', e.message); } res.status(204).end(); });

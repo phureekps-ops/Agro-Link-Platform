@@ -12,7 +12,7 @@ const ORG_TYPE_TH = {
   Mill: 'โรงสี', RiceBroker: 'หยง/นายหน้าข้าวสาร', RiceCollector: 'ผู้รวบรวมข้าว/ลานรับซื้อ', Buyer: 'ผู้รับซื้อ โรงงาน ร้านอาหาร',
   MarketVenue: 'ตลาดค้าส่ง/ตลาดสด', MachineryService: 'เครื่องจักรกลการเกษตร', TractorService: 'บริการรถไถ', DroneService: 'บริการโดรน',
   HarvesterService: 'บริการรถเกี่ยว', TruckService: 'บริการรถบรรทุก', DryingYardService: 'ลานตาก/โกดัง/ไซโล', Logistics: 'ขนส่งและรถห้องเย็น',
-  ProvincialAgent: 'พันธมิตรจังหวัด AgroLink',
+  ProvincialAgent: 'CEO จังหวัด AgroLink',
   // ระยะ 4 (grant_provincial_agent_p7.sql)
   SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย', BookingProvider: 'ผู้ให้บริการที่พักและรถเช่า',
 };

@@ -27,7 +27,7 @@ window.AgroLinkExports = (function () {
     function render() {
       const wait = d.exports.filter((x) => x.can_decide); const rest = d.exports.filter((x) => !x.can_decide);
       el.innerHTML = `${CSS}${wait.length ? `<div class="section-title" style="font-size:16px;">รอคุณอนุมัติ (${wait.length})</div><div class="panel" id="dxWait">${wait.map(item).join("")}</div>` : ""}
-        <div class="panel" style="margin-top:12px;"><strong>ขอไฟล์รายชื่อสมาชิก</strong><div class="detail-line muted">${o.hq ? "ต้องให้ผู้ดูแลอีกคนที่มีหน้าที่ข้อมูลส่วนบุคคลหรือเจ้าของระบบอนุมัติ" : "ได้เฉพาะสมาชิกในจังหวัดที่ยินยอมให้พันธมิตรติดต่อ และต้องให้ส่วนกลางอนุมัติ"} · ไม่มีเลขบัตรประชาชนหรือข้อมูลการเงิน</div>
+        <div class="panel" style="margin-top:12px;"><strong>ขอไฟล์รายชื่อสมาชิก</strong><div class="detail-line muted">${o.hq ? "ต้องให้ผู้ดูแลอีกคนที่มีหน้าที่ข้อมูลส่วนบุคคลหรือเจ้าของระบบอนุมัติ" : "ได้เฉพาะสมาชิกในจังหวัดที่ยินยอมให้ CEO จังหวัดติดต่อ และต้องให้ส่วนกลางอนุมัติ"} · ไม่มีเลขบัตรประชาชนหรือข้อมูลการเงิน</div>
           <div class="form-grid" style="margin-top:10px;"><div class="field"><label for="dxPurpose">วัตถุประสงค์</label><select id="dxPurpose">${d.purposes.map((p) => `<option value="${p.key}">${esc(p.th)}</option>`).join("")}</select></div>
             <div class="field"><label for="dxRegion">จังหวัด</label><select id="dxRegion">${o.hq ? '<option value="">ทุกจังหวัด</option>' : ""}${o.regions.map((r) => `<option value="${r.iso}">${esc(r.name)}</option>`).join("")}</select></div></div>
           <div class="field"><label for="dxDetail">เหตุผลและวิธีใช้</label><textarea id="dxDetail" rows="2" maxlength="500" placeholder="เช่น โทรเชิญเข้าอบรมวันที่ 15 ม.ค. ที่ศาลากลางจังหวัด"></textarea></div>

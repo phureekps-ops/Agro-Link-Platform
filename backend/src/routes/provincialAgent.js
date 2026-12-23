@@ -40,7 +40,7 @@ const { fail, db, route, agent, scope } = AC;
 const txn = async (c, fn) => { await c.query('BEGIN'); try { const r = await fn(); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; } };
 
 router.get('/me', route((req) => db(req, async (c) => {
-  const org = await agent(c, req);
+  const org = await agent(c, req, null); // ฝ่ายบัญชีไม่มีสิทธิ์ดูข้อมูลจังหวัด แต่ต้องเปิดพอร์ทัลได้
   const ts = await PV.territories(c, org.org_id);
   const { me } = org;
   return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })),
@@ -147,6 +147,7 @@ router.post('/invites/:id/active', route((req) => db(req, async (c) => {
   if (!inv) fail(404, 'invite_not_found');
   if (!org.me.perms.includes('invite_all') && inv.member_id !== org.me.member_id) fail(404, 'invite_not_found');
   if (inv.is_default) fail(409, 'default_invite_fixed');
+  if (inv.kind === 'ADVISOR') fail(409, 'advisor_invite_fixed'); // เปิด/ปิดตามสถานะของที่ปรึกษา
   const active = Boolean(req.body && req.body.active);
   await c.query('UPDATE provincial.invite SET active = $2 WHERE invite_id = $1', [id, active]);
   return { ok: true, active };

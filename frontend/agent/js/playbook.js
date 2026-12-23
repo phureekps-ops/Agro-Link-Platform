@@ -12,6 +12,7 @@ function pbPlan(d) {
   const link = { exam: `<a href="${PB_EXAM_URL}" target="_blank" rel="noopener">ไปทำข้อสอบคู่มือ</a>`,
     pipeline: can("lead_own") || can("lead_view") ? '<button type="button" class="pb-go" data-pb-tab="pipeline">เปิด Pipeline</button>' : "",
     team: can("team") ? '<button type="button" class="pb-go" data-pb-tab="team">เปิดเมนูทีม</button>' : "",
+    advisors: can("advisor_view") ? '<button type="button" class="pb-go" data-pb-tab="advisors">เปิดเมนูที่ปรึกษา AgroLink</button>' : "",
     kpi: '<button type="button" class="pb-go" data-pb-tab="kpi">เปิดเป้าหมายและ KPI</button>' };
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const dayText = p.day_no === null ? "ยังไม่ได้ตั้งวันเริ่ม" : p.day_no < 1 ? `เริ่มในอีก ${num(1 - p.day_no)} วัน` : p.day_no > 90 ? `ครบ 90 วันแล้ว (วันที่ ${num(p.day_no)})` : `วันที่ ${num(p.day_no)} จาก 90`;
@@ -42,12 +43,12 @@ const pbRate = ({ guide: g }) => {
   return `<div class="panel pb-warn"><strong>อัตราตามแผน</strong> ${esc(g.plan_note)}</div>
   <section class="panel pb-phase"><h3>ค่าธรรมเนียม 6 บริการหลัก</h3><div class="pb-scroll"><table class="ag-tbl"><thead><tr><th>บริการ</th><th class="ag-num">ค่าธรรมเนียม</th><th>ลูกค้าเป้าหมาย</th><th>บทบาท</th></tr></thead>
     <tbody>${g.rates.map((r) => `<tr><td>${esc(r.name)}</td><td class="ag-num">${r.fee}%</td><td>${esc(r.who)}</td><td>${esc(r.role)}</td></tr>`).join("")}</tbody></table></div></section>
-  <section class="panel pb-phase"><h3>สูตรแบ่งค่าธรรมเนียม (คิดจากค่าธรรมเนียม 100%)</h3><div class="pb-scroll"><table class="ag-tbl"><thead><tr><th>รูปแบบ</th><th class="ag-num">AgroLink</th><th class="ag-num">พันธมิตรฝั่งซื้อ</th><th class="ag-num">พันธมิตรฝั่งขาย</th><th class="ag-num">กองทุน</th><th>ตัวอย่าง</th></tr></thead>
+  <section class="panel pb-phase"><h3>สูตรแบ่งค่าธรรมเนียม (คิดจากค่าธรรมเนียม 100%)</h3><div class="pb-scroll"><table class="ag-tbl"><thead><tr><th>รูปแบบ</th><th class="ag-num">AgroLink</th><th class="ag-num">CEO จังหวัดฝั่งซื้อ</th><th class="ag-num">CEO จังหวัดฝั่งขาย</th><th class="ag-num">กองทุน</th><th>ตัวอย่าง</th></tr></thead>
     <tbody>${g.splits.map((s) => `<tr><td>${esc(s.name)}</td><td class="ag-num">${pc(s.hq)}</td>${s.both ? `<td colspan="2" style="text-align:center;">${s.both}% (ดูแลทั้งสองฝั่ง)</td>` : `<td class="ag-num">${pc(s.buyer)}</td><td class="ag-num">${pc(s.seller)}</td>`}<td class="ag-num">${pc(s.fund)}</td><td>${esc(s.example)}</td></tr>`).join("")}</tbody></table></div>
     ${g.split_hold_note ? `<p class="detail-line muted">${esc(g.split_hold_note)}</p>` : ""}<p class="detail-line muted">${esc(g.fund_note)}</p></section>
   <section class="panel pb-phase"><h3>ระดับ Hub รายไตรมาส <span class="badge status-pending">เป้าหมาย</span></h3><div class="pb-tier">${g.tier.levels.map((x) => `<div><strong>${esc(x.name)}</strong><span>${num(x.aps)}${x.aps ? " APS ขึ้นไป" : "–9,999 APS"}</span></div>`).join("")}</div><p class="detail-line muted">${esc(g.tier.note)}</p></section>`;
 };
-const pbEthics = ({ guide: g }) => `<section class="panel pb-phase"><h3>ข้อปฏิบัติที่พันธมิตรและ LFA ทุกคนต้องทำตาม</h3>${g.ethics.map((x) => `<div class="pb-item"><strong>${esc(x.t)}</strong><p>${esc(x.d)}</p></div>`).join("")}</section>`;
+const pbEthics = ({ guide: g }) => `<section class="panel pb-phase"><h3>ข้อปฏิบัติที่ CEO จังหวัดและที่ปรึกษา AgroLink ทุกคนต้องทำตาม</h3>${g.ethics.map((x) => `<div class="pb-item"><strong>${esc(x.t)}</strong><p>${esc(x.d)}</p></div>`).join("")}</section>`;
 
 async function playbook() {
   const at = province;
@@ -55,7 +56,7 @@ async function playbook() {
   if (tab !== "playbook" || province !== at) return;
   const draw = () => {
     const g = d.guide;
-    content.innerHTML = `<div class="section-title">คู่มือ 90 วันของพันธมิตรจังหวัด</div>
+    content.innerHTML = `<div class="section-title">คู่มือ 90 วันของ CEO จังหวัด</div>
       <div class="panel pb-rule"><strong>${esc(g.principle.title)}</strong><ol>${g.principle.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol><p>${esc(g.principle.note)}</p></div>
       <div class="pb-views" role="group" aria-label="หัวข้อคู่มือ">${PB_VIEWS.map(([k, n]) => `<button type="button" data-pb-view="${k}" aria-pressed="${pbView === k}">${n}</button>`).join("")}</div>
       <div id="pbBody">${{ plan: pbPlan, script: pbScript, faq: pbFaq, rate: pbRate, ethics: pbEthics }[pbView](d)}</div>`;

@@ -111,7 +111,7 @@
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +
       (m.previous_codes.length ? "<div><small>เลขเดิมที่รวมเข้ามา: " + m.previous_codes.map(esc).join(", ") + "</small></div>" : "") + "</div>" +
 
-      services() + recommended() + '<div id="trainBox">' + trainBox() + "</div>" +
+      '<div id="advBox">' + advBox() + "</div>" + services() + recommended() + '<div id="trainBox">' + trainBox() + "</div>" +
       (self.length ? '<div class="sec-h">บัญชีในเลขสมาชิกนี้</div><ul class="mb-list" id="selfList">' + self.map(function (a) { return row(a, a.removable && self.length > 1 ? "แยกบัญชี" : ""); }).join("") + "</ul>" : "") +
       (mng.length ? '<div class="sec-h">องค์กรที่ดูแล</div><ul class="mb-list" id="manageList">' + mng.map(function (a) { return row(a, "เลิกดูแล"); }).join("") + "</ul>" : "") +
       (data.managers.length ? '<div class="sec-h">ผู้ดูแลองค์กรนี้</div><ul class="mb-list" id="managerList">' + data.managers.map(function (a) { return row(a, "ถอดออก"); }).join("") + "</ul>" : "") +
@@ -165,6 +165,13 @@
     }
   }
   var tdt = function (v) { return new Date(v).toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) + " น."; };
+  /** ที่ปรึกษา AgroLink ของ CEO จังหวัด (advisor.html) — แสดงเฉพาะผู้ที่ได้รับแต่งตั้ง */
+  var adv = [];
+  function advBox() {
+    var on = adv.filter(function (a) { return a.status !== "ended"; }); if (!adv.length) return "";
+    return '<div class="mb-box"><b>ที่ปรึกษา AgroLink</b><div>' + (on.length ? on.map(function (a) { return "จังหวัด" + esc(a.province) + " · " + esc(a.status_th) + (a.proposed ? " · มีอัตราใหม่รอรับทราบ" : ""); }).join("<br>") : "พ้นตำแหน่งแล้ว") + '</div><div class="mb-row"><a class="btn btn-primary" href="advisor.html">ลิงก์แนะนำและรายได้ของท่าน</a></div></div>';
+  }
+  async function loadAdvisor() { try { adv = (await api("GET", "/advisor?brief=1")).advisors; } catch (e) { adv = []; } if ($("advBox")) $("advBox").innerHTML = advBox(); }
   function trainBox() {
     if (!train) return ""; var n = train.need; var pick = function (v, t) { return '<button type="button" class="btn ' + (n === v ? "btn-primary" : "btn-ghost") + '" aria-pressed="' + (n === v) + '" data-need="' + v + '">' + t + "</button>"; };
     return '<div class="sec-h" id="training">อบรมการใช้งาน</div><p class="tip">ไม่บังคับ ท่านเปิดบริการและซื้อขายได้เลยโดยไม่ต้องอบรม</p><div class="mb-row">' + pick("self", "ใช้งานเองได้") + pick("want", "อยากเข้าอบรม") + "</div>" +
@@ -236,7 +243,7 @@
     acc = a; showErr("");
     var u = new URL(window.location.href); u.searchParams.set("k", a.key); history.replaceState(null, "", u.toString());
     train = null;
-    try { data = await api("GET", "/me"); draw(); loadTraining(); } catch (e) {
+    try { data = await api("GET", "/me"); draw(); loadTraining(); loadAdvisor(); } catch (e) {
       if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
       showErr(errText(e)); view.innerHTML = "";
     }

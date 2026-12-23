@@ -40,7 +40,7 @@ const REFERRAL_CODE = (() => {
   const note = document.createElement("div");
   note.className = "hint";
   note.style.margin = "0 0 12px";
-  note.textContent = `สมัครผ่านลิงก์ของพันธมิตรจังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
+  note.textContent = `สมัครผ่านลิงก์ของ CEO จังหวัด AgroLink (รหัส ${REFERRAL_CODE})`;
   form.prepend(note);
 })();
 
@@ -92,7 +92,7 @@ const ORG_TYPE_LABEL = {
   AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร",
   SavingsCooperative: "สหกรณ์ออมทรัพย์",
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
-  ProvincialAgent: "พันธมิตรจังหวัด AgroLink",
+  ProvincialAgent: "CEO จังหวัด AgroLink",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้",
   InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พักและรถเช่า",
 };

@@ -2,14 +2,14 @@
  * Provincial Portal — ผู้ใช้พอร์ทัลตัวแทน (ระยะ 1 + ระยะ 3 ทีม)
  *   เจ้าของ = บัญชีองค์กรตัวแทน (subjectType organization) — ทำได้ทุกอย่าง
  *   ทีม = พนักงานรายคน (subjectType organization_member, db/grant_provincial_agent_p3.sql) ตามบทบาท
- *     agent.manager ผู้จัดการ · agent.sales ฝ่ายขาย/ลงพื้นที่ · agent.viewer ดูอย่างเดียว
+ *     agent.manager ผู้จัดการสำนักงาน · agent.sales ฝ่ายขายและดูแลสมาชิก · agent.finance ฝ่ายบัญชี (เห็นเฉพาะรายได้) · agent.viewer ดูอย่างเดียว
  *   ทุกคนในทีมเห็นทุกจังหวัดในเขตของตัวแทน · ข้อมูลที่เห็นตามข้อตัดสินใจข้อ 7 เหมือนเจ้าของ
  */
 const { withSessionContext } = require('../db/pool');
 const PV = require('./provincial');
 
-const ROLE_TH = { owner: 'เจ้าของบัญชีตัวแทน', 'agent.manager': 'ผู้จัดการ', 'agent.sales': 'ฝ่ายขาย/ลงพื้นที่', 'agent.viewer': 'ดูอย่างเดียว' };
-const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.viewer'];
+const ROLE_TH = { owner: 'CEO จังหวัด', 'agent.manager': 'ผู้จัดการสำนักงาน', 'agent.sales': 'ฝ่ายขายและดูแลสมาชิก', 'agent.finance': 'ฝ่ายบัญชี', 'agent.viewer': 'ดูอย่างเดียว' };
+const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.finance', 'agent.viewer'];
 /**
  * view       ภาพรวม สมาชิก สหกรณ์เป้าหมาย หน้าเว็บ (อ่าน)
  * invite     สร้าง/เปิดปิดลิงก์ชวนสมัครของตน
@@ -20,12 +20,16 @@ const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.viewer'];
  * lead_own   ดูแลผู้มุ่งหวังที่ตนรับผิดชอบ
  * lead_view  เห็น Pipeline ของทุกคน (อ่าน)
  * lead_all   แก้/มอบหมายผู้มุ่งหวังของทุกคน
+ * advisor_view   ที่ปรึกษา AgroLink: รายชื่อ สมาชิกที่แนะนำ และยอดเงิน (lib/provincialAdvisor.js)
+ * advisor_manage แต่งตั้ง กำหนดอัตรา ระงับ ให้พ้นตำแหน่ง — เฉพาะเจ้าของบัญชี
+ * advisor_pay    ตรวจเอกสารและบันทึกการจ่ายที่ปรึกษา
  * export     ขอและดาวน์โหลดไฟล์รายชื่อสมาชิกที่ส่วนกลางอนุมัติ
  */
 const PERMS = {
-  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export'],
-  'agent.manager': ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export'],
+  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export', 'advisor_view', 'advisor_manage', 'advisor_pay'],
+  'agent.manager': ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export', 'advisor_view', 'advisor_pay'],
   'agent.sales': ['view', 'invite', 'lead_own'],
+  'agent.finance': ['revenue', 'advisor_view', 'advisor_pay'],
   'agent.viewer': ['view', 'lead_view'],
 };
 const fail = (status, error, extra) => { throw PV.httpErr(status, error, extra); };
