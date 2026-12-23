@@ -19,6 +19,7 @@ const poolConfig = process.env.DATABASE_URL
       // งานตั้งเวลา (src/lib/jobs.js) ถือ connection สำหรับ advisory lock ระหว่างรัน — เผื่อไว้ให้คำขอทั่วไป
       max: Number(process.env.PG_POOL_MAX || 15),
       idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 20000, // รอ connection ว่างไม่เกิน 20 วินาที แล้วตอบ error แทนการค้างไม่มีกำหนด
     }
   : {
       host: process.env.PGHOST,
@@ -28,6 +29,7 @@ const poolConfig = process.env.DATABASE_URL
       password: process.env.PGPASSWORD,
       max: 10,
       idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 20000, // รอ connection ว่างไม่เกิน 20 วินาที แล้วตอบ error แทนการค้างไม่มีกำหนด
     };
 
 const pool = new Pool(poolConfig);

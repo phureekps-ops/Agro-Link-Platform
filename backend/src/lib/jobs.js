@@ -3,6 +3,8 @@
  *
  * ทุกรอบถือ PostgreSQL advisory lock ตามชื่องาน: ถ้า backend มีหลาย instance (ขยายเครื่อง) หรือ deploy ซ้อนกัน
  * ช่วงสั้น ๆ งานเดียวกันจะรันที่เครื่องเดียวเท่านั้น ไม่ส่งแจ้งเตือนซ้ำ/คิดดอกเบี้ยซ้ำ
+ * แต่ละงานใช้ connection 2 เส้น (เส้นที่ถือ lock + เส้นที่ทำงาน) จึงรันพร้อมกันได้ไม่เกิน MAX_PARALLEL งาน ที่เหลือต่อคิว
+ * ไม่อย่างนั้นเมื่องานหลายตัวถึงรอบพร้อมกัน ทุกงานถือเส้นแรกจนหมด pool แล้วรอเส้นที่สองจากกันเอง ทั้งระบบค้าง
  * รอบที่ยังทำไม่เสร็จจะไม่เริ่มรอบใหม่ทับ · สถานะล่าสุดดูได้ที่ GET /health/jobs (ใช้ตั้ง uptime monitor)
  *
  *   RUN_SCHEDULED_JOBS=false  ปิดงานตั้งเวลาบนบริการนี้ (เช่นถ้าแยกไปรันที่ Background Worker ภายหลัง)
@@ -11,6 +13,10 @@
 const { pool } = require('../db/pool');
 
 const jobs = new Map();
+const MAX_PARALLEL = Math.max(1, Math.min(4, Math.floor(((pool.options && pool.options.max) || 10) / 3)));
+let active = 0; const waiting = [];
+const enter = () => (active < MAX_PARALLEL ? ((active += 1), Promise.resolve()) : new Promise((r) => { waiting.push(r); }));
+const leave = () => { const next = waiting.shift(); if (next) next(); else active -= 1; }; // ส่งที่ว่างให้งานถัดไปในคิวโดยตรง
 const IGNORABLE = new Set(['42P01', '42703', '3F000']); // ยังไม่ได้รัน migration ของงานนั้น
 
 function enabled(env = process.env) {
@@ -25,6 +31,7 @@ async function runOnce(name, fn) {
   if (job.running) return 'skipped_running';
   job.running = true;
   let client = null;
+  await enter();
   try {
     client = await pool.connect();
     const got = (await client.query('SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [`agrolink-job:${name}`])).rows[0].ok;
@@ -52,6 +59,7 @@ async function runOnce(name, fn) {
   } finally {
     job.running = false;
     if (client) client.release();
+    leave();
   }
 }
 
@@ -83,4 +91,4 @@ function status() {
   }));
 }
 
-module.exports = { schedule, runOnce, status, enabled, _jobs: jobs };
+module.exports = { MAX_PARALLEL, schedule, runOnce, status, enabled, _jobs: jobs };
