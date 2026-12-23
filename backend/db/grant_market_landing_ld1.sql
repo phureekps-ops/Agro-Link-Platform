@@ -2,6 +2,7 @@
 -- AgroLink ศูนย์ลงสินค้า (LD1) — เช่น ตลาดไท ดูแลโดยทีมของ CEO จังหวัดปลายทาง — 2026-12
 --   1. agent.dock      หน้าที่ใหม่ในทีม CEO จังหวัด "ผู้ประสานงานตลาด" เห็นเฉพาะหน้าลงสินค้า ไม่เห็นรายได้และข้อมูลสมาชิก
 --   2. landing_site    จุดลงสินค้าที่ CEO จังหวัดเปิดไว้ (ตลาดไท ลาน/แผง) · ทีมที่ดูแล = CEO ที่ถือเขตจังหวัดนั้นอยู่
+--      landing_site_member ผู้ประสานงานของแต่ละจุด — แยกทีมกัน เห็นเฉพาะจุดของตน (เจ้าของและผู้จัดการเห็นทุกจุด)
 --   3. landing         ผู้ขายเลือกให้ทีมช่วยลงสินค้าของตู้/คันนั้น = ความยินยอมให้ทีมเห็นและนับของแทน · ไม่เลือก = ทีมไม่เห็น
 --                      asked รอทีมตอบ → accepted รับงาน · declined ไม่รับ · withdrawn ผู้ขายถอน
 --   4. landing_grade   ผลแยกเกรดตอนนับจริง · จำนวนนับจริงใช้ของเดิม (market.tail_line)
@@ -47,6 +48,14 @@ CREATE TABLE IF NOT EXISTS market.landing_site (
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS landing_site_name ON market.landing_site (province_code, lower(name));
+CREATE TABLE IF NOT EXISTS market.landing_site_member (
+  site_id     uuid NOT NULL REFERENCES market.landing_site(site_id),
+  member_id   uuid NOT NULL REFERENCES identity.organization_member(member_id),
+  created_by  text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, member_id)
+);
+CREATE INDEX IF NOT EXISTS landing_site_member_m ON market.landing_site_member (member_id);
 
 -- ---------------------------------------------------------------- 3. งานลงสินค้า 1 คัน
 CREATE SEQUENCE IF NOT EXISTS market.landing_seq;
@@ -82,6 +91,7 @@ CREATE TABLE IF NOT EXISTS market.landing_grade (
 
 GRANT SELECT, INSERT, UPDATE ON market.landing_site, market.landing, market.landing_grade TO agrolink_app;
 GRANT DELETE ON market.landing_grade TO agrolink_app;
+GRANT SELECT, INSERT, DELETE ON market.landing_site_member TO agrolink_app;
 GRANT USAGE ON SEQUENCE market.landing_seq TO agrolink_app;
 
 SELECT 'พร้อมใช้: ศูนย์ลงสินค้า' AS result, (SELECT count(*) FROM pg_tables WHERE schemaname = 'market' AND tablename LIKE 'landing%') AS landing_tables,

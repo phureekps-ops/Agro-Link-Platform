@@ -12,7 +12,7 @@ const L = require('../lib/marketLanding');
 /**
  * ศูนย์ลงสินค้า ฝั่งทีมของ CEO จังหวัด (grant_market_landing_ld1.sql · lib/marketLanding.js) · mount ที่ /agent
  *   GET  /agent/landing?state=done             จุดลงสินค้าของตน + รถทุกคันที่ผู้ขายเลือกให้ช่วย (ไม่มีราคา)
- *   POST /agent/landing/sites · PUT /agent/landing/sites/:id   เปิด/แก้จุดลงสินค้า (เจ้าของและผู้จัดการ)
+ *   POST /agent/landing/sites · PUT /agent/landing/sites/:id   เปิด/แก้จุดลงสินค้า และกำหนดผู้ประสานงาน { member_ids } (เจ้าของและผู้จัดการ)
  *   GET  /agent/landing/:tail · /:tail/files/:file
  *   POST /agent/landing/:tail/accept { spot?, member_id? } | decline { reason } | assign | arrive | open { lines: [{ tail_line_id, actual_qty, damaged_qty, expires_on, grades }], file_ids, … }
  *        | lines/:line/recount | temp | pause | orders/:sale/hand { lines, receiver, receiver_phone?, vehicle?, file_ids? }
@@ -25,7 +25,7 @@ const lands = async (c, org) => (await PV.territories(c, org.org_id)).filter((t)
 router.get('/landing', AC.route((req) => AC.db(req, async (c) => {
   const org = await AC.agent(c, req, 'dock'); if (!(await L.ready(c))) return { ready: false };
   const manage = org.me.perms.includes('dock_manage'); const done = PV.str(req.query.state) === 'done';
-  return { ready: true, sites: await L.sites(c, org), landings: await L.list(c, org, done ? 'done' : 'now'), team: await L.team(c, org), provinces: manage ? (await lands(c, org)).map((t) => ({ province_code: t.province_code, province_name_th: t.province_name_th })) : [], can: { manage } };
+  return { ready: true, sites: await L.sites(c, org), landings: await L.list(c, org, done ? 'done' : 'now'), dockers: manage ? await L.team(c, org) : [], provinces: manage ? (await lands(c, org)).map((t) => ({ province_code: t.province_code, province_name_th: t.province_name_th })) : [], can: { manage } };
 })));
 router.post('/landing/sites', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, null, b, await lands(c, org)) }), { perm: 'dock_manage', code: 201 }));
 router.put('/landing/sites/:id', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, req.params.id, b, await lands(c, org)) }), { perm: 'dock_manage' }));
