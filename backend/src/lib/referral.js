@@ -2,7 +2,7 @@
  * ระบบสมาชิกระดับประเทศ ช่วง 5 — ลิงก์แนะนำและแคมเปญ (db/grant_national_member_m5.sql)
  *   รหัสอ่านออก <จังหวัด>-<กลุ่มเป้าหมาย>-<ลำดับ> เช่น MSK-COOP-001 · รหัสเดิม 8 ตัวใช้ได้เหมือนเดิม
  *   ผลของลิงก์: เข้าชม → สมัคร → เปิดบริการ → ตรวจสอบตัวตนแล้ว → ทำธุรกรรม → ทำซ้ำ และมูลค่า — ทุกขั้นนับจากสมาชิกจริงชุดเดียวกัน (membership.v_invitee)
- *   ใช้วัดผลงาน ไม่ใช้คิดส่วนแบ่งรายได้ ยกเว้นลิงก์ประจำตัวของที่ปรึกษา AgroLink (kind ADVISOR · lib/provincialAdvisor.js)
+ *   ใช้วัดผลงาน ไม่ใช้คิดส่วนแบ่งรายได้ ยกเว้นลิงก์ประจำตัวของที่ปรึกษาธุรกิจจังหวัด (kind ADVISOR · lib/provincialAdvisor.js)
  */
 const A = require('./authn');
 const PV = require('./provincial');
@@ -13,7 +13,7 @@ const KINDS = [
   { code: 'PARTNER', th: 'ทั่วไปของ CEO จังหวัด' }, { code: 'FARMER', th: 'เกษตรกร', business: 'M01' }, { code: 'COOP', th: 'สหกรณ์', business: 'M02' }, { code: 'SELLER', th: 'ผู้ขายสินค้า', business: 'M05' },
   { code: 'BUYER', th: 'ผู้ซื้อสินค้า', business: 'M04' }, { code: 'MILL', th: 'โรงสีข้าว', business: 'M06' }, { code: 'TRUCK', th: 'รถขนส่ง', business: 'M10' }, { code: 'MACHINE', th: 'เครื่องจักรกลและโดรน', business: 'M12' },
   { code: 'TRAINING', th: 'กิจกรรมอบรม' }, { code: 'EVENT', th: 'งานประชุมหรือออกบูธ' }, { code: 'ONLINE', th: 'สื่อออนไลน์' },
-  { code: 'ADVISOR', th: 'ที่ปรึกษา AgroLink', own: true }, // ระบบสร้างให้เมื่อที่ปรึกษาตอบรับ สร้างเองไม่ได้
+  { code: 'ADVISOR', th: 'ที่ปรึกษาธุรกิจจังหวัด', own: true }, // ระบบสร้างให้เมื่อที่ปรึกษาตอบรับ สร้างเองไม่ได้
   { code: 'CENTRAL', th: 'ทั่วไปของส่วนกลาง', hq: true }, // ลิงก์ของส่วนกลางเท่านั้น (grant_national_member_m9.sql)
 ];
 const KIND = new Map(KINDS.map((k) => [k.code, k]));

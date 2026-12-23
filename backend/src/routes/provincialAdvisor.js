@@ -10,7 +10,7 @@ const PP = require('../lib/promptpay');
 const PV = require('../lib/provincial');
 
 /**
- * ที่ปรึกษา AgroLink (db/grant_provincial_advisor_ad1.sql · lib/provincialAdvisor.js)
+ * ที่ปรึกษาธุรกิจจังหวัด (db/grant_provincial_advisor_ad1.sql · lib/provincialAdvisor.js)
  *
  * CEO จังหวัด · mount ที่ /agent
  *   GET  /agent/advisors                     รายชื่อ เพดาน ยอดเงิน และประมาณการ (สิทธิ์ advisor_view)

@@ -329,7 +329,7 @@ app.use('/admin', regionChange.admin);
 app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่วนที่ 2: ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (grant_provincial_agent_p6.sql)
 // ระบบสมาชิกระดับประเทศ ช่วง 1: เลขสมาชิกเดียว เชื่อมบัญชี ความยินยอม (grant_national_member_m1.sql)
 const membership = require('./routes/membership');
-const provincialAdvisor = require('./routes/provincialAdvisor'); // ที่ปรึกษา AgroLink ของ CEO จังหวัด (grant_provincial_advisor_ad1.sql)
+const provincialAdvisor = require('./routes/provincialAdvisor'); // ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (grant_provincial_advisor_ad1.sql)
 app.use('/membership/advisor', provincialAdvisor.member);
 app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);

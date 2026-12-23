@@ -149,7 +149,7 @@
     }
     async function checkRef() {
       var c = $("ref").value.trim().toUpperCase(); var h = $("refHint"); if (!c) { h.textContent = ""; return; }
-      try { var r = await X.api("GET", "/membership/referral/" + encodeURIComponent(c)); if ($("ref").value.trim().toUpperCase() !== c) return; h.textContent = r.valid ? (r.advisor ? "แนะนำโดย " + r.advisor.name + " ที่ปรึกษา AgroLink ของ " : "แนะนำโดย ") + r.agent_name + " (" + r.province + ")" + (r.advisor && r.advisor.paid ? " ผู้แนะนำได้ส่วนแบ่งจากค่าธรรมเนียมของ AgroLink ท่านไม่ต้องจ่ายเพิ่ม" : "") : "ไม่พบรหัสนี้หรือปิดใช้แล้ว สมัครต่อได้โดยไม่นับผู้แนะนำ"; if (r.valid) prefer(r.business); } catch (e) { h.textContent = ""; }
+      try { var r = await X.api("GET", "/membership/referral/" + encodeURIComponent(c)); if ($("ref").value.trim().toUpperCase() !== c) return; h.textContent = r.valid ? (r.advisor ? "แนะนำโดย " + r.advisor.name + " ที่ปรึกษาธุรกิจจังหวัด" + r.province + " แต่งตั้งโดย " + r.agent_name + " ไม่ใช่พนักงานหรือตัวแทนของ AgroLink" : "แนะนำโดย " + r.agent_name + " (" + r.province + ")") + (r.advisor && r.advisor.paid ? " ผู้แนะนำได้ส่วนแบ่งจากค่าธรรมเนียมของ AgroLink ท่านไม่ต้องจ่ายเพิ่ม" : "") : "ไม่พบรหัสนี้หรือปิดใช้แล้ว สมัครต่อได้โดยไม่นับผู้แนะนำ"; if (r.valid) prefer(r.business); } catch (e) { h.textContent = ""; }
     }
     // ลิงก์ของกลุ่มเป้าหมาย (เช่น MSK-TRUCK-001): เลือกประเภทธุรกิจไว้ให้ก่อน แก้ได้ · เลือกเองแล้วไม่แตะ
     var touched = false; $("biz").addEventListener("change", function () { touched = true; });

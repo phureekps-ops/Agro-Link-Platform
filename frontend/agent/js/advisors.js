@@ -1,4 +1,4 @@
-// ที่ปรึกษา AgroLink ของ CEO จังหวัด (backend /agent/advisors · grant_provincial_advisor_ad1.sql) โหลดก่อน dashboard.js
+// ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (backend /agent/advisors · grant_provincial_advisor_ad1.sql) โหลดก่อน dashboard.js
 // CEO แต่งตั้งและกำหนดอัตรา · ผู้จัดการสำนักงานและฝ่ายบัญชีดูยอดและบันทึกการจ่าย
 /* global AgroLinkAgentAPI, content, esc, num, day, baht, periodTh, toast, errText, render, province, current */
 let avCode = null; // รหัสเชิญที่เพิ่งออก (แสดงครั้งเดียว)

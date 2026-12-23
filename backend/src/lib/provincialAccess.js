@@ -20,7 +20,7 @@ const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.finance', 'agent.vie
  * lead_own   ดูแลผู้มุ่งหวังที่ตนรับผิดชอบ
  * lead_view  เห็น Pipeline ของทุกคน (อ่าน)
  * lead_all   แก้/มอบหมายผู้มุ่งหวังของทุกคน
- * advisor_view   ที่ปรึกษา AgroLink: รายชื่อ สมาชิกที่แนะนำ และยอดเงิน (lib/provincialAdvisor.js)
+ * advisor_view   ที่ปรึกษาธุรกิจจังหวัด: รายชื่อ สมาชิกที่แนะนำ และยอดเงิน (lib/provincialAdvisor.js)
  * advisor_manage แต่งตั้ง กำหนดอัตรา ระงับ ให้พ้นตำแหน่ง — เฉพาะเจ้าของบัญชี
  * advisor_pay    ตรวจเอกสารและบันทึกการจ่ายที่ปรึกษา
  * export     ขอและดาวน์โหลดไฟล์รายชื่อสมาชิกที่ส่วนกลางอนุมัติ

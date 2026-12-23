@@ -1,5 +1,5 @@
 /*
- * End-to-end: ที่ปรึกษา AgroLink ของ CEO จังหวัด (grant_provincial_advisor_ad1.sql)
+ * End-to-end: ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (grant_provincial_advisor_ad1.sql)
  *  - CEO แต่งตั้งเอง รหัสเชิญใช้ครั้งเดียว · ที่ปรึกษายอมรับเงื่อนไขด้วยบัญชีสมาชิก · เจ้าหน้าที่รัฐเป็นได้เฉพาะกิตติมศักดิ์
  *  - ตัวเลขตามเอกสารข้อเสนอ: ค่าธรรมเนียม 1,000 · จังหวัด 35% ฝั่งซื้อ / 20% ฝั่งขาย · ที่ปรึกษา 20% → 70 / 40
  *  - เฉพาะสมาชิกที่ตนแนะนำ ไม่นับธุรกิจตนเอง คนที่เป็นสมาชิกอยู่ก่อน ช่วงที่ถูกระงับ · จ่ายหลังจังหวัดได้รับเงิน · หักคืนเท่าที่เคยให้
@@ -21,9 +21,9 @@ const SKIP = !ENABLED ? 'set DAIRY_DB_TEST=1 to run (local test database only)'
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const month = (add) => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + add); return d.toISOString().slice(0, 7); };
 
-const TERMS = { ack: true, terms_version: 1, official: false };
+const TERMS = { ack: true, terms_version: 2, official: false };
 
-test('ที่ปรึกษา AgroLink', { skip: SKIP }, async (t) => {
+test('ที่ปรึกษาธุรกิจจังหวัด', { skip: SKIP }, async (t) => {
   const { Client } = require('pg'); // eslint-disable-line global-require
   const jwt = require('jsonwebtoken'); // eslint-disable-line global-require
   const db = new Client(); await db.connect();

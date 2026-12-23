@@ -165,11 +165,11 @@
     }
   }
   var tdt = function (v) { return new Date(v).toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) + " น."; };
-  /** ที่ปรึกษา AgroLink ของ CEO จังหวัด (advisor.html) — แสดงเฉพาะผู้ที่ได้รับแต่งตั้ง */
+  /** ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (advisor.html) — แสดงเฉพาะผู้ที่ได้รับแต่งตั้ง */
   var adv = [];
   function advBox() {
     var on = adv.filter(function (a) { return a.status !== "ended"; }); if (!adv.length) return "";
-    return '<div class="mb-box"><b>ที่ปรึกษา AgroLink</b><div>' + (on.length ? on.map(function (a) { return "จังหวัด" + esc(a.province) + " · " + esc(a.status_th) + (a.proposed ? " · มีอัตราใหม่รอรับทราบ" : ""); }).join("<br>") : "พ้นตำแหน่งแล้ว") + '</div><div class="mb-row"><a class="btn btn-primary" href="advisor.html">ลิงก์แนะนำและรายได้ของท่าน</a></div></div>';
+    return '<div class="mb-box"><b>ที่ปรึกษาธุรกิจจังหวัด</b><div>' + (on.length ? on.map(function (a) { return "จังหวัด" + esc(a.province) + " · " + esc(a.status_th) + (a.proposed ? " · มีอัตราใหม่รอรับทราบ" : ""); }).join("<br>") : "พ้นตำแหน่งแล้ว") + '</div><div class="mb-row"><a class="btn btn-primary" href="advisor.html">ลิงก์แนะนำและรายได้ของท่าน</a></div></div>';
   }
   async function loadAdvisor() { try { adv = (await api("GET", "/advisor?brief=1")).advisors; } catch (e) { adv = []; } if ($("advBox")) $("advBox").innerHTML = advBox(); }
   function trainBox() {

@@ -4,12 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex" />
-<title>AgroLink — ที่ปรึกษา AgroLink</title>
+<title>AgroLink — ที่ปรึกษาธุรกิจจังหวัด</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/css/style.css" />
 <style>
-  /* ที่ปรึกษา AgroLink (backend /membership/advisor · grant_provincial_advisor_ad1.sql) */
+  /* ที่ปรึกษาธุรกิจจังหวัด (backend /membership/advisor · grant_provincial_advisor_ad1.sql) */
   .tip { font-size: 14px; color: #4b5b50; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; line-height: 1.65; }
   .ad-card { border: 1px solid #cfe3d6; background: #f4f8f5; border-radius: 12px; padding: 14px 16px; line-height: 1.7; margin-bottom: 12px; }
   .ad-card h2 { margin: 0 0 4px; font-size: 19px; color: #14532d; }
@@ -38,7 +38,7 @@
 </head>
 <body class="login-page">
   <div class="login-card" style="max-width:600px;">
-    <div class="login-brand"><span class="leaf">🤝</span><h1 id="title">ที่ปรึกษา AgroLink</h1></div>
+    <div class="login-brand"><span class="leaf">🤝</span><h1 id="title">ที่ปรึกษาธุรกิจจังหวัด</h1></div>
     <div id="errorBox" class="error-box" role="alert"></div>
     <div id="view" style="text-align:left;"><div class="loading-line">กำลังโหลด…</div></div>
   </div>
@@ -74,7 +74,7 @@
   var foot = function () { return (list.length > 1 && acc ? '<button type="button" class="btn btn-ghost full" id="swap">ใช้บัญชีอื่น</button>' : "") + '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>'; };
 
   function offerCard() {
-    return '<div class="ad-card"><h2>คำเชิญเป็นที่ปรึกษา AgroLink</h2><div>ถึง <b>' + esc(offer.name) + "</b></div><div>จาก " + esc(offer.agent_name) + " CEO จังหวัด" + esc(offer.province) + "</div>" +
+    return '<div class="ad-card"><h2>คำเชิญเป็นที่ปรึกษาธุรกิจจังหวัด' + esc(offer.province) + '</h2><div>ถึง <b>' + esc(offer.name) + "</b></div><div>จาก " + esc(offer.agent_name) + " CEO จังหวัด" + esc(offer.province) + "</div>" +
       (offer.kind === "paid" ? '<div style="margin-top:6px;">อัตราส่วนแบ่ง</div><div class="ad-pct">' + offer.percent + "%</div><div>ของส่วนแบ่งที่จังหวัดได้ จากการซื้อขายของสมาชิกที่ท่านแนะนำ เช่น จังหวัดได้ 350 บาท ท่านได้ " + (Math.floor(350 * offer.percent) / 100).toLocaleString("th-TH") + " บาท</div>" : "<div>" + esc(offer.kind_th) + "</div>") +
       "<div><small>ตอบรับภายใน " + dt(offer.expires_at) + "</small></div></div>";
   }

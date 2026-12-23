@@ -15,7 +15,7 @@ const day = (v) => (v ? new Date(v).toLocaleDateString("th-TH", { year: "numeric
 const ERR = {
   advisor_not_ready: "ยังใช้ไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล", over_cap: "อัตราสูงกว่าเพดานที่ส่วนกลางกำหนด", advisor_limit: "จำนวนที่ปรึกษาครบตามที่กำหนด", advisor_not_found: "ไม่พบที่ปรึกษา", advisor_already_accepted: "ที่ปรึกษาตอบรับแล้ว",
   advisor_ended: "ที่ปรึกษาพ้นตำแหน่งแล้ว", advisor_honorary: "ที่ปรึกษากิตติมศักดิ์ไม่มีส่วนแบ่ง", advisor_status_conflict: "สถานะเปลี่ยนไปแล้ว โหลดหน้าใหม่", suspended_by_hq: "ส่วนกลางเป็นผู้ระงับ ติดต่อส่วนกลาง", not_renewable: "ยังต่ออายุไม่ได้ ต่อได้ในช่วง 60 วันก่อนหมดอายุ",
-  identity_not_checked: "ตรวจเอกสารยืนยันตัวตนก่อนจ่าย", nothing_to_pay: "ไม่มียอดพร้อมจ่าย", amount_changed: "ยอดเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วตรวจอีกครั้ง", advisor_invite_fixed: "ลิงก์ของที่ปรึกษาเปิดหรือปิดตามสถานะที่ปรึกษา ไปที่เมนูที่ปรึกษา AgroLink",
+  identity_not_checked: "ตรวจเอกสารยืนยันตัวตนก่อนจ่าย", nothing_to_pay: "ไม่มียอดพร้อมจ่าย", amount_changed: "ยอดเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วตรวจอีกครั้ง", advisor_invite_fixed: "ลิงก์ของที่ปรึกษาเปิดหรือปิดตามสถานะที่ปรึกษา ไปที่เมนูที่ปรึกษาธุรกิจจังหวัด",
   playbook_not_ready: "ยังบันทึกไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล",
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
   page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
@@ -181,7 +181,7 @@ async function invites() {
   const d = await AgroLinkAgentAPI.get(`/agent/invites?province=${province}`); const kindTh = new Map(d.kinds.map((k) => [k.code, k.th])); const used = d.kinds.filter((k) => d.invites.some((i) => i.kind === k.code));
   const shown = d.invites.filter((i) => !invKind || (invKind === "old" ? !i.kind : i.kind === invKind));
   content.innerHTML = `
-    <div class="muted" style="font-size:13px; margin-bottom:10px;">แจกลิงก์หรือ QR แยกตามกลุ่มเป้าหมายหรือกิจกรรม แล้วดูว่าแต่ละลิงก์ได้สมาชิกและธุรกรรมเท่าไร ใช้วัดผลงาน ไม่มีผลกับส่วนแบ่งรายได้ ยกเว้นลิงก์ประจำตัวของที่ปรึกษา AgroLink</div>
+    <div class="muted" style="font-size:13px; margin-bottom:10px;">แจกลิงก์หรือ QR แยกตามกลุ่มเป้าหมายหรือกิจกรรม แล้วดูว่าแต่ละลิงก์ได้สมาชิกและธุรกรรมเท่าไร ใช้วัดผลงาน ไม่มีผลกับส่วนแบ่งรายได้ ยกเว้นลิงก์ประจำตัวของที่ปรึกษาธุรกิจจังหวัด</div>
     <div class="panel" style="margin-bottom:12px;"><strong>รวมทุกลิงก์${can("invite_all") ? "" : "ของท่าน"}</strong><div id="invTotal">${d.kinds.length ? AgroLinkCampaigns.funnel(null) : '<div class="detail-line muted">ผลถึงขั้นธุรกรรมจะแสดงหลังรัน grant_national_member_m5.sql</div>'}</div></div>
     ${can("invite") ? `<details class="panel" style="margin-bottom:12px;" ${d.invites.length > 1 ? "" : "open"}><summary><strong>+ สร้างลิงก์ใหม่</strong></summary><div class="form-grid" style="margin-top:10px;">
       <div class="field"><label for="invLabel">ชื่อลิงก์</label><input id="invLabel" maxlength="100" placeholder="เช่น ประชุมใหญ่สหกรณ์ ม.ค. 2570"></div>
@@ -194,7 +194,7 @@ async function invites() {
     const u = joinUrls(i.code);
     return `<div class="item-card" data-inv="${i.invite_id}">
       <div class="row"><span class="title">${esc(i.label)}</span><span class="badge ${i.active ? "status-approved" : "status-declined"}">${i.active ? "ใช้งาน" : "ปิดแล้ว"}</span></div>
-      <div class="detail-line"><strong>${esc(i.code)}</strong>${i.kind ? ` · ${esc(i.kind === "ADVISOR" ? "ที่ปรึกษา AgroLink" : kindTh.get(i.kind) || i.kind)}` : ""} <span class="muted">· สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}${i.is_default ? " · ลิงก์หลักของจังหวัด" : ""}</span></div>
+      <div class="detail-line"><strong>${esc(i.code)}</strong>${i.kind ? ` · ${esc(i.kind === "ADVISOR" ? "ที่ปรึกษาธุรกิจจังหวัด" : kindTh.get(i.kind) || i.kind)}` : ""} <span class="muted">· สร้างเมื่อ ${day(i.created_at)}${i.member_name ? ` · ของ ${esc(i.member_name)}` : ""}${i.is_default ? " · ลิงก์หลักของจังหวัด" : ""}</span></div>
       <div data-inv-stats data-goal="${i.goal || ""}">${d.kinds.length ? AgroLinkCampaigns.funnel(null) : `<div class="detail-line">สมัครแล้ว <strong>${num(i.signups)}</strong>${i.waiting ? ` · ยังไม่เปิดบริการ ${num(i.waiting)}` : ""}</div>`}</div>
       <div class="action-row" style="flex-wrap:wrap;">${i.active ? `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(u.join)}">คัดลอกลิงก์</button><button type="button" class="btn btn-ghost btn-sm" data-show-qr="${esc(u.join)}" aria-expanded="false">QR</button>` : ""}
         ${d.kinds.length ? `<button type="button" class="btn btn-ghost btn-sm" data-inv-people="${i.invite_id}">ดูรายชื่อ</button>` : ""}

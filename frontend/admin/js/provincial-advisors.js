@@ -1,4 +1,4 @@
-// ที่ปรึกษา AgroLink ของ CEO จังหวัด — ส่วนกลาง: เพดานอัตรา ตรวจสอบ และระงับ (backend /admin/provincial/advisors · /advisor-cap · grant_provincial_advisor_ad1.sql)
+// ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง — ส่วนกลาง: เพดานอัตรา ตรวจสอบ และระงับ (backend /admin/provincial/advisors · /advisor-cap · grant_provincial_advisor_ad1.sql)
 // CEO เป็นผู้แต่งตั้งและกำหนดอัตราเอง ส่วนกลางไม่ต้องอนุมัติรายคน · โหลดหลัง js/dashboard.js (ใช้ AgroLinkAdminAPI, escapeHtml, toast)
 (function provincialAdvisors() {
   const el = document.getElementById("provincialAdvisors");
@@ -16,7 +16,7 @@
   async function load() {
     try {
       const [cap, d] = await Promise.all([AgroLinkAdminAPI.get("/admin/provincial/advisor-cap").catch(() => null), AgroLinkAdminAPI.get("/admin/provincial/advisors")]);
-      const head = '<div class="section-title" style="font-size:16px; margin-top:22px;">🤝 ที่ปรึกษา AgroLink ของ CEO จังหวัด</div>';
+      const head = '<div class="section-title" style="font-size:16px; margin-top:22px;">🤝 ที่ปรึกษาธุรกิจจังหวัด (CEO จังหวัดแต่งตั้งเอง)</div>';
       if (!d.ready) { el.innerHTML = `${head}<div class="panel" style="border:1px solid #e3ae36;">ยังไม่ได้รัน grant_provincial_advisor_ad1.sql จึงยังแต่งตั้งที่ปรึกษาไม่ได้ ส่วนอื่นใช้งานได้ตามปกติ</div>`; return; }
       const rows = d.advisors.filter((a) => !filter || a.status === filter); const T = (h, r) => `<th style="text-align:${r ? "right" : "left"}; padding:6px;">${h}</th>`;
       el.innerHTML = `${head}
