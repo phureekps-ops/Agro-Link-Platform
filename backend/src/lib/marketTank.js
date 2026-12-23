@@ -150,7 +150,7 @@ const follow = (c, paymentId, ok, reason, actor) => c.query(`UPDATE market.tank_
 const accountsOf = async (c, s) => (await c.query('SELECT * FROM market.tank_account WHERE org_id = $1 AND buyer_type = $2 AND buyer_id = $3 AND site_key = $4 ORDER BY account_id FOR UPDATE', [s.seller_org_id, s.buyer_type, s.buyer_id, siteOf(s).key])).rows;
 
 // ------------------------------------------------------------------ มุมมอง
-const ACC = `SELECT a.account_id, a.org_id, o.org_name AS seller, a.buyer_type, a.buyer_id, a.buyer_name, a.site_name, a.type_id, t.name AS type_name, t.rate::float8 AS rate, m.qty, m.required::float8 AS required, m.held::float8 AS held, m.due::float8 AS due, m.wait_pay::float8 AS wait_pay, m.wait_refund::float8 AS wait_refund, a.updated_at,
+const ACC = `SELECT a.account_id, a.org_id, o.org_name AS seller, a.buyer_type, a.buyer_id, a.buyer_name, a.site_name, a.type_id, t.name AS type_name, t.use, t.rate::float8 AS rate, m.qty, m.required::float8 AS required, m.held::float8 AS held, m.due::float8 AS due, m.wait_pay::float8 AS wait_pay, m.wait_refund::float8 AS wait_refund, a.updated_at,
     (SELECT count(*)::int FROM market.tank_claim k WHERE k.account_id = a.account_id AND k.status IN ('open', 'escalated')) AS claims FROM market.tank_account a JOIN market.tank_type t USING (type_id) JOIN market.v_tank_money m USING (account_id) JOIN identity.organization o ON o.org_id = a.org_id`;
 async function detail(c, id) {
   const a = (await c.query(`${ACC} WHERE a.account_id = $1`, [id])).rows[0]; const q = async (s) => (await c.query(s, [id])).rows;

@@ -62,7 +62,7 @@ async function readTail(c, me, x, b, { branchOf }, old = null) {
 async function readLines(c, me, v, container) {
   const list = Array.isArray(v) ? v : []; if (!list.length || list.length > 60) bad('lines'); const seen = new Set(); const out = [];
   for (const [i, x] of list.entries()) {
-    const f = (k) => `lines.${i + 1}.${k}`; const id = str(x && x.product_id); if (!isUuid(id) || seen.has(id) || !(await c.query(`SELECT 1 FROM market.product WHERE product_id = $1 AND org_id = $2 AND status <> 'archived'`, [id, me])).rowCount) bad(f('product_id')); seen.add(id); // eslint-disable-line no-await-in-loop
+    const f = (k) => `lines.${i + 1}.${k}`; const id = str(x && x.product_id); if (!isUuid(id) || seen.has(id) || !(await c.query(`SELECT 1 FROM market.product WHERE product_id = $1 AND org_id = $2 AND status <> 'archived' AND fuel_type IS NULL`, [id, me])).rowCount) bad(f('product_id')); seen.add(id); // eslint-disable-line no-await-in-loop
     const lot = text(x.lot_no, f('lot_no'), 0, 60) || `${container}-${i + 1}`; if (lot === '-') bad(f('lot_no'));
     out.push({ product_id: id, lot_no: lot, declared_qty: num(x.declared_qty, f('declared_qty'), { above: true }), unit_price: num(x.unit_price, f('unit_price'), { above: true, dp: 2, max: 1e9 }), min_qty: num(x.min_qty, f('min_qty'), { above: true, required: false }) || 1 });
     if (out[i].min_qty > out[i].declared_qty) bad(f('min_qty'));

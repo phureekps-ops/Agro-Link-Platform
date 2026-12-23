@@ -44,6 +44,7 @@ const act = (path, fn, { owner = false } = {}) => router.post(`/orders/:id${path
 act('/confirm', (c, s, req, b, a) => S.confirm(c, s, 'seller', b, a));
 act('/reject', (c, s, req, b, a) => S.stop(c, s, 'seller', text(b.reason, 'reason', 3, 300), a));
 act('/send', async (c, s, req, b, a, f) => { const id = await S.send(c, s, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
+act('/fuel-price', (c, s, req, b, a) => require('../lib/marketFuel').reprice(c, s, a)); // eslint-disable-line global-require
 act('/restock', (c, s, req, b, a) => S.restock(c, s, b, a));
 act('/deliveries/:d/arrive', async (c, s, req, b, a, f) => { const id = await S.arrive(c, s, req.params.d, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/deliveries/:d/close', (c, s, req, b, a) => S.receive(c, s, req.params.d, 'seller', {}, a));

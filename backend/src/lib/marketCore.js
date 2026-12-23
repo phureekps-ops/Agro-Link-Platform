@@ -80,6 +80,9 @@ const BLOCK_SQL = `array_remove(ARRAY[
   CASE WHEN NOT EXISTS (SELECT 1 FROM market.price_set s WHERE s.product_id = p.product_id AND s.status = 'active' AND s.valid @> now() AND (s.branch_id IS NULL OR s.branch_id = b.branch_id)) THEN 'no_price' END,
   CASE WHEN market.available(p.product_id, b.branch_id) <= 0 THEN 'out_of_stock' END,
   CASE WHEN NOT EXISTS (SELECT 1 FROM identity.organization v JOIN identity.organization_role vr ON vr.org_id = v.org_id AND vr.role_type = 'InputSupplier' AND vr.status = 'Verified' WHERE v.org_id = p.org_id AND v.kyb_status = 'Verified') THEN 'seller_not_verified' END,
+  CASE WHEN k.group_code = 'fuel' AND (p.fuel_type IS NULL OR NOT EXISTS (SELECT 1 FROM market.fuel_type ft WHERE ft.type_code = p.fuel_type AND ft.active)) THEN 'fuel_type_closed' END,
+  CASE WHEN p.fuel_type IS NOT NULL AND NOT market.fuel_permitted(p.fuel_type, b.branch_id) THEN 'no_permit' END,
+  CASE WHEN p.fuel_type IS NOT NULL AND p.tank_type_id IS NULL AND p.spec->>'deal' LIKE 'แลกถัง%' THEN 'no_cylinder' END,
   CASE WHEN NOT market.is_open(p.category_code, b.branch_id) THEN 'category_closed' END], NULL)`;
 async function blockers(c, productId, branchId) {
   const r = (await c.query(`SELECT ${BLOCK_SQL} AS why FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code
@@ -97,7 +100,7 @@ async function priceFor(c, { productId, branchId, qty, buyer = null, groups = nu
   const g = groups || await buyerGroups(c, buyer); const org = buyer && buyer.type === 'organization' ? buyer.id : null;
   // ชุดราคาที่ใช้ได้ เรียงสิทธิ์: สัญญา > กลุ่ม > ทั่วไป · ในสิทธิ์เดียวกันราคาเฉพาะสาขามาก่อน · ข้ามชุดที่จำนวนยังไม่ถึงขั้นแรก
   const r = (await c.query(
-    `SELECT s.price_set_id, s.audience, s.group_code, s.contract_ref, s.branch_id, t.min_qty, t.unit_price,
+    `SELECT s.price_set_id, s.audience, s.group_code, s.contract_ref, s.branch_id, upper(s.valid) AS until, t.min_qty, t.unit_price,
             (SELECT min(n.min_qty) FROM market.price_tier n WHERE n.price_set_id = s.price_set_id AND n.min_qty > $3) AS next_min
        FROM market.price_set s JOIN LATERAL (SELECT min_qty, unit_price FROM market.price_tier x WHERE x.price_set_id = s.price_set_id AND x.min_qty <= $3 ORDER BY min_qty DESC LIMIT 1) t ON true
       WHERE s.product_id = $1 AND (s.branch_id IS NULL OR s.branch_id = $2) AND s.status = 'active' AND s.valid @> COALESCE($6::timestamptz, now())
@@ -106,7 +109,7 @@ async function priceFor(c, { productId, branchId, qty, buyer = null, groups = nu
   )).rows[0];
   if (!r) return null;
   const unit = Number(r.unit_price);
-  return { price_set_id: r.price_set_id, source: r.audience, group_code: r.group_code, contract_ref: r.contract_ref, branch_price: Boolean(r.branch_id), tier_min_qty: Number(r.min_qty), next_tier_min_qty: r.next_min === null ? null : Number(r.next_min),
+  return { price_set_id: r.price_set_id, source: r.audience, group_code: r.group_code, contract_ref: r.contract_ref, branch_price: Boolean(r.branch_id), until: r.until, tier_min_qty: Number(r.min_qty), next_tier_min_qty: r.next_min === null ? null : Number(r.next_min),
     unit_price: unit, amount: Math.round((unit * qty + Number.EPSILON) * 100) / 100 };
 }
 
