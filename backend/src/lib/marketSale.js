@@ -5,6 +5,7 @@
  *   confirm() → send() → arrive() → receive() · change() ขอไม่ส่ง/คืน/ยกเลิก → answer() หรือทีมงาน decide()
  *   pay() / decidePay()  บันทึกการโอนตรงระหว่างคู่ค้า ผู้รับเงินยืนยัน · settle() ปิดคำสั่งซื้อเมื่อของและเงินครบ แล้วคิดค่าธรรมเนียม
  * ลำดับการล็อก: คำสั่งซื้อ → ล็อต (เรียงตาม lot_id) · ทุกการเปลี่ยนสต๊อกผ่าน marketCore.move() ในธุรกรรมเดียวกัน
+ * คำสั่งซื้อจากตู้ (s.tail_id · lib/marketTail.js): ราคาและของมาจากตู้ จ่ายก่อนรับ และผู้ซื้อต้องยืนยันยอดหลังเปิดตู้ก่อนจ่ายเงินและรับของ
  * s = แถว market.sale ที่ล็อกแล้ว · side = 'buyer' | 'seller' | 'team' · actor = ข้อความสำหรับบันทึก
  */
 const M = require('./marketCore');
@@ -21,6 +22,7 @@ const ISO = Object.fromEntries(Object.entries(TH_PROVINCE_NAME).map(([k, v]) => 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const setting = async (c) => (await c.query('SELECT * FROM market.setting WHERE id = 1')).rows[0];
+const tails = () => require('./marketTail'); // eslint-disable-line global-require
 const buyerActor = (b) => `buyer:${b.type}:${b.id}`;
 
 // ------------------------------------------------------------------ ใบเสนอราคา
@@ -37,15 +39,15 @@ function qtyProblems(r, qty) {
   if (r.available > 0 && qty > r.available) w.push('not_enough'); return w;
 }
 async function quote(c, buyer, b) {
-  const lines = readLines(b.lines); const rows = []; const problems = [];
+  const lines = readLines(b.lines); const rows = []; const problems = []; const t = b.tail_id ? await tails().forSale(c, str(b.tail_id)) : null; if (t && lines.some((l) => l.branch_id !== t.branch_id || !t.lines.has(l.product_id))) bad('lines');
   const orgs = new Map();
   for (const l of lines) {
     /* eslint-disable no-await-in-loop */
-    const r = (await c.query(LINE_SQL, [l.product_id, l.branch_id])).rows[0];
+    const r = (await c.query(LINE_SQL, [l.product_id, l.branch_id])).rows[0]; if (r && t) fromTail(r, t);
     // สินค้าที่ยังไม่เปิดขายหรือไม่เปิดในพื้นที่ ตอบเหมือนไม่มี — ไม่บอกข้อมูลของร้านที่ยังไม่เปิด
     if (!r || r.why.includes('category_closed') || r.why.some((w) => /^(product|branch|seller)_/.test(w)) || r.why.includes('not_sold_here')) { problems.push({ ...l, why: ['unavailable'] }); continue; } // eslint-disable-line no-continue
     const why = [...new Set([...r.why.map((w) => (w === 'docs_missing' ? 'unavailable' : w)), ...qtyProblems(r, l.qty)])]; if (buyer.type === 'organization' && r.org_id === buyer.id) why.push('own_product');
-    const price = await M.priceFor(c, { productId: l.product_id, branchId: l.branch_id, qty: l.qty, buyer }); if (!price && !why.includes('no_price')) why.push('no_price');
+    const price = t ? { unit_price: t.lines.get(l.product_id).price, amount: Math.round((t.lines.get(l.product_id).price * l.qty + Number.EPSILON) * 100) / 100, price_set_id: null } : await M.priceFor(c, { productId: l.product_id, branchId: l.branch_id, qty: l.qty, buyer }); if (!price && !why.includes('no_price')) why.push('no_price');
     if (why.length) problems.push({ ...l, name: r.name, unit: r.unit, available: r.available, min_qty: r.min_qty, step_qty: r.step_qty, max_qty: r.max_qty, why }); else { rows.push({ ...r, ...l, price }); orgs.set(l.branch_id, r); }
     /* eslint-enable no-await-in-loop */
   }
@@ -57,15 +59,19 @@ async function quote(c, buyer, b) {
     for (const [id, m] of Object.entries(modes)) { const r = orgs.get(id); if (m === 'seller_delivers' && r.province_code !== iso && !r.service_provinces.includes(iso)) fail(409, 'out_of_area', { branch_id: id, branch_name: r.branch_name, province: to.province }); }
   }
   await c.query(`DELETE FROM market.quote WHERE buyer_type = $1 AND buyer_id = $2 AND used_at IS NULL AND expires_at < now() - interval '1 day'`, [buyer.type, buyer.id]);
-  const q = (await c.query(`INSERT INTO market.quote (buyer_type, buyer_id, deliver_to, modes, expires_at) SELECT $1, $2, $3, $4, now() + make_interval(mins => quote_minutes) FROM market.setting WHERE id = 1 RETURNING quote_id`, [buyer.type, buyer.id, to, modes])).rows[0];
+  const q = (await c.query(`INSERT INTO market.quote (buyer_type, buyer_id, deliver_to, modes, tail_id, expires_at) SELECT $1, $2, $3, $4, $5, now() + make_interval(mins => quote_minutes) FROM market.setting WHERE id = 1 RETURNING quote_id`, [buyer.type, buyer.id, to, modes, t ? t.tail_id : null])).rows[0];
   for (const r of rows) await c.query('INSERT INTO market.quote_line (quote_id, product_id, branch_id, qty, unit_price, amount, fee_percent, price_set_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [q.quote_id, r.product_id, r.branch_id, r.qty, r.price.unit_price, r.price.amount, r.fee_percent, r.price.price_set_id]); // eslint-disable-line no-await-in-loop
   return quoteView(c, buyer, q.quote_id);
+}
+/** ของในตู้: จำนวน ราคา ขั้นต่ำ และจุดรับมาจากตู้ ไม่ใช่สต๊อกปกติของสาขา */
+function fromTail(r, t) {
+  const l = t.lines.get(r.product_id); Object.assign(r, { available: l.available, min_qty: l.min_qty, step_qty: 1, max_qty: null, province_code: t.place.province_code, lat: t.place.lat, lng: t.place.lng, why: r.why.filter((w) => !['out_of_stock', 'no_price', 'not_sold_here'].includes(w)) }); if (l.available <= 0) r.why.push('out_of_stock');
 }
 async function quoteView(c, buyer, id) {
   const q = isUuid(id) ? (await c.query('SELECT * FROM market.quote WHERE quote_id = $1 AND buyer_type = $2 AND buyer_id = $3', [id, buyer.type, buyer.id])).rows[0] : null; if (!q) fail(404, 'quote_not_found');
   const lines = (await c.query(`SELECT l.product_id, l.branch_id, l.qty::float8 AS qty, l.unit_price::float8 AS unit_price, l.amount::float8 AS amount, p.name, p.unit, p.photo_url, p.weight_kg::float8 AS weight_kg, b.name AS branch_name, b.province_code, b.pay_when, b.lat::float8 AS lat, b.lng::float8 AS lng, o.org_name
      FROM market.quote_line l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id JOIN identity.organization o ON o.org_id = b.org_id WHERE l.quote_id = $1 ORDER BY o.org_name, b.name, p.name`, [id])).rows;
-  const st = await setting(c); const groups = [];
+  const st = await setting(c); const groups = []; const t = q.tail_id ? (await c.query('SELECT tail_id, tail_no, title, status, eta, deadline_at, place FROM market.tail WHERE tail_id = $1', [q.tail_id])).rows[0] : null; if (t) for (const l of lines) Object.assign(l, { province_code: t.place.province_code, lat: t.place.lat, lng: t.place.lng, pay_when: 'before', branch_name: t.place.name });
   for (const l of lines) {
     let g = groups.find((x) => x.branch_id === l.branch_id);
     if (!g) {
@@ -74,7 +80,7 @@ async function quoteView(c, buyer, id) {
     }
     g.lines.push({ product_id: l.product_id, name: l.name, unit: l.unit, photo_url: l.photo_url, qty: l.qty, unit_price: l.unit_price, amount: l.amount }); g.goods = Math.round((g.goods + l.amount) * 100) / 100;
   }
-  return { quote_id: q.quote_id, expires_at: q.expires_at, expired: !q.used_at && q.expires_at <= new Date(), used: Boolean(q.used_at), deliver_to: q.deliver_to, groups, goods: Math.round(groups.reduce((a, g) => a + g.goods, 0) * 100) / 100, confirm_hours: st.confirm_hours };
+  return { quote_id: q.quote_id, expires_at: q.expires_at, expired: !q.used_at && q.expires_at <= new Date(), used: Boolean(q.used_at), tail: t && { ...t, place: { name: t.place.name, address: t.place.address, province: t.place.province } }, deliver_to: q.deliver_to, groups, goods: Math.round(groups.reduce((a, g) => a + g.goods, 0) * 100) / 100, confirm_hours: st.confirm_hours };
 }
 /** ค่ารถโดยประมาณ (รถกระบะ) — ร้านเป็นผู้แจ้งค่าส่งจริง */
 async function freight(c, from, to) {
@@ -83,9 +89,9 @@ async function freight(c, from, to) {
 
 // ------------------------------------------------------------------ สต๊อก
 /** กันของตามวันหมดอายุก่อน · need = [{ line_id, product_id, branch_id, qty }] · ไม่พอแม้บรรทัดเดียว = โยน error ทั้งธุรกรรม */
-async function reserve(c, need, actor, ref) {
+async function reserve(c, need, actor, ref, tail = null) {
   const lots = (await c.query(`SELECT l.lot_id, l.product_id, l.branch_id, (l.on_hand - l.reserved)::float8 AS free, l.expires_on, l.created_at FROM market.lot l
-     WHERE (l.product_id, l.branch_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) AND l.status = 'ok' AND (l.expires_on IS NULL OR l.expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY l.lot_id FOR UPDATE`, [need.map((n) => n.product_id), need.map((n) => n.branch_id)])).rows;
+     WHERE (l.product_id, l.branch_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) AND l.tail_id IS NOT DISTINCT FROM $3::uuid AND (l.status = 'ok' OR l.hold_by = 'tail') AND (l.expires_on IS NULL OR l.expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY l.lot_id FOR UPDATE`, [need.map((n) => n.product_id), need.map((n) => n.branch_id), tail])).rows;
   const plan = []; const short = [];
   for (const n of need) {
     let left = n.qty; const mine = lots.filter((l) => l.product_id === n.product_id && l.branch_id === n.branch_id && l.free > 0).sort((a, b) => (a.expires_on || Infinity) - (b.expires_on || Infinity) || a.created_at - b.created_at);
@@ -113,17 +119,17 @@ async function release(c, s, actor, keep = null) {
 async function place(c, buyer, b) {
   const id = str(b.quote_id); const q = isUuid(id) ? (await c.query('SELECT * FROM market.quote WHERE quote_id = $1 AND buyer_type = $2 AND buyer_id = $3 FOR UPDATE', [id, buyer.type, buyer.id])).rows[0] : null; if (!q) fail(404, 'quote_not_found');
   const existing = async (repeat) => ({ repeat, sales: (await c.query('SELECT sale_id, sale_no, status FROM market.sale WHERE quote_id = $1 ORDER BY sale_no', [id])).rows });
-  if (q.used_at) return existing(true); if (q.expires_at <= new Date()) fail(409, 'quote_expired');
+  if (q.used_at) return existing(true); if (q.expires_at <= new Date()) fail(409, 'quote_expired'); const t = q.tail_id ? await tails().forSale(c, q.tail_id, { lock: true }) : null;
   const lines = (await c.query(`SELECT l.*, l.qty::float8 AS qty, p.name, p.sku, p.unit, p.weight_kg, p.category_code, p.spec, s.fields, b.org_id, b.pay_when, ${M.BLOCK_SQL} AS why FROM market.quote_line l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id
      JOIN market.product_branch pb ON pb.product_id = l.product_id AND pb.branch_id = l.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN market.category_schema s ON s.schema_id = p.schema_id WHERE l.quote_id = $1 ORDER BY l.branch_id, p.name`, [id])).rows;
-  const stop = lines.filter((l) => l.why.some((w) => w !== 'out_of_stock' && w !== 'no_price')); if (stop.length) fail(409, 'lines_unavailable', { problems: stop.map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, name: l.name, why: ['unavailable'] })) });
+  const stop = lines.filter((l) => l.why.some((w) => w !== 'out_of_stock' && w !== 'no_price' && !(t && w === 'not_sold_here'))); if (stop.length) fail(409, 'lines_unavailable', { problems: stop.map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, name: l.name, why: ['unavailable'] })) });
   if ((await c.query(`SELECT count(*)::int AS n FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND status IN ('placed', 'priced')`, [buyer.type, buyer.id])).rows[0].n >= 30) fail(409, 'too_many_waiting', { limit: 30 });
   const note = text(b.note, 'note', 0, 300); const actor = buyerActor(buyer); const need = []; const made = [];
   for (const br of [...new Set(lines.map((l) => l.branch_id))]) {
     /* eslint-disable no-await-in-loop */
     const mine = lines.filter((l) => l.branch_id === br); const mode = q.modes[br];
-    const s = (await c.query(`INSERT INTO market.sale (quote_id, seller_org_id, branch_id, buyer_type, buyer_id, buyer_name, mode, deliver_to, pay_when, hold_until, note) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(hours => confirm_hours), $10 FROM market.setting WHERE id = 1 RETURNING *`,
-      [id, mine[0].org_id, br, buyer.type, buyer.id, buyer.name, mode, mode === 'pickup' ? null : q.deliver_to, mine[0].pay_when, note])).rows[0]; made.push(s);
+    const s = (await c.query(`INSERT INTO market.sale (quote_id, seller_org_id, branch_id, buyer_type, buyer_id, buyer_name, mode, deliver_to, pay_when, hold_until, note, tail_id, eta_ok, count_ok_at) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(hours => confirm_hours), $10, $11, $12, CASE WHEN $13 THEN now() END FROM market.setting WHERE id = 1 RETURNING *`,
+      [id, mine[0].org_id, br, buyer.type, buyer.id, buyer.name, mode, mode === 'pickup' ? null : q.deliver_to, t ? 'before' : mine[0].pay_when, note, t && t.tail_id, t && t.eta, Boolean(t && t.status === 'selling')])).rows[0]; made.push(s);
     for (const l of mine) {
       const spec = l.fields.filter((f) => l.spec[f.key] !== undefined).map((f) => ({ label: f.label, unit: f.unit || null, value: l.spec[f.key] }));
       const lid = (await c.query('INSERT INTO market.sale_line (sale_id, product_id, category_code, sku, name, unit, weight_kg, spec, qty, unit_price, fee_percent) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING line_id', [s.sale_id, l.product_id, l.category_code, l.sku, l.name, l.unit, l.weight_kg, JSON.stringify(spec), l.qty, l.unit_price, l.fee_percent])).rows[0].line_id;
@@ -131,8 +137,9 @@ async function place(c, buyer, b) {
     }
     /* eslint-enable no-await-in-loop */
   }
-  await reserve(c, need, actor, made.map((s) => s.sale_no).join(' ')); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
-  for (const s of made) { await say(c, s, 'placed', actor); await notify(c, s, 'seller', 'มีคำสั่งซื้อใหม่', `${s.sale_no} จาก ${s.buyer_name} — ตอบภายใน ${thaiTime(s.hold_until)}`); } // eslint-disable-line no-await-in-loop
+  await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
+  // จองจากตู้: ของกันไว้แล้วและราคาประกาศไว้แล้ว จึงยืนยันทันที ยกเว้นร้านต้องแจ้งค่าส่งก่อน
+  for (const s of made) { await say(c, s, 'placed', actor); if (t && s.mode !== 'seller_delivers') { await becomeConfirmed(c, s, 'system'); await notify(c, s, 'seller', 'มีผู้ซื้อจองของในตู้', `${s.sale_no} จาก ${s.buyer_name} · ${t.tail_no}`); } else await notify(c, s, 'seller', 'มีคำสั่งซื้อใหม่', `${s.sale_no} จาก ${s.buyer_name} — ตอบภายใน ${thaiTime(s.hold_until)}`); } // eslint-disable-line no-await-in-loop
   return existing(false);
 }
 const thaiTime = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -155,6 +162,7 @@ async function expireOne(c) {
 async function expireDue(c) { let n = 0; while (n < 200 && await txn(c, () => expireOne(c))) n += 1; return n; } // eslint-disable-line no-await-in-loop
 const alive = (s) => { if (s.hold_until && s.hold_until <= new Date()) fail(409, 'sale_expired'); };
 async function becomeConfirmed(c, s, actor) {
+  if (s.tail_id) { const t = (await c.query('SELECT * FROM market.tail WHERE tail_id = $1', [s.tail_id])).rows[0]; await bump(c, s, `status = 'confirmed', hold_until = NULL, confirmed_at = now(), pay_by = CASE WHEN count_ok_at IS NOT NULL THEN ${tails().PAY_BY} END`); await say(c, s, 'confirmed', actor); await tails().askDue(c, t, { sale: s.sale_id }); return; }
   await bump(c, s, `status = 'confirmed', hold_until = NULL, confirmed_at = now(), pay_by = CASE WHEN pay_when = 'before' THEN now() + make_interval(hours => (SELECT pay_hours FROM market.setting WHERE id = 1)) END`); await say(c, s, 'confirmed', actor);
 }
 async function confirm(c, s, side, b, actor) {
@@ -181,7 +189,7 @@ async function allocate(c, s, want, actor) {
   for (const a of (await c.query(`SELECT a.line_id, a.lot_id, a.qty::float8 AS qty FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 AND (l.status <> 'ok' OR l.expires_on < (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY a.lot_id`, [ids])).rows) { await M.move(c, a.lot_id, { kind: 'unreserve', res: -a.qty, ref: s.sale_no, actor }); await c.query('UPDATE market.sale_alloc SET qty = 0 WHERE line_id = $1 AND lot_id = $2', [a.line_id, a.lot_id]); } // eslint-disable-line no-await-in-loop
   const has = new Map((await c.query('SELECT line_id, sum(qty)::float8 AS q FROM market.sale_alloc WHERE line_id = ANY($1::uuid[]) GROUP BY 1', [ids])).rows.map((x) => [x.line_id, x.q]));
   // ส่งแทนของที่ถูกปฏิเสธหรือขาด: ของที่กันไว้เดิมออกไปแล้ว ต้องกันเพิ่มก่อน
-  const more = want.filter((w) => w.qty > (has.get(w.line.line_id) || 0)).map((w) => ({ line_id: w.line.line_id, product_id: w.line.product_id, branch_id: s.branch_id, qty: r3(w.qty - (has.get(w.line.line_id) || 0)), name: w.line.name, unit: w.line.unit })); if (more.length) await reserve(c, more, actor, s.sale_no);
+  const more = want.filter((w) => w.qty > (has.get(w.line.line_id) || 0)).map((w) => ({ line_id: w.line.line_id, product_id: w.line.product_id, branch_id: s.branch_id, qty: r3(w.qty - (has.get(w.line.line_id) || 0)), name: w.line.name, unit: w.line.unit })); if (more.length) await reserve(c, more, actor, s.sale_no, s.tail_id);
   const alloc = (await c.query('SELECT a.line_id, a.lot_id, a.qty::float8 AS qty, l.expires_on FROM market.sale_alloc a JOIN market.lot l USING (lot_id) WHERE a.line_id = ANY($1::uuid[]) AND a.qty > 0 ORDER BY a.lot_id FOR UPDATE OF l', [ids])).rows; const out = [];
   for (const w of want) {
     let left = w.qty; for (const a of alloc.filter((x) => x.line_id === w.line.line_id).sort((x, y) => (x.expires_on || Infinity) - (y.expires_on || Infinity))) { if (left <= 0) break; const k = Math.min(left, a.qty); left = r3(left - k); out.push({ line_id: w.line.line_id, lot_id: a.lot_id, qty: k }); }
@@ -205,7 +213,7 @@ async function ship(c, s, out, t, actor) {
 }
 /** เงื่อนไขก่อนส่งของหรือจัดขึ้นรถ */
 async function gate(c, s) {
-  needConfirmed(s); if (s.pay_when === 'before') { const m = await money(c, s); if (m.balance > 0) fail(409, 'not_paid_yet', { balance: m.balance, sale_no: s.sale_no }); }
+  needConfirmed(s); if (s.tail_id) await tails().gate(c, s); if (s.pay_when === 'before') { const m = await money(c, s); if (m.balance > 0) fail(409, 'not_paid_yet', { balance: m.balance, sale_no: s.sale_no }); }
   if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open', { sale_no: s.sale_no });
 }
 const roundOf = async (c, s) => (await c.query(`SELECT r.round_id, r.round_no, r.name, r.window_from, l.load_id, l.seq, COALESCE(l.status, 'plan') AS status, g.ready_at FROM market.ship_sale g JOIN market.ship_round r USING (round_id) LEFT JOIN market.ship_load l ON l.load_id = g.load_id WHERE g.sale_id = $1 AND g.active`, [s.sale_id])).rows[0] || null;
@@ -309,7 +317,7 @@ async function decide(c, s, id, b, actor) {
 
 // ------------------------------------------------------------------ เงิน
 async function pay(c, s, side, b, actor) {
-  const kind = str(b.kind) || 'pay'; if (!['pay', 'refund'].includes(kind)) bad('kind'); if (!['confirmed', 'completed', 'cancelled'].includes(s.status) || (s.status === 'cancelled' && kind === 'pay')) fail(409, 'wrong_status', { status: s.status });
+  const kind = str(b.kind) || 'pay'; if (!['pay', 'refund'].includes(kind)) bad('kind'); if (!['confirmed', 'completed', 'cancelled'].includes(s.status) || (s.status === 'cancelled' && kind === 'pay')) fail(409, 'wrong_status', { status: s.status }); if (kind === 'pay' && s.tail_id && !s.count_ok_at) fail(409, 'tail_not_counted', { sale_no: s.sale_no });
   const method = str(b.method) || 'transfer'; if (!['transfer', 'cash'].includes(method)) bad('method'); const ref = text(b.bank_ref, 'bank_ref', method === 'cash' ? 0 : 3, 80); const amount = num(b.amount, 'amount', { dp: 2, above: true }); const on = str(b.paid_on) || today(); if (!M.isDate(on) || on > today()) bad('paid_on');
   const m = await money(c, s); const wait = Number((await c.query(`SELECT COALESCE(sum(amount), 0) AS n FROM market.payment WHERE sale_id = $1 AND kind = $2 AND status = 'reported'`, [s.sale_id, kind])).rows[0].n); const max = Math.round(((kind === 'pay' ? m.balance : -m.balance) - wait) * 100) / 100;
   if (ref && (await c.query(`SELECT 1 FROM market.payment WHERE sale_id = $1 AND kind = $2 AND bank_ref = $3 AND status <> 'rejected'`, [s.sale_id, kind, ref])).rowCount) fail(409, 'payment_repeated');
@@ -359,15 +367,17 @@ async function attach(c, s, purpose, refId, ids, owners) {
 }
 
 // ------------------------------------------------------------------ มุมมอง
-const LIST_COLS = `s.sale_id, s.sale_no, s.status, s.mode, s.pay_when, s.buyer_name, s.buyer_type, s.branch_id, b.name AS branch_name, b.province_code, o.org_name AS seller_name, s.hold_until, s.created_at, m.total::float8 AS total, m.paid::float8 AS paid, m.balance::float8 AS balance, m.pending::int AS pending,
+const LIST_COLS = `s.sale_id, s.sale_no, s.status, s.mode, s.pay_when, s.buyer_name, s.buyer_type, s.branch_id, COALESCE((SELECT z.place->>'name' FROM market.tail z WHERE z.tail_id = s.tail_id), b.name) AS branch_name, s.ask, CASE WHEN s.tail_id IS NOT NULL THEN json_build_object('waiting_count', s.count_ok_at IS NULL) END AS tail, b.province_code, o.org_name AS seller_name, s.hold_until, s.created_at, m.total::float8 AS total, m.paid::float8 AS paid, m.balance::float8 AS balance, m.pending::int AS pending,
   (SELECT string_agg(l.name || ' × ' || trim_scale(l.qty) || ' ' || l.unit, ', ' ORDER BY l.name) FROM market.sale_line l WHERE l.sale_id = s.sale_id) AS items, (SELECT bool_and(l.accepted_qty + l.dropped_qty = l.qty) FROM market.sale_line l WHERE l.sale_id = s.sale_id) AS goods_done, (SELECT count(*)::int FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') AS trips_open,
   (SELECT json_build_object('kind', h.kind, 'side', h.side, 'status', h.status) FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status IN ('open', 'escalated')) AS change`;
 const LIST_FROM = 'market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id JOIN market.v_sale_money m ON m.sale_id = s.sale_id';
 /** รอฝ่ายนี้ทำอะไรอยู่หรือไม่ (ใช้เรียงและนับตัวเลขบนเมนู) */
 const TODO = { seller: `(s.status = 'placed' OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.came_back AND d.status <> 'received') OR (s.status = 'confirmed' AND (EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.moving_qty + l.accepted_qty + l.dropped_qty < l.qty) AND (s.pay_when = 'after' OR m.balance <= 0) AND NOT EXISTS (SELECT 1 FROM market.ship_sale g WHERE g.sale_id = s.sale_id AND g.active))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'pay' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'buyer') OR (s.status IN ('completed', 'cancelled') AND m.balance < 0 AND m.pending = 0))`,
-  buyer: `(s.status = 'priced' OR EXISTS (SELECT 1 FROM market.recall_item i JOIN market.recall k USING (recall_id) WHERE i.sale_id = s.sale_id AND k.status <> 'closed' AND i.ack_at IS NULL) OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') OR (s.status = 'confirmed' AND m.balance > 0 AND m.pending = 0 AND (s.pay_when = 'before' OR EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.accepted_qty > 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'refund' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'seller'))` };
+  buyer: `(s.status = 'priced' OR (s.ask IS NOT NULL AND s.status IN ('placed', 'priced', 'confirmed')) OR EXISTS (SELECT 1 FROM market.recall_item i JOIN market.recall k USING (recall_id) WHERE i.sale_id = s.sale_id AND k.status <> 'closed' AND i.ack_at IS NULL) OR EXISTS (SELECT 1 FROM market.delivery d WHERE d.sale_id = s.sale_id AND d.status <> 'received') OR (s.status = 'confirmed' AND m.balance > 0 AND m.pending = 0 AND ((s.pay_when = 'before' AND (s.tail_id IS NULL OR s.count_ok_at IS NOT NULL)) OR EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.accepted_qty > 0))) OR EXISTS (SELECT 1 FROM market.payment y WHERE y.sale_id = s.sale_id AND y.kind = 'refund' AND y.status = 'reported') OR EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'open' AND h.side = 'seller'))` };
 async function view(c, s0, side) {
   const s = (await c.query(`SELECT s.*, b.name AS branch_name, b.address AS branch_address, b.province_code AS branch_province, b.lat::float8 AS branch_lat, b.lng::float8 AS branch_lng, b.contact_name AS branch_contact, b.contact_phone AS branch_phone, o.org_name AS seller_name FROM market.sale s JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = s.seller_org_id WHERE s.sale_id = $1`, [s0.sale_id])).rows[0];
+  const t = s.tail_id ? (await c.query('SELECT tail_id, tail_no, title, container_no, status, eta, deadline_at, paused_at, paused_reason, place, seal_ok, opened_at FROM market.tail WHERE tail_id = $1', [s.tail_id])).rows[0] : null;
+  if (t) Object.assign(s, { branch_name: t.place.name || s.branch_name, branch_address: t.place.address, branch_province: t.place.province_code, branch_lat: t.place.lat, branch_lng: t.place.lng, branch_contact: t.place.contact_name, branch_phone: t.place.contact_phone });
   const st = await setting(c); const m = await money(c, s); const live = ['confirmed', 'completed'].includes(s.status);
   const lines = (await c.query(`SELECT line_id, product_id, sku, name, unit, spec, weight_kg::float8 AS weight_kg, category_code, qty::float8 AS qty, unit_price::float8 AS unit_price, moving_qty::float8 AS moving, accepted_qty::float8 AS accepted, dropped_qty::float8 AS dropped, returned_qty::float8 AS returned, (qty - moving_qty - accepted_qty - dropped_qty)::float8 AS "left", round((qty - dropped_qty - returned_qty) * unit_price, 2)::float8 AS amount, fee_percent::float8 AS fee_percent FROM market.sale_line WHERE sale_id = $1 ORDER BY name`, [s.sale_id])).rows;
   const files = (await c.query('SELECT x.file_id, x.purpose, x.ref_id, o.original_filename AS name, o.content_type FROM market.sale_file x JOIN storage.file_object o USING (file_id) WHERE x.sale_id = $1 ORDER BY x.created_at', [s.sale_id])).rows; const of = (id) => files.filter((f) => f.ref_id === id);
@@ -387,10 +397,11 @@ async function view(c, s0, side) {
   const due = r3(m.balance - wait('pay')); const back = r3(-m.balance - wait('refund')); const truck = conf && some && !jobs.some((j) => !['delivered', 'completed', 'cancelled'].includes(j.status));
   const can = side === 'team' ? {} : { cancel: conf && none && some && !open, drop: conf && !none && some && !open, ...(side === 'buyer' ? { accept: s.status === 'priced', withdraw_order: ['placed', 'priced'].includes(s.status), pay: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, return: !open && lines.some((l) => returnable.has(l.line_id) && l.accepted > l.returned), truck: truck && s.mode === 'buyer_arranges' }
     : { confirm: s.status === 'placed', reject: ['placed', 'priced'].includes(s.status), send: conf && some && !open && (s.pay_when === 'after' || m.balance <= 0), got_money: ['confirmed', 'completed'].includes(s.status) && due > 0 ? due : 0, refund: back > 0 && ['confirmed', 'completed', 'cancelled'].includes(s.status) ? back : 0, truck: truck && s.mode === 'seller_delivers' }) };
-  const rd = await roundOf(c, s); if (rd) Object.assign(can, { send: false, truck: false, add_round: false }); else if (side === 'seller') can.add_round = conf && some && !open && s.mode === 'seller_delivers';
+  if (t && !(side === 'team')) { const wait = !s.count_ok_at || Boolean(s.ask); Object.assign(can, { answer: side === 'buyer' && s.ask && ['placed', 'priced', 'confirmed'].includes(s.status) ? s.ask : null }); if (wait) Object.assign(can, side === 'buyer' ? { pay: 0, truck: false, cancel: can.cancel && !s.ask } : { got_money: 0, send: false, truck: false }); if (t.paused_at) Object.assign(can, { send: false }); }
+  const rd = await roundOf(c, s); if (rd) Object.assign(can, { send: false, truck: false, add_round: false }); else if (side === 'seller') can.add_round = conf && some && !open && s.mode === 'seller_delivers' && !(t && (!s.count_ok_at || s.ask));
   const recalls = (await c.query('SELECT k.recall_id, k.recall_no, k.status, k.reason, k.advice, k.opened_at, i.line_id, i.qty::float8 AS qty, i.ack_at, i.left_qty::float8 AS left_qty, i.ack_note, l.name, l.unit FROM market.recall_item i JOIN market.recall k USING (recall_id) JOIN market.sale_line l ON l.line_id = i.line_id WHERE i.sale_id = $1 ORDER BY k.opened_at DESC', [s.sale_id])).rows;
   const { quote_id: _q, buyer_id: _i, ...pub } = s;
-  return { ...pub, side, can, recalls, round: side === 'buyer' ? (rd && { window_from: rd.window_from, status: rd.status }) : rd, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
+  return { ...pub, tail: t && { ...t, place: undefined, waiting_count: !s.count_ok_at }, side, can, recalls, round: side === 'buyer' ? (rd && { window_from: rd.window_from, status: rd.status }) : rd, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
     trips: trips.map((d) => ({ ...d, files: of(d.delivery_id), can_close: side === 'seller' && d.status === 'arrived' && Date.now() - d.arrived_at >= st.accept_days * 864e5 })), payments: pays.map((p) => ({ ...p, files: of(p.payment_id), ref_used_elsewhere: side === 'buyer' ? undefined : p.ref_used_elsewhere })),
     jobs, account, fee, log, return_days: st.return_days, accept_days: st.accept_days, answer_days: st.answer_days };
 }
@@ -400,7 +411,7 @@ async function truck(c, s, side, me, b) {
   const TJ = require('../routes/transportJobs'); // eslint-disable-line global-require
   needConfirmed(s); if (s.mode !== (side === 'seller' ? 'seller_delivers' : 'buyer_arranges')) fail(409, 'wrong_mode', { mode: s.mode }); const rd = await roundOf(c, s); if (rd) fail(409, 'in_round', { round_no: rd.round_no });
   const lines = (await c.query(`SELECT l.name, l.unit, (l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)::float8 AS "left", l.weight_kg::float8 AS kg, k.cargo_type FROM market.sale_line l JOIN market.category k USING (category_code) WHERE l.sale_id = $1 AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty ORDER BY l.name`, [s.sale_id])).rows; if (!lines.length) fail(409, 'nothing_left');
-  const f = (await c.query('SELECT name, address, province_code, lat::float8 AS lat, lng::float8 AS lng, contact_name, contact_phone FROM market.branch WHERE branch_id = $1', [s.branch_id])).rows[0]; const d = s.deliver_to; const kg = lines.every((l) => l.kg) ? lines.reduce((n, l) => n + l.kg * l.left, 0) : null;
+  if (s.tail_id) await tails().gate(c, s); const f = s.tail_id ? (await c.query('SELECT place FROM market.tail WHERE tail_id = $1', [s.tail_id])).rows[0].place : (await c.query('SELECT name, address, province_code, lat::float8 AS lat, lng::float8 AS lng, contact_name, contact_phone FROM market.branch WHERE branch_id = $1', [s.branch_id])).rows[0]; const d = s.deliver_to; const kg = lines.every((l) => l.kg) ? lines.reduce((n, l) => n + l.kg * l.left, 0) : null;
   const trip = (await c.query('SELECT count(*)::int + 1 AS n FROM market.delivery WHERE sale_id = $1', [s.sale_id])).rows[0].n;
   const p = TJ.parseJob({ ...b, cargo_type: str(b.cargo_type) || lines[0].cargo_type, cargo_desc: str(b.cargo_desc) || lines.map((l) => `${l.name} ${l.left} ${l.unit}`).join(', ').slice(0, 300), weight_tons: b.weight_tons || (kg ? Math.max(Math.round(kg) / 1000, 0.001) : null), quantity: null, payer: 'requester',
     origin: { name: `${f.name}`, address: f.address, province: TH_PROVINCE_NAME[f.province_code], lat: f.lat, lng: f.lng, contact_name: f.contact_name, contact_phone: f.contact_phone }, destination: { name: d.name, address: d.address, province: d.province, lat: d.lat, lng: d.lng, receiver_name: d.contact_name, receiver_phone: d.contact_phone }, requirements: [s.sale_no, str(b.requirements), d.note].filter(Boolean).join(' · ').slice(0, 500) });
@@ -419,4 +430,4 @@ function start() {
   const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-sale-expiry', 60e3, () => withSessionContext('platform', null, async (c) => { if ((await c.query(`SELECT to_regclass('market.sale') IS NOT NULL AS ok`)).rows[0].ok) await expireDue(c); }), { firstDelayMs: 35e3 }); // eslint-disable-line global-require
 }
-module.exports = { allocate, ship, gate, roundOf, linesOf, money, notify, needConfirmed, again, start, today, sendFile, ISO, r3, setting, buyerActor, quote, quoteView, place, expireDue, confirm, stop, send, arrive, receive, restock, change, answer, decide, pay, decidePay, settle, attach, view, say, truck, fileOf, LIST_COLS, LIST_FROM, TODO };
+module.exports = { release, closeEarly, bump, allocate, ship, gate, roundOf, linesOf, money, notify, needConfirmed, again, start, today, sendFile, ISO, r3, setting, buyerActor, quote, quoteView, place, expireDue, confirm, stop, send, arrive, receive, restock, change, answer, decide, pay, decidePay, settle, attach, view, say, truck, fileOf, LIST_COLS, LIST_FROM, TODO };

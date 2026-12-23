@@ -43,9 +43,9 @@ ALTER TABLE market.lot ALTER COLUMN qr_token SET DEFAULT replace(gen_random_uuid
 ALTER TABLE market.lot ALTER COLUMN qr_token SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS lot_qr ON market.lot (qr_token);
 ALTER TABLE market.lot DROP CONSTRAINT IF EXISTS lot_hold_by;
-ALTER TABLE market.lot ADD CONSTRAINT lot_hold_by CHECK (hold_by IS NULL OR hold_by IN ('staff', 'qc', 'recall'));
+ALTER TABLE market.lot ADD CONSTRAINT lot_hold_by CHECK (hold_by IS NULL OR hold_by IN ('staff', 'qc', 'recall', 'tail'));
 ALTER TABLE market.stock_move DROP CONSTRAINT IF EXISTS stock_move_kind_check;
-ALTER TABLE market.stock_move ADD CONSTRAINT stock_move_kind_check CHECK (kind IN ('receive', 'adjust', 'damage', 'hold', 'release', 'reserve', 'unreserve', 'sale', 'return', 'process_out', 'process_in'));
+ALTER TABLE market.stock_move ADD CONSTRAINT stock_move_kind_check CHECK (kind IN ('receive', 'adjust', 'damage', 'hold', 'release', 'reserve', 'unreserve', 'sale', 'return', 'process_out', 'process_in', 'tail_in', 'tail_count'));
 
 CREATE TABLE IF NOT EXISTS market.qc_profile (
   profile_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -215,10 +215,17 @@ CREATE OR REPLACE FUNCTION market.append_only() RETURNS trigger LANGUAGE plpgsql
 DROP TRIGGER IF EXISTS stock_move_frozen ON market.stock_move;
 CREATE TRIGGER stock_move_frozen BEFORE UPDATE OR DELETE ON market.stock_move FOR EACH ROW EXECUTE FUNCTION market.append_only();
 -- ยอดพร้อมขาย: เฉพาะล็อตที่ไม่ถูกกักและยังไม่หมดอายุ (นับตามวันไทย วันหมดอายุยังขายได้)
+-- ช่วง 4 (grant_market_tail_mk4.sql) เปลี่ยนฟังก์ชันนี้ให้ไม่นับของในตู้ — รันไฟล์นี้ซ้ำภายหลังไม่ทับ
+DO $do$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'market' AND table_name = 'lot' AND column_name = 'tail_id') THEN
+    EXECUTE $fn$
 CREATE OR REPLACE FUNCTION market.available(p_product uuid, p_branch uuid) RETURNS numeric LANGUAGE sql STABLE AS $$
   SELECT COALESCE(sum(on_hand - reserved), 0) FROM market.lot
    WHERE product_id = p_product AND branch_id = p_branch AND status = 'ok' AND (expires_on IS NULL OR expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date)
-$$;
+$$
+    $fn$;
+  END IF;
+END $do$;
 
 -- ---------------------------------------------------------------- 6. ราคา
 CREATE TABLE IF NOT EXISTS market.price_set (

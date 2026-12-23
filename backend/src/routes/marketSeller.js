@@ -179,7 +179,7 @@ const PRICE_COLS = `s.price_set_id, s.product_id, s.branch_id, b.name AS branch_
 const PRICE_FROM = 'market.price_set s JOIN market.product p USING (product_id) LEFT JOIN market.branch b ON b.branch_id = s.branch_id LEFT JOIN identity.organization o ON o.org_id = s.buyer_org_id';
 const prices = async (c, me, x, id) => (await c.query(`SELECT ${PRICE_COLS}, (s.status = 'active' AND s.valid @> now()) AS now_on FROM ${PRICE_FROM} WHERE p.org_id = $1 AND s.product_id = $2 AND ($3::uuid[] IS NULL OR s.branch_id IS NULL OR s.branch_id = ANY($3::uuid[]))
    ORDER BY (s.status = 'proposed') DESC, (s.status = 'active' AND (upper(s.valid) IS NULL OR upper(s.valid) > now())) DESC, s.audience, lower(s.valid) DESC LIMIT 60`, [me, id, x.branches])).rows;
-const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand, l.reserved, l.status, l.hold_by, l.hold_reason, (l.expires_on - (now() AT TIME ZONE 'Asia/Bangkok')::date) AS days_left`;
+const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand, l.reserved, l.status, l.hold_by, l.hold_reason, l.tail_id, (l.expires_on - (now() AT TIME ZONE 'Asia/Bangkok')::date) AS days_left`;
 const lotOut = (l) => ({ ...l, on_hand: Number(l.on_hand), reserved: Number(l.reserved), expired: l.days_left !== null && l.days_left < 0, available: l.status === 'ok' && (l.days_left === null || l.days_left >= 0) ? Math.round((l.on_hand - l.reserved) * 1000) / 1000 : 0 });
 async function detail(c, me, x, id) {
   const p = await productOf(c, me, x, id);
@@ -268,16 +268,16 @@ router.post('/lots/receive', write(async (c, me, x, req, b) => {
   return { ...(await lotNow(c, l.lot_id)), repeat: l.repeat === true };
 }, 201));
 router.post('/lots/:id/adjust', write(async (c, me, x, req, b) => {
-  const l = await lotOf(c, me, x, req.params.id); const count = num(b.counted, 'counted'); const seen = num(b.expected_on_hand, 'expected_on_hand', { required: false });
+  const l = await lotOf(c, me, x, req.params.id); if (l.tail_id) fail(409, 'tail_lot'); const count = num(b.counted, 'counted'); const seen = num(b.expected_on_hand, 'expected_on_hand', { required: false });
   if (seen !== null && seen !== Number(l.on_hand)) fail(409, 'stock_changed', { on_hand: Number(l.on_hand) });
   await M.move(c, l.lot_id, { kind: 'adjust', hand: count - Number(l.on_hand), reason: text(b.reason, 'reason', 3, 300), requestId: requestId(b), actor: x.actor }); return lotNow(c, l.lot_id);
 }));
 router.post('/lots/:id/damage', write(async (c, me, x, req, b) => {
-  const l = await lotOf(c, me, x, req.params.id); await M.move(c, l.lot_id, { kind: 'damage', hand: -num(b.qty, 'qty', { above: true }), reason: text(b.reason, 'reason', 3, 300), requestId: requestId(b), actor: x.actor }); return lotNow(c, l.lot_id);
+  const l = await lotOf(c, me, x, req.params.id); if (l.tail_id) fail(409, 'tail_lot'); await M.move(c, l.lot_id, { kind: 'damage', hand: -num(b.qty, 'qty', { above: true }), reason: text(b.reason, 'reason', 3, 300), requestId: requestId(b), actor: x.actor }); return lotNow(c, l.lot_id);
 }));
 for (const act of ['hold', 'release']) router.post(`/lots/:id/${act}`, write(async (c, me, x, req, b) => {
   const l = await lotOf(c, me, x, req.params.id); const hold = act === 'hold'; if ((l.status === 'hold') === hold) fail(409, hold ? 'lot_on_hold' : 'lot_not_on_hold'); const reason = text(b.reason, 'reason', 3, 300);
-  if (!hold && l.hold_by === 'qc') fail(409, 'qc_must_pass'); if (!hold && l.hold_by === 'recall') fail(409, 'recall_open');   // ผลตรวจและการเรียกคืนร้านปล่อยเองไม่ได้
+  if (!hold && l.hold_by === 'qc') fail(409, 'qc_must_pass'); if (!hold && l.hold_by === 'recall') fail(409, 'recall_open'); if (l.hold_by === 'tail') fail(409, 'tail_not_opened');   // ผลตรวจและการเรียกคืนร้านปล่อยเองไม่ได้
   await c.query('UPDATE market.lot SET status = $2, hold_reason = $3, hold_by = $4 WHERE lot_id = $1', [l.lot_id, hold ? 'hold' : 'ok', hold ? reason : null, hold ? 'staff' : null]);
   await M.move(c, l.lot_id, { kind: act, reason, actor: x.actor }); return lotNow(c, l.lot_id);
 }));

@@ -48,7 +48,7 @@ async function setHold(c, l, by, reason, actor) {
 async function setFree(c, l, reason, actor) { await c.query(`UPDATE market.lot SET status = 'ok', hold_by = NULL, hold_reason = NULL WHERE lot_id = $1`, [l.lot_id]); await M.move(c, l.lot_id, { kind: 'release', reason, actor }); }
 /** l = แถวล็อตที่ล็อกแล้ว พร้อม org_id, category_code, temp_min_c, temp_max_c ของสินค้า */
 async function check(c, l, b, actor, fileIds = []) {
-  const point = str(b.checkpoint); if (!POINTS[point]) bad('checkpoint'); const p = await profileOf(c, l.category_code); if (!p) fail(409, 'no_qc_profile');
+  const point = str(b.checkpoint); if (!POINTS[point]) bad('checkpoint'); const p = await profileOf(c, l.category_code); if (!p) fail(409, 'no_qc_profile'); if (l.hold_by === 'tail') fail(409, 'tail_not_opened');
   const r = judge(p.checks, b.values, l); const note = text(b.note, 'note', 0, 500);
   await c.query('INSERT INTO market.qc_result (lot_id, checkpoint, profile_id, measured, failed, result, note, file_ids, actor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [l.lot_id, point, p.profile_id, JSON.stringify(r.measured), r.failed, r.result, note, fileIds, actor]);
   if (r.result !== 'pass') { if (l.hold_by !== 'recall') await setHold(c, l, 'qc', `ตรวจ${POINTS[point]}ไม่ผ่าน: ${r.failed.join(', ')}`, actor); } else if (l.status === 'hold' && l.hold_by === 'qc') await setFree(c, l, `ตรวจ${POINTS[point]}ผ่าน`, actor);
@@ -65,7 +65,7 @@ const results = async (c, lotId) => (await c.query(`SELECT r.result_id, r.checkp
 // ------------------------------------------------------------------ แบ่งบรรจุและแปรรูป
 /** b = { qty_in, kg_in?, kg_loss?, outputs: [{ product_id, lot_no, qty, expires_on, produced_on? }] } · ล็อตใหม่อยู่สาขาเดียวกับต้นทาง */
 async function process(c, l, b, { org, actor }) {
-  if (l.status !== 'ok') fail(409, 'lot_on_hold'); const qty = num(b.qty_in, 'qty_in', { above: true }); if (qty > Number(l.on_hand) - Number(l.reserved)) fail(409, 'stock_not_enough', { on_hand: Number(l.on_hand), reserved: Number(l.reserved) });
+  if (l.tail_id) fail(409, 'tail_lot'); if (l.status !== 'ok') fail(409, 'lot_on_hold'); const qty = num(b.qty_in, 'qty_in', { above: true }); if (qty > Number(l.on_hand) - Number(l.reserved)) fail(409, 'stock_not_enough', { on_hand: Number(l.on_hand), reserved: Number(l.reserved) });
   const list = Array.isArray(b.outputs) ? b.outputs : []; if (!list.length || list.length > 20) bad('outputs'); const kgIn = num(b.kg_in, 'kg_in', { above: true, required: false }); const loss = num(b.kg_loss ?? 0, 'kg_loss'); if (kgIn !== null && loss > kgIn) bad('kg_loss');
   const id = (await c.query('INSERT INTO market.lot_process (lot_id, qty_in, kg_in, kg_out, kg_loss, note, actor) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING process_id', [l.lot_id, qty, kgIn, kgIn === null ? null : Math.round((kgIn - loss) * 1000) / 1000, kgIn === null ? null : loss, text(b.note, 'note', 0, 300), actor])).rows[0].process_id;
   await M.move(c, l.lot_id, { kind: 'process_out', hand: -qty, reason: 'แบ่งบรรจุหรือแปรรูป', ref: id, actor }); const up = (await c.query('SELECT lot_id::text AS id FROM market.lot_up($1)', [l.lot_id])).rows.map((x) => x.id); const made = [];
@@ -82,7 +82,7 @@ async function process(c, l, b, { org, actor }) {
 
 // ------------------------------------------------------------------ ย้อนกลับ
 const LOT_SQL = `SELECT l.lot_id, l.lot_no, l.origin, to_char(l.produced_on, 'YYYY-MM-DD') AS produced_on, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.on_hand::float8 AS on_hand, l.reserved::float8 AS reserved, l.status, l.hold_by, l.hold_reason, l.branch_id, l.created_at, p.product_id, p.name AS product, p.unit, p.org_id, b.name AS branch,
-   (SELECT COALESCE(sum(v.qty), 0)::float8 FROM market.stock_move v WHERE v.lot_id = l.lot_id AND v.kind IN ('receive', 'process_in')) AS received FROM market.lot l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id`;
+   (SELECT COALESCE(sum(v.qty), 0)::float8 FROM market.stock_move v WHERE v.lot_id = l.lot_id AND v.kind IN ('receive', 'process_in', 'tail_in', 'tail_count')) AS received FROM market.lot l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id`;
 /** ของจากล็อตเหล่านี้ไปถึงใครบ้าง รายคำสั่งซื้อ · qty = ที่ผู้ซื้อรับหรือกำลังเดินทาง (ไม่นับที่ปฏิเสธ ขาด หรือคืนเข้าสต๊อกแล้ว) */
 const sentTo = async (c, lots) => (await c.query(`SELECT x.line_id, x.lot_id, s.sale_id, s.sale_no, s.buyer_type, s.buyer_id, s.buyer_name, s.deliver_to->>'province' AS province, n.name, n.unit, sum(CASE WHEN x.qty_accepted IS NULL THEN x.qty_sent ELSE x.qty_accepted - x.qty_back END)::float8 AS qty, max(d.sent_at) AS sent_at, bool_or(d.status <> 'received') AS moving
     FROM market.delivery_line x JOIN market.delivery d USING (delivery_id) JOIN market.sale s ON s.sale_id = d.sale_id JOIN market.sale_line n ON n.line_id = x.line_id WHERE x.lot_id = ANY($1::uuid[]) GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 HAVING sum(CASE WHEN x.qty_accepted IS NULL THEN x.qty_sent ELSE x.qty_accepted - x.qty_back END) > 0 ORDER BY max(d.sent_at) DESC`, [lots])).rows;

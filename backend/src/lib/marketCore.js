@@ -161,7 +161,8 @@ async function move(c, lotId, { kind, hand = 0, res = 0, reason = null, ref = nu
 async function receive(c, { productId, branchId, lotNo, origin, producedOn, expiresOn, qty, reason, requestId, actor, kind = 'receive' }) {
   // หมวดที่ต้องตรวจก่อนขาย (เกณฑ์ตรวจของหมวด before_sale): ล็อตใหม่กักไว้จนกว่าตรวจผ่าน
   const made = (await c.query(`INSERT INTO market.lot (product_id, branch_id, lot_no, origin, produced_on, expires_on) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (product_id, branch_id, lot_no) DO NOTHING RETURNING lot_id`, [productId, branchId, lotNo, origin, producedOn, expiresOn])).rows[0];
-  const l = (await c.query(`SELECT lot_id, to_char(produced_on, 'YYYY-MM-DD') AS produced_on, to_char(expires_on, 'YYYY-MM-DD') AS expires_on FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND lot_no = $3 FOR UPDATE`, [productId, branchId, lotNo])).rows[0];
+  const l = (await c.query(`SELECT lot_id, tail_id, to_char(produced_on, 'YYYY-MM-DD') AS produced_on, to_char(expires_on, 'YYYY-MM-DD') AS expires_on FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND lot_no = $3 FOR UPDATE`, [productId, branchId, lotNo])).rows[0];
+  if (l.tail_id) fail(409, 'tail_lot'); // ของในตู้ปรับยอดผ่านรอบขายหน้าตู้เท่านั้น
   if ((producedOn && l.produced_on !== producedOn) || (expiresOn && l.expires_on !== expiresOn)) fail(409, 'lot_dates_differ', { produced_on: l.produced_on, expires_on: l.expires_on });
   const row = await move(c, l.lot_id, { kind, hand: qty, reason, requestId, actor });
   if (made && (await c.query('SELECT 1 FROM market.qc_profile q JOIN market.product p USING (category_code) WHERE p.product_id = $1 AND q.active AND q.before_sale', [productId])).rowCount) { const why = 'รอตรวจคุณภาพก่อนขาย'; await c.query(`UPDATE market.lot SET status = 'hold', hold_by = 'qc', hold_reason = $2 WHERE lot_id = $1`, [l.lot_id, why]); return move(c, l.lot_id, { kind: 'hold', reason: why, actor }); }

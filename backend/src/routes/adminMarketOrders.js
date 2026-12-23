@@ -25,7 +25,7 @@ const like = (req) => str(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&');
 const orders = express.Router(); orders.use(requireAuth, requirePlatform);
 const CASES = `EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = s.sale_id AND h.status = 'escalated')`;
 const TABS = { cases: CASES, open: `s.status IN ('placed', 'priced', 'confirmed')`, done: `s.status IN ('completed', 'rejected', 'cancelled', 'expired')` };
-const SETTINGS = [['quote_minutes', 5, 1440], ['confirm_hours', 1, 168], ['pay_hours', 1, 336], ['accept_days', 1, 30], ['return_days', 0, 60], ['answer_days', 1, 30], ['fee_due_days', 1, 90]];
+const SETTINGS = [['quote_minutes', 5, 1440], ['confirm_hours', 1, 168], ['pay_hours', 1, 336], ['accept_days', 1, 30], ['return_days', 0, 60], ['answer_days', 1, 30], ['fee_due_days', 1, 90], ['tail_answer_hours', 1, 72], ['tail_eta_hours', 1, 168]];
 orders.get('/', read(async (c, req) => {
   const page = pageOf(req); const tab = str(req.query.tab);
   const rows = (await c.query(`SELECT ${S.LIST_COLS}, count(*) OVER ()::int AS n FROM ${S.LIST_FROM} WHERE ($1 = '' OR s.sale_no ILIKE '%' || $1 || '%' OR s.buyer_name ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') ${TABS[tab] ? `AND ${TABS[tab]}` : ''} ORDER BY s.created_at DESC, s.sale_no DESC LIMIT 30 OFFSET $2`, [like(req), (page - 1) * 30])).rows;

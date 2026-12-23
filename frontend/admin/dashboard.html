@@ -126,6 +126,7 @@
             <button type="button" class="admin-nav-item" data-page="market-setup">🗂️ หมวดสินค้า &amp; เปิดตลาด</button>
             <button type="button" class="admin-nav-item" data-page="market-orders">🧾 คำสั่งซื้อตลาดหลายหมวด <span id="marketCaseCount" style="display:none; background:#c62828; color:#fff; border-radius:999px; padding:1px 8px; font-size:12px;"></span></button>
             <button type="button" class="admin-nav-item" data-page="market-quality">🧪 คุณภาพและเรียกคืนสินค้า</button>
+            <button type="button" class="admin-nav-item" data-page="market-tails">🚢 เปิดท้ายตู้</button>
             <button type="button" class="admin-nav-item" data-page="group-buys">🤝 รวมออเดอร์ประมูลร่วม</button>
             <button type="button" class="admin-nav-item" data-page="product-specs">📐 คลังสเปกกลาง</button>
             <button type="button" class="admin-nav-item" data-page="quality-disputes">⚖️ ข้อพิพาท &amp; เคลม</button>
@@ -1099,6 +1100,7 @@
     <div id="marketOrders"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="market-tails" style="display:none;"><div id="marketTails"><div class="loading-line">กำลังโหลด…</div></div></div>
       <div class="admin-page" data-page-content="market-quality" style="display:none;">
     <div class="section-title">🧪 คุณภาพและเรียกคืนสินค้า</div>
     <div id="marketQuality"><div class="loading-line">กำลังโหลด…</div></div>
@@ -1686,6 +1688,7 @@
   <script src="../js/market-order.js"></script>
   <script src="js/market-orders.js"></script>
   <script src="js/market-quality.js"></script>
+  <script src="js/market-tails.js"></script>
   <script src="js/provincial-share.js"></script>
   <script src="js/provincial-kpi.js"></script>
   <script src="js/region-changes.js"></script>

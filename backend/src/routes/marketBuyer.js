@@ -8,6 +8,7 @@ const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const Q = require('../lib/marketQuality');
+const T = require('../lib/marketTail');
 const TJ = require('./transportJobs');
 
 /**
@@ -18,6 +19,7 @@ const TJ = require('./transportJobs');
  *   POST /orders { quote_id, note } · GET /orders?tab= · GET /orders/:id · GET /orders/:id/files/:file
  *   POST /orders/:id/accept|withdraw · /deliveries/:d/receive · /changes · /changes/:h/accept|decline|withdraw|escalate
  *        /payments · /payments/:p/confirm|reject (เงินคืน) · /transport-job · /recalls/:k/:line { left_qty, note } ตอบเรียกคืน
+ *   เปิดท้ายตู้ (lib/marketTail.js): GET /tails?province= · /tails/:id · /tails/:id/files/:file · POST /quotes { tail_id, … } · /orders/:id/tail-answer { ok }
  * คำสั่งซื้อของคนอื่นตอบ 404 เหมือนไม่มี
  */
 const router = express.Router();
@@ -41,7 +43,7 @@ router.get('/status', read(async (c, me) => {
   const cats = (await c.query(`SELECT k.category_code, k.name_th, k.group_code, array_agg(DISTINCT b.province_code) AS provinces FROM market.category k JOIN market.branch b ON b.status = 'active' AND market.is_open(k.category_code, b.branch_id) GROUP BY 1, 2, 3, k.sort_order ORDER BY k.sort_order, k.name_th`)).rows;
   const n = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE ${S.TODO.buyer})::int AS todo FROM ${S.LIST_FROM} WHERE s.buyer_type = $1 AND s.buyer_id = $2`, [me.type, me.id])).rows[0];
   const last = (await c.query(`SELECT deliver_to FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND deliver_to IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [me.type, me.id])).rows[0];
-  return { open: cats.length > 0, buyer: { type: me.type, name: me.name }, categories: cats.map((k) => ({ ...k, group: (M.GROUPS.find(([g]) => g === k.group_code) || [])[1] || null })), provinces: [...new Set(cats.flatMap((k) => k.provinces))].map((p) => [p, TH_PROVINCE_NAME[p]]).sort((a, b) => a[1].localeCompare(b[1], 'th')), orders: n.n, todo: n.todo, last_deliver_to: last ? last.deliver_to : null };
+  return { open: cats.length > 0, buyer: { type: me.type, name: me.name }, categories: cats.map((k) => ({ ...k, group: (M.GROUPS.find(([g]) => g === k.group_code) || [])[1] || null })), provinces: [...new Set(cats.flatMap((k) => k.provinces))].map((p) => [p, TH_PROVINCE_NAME[p]]).sort((a, b) => a[1].localeCompare(b[1], 'th')), orders: n.n, todo: n.todo, tails: (await T.shelf(c)).length, last_deliver_to: last ? last.deliver_to : null };
 }));
 const FROM = `market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id`;
 const COLS = `p.product_id, b.branch_id, p.name, p.sku, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, o.org_name AS seller, b.name AS branch_name, b.province_code, b.service_provinces, b.pay_when, pb.min_qty::float8 AS min_qty, pb.step_qty::float8 AS step_qty, pb.max_qty::float8 AS max_qty, market.available(p.product_id, b.branch_id)::float8 AS available`;
@@ -61,6 +63,13 @@ router.get('/catalog/:product/:branch', read(async (c, me, req) => {
   let at = r.min_qty; for (let i = 0; i < 12 && at; i += 1) { const p = await M.priceFor(c, { productId: product, branchId: branch, qty: at, buyer: me, groups }); if (!p) break; if (!tiers.length || tiers[tiers.length - 1].unit_price !== p.unit_price) tiers.push({ min_qty: at, unit_price: p.unit_price }); at = p.next_tier_min_qty && p.next_tier_min_qty > at ? p.next_tier_min_qty : null; } // eslint-disable-line no-await-in-loop
   return { ...x, tiers, spec: fields.filter((f) => spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) };
 }));
+
+// ------------------------------------------------------------------ เปิดท้ายตู้
+router.get('/tails', read(async (c, me, req) => { const p = str(req.query.province) || null; if (p && !TH_PROVINCE_NAME[p]) bad('province'); return { tails: await T.shelf(c, { province: p }) }; }));
+router.get('/tails/:id', read((c, me, req) => T.pub(c, me, req.params.id)));
+router.get('/tails/:id/files/:file', async (req, res, next) => {
+  try { const f = await db(req, async (c, me) => { await T.pub(c, me, req.params.id); return T.fileOf(c, req.params.id, req.params.file, ['open', 'recount']); }); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
+});
 
 // ------------------------------------------------------------------ ใบเสนอราคาและคำสั่งซื้อ
 router.post('/quotes', write((c, me, req, b) => S.quote(c, me, b), 201));
@@ -83,6 +92,7 @@ for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/
 act('/payments', async (c, s, req, b, a, me) => { const id = await S.pay(c, s, 'buyer', { ...b, kind: 'pay' }, a); await S.attach(c, s, 'payment', id, b.file_ids, [me]); });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'buyer', req.params.p, v === 'confirm', b, a));
 act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req.params.line, b));
+act('/tail-answer', (c, s, req, b, a) => T.answer(c, s, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'buyer', TJ.requesterOf(req), b));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => S.fileOf(c, await saleOf(c, me, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
