@@ -1,11 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const admin=new URLSearchParams(location.search).get('admin')==='1';
-const api='https://agrolink-backend-vhv6.onrender.com/nextgen77';
+const root='https://agrolink-backend-vhv6.onrender.com',api=root+'/nextgen77';
+const PB=20; // ข้อสอบคู่มือ 90 วัน เฉพาะพันธมิตรจังหวัดและทีม (backend /agent/playbook/exam)
 const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็นพันธมิตรจังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
 const date=x=>new Date(x).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',year:'numeric',month:'long',day:'numeric'});
 let token,course={lessons:preview,state:{done:0}},member=false,active=0,page=0;
 try{token=JSON.parse(admin?localStorage.getItem('agrolink_admin_session'):sessionStorage.getItem('ng77_login'))?.access_token}catch{}
+// มาจากพอร์ทัลพันธมิตร (#playbook) = ใช้การเข้าสู่ระบบของพอร์ทัลในแท็บนี้
+if(!admin&&!token&&location.hash==='#playbook')try{const s=JSON.parse(localStorage.getItem('agrolink_agent_session'));if(s?.access_token){token=s.access_token;sessionStorage.setItem('ng77_login',JSON.stringify(s))}}catch{}
 if(matchMedia('(max-width:820px)').matches)$('syllabus').open=false;
 async function request(data){
  const res=await fetch(api+(admin?'/report?page='+page:'/study'),{method:admin?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:admin?undefined:JSON.stringify(data),cache:'no-store'});
@@ -18,7 +21,7 @@ function menu(){
  $('account').innerHTML=member?esc(s.learner)+' <button class="soft" id="leave">ออกจากห้องเรียน</button>':login;
  if(member)$('leave').onclick=leave;
  $('meter').innerHTML=(member?'ผ่านแล้ว '+s.done+' / 12 บท':'ทดลองเรียน 2 บท')+'<progress max="12" value="'+s.done+'"></progress>'+(member?(s.certificate?'ผ่านหลักสูตรแล้ว':'บันทึกผลในบัญชีนี้'):'เข้าสู่ระบบเพื่อบันทึกผล');
- $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('');
+ $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('')+'<button data-to="'+PB+'" aria-current="'+(active===PB)+'"><i>90</i><span>ข้อสอบคู่มือ 90 วัน<br><span class="note">สำหรับพันธมิตรจังหวัดและทีม</span></span></button>';
 }
 function go(i){return '<button data-to="'+i+'">'+(i===12?'ไปหน้าสอบ':i===13?'ดูใบรับรอง':'ไปบทที่ '+(i+1))+' →</button>'}
 function question(item,i){return '<fieldset><legend>'+(i+1)+'. '+esc(item.q)+'</legend>'+item.options.map((x,j)=>'<label><input type="radio" name="q'+i+'" required value="'+j+'">'+esc(x)+'</label>').join('')+'</fieldset>'}
@@ -34,15 +37,47 @@ function exam(){
  if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN77 PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตรพันธมิตรจังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้งพันธมิตรต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
  return '<h2>ทดสอบความพร้อมเป็นพันธมิตรจังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
 }
+// ---- ข้อสอบคู่มือ 90 วัน: โจทย์ส่งมาหลังเข้าสู่ระบบ ตรวจที่ backend บอกคะแนนและหัวข้อที่ควรทบทวน
+const pbGate='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>สำหรับพันธมิตรจังหวัดและสมาชิกในทีม เข้าสู่ระบบที่พอร์ทัลพันธมิตรจังหวัด แล้วเปิดข้อสอบจากแท็บ "คู่มือ 90 วัน"</p><a class="cta" href="/agent/">ไปพอร์ทัลพันธมิตรจังหวัด</a>';
+async function pbCall(answers){
+ const res=await fetch(root+'/agent/playbook/exam',{method:answers?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:answers?JSON.stringify({answers}):undefined,cache:'no-store'});
+ if([401,403].includes(res.status))throw Error('gate');
+ if(!res.ok)throw Error(res.status===409?'ยังเปิดสอบไม่ได้ ทีมงาน AgroLink กำลังเตรียมระบบ':'เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่');
+ return res.json();
+}
+async function playbook(){
+ if(!token){$('view').innerHTML=pbGate;return}
+ $('view').innerHTML='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>กำลังเปิดข้อสอบ…</p>';
+ let d;
+ try{d=await pbCall()}catch(err){if(active===PB)$('view').innerHTML=err.message==='gate'?pbGate:'<h2>ข้อสอบคู่มือ 90 วัน</h2><p>'+esc(err.message)+'</p>';return}
+ if(active!==PB)return;
+ const r=d.result,passed=r&&r.passed_at;
+ $('view').innerHTML='<h2>ข้อสอบคู่มือ 90 วัน</h2><p>'+d.total+' ข้อ ผ่านเมื่อตอบถูกอย่างน้อย '+d.need+' ข้อ ('+d.pass_percent+'%) สอบซ้ำได้ ผลสอบชุดนี้แยกจากข้อสอบปลายหลักสูตร 12 ข้อ</p>'+
+  (r?'<div class="box"><b>'+(passed?'ผ่านแล้วเมื่อ '+date(r.passed_at):'ยังไม่ผ่าน')+'</b>คะแนนสูงสุด '+r.best_score+' / '+r.total+' · สอบแล้ว '+r.attempts+' ครั้ง</div>':'')+
+  (d.ready?'':'<div class="box">ยังเปิดสอบไม่ได้ ทีมงาน AgroLink กำลังเตรียมระบบ</div>')+
+  (passed?'<button type="button" class="soft" id="pbAgain">ทำข้อสอบอีกครั้ง</button>':'')+
+  '<form id="pbForm"'+(passed||!d.ready?' hidden':'')+'>'+d.questions.map(question).join('')+'<button type="submit">ส่งคำตอบ '+d.total+' ข้อ</button></form><div id="result" aria-live="polite"></div>';
+ if($('pbAgain'))$('pbAgain').onclick=()=>{$('pbForm').hidden=false;$('pbAgain').remove()};
+ $('pbForm').onsubmit=async e=>{
+  e.preventDefault();
+  const f=e.currentTarget,b=f.querySelector('button[type=submit]'),v=new FormData(f);b.disabled=true;
+  try{
+   const g=await pbCall(Object.fromEntries(d.questions.map((x,i)=>[x.id,Number(v.get('q'+i))])));
+   if(!f.isConnected)return;
+   $('result').innerHTML='<div class="box"><b>'+(g.pass?'ผ่านแล้ว':'ยังไม่ผ่าน')+' ได้ '+g.score+' / '+g.total+' คะแนน</b>'+(g.review.length?'หัวข้อที่ควรทบทวน:<ul>'+g.review.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'ตอบถูกทุกข้อ')+'<p>'+(g.pass?'กลับไปทำเช็กลิสต์ต่อที่<a href="/agent/dashboard.html">พอร์ทัลพันธมิตรจังหวัด</a>':'ทบทวนในคู่มือแล้วแก้คำตอบด้านบน ส่งใหม่ได้ทันที')+'</p></div>';
+   $('result').scrollIntoView({block:'nearest'});
+  }catch(err){if(f.isConnected){if(err.message==='gate')$('view').innerHTML=pbGate;else $('result').textContent=err.message}}finally{b.disabled=false}
+ };
+}
 function show(i,scroll=true){
- active=i;menu();$('view').innerHTML=i===12?exam():lesson(i);
+ active=i;menu();if(i===PB)playbook();else $('view').innerHTML=i===12?exam():lesson(i);
  if($('print'))$('print').onclick=()=>window.print();
  if($('quiz'))$('quiz').onsubmit=submit;
  if(scroll){if(matchMedia('(max-width:820px)').matches)$('syllabus').open=false;$('view').focus();$('view').scrollIntoView()}
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-to]');if(!b)return;
- const i=+b.dataset.to;history.replaceState(null,'','#'+(i===12?'exam':i+1));show(i);
+ const i=+b.dataset.to;history.replaceState(null,'','#'+(i===PB?'playbook':i===12?'exam':i+1));show(i);
 });
 async function submit(e){
  e.preventDefault();
@@ -79,6 +114,6 @@ async function start(){
   if(admin){$('view').innerHTML='<a href="/admin/index.html">เข้าสู่ระบบผู้ดูแล</a>';return}
  }
  const hash=location.hash.slice(1);
- show(hash==='exam'?12:/^([1-9]|1[0-2])$/.test(hash)?+hash-1:course.state.done,false);
+ show(hash==='playbook'?PB:hash==='exam'?12:/^([1-9]|1[0-2])$/.test(hash)?+hash-1:course.state.done,false);
 }
 start();

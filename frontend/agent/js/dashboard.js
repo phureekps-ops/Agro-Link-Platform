@@ -13,6 +13,7 @@ const num = (v) => Number(v || 0).toLocaleString("th-TH");
 const money = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 0 });
 const day = (v) => (v ? new Date(v).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "–");
 const ERR = {
+  playbook_not_ready: "ยังบันทึกไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล",
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
   page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
   default_invite_fixed: "ลิงก์ของหน้าเว็บจังหวัดปิดไม่ได้", invite_limit: "สร้างลิงก์ได้ไม่เกิน 200 ลิงก์", invalid_input: "ข้อมูลไม่ถูกต้อง",
@@ -22,7 +23,7 @@ const ERR = {
   cannot_assign: "มอบหมายได้เฉพาะเจ้าของบัญชี/ผู้จัดการ", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
   reopen_to_lead_first: "รายการที่ไม่สำเร็จต้องเปิดใหม่เป็น \"ผู้มุ่งหวัง\" ก่อน", org_already_linked: "องค์กรนี้ผูกกับผู้มุ่งหวังรายอื่นแล้ว", lead_not_found: "ไม่พบผู้มุ่งหวัง",
 };
-const FIELD_TH = { headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับพันธมิตร/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
+const FIELD_TH = { started_on: "วันเริ่มแผน", headline: "หัวข้อหน้าเว็บ", about: "เกี่ยวกับพันธมิตร/บริการในจังหวัด", office_address: "ที่อยู่สำนักงาน", phone: "โทรศัพท์",
   email: "อีเมล", line_id: "LINE ID", facebook_url: "Facebook (https://…)", label: "ชื่อลิงก์", goal: "เป้าผู้สมัคร (จำนวนเต็ม 1 ขึ้นไป)",
   full_name: "ชื่อ-นามสกุล", national_id: "เลขบัตรประชาชน 13 หลัก", role_code: "บทบาท", name: "ชื่อผู้มุ่งหวัง", phone_lead: "โทรศัพท์", lost_reason: "เหตุผลที่ไม่สำเร็จ",
   linked_org_id: "องค์กรที่สมัครแล้ว", note: "บันทึก", next_action_at: "วันนัดครั้งถัดไป", owner_member_id: "ผู้รับผิดชอบ", org_type: "ประเภท", kind: "ประเภทกิจกรรม", happened_at: "วันที่ทำ" };
@@ -105,7 +106,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 

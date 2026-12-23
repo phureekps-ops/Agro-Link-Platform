@@ -20,6 +20,39 @@
   .ag-link { font-family:monospace; font-size:12.5px; word-break:break-all; }
   .ag-num { text-align:right !important; white-space:nowrap; }
   .ag-neg { color:#b91c1c; }
+  /* คู่มือ 90 วัน (js/playbook.js) */
+  #pbBody .muted { color:#5b6b60; font-size:13px; }
+  .pb-sum { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap:16px; margin-bottom:12px; }
+  .pb-sum strong { font-size:18px; color:#14532d; }
+  .pb-sum progress { display:block; width:100%; accent-color:#15803d; margin-top:4px; }
+  .pb-start { display:flex; gap:8px; margin-top:4px; }
+  .pb-start input { min-width:0; flex:1; padding:7px 9px; border:1px solid #cfd8d2; border-radius:8px; font:inherit; font-size:14px; }
+  .pb-views { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 12px; }
+  .pb-views button { padding:8px 14px; border:1px solid #cfe0d4; border-radius:8px; background:#fff; color:#14532d; font:inherit; font-size:14px; cursor:pointer; }
+  .pb-views button[aria-pressed=true] { background:#dcefe1; border-color:#15803d; font-weight:700; }
+  .pb-phase { margin-bottom:12px; }
+  .pb-phase h3 { margin:0 0 8px; font-size:17px; line-height:1.5; color:#14532d; }
+  .pb-now { border:2px solid #15803d; }
+  .pb-item { padding:11px 0; border-top:1px solid #eef0ee; line-height:1.6; }
+  .pb-item p { margin:3px 0 0; }
+  .pb-item label { display:flex; gap:11px; align-items:flex-start; cursor:pointer; }
+  .pb-item input { width:20px; height:20px; flex:none; margin:3px 0 0; accent-color:#15803d; }
+  .pb-meta { display:flex; flex-wrap:wrap; gap:4px 14px; margin-left:31px; font-size:13px; }
+  .pb-meta:empty { display:none; }
+  .pb-go { background:none; border:0; padding:0; font:inherit; color:#15603a; text-decoration:underline; cursor:pointer; }
+  .pb-say { margin:0 0 12px; padding:12px 14px; background:#f3f8f4; border-radius:10px; line-height:1.7; }
+  .pb-rule { background:#f3f8f4; line-height:1.65; }
+  .pb-rule p, .pb-rule ol, .pb-phase ol { margin:6px 0 0; }
+  .pb-rule ol, .pb-phase ol { padding-left:22px; }
+  .pb-warn { background:#fff5dd; border:1px solid #ecd08a; color:#5f4410; margin-bottom:12px; line-height:1.65; }
+  .pb-faq { margin-bottom:8px; }
+  .pb-faq summary { cursor:pointer; font-weight:600; line-height:1.6; }
+  .pb-faq p { margin:8px 0 0; line-height:1.7; }
+  .pb-scroll { overflow-x:auto; }
+  .pb-scroll table { min-width:620px; }
+  .pb-tier { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; }
+  .pb-tier div { background:#f3f8f4; border-radius:10px; padding:10px 12px; }
+  .pb-tier span { display:block; font-size:13px; color:#4b5b50; }
   .pl-board { display:grid; grid-template-columns:repeat(5, minmax(190px, 1fr)); gap:10px; overflow-x:auto; padding-bottom:6px; }
   .pl-col { background:#f6f8f6; border-radius:10px; padding:8px; min-height:120px; }
   .pl-col h4 { margin:2px 4px 8px; font-size:13.5px; display:flex; justify-content:space-between; }
@@ -48,6 +81,7 @@
     </div>
     <div class="ag-tabs" id="tabs" style="display:none;">
       <button type="button" class="ag-tab active" data-tab="overview">📊 ภาพรวมจังหวัด</button>
+      <button type="button" class="ag-tab" data-tab="playbook">📘 คู่มือ 90 วัน</button>
       <button type="button" class="ag-tab" data-tab="followups">🙋 สมาชิกใหม่ <span id="followupCount" style="display:none; background:#c0392b; color:#fff; border-radius:99px; padding:0 7px; font-size:11px; font-weight:700; margin-left:4px;"></span></button>
       <button type="button" class="ag-tab" data-tab="trainings">🎓 อบรมสมาชิก</button>
       <button type="button" class="ag-tab" data-tab="members">🏢 องค์กรในจังหวัด</button>
@@ -71,6 +105,7 @@
   <script src="../js/member-dashboard.js"></script>
   <script src="../js/data-export-ui.js"></script>
   <script src="js/followups.js"></script>
+  <script src="js/playbook.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="../js/support-widget.js"></script>
 </body>

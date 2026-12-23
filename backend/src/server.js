@@ -337,6 +337,10 @@ app.use('/agent', require('./routes/adminCommand').agent); // ช่วง 8: �
 app.use('/admin', require('./routes/memberFollowup').admin);
 app.use('/admin/campaigns', require('./routes/campaigns')); // ช่วง 5: ผลของลิงก์แนะนำทุกจังหวัด (grant_national_member_m5.sql)
 app.use('/admin', require('./routes/adminProvincial'));
+// คู่มือ 90 วันของพันธมิตรจังหวัด + ข้อสอบคู่มือ (grant_partner_playbook_pb1.sql)
+const partnerPlaybook = require('./routes/partnerPlaybook');
+app.use('/agent', partnerPlaybook.agent);
+app.use('/admin', partnerPlaybook.admin);
 // ช่วง 8: ศูนย์บัญชาการ ส่งออกรายชื่อแบบมีผู้อนุมัติ อายุข้อมูล ซ้อมกู้คืน และตรวจรับ (grant_national_member_m8.sql)
 app.use('/admin', require('./routes/adminCommand').admin);
 app.use('/public/provinces', require('./routes/publicProvince'));
