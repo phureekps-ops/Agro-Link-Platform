@@ -93,9 +93,6 @@ MENUS = [
              item('coop-portal.html', 'fa-people-roof', 'sh_m_coop', 'สำหรับสหกรณ์', 'sh_md_coop', 'Cooperative Digital Hub'),
              item('https://agrolink-coop-hub.netlify.app/#welcome', 'fa-flag', 'sh_m_coop_pilot', 'Pilot Project 10 สหกรณ์', 'sh_md_coop_pilot', 'โครงการนำร่องสหกรณ์ · เปิดแท็บใหม่', ext=True, sub=True),
              item('for-farmers.html', 'fa-seedling', 'sh_m_farmer', 'สำหรับเกษตรกร', 'sh_md_farmer', 'ข้อมูลแปลง การเงิน ตลาด ในที่เดียว'),
-             item('for-farmers-crop.html', 'fa-wheat-awn', 'sh_m_f_crop', 'เกษตรกรผู้ปลูกพืช'),
-             item('for-farmers-livestock.html', 'fa-cow', 'sh_m_f_live', 'เกษตรกรผู้เลี้ยงสัตว์บก'),
-             item('for-farmers-aquaculture.html', 'fa-fish', 'sh_m_f_aqua', 'เกษตรกรผู้เลี้ยงสัตว์น้ำ'),
          ]) +
          col('sh_mh_sol_crops', 'พืชเศรษฐกิจครบวงจร', [
              plain('integrated-rice-business.html', 'sh_m_rice', 'ธุรกิจข้าวครบวงจร'),
