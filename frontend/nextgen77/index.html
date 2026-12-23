@@ -96,7 +96,7 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 </form>
 <dialog id="estimateDialog" aria-labelledby="estimateTitle"><button type="button" class="alt" onclick="this.closest('dialog').close()">ปิด ×</button><section class="local noprint"><h2 id="estimateTitle"></h2><div id="fuelBox" hidden></div><div class="grid" id="inputs"></div><div class="row"><output id="forecast"></output><button id="use" type="button">ใช้ยอดนี้ในตาราง</button></div><small>คิดเฉพาะยอดสินค้าและบริการที่ใช้จริงหลังหักคืน ไม่รวมเงินประกันที่พักหรือรถเช่า มัดจำถัง ค่ารถ หรือค่าติดตั้ง เพื่อป้องกันการนับซ้ำ</small></section></dialog>
 <div role="status" id="feedback"></div>
-<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ค่าเริ่มต้นใส่ตัวอย่างจังหวัดนำร่องตาม Rate Card จริง 6 บริการ (เครื่องจักร 5%, ขนส่ง 3%, อาหารทะเล/อาหารสด/ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 0.5%) กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ค่าเริ่มต้นใส่ตัวอย่างจังหวัดนำร่อง 9 บริการ: ตาม Rate Card จริง 7 บริการ (เครื่องจักร 5%, ขนส่ง 3%, อาหารทะเล/ไก่และหมู/ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 0.5%) และค่าธรรมเนียมสำหรับวางแผน 1% อีก 2 บริการ (พืชไร่และอาหารสัตว์, ฟางและชีวมวล) กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="split-pills" id="splitBar" aria-live="polite"></div>
 <p id="breakdown" style="margin-top:14px"></p>
 <div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง Rate Card จริง</button></div></section></form>
@@ -115,9 +115,9 @@ const CORE_SERVICES=[
   {name:'ประมูลปุ๋ย',gmv:2400000,fee:1,core:true},
   {name:'ข้าวสาร',gmv:4000000,fee:0.5,core:true},
   {name:'ขนส่งและพัสดุ',gmv:500000,fee:3,core:true},
-  {name:'ไก่และหมูสด',gmv:0,fee:2,core:true},
-  {name:'พืชไร่และอาหารสัตว์',gmv:0,fee:1,core:false},
-  {name:'ฟางและชีวมวล',gmv:0,fee:1,core:false},
+  {name:'ไก่และหมูสด',gmv:1000000,fee:2,core:true},
+  {name:'พืชไร่และอาหารสัตว์',gmv:1000000,fee:1,core:false},
+  {name:'ฟางและชีวมวล',gmv:500000,fee:1,core:false},
   {name:'น้ำนมดิบ',gmv:0,fee:1,core:false},
   {name:'ฝึกอบรม',gmv:0,fee:1,core:false},
   {name:'บริการอื่น ๆ',gmv:0,fee:1,core:false}
