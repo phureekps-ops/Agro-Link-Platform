@@ -10,7 +10,7 @@ window.AgroLinkTruckQueue = (() => {
   const L = {
     type: { market: "ตลาดต้นทาง", agri: "สินค้าเกษตร", general: "สินค้าทั่วไป", coop: "สหกรณ์", cold: "รถเย็น" },
     cls: { pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" },
-    cargo: { seafood: "อาหารทะเล", chicken: "ไก่สด", pork: "เนื้อหมู", vegetable_fruit: "ผักผลไม้", frozen: "อาหารแช่แข็ง", rice_produce: "ข้าว/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", other: "อื่น ๆ" },
+    cargo: { seafood: "อาหารทะเล", chicken: "ไก่สด", pork: "เนื้อหมู", vegetable_fruit: "ผักผลไม้", frozen: "อาหารแช่แข็ง", rice_produce: "ข้าว/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", other: "อื่น ๆ" },
     member: { general: "สมาชิกทั่วไป", backup: "รถสำรองของคิว", temporary: "ชั่วคราว" },
     day: ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."],
     q: { pending: ["รอทีมงานอนุมัติ", "status-pending"], active: ["เปิดรับงาน", "status-approved"], paused: ["พักคิว", "status-pending"], rejected: ["ไม่ผ่าน", "status-declined"], closed: ["ปิดถาวร", "status-declined"] },

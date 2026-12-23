@@ -4,7 +4,7 @@ window.AgroLinkMarketSales = function marketSales(x) {
   const f = { tab: "todo", branch: "", q: "" }; let chosen = false; let seq = 0;
   /** สิทธิ์พนักงาน (เซิร์ฟเวอร์ตรวจอีกครั้ง): confirm ตอบคำสั่งซื้อ · send ส่งของ · money เงิน (เจ้าของร้าน) */
   const may = (what) => { const s = x.me().staff; return !s || { confirm: ["market.manager"], send: ["market.manager", "market.stock"], money: [] }[what].includes(s.role_code); };
-  const detail = O.mount(box, { side: "seller", may, api: (m, p, b) => api(m, `/orders${p}`, b), upload: O.uploader(API_BASE, () => x.session.access_token, () => (x.me().staff || {}).name || x.me().org_name), file: (o, id) => api("GET", `/orders/${o}/files/${id}`, null, true), toast, back: () => { window.history.replaceState(null, "", window.location.pathname); orders(); }, onChange: () => x.refresh().catch(() => {}) });
+  const detail = O.mount(box, { side: "seller", may, slots: (id) => api("GET", `/branches/${id}/slots`), api: (m, p, b) => api(m, `/orders${p}`, b), upload: O.uploader(API_BASE, () => x.session.access_token, () => (x.me().staff || {}).name || x.me().org_name), file: (o, id) => api("GET", `/orders/${o}/files/${id}`, null, true), toast, back: () => { window.history.replaceState(null, "", window.location.pathname); orders(); }, onChange: () => x.refresh().catch(() => {}) });
   const open = (id) => { seq += 1; window.history.replaceState(null, "", `#sale=${id}`); main.replaceChildren(box); window.scrollTo(0, 0); return detail.open(id); };
   async function orders() {
     const hash = /^#sale=([0-9a-f-]{36})$/i.exec(window.location.hash); if (hash) { await open(hash[1]); return; }

@@ -69,7 +69,8 @@ router.get('/me', read(async (c, me, x, req) => {
   return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS,
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
-    ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account`, [me, x.branches])).rows[0],
+    ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
+       (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
 }));
 
@@ -183,13 +184,14 @@ const LOT_COLS = `l.lot_id, l.product_id, l.branch_id, l.lot_no, l.origin, to_ch
 const lotOut = (l) => ({ ...l, on_hand: Number(l.on_hand), reserved: Number(l.reserved), expired: l.days_left !== null && l.days_left < 0, available: l.status === 'ok' && (l.days_left === null || l.days_left >= 0) ? Math.round((l.on_hand - l.reserved) * 1000) / 1000 : 0 });
 async function detail(c, me, x, id) {
   const p = await productOf(c, me, x, id);
+  const tank = (await c.query('SELECT y.name, y.rate::float8 AS rate FROM market.tank_type y WHERE y.type_id = $1', [p.tank_type_id])).rows[0] || null;
   const branches = (await c.query(`SELECT b.branch_id, b.branch_code, b.name, b.province_code, pb.selling, pb.min_qty, pb.step_qty, pb.max_qty, pb.low_stock, market.available(p.product_id, b.branch_id) AS available, ${M.BLOCK_SQL} AS blockers
      FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k USING (category_code) WHERE p.product_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY b.branch_code`, [p.product_id, x.branches])).rows;
   const newer = p.schema_status === 'published' ? null : (await c.query(`SELECT revision, fields, units, track_lots, track_expiry FROM market.category_schema WHERE category_code = $1 AND status = 'published'`, [p.category_code])).rows[0] || null;
   const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
   const { org_id: _o, created_by: _c, ...out } = p;
   return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), temp_min_c: p.temp_min_c === null ? null : Number(p.temp_min_c), temp_max_c: p.temp_max_c === null ? null : Number(p.temp_max_c), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
-    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id) };
+    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank };
 }
 router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
 router.post('/products', write(async (c, me, x, req, b) => {

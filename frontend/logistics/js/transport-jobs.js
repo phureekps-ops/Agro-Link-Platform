@@ -7,7 +7,7 @@
   const el = document.getElementById("tnJobsPage");
   if (!el) return;
   const CARGO = { seafood: "อาหารทะเล", chicken: "ไก่สด", pork: "เนื้อหมู", vegetable_fruit: "ผักผลไม้", frozen: "อาหารแช่แข็ง",
-    rice_produce: "ข้าว/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", other: "อื่น ๆ" };
+    rice_produce: "ข้าว/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", other: "อื่น ๆ" };
   const STATUS = { assigned: ["ได้งานแล้ว — กำหนดรถ/คนขับ", "status-pending"], picked_up: ["รับสินค้าแล้ว", "status-active"], in_transit: ["กำลังขนส่ง", "status-active"],
     delivered: ["ส่งถึงแล้ว", "status-approved"], completed: ["ผู้รับยืนยันแล้ว", "status-approved"], cancelled: ["ผู้เรียกรถยกเลิก", "status-declined"] };
   const NEXT = { assigned: ["picked_up", "✅ รับสินค้าแล้ว"], picked_up: ["in_transit", "🚚 ออกเดินทาง"], in_transit: ["delivered", "📍 ส่งถึงแล้ว"] };

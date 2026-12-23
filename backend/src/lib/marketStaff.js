@@ -7,6 +7,7 @@
  *   gate()  ต่อหน้า /market-seller — แปลง token พนักงานเป็นองค์กรต้นสังกัด (requireAuth) และวาง req.marketBranches = สาขาที่เห็นได้
  *           บัญชีเจ้าของร้าน (token องค์กร) ผ่านไปตามเดิม = เห็นทุกสาขา
  * เปิดท้ายตู้: สต๊อกและ QC เช็กอิน เปิดตู้ นับ และหยุดขาย · ผู้จัดการประกาศ เลื่อนเวลา เปิดขายต่อ และปิดรอบ · เจ้าของร้านขยายเวลาและยกเลิกตู้
+ * ส่งประจำและถัง: สต๊อกส่งของและนับถังคืน · ผู้จัดการรับแผน ตั้งช่วงเวลา วันหยุด และตอบเรื่องถัง · เจ้าของร้านตั้งชนิดถัง ยอดยกมา และเงินมัดจำ
  * เฉพาะเจ้าของร้าน: สาขา ทีม อนุมัติราคา เปิดขายสินค้า นำเข้าไฟล์ ยืนยันเงิน บัญชีรับเงิน และค่าธรรมเนียม
  */
 const jwt = require('jsonwebtoken');
@@ -16,16 +17,17 @@ const ROLE_TH = { 'market.manager': 'ผู้จัดการสาขา', '
 const STOCK = [['POST', /^\/lots\/receive$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
   ['POST', /^\/orders\/[^/]+\/(send|restock)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close|takeback)$/],
   ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/ready$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/depart$/],
-  ['POST', /^\/tails\/[^/]+\/(arrive|open|temp|pause|returned)$/], ['POST', /^\/tails\/[^/]+\/lines\/[^/]+\/recount$/]];
+  ['POST', /^\/tails\/[^/]+\/(arrive|open|temp|pause|returned)$/], ['POST', /^\/tails\/[^/]+\/lines\/[^/]+\/recount$/],
+  ['POST', /^\/runs\/send$/], ['POST', /^\/tanks\/[^/]+\/back$/]];
 const QC = [['POST', /^\/lots\/[^/]+\/qc$/], ['POST', /^\/tails\/[^/]+\/(arrive|open|temp|pause)$/], ['POST', /^\/tails\/[^/]+\/lines\/[^/]+\/recount$/]];
 const RULES = {
   'market.viewer': [['POST', /^\/price-check$/]],
   'market.stock': STOCK,
   'market.qc': [...QC, ['POST', /^\/lots\/[^/]+\/hold$/], ['POST', /^\/price-check$/]],
-  'market.manager': [...STOCK, ...QC, ['POST', /^\/lots\/[^/]+\/process$/], ['POST', /^\/tails$/], ['PUT', /^\/tails\/[^/]+$/], ['POST', /^\/tails\/[^/]+\/(publish|remove|eta|resume|close)$/], ['POST', /^\/rounds$/], ['PUT', /^\/rounds\/[^/]+(\/loads\/[^/]+)?$/], ['POST', /^\/rounds\/[^/]+\/(close|reopen|cancel|sales|assign|suggest|loads)$/], ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/remove$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/(remove|preview|call)$/], ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/],
+  'market.manager': [...STOCK, ...QC, ['POST', /^\/lots\/[^/]+\/process$/], ['POST', /^\/tails$/], ['POST', /^\/plans\/[^/]+\/(accept|pause|resume|end)$/], ['POST', /^\/slots$/], ['PUT', /^\/slots\/[^/]+$/], ['POST', /^\/days-off$/], ['POST', /^\/orders\/[^/]+\/reslot$/], ['POST', /^\/tanks\/[^/]+\/claims$/], ['POST', /^\/tanks\/claims\/[^/]+\/answer$/], ['PUT', /^\/tails\/[^/]+$/], ['POST', /^\/tails\/[^/]+\/(publish|remove|eta|resume|close)$/], ['POST', /^\/rounds$/], ['PUT', /^\/rounds\/[^/]+(\/loads\/[^/]+)?$/], ['POST', /^\/rounds\/[^/]+\/(close|reopen|cancel|sales|assign|suggest|loads)$/], ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/remove$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/(remove|preview|call)$/], ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/],
     ['POST', /^\/orders\/[^/]+\/(confirm|reject|changes|transport-job)$/], ['POST', /^\/orders\/[^/]+\/changes\/[^/]+\/(accept|decline|withdraw|escalate)$/]],
 };
-const OWNER_ONLY = [/^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/, /^\/account$/, /^\/fees(\/|$)/, /^\/ship-groups(\/|$)/, /^\/tails\/[^/]+\/(extend|cancel)$/, /^\/orders\/[^/]+\/payments(\/|$)/];
+const OWNER_ONLY = [/^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/, /^\/account$/, /^\/fees(\/|$)/, /^\/ship-groups(\/|$)/, /^\/tails\/[^/]+\/(extend|cancel)$/, /^\/tank-types(\/|$)/, /^\/tanks\/(open|pays)(\/|$)/, /^\/tanks\/[^/]+\/(refund|got)$/, /^\/orders\/[^/]+\/tank-got$/, /^\/orders\/[^/]+\/payments(\/|$)/];
 
 function allowed(role, method, path) {
   const p = path.replace(/\/+$/, '') || '/';

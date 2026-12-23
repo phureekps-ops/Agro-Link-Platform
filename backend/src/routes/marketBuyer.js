@@ -9,6 +9,9 @@ const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const Q = require('../lib/marketQuality');
 const T = require('../lib/marketTail');
+const P = require('../lib/marketPlan');
+const TK = require('../lib/marketTank');
+const PP = require('../lib/promptpay');
 const TJ = require('./transportJobs');
 
 /**
@@ -20,6 +23,9 @@ const TJ = require('./transportJobs');
  *   POST /orders/:id/accept|withdraw · /deliveries/:d/receive · /changes · /changes/:h/accept|decline|withdraw|escalate
  *        /payments · /payments/:p/confirm|reject (เงินคืน) · /transport-job · /recalls/:k/:line { left_qty, note } ตอบเรียกคืน
  *   เปิดท้ายตู้ (lib/marketTail.js): GET /tails?province= · /tails/:id · /tails/:id/files/:file · POST /quotes { tail_id, … } · /orders/:id/tail-answer { ok }
+ *   ช่วงเวลาส่งและรอบประจำ (lib/marketPlan.js): GET /branches/:id/slots · /plans · /plans/:id · POST /plans/preview · /plans · PUT /plans/:id
+ *        POST /plans/:id/agree | skip { date, undo } | qty { date, lines } | pause { from, until } | resume | end | price { date, ok } · /orders/:id/slot-answer { ok }
+ *   ถังและมัดจำ (lib/marketTank.js): GET /tanks · /tanks/:id · POST /tanks/:id/claims · /tanks/pay { seller_org_id, amount, … } · /tanks/claims/:k/answer · /tanks/pays/:p/confirm|reject · /orders/:id/tank-pay
  * คำสั่งซื้อของคนอื่นตอบ 404 เหมือนไม่มี
  */
 const router = express.Router();
@@ -43,21 +49,21 @@ router.get('/status', read(async (c, me) => {
   const cats = (await c.query(`SELECT k.category_code, k.name_th, k.group_code, array_agg(DISTINCT b.province_code) AS provinces FROM market.category k JOIN market.branch b ON b.status = 'active' AND market.is_open(k.category_code, b.branch_id) GROUP BY 1, 2, 3, k.sort_order ORDER BY k.sort_order, k.name_th`)).rows;
   const n = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE ${S.TODO.buyer})::int AS todo FROM ${S.LIST_FROM} WHERE s.buyer_type = $1 AND s.buyer_id = $2`, [me.type, me.id])).rows[0];
   const last = (await c.query(`SELECT deliver_to FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND deliver_to IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [me.type, me.id])).rows[0];
-  return { open: cats.length > 0, buyer: { type: me.type, name: me.name }, categories: cats.map((k) => ({ ...k, group: (M.GROUPS.find(([g]) => g === k.group_code) || [])[1] || null })), provinces: [...new Set(cats.flatMap((k) => k.provinces))].map((p) => [p, TH_PROVINCE_NAME[p]]).sort((a, b) => a[1].localeCompare(b[1], 'th')), orders: n.n, todo: n.todo, tails: (await T.shelf(c)).length, last_deliver_to: last ? last.deliver_to : null };
+  return { open: cats.length > 0, buyer: { type: me.type, name: me.name }, categories: cats.map((k) => ({ ...k, group: (M.GROUPS.find(([g]) => g === k.group_code) || [])[1] || null })), provinces: [...new Set(cats.flatMap((k) => k.provinces))].map((p) => [p, TH_PROVINCE_NAME[p]]).sort((a, b) => a[1].localeCompare(b[1], 'th')), orders: n.n, todo: n.todo, plans: (await c.query(`SELECT count(*)::int AS n FROM market.plan p WHERE p.buyer_type = $1 AND p.buyer_id = $2`, [me.type, me.id])).rows[0].n, plans_todo: (await c.query(`SELECT count(*)::int AS n FROM market.plan p WHERE p.buyer_type = $1 AND p.buyer_id = $2 AND (p.status = 'priced' OR EXISTS (SELECT 1 FROM market.plan_round r WHERE r.plan_id = p.plan_id AND r.status = 'waiting' AND r.why = 'price'))`, [me.type, me.id])).rows[0].n, tanks: (await c.query('SELECT count(*)::int AS n FROM market.tank_account WHERE buyer_type = $1 AND buyer_id = $2', [me.type, me.id])).rows[0].n, tails: (await T.shelf(c)).length, last_deliver_to: last ? last.deliver_to : null };
 }));
 const FROM = `market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id`;
 const COLS = `p.product_id, b.branch_id, p.name, p.sku, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, o.org_name AS seller, b.name AS branch_name, b.province_code, b.service_provinces, b.pay_when, pb.min_qty::float8 AS min_qty, pb.step_qty::float8 AS step_qty, pb.max_qty::float8 AS max_qty, market.available(p.product_id, b.branch_id)::float8 AS available`;
 const SHOWN = `p.status = 'active' AND b.status = 'active' AND pb.selling AND (SELECT count(*) FROM unnest(${M.BLOCK_SQL}) w WHERE w <> 'out_of_stock') = 0`;
 const card = async (c, me, r) => { const price = await M.priceFor(c, { productId: r.product_id, branchId: r.branch_id, qty: r.min_qty, buyer: me }); return { ...r, province: TH_PROVINCE_NAME[r.province_code], service_provinces: r.service_provinces.map((p) => TH_PROVINCE_NAME[p]), unit_price: price ? price.unit_price : null, next_tier_min_qty: price ? price.next_tier_min_qty : null }; };
 router.get('/catalog', read(async (c, me, req) => {
-  const q = str(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&'); const cat = str(req.query.category) || null; const prov = str(req.query.province) || null; if (prov && !TH_PROVINCE_NAME[prov]) bad('province'); const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 500); const size = 24;
-  const rows = (await c.query(`SELECT ${COLS}, count(*) OVER ()::int AS total FROM ${FROM} WHERE ${SHOWN} AND ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') AND ($2::text IS NULL OR p.category_code = $2) AND ($3::text IS NULL OR b.province_code = $3 OR $3 = ANY(b.service_provinces))
-     ORDER BY (market.available(p.product_id, b.branch_id) <= 0), ($3::text IS NOT NULL AND b.province_code <> $3), p.name, b.name, p.product_id, b.branch_id LIMIT ${size} OFFSET $4`, [q, cat, prov, (page - 1) * size])).rows;
+  const q = str(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&'); const cat = str(req.query.category) || null; const prov = str(req.query.province) || null; if (prov && !TH_PROVINCE_NAME[prov]) bad('province'); const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 500); const size = 24; const branch = str(req.query.branch) || null; if (branch && !isUuid(branch)) bad('branch');
+  const rows = (await c.query(`SELECT ${COLS}, count(*) OVER ()::int AS total FROM ${FROM} WHERE ${SHOWN} AND ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') AND ($2::text IS NULL OR p.category_code = $2) AND ($3::text IS NULL OR b.province_code = $3 OR $3 = ANY(b.service_provinces)) AND ($5::uuid IS NULL OR b.branch_id = $5)
+     ORDER BY (market.available(p.product_id, b.branch_id) <= 0), ($3::text IS NOT NULL AND b.province_code <> $3), p.name, b.name, p.product_id, b.branch_id LIMIT ${size} OFFSET $4`, [q, cat, prov, (page - 1) * size, branch])).rows;
   const items = []; for (const { total, ...r } of rows) items.push(await card(c, me, r)); // eslint-disable-line no-await-in-loop, no-unused-vars
   return { items: items.filter((i) => i.unit_price !== null), total: rows.length ? rows[0].total : 0, page, size };
 }));
 router.get('/catalog/:product/:branch', read(async (c, me, req) => {
-  const { product, branch } = req.params; const r = isUuid(product) && isUuid(branch) ? (await c.query(`SELECT ${COLS}, p.description, p.spec, p.weight_kg::float8 AS weight_kg, s.fields, b.address, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to, to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.open_days FROM ${FROM} JOIN market.category_schema s ON s.schema_id = p.schema_id WHERE ${SHOWN} AND p.product_id = $1 AND b.branch_id = $2`, [product, branch])).rows[0] : null; if (!r) fail(404, 'product_not_found');
+  const { product, branch } = req.params; const r = isUuid(product) && isUuid(branch) ? (await c.query(`SELECT ${COLS}, p.description, p.spec, p.weight_kg::float8 AS weight_kg, s.fields, b.address, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to, to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.open_days, y.name AS tank_name, y.rate::float8 AS tank_rate, p.tank_per_unit, EXISTS (SELECT 1 FROM market.slot z WHERE z.branch_id = b.branch_id AND z.active) AS has_slots FROM ${FROM} JOIN market.category_schema s ON s.schema_id = p.schema_id LEFT JOIN market.tank_type y ON y.type_id = p.tank_type_id WHERE ${SHOWN} AND p.product_id = $1 AND b.branch_id = $2`, [product, branch])).rows[0] : null; if (!r) fail(404, 'product_not_found');
   const { fields, spec, ...x } = await card(c, me, r); const groups = await M.buyerGroups(c, me); const tiers = [];
   // ขั้นราคาที่ผู้ซื้อรายนี้ได้จริง: ลองที่จำนวนเริ่มต้นและที่จุดเปลี่ยนราคา
   let at = r.min_qty; for (let i = 0; i < 12 && at; i += 1) { const p = await M.priceFor(c, { productId: product, branchId: branch, qty: at, buyer: me, groups }); if (!p) break; if (!tiers.length || tiers[tiers.length - 1].unit_price !== p.unit_price) tiers.push({ min_qty: at, unit_price: p.unit_price }); at = p.next_tier_min_qty && p.next_tier_min_qty > at ? p.next_tier_min_qty : null; } // eslint-disable-line no-await-in-loop
@@ -92,9 +98,40 @@ for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/
 act('/payments', async (c, s, req, b, a, me) => { const id = await S.pay(c, s, 'buyer', { ...b, kind: 'pay' }, a); await S.attach(c, s, 'payment', id, b.file_ids, [me]); });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'buyer', req.params.p, v === 'confirm', b, a));
 act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req.params.line, b));
+act('/slot-answer', (c, s, req, b, a) => P.answerSlot(c, s, b, a));
+act('/tank-pay', async (c, s, req, b, a) => { await TK.pay(c, await TK.accountsOf(c, s), 'buyer', { ...b, kind: 'pay' }, a, { saleId: s.sale_id }); });
 act('/tail-answer', (c, s, req, b, a) => T.answer(c, s, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'buyer', TJ.requesterOf(req), b));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => S.fileOf(c, await saleOf(c, me, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });
+
+// ------------------------------------------------------------------ รอบส่งประจำ
+router.get('/branches/:id/slots', read(async (c, me, req) => { const b = isUuid(req.params.id) ? (await c.query(`SELECT 1 FROM market.branch b WHERE b.branch_id = $1 AND b.status = 'active' AND EXISTS (SELECT 1 FROM market.product p JOIN market.product_branch pb USING (product_id) WHERE pb.branch_id = b.branch_id AND market.is_open(p.category_code, b.branch_id))`, [req.params.id])).rowCount : 0; if (!b) fail(404, 'branch_not_found'); return P.board(c, req.params.id); }));
+router.get('/plans', read(async (c, me) => ({ plans: await P.list(c, 'p.buyer_type = $1 AND p.buyer_id = $2', [me.type, me.id]) })));
+router.post('/plans/preview', write((c, me, req, b) => P.preview(c, me, b)));
+router.post('/plans', write(async (c, me, req, b) => P.view(c, await P.create(c, me, b), 'buyer'), 201));
+const planSee = async (c, me, id) => { if (!isUuid(id) || !(await c.query('SELECT 1 FROM market.plan WHERE plan_id = $1 AND buyer_type = $2 AND buyer_id = $3', [id, me.type, me.id])).rowCount) fail(404, 'plan_not_found'); return P.view(c, id, 'buyer'); };
+router.get('/plans/:id', read((c, me, req) => planSee(c, me, req.params.id)));
+const plan = (method, path, fn) => router[method](`/plans/:id${path}`, write(async (c, me, req, b) => { const p = await P.forBuyer(c, req.params.id, me); const x = await fn(c, p, me, b, S.buyerActor(me)); return { ...(await P.view(c, p.plan_id, 'buyer')), first_effect: typeof x === 'string' ? x : x && x.first ? x.first : undefined, still: x && x.still }; }));
+plan('put', '', (c, p, me, b, a) => P.edit(c, p, me, b, a));
+plan('post', '/agree', (c, p, me, b, a) => P.agree(c, p, a));
+plan('post', '/skip', (c, p, me, b, a) => P.skip(c, p, b, a));
+plan('post', '/qty', (c, p, me, b, a) => P.onlyOnce(c, p, me, b, a));
+plan('post', '/pause', (c, p, me, b, a) => P.pause(c, p, 'buyer', b, a));
+plan('post', '/resume', (c, p, me, b, a) => P.resume(c, p, 'buyer', a));
+plan('post', '/end', (c, p, me, b, a) => P.end(c, p, 'buyer', b, a));
+plan('post', '/price', (c, p, me, b, a) => P.okPrice(c, p, b, a));
+
+// ------------------------------------------------------------------ ถังและมัดจำ
+const mine = (me) => (a) => a.buyer_type === me.type && a.buyer_id === me.id;
+const accOf = async (c, me, id, lock) => { const a = isUuid(id) ? (await c.query(`SELECT * FROM market.tank_account WHERE account_id = $1 AND buyer_type = $2 AND buyer_id = $3 ${lock ? 'FOR UPDATE' : ''}`, [id, me.type, me.id])).rows[0] : null; return a || fail(404, 'tank_account_not_found'); };
+const tankList = async (c, me) => { const rows = (await c.query(`${TK.ACC} WHERE a.buyer_type = $1 AND a.buyer_id = $2 ORDER BY o.org_name, a.site_name, t.name`, [me.type, me.id])).rows; const pay = []; for (const r of rows) { let g = pay.find((x) => x.org_id === r.org_id); if (!g) { g = { org_id: r.org_id, seller: r.seller, due: 0, account: (await c.query('SELECT promptpay_id, bank_name, account_no, account_name FROM market.seller_account WHERE org_id = $1', [r.org_id])).rows[0] || null }; pay.push(g); } g.due = Math.round((g.due + Math.max(r.due - r.wait_pay, 0)) * 100) / 100; } for (const g of pay) if (g.account) { const id = g.account.promptpay_id; g.account.qr = id && g.due > 0 ? PP.svg(PP.payload(id, g.due)) : null; g.account.promptpay_id = id && PP.mask(id); } return { accounts: rows, pay: pay.filter((g) => g.due > 0) }; }; // eslint-disable-line no-await-in-loop
+const checkFiles = async (c, me, ids) => { const l = Array.isArray(ids) ? [...new Set(ids.map(str))].filter(Boolean) : []; if (!l.length) return []; if (l.length > 5 || l.some((i) => !isUuid(i)) || (await c.query('SELECT 1 FROM storage.file_object WHERE file_id = ANY($1::uuid[]) AND owner_subject_type = $2 AND owner_subject_id = $3', [l, me.type, me.id])).rowCount !== l.length) bad('file_ids'); return l; };
+router.get('/tanks', read(tankList));
+router.get('/tanks/:id', read(async (c, me, req) => TK.detail(c, (await accOf(c, me, req.params.id)).account_id)));
+router.post('/tanks/pay', write(async (c, me, req, b) => { const org = str(b.seller_org_id); if (!isUuid(org)) bad('seller_org_id'); const accs = (await c.query('SELECT * FROM market.tank_account WHERE org_id = $1 AND buyer_type = $2 AND buyer_id = $3 ORDER BY account_id FOR UPDATE', [org, me.type, me.id])).rows; if (!accs.length) fail(404, 'tank_account_not_found'); await TK.pay(c, accs, 'buyer', { ...b, kind: 'pay' }, S.buyerActor(me)); return tankList(c, me); }));
+router.post('/tanks/:id/claims', write(async (c, me, req, b) => { const a = await accOf(c, me, req.params.id, true); await TK.claim(c, a, 'buyer', b, S.buyerActor(me), await checkFiles(c, me, b.file_ids)); return TK.detail(c, a.account_id); }, 201));
+router.post('/tanks/claims/:k/answer', write(async (c, me, req, b) => TK.detail(c, (await TK.answer(c, req.params.k, 'buyer', b, S.buyerActor(me), mine(me))).account_id)));
+for (const v of ['confirm', 'reject']) router.post(`/tanks/pays/:p/${v}`, write(async (c, me, req, b) => TK.detail(c, (await TK.decidePay(c, req.params.p, 'buyer', v === 'confirm', b, S.buyerActor(me), mine(me))).account_id)));
 module.exports = router;
