@@ -31,6 +31,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-quality": "คุณภาพและเรียกคืนสินค้า",
   "market-tails": "เปิดท้ายตู้",
   "market-tanks": "ส่งประจำและถัง",
+  "market-rfqs": "ขอราคาและรวมซื้อ",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",

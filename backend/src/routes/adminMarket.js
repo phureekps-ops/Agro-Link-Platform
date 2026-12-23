@@ -20,7 +20,7 @@ const { fail, bad, str, text } = M;
 const by = (req) => (req.admin ? req.admin.displayName || req.admin.email : 'platform');
 const db = (req, fn, tx) => withSessionContext('platform', req.subject.subjectId, (c) => (tx ? txn(c, () => fn(c)) : fn(c)));
 const save = (fn, code = 200) => wrap((req) => db(req, async (c) => { const r = await fn(c, req, req.body || {}); await logAccess(c, 'write', 'market', null); return r; }, true), code);
-const DOCS = Object.keys(M.DOC_TH); const CARGO = ['chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'other'];
+const DOCS = Object.keys(M.DOC_TH); const CARGO = ['chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'building', 'other'];
 
 const catOf = async (c, code, lock = '') => (await c.query(`SELECT * FROM market.category WHERE category_code = $1 ${lock}`, [str(code)])).rows[0] || fail(404, 'category_not_found');
 async function overview(c) {

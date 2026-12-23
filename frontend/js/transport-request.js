@@ -4,7 +4,7 @@
 // ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง (ผู้เรียกรถ หรือ ผู้รับสินค้าจ่าย · โอน หรือ เงินสดให้คนขับ) — AgroLink ไม่ถือเงิน
 (function () {
   const CARGO = { seafood: "อาหารทะเล", chicken: "ไก่สด/ชิ้นส่วนไก่", pork: "เนื้อหมู", vegetable_fruit: "ผักและผลไม้", frozen: "อาหารแช่แข็ง",
-    rice_produce: "ข้าวสาร/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", other: "อื่น ๆ" };
+    rice_produce: "ข้าวสาร/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", building: "วัสดุก่อสร้าง", other: "อื่น ๆ" };
   const COLD = ["seafood", "chicken", "pork", "frozen"];
   const TEMP_AT = { picked_up: "รับสินค้า", in_transit: "ออกเดินทาง", delivered: "ส่งถึง" };
   const STATUS = { open: ["รอผู้ขนส่งรับงาน", "status-pending"], assigned: ["ได้ผู้ขนส่งแล้ว", "status-active"], picked_up: ["รับสินค้าแล้ว", "status-active"],

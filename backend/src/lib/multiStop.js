@@ -15,7 +15,7 @@ const FP = require('./freightPricing');
 const RD = require('./roadDistance');
 
 const { httpErr } = FB;
-const CARGO_TH = { chicken: 'ไก่สด', pork: 'เนื้อหมู', seafood: 'อาหารทะเล', vegetable_fruit: 'ผักผลไม้', frozen: 'แช่แข็ง', rice_produce: 'ข้าว/สินค้าเกษตร', fertilizer_input: 'ปุ๋ย/วัสดุเกษตร', drinking_water: 'น้ำดื่ม', ice: 'น้ำแข็ง', other: 'อื่น ๆ' };
+const CARGO_TH = { chicken: 'ไก่สด', pork: 'เนื้อหมู', seafood: 'อาหารทะเล', vegetable_fruit: 'ผักผลไม้', frozen: 'แช่แข็ง', rice_produce: 'ข้าว/สินค้าเกษตร', fertilizer_input: 'ปุ๋ย/วัสดุเกษตร', drinking_water: 'น้ำดื่ม', ice: 'น้ำแข็ง', building: 'วัสดุก่อสร้าง', other: 'อื่น ๆ' };
 const CLASS_TONS = { pickup: 3.5, '6w': 8, '10w': 16, trailer: 32 };   // เกณฑ์วางแผน — ตอนจัดรถใช้ความจุจริงของคันนั้น
 const CLASSES = Object.keys(CLASS_TONS);
 const DONE = ['loaded', 'delivered', 'returned'];

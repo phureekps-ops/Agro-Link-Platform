@@ -14,9 +14,9 @@ END $$;
 
 -- ---------------------------------------------------------------- 1. หมวดและประเภทสินค้าขนส่ง
 ALTER TABLE procurement.transport_job DROP CONSTRAINT IF EXISTS transport_job_cargo_type_check;
-ALTER TABLE procurement.transport_job ADD CONSTRAINT transport_job_cargo_type_check CHECK (cargo_type IN ('chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'other'));
+ALTER TABLE procurement.transport_job ADD CONSTRAINT transport_job_cargo_type_check CHECK (cargo_type IN ('chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'building', 'other'));
 ALTER TABLE market.category DROP CONSTRAINT IF EXISTS category_cargo_type_check;
-ALTER TABLE market.category ADD CONSTRAINT category_cargo_type_check CHECK (cargo_type IN ('chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'other'));
+ALTER TABLE market.category ADD CONSTRAINT category_cargo_type_check CHECK (cargo_type IN ('chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'building', 'other'));
 INSERT INTO logistics.cargo_conflict (cargo_a, cargo_b, reason) VALUES
   ('drinking_water', 'fertilizer_input', 'ปุ๋ย/สารเคมีห้ามขนร่วมกับน้ำดื่ม'), ('fertilizer_input', 'ice', 'ปุ๋ย/สารเคมีห้ามขนร่วมกับน้ำแข็ง'),
   ('chicken', 'ice', 'เนื้อสัตว์สดปนเปื้อนน้ำแข็งบริโภคได้'), ('ice', 'pork', 'เนื้อสัตว์สดปนเปื้อนน้ำแข็งบริโภคได้')

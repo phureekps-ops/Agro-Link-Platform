@@ -6,6 +6,7 @@ const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
+const L = require('../lib/marketLoad');
 const { needOwner, db, read, write } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
 
@@ -25,6 +26,8 @@ const saleOf = async (c, me, x, id, lock) => (isUuid(id) ? (await c.query(`SELEC
 /** พนักงานไม่เห็นค่าธรรมเนียม */
 const out = async (c, s, x) => { const v = await S.view(c, s, 'seller'); if (x.branches) { delete v.fee; v.lines.forEach((l) => { delete l.fee_percent; }); } return v; };
 const TABS = { todo: S.TODO.seller, open: `s.status IN ('placed', 'priced', 'confirmed')`, done: `s.status IN ('completed', 'rejected', 'cancelled', 'expired')` };
+/** เรียกรถของเที่ยวที่วางแผนไว้: ชนิดรถ วัน และน้ำหนักมาจากแผน */
+const tripTruck = (t, b) => ({ vehicle_class: t.vehicle_class, pickup_date: t.plan_date || undefined, ...b, requirements: [t.crane ? 'ต้องมีเครนหรืออุปกรณ์ยกลง' : '', b.requirements].filter(Boolean).join(' · ') });
 router.get('/orders', read(async (c, me, x, req) => {
   const tab = str(req.query.tab); const branch = str(req.query.branch) || null; if (branch && !isUuid(branch)) bad('branch'); const q = str(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&'); const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 1000);
   const where = 's.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))';
@@ -48,6 +51,14 @@ act('/deliveries/:d/takeback', (c, s, req, b, a) => S.receive(c, s, req.params.d
 act('/changes', async (c, s, req, b, a, f) => { const id = await S.change(c, s, 'seller', b, a); await S.attach(c, s, 'change', id, b.file_ids, f); });
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'seller', req.params.h, v, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'seller', TJ.requesterOf(req), b));
+// แบ่งเที่ยว ใบชั่ง ค่าใช้จ่ายเพิ่ม (lib/marketLoad.js)
+router.post('/orders/:id/trips/suggest', read(async (c, me, x, req) => L.suggest(c, await saleOf(c, me, x, req.params.id), req.body || {})));
+act('/trips', (c, s, req, b, a) => L.plan(c, s, 'seller', b, a));
+act('/trips/:t/send', async (c, s, req, b, a, f) => { const id = await L.sendTrip(c, s, req.params.t, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
+act('/trips/:t/truck', async (c, s, req, b) => S.truck(c, s, 'seller', TJ.requesterOf(req), tripTruck(await L.tripOf(c, s, req.params.t), b), { trip: await L.tripOf(c, s, req.params.t) }));
+act('/deliveries/:d/weigh', async (c, s, req, b, a, f) => { const d = await S.tripOf(c, s, req.params.d); await L.weigh(c, s, d, 'seller', b.weigh, a); await S.attach(c, s, 'weigh', d.delivery_id, b.file_ids, f); });
+act('/extras', async (c, s, req, b, a, f) => { const id = await L.ask(c, s, b, a); await S.attach(c, s, 'extra', id, b.file_ids, f); });
+act('/extras/:e/withdraw', (c, s, req, b, a) => L.decide(c, s, 'seller', req.params.e, 'withdraw', b, a));
 act('/payments', async (c, s, req, b, a, f) => { const id = await S.pay(c, s, 'seller', b, a); await S.attach(c, s, 'payment', id, b.file_ids, f); }, { owner: true });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'seller', req.params.p, v === 'confirm', b, a), { owner: true });
 router.get('/orders/:id/files/:file', async (req, res, next) => {

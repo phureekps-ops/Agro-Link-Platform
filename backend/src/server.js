@@ -219,10 +219,11 @@ app.use('/supplier-plan', supplierPlanRouters.supplier);
 app.use('/admin', supplierPlanRouters.admin);
 app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
-app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales'), require('./routes/marketRounds'), require('./routes/marketTails').router, require('./routes/marketWater').router); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
-app.use('/market', require('./routes/marketBuyer')); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
+app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales'), require('./routes/marketRounds'), require('./routes/marketTails').router, require('./routes/marketWater').router, require('./routes/marketRfq').seller); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
+app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
 app.use('/market-lot', require('./routes/adminMarketQuality').publicLot); // QR บนกล่อง (grant_market_fresh_mk3.sql)
 app.use('/admin/market/quality', require('./routes/adminMarketQuality').router);
+app.use('/admin/market/rfqs', require('./routes/marketRfq').admin); // ขอราคาและรวมซื้อ (grant_market_build_mk6.sql)
 app.use('/admin/market/tanks', require('./routes/marketWater').admin); // ถังและมัดจำที่ส่งให้ทีมงานตัดสิน (grant_market_water_mk5.sql)
 app.use('/admin/market/tails', require('./routes/marketTails').admin); // เปิดท้ายตู้ (grant_market_tail_mk4.sql)
 app.use('/admin/market/orders', require('./routes/adminMarketOrders').orders); app.use('/admin/market-fees', require('./routes/adminMarketOrders').fees);
@@ -523,6 +524,7 @@ require('./lib/marketSale').start();
 require('./lib/marketRound').start();
 require('./lib/marketTail').start();
 require('./lib/marketPlan').start();
+require('./lib/marketRfq').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();
