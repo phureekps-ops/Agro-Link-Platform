@@ -118,7 +118,7 @@ test('คู่มือ 90 วัน: อ่าน → เช็กลิสต
   const ex = await call(viewer.tok, 'GET', '/agent/playbook/exam');
   assert.deepEqual([ex.total, ex.need, ex.result, ex.learner], [9, 8, null, 'มาลี ดูข้อมูล']);
   assert.ok(!/"(key|why|topic)"/.test(JSON.stringify(ex)));
-  const ok = { 1: 1, 2: 2, 3: 2, 4: 0, 5: 1, 6: 1, 8: 2, 9: 1, 10: 2 };
+  const ok = { 1: 1, 2: 2, 3: 2, 4: 0, 5: 1, 6: 3, 8: 2, 9: 1, 10: 2 };
   await call(viewer.tok, 'POST', '/agent/playbook/exam', { answers: { 1: 1 } }, 400);
   let r = await call(viewer.tok, 'POST', '/agent/playbook/exam', { answers: { ...ok, 1: 0, 2: 0 } });
   assert.deepEqual([r.score, r.pass, r.review.length, r.result.passed_at, r.result.attempts], [7, false, 2, null, 1]);

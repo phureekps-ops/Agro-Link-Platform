@@ -14,9 +14,9 @@ test('คู่มือ 90 วัน: เฉลยไม่ออกไปก�
 });
 
 test('คู่มือ 90 วัน: ตรวจคำตอบตรงกับเฉลยในเอกสาร ผ่านที่ 8 จาก 9 ข้อ', () => {
-  // เฉลย (ข้อ 6 เปลี่ยนตามสูตร 35%): 1ข 2ค 3ค 4ก 5ข 6ข 7ข 8ค 9ข 10ค
-  a.deepEqual(PB.answerSheet().map((x) => x.answer[0]), ['ข', 'ค', 'ค', 'ก', 'ข', 'ข', 'ข', 'ค', 'ข', 'ค']);
-  const ok = { 1: 1, 2: 2, 3: 2, 4: 0, 5: 1, 6: 1, 8: 2, 9: 1, 10: 2 };
+  // เฉลยในเอกสาร: 1ข 2ค 3ค 4ก 5ข 6ง 7ข 8ค 9ข 10ค
+  a.deepEqual(PB.answerSheet().map((x) => x.answer[0]), ['ข', 'ค', 'ค', 'ก', 'ข', 'ง', 'ข', 'ค', 'ข', 'ค']);
+  const ok = { 1: 1, 2: 2, 3: 2, 4: 0, 5: 1, 6: 3, 8: 2, 9: 1, 10: 2 };
   a.deepEqual(PB.grade(ok), { score: 9, total: 9, need: 8, pass: true, review: [] });
   const one = PB.grade({ ...ok, 1: 0 });
   a.deepEqual([one.score, one.pass, one.review.length], [8, true, 1]);
