@@ -67,25 +67,138 @@
 <script>
 const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFractionDigits:2}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 </script>
-<h2 id="calculator">ประมาณรายได้พันธมิตรจังหวัด</h2><p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่</p>
-<p class="note">ตัวเลขและอัตราส่วนแบ่งเป็นเพียงตัวอย่างสำหรับวางแผน ไม่รับประกันรายได้ ปรับยอดแต่ละหมวดในตารางด้านล่างได้</p><form onsubmit="return false" id="cf"><section class="grid"><label>จังหวัด<input id="province" value="มหาสารคาม"></label><label>ยอดขายเทียบกับแผน<select id="factor"><option value=".5">ครึ่งหนึ่งของแผน (50%)</option><option value="1" selected>ตามแผน (100%)</option><option value="1.5">สูงกว่าแผน (150%)</option></select></label><label>ค่าใช้จ่ายต่อเดือน (บาท)<input id="cost" type="number" min="0" max="1000000000" step=".01" required value="1500"></label></section>
+<h2 id="calculator">ประมาณรายได้พันธมิตรจังหวัด (Rate Card จริง)</h2>
+<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ อิงอัตราค่าธรรมเนียมจริง 6 บริการหลัก และสูตรแบ่งค่าธรรมเนียม 30 / 40 / 20 + กองทุน 10%</p>
+<p class="note">ตัวเลขและอัตราส่วนแบ่งเป็นกรอบสำหรับวางแผน ไม่รับประกันรายได้ ปรับยอดซื้อขายและรูปแบบธุรกรรมในตารางด้านล่างได้ทันที</p>
+<style>
+.split-pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:12px 0 0}
+.split-pill{background:#f4f8f3;border:1px solid #d2e2d5;border-radius:10px;padding:10px 12px}
+.split-pill small{margin:0;font-size:12.5px;color:#4a665d}
+.split-pill b{display:block;font-size:17px;color:#084a40;margin-top:2px}
+.tier-badge{display:inline-block;background:#d6f59e;color:#123c32;padding:2px 10px;border-radius:999px;font-size:15px;font-weight:700;margin-top:4px}
+.rate-tag{display:inline-block;background:#e6f4ea;color:#0b5d3b;font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:6px;margin-left:5px}
+</style>
+<form onsubmit="return false" id="cf">
+<section class="grid">
+<label>จังหวัด<input id="province" value="มหาสารคาม"></label>
+<label>รูปแบบธุรกรรม (Master Fee Split)
+<select id="dealMode">
+<option value="cross" selected>1. ดีลข้ามจังหวัด — ฝั่งผู้ซื้อ (รับ 40% | ส่วนกลาง 30% | ฝั่งขาย 20% | กองทุน 10%)</option>
+<option value="same">2. ดีลในจังหวัดเดียวกัน — ดูแล 2 ขา (รับ 60% | ส่วนกลาง 30% | กองทุน 10%)</option>
+<option value="hq_provider">3. ดีลใหญ่ส่วนกลาง — ประกัน/ธนาคาร/Logistics (รับ 40% | ส่วนกลาง 50% | กองทุน 10%)</option>
+<option value="hq_buyer">4. ดีลใหญ่ส่วนกลาง — ผู้ซื้อรายใหญ่/โรงไฟฟ้า (รับ 20% | ส่วนกลาง 70% | กองทุน 10%)</option>
+</select>
+</label>
+<label>ยอดขายเทียบกับแผน<select id="factor"><option value=".5">ครึ่งหนึ่งของแผน (50%)</option><option value="1" selected>ตามแผน (100%)</option><option value="1.5">สูงกว่าแผน (150%)</option></select></label>
+<label>ค่าใช้จ่ายสำนักงานต่อเดือน (บาท)<input id="cost" type="number" min="0" max="1000000000" step=".01" required value="15000"></label>
+</section>
 <section class="dark grid" id="summary" aria-live="polite"></section>
-</form><dialog id="estimateDialog" aria-labelledby="estimateTitle"><button type="button" class="alt" onclick="this.closest('dialog').close()">ปิด ×</button><section class="local noprint"><h2 id="estimateTitle"></h2><div id="fuelBox" hidden></div><div class="grid" id="inputs"></div><div class="row"><output id="forecast"></output><button id="use" type="button">ใช้ยอดนี้ในตาราง</button></div><small>คิดเฉพาะยอดสินค้าและบริการที่ใช้จริงหลังหักคืน ไม่รวมเงินประกันที่พักหรือรถเช่า มัดจำถัง ค่ารถ หรือค่าติดตั้ง เพื่อป้องกันการนับซ้ำ</small></section></dialog><div role="status" id="feedback"></div><form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ตัวอย่างเริ่มต้นมีข้าวสาร 1 ล้านบาท ล้างยอดทั้งหมดหากต้องการเริ่มใหม่ กรอกเฉพาะยอดที่เข้าเกณฑ์หลังหักคืนและยกเลิก นับแต่ละรายการครั้งเดียว เว้นบริการที่ยังไม่เปิดไว้ที่ 0</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่งจากค่าธรรมเนียม %</th><th>ได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p id="breakdown"></p><div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="$('cf').reset();$('sales').reset();profiles.forEach((v,i)=>drafts[i]=v.slice(6,10));fuelDraft.fill(0);choose(0);calc()">คืนค่าตัวอย่าง</button></div></section></form>
-<p class="note">ตัวเลขสมมติเท่านั้น ยังไม่มีการยืนยันอัตราจ่ายจริง คำนวณเฉพาะบริการที่คิดค่าธรรมเนียมเป็นร้อยละ ยอดรายปีสมมติให้ทุกเดือนเท่ากัน</p>
+</form>
+<dialog id="estimateDialog" aria-labelledby="estimateTitle"><button type="button" class="alt" onclick="this.closest('dialog').close()">ปิด ×</button><section class="local noprint"><h2 id="estimateTitle"></h2><div id="fuelBox" hidden></div><div class="grid" id="inputs"></div><div class="row"><output id="forecast"></output><button id="use" type="button">ใช้ยอดนี้ในตาราง</button></div><small>คิดเฉพาะยอดสินค้าและบริการที่ใช้จริงหลังหักคืน ไม่รวมเงินประกันที่พักหรือรถเช่า มัดจำถัง ค่ารถ หรือค่าติดตั้ง เพื่อป้องกันการนับซ้ำ</small></section></dialog>
+<div role="status" id="feedback"></div>
+<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ค่าเริ่มต้นใส่ตัวอย่างจังหวัดนำร่องตาม Rate Card จริง 6 บริการ (เครื่องจักร 5%, ขนส่ง 3%, อาหารทะเล/อาหารสด/ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 0.5%) กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่งพันธมิตร %</th><th>พันธมิตรได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="split-pills" id="splitBar" aria-live="polite"></div>
+<p id="breakdown" style="margin-top:14px"></p>
+<div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง Rate Card จริง</button></div></section></form>
+<p class="note">กติกากองทุน 10%: แบ่งเป็น 5% กองทุนโบนัสขั้นบันได (Tier) &amp; รางวัล Partner Academy + 5% สำรองต้นทุนธุรกรรมและการตลาด (ไม่หักจากส่วนแบ่งหลัก) • ดีลธนาคารและประกันภัยดำเนินการภายใต้เกณฑ์ ธปท./คปภ. โดยผู้ให้บริการที่มีใบอนุญาต</p>
 <script>
-const services=['ข้าวสาร','เครื่องจักรและโดรน','ประมูลปุ๋ย','ผักผลไม้','อาหารทะเล','ไก่และหมูสด','พืชไร่และอาหารสัตว์','ฟางและชีวมวล','ขนส่งและพัสดุ','น้ำนมดิบ','ฝึกอบรม','บริการอื่น ๆ',...categories]
-const firstExtra=services.length-categories.length
-$('rows').innerHTML=services.map((s,i)=>'<tr><td>'+s+(i<firstExtra?'':' <button type="button" class="helper noprint" onclick="choose('+(i-firstExtra)+');document.getElementById(&quot;estimateDialog&quot;).showModal()">ช่วยคำนวณ</button>')+'</td>'+[i===0?1000000:0,1,40].map((x,j)=>'<td data-label="'+['ยอด (บาท)','ค่าธรรมเนียม %','ส่วนแบ่ง %'][j]+'"><input aria-label="'+s+' '+['ยอดขาย','ค่าธรรมเนียม','ส่วนแบ่ง'][j]+'" required type="number" min="0" max="'+(j?100:1e12)+'" step=".01" value="'+x+'"></td>').join('')+'<td></td></tr>').join('')
-function calc(){let ok=$('cf').checkValidity()&&$('sales').checkValidity(),v=0,f=0,r=0,c=+$('cost').value;
-for(let tr of $('rows').rows){let [a,b,d]=[...tr.querySelectorAll('input')].map(e=>+e.value);a*=+$('factor').value;v+=a;f+=a*b/100;r+=a*b*d/10000;tr.cells[4].textContent=ok?fmt(a*b*d/10000):'—'}
-$('summary').innerHTML=ok?['ส่วนแบ่งต่อเดือน','คงเหลือก่อนภาษี / เดือน','คงเหลือก่อนภาษี / ปี'].map((x,i)=>'<div>'+x+'<strong>'+fmt([r,r-c,(r-c)*12][i])+' ฿</strong></div>').join(''):'ตรวจช่องตัวเลข ยอดต้องไม่ติดลบและอัตราต้องอยู่ระหว่าง 0 ถึง 100'
-$('breakdown').textContent=ok?'ยอดตามสถานการณ์ '+fmt(v)+' บาท ค่าธรรมเนียมรวม '+fmt(f)+' บาท • '+(r?'ยอดคุ้มทุนต่อเดือนเมื่อสัดส่วนบริการคงเดิม '+fmt(c*v/r)+' บาท':c?'ยังไม่มีส่วนแบ่งครอบคลุมต้นทุน':'ไม่มีต้นทุนที่ต้องชดเชย') :''}
+const DEAL_MODES={
+  cross:{label:'ดีลข้ามจังหวัด (ฝั่งซื้อ)',hq:30,partner:40,other:20,pool:10},
+  same:{label:'ดีลในจังหวัด (ครบ 2 ขา)',hq:30,partner:60,other:0,pool:10},
+  hq_provider:{label:'ดีลใหญ่ส่วนกลาง (ประกัน/ธนาคาร/Logistics)',hq:50,partner:40,other:0,pool:10},
+  hq_buyer:{label:'ดีลใหญ่ส่วนกลาง (ผู้ซื้อรายใหญ่/โรงไฟฟ้า)',hq:70,partner:20,other:0,pool:10}
+};
+const CORE_SERVICES=[
+  {name:'อาหารทะเล',gmv:2000000,fee:2,core:true},
+  {name:'เครื่องจักรและโดรน',gmv:600000,fee:5,core:true},
+  {name:'ผักผลไม้',gmv:1200000,fee:2,core:true},
+  {name:'ประมูลปุ๋ย',gmv:2400000,fee:1,core:true},
+  {name:'ข้าวสาร',gmv:4000000,fee:0.5,core:true},
+  {name:'ขนส่งและพัสดุ',gmv:500000,fee:3,core:true},
+  {name:'ไก่และหมูสด',gmv:0,fee:2,core:true},
+  {name:'พืชไร่และอาหารสัตว์',gmv:0,fee:1,core:false},
+  {name:'ฟางและชีวมวล',gmv:0,fee:1,core:false},
+  {name:'น้ำนมดิบ',gmv:0,fee:1,core:false},
+  {name:'ฝึกอบรม',gmv:0,fee:1,core:false},
+  {name:'บริการอื่น ๆ',gmv:0,fee:1,core:false}
+];
+const allServices=[...CORE_SERVICES,...categories.map(c=>({name:c,gmv:0,fee:1,core:false}))];
+const firstExtra=CORE_SERVICES.length;
+
+function renderRows(){
+  const mode=DEAL_MODES[$('dealMode').value]||DEAL_MODES.cross;
+  $('rows').innerHTML=allServices.map((s,i)=>{
+    const helper=i<firstExtra?'':' <button type="button" class="helper noprint" onclick="choose('+(i-firstExtra)+');document.getElementById(&quot;estimateDialog&quot;).showModal()">ช่วยคำนวณ</button>';
+    const tag=s.core?'<span class="rate-tag">Rate จริง</span>':'';
+    const vals=[s.gmv,s.fee,mode.partner];
+    return '<tr><td>'+esc(s.name)+tag+helper+'</td>'+vals.map((x,j)=>'<td data-label="'+['ยอด (บาท)','ค่าธรรมเนียม %','ส่วนแบ่ง %'][j]+'"><input aria-label="'+esc(s.name)+' '+['ยอดขาย','ค่าธรรมเนียม','ส่วนแบ่ง'][j]+'" required type="number" min="0" max="'+(j?100:1e12)+'" step=".01" value="'+x+'"></td>').join('')+'<td></td></tr>';
+  }).join('');
+}
+
+function applyDealMode(){
+  const mode=DEAL_MODES[$('dealMode').value]||DEAL_MODES.cross;
+  for(let tr of $('rows').rows){
+    tr.querySelectorAll('input')[2].value=mode.partner;
+  }
+  calc();
+}
+
+function getTier(qAps){
+  if(qAps>=60000)return 'Gold Hub';
+  if(qAps>=30000)return 'Silver Hub';
+  if(qAps>=10000)return 'Bronze Hub';
+  return 'Starter';
+}
+
+function calc(){
+  let ok=$('cf').checkValidity()&&$('sales').checkValidity(),v=0,f=0,r=0,c=+$('cost').value;
+  const mode=DEAL_MODES[$('dealMode').value]||DEAL_MODES.cross;
+  for(let tr of $('rows').rows){
+    let [a,b,d]=[...tr.querySelectorAll('input')].map(e=>+e.value);
+    a*=+$('factor').value;
+    v+=a;
+    f+=a*b/100;
+    r+=a*b*d/10000;
+    tr.cells[4].textContent=ok?fmt(a*b*d/10000):'—';
+  }
+  const mAps=f/10, qAps=mAps*3, tier=getTier(qAps);
+  const hqAmt=f*mode.hq/100, poolAmt=f*mode.pool/100;
+  $('summary').innerHTML=ok
+    ? [
+        '<div>ส่วนแบ่งพันธมิตร / เดือน<strong>'+fmt(r)+' ฿</strong></div>',
+        '<div>คงเหลือก่อนภาษี / เดือน<strong>'+fmt(r-c)+' ฿</strong></div>',
+        '<div>คงเหลือก่อนภาษี / ปี<strong>'+fmt((r-c)*12)+' ฿</strong></div>',
+        '<div>ระดับ Tier (รายไตรมาส)<span class="tier-badge">'+tier+'</span><small style="color:#d2e7dc;margin-top:4px">'+fmt(qAps)+' APS / 3 เดือน</small></div>'
+      ].join('')
+    : 'ตรวจช่องตัวเลข ยอดต้องไม่ติดลบและอัตราต้องอยู่ระหว่าง 0 ถึง 100';
+  $('splitBar').innerHTML=ok
+    ? [
+        ['Platform Fee รวม / เดือน', fmt(f)+' ฿'],
+        ['AgroLink ส่วนกลาง ('+mode.hq+'%)', fmt(hqAmt)+' ฿'],
+        ['กองทุน Tier & Academy (5%)', fmt(poolAmt/2)+' ฿'],
+        ['สำรองธุรกรรม & การตลาด (5%)', fmt(poolAmt/2)+' ฿']
+      ].map(([k,val])=>'<div class="split-pill"><small>'+k+'</small><b>'+val+'</b></div>').join('')
+    : '';
+  $('breakdown').textContent=ok
+    ? 'GMV ตามสถานการณ์ '+fmt(v)+' บาท (เฉลี่ยค่าธรรมเนียม '+(v?fmt(f/v*100):0)+'%) • คะแนนสะสม '+fmt(mAps)+' APS/เดือน • '+(r?'ยอดคุ้มทุนต่อเดือนเมื่อสัดส่วนบริการคงเดิม '+fmt(c*v/r)+' บาท':c?'ยังไม่มีส่วนแบ่งครอบคลุมต้นทุน':'ไม่มีต้นทุนที่ต้องชดเชย')
+    : '';
+}
+
+function resetCalc(){
+  $('cf').reset();
+  $('dealMode').value='cross';
+  renderRows();
+  profiles.forEach((v,i)=>drafts[i]=v.slice(6,10));
+  fuelDraft.fill(0);
+  choose(0);
+  calc();
+}
+
 const fuelTypes=['น้ำมันเชื้อเพลิง','ก๊าซยานยนต์ / อุตสาหกรรม','ก๊าซหุงต้ม']
 function fuelMarkup(){
  return '<small>กรอกปริมาณรวมที่ลูกค้ารับจริงต่อเดือนและราคาต่อหน่วย ช่องที่ไม่ใช้ให้ใส่ 0 ตัวเลขเป็นตัวอย่างสมมติ</small>'+fuelTypes.map((name,i)=>{
- let unit=['ลิตร',gasUnit,'ถัง'][i]
- return '<div class="fuelLine"><b>'+name+(i===1?'<select aria-label="หน่วยก๊าซเชื้อเพลิง" onchange="switchGas(this.value)">'+['กก.','ลิตร'].map(u=>'<option '+(gasUnit===u?'selected':'')+'>'+u+'</option>').join('')+'</select>':'')+'</b><label>จำนวน ('+unit+')<input aria-label="'+name+' จำนวน" type="number" required min="0" max="1000000000" step="'+(i===2?1:'0.001')+'" value="0"></label><label>บาทต่อ'+unit+'<input aria-label="'+name+' ราคา" type="number" min="0" max="1000000000" required step="0.01" value="0"></label><output id="fuelSum'+i+'"></output></div>'
+  let unit=['ลิตร',gasUnit,'ถัง'][i]
+  return '<div class="fuelLine"><b>'+name+(i===1?'<select aria-label="หน่วยก๊าซเชื้อเพลิง" onchange="switchGas(this.value)">'+['กก.','ลิตร'].map(u=>'<option '+(gasUnit===u?'selected':'')+'>'+u+'</option>').join('')+'</select>':'')+'</b><label>จำนวน ('+unit+')<input aria-label="'+name+' จำนวน" type="number" required min="0" max="1000000000" step="'+(i===2?1:'0.001')+'" value="0"></label><label>บาทต่อ'+unit+'<input aria-label="'+name+' ราคา" type="number" min="0" max="1000000000" required step="0.01" value="0"></label><output id="fuelSum'+i+'"></output></div>'
  }).join('')+'<small>เลือกหน่วยก๊าซตามใบเสนอราคา เมื่อเปลี่ยนหน่วยให้กรอกปริมาณและราคาก๊าซใหม่</small><button type="button" class="alt" id="fuelDemo">ลองตัวอย่างเชื้อเพลิง 3 ชนิด</button>'
 }
 function fuelTotals(values){return [0,2,4].map(k=>Math.round(values[k]*values[k+1]*100)/100)}
@@ -114,6 +227,8 @@ const drafts=profiles.map(v=>v.slice(6,10));function choose(i){
 function estimate(){if(chosen===6)return estimateFuel();let inputs=[...$('inputs').querySelectorAll('input')],n=inputs.reduce((a,x)=>a*Number(x.value),1),valid=inputs.every(x=>x.validity.valid)&&n<=1e12;
  if(valid)drafts[chosen]=inputs.map(x=>x.value);$('feedback').textContent='';$('use').disabled=!valid;$('forecast').textContent=valid?fmt(n)+' บาท / เดือน':'ตรวจจำนวนและราคาอีกครั้ง';return n.toFixed(2)}
 $('inputs').oninput=estimate;$('use').onclick=()=>{let n=estimate();if($('use').disabled)return;$('rows').rows[firstExtra+chosen].querySelector('input').value=n;calc();$('estimateDialog').close();$('feedback').textContent='ปรับยอด'+categories[chosen]+'เป็น '+fmt(+n)+' บาทแล้ว • รวมกับยอดหมวดอื่นในตาราง'}
-$('cf').oninput=$('sales').oninput=()=>{$('feedback').textContent='';calc()};choose(0);calc()
+$('dealMode').onchange=()=>{applyDealMode()};
+$('cf').oninput=$('sales').oninput=()=>{if(event&&event.target&&event.target.id==='dealMode')return;$('feedback').textContent='';calc()};
+renderRows();choose(0);calc()
 </script>
 <footer>คำนวณบนอุปกรณ์ของคุณ ตัวเลขจะหายเมื่อโหลดหน้าใหม่ <a href="/province.html">กลับพอร์ทัลจังหวัด →</a></footer></main></body></html>
