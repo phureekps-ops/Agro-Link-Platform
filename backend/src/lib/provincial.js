@@ -14,7 +14,7 @@ const ORG_TYPE_TH = {
   HarvesterService: 'บริการรถเกี่ยว', TruckService: 'บริการรถบรรทุก', DryingYardService: 'ลานตาก/โกดัง/ไซโล', Logistics: 'ขนส่งและรถห้องเย็น',
   ProvincialAgent: 'พันธมิตรจังหวัด AgroLink',
   // ระยะ 4 (grant_provincial_agent_p7.sql)
-  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
+  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย', BookingProvider: 'ผู้ให้บริการที่พักและรถเช่า',
 };
 const LIVE = ['pilot', 'active'];            // เห็นข้อมูลและทำงานได้
 const HOLDING = ['pilot', 'active', 'suspended'];

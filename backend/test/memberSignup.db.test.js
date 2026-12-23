@@ -62,7 +62,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
 
   let A1; const nid = id13('3');
   await t.test('สมัครด้วย OTP → เลขสมาชิก ยังไม่มีบัญชี · ความยินยอมและช่องทางถูกบันทึก', async () => {
-    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 18); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 19); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
     A1 = await signup(); assert.match(A1.member_code, /^AGL-/); assert.equal(A1.session.subject_type, 'member'); assert.equal(A1.member_id, undefined);
     const m = await me(A1.session.access_token); assert.equal(m.accounts.length, 0); assert.equal(m.member.verification, 'contact'); assert.deepEqual(m.businesses.map((b) => [b.code, b.status]), [['M01', 'not_activated'], ['M05', 'not_activated']]); assert.deepEqual(m.interests, ['MARKETPLACE']); assert.deepEqual(m.activation, { id: 'national', trade_name: true, full_name: false, cooperative: false, district: false });
     assert.deepEqual(m.consents.filter((c) => c.granted).map((c) => c.purpose), ['terms', 'privacy', 'partner_contact']); assert.ok(m.consents.every((c) => c.answered_at));
@@ -80,7 +80,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
   await t.test('ตรวจข้อมูลฝั่งเซิร์ฟเวอร์ · token ใช้ครั้งเดียว', async () => {
     const v = await otp(newPhone(), 'signup'); const put = (o, code, field) => call(null, 'POST', '/membership/register', { ...form(o), signup_token: v.signup_token }, code).then((r) => { if (field) assert.equal(r.field, field); return r; });
     await put({ name: 'ก' }, 400, 'name'); await put({ region_code: 'TH-99' }, 400, 'region_code'); await put({ district_code: 'TH-40-01' }, 400, 'district_code'); await put({ businesses: [] }, 400, 'businesses'); await put({ businesses: ['M02'] }, 400, 'businesses');
-    await put({ businesses: ['M99'] }, 400, 'businesses'); await put({ businesses: ['M18'] }, 400, 'business_note'); await put({ interests: ['X'] }, 400, 'interests'); await put({ email: 'x' }, 400, 'email'); await put({ member_type: 'admin' }, 400, 'member_type'); await put({ member_type: 'organization', businesses: ['M02'] }, 400, 'contact_name');
+    await put({ businesses: ['M99'] }, 400, 'businesses'); await db.query(`INSERT INTO membership.member_business (member_id, code) SELECT member_id, 'M19' FROM membership.member LIMIT 1`); await db.query(`DELETE FROM membership.member_business WHERE code = 'M19'`); await put({ businesses: ['M18'] }, 400, 'business_note'); await put({ interests: ['X'] }, 400, 'interests'); await put({ email: 'x' }, 400, 'email'); await put({ member_type: 'admin' }, 400, 'member_type'); await put({ member_type: 'organization', businesses: ['M02'] }, 400, 'contact_name');
     assert.equal((await put({ consents: { terms: true } }, 400)).error, 'consent_required'); await call(null, 'POST', '/membership/register', { ...form(), signup_token: 'x' }, 401);
     await put({ district_code: null }, 200); assert.equal((await put({}, 409)).error, 'signup_used');
     for (const phone of ['021234567', '+15551234567']) await call(null, 'POST', '/auth/otp/request', { phone, purpose: 'signup' }, 400);

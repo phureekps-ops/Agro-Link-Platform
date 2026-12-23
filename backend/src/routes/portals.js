@@ -38,6 +38,7 @@ const PORTALS = {
   agent: { name_th: 'พันธมิตรจังหวัด AgroLink', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
   gov: { name_th: 'เจ้าหน้าที่ภาครัฐ', desc_th: 'ติดตามข้อมูลระดับพื้นที่และนโยบาย', icon: '🏛️', url: 'gov/dashboard.html', storage_key: 'agrolink_gov_session' },
   insurance: { name_th: 'บริษัทประกันภัย', desc_th: 'แบบประกัน ใบสมัคร กรมธรรม์ และเคลม จากเกษตรกรและสหกรณ์', icon: '🛡️', url: 'insurance/dashboard.html', storage_key: 'agrolink_insurance_session' },
+  booking: { name_th: 'ผู้ให้บริการที่พักและรถเช่า', desc_th: 'ห้องว่าง ราคารายคืน การจอง เช็กอินและเช็กเอาต์', icon: '🏨', url: 'booking/dashboard.html', storage_key: 'agrolink_booking_session' },
   oae: { name_th: 'สำนักงานเศรษฐกิจการเกษตร (สศก.)', desc_th: 'ข้อมูลเศรษฐกิจการเกษตรและราคาสินค้า', icon: '📊', url: 'oae/dashboard.html', storage_key: 'agrolink_oae_session' },
 };
 
@@ -63,6 +64,7 @@ const ROLE_PORTALS = {
   ProvincialAgent: ['agent'],
   // ผู้จำหน่ายอาหารสด — อาหารทะเล เนื้อสัตว์ (ไก่ หมู) ผักผลไม้: พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (ได้บทบาท InputSupplier พร้อม KYB · grant_food_supplier_portal.sql)
   SeafoodSupplier: ['inputsupplier'], MeatSupplier: ['inputsupplier'], ProduceSupplier: ['inputsupplier'],
+  BookingProvider: ['booking'], // พอร์ทัลที่พัก (grant_market_stay_mk8.sql)
   InsuranceCompany: ['insurance'], // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql)
 };
 /** ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ — หน้าเข้าสู่ระบบแสดงข้อความที่ถูกต้องแทน "รออนุมัติ" */

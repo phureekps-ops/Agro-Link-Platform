@@ -33,6 +33,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-tanks": "ส่งประจำและถัง",
   "market-rfqs": "ขอราคาและรวมซื้อ",
   "market-service": "เคลมและเลขเครื่อง",
+  "market-stays": "ที่พักและการจอง",
   "group-buys": "รวมออเดอร์ประมูลร่วม",
   "product-specs": "คลังสเปกกลาง",
   "rice-trade": "ระบบรวบรวมข้าว (หยง / ล็อต)",
@@ -157,7 +158,7 @@ const KYB_STATUS_LABEL = { Pending: "รอตรวจสอบ", Verified: "�
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์", Mill: "โรงสี", Bank: "ธนาคาร", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   RiceBroker: "หยง/นายหน้าข้าวสาร", RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", QualityInspector: "ผู้ตรวจคุณภาพภายนอก",
-  SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้", InsuranceCompany: "บริษัทประกันภัย", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
+  SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้", InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พักและรถเช่า", Lender: "ผู้ปล่อยกู้", Logistics: "โลจิสติกส์", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", VillageFund: "กองทุนหมู่บ้าน",
   MachineryService: "ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)",
   TractorService: "บริการรถไถ", DroneService: "บริการโดรน/ฉีดพ่นสารเคมี", HarvesterService: "บริการรถเกี่ยวข้าว",
   TruckService: "บริการรถบรรทุก", DryingYardService: "บริการลานตากข้าว/โกดังและไซโล",

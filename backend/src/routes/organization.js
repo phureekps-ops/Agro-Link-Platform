@@ -66,7 +66,7 @@ router.use(requireAuth, requireOrganization);
 // reasoning and scoping as 'BiomassProducer' immediately above; see
 // grant_biomass_buyer_portal.sql.
 const ORG_REQUESTABLE_ROLE_TYPES = [
-  'InputSupplier', 'Lender', 'Logistics', 'Buyer', 'VillageFund',
+  'InputSupplier', 'Lender', 'Logistics', 'Buyer', 'VillageFund', 'BookingProvider',
   'MachineryService', 'DryingYardService',
   'FertilizerMixingService',
   'BiomassProducer',
@@ -107,7 +107,7 @@ const ROLE_LABEL_TH = {
   FeedSupplier: 'ผู้ขายวัตถุดิบอาหารสัตว์',
   QualityInspector: 'ผู้ตรวจคุณภาพภายนอก (บริษัทตรวจสอบ/ห้องปฏิบัติการ)',
   // grant_provincial_agent_p7.sql — ประเภทองค์กรหลัก (ป้ายสำหรับบทบาทที่องค์กรถืออยู่)
-  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย',
+  SeafoodSupplier: 'ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ', MeatSupplier: 'ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)', ProduceSupplier: 'ผู้จำหน่ายผักผลไม้', InsuranceCompany: 'บริษัทประกันภัย', BookingProvider: 'ผู้ให้บริการที่พักและรถเช่า',
 };
 
 /**

@@ -61,8 +61,13 @@ const TYPES = {
   // ตลาดหลายหมวด (grant_market_order_mk2.sql) — ผู้จ่าย = ร้านค้า · คืนสินค้าแล้วใบเดิมเป็น reversed ส่วนแบ่งกลับรายการเอง
   market_fee: { th: 'ค่าธรรมเนียมตลาดหลายหมวด', table: 'market.fee_charge',
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM market.fee_charge`,
+            FROM market.fee_charge WHERE sale_id IS NOT NULL`,
     parties: `SELECT f.charge_id, s.buyer_type, s.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.sale s USING (sale_id)` },
+  // การจองที่พัก (grant_market_stay_mk8.sql) — นับตามจังหวัดที่ตั้งของที่พัก ณ วันจอง ไม่ใช่จังหวัดผู้จองหรือที่อยู่บริษัท
+  booking_fee: { th: 'ค่าธรรมเนียมการจองที่พัก', table: 'market.booking', region: 'src.region_iso',
+    sql: `SELECT f.charge_id AS source_id, f.charge_no AS source_no, f.seller_org_id AS payer, f.fee_amount AS amount, COALESCE(f.decided_at, f.created_at) AS at, f.status = 'paid' AS ok, k.region_code AS region_iso
+            FROM market.fee_charge f JOIN market.booking k USING (booking_id)`,
+    parties: `SELECT f.charge_id, k.buyer_type, k.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.booking k USING (booking_id)` },
 };
 /** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
 const regionOf = (k, hasRA) => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code');

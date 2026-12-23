@@ -104,7 +104,7 @@ ON CONFLICT (role_code) DO NOTHING;
 CREATE OR REPLACE FUNCTION identity.set_market_staff_role(p_member_id uuid, p_role_code text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = identity, pg_temp AS $$
 BEGIN
-  IF p_role_code NOT IN ('market.manager', 'market.stock', 'market.viewer', 'market.qc') THEN RAISE EXCEPTION 'role_code ไม่ใช่บทบาทของร้านค้า: %', p_role_code; END IF;
+  IF p_role_code NOT IN ('market.manager', 'market.stock', 'market.viewer', 'market.qc', 'market.desk') THEN RAISE EXCEPTION 'role_code ไม่ใช่บทบาทของร้านค้า: %', p_role_code; END IF;
   IF NOT EXISTS (SELECT 1 FROM identity.organization_member WHERE member_id = p_member_id) THEN RAISE EXCEPTION 'ไม่พบพนักงาน %', p_member_id; END IF;
   DELETE FROM identity.subject_role WHERE subject_type = 'organization_member' AND subject_id = p_member_id AND role_code LIKE 'market.%';
   INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization_member', p_member_id, p_role_code);

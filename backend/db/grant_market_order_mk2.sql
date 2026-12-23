@@ -290,9 +290,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS transport_job_market_active ON procurement.tra
 
 -- ---------------------------------------------------------------- 9. ส่วนแบ่งพันธมิตรจังหวัด
 ALTER TABLE provincial.share_rule DROP CONSTRAINT IF EXISTS share_rule_revenue_type_check;
-ALTER TABLE provincial.share_rule ADD CONSTRAINT share_rule_revenue_type_check CHECK (revenue_type IN ('procurement_fee', 'insurance_fee', 'seller_fee', 'transport_fee', 'coop_sale_fee', 'machinery_fee', 'carrier_membership', 'market_fee'));
+ALTER TABLE provincial.share_rule ADD CONSTRAINT share_rule_revenue_type_check CHECK (revenue_type IN ('procurement_fee', 'insurance_fee', 'seller_fee', 'transport_fee', 'coop_sale_fee', 'machinery_fee', 'carrier_membership', 'market_fee', 'booking_fee'));
 ALTER TABLE provincial.statement_line DROP CONSTRAINT IF EXISTS statement_line_revenue_type_check;
-ALTER TABLE provincial.statement_line ADD CONSTRAINT statement_line_revenue_type_check CHECK (revenue_type IS NULL OR revenue_type IN ('procurement_fee', 'insurance_fee', 'seller_fee', 'transport_fee', 'coop_sale_fee', 'machinery_fee', 'carrier_membership', 'market_fee'));
+ALTER TABLE provincial.statement_line ADD CONSTRAINT statement_line_revenue_type_check CHECK (revenue_type IS NULL OR revenue_type IN ('procurement_fee', 'insurance_fee', 'seller_fee', 'transport_fee', 'coop_sale_fee', 'machinery_fee', 'carrier_membership', 'market_fee', 'booking_fee'));
 INSERT INTO provincial.share_rule (revenue_type, share_percent, effective_from, created_by, note)
 SELECT 'market_fee', 0, DATE '2020-01-01', 'migration', 'ค่าเริ่มต้น — ทีมงานตั้งอัตราจริงในหน้าแอดมิน'
  WHERE NOT EXISTS (SELECT 1 FROM provincial.share_rule WHERE revenue_type = 'market_fee' AND agent_org_id IS NULL);

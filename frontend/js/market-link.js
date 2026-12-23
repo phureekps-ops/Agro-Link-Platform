@@ -2,5 +2,5 @@
 (async function marketLink() { // ใช้ API_BASE จาก js/api.js ของพอร์ทัล
   const a = document.querySelector("a[data-market-link]"); if (!a) return; const as = a.dataset.marketLink; let s = null; try { s = JSON.parse(localStorage.getItem(`agrolink_${as}_session`) || "null"); } catch (e) { return; } if (!s || !s.access_token) return;
   const root = new URL("../market.html", document.currentScript.src);
-  try { const r = await fetch(`${API_BASE}/market/status`, { headers: { Authorization: `Bearer ${s.access_token}` } }); if (!r.ok) return; const m = await r.json(); if (!m.open && !m.orders) return; root.searchParams.set("as", as); a.href = root.href + (m.todo ? "#orders" : ""); if (m.todo) a.append(` (${m.todo})`); a.hidden = false; a.style.display = ""; } catch (e) { /* เมนูไม่แสดง */ }
+  try { const r = await fetch(`${API_BASE}/market/status`, { headers: { Authorization: `Bearer ${s.access_token}` } }); if (!r.ok) return; const m = await r.json(); if (!m.open && !m.orders && !m.stays) return; root.searchParams.set("as", as); a.href = root.href + (m.todo ? "#orders" : ""); if (m.todo) a.append(` (${m.todo})`); a.hidden = false; a.style.display = ""; } catch (e) { /* เมนูไม่แสดง */ }
 }());

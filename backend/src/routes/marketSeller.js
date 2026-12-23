@@ -1,5 +1,4 @@
 const express = require('express');
-const crypto = require('crypto');
 
 const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
@@ -8,7 +7,6 @@ const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const { cleanPoint } = require('../lib/roadDistance');
 const { buildXlsx } = require('../lib/xlsx');
 const { readTable } = require('../lib/xlsxRead');
-const nationalIdLib = require('../lib/nationalId');
 const media = require('../lib/media');
 const SP = require('../lib/supplierPlan');
 const MS = require('../lib/marketStaff');
@@ -35,7 +33,7 @@ const router = express.Router();
 router.use(requireAuth, requireOrganization);
 
 const { fail, bad, str, num, text } = M;
-const MAX_BRANCH = 200; const MAX_STAFF = 60; const MAX_ROWS = 500;
+const MAX_BRANCH = 200; const MAX_ROWS = 500;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** พนักงานเห็นสินค้าที่ขายในสาขาของตนเท่านั้น */
 async function productOf(c, me, x, id, { lock = false, edit = false } = {}) {
@@ -58,14 +56,14 @@ const branchOut = (b) => ({ ...b, lat: Number(b.lat), lng: Number(b.lng), provin
 const branchList = async (c, me, x) => (await c.query(
   `SELECT ${BRANCH_COLS}, (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = b.branch_id AND pb.selling AND p.status = 'active') AS products,
           (SELECT count(*)::int FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE s.branch_id = b.branch_id AND m.status = 'Active') AS staff
-     FROM market.branch b WHERE b.org_id = $1 AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
+     FROM market.branch b WHERE b.org_id = $1 AND b.kind = 'shop' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
 
 router.get('/me', read(async (c, me, x, req) => {
   const branches = await branchList(c, me, x);
   const cats = (await c.query(
     `SELECT k.category_code, k.group_code, k.name_th, k.description, k.required_docs, k.serials, s.schema_id, s.revision, s.fields, s.units, s.track_lots, s.track_expiry,
             ARRAY(SELECT b.branch_id FROM market.branch b WHERE b.org_id = $1 AND market.is_open(k.category_code, b.branch_id)) AS open_branches
-       FROM market.category k JOIN market.category_schema s ON s.category_code = k.category_code AND s.status = 'published' ORDER BY k.sort_order, k.name_th`, [me])).rows;
+       FROM market.category k JOIN market.category_schema s ON s.category_code = k.category_code AND s.status = 'published' WHERE k.group_code NOT IN ('stay', 'rental') ORDER BY k.sort_order, k.name_th`, [me])).rows;
   const docs = await M.missingDocs(c, me, Object.keys(M.DOC_TH));
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
@@ -111,45 +109,7 @@ router.put('/branches/:id', write(async (c, me, x, req, b) => {
   return branchOut(r);
 }));
 
-// ------------------------------------------------------------------ ทีม
-async function readTeam(c, me, b) {
-  const role = str(b.role_code); if (!MS.ROLES.includes(role)) bad('role_code');
-  const ids = Array.isArray(b.branch_ids) ? [...new Set(b.branch_ids.map(str))] : []; if (!ids.length || ids.some((i) => !M.isUuid(i))) bad('branch_ids');
-  if ((await c.query('SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1 AND branch_id = ANY($2::uuid[])', [me, ids])).rows[0].n !== ids.length) bad('branch_ids');
-  return { role, ids };
-}
-async function setTeam(c, id, { role, ids }) {
-  await c.query('SELECT identity.set_market_staff_role($1, $2)', [id, role]); await c.query('DELETE FROM market.branch_staff WHERE member_id = $1', [id]);
-  await c.query('INSERT INTO market.branch_staff (member_id, branch_id) SELECT $1, unnest($2::uuid[])', [id, ids]);
-}
-const staffOf = async (c, me, id) => (M.isUuid(id) ? (await c.query(`SELECT m.member_id, m.full_name, m.status FROM identity.organization_member m WHERE m.member_id = $1 AND m.org_id = $2
-   AND EXISTS (SELECT 1 FROM identity.subject_role r WHERE r.subject_type = 'organization_member' AND r.subject_id = m.member_id AND r.role_code LIKE 'market.%') FOR UPDATE`, [id, me])).rows[0] : null) || fail(404, 'staff_not_found');
-router.get('/team', read(async (c, me, x, req) => {
-  needOwner(req);
-  const team = (await c.query(`SELECT m.member_id, m.full_name, m.status, r.role_code, ARRAY(SELECT s.branch_id FROM market.branch_staff s WHERE s.member_id = m.member_id) AS branch_ids FROM identity.organization_member m
-     JOIN identity.subject_role r ON r.subject_type = 'organization_member' AND r.subject_id = m.member_id AND r.role_code LIKE 'market.%' WHERE m.org_id = $1 ORDER BY (m.status = 'Active') DESC, m.created_at`, [me])).rows;
-  await logAccess(c, 'read', 'identity.organization_member', null);
-  return { team: team.map((t) => ({ ...t, role_th: MS.ROLE_TH[t.role_code] })), roles: MS.ROLES.map((r) => ({ role_code: r, role_th: MS.ROLE_TH[r] })), max: MAX_STAFF };
-}));
-router.post('/team', write(async (c, me, x, req, b) => {
-  needOwner(req); const name = text(b.full_name, 'full_name', 3, 120); const nid = str(b.national_id).replace(/\D/g, ''); if (nid.length !== 13) bad('national_id'); const t = await readTeam(c, me, b);
-  await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_team:' || $1::text))`, [me]);
-  if ((await c.query(`SELECT count(DISTINCT s.member_id)::int AS n FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE m.org_id = $1 AND m.status = 'Active'`, [me])).rows[0].n >= MAX_STAFF) fail(409, 'team_limit', { max: MAX_STAFF });
-  if ((await c.query(`SELECT 1 FROM identity.organization_member WHERE org_id = $1 AND national_id_hash = ANY($2::text[]) AND status = 'Active' AND auth_subject_id IS NOT NULL`, [me, nationalIdLib.candidates(nid)])).rowCount) fail(409, 'staff_exists');
-  const h = nationalIdLib.hash(nid); const login = `oidc|staff-${crypto.randomUUID()}`;
-  const id = (await c.query(`INSERT INTO identity.organization_member (org_id, full_name, national_id_hash, role_in_org, auth_subject_id, status) VALUES ($1, $2, $3, 'Staff', $4, 'Active') RETURNING member_id`, [me, name, h.hash, login])).rows[0].member_id;
-  await nationalIdLib.markVersion(c, 'identity.organization_member', id, h.v); await setTeam(c, id, t);
-  await M.log(c, { org: me, subject: 'staff', id, action: 'added', detail: { name, role: t.role }, actor: x.actor });
-  return { member_id: id, login_code: login, role_code: t.role };
-}, 201));
-router.put('/team/:id', write(async (c, me, x, req, b) => {
-  needOwner(req); const s = await staffOf(c, me, req.params.id); if (s.status !== 'Active') fail(409, 'staff_inactive'); const t = await readTeam(c, me, b); await setTeam(c, s.member_id, t);
-  await M.log(c, { org: me, subject: 'staff', id: s.member_id, action: 'updated', detail: { name: s.full_name, role: t.role }, actor: x.actor }); return { ok: true };
-}));
-router.post('/team/:id/deactivate', write(async (c, me, x, req) => {
-  needOwner(req); const s = await staffOf(c, me, req.params.id); await c.query('SELECT identity.deactivate_staff_member($1)', [s.member_id]);
-  await M.log(c, { org: me, subject: 'staff', id: s.member_id, action: 'deactivated', detail: { name: s.full_name }, actor: x.actor }); return { ok: true };
-}));
+require('../lib/marketTeam').mount(router, { kind: 'shop', roles: MS.ROLES, needOwner, read, write });
 
 // ------------------------------------------------------------------ สินค้า
 const specError = (errors) => fail(400, 'invalid_spec', { errors });

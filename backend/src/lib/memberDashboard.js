@@ -19,7 +19,7 @@ const GROUPS = [
   { key: 'transport', th: 'ขนส่ง', codes: ['M10', 'M11'], orgs: ['Logistics', 'TruckService'] },
   { key: 'machinery', th: 'เครื่องจักรกลและโดรน', codes: ['M12', 'M13'], orgs: ['MachineryService', 'TractorService', 'DroneService', 'HarvesterService'] },
   { key: 'finance', th: 'การเงินและประกันภัย', codes: ['M14', 'M15'], orgs: ['Bank', 'Lender', 'SavingsCooperative', 'CreditUnion', 'VillageFund', 'FarmerAidFund', 'InsuranceCompany'] },
-  { key: 'other', th: 'อื่น ๆ', codes: ['M16', 'M17', 'M18'], orgs: [] },
+  { key: 'other', th: 'อื่น ๆ', codes: ['M16', 'M17', 'M18', 'M19'], orgs: ['BookingProvider'] },
 ];
 const SOURCES = { referral: 'ลิงก์แนะนำ / QR', staff: 'เจ้าหน้าที่ช่วยสมัคร', provincial_web: 'เว็บไซต์จังหวัด', main_web: 'เว็บไซต์หลัก', web: 'ฟอร์มสมัครเดิม', legacy: 'มีบัญชีก่อนเปิดระบบสมาชิก' };
 const MONTHS = 6;

@@ -30,14 +30,14 @@
   let tab = "shop"; const go = (h) => { if (window.location.hash === h) route(); else window.location.hash = h; };
   function drawTabs() {
     const n = Object.keys(cart()).length; const T = [["shop", "🛒 สินค้า"], ...(me && (me.tails || tab === "tails") ? [["tails", `🚢 ตู้ที่กำลังมา${me.tails ? `<b>${me.tails}</b>` : ""}`]] : []), ["cart", `🧺 ตะกร้า${n ? `<b>${n}</b>` : ""}`], ["orders", `📄 คำสั่งซื้อ${me && me.todo ? `<b>${me.todo}</b>` : ""}`], ...(me && (me.plans || tab === "plans") ? [["plans", `🔁 ส่งประจำ${me.plans_todo ? `<b>${me.plans_todo}</b>` : ""}`]] : []), ...(me && (me.tanks || tab === "tanks") ? [["tanks", "🫙 ถังและมัดจำ"]] : []), ...(me && (me.rfq_open || me.rfqs || tab === "rfqs") ? [["rfqs", `📋 ขอราคา${me.rfqs_todo ? `<b>${me.rfqs_todo}</b>` : ""}`]] : []), ...(me && (me.units || tab === "units") ? [["units", "🛡️ เครื่องและประกัน"]] : [])];
-    tabs.innerHTML = T.map(([k, t]) => `<button type="button" class="mk-tab${k === tab ? " on" : ""}" data-go="#${k}"${k === tab ? ' aria-current="page"' : ""}>${t}</button>`).join("");
+    tabs.innerHTML = T.map(([k, t]) => `<button type="button" class="mk-tab${k === tab ? " on" : ""}" data-go="#${k}"${k === tab ? ' aria-current="page"' : ""}>${t}</button>`).join("") + (me && me.stays ? '<a class="mk-tab" style="text-decoration:none;color:inherit;" href="stay.html">🏨 จองที่พัก</a>' : "");
   }
 
   // ---------------------------------------------------------------- สินค้า
   const f = { q: "", category: "", province: "" }; let page = 1; let found = [];
   const opts = (rows, sel, first) => `<option value="">${first}</option>${rows.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(t)}</option>`).join("")}`;
   function shop() {
-    if (!me.open) { main.innerHTML = '<div class="empty-state">ตลาดนี้ยังไม่เปิดในพื้นที่ใด ระหว่างนี้ใช้ตลาดสินค้าเดิมในพอร์ทัลได้ตามปกติ</div>'; return; }
+    if (!me.open) { main.innerHTML = `<div class="empty-state">${me.stays ? 'ตอนนี้เปิดให้จองที่พักก่อน ส่วนสินค้ายังไม่เปิดในพื้นที่ใด<div style="margin-top:10px;"><a class="btn btn-primary btn-sm" style="width:auto;display:inline-block;" href="stay.html">จองที่พัก</a></div>' : "ตลาดนี้ยังไม่เปิดในพื้นที่ใด ระหว่างนี้ใช้ตลาดสินค้าเดิมในพอร์ทัลได้ตามปกติ"}</div>`; return; }
     main.innerHTML = `<div class="panel mk-p mk-form"><div class="form-grid" style="margin:0;"><div class="field"><label>ค้นหาสินค้าหรือร้าน</label><input id="mbQ" value="${esc(f.q)}"></div><div class="field"><label>หมวด</label><select id="mbC">${opts(me.categories.map((k) => [k.category_code, k.name_th]), f.category, "ทุกหมวด")}</select></div><div class="field"><label>รับหรือส่งที่จังหวัด</label><select id="mbP">${opts(TH_PROVINCES, f.province, "ทุกจังหวัด")}</select></div></div></div><div id="mbList"><div class="loading-line">กำลังโหลด…</div></div>`; search(true);
   }
   const cmp = (p) => (p.compare && p.compare.length && p.available > 0 ? `<span class="mk-sub">${p.compare.map((c) => `เทียบ${esc(c.unit)}ละ ${baht(c.price)} บาท`).join(" · ")}</span>` : "");

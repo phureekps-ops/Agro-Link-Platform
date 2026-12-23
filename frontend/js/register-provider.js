@@ -94,7 +94,7 @@ const ORG_TYPE_LABEL = {
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
   ProvincialAgent: "พันธมิตรจังหวัด AgroLink",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้",
-  InsuranceCompany: "บริษัทประกันภัย",
+  InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พักและรถเช่า",
 };
 
 // The role_types that share the machinery portal's rate card/routes —
@@ -307,6 +307,7 @@ registerForm.addEventListener("submit", async (e) => {
       SeafoodSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       MeatSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
+      BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
     const portal = PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }

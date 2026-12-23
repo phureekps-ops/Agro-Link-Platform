@@ -221,6 +221,9 @@ app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
 app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales'), require('./routes/marketRounds'), require('./routes/marketTails').router, require('./routes/marketWater').router, require('./routes/marketRfq').seller, require('./routes/marketService').seller); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
 app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer, require('./routes/marketService').buyer); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
+app.use('/stay-host', require('./lib/marketStaff').gate('/stay-host', require('./lib/stayStaff').allowed), require('./routes/stayHost')); // พอร์ทัลผู้ให้บริการที่พัก (grant_market_stay_mk8.sql)
+app.use('/stays', require('./routes/stays')); // ผู้จองที่พัก
+app.use('/admin/market/stays', require('./routes/adminStay')); // อนุมัติที่พัก และเรื่องการจองที่ส่งให้ทีมงานตัดสิน
 app.use('/market-lot', require('./routes/adminMarketQuality').publicLot); // QR บนกล่อง (grant_market_fresh_mk3.sql)
 app.use('/admin/market/quality', require('./routes/adminMarketQuality').router);
 app.use('/market-tech', require('./routes/marketService').tech); // หน้าของช่าง เปิดด้วยลิงก์ส่วนตัว (grant_market_appliance_mk7.sql)
@@ -527,6 +530,7 @@ require('./lib/marketRound').start();
 require('./lib/marketTail').start();
 require('./lib/marketPlan').start();
 require('./lib/marketRfq').start();
+require('./lib/booking').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();

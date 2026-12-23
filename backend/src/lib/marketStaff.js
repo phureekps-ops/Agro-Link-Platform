@@ -15,7 +15,7 @@
 const jwt = require('jsonwebtoken');
 
 const ROLES = ['market.manager', 'market.stock', 'market.qc', 'market.viewer'];
-const ROLE_TH = { 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.qc': 'ผู้ตรวจคุณภาพ', 'market.viewer': 'ดูอย่างเดียว' };
+const ROLE_TH = { 'market.desk': 'พนักงานต้อนรับ', 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.qc': 'ผู้ตรวจคุณภาพ', 'market.viewer': 'ดูอย่างเดียว' };
 const STOCK = [['POST', /^\/lots\/receive$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
   ['POST', /^\/orders\/[^/]+\/(send|restock)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close|takeback)$/],
   ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/ready$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/depart$/],
@@ -37,7 +37,8 @@ function allowed(role, method, path) {
   return method === 'GET' || RULES[role].some(([m, re]) => m === method && re.test(p));
 }
 
-function gate(prefix = '/market-seller') {
+/** allow = ตารางสิทธิ์ของพอร์ทัลนั้น (พอร์ทัลที่พักส่ง lib/stayStaff.js มาแทน) */
+function gate(prefix = '/market-seller', allow = allowed) {
   return async (req, res, next) => {
     const [scheme, token] = (req.get('authorization') || '').split(' ');
     if (scheme !== 'Bearer' || !token) return next();
@@ -55,7 +56,7 @@ function gate(prefix = '/market-seller') {
       });
       if (!m) return res.status(403).json({ error: 'staff_role_not_allowed' });
       if (m.status !== 'Active') return res.status(403).json({ error: 'staff_member_inactive' });
-      if (!allowed(m.role_code, req.method, req.originalUrl.split('?')[0].slice(prefix.length))) return res.status(403).json({ error: 'staff_permission_denied', role_code: m.role_code });
+      if (!allow(m.role_code, req.method, req.originalUrl.split('?')[0].slice(prefix.length))) return res.status(403).json({ error: 'staff_permission_denied', role_code: m.role_code });
       req.resolvedStaff = { memberId: m.member_id, orgId: m.org_id, roleCode: m.role_code, name: m.full_name };
       req.marketBranches = m.branches;
       return next();

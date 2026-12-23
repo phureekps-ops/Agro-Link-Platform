@@ -1,5 +1,5 @@
 /**
- * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 และบริการที่สนใจ (SDS ข้อ 4 และ 9)
+ * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 (SDS ข้อ 4 และ 9) + M19 ผู้ให้บริการที่พักและรถเช่า (ตลาดหลายหมวด ช่วง 8)
  *   org      = ประเภทบัญชีองค์กรที่เปิดให้ (พอร์ทัลเดิม) · 'farmer' = บัญชีเกษตรกร · null = ยังไม่มีพอร์ทัล ทีมงานติดต่อกลับ
  *   who      = ผู้ที่เลือกได้: individual บุคคลธรรมดา · organization นิติบุคคล/สหกรณ์
  *   solo     = เป็นได้เฉพาะประเภทหลักของบัญชีองค์กร ขอเพิ่มภายหลังไม่ได้ (ต้องให้ทีมงานช่วย)
@@ -23,6 +23,7 @@ const BUSINESS = [
   { code: 'M15', th: 'บริษัทประกันภัย', org: 'InsuranceCompany', who: ORG, solo: true },
   { code: 'M16', th: 'ศูนย์รวบรวมน้ำนมดิบ', org: null, who: BOTH },
   { code: 'M17', th: 'ผู้ให้บริการคลังสินค้าและห้องเย็น', org: 'DryingYardService', who: BOTH },
+  { code: 'M19', th: 'ผู้ให้บริการที่พักและรถเช่า', org: 'BookingProvider', who: BOTH },
   { code: 'M18', th: 'ผู้ให้บริการอื่น ๆ', org: null, who: BOTH, note: true },
 ];
 const BY_CODE = new Map(BUSINESS.map((b) => [b.code, b]));
@@ -47,7 +48,7 @@ const PORTAL = {
   InputSupplier: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/dashboard.html' }, Mill: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/dashboard.html' },
   Logistics: { storage_key: 'agrolink_logistics_session', url: 'logistics/dashboard.html' }, MachineryService: { storage_key: 'agrolink_machinery_session', url: 'machinery/dashboard.html' },
   Lender: { storage_key: 'agrolink_lender_session', url: 'lender/dashboard.html' }, InsuranceCompany: { storage_key: 'agrolink_insurance_session', url: 'insurance/dashboard.html' },
-  DryingYardService: { storage_key: 'agrolink_dryingyard_session', url: 'dryingyard/dashboard.html' },
+  DryingYardService: { storage_key: 'agrolink_dryingyard_session', url: 'dryingyard/dashboard.html' }, BookingProvider: { storage_key: 'agrolink_booking_session', url: 'booking/dashboard.html' },
 };
 /** ประเภทองค์กรที่เปิดจากรหัสที่เลือก: ตัวแรก = ประเภทหลัก (solo มาก่อน) */
 function orgTypes(codes) {

@@ -20,6 +20,7 @@ const { fail, bad, str, text } = M;
 const by = (req) => (req.admin ? req.admin.displayName || req.admin.email : 'platform');
 const db = (req, fn, tx) => withSessionContext('platform', req.subject.subjectId, (c) => (tx ? txn(c, () => fn(c)) : fn(c)));
 const save = (fn, code = 200) => wrap((req) => db(req, async (c) => { const r = await fn(c, req, req.body || {}); await logAccess(c, 'write', 'market', null); return r; }, true), code);
+const BOOKED = ['stay', 'rental']; // หมวดที่จองเป็นคืนหรือเป็นวัน ไม่ใช้แบบฟอร์มสินค้า — ตรวจเอกสารรายแห่งแทน (routes/adminStay.js)
 const DOCS = Object.keys(M.DOC_TH); const CARGO = ['chicken', 'pork', 'seafood', 'vegetable_fruit', 'frozen', 'rice_produce', 'fertilizer_input', 'drinking_water', 'ice', 'building', 'other'];
 
 const catOf = async (c, code, lock = '') => (await c.query(`SELECT * FROM market.category WHERE category_code = $1 ${lock}`, [str(code)])).rows[0] || fail(404, 'category_not_found');
@@ -29,11 +30,12 @@ async function overview(c) {
               'products', (SELECT count(*) FROM market.product p WHERE p.schema_id = s.schema_id AND p.status <> 'archived')) ORDER BY s.revision DESC) FROM market.category_schema s WHERE s.category_code = k.category_code) AS forms,
             (SELECT count(*)::int FROM market.product p WHERE p.category_code = k.category_code AND p.status = 'active') AS active_products,
             (SELECT count(DISTINCT p.org_id)::int FROM market.product p WHERE p.category_code = k.category_code AND p.status = 'active') AS sellers,
-            (SELECT count(*)::int FROM market.branch b WHERE b.status = 'active' AND market.is_open(k.category_code, b.branch_id)) AS open_branches
+            (SELECT count(*)::int FROM market.stay_place p WHERE p.category_code = k.category_code AND p.status = 'approved') AS places,
+            (SELECT count(*)::int FROM market.branch b WHERE b.status = 'active' AND b.kind = CASE WHEN k.group_code IN ('stay', 'rental') THEN k.group_code ELSE 'shop' END AND market.is_open(k.category_code, b.branch_id)) AS open_branches
        FROM market.category k ORDER BY k.sort_order, k.name_th`)).rows;
   const sw = (await c.query(`SELECT s.switch_id, s.category_code, s.province_code, s.branch_id, b.name AS branch_name, b.province_code AS branch_province, o.org_name, s.enabled, s.note, s.updated_by, s.updated_at FROM market.switch s
      LEFT JOIN market.branch b USING (branch_id) LEFT JOIN identity.organization o ON o.org_id = b.org_id ORDER BY (s.branch_id IS NOT NULL), s.province_code NULLS FIRST, b.name`)).rows;
-  const n = (await c.query(`SELECT (SELECT count(*)::int FROM market.branch WHERE status = 'active') AS branches, (SELECT count(DISTINCT org_id)::int FROM market.branch WHERE status <> 'closed') AS sellers, (SELECT count(*)::int FROM market.product WHERE status = 'active') AS products`)).rows[0];
+  const n = (await c.query(`SELECT (SELECT count(*)::int FROM market.branch WHERE status = 'active' AND kind = 'shop') AS branches, (SELECT count(DISTINCT org_id)::int FROM market.branch WHERE status <> 'closed' AND kind = 'shop') AS sellers, (SELECT count(*)::int FROM market.product WHERE status = 'active') AS products`)).rows[0];
   return { groups: M.GROUPS, docs: M.DOC_TH, cargo: CARGO, totals: n, switches: sw.map((s) => ({ ...s, province: TH_PROVINCE_NAME[s.province_code || s.branch_province] || null })), categories: cats.map((k) => ({ ...k, forms: k.forms || [] })) };
 }
 router.get('/', wrap((req) => db(req, overview)));
@@ -50,7 +52,7 @@ router.post('/categories', save(async (c, req, b) => {
   await M.log(c, { subject: 'category', id: code, action: 'created', actor: by(req) }); return overview(c);
 }, 201));
 router.put('/categories/:code', save(async (c, req, b) => {
-  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat({ serials: k.serials, ...b }); if (v[7] !== k.serials && (await c.query(`SELECT 1 FROM market.product WHERE category_code = $1 AND status <> 'archived' LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use');
+  const k = await catOf(c, req.params.code, 'FOR UPDATE'); const v = readCat({ serials: k.serials, ...b }); if (v[0] !== k.group_code && (BOOKED.includes(v[0]) || BOOKED.includes(k.group_code)) && (await c.query(`SELECT 1 FROM market.stay_place WHERE category_code = $1 UNION ALL SELECT 1 FROM market.product WHERE category_code = $1 LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use'); if (v[7] !== k.serials && (await c.query(`SELECT 1 FROM market.product WHERE category_code = $1 AND status <> 'archived' LIMIT 1`, [k.category_code])).rowCount) fail(409, 'category_in_use');
   await c.query('UPDATE market.category SET group_code = $2, name_th = $3, description = $4, required_docs = $5, cargo_type = $6, sort_order = $7, max_hours = $8, serials = $9, updated_at = now() WHERE category_code = $1', [k.category_code, ...v]);
   await M.log(c, { subject: 'category', id: k.category_code, action: 'updated', detail: { required_docs: v[3] }, actor: by(req) }); return overview(c);
 }));
@@ -76,7 +78,7 @@ router.put('/switches', save(async (c, req, b) => {
   const k = await catOf(c, b.category_code, 'FOR UPDATE'); const province = str(b.province_code) || null; const branch = str(b.branch_id) || null; if (province && !TH_PROVINCE_NAME[province]) bad('province_code'); if (province && branch) bad('branch_id');
   if (branch && !(M.isUuid(branch) && (await c.query('SELECT 1 FROM market.branch WHERE branch_id = $1', [branch])).rowCount)) fail(404, 'branch_not_found');
   if (![true, false, null].includes(b.enabled)) bad('enabled'); const note = text(b.note, 'note', 0, 300);
-  if (b.enabled === true && !(await c.query(`SELECT 1 FROM market.category_schema WHERE category_code = $1 AND status = 'published'`, [k.category_code])).rowCount) fail(409, 'no_published_form');
+  if (b.enabled === true && !BOOKED.includes(k.group_code) && !(await c.query(`SELECT 1 FROM market.category_schema WHERE category_code = $1 AND status = 'published'`, [k.category_code])).rowCount) fail(409, 'no_published_form');
   if (b.enabled === null) await c.query('DELETE FROM market.switch WHERE category_code = $1 AND province_code IS NOT DISTINCT FROM $2 AND branch_id IS NOT DISTINCT FROM $3', [k.category_code, province, branch]);
   else await c.query(`INSERT INTO market.switch (category_code, province_code, branch_id, enabled, note, updated_by) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (category_code, COALESCE(province_code, ''), COALESCE(branch_id, '00000000-0000-0000-0000-000000000000'::uuid)) DO UPDATE SET enabled = EXCLUDED.enabled, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by, updated_at = now()`, [k.category_code, province, branch, b.enabled, note, by(req)]);
