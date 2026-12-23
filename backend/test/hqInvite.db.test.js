@@ -6,6 +6,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -59,7 +60,7 @@ test('ลิงก์ของส่วนกลาง', { skip: SKIP }, async (
   await t.test('มอบเขตภายหลัง: ลิงก์ยังใช้ได้ สมาชิกย้ายไปพันธมิตร · สองฝ่ายแก้ลิงก์ของกันไม่ได้', async () => {
     const A = crypto.randomUUID(); await q(`INSERT INTO identity.organization (org_id, org_type, org_name, tax_id, kyb_status, region_code) VALUES ($1, 'ProvincialAgent', $2, $3, 'Verified', $4)`, [A, `พันธมิตรพังงา ${tag}`, `T${crypto.randomBytes(8).toString('hex')}`, ISO]);
     await q(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'org.admin')`, [A]); await q(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, 'ProvincialAgent', 'Verified') ON CONFLICT DO NOTHING`, [A]); const tok = jwt.sign({ subjectType: 'organization', subjectId: A }, SECRET);
-    await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: PROV, agent_org_id: A, status: 'pilot', starts_on: '2026-01-01' }, 201);
+    await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: PROV, agent_org_id: A, status: 'pilot', starts_on: '2026-01-01' }), 201);
     assert.equal((await call(null, 'GET', `/membership/referral/${inv.code}`)).valid, true);
     assert.ok((await call(tok, 'GET', `/agent/followups?province=${PROV}&stage=all`)).members.some((m) => m.member_id === member));
     const d = await call(tok, 'GET', `/agent/invites?province=${PROV}`); assert.ok(!d.invites.some((x) => x.invite_id === inv.invite_id) && !d.kinds.some((k) => k.code === 'CENTRAL'));

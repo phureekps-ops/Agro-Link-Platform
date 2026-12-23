@@ -9,6 +9,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -100,7 +101,7 @@ test('ประกันภัย: แบบประกัน → ยื่น 
   await db.query(`UPDATE provincial.territory SET status = 'ended', ended_at = starts_on::timestamp AT TIME ZONE 'Asia/Bangkok', ends_on = starts_on
                    WHERE province_code = 'TAK' AND (status <> 'ended' OR ended_at > starts_on::timestamp AT TIME ZONE 'Asia/Bangkok')`);
   const month = bkkDay().slice(0, 7);
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: 'TAK', agent_org_id: A.id, status: 'active', starts_on: `${month}-01` }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: 'TAK', agent_org_id: A.id, status: 'active', starts_on: `${month}-01` }), 201);
   await call(ADMIN, 'POST', '/admin/provincial/share-rules', { revenue_type: 'insurance_fee', share_percent: 10, effective_from: month, agent_org_id: A.id, note: 'ทดสอบประกัน' }, 201);
   const insGroup = async () => (await call(A.tok, 'GET', '/agent/revenue')).preview.groups.find((x) => x.revenue_type === 'insurance_fee') || { count: 0, base_amount: 0, share_amount: 0 };
   const g0 = await insGroup();

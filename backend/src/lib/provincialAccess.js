@@ -23,10 +23,11 @@ const STAFF_ROLES = ['agent.manager', 'agent.sales', 'agent.finance', 'agent.vie
  * advisor_view   ที่ปรึกษาธุรกิจจังหวัด: รายชื่อ สมาชิกที่แนะนำ และยอดเงิน (lib/provincialAdvisor.js)
  * advisor_manage แต่งตั้ง กำหนดอัตรา ระงับ ให้พ้นตำแหน่ง — เฉพาะเจ้าของบัญชี
  * advisor_pay    ตรวจเอกสารและบันทึกการจ่ายที่ปรึกษา
+ * contract   อ่าน กรอก และส่งสัญญาแต่งตั้งตัวแทนจังหวัด — เฉพาะเจ้าของบัญชี
  * export     ขอและดาวน์โหลดไฟล์รายชื่อสมาชิกที่ส่วนกลางอนุมัติ
  */
 const PERMS = {
-  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export', 'advisor_view', 'advisor_manage', 'advisor_pay'],
+  owner: ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export', 'advisor_view', 'advisor_manage', 'advisor_pay', 'contract'],
   'agent.manager': ['view', 'invite', 'invite_all', 'page', 'revenue', 'team', 'lead_own', 'lead_view', 'lead_all', 'export', 'advisor_view', 'advisor_pay'],
   'agent.sales': ['view', 'invite', 'lead_own'],
   'agent.finance': ['revenue', 'advisor_view', 'advisor_pay'],

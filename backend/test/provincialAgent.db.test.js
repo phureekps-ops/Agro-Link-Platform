@@ -9,6 +9,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -83,8 +84,10 @@ test('ตัวแทนจังหวัด ระยะ 1: มอบเขต
   await call(A.tok, 'GET', '/admin/provincial/provinces', undefined, 403);
 
   // ---- 2) ส่วนกลางมอบเขต: 1 จังหวัด 1 ราย · 1 รายหลายจังหวัด · ต้องผ่าน KYB + บทบาท
-  const assign = (agent, province, expect = 201, extra = {}) => call(ADMIN, 'POST', '/admin/provincial/territories',
-    { province_code: province, agent_org_id: agent.id, status: 'pilot', starts_on: today, contract_no: `AG-${tag}`, ...extra }, expect);
+  const assign = async (agent, province, expect = 201, extra = {}) => {
+    const body = { province_code: province, agent_org_id: agent.id, status: 'pilot', starts_on: today, contract_no: `AG-${tag}-${crypto.randomBytes(2).toString('hex')}`, ...extra };
+    return call(ADMIN, 'POST', '/admin/provincial/territories', expect === 201 ? await signed(body) : body, expect);
+  };
   const tKK = (await assign(A, KK)).territory;
   assert.equal((await assign(B, KK, 409)).error, 'province_taken');
   assert.equal((await assign(P, 'MAHA_SARAKHAM', 409)).error, 'agent_not_verified');

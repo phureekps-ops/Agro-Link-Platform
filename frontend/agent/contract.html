@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>AgroLink — สัญญาแต่งตั้งตัวแทนจังหวัด</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+  /* หน้าสัญญา: เปิดได้เฉพาะผู้ผ่านการคัดเลือก (backend /agent/contracts · grant_provincial_contract_ct1.sql) */
+  body { background:#f5f7f4; }
+  .ct { max-width:860px; margin:0 auto; padding:20px 16px 60px; box-sizing:border-box; }
+  .ct h1 { font-size:22px; line-height:1.45; margin:0 0 4px; color:#14532d; }
+  .ct .sub { font-size:14.5px; line-height:1.7; color:#4a5a50; }
+  .ct-note { background:#fff7e0; border:1px solid #e3b84a; border-radius:10px; padding:12px 14px; margin:14px 0; font-size:15px; line-height:1.7; }
+  .ct-ok { background:#e9f6ed; border-color:#8cc79f; }
+  .ct-steps { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:18px 0 14px; }
+  .ct-steps button { font:inherit; font-size:14.5px; line-height:1.4; padding:10px 8px; border:1px solid #cfdcd3; border-radius:10px; background:#fff; color:#24402d; cursor:pointer; text-align:center; }
+  .ct-steps button[aria-current=step] { background:#14532d; border-color:#14532d; color:#fff; font-weight:700; }
+  .ct-steps .done::before { content:"✓ "; }
+  .ct-card { background:#fff; border:1px solid #dde5df; border-radius:12px; padding:22px 24px; }
+  .ct-card h2.st { font-size:18px; margin:0 0 6px; }
+  .ct-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap:14px 18px; margin:14px 0; }
+  .ct-form label { display:block; font-size:14.5px; margin-bottom:4px; }
+  .ct-form input { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #b9c7be; border-radius:8px; font:inherit; font-size:16px; }
+  .ct-form input[aria-invalid=true] { border-color:#b42318; }
+  .ct-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px; }
+  .ct-list { margin:8px 0 0; padding-left:24px; line-height:1.85; font-size:15.5px; }
+  .ct-files { list-style:none; margin:12px 0; padding:0; }
+  .ct-files li { display:flex; gap:10px; justify-content:space-between; align-items:center; padding:9px 0; border-top:1px solid #e8eeea; font-size:15px; }
+  .ct-files .nm { overflow-wrap:anywhere; min-width:0; }
+  .ct-files button { font:inherit; font-size:14.5px; background:none; border:0; padding:6px 2px; color:#15603a; text-decoration:underline; cursor:pointer; white-space:nowrap; }
+  .ct-ack { display:flex; gap:10px; align-items:flex-start; font-size:15.5px; line-height:1.6; margin-top:14px; }
+  .ct-ack input { width:20px; height:20px; flex:none; margin-top:3px; }
+  .ct-err { color:#b42318; font-size:15px; min-height:22px; margin-top:10px; }
+  .ct-code { font-family:ui-monospace, Consolas, monospace; font-size:17px; font-weight:700; letter-spacing:1px; }
+  .ct-end { margin-top:26px; font-size:14.5px; color:#4a5a50; }
+  .ct-end textarea { width:100%; box-sizing:border-box; font:inherit; padding:9px 11px; border:1px solid #b9c7be; border-radius:8px; margin:8px 0; }
+  .ct-codeline { margin-top:28px; font-size:13px; }
+  .app-header .logout-btn { text-decoration:none; }
+  @media (max-width:560px) { .ct-steps { grid-template-columns:repeat(2, 1fr); } .ct-card { padding:18px 16px; } }
+  #print { display:none; }
+  @media print { body { background:#fff; } body > *:not(#print) { display:none !important; } #print { display:block; } }
+</style>
+</head>
+<body>
+  <header class="app-header"><div class="brand"><span>สัญญาแต่งตั้งตัวแทนจังหวัด</span></div><div class="who"><a class="logout-btn" href="dashboard.html">กลับพอร์ทัล</a></div></header>
+  <main class="ct" id="ct"><div class="loading-line">กำลังโหลด…</div></main>
+  <div id="print" class="cd"></div>
+  <script src="js/api.js"></script>
+  <script src="../js/contract-doc.js"></script>
+  <script src="js/contract.js"></script>
+</body>
+</html>

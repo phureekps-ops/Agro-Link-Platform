@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -93,7 +94,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
   await db.query(`INSERT INTO identity.organization (org_id, org_type, org_name, tax_id, kyb_status, region_code) VALUES ($1, 'ProvincialAgent', $2, $3, 'Verified', 'TH-51')`, [aid, `ตัวแทนลำพูน ${tag}`, taxId()]);
   await db.query(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'org.admin')`, [aid]);
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, 'ProvincialAgent', 'Verified')`, [aid]);
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: 'LAMPHUN', agent_org_id: aid, status: 'active', starts_on: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: 'LAMPHUN', agent_org_id: aid, status: 'active', starts_on: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) }), 201);
   const AT = jwt.sign({ subjectType: 'organization', subjectId: aid }, JWT_SECRET);
   const mem = (await call(AT, 'GET', `/agent/members?province=LAMPHUN&q=${encodeURIComponent(`ทดสอบ ${tag}`)}`)).members;
   assert.deepEqual(mem.map((m) => m.org_type_th).sort(), Object.values(TYPES).sort());

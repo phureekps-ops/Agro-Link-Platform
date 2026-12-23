@@ -333,6 +333,9 @@ const provincialAdvisor = require('./routes/provincialAdvisor'); // ที่ป
 app.use('/membership/advisor', provincialAdvisor.member);
 app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);
+const provincialContract = require('./routes/provincialContract'); // สัญญาแต่งตั้งตัวแทนจังหวัด (grant_provincial_contract_ct1.sql)
+app.use('/agent', provincialContract.agent);
+app.use('/admin', provincialContract.admin);
 app.use('/membership', membership.member);
 app.use('/admin', membership.admin);
 // ช่วง 3: ส่งต่อและติดตามสมาชิกใหม่ — พันธมิตรจังหวัดและคิวส่วนกลาง (grant_national_member_m3.sql)

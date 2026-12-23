@@ -6,12 +6,14 @@ const PV = require('../lib/provincial');
 const PS = require('../lib/provincialShare');
 const SP = require('../lib/sharePolicy');
 const PK = require('../lib/provincialKpi');
+const K = require('../lib/provincialContract');
 
 /**
  * ส่วนกลาง: ตัวแทนจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /admin
  *   GET  /admin/provincial/provinces                 77 จังหวัด + ตัวแทน/สถานะเขต + จำนวนองค์กร/เกษตรกร + สถานะหน้าเว็บ
  *   GET  /admin/provincial/agents                    องค์กรตัวแทน (ผ่าน KYB + บทบาทอนุมัติ) + จังหวัดที่ถืออยู่
  *   POST /admin/provincial/territories               { province_code, agent_org_id, status: pilot|active, starts_on, ends_on?, contract_no?, note? }
+ *        รัน grant_provincial_contract_ct1.sql แล้ว = ต้องมีสัญญาที่ลงนามครบก่อน และใช้วันเริ่ม วันสิ้นสุด เลขที่สัญญาจากสัญญา
  *   POST /admin/provincial/territories/:id/status    { status: active|suspended|ended|pilot, note? }
  *   GET  /admin/provincial/pages?status=pending      หน้าเว็บจังหวัดที่รอตรวจ (ร่าง + ฉบับเผยแพร่)
  *   POST /admin/provincial/pages/:province/approve · /reject { note }
@@ -95,17 +97,19 @@ router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, asyn
   if (!UUID_RE.test(agentId)) fail(400, 'invalid_input', { field: 'agent_org_id' });
   const status = PV.str(b.status) || 'pilot';
   if (!['pilot', 'active'].includes(status)) fail(400, 'invalid_input', { field: 'status' });
-  const starts = PV.str(b.starts_on);
-  if (!DATE_RE.test(starts)) fail(400, 'invalid_input', { field: 'starts_on' });
-  const ends = PV.str(b.ends_on) || null;
-  if (ends && (!DATE_RE.test(ends) || ends < starts)) fail(400, 'invalid_input', { field: 'ends_on' });
-  const contract = PV.str(b.contract_no).slice(0, 60) || null;
-  const note = PV.str(b.note).slice(0, 500) || null;
   const ok = (await c.query(
     `SELECT 1 FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id AND r.role_type = 'ProvincialAgent' AND r.status = 'Verified'
       WHERE o.org_id = $1 AND o.kyb_status = 'Verified'`, [agentId],
   )).rows[0];
   if (!ok) fail(409, 'agent_not_verified');
+  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended'`, [p.province_code])).rows[0]) fail(409, 'province_taken');
+  const deal = await K.signedFor(c, p.province_code, agentId);
+  const starts = deal ? deal.starts_on : PV.str(b.starts_on);
+  if (!DATE_RE.test(starts)) fail(400, 'invalid_input', { field: 'starts_on' });
+  const ends = deal ? deal.ends_on : PV.str(b.ends_on) || null;
+  if (ends && (!DATE_RE.test(ends) || ends < starts)) fail(400, 'invalid_input', { field: 'ends_on' });
+  const contract = deal ? deal.contract_no : PV.str(b.contract_no).slice(0, 60) || null;
+  const note = PV.str(b.note).slice(0, 500) || null;
   let t;
   try {
     t = (await c.query(
@@ -117,6 +121,7 @@ router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, asyn
     throw err;
   }
   await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [t.territory_id, status, note || 'มอบเขต', by(req)]);
+  if (deal) await K.useFor(c, deal.contract_id, t.territory_id, by(req));
   await PV.defaultInvite(c, agentId, p.province_code, by(req));
   await logAccess(c, 'write', 'provincial.territory', t.territory_id);
   return { territory: t };

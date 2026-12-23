@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -84,7 +85,7 @@ test('ตัวแทนจังหวัด ระยะ 4: ขอเปลี
   const A = await org('ProvincialAgent', 'ตัวแทนแพร่', 'TH-54');
   const B = await org('ProvincialAgent', 'ตัวแทนสุโขทัย', 'TH-64');
   for (const [ag, pv] of [[A, PR], [B, SK]]) {
-    await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: pv, agent_org_id: ag.id, status: 'active', starts_on: `${M0}-01` }, 201);
+    await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: pv, agent_org_id: ag.id, status: 'active', starts_on: `${M0}-01` }), 201);
     await call(ADMIN, 'POST', '/admin/provincial/share-rules', { revenue_type: 'seller_fee', share_percent: 10, effective_from: M0, agent_org_id: ag.id }, 201);
   }
   const S = await org('Mill', 'โรงสีเด่นชัย', 'TH-54');

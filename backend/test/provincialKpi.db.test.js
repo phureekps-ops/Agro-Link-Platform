@@ -8,6 +8,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -86,7 +87,7 @@ test('ตัวแทนจังหวัด ระยะ 3 ส่วนที�
   const before = (await kpiRow()).actual;
 
   const A = await org('ProvincialAgent', 'ตัวแทนอุตรดิตถ์', 'TH-53');
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: UT, agent_org_id: A.id, status: 'active', starts_on: today }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: UT, agent_org_id: A.id, status: 'active', starts_on: today }), 201);
   const S1 = await org('Mill', 'โรงสีลับแล', 'TH-53');
   const B1 = await org('Buyer', 'ร้านอาหารพิชัย', 'TH-53');
   // ธุรกรรมจำลอง: คำสั่งซื้อส่งมอบแล้ว (ผู้ขาย S1 → ผู้ซื้อ B1) + ค่าธรรมเนียมที่ชำระแล้วของ S1

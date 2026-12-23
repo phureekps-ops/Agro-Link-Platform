@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -43,7 +44,7 @@ test('ช่วง 8: ศูนย์บัญชาการและควา�
   await q(`UPDATE provincial.territory SET status = 'ended', ended_at = now() WHERE province_code = ANY($1) AND status <> 'ended'`, [P.map((x) => x.province_code)]);
   await q(`UPDATE membership.member SET region_code = 'TH-10' WHERE region_code = ANY($1)`, [P.map((x) => x.iso_code)]); // สมาชิกจากการรันครั้งก่อน
   const agent = await mkOrg('ProvincialAgent', 'พันธมิตรทดสอบส่งออก', IN.iso_code);
-  const terr = (await call(own.tok, 'POST', '/admin/provincial/territories', { province_code: IN.province_code, agent_org_id: agent.id, status: 'active', starts_on: '2026-01-01' }, 201)).territory;
+  const terr = (await call(own.tok, 'POST', '/admin/provincial/territories', await signed({ province_code: IN.province_code, agent_org_id: agent.id, status: 'active', starts_on: '2026-01-01' }), 201)).territory;
   const mkMember = async (name, region, consents, phone) => { const id = (await q('SELECT membership.create_member($1,$2,$3,NULL,$4,$5,NULL,NULL) AS id', ['individual', `${name} ${tag}`, region, 'main_web', phone]))[0].id; for (const [k, v] of Object.entries(consents)) await q(`INSERT INTO membership.consent (member_id, purpose, version, granted, channel, given_by) SELECT $1, purpose, version, $3, 'signup', 't' FROM membership.consent_purpose WHERE purpose = $2`, [id, k, v]); return id; }; // eslint-disable-line no-await-in-loop
   const ph = () => `+668${crypto.randomInt(1e7, 9.9e7)}`;
   const p1 = ph(); const yes = await mkMember('สมยศยินยอม', IN.iso_code, { partner_contact: true, news: false }, p1); await mkMember('สมหญิงข่าว', IN.iso_code, { partner_contact: true, news: true }, ph());

@@ -6,6 +6,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -58,7 +59,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
   await db.query(`INSERT INTO identity.organization (org_id, org_type, org_name, tax_id, kyb_status, region_code) VALUES ($1, 'ProvincialAgent', $2, $3, 'Verified', 'TH-81')`, [id, `ตัวแทนกระบี่ ${tag}`, `T${Date.now()}`.slice(0, 15)]);
   await db.query(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'org.admin')`, [id]);
   await db.query(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, 'ProvincialAgent', 'Verified')`, [id]);
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: KB, agent_org_id: id, status: 'active', starts_on: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: KB, agent_org_id: id, status: 'active', starts_on: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) }), 201);
   const AT = jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET);
 
   // ---- 1) ยังไม่เปิด = ใช้หน้าแบบ path

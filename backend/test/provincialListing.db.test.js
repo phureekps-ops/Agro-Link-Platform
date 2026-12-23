@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -65,7 +66,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
   await db.query(`UPDATE provincial.page SET published = NULL, draft = '{}'::jsonb, status = 'draft' WHERE province_code = $1`, [LP]);
   const A = await org('ProvincialAgent', 'ตัวแทนลำพูน', 'TH-51');
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: LP, agent_org_id: A.id, status: 'active', starts_on: today }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: LP, agent_org_id: A.id, status: 'active', starts_on: today }), 201);
   const O1 = await org('Mill', 'โรงสีป่าซาง', 'TH-51');
   const O2 = await org('Buyer', 'ร้านลำไยอบแห้ง', 'TH-51');
   const O3 = await org('Mill', 'โรงสีเชียงใหม่', 'TH-50');

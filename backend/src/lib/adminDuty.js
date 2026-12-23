@@ -29,6 +29,7 @@ const RULES = [
   ...R(['/admin/retention', '/admin/access-review', '/admin/restore-drills', '/admin/acceptance'], ['privacy'], { personal: true }),
   // ส่วนแบ่งพันธมิตร = การเงิน (อยู่ใต้ /admin/provincial)
   ...R(['/admin/provincial/share-rules', '/admin/provincial/share-policies', '/admin/provincial/share-simulate', '/admin/provincial/statements'], ['finance']),
+  ...R(['/admin/provincial/contract-form'], ['owner'], { read: ['members'] }), ...R(['/admin/provincial/contracts'], ['members'], { personal: true }),
   ...R(['/admin/provincial/advisor-cap'], ['finance'], { read: ['finance', 'members'] }), ...R(['/admin/provincial/advisors'], ['members'], { read: ['members', 'finance'], personal: true }),
   ...R(['/admin/provincial/agents', '/admin/provincial/provinces', '/admin/provincial/kpi'], ['members'], { read: ANY }), ...R(['/admin/provincial'], ['members']),
   // สมาชิก

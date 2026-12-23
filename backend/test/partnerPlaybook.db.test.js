@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -69,7 +70,7 @@ test('คู่มือ 90 วัน: อ่าน → เช็กลิสต
   await db.query(`UPDATE provincial.territory SET status = 'ended', ended_at = now(), ends_on = GREATEST(starts_on, current_date) WHERE province_code = $1 AND status <> 'ended'`, [PY]);
   const A = await org('ProvincialAgent', 'ตัวแทนพะเยา', 'TH-56');
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: PY, agent_org_id: A.id, status: 'active', starts_on: today }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: PY, agent_org_id: A.id, status: 'active', starts_on: today }), 201);
 
 
   const staff = async (name, role) => { const r = await call(A.tok, 'POST', '/agent/team', { full_name: name, national_id: nid(), role_code: role }, 201);
@@ -141,7 +142,7 @@ test('คู่มือ 90 วัน: อ่าน → เช็กลิสต
   // ---- 6) เปลี่ยนพันธมิตร = เริ่มเช็กลิสต์ใหม่ ไม่เห็นของรายเดิม
   await db.query(`UPDATE provincial.territory SET status = 'ended', ended_at = now(), ends_on = GREATEST(starts_on, current_date) WHERE province_code = $1 AND status <> 'ended'`, [PY]);
   const B = await org('ProvincialAgent', 'พันธมิตรใหม่', 'TH-56');
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: PY, agent_org_id: B.id, status: 'active', starts_on: today }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: PY, agent_org_id: B.id, status: 'active', starts_on: today }), 201);
   assert.deepEqual([(await call(B.tok, 'GET', P)).progress.checks.length, (await call(B.tok, 'GET', P)).progress.started_on], [0, null]);
   await call(A.tok, 'GET', P, undefined, 404);
 });

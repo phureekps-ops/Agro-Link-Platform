@@ -7,6 +7,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -62,7 +63,7 @@ test('ส่วนแบ่งสองฝั่ง', { skip: SKIP }, async (t) 
   await q(`UPDATE provincial.territory SET status = 'ended', ended_at = starts_on::timestamp AT TIME ZONE 'Asia/Bangkok', ends_on = starts_on WHERE province_code = ANY($1)`, [[PTN, YLA, NWT]]);
   const A = await org('ProvincialAgent', 'พันธมิตรปัตตานี', 'TH-94');
   const B = await org('ProvincialAgent', 'พันธมิตรยะลา', 'TH-95');
-  for (const [p, a] of [[PTN, A], [YLA, B]]) await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: p, agent_org_id: a.id, status: 'active', starts_on: `${month(-2)}-01` }, 201);
+  for (const [p, a] of [[PTN, A], [YLA, B]]) await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: p, agent_org_id: a.id, status: 'active', starts_on: `${month(-2)}-01` }), 201);
   const SELL = await org('Cooperative', 'สหกรณ์ผู้ขาย', 'TH-94');
   const BUY = await org('Buyer', 'โรงสีผู้ซื้อ', 'TH-95');
   const BUY_FAR = await org('Buyer', 'ผู้ซื้อนราธิวาส', 'TH-96'); // จังหวัดที่ไม่มีพันธมิตร

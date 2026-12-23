@@ -9,7 +9,7 @@
     suspended: [["active", "เปิดคืน"], ["ended", "สิ้นสุด"]] };
   const PAGE = { draft: "ร่าง", pending: "รอตรวจ", published: "เผยแพร่", rejected: "ตีกลับ" };
   const ERR = { province_taken: "จังหวัดนี้มี CEO แล้ว — สิ้นสุดเขตเดิมก่อน", agent_not_verified: "CEO จังหวัดยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
-    invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
+    invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", contract_required: "ต้องลงนามสัญญาให้ครบก่อนจึงมอบเขตได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
   const FIELD = { province_code: "จังหวัด", agent_org_id: "CEO จังหวัด", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
   const num = (v) => Number(v || 0).toLocaleString("th-TH");
@@ -25,6 +25,10 @@
         AgroLinkAdminAPI.get("/admin/provincial/agents"),
         AgroLinkAdminAPI.get("/admin/provincial/pages?status=pending"),
       ]);
+      // รัน grant_provincial_contract_ct1.sql แล้ว: มอบเขตได้เฉพาะผู้ที่ลงนามสัญญาครบ (js/provincial-contracts.js)
+      const ct = await AgroLinkAdminAPI.get("/admin/provincial/contracts").catch(() => null);
+      const deals = ct && ct.ready ? ct.contracts.filter((k) => ["offered", "submitted"].includes(k.status) || (k.status === "signed" && !k.territory_id)) : null;
+      const deal = (p) => deals.find((k) => k.province_code === p.province_code);
       const ready = ag.agents.filter((a) => a.ready);
       const assigned = pv.provinces.filter((p) => p.territory_id);
       const rows = pv.provinces.filter((p) => (filter === "open" ? p.territory_id : filter === "none" ? !p.territory_id : true));
@@ -62,16 +66,17 @@
             <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}</td>
             <td>${p.territory_id
     ? `<select data-next="${p.territory_id}" style="max-width:130px;"><option value="">เปลี่ยนสถานะ…</option>${NEXT[p.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`
-    : `<button type="button" class="btn btn-ghost btn-sm" data-assign="${p.province_code}">มอบเขต</button>`}</td></tr>
+    : deals && !deal(p) ? `<button type="button" class="btn btn-ghost btn-sm" data-pick="${p.province_code}">คัดเลือกผู้สมัคร</button>` : deals && deal(p).status !== "signed" ? '<span class="muted">รอลงนามสัญญา</span>'
+      : `<button type="button" class="btn btn-ghost btn-sm" data-assign="${p.province_code}">มอบเขต</button>`}</td></tr>
             <tr data-form="${p.province_code}" style="display:none;"><td colspan="7" style="padding:8px 6px 14px;"><div class="form-grid">
-              <div class="field"><label>CEO จังหวัด</label><select data-f="agent_org_id"><option value="">— เลือก CEO จังหวัด —</option>${ready.map((a) => `<option value="${a.org_id}">${escapeHtml(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>
+              ${deals ? `<input type="hidden" data-f="agent_org_id" value="${deal(p) ? deal(p).agent_org_id : ""}"><div class="field" style="grid-column:1/-1;">มอบเขตให้ <strong>${escapeHtml(deal(p) ? deal(p).agent_name : "")}</strong> ตามสัญญา ${escapeHtml(deal(p) ? deal(p).contract_no : "")} ตั้งแต่ ${escapeHtml(deal(p) ? deal(p).starts_on : "")} ถึง ${escapeHtml(deal(p) ? deal(p).ends_on : "")}</div>` : `<div class="field"><label>CEO จังหวัด</label><select data-f="agent_org_id"><option value="">— เลือก CEO จังหวัด —</option>${ready.map((a) => `<option value="${a.org_id}">${escapeHtml(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>`}
               <div class="field"><label>สถานะเริ่มต้น</label><select data-f="status"><option value="pilot">นำร่อง</option><option value="active">ใช้งาน</option></select></div>
-              <div class="field"><label>วันเริ่ม</label><input type="date" data-f="starts_on" value="${today()}"></div>
+              ${deals ? "" : `<div class="field"><label>วันเริ่ม</label><input type="date" data-f="starts_on" value="${today()}"></div>
               <div class="field"><label>วันสิ้นสุดสัญญา (ไม่บังคับ)</label><input type="date" data-f="ends_on"></div>
-              <div class="field"><label>เลขที่สัญญา</label><input data-f="contract_no" maxlength="60"></div>
+              <div class="field"><label>เลขที่สัญญา</label><input data-f="contract_no" maxlength="60"></div>`}
               <div class="field"><label>หมายเหตุ</label><input data-f="note" maxlength="500"></div></div>
               <button type="button" class="btn btn-primary btn-sm" data-assign-save="${p.province_code}">บันทึกการมอบเขต</button>
-              ${ready.length ? "" : '<span class="detail-line muted"> ยังไม่มี CEO ที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+              ${ready.length || deals ? "" : '<span class="detail-line muted"> ยังไม่มี CEO ที่ผ่าน KYB + บทบาท</span>'}</td></tr>`).join("")}</tbody></table></div>`;
       // ภาพปกร่างที่รอตรวจ (ต้องส่ง token)
       el.querySelectorAll("[data-cover]").forEach(async (box) => {
         try {
@@ -106,6 +111,7 @@
   });
   el.addEventListener("click", async (e) => {
     const t = e.target;
+    const pk = t.closest("[data-pick]"); if (pk) { document.dispatchEvent(new CustomEvent("agrolink:select-agent", { detail: pk.dataset.pick })); return; }
     const a = t.closest("[data-assign]");
     if (a) { const f = el.querySelector(`[data-form="${a.dataset.assign}"]`); f.style.display = f.style.display === "none" ? "" : "none"; return; }
     const sv = t.closest("[data-assign-save]");
@@ -118,6 +124,7 @@
         const body = { province_code: code };
         f.querySelectorAll("[data-f]").forEach((i) => { if (i.value.trim()) body[i.dataset.f] = i.value.trim(); });
         await AgroLinkAdminAPI.post("/admin/provincial/territories", body);
+        document.dispatchEvent(new CustomEvent("agrolink:territory-changed"));
         toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้ CEO จังหวัด");
       } else if (ap) {
         await AgroLinkAdminAPI.post(`/admin/provincial/pages/${ap.dataset.approve}/approve`, {});
@@ -131,5 +138,6 @@
       load();
     } catch (err) { toast(errText(err), true); }
   });
+  document.addEventListener("agrolink:contracts-changed", load);
   document.querySelectorAll('[data-page="provincial-agents"]').forEach((b) => b.addEventListener("click", load));
 }());

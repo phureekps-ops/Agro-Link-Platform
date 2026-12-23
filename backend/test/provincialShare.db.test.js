@@ -8,6 +8,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -111,7 +112,7 @@ test('ตัวแทนจังหวัด ระยะ 2: อัตรา �
   const S1 = await org('Buyer', 'โรงสีแม่ฮ่องสอน', 'TH-58');
   const C1 = await org('Logistics', 'รถขนส่งปาย', 'TH-58');
   const X1 = await org('Buyer', 'โรงสีเชียงใหม่', 'TH-50');
-  const terr = (await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: MHS, agent_org_id: A.id, status: 'active', starts_on: `${M2}-01` }, 201)).territory;
+  const terr = (await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: MHS, agent_org_id: A.id, status: 'active', starts_on: `${M2}-01` }), 201)).territory;
 
   // ---- 1) อัตรา: ค่าเริ่มต้น 0% · อัตราเฉพาะตัวแทน · เปลี่ยนอัตรามีผลตั้งแต่เดือนที่ระบุ
   let rules = await call(ADMIN, 'GET', '/admin/provincial/share-rules');
@@ -221,7 +222,7 @@ test('ตัวแทนจังหวัด ระยะ 2: อัตรา �
   let pv = (await call(A.tok, 'GET', '/agent/revenue')).preview;
   assert.deepEqual([pv.share_total, pv.groups.map((x) => [x.revenue_type, x.count])], [50, [['seller_fee', 1]]], 'ค่าธรรมเนียมหลังสิ้นสุดเขต (วันนี้) ไม่นับให้ A');
   const D = await org('ProvincialAgent', 'ตัวแทนแม่ฮ่องสอนรายใหม่', 'TH-58');
-  await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: MHS, agent_org_id: D.id, status: 'active', starts_on: `${M2}-01` }, 201);
+  await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: MHS, agent_org_id: D.id, status: 'active', starts_on: `${M2}-01` }), 201);
   pv = (await call(D.tok, 'GET', '/agent/revenue')).preview;
   assert.deepEqual(pv.groups.map((x) => [x.revenue_type, x.count, x.base_amount]), [['seller_fee', 1, 1000]], 'D เห็นเฉพาะรายการหลัง A สิ้นสุด');
 

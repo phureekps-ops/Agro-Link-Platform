@@ -8,6 +8,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -57,7 +58,7 @@ test('ที่ปรึกษาธุรกิจจังหวัด', { ski
   const [PTN, YLA] = [await prov('TH-94'), await prov('TH-95')];
   await q(`UPDATE provincial.territory SET status = 'ended', ended_at = starts_on::timestamp AT TIME ZONE 'Asia/Bangkok', ends_on = starts_on WHERE province_code = ANY($1) AND status <> 'ended'`, [[PTN, YLA]]);
   const A = await org('ProvincialAgent', 'ซีอีโอปัตตานี', 'TH-94'); const B = await org('ProvincialAgent', 'ซีอีโอยะลา', 'TH-95');
-  for (const [p, a] of [[PTN, A], [YLA, B]]) await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: p, agent_org_id: a.id, status: 'active', starts_on: `${month(-2)}-01` }, 201);
+  for (const [p, a] of [[PTN, A], [YLA, B]]) await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: p, agent_org_id: a.id, status: 'active', starts_on: `${month(-2)}-01` }), 201);
   await call(ADMIN, 'POST', '/admin/provincial/share-policies', { revenue_type: 'market_fee', mode: 'two_sided', buyer_portion: 50, cap_percent: 100, effective_from: M0 }, 201);
   const share = (a, pct) => call(ADMIN, 'POST', '/admin/provincial/share-rules', { revenue_type: 'market_fee', share_percent: pct, effective_from: month(-2), agent_org_id: a.id }, 201);
   /** ค่าธรรมเนียมตลาดที่ชำระแล้ว (ใส่ตรงในฐาน) · ส่วนแบ่งจังหวัดต่อฝั่ง = ค่าธรรมเนียม × 50% × อัตราของจังหวัด */

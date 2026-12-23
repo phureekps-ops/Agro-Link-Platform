@@ -44,9 +44,20 @@ let tab = "overview";
 const content = document.getElementById("content");
 const current = () => me.territories.find((t) => t.province_code === province);
 
-function showGate(title, body) {
-  document.getElementById("mainContainer").innerHTML = `<div class="empty-state" style="padding:60px 24px;"><div style="font-size:40px; margin-bottom:14px;">⏳</div>
+function showGate(title, body, icon = "⏳") {
+  document.getElementById("mainContainer").innerHTML = `<div class="empty-state" style="padding:60px 24px;"><div style="font-size:40px; margin-bottom:14px;">${icon}</div>
     <div style="font-size:17px; font-weight:700; color:var(--green-900); margin-bottom:8px;">${esc(title)}</div><div style="font-size:14px;">${body}</div></div>`;
+}
+
+/** ยังไม่มีเขต: ผู้ผ่านการคัดเลือกเห็นทางไปหน้าสัญญา · ผู้อื่นเห็นเพียงว่ารอคัดเลือก */
+let contracts = [];
+async function loadContracts() { if (!can("contract")) return; try { contracts = (await AgroLinkAgentAPI.get("/agent/contracts")).contracts.filter((x) => !["declined", "cancelled"].includes(x.status)); } catch (err) { contracts = []; } if (contracts.length) document.getElementById("contractLink").style.display = ""; }
+function waiting() {
+  const k = contracts.find((x) => !x.territory_id);
+  if (!k) return showGate("อยู่ระหว่างคัดเลือกตัวแทนจังหวัด", "เอกสารของท่านผ่านการตรวจแล้ว เมื่อได้รับคัดเลือก หน้าสัญญาแต่งตั้งจะเปิดที่นี่ให้อ่านและลงนาม");
+  const btn = (t) => `<div style="margin-top:18px;"><a class="btn btn-primary" href="contract.html">${t}</a></div>`;
+  if (k.status === "offered") return showGate(`ท่านผ่านการคัดเลือกเป็นตัวแทนจังหวัด${esc(k.province_name_th)}`, `อ่าน กรอก และลงนามสัญญาภายใน ${new Date(`${k.respond_by}T00:00:00Z`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} เมื่อลงนามครบแล้วทีมงานจะเปิดเขตจังหวัดให้${btn("เปิดหน้าสัญญา")}`, "🎉");
+  return showGate(k.status === "submitted" ? "ได้รับสัญญาฉบับเซ็นแล้ว" : "ลงนามสัญญาครบแล้ว", `${k.status === "submitted" ? "ทีมงาน AgroLink กำลังตรวจ" : "ทีมงาน AgroLink กำลังเปิดเขตจังหวัด"}${esc(k.province_name_th)}${btn("ดูสัญญา")}`);
 }
 
 async function init() {
@@ -66,11 +77,12 @@ async function init() {
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
   if (!can("view")) { tab = "revenue"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ฝ่ายบัญชี
+  await loadContracts();
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
     let rev = null;
     try { rev = await AgroLinkAgentAPI.get("/agent/revenue"); } catch (err) { rev = null; }
-    if (!can("revenue") || !rev || !rev.statements.length) return showGate("ยังไม่ได้รับมอบเขตจังหวัด", "ทีมงาน AgroLink จะมอบเขตจังหวัดตามสัญญาพันธมิตร — เมื่อได้รับแล้วหน้านี้จะแสดงข้อมูลจังหวัดของท่าน");
+    if (!can("revenue") || !rev || !rev.statements.length) return waiting();
     tab = "revenue";
     document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === "revenue" ? "" : "none"; x.classList.toggle("active", x.dataset.tab === "revenue"); });
     document.getElementById("tabs").style.display = "";

@@ -5,6 +5,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const signed = require('./helpers/signedContract');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -101,7 +102,7 @@ test('ตลาดหลายหมวด ช่วง 2', { skip: SKIP }, asyn
     // ส่วนแบ่ง 20% ของพันธมิตรที่ดูแลจังหวัดร้าน
     const share = { compute: async (...a) => (await require('../src/lib/provincialShare').compute(...a)).filter((l) => l.payer_org_id === S1) }; const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7); const prov = 'TH-55'; await q('UPDATE identity.organization SET region_code = $2 WHERE org_id = $1', [S1, prov]); const nx = new Date(Date.now() + 7 * 3600e3); nx.setUTCDate(1); nx.setUTCMonth(nx.getUTCMonth() + 1); const next = nx.toISOString().slice(0, 7); const pc = (await q('SELECT province_code FROM registry.province WHERE iso_code = $1', [prov]))[0].province_code;
     await q(`UPDATE provincial.territory SET status = 'ended', ended_at = starts_on::timestamp AT TIME ZONE 'Asia/Bangkok', ends_on = starts_on WHERE province_code = $1`, [pc]); await q(`DELETE FROM provincial.region_change WHERE subject_id = $1`, [S1]).catch(() => {});
-    await call(ADMIN, 'POST', '/admin/provincial/territories', { province_code: pc, agent_org_id: PARTNER, status: 'active', starts_on: `${now}-01` }, 201); await call(ADMIN, 'POST', '/admin/provincial/share-rules', { revenue_type: 'market_fee', share_percent: 20, effective_from: now, agent_org_id: PARTNER, note: 'ทดสอบ' }, 201);
+    await call(ADMIN, 'POST', '/admin/provincial/territories', await signed({ province_code: pc, agent_org_id: PARTNER, status: 'active', starts_on: `${now}-01` }), 201); await call(ADMIN, 'POST', '/admin/provincial/share-rules', { revenue_type: 'market_fee', share_percent: 20, effective_from: now, agent_org_id: PARTNER, note: 'ทดสอบ' }, 201);
     const cid = (await q('SELECT charge_id FROM market.fee_charge WHERE sale_id = $1', [id]))[0].charge_id; const rep = await call(A, 'POST', `/market-seller/fees/${cid}/report`, { bank_ref: 'FEE1', paid_on: D(0) }); assert.deepEqual([rep.due.due, rep.due.reported], [0, 10]); assert.equal((await share.compute(db, PARTNER, now)).length, 0);
     const adm = await call(ADMIN, 'POST', `/admin/market-fees/${cid}/confirm`, {}); assert.equal(adm.charges.find((x) => x.charge_id === cid).status, 'paid'); await call(ADMIN, 'POST', `/admin/market-fees/${cid}/confirm`, {}, 409);
     const lines = await share.compute(db, PARTNER, now); assert.deepEqual(lines.map((l) => [l.revenue_type, l.base_amount, l.share_amount, 10 - l.share_amount]), [['market_fee', 10, 2, 8]]);
