@@ -32,19 +32,19 @@ async function compute(c) {
          FROM ppl p LEFT JOIN used u USING (member_id) GROUP BY 1`, [t.exclude])).rows,
     (await c.query(
       `WITH ${q.sql.replace('q AS (', 'q AS MATERIALIZED (')}
-       SELECT q.region_code, count(*) FILTER (WHERE q.reason = 'late')::int AS late, count(*) FILTER (WHERE q.reason IN ('no_partner', 'business', 'no_consent') AND q.stage = 'new')::int AS hq_wait,
+       SELECT q.region_code, count(*) FILTER (WHERE q.reason = 'late')::int AS late, count(*) FILTER (WHERE q.reason IN ('no_partner', 'unassigned', 'business', 'no_consent') AND q.stage = 'new')::int AS hq_wait,
               count(*) FILTER (WHERE q.wants_training AND q.stage <> 'closed')::int AS training,
               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM membership.follow_up f WHERE f.member_id = q.member_id AND f.closed_at IS NULL AND f.next_action_at < now() - interval '1 day' AND f.office = COALESCE(q.partner_id::text, 'hq')))::int AS overdue
          FROM q GROUP BY 1`, q.args)).rows,
     (await c.query(
-      `SELECT p.iso_code, p.province_code, p.province_name_th AS name, p.region_th AS zone, p.abbr, t.status, o.org_name AS partner, t.starts_on::text AS since
-         FROM registry.province p LEFT JOIN LATERAL (SELECT x.* FROM provincial.territory x WHERE x.province_code = p.province_code AND x.status <> 'ended' ORDER BY x.created_at DESC LIMIT 1) t ON true
-         LEFT JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE p.iso_code IS NOT NULL ORDER BY p.province_name_th`)).rows,
+      `SELECT p.iso_code, p.province_code, p.province_name_th AS name, p.region_th AS zone, p.abbr, t.status, t.org_name AS partner, t.ceos, t.starts_on::text AS since
+         FROM registry.province p LEFT JOIN LATERAL (SELECT string_agg(o.org_name, ', ' ORDER BY x.created_at) AS org_name, min(x.starts_on) AS starts_on, count(*)::int AS ceos,
+                CASE WHEN bool_or(x.status = 'active') THEN 'active' WHEN bool_or(x.status = 'pilot') THEN 'pilot' ELSE min(x.status) END AS status FROM provincial.territory x JOIN identity.organization o ON o.org_id = x.agent_org_id WHERE x.province_code = p.province_code AND x.status <> 'ended') t ON true WHERE p.iso_code IS NOT NULL ORDER BY p.province_name_th`)).rows,
   ]);
   const P = new Map(people.map((r) => [r.region_code, r])); const Q = new Map(queue.map((r) => [r.region_code, r]));
   const provinces = prov.map((p) => {
     const m = P.get(p.iso_code) || {}; const k = Q.get(p.iso_code) || {}; const live = ['pilot', 'active'].includes(p.status);
-    const r = { iso: p.iso_code, name: p.name, zone: p.zone || 'อื่น ๆ', abbr: p.abbr, partner: p.partner || null, partner_status: p.status || null, live, members: m.members || 0, new_month: m.new_month || 0, ready: m.ready || 0, transacted: m.transacted || 0 };
+    const r = { iso: p.iso_code, name: p.name, zone: p.zone || 'อื่น ๆ', abbr: p.abbr, partner: p.partner || null, partner_status: p.status || null, ceos: p.ceos || 0, live, members: m.members || 0, new_month: m.new_month || 0, ready: m.ready || 0, transacted: m.transacted || 0 };
     const add = (key, n) => ({ key, th: NEEDS[key].th, n }); const idle = m.idle || 0;
     r.needs = [k.late ? add('late', k.late) : null, k.hq_wait ? add('hq_wait', k.hq_wait) : null, k.overdue ? add('overdue', k.overdue) : null, k.training ? add('training', k.training) : null,
       idle >= 5 && idle * 2 > r.ready ? add('idle', idle) : null, p.status === 'suspended' ? add('suspended', 0) : null].filter(Boolean).sort((a, b) => b.n - a.n);

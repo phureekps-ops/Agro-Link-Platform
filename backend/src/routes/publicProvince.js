@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withServiceRole } = require('../db/pool');
 const PV = require('../lib/provincial');
+const CEO = require('../lib/provincialCeo');
 
 /**
  * หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · db/grant_provincial_agent_p1.sql) · mount ที่ /public/provinces · ไม่ต้องเข้าสู่ระบบ
@@ -21,10 +22,10 @@ router.get('/', async (req, res, next) => {
     res.json(await withServiceRole(async (c) => {
       const sub = await PV.subdomains(c);
       const rows = (await c.query(
-        `SELECT p.province_code, p.slug, p.province_name_th, p.region_th, (t.territory_id IS NOT NULL) AS open, a.org_name AS agent_name
+        `SELECT p.province_code, p.slug, p.province_name_th, p.region_th, (t.agent_name IS NOT NULL) AS open, t.agent_name
            FROM registry.province p
-           LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND t.status IN ('pilot', 'active')
-           LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
+           LEFT JOIN LATERAL (SELECT string_agg(a.org_name, ', ' ORDER BY x.created_at) AS agent_name FROM provincial.territory x JOIN identity.organization a ON a.org_id = x.agent_org_id
+                               WHERE x.province_code = p.province_code AND x.status IN ('pilot', 'active')) t ON true
           ORDER BY p.region_th, p.province_name_th`,
       )).rows;
       return { provinces: rows.map(({ province_code: code, ...r }) => ({ ...r, subdomain_url: r.open && sub.has(code) ? PV.subdomainUrl(r.slug) : null })) };
@@ -42,8 +43,9 @@ router.get('/:slug', async (req, res, next) => {
       if (!p) throw PV.httpErr(404, 'province_not_found');
       const t = (await c.query(
         `SELECT t.agent_org_id, a.org_name FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
-          WHERE t.province_code = $1 AND t.status IN ('pilot', 'active')`, [p.province_code],
+          WHERE t.province_code = $1 AND t.status IN ('pilot', 'active') ORDER BY t.created_at LIMIT 1`, [p.province_code],
       )).rows[0] || null;
+      const many = (await CEO.ceos(c, p.province_code)).filter((x) => x.shared && PV.LIVE.includes(x.status)); // จังหวัดหลาย CEO: ไม่ระบุรายใดรายหนึ่ง และไม่ใช้ลิงก์ชวนของรายใด
       const page = t ? (await c.query('SELECT published, published_at FROM provincial.page WHERE province_code = $1', [p.province_code])).rows[0] : null;
       const s = await PV.stats(c, p);
       // ชื่อสหกรณ์ที่ใช้ AgroLink — แสดงล่าสุด 30 แห่ง + จำนวนทั้งหมด
@@ -52,7 +54,7 @@ router.get('/:slug', async (req, res, next) => {
           ORDER BY created_at DESC, org_name LIMIT 30`, [p.iso_code],
       )).rows.map((r) => r.org_name);
       const coopRow = s.organizations.by_type.find((r) => r.org_type === 'Cooperative');
-      const invite = t ? (await c.query(
+      const invite = t && !many.length ? (await c.query(
         'SELECT code FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default AND active', [t.agent_org_id, p.province_code],
       )).rows[0] : null;
       return {
@@ -60,7 +62,8 @@ router.get('/:slug', async (req, res, next) => {
         // ระยะ 4: โดเมนย่อยของจังหวัด (เปิดโดยส่วนกลาง + มีตัวแทน) — null = ใช้หน้าแบบ path
         subdomain_url: t && (await PV.subdomains(c)).has(p.province_code) ? PV.subdomainUrl(p.slug) : null,
         open: Boolean(t),
-        agent: t ? { org_name: t.org_name } : null,
+        agent: t && !many.length ? { org_name: t.org_name } : null,
+        ceos: many.map((x) => ({ org_name: x.agent_name, scope: x.scope_label })),
         page: page && page.published ? (({ cover_file_id: cf, featured: _f, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,
         // ระยะ 4: สมาชิกเด่น (ตัวแทนเลือก ส่วนกลางอนุมัติ) + รายชื่อองค์กรที่ยินยอมแสดงชื่อ — ตรวจความยินยอม ณ เวลาที่เปิดดู
         featured: t && page && page.published && Array.isArray(page.published.featured) && page.published.featured.length
@@ -89,8 +92,7 @@ router.get('/:slug/cover', async (req, res, next) => {
       const p = await PV.provinceBySlug(c, slug);
       if (!p) throw PV.httpErr(404, 'province_not_found');
       const pg = (await c.query(
-        `SELECT pg.published FROM provincial.page pg JOIN provincial.territory t ON t.province_code = pg.province_code AND t.status IN ('pilot', 'active')
-          WHERE pg.province_code = $1`, [p.province_code],
+        `SELECT pg.published FROM provincial.page pg WHERE pg.province_code = $1 AND EXISTS (SELECT 1 FROM provincial.territory t WHERE t.province_code = pg.province_code AND t.status IN ('pilot', 'active'))`, [p.province_code],
       )).rows[0];
       return PV.sendImage(c, res, pg && pg.published && pg.published.cover_file_id, 'public, max-age=600');
     });

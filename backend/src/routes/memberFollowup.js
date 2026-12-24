@@ -7,6 +7,7 @@ const AC = require('../lib/provincialAccess');
 const F = require('../lib/memberFollowup');
 const T = require('../lib/memberTraining');
 const MD = require('../lib/memberDashboard');
+const CEO = require('../lib/provincialCeo');
 
 /**
  * ระบบสมาชิกระดับประเทศ ช่วง 3 — ส่งต่อและติดตามสมาชิกใหม่ (db/grant_national_member_m3.sql · lib/memberFollowup.js)
@@ -96,9 +97,9 @@ agentWrite('/assign', async (c, ctx, req, org) => {
 });
 
 /** หน้ารวมสมาชิกของจังหวัด (ช่วง 6 · lib/memberDashboard.js) — จำนวนรวม ไม่มีข้อมูลรายบุคคล */
-const dashboard = async (c, isos) => (await MD.compute(c, isos)) || AC.fail(503, 'membership_not_ready');
+const dashboard = async (c, isos, ceo = null) => (await MD.compute(c, isos, ceo)) || AC.fail(503, 'membership_not_ready');
 agent.get('/member-dashboard', requireAuth, requireOrganizationOrStaff, noStore, send((req) => AC.db(req, async (c) => {
-  const { t } = await AC.scope(c, req, 'view'); const d = await dashboard(c, [t.iso_code]); await logAccess(c, 'read', 'membership.dashboard', t.territory_id); return d;
+  const { t } = await AC.scope(c, req, 'view'); const d = await dashboard(c, [t.iso_code], CEO.filterOf(t)); await logAccess(c, 'read', 'membership.dashboard', t.territory_id); return d;
 })));
 /** จังหวัดที่เลือก (รอบอบรมและความต้องการดูทีละจังหวัด) · ไม่ส่งมา = ทุกจังหวัดในเขต (เปิดรายละเอียดรายรอบ) */
 const openProvince = (req, fn) => openAgent(req, async (c, ctx, org) => {

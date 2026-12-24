@@ -14,68 +14,78 @@
  *   payer = ฝั่งผู้จ่ายฝั่งเดียว (แบบเดิม) · two_sided = แบ่งค่าธรรมเนียมเป็นส่วนผู้ซื้อ/ผู้ขายตามสัดส่วน แล้วคูณอัตราของพันธมิตรที่ดูแลฝั่งนั้น
  *   ฝั่งที่ไม่มีพันธมิตรดูแล หรือไม่รู้จังหวัด = ส่วนนั้นเป็นของ AgroLink (ไม่โอนไปอีกฝั่ง)
  *   เพดานรวมต่อรายการ: ส่วนแบ่งขนส่ง (คิว/เส้นทาง/ศูนย์) จองก่อน ที่เหลือจึงเป็นของพันธมิตรจังหวัด
+ *
+ * หลาย CEO ต่อจังหวัดและส่วนแบ่งแยกขา (V.8 · grant_provincial_multi_ceo_mc1.sql)
+ *   รันไฟล์นี้แล้ว: ผู้มีสิทธิ์ = CEO ของสมาชิกฝั่งนั้น ณ วันที่ยืนยันคำสั่งซื้อ (ord · provincial.ceo_on) แทนวันที่ได้รับเงิน
+ *   อัตราและวิธีแบ่งยังเป็นรุ่นของเดือนที่ AgroLink ได้รับค่าธรรมเนียม
+ *   legs = ร้อยละต่อฝั่งโดยตรง + Reward + Marketing · บันทึกครบทุกส่วนใน provincial.fee_split (lib/feeSplit.js) ใบแจ้งยอดใช้ยอดเดียวกัน
  */
 const PV = require('./provincial');
 const RG = require('./provincialRegion');
 const SP = require('./sharePolicy');
 
+/** วันที่ยืนยันใบสั่งซื้อของใบแจ้งหนี้ (ไม่พบ = วันที่ออกยอดค่าธรรมเนียม) */
+const PO_AT = `COALESCE((SELECT COALESCE(po.acknowledged_at, po.issued_at) FROM procurement.invoice i JOIN procurement.purchase_order po ON po.po_id = i.po_id WHERE i.invoice_id = z.invoice_id), z.created_at)`;
 const TYPES = {
   seller_fee: { th: 'ค่าธรรมเนียมการขาย (ประมูลรวมออเดอร์)', table: 'procurement.seller_fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM procurement.seller_fee_charge`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, ${PO_AT} AS ord
+            FROM procurement.seller_fee_charge z`,
     parties: `SELECT f.charge_id, COALESCE(po.issued_by_subject_type, 'organization'), COALESCE(po.issued_by_subject_id, g.lead_org_id), 'organization', f.seller_org_id
                 FROM procurement.seller_fee_charge f LEFT JOIN procurement.invoice i ON i.invoice_id = f.invoice_id LEFT JOIN procurement.purchase_order po ON po.po_id = i.po_id
                 LEFT JOIN procurement.group_buy g ON g.group_buy_id = f.group_buy_id` },
   transport_fee: { th: 'ค่าธรรมเนียมขนส่ง', table: 'procurement.transport_fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, carrier_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM procurement.transport_fee_charge`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, carrier_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT j.assigned_at FROM procurement.transport_job j WHERE j.job_id = z.job_id), created_at) AS ord
+            FROM procurement.transport_fee_charge z`,
     parties: `SELECT f.charge_id, CASE WHEN j.requester_farmer_id IS NOT NULL THEN 'farmer' ELSE 'organization' END, COALESCE(j.requester_farmer_id, j.requester_org_id, g.lead_org_id), 'organization', f.carrier_org_id
                 FROM procurement.transport_fee_charge f LEFT JOIN procurement.transport_job j ON j.job_id = f.job_id LEFT JOIN procurement.group_buy g ON g.group_buy_id = f.group_buy_id` },
   coop_sale_fee: { th: 'ค่าธรรมเนียมการขายข้าวของสหกรณ์', table: 'procurement.coop_sale_fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, coop_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM procurement.coop_sale_fee_charge`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, coop_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, ${PO_AT} AS ord
+            FROM procurement.coop_sale_fee_charge z`,
     parties: `SELECT f.charge_id, po.issued_by_subject_type, po.issued_by_subject_id, 'organization', f.coop_org_id
                 FROM procurement.coop_sale_fee_charge f LEFT JOIN procurement.invoice i ON i.invoice_id = f.invoice_id LEFT JOIN procurement.purchase_order po ON po.po_id = i.po_id` },
   machinery_fee: { th: 'ค่าธรรมเนียมเครื่องจักรกล (สุทธิหลังส่วนแบ่งสหกรณ์)', table: 'procurement.machinery_fee_charge',
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, provider_org_id AS payer, fee_amount - COALESCE(coop_share_amount, 0) AS amount,
-                 COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM procurement.machinery_fee_charge`,
+                 COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT COALESCE(b.decided_at, b.requested_at) FROM marketplace.machinery_booking b WHERE b.booking_id = z.booking_id), created_at) AS ord
+            FROM procurement.machinery_fee_charge z`,
     parties: `SELECT f.charge_id, CASE WHEN b.farmer_id IS NOT NULL THEN 'farmer' ELSE 'organization' END, COALESCE(b.farmer_id, b.coop_org_id), 'organization', f.provider_org_id
                 FROM procurement.machinery_fee_charge f LEFT JOIN marketplace.machinery_booking b ON b.booking_id = f.booking_id` },
   carrier_membership: { th: 'ค่าสมาชิกผู้ขนส่ง', table: 'procurement.carrier_membership_payment',
-    sql: `SELECT payment_id AS source_id, payment_no AS source_no, org_id AS payer, amount, COALESCE(decided_at, created_at) AS at, status = 'confirmed' AS ok
+    sql: `SELECT payment_id AS source_id, payment_no AS source_no, org_id AS payer, amount, COALESCE(decided_at, created_at) AS at, status = 'confirmed' AS ok, COALESCE(decided_at, created_at) AS ord
             FROM procurement.carrier_membership_payment` },
   // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql) — ผู้จ่าย = บริษัทประกัน แต่นับจังหวัดของผู้เอาประกัน ณ วันออกกรมธรรม์ (region)
-  insurance_fee: { th: 'ค่าธรรมเนียมประกันภัย (% ของเบี้ย)', table: 'insurance.fee_charge', region: 'src.region_iso',
+  insurance_fee: { th: 'ค่าธรรมเนียมประกันภัย (% ของเบี้ย)', table: 'insurance.fee_charge', region: 'src.region_iso', regionSide: 'buyer',
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, insurer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok,
-                 region_code AS region_iso
-            FROM insurance.fee_charge`,
+                 region_code AS region_iso, COALESCE((SELECT p.created_at FROM insurance.policy p WHERE p.policy_id = z.policy_id), created_at) AS ord, (SELECT p.holder_type FROM insurance.policy p WHERE p.policy_id = z.policy_id) AS own_type, (SELECT p.holder_id FROM insurance.policy p WHERE p.policy_id = z.policy_id) AS own_id
+            FROM insurance.fee_charge z`,
     parties: `SELECT f.charge_id, p.holder_type, p.holder_id, 'organization', f.insurer_org_id
                 FROM insurance.fee_charge f LEFT JOIN insurance.policy p ON p.policy_id = f.policy_id` },
   // ระบบจัดซื้อ SDS R3 (grant_rice_settlement_r3.sql) — ค่าธรรมเนียมตามข้อตกลง ผู้จ่าย = ผู้ซื้อหรือผู้ขายตามข้อตกลง
   procurement_fee: { th: 'ค่าธรรมเนียมระบบจัดซื้อ (ตามข้อตกลง)', table: 'procurement.procurement_fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, payer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM procurement.procurement_fee_charge`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, payer_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT m.created_at FROM procurement.settlement_statement t JOIN procurement.master_po m ON m.master_id = t.master_id WHERE t.settlement_id = z.settlement_id), created_at) AS ord
+            FROM procurement.procurement_fee_charge z`,
     parties: `SELECT f.charge_id, 'organization', t.buyer_org_id, 'organization', t.supplier_org_id
                 FROM procurement.procurement_fee_charge f LEFT JOIN procurement.settlement_statement t ON t.settlement_id = f.settlement_id` },
   // ตลาดหลายหมวด (grant_market_order_mk2.sql) — ผู้จ่าย = ร้านค้า · คืนสินค้าแล้วใบเดิมเป็น reversed ส่วนแบ่งกลับรายการเอง
   market_fee: { th: 'ค่าธรรมเนียมตลาดหลายหมวด', table: 'market.fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok
-            FROM market.fee_charge WHERE sale_id IS NOT NULL`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT COALESCE(s.confirmed_at, s.created_at) FROM market.sale s WHERE s.sale_id = z.sale_id), created_at) AS ord
+            FROM market.fee_charge z WHERE sale_id IS NOT NULL`,
     parties: `SELECT f.charge_id, s.buyer_type, s.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.sale s USING (sale_id)` },
   // การจองที่พักและรถเช่า (grant_market_stay_mk8.sql) — นับตามจังหวัดที่ตั้งของที่พักหรือจุดรับรถ ณ วันจอง ไม่ใช่จังหวัดผู้จองหรือที่อยู่บริษัท
-  booking_fee: { th: 'ค่าธรรมเนียมการจองที่พักและรถเช่า', table: 'market.booking', region: 'src.region_iso',
-    sql: `SELECT f.charge_id AS source_id, f.charge_no AS source_no, f.seller_org_id AS payer, f.fee_amount AS amount, COALESCE(f.decided_at, f.created_at) AS at, f.status = 'paid' AS ok, k.region_code AS region_iso
+  booking_fee: { th: 'ค่าธรรมเนียมการจองที่พักและรถเช่า', table: 'market.booking', region: 'src.region_iso', regionSide: 'seller',
+    sql: `SELECT f.charge_id AS source_id, f.charge_no AS source_no, f.seller_org_id AS payer, f.fee_amount AS amount, COALESCE(f.decided_at, f.created_at) AS at, f.status = 'paid' AS ok, k.region_code AS region_iso, k.created_at AS ord, 'organization' AS own_type, f.seller_org_id AS own_id
             FROM market.fee_charge f JOIN market.booking k USING (booking_id)`,
     parties: `SELECT f.charge_id, k.buyer_type, k.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.booking k USING (booking_id)` },
 };
 /** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
-const regionOf = (k, hasRA) => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', 'src.at', 'o.region_code');
-/** จังหวัด (ISO) ของฝั่ง · ประกันภัยฝั่งผู้ซื้อ = จังหวัดของผู้เอาประกัน ณ วันออกกรมธรรม์ (เหมือนแบบเดิม) */
-const sideRegion = (k, side, hasRA) => {
-  if (side === 'payer') return regionOf(k, hasRA);
-  return side === 'buyer' && TYPES[k].region ? TYPES[k].region : `provincial.region_at(party.${side}_type, party.${side}_id, src.at)`;
+const regionOf = (k, hasRA, at = 'src.at') => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', at, 'o.region_code');
+/** จังหวัด (ISO) ของฝั่ง · ประกันภัยฝั่งผู้ซื้อ = จังหวัดของผู้เอาประกัน ณ วันออกกรมธรรม์ · การจองฝั่งผู้ขาย = จังหวัดที่ตั้งของที่พักหรือจุดรับรถ */
+const sideRegion = (k, side, hasRA, at = 'src.at') => {
+  if (side === 'payer') return regionOf(k, hasRA, at);
+  return TYPES[k].regionSide === side ? TYPES[k].region : `provincial.region_at(party.${side}_type, party.${side}_id, ${at})`;
 };
+/** เขตของ CEO ที่มีสิทธิ์ (ชื่อ t) · ready = รัน mc1 แล้ว ใช้วันที่ยืนยันคำสั่งซื้อและรายชื่อสมาชิกที่ยืนยัน · ยังไม่รัน = แบบเดิม */
+const who = (k, side) => (side !== 'payer' ? [`party.${side}_type`, `party.${side}_id`] : TYPES[k].region ? ['src.own_type', 'src.own_id'] : ["'organization'", 'src.payer']);
+const ceoJoin = (k, side, hasRA) => `CROSS JOIN LATERAL provincial.ceo_on(${who(k, side).join(', ')}, ${sideRegion(k, side, hasRA, 'src.ord')}, src.ord) t JOIN registry.province p ON p.province_code = t.province_code`;
 const TYPE_KEYS = Object.keys(TYPES);
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -121,6 +131,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
   if (!PERIOD_RE.test(period)) throw PV.httpErr(400, 'invalid_input', { field: 'period' });
   const types = await available(c);
   const hasRA = await RG.hasRegionAt(c); // ระยะ 4: จังหวัดของผู้จ่าย ณ เวลาที่ AgroLink ได้รับเงิน
+  const mc = await SP.legsReady(c);
   const pol = await SP.ready(c); // ยังไม่รัน grant_national_member_m7.sql = ฝั่งผู้จ่ายฝั่งเดียว ไม่มีเพดาน (แบบเดิม)
   const lines = [];
   for (const k of types) {
@@ -142,12 +153,12 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
                   JOIN identity.organization o ON o.org_id = src.payer
                   ${two ? 'JOIN party ON party.charge_id = src.source_id' : ''}
                   ${pol ? `${SP.policyLateral('$3', "date_trunc('month', src.at AT TIME ZONE 'Asia/Bangkok')::date")}` : ''}
-                  JOIN registry.province p ON p.iso_code = ${sideRegion(k, side, hasRA)}
-                  JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = $1
+                  ${mc ? ceoJoin(k, side, hasRA) : `JOIN registry.province p ON p.iso_code = ${sideRegion(k, side, hasRA)}
+                  JOIN provincial.territory t ON t.province_code = p.province_code
                    AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
-                   AND ${STATUS_AT('src.at')} <> 'suspended'
-                 WHERE src.ok AND src.amount > 0
-                   ${pol ? `AND COALESCE(pol.mode, 'payer') ${two ? '=' : '<>'} 'two_sided'` : ''}
+                   AND ${STATUS_AT('src.at')} <> 'suspended'`}
+                 WHERE src.ok AND src.amount > 0 AND t.agent_org_id = $1 ${mc ? "AND t.reason = 'ok'" : ''}
+                   ${pol ? `AND COALESCE(pol.mode, 'payer') = '${two ? 'two_sided' : 'payer'}'` : ''}
                    AND src.at < ((($2 || '-01')::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Bangkok')
                    AND NOT EXISTS (SELECT 1 FROM provincial.statement_line l
                                     WHERE l.revenue_type = $3 AND l.source_id = src.source_id AND l.kind = 'share' AND NOT l.voided
@@ -166,6 +177,8 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
           share_amount: a.share, capped: a.capped, fee_amount: r2(r.amount), policy_id: r.policy_id, party_type: r.party_type, party_id: r.party_id });
       }
     }
+    // แบบแยกขา: ยอดจากบันทึกการแบ่ง (รายการที่ยังไม่บันทึกคำนวณสดด้วยสูตรเดียวกัน)
+    if (modes.includes('legs')) lines.push(...await require('./feeSplit').linesFor(c, k, agentOrgId, period, excludeStatement)); // eslint-disable-line no-await-in-loop, global-require
     // หักคืน: เคยเข้าใบ (ไม่ใช่ใบที่กำลังคำนวณ) แต่ตอนนี้ไม่อยู่ในสถานะชำระแล้ว
     // eslint-disable-next-line no-await-in-loop
     const rev = (await c.query(
@@ -188,6 +201,9 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
   return lines;
 }
 
+/** แบบแยกขาที่ CEO รายเดียวดูแลทั้งสองฝั่ง: ฐานเดียวกันนับครั้งเดียว (ฝั่งผู้ขายไม่นับซ้ำ) */
+const same = (l) => l.side === 'seller' && !l.rule_id && Boolean(l.source_id);
+const repeat = (l, lines) => same(l) && lines.some((x) => x.side === 'buyer' && x.kind === l.kind && x.source_id === l.source_id && Number(x.base_amount) === Number(l.base_amount));
 /** สรุปตามประเภทรายได้ (ไม่มีชื่อผู้จ่าย — สำหรับตัวแทน) */
 function summarize(lines) {
   const by = {};
@@ -196,7 +212,7 @@ function summarize(lines) {
     by[k] = by[k] || { revenue_type: k, label: k === 'manual' ? 'ปรับยอดโดยส่วนกลาง' : TYPES[k].th, count: 0, base_amount: 0, share_amount: 0, reversals: 0, capped: 0, sides: {} };
     by[k].count += l.kind === 'reversal' ? 0 : 1;
     by[k].reversals += l.kind === 'reversal' ? 1 : 0;
-    by[k].base_amount = r2(by[k].base_amount + Number(l.base_amount || 0));
+    by[k].base_amount = r2(by[k].base_amount + (repeat(l, lines) ? 0 : Number(l.base_amount || 0)));
     by[k].share_amount = r2(by[k].share_amount + Number(l.share_amount));
     by[k].capped += l.capped && l.kind === 'share' ? 1 : 0;
     if (l.side === 'buyer' || l.side === 'seller') by[k].sides[l.side] = r2((by[k].sides[l.side] || 0) + Number(l.share_amount));
@@ -215,8 +231,9 @@ async function currentRates(c, agentOrgId) {
     const r = (await c.query(
       `SELECT rule.rule_id, rule.share_percent FROM (SELECT 1) x ${RULE_LATERAL('$1', '$2', '$3::date')}`, [k, agentOrgId, month],
     )).rows[0];
-    const p = pol ? (await c.query(`SELECT pol.mode, pol.buyer_portion FROM (SELECT 1) x ${SP.policyLateral('$1', '$2::date')}`, [k, month])).rows[0] : null; // eslint-disable-line no-await-in-loop
+    const p = pol ? (await c.query(`SELECT pol.* FROM (SELECT 1) x ${SP.policyLateral('$1', '$2::date')}`, [k, month])).rows[0] : null; // eslint-disable-line no-await-in-loop
     const two = Boolean(p && p.mode === 'two_sided');
+    if (p && p.mode === 'legs') { out.push({ revenue_type: k, label: TYPES[k].th, mode: 'legs', share_percent: Number(p.buyer_percent) + Number(p.seller_percent), buyer_percent: Number(p.buyer_percent), seller_percent: Number(p.seller_percent), buyer_portion: null }); continue; }
     out.push({ revenue_type: k, label: TYPES[k].th, share_percent: r && r.rule_id ? Number(r.share_percent) : 0, mode: two ? 'two_sided' : 'one_sided', buyer_portion: two ? Number(p.buyer_portion) : null });
   }
   return out;
@@ -259,19 +276,21 @@ async function refreshDrafts(c, type, from, by) {
               AND l.recognized_at >= (($2 || '-01')::date)::timestamp AT TIME ZONE 'Asia/Bangkok') ORDER BY s.period, s.statement_no FOR UPDATE`, [type, from],
   )).rows;
   if (!drafts.length) return 0;
+  await require('./feeSplit').sync(c); // eslint-disable-line global-require
   await c.query(`DELETE FROM provincial.statement_line WHERE statement_id = ANY($1::uuid[]) AND kind = 'share' AND revenue_type = $2`, [drafts.map((d) => d.statement_id), type]);
   for (const d of drafts) await generate(c, d.agent_org_id, d.period, by, { keepEmpty: true }); // eslint-disable-line no-await-in-loop
   return drafts.length;
 }
 
 /** จำลองกับค่าธรรมเนียมจริงย้อนหลัง (อ่านอย่างเดียว ไม่บันทึก) — ใช้อัตราเดียวกับพันธมิตรทุกราย · rows ละหนึ่งค่าธรรมเนียม */
-async function simulateReal(c, { type, months, mode, rate, portion, cap }) {
+async function simulateReal(c, { type, months, mode, rate, portion, cap, legs = null }) {
   if (!(await available(c)).includes(type)) throw PV.httpErr(400, 'invalid_input', { field: 'revenue_type' });
   const hasRA = await RG.hasRegionAt(c);
   const T = TYPES[type];
-  const live = (side) => `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, t.agent_org_id AS agent FROM registry.province p
+  const mc = await SP.legsReady(c);
+  const live = (side) => (mc ? `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, CASE WHEN t.reason = 'ok' THEN t.agent_org_id END AS agent FROM provincial.ceo_on(${who(type, side).join(', ')}, ${sideRegion(type, side, hasRA, 'src.ord')}, src.ord) t LEFT JOIN registry.province p ON p.province_code = t.province_code) ${side} ON true` : `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, t.agent_org_id AS agent FROM registry.province p
       LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END} AND ${STATUS_AT('src.at')} <> 'suspended'
-     WHERE p.iso_code = ${sideRegion(type, side, hasRA)} ORDER BY t.agent_org_id NULLS LAST LIMIT 1) ${side} ON true`;
+     WHERE p.iso_code = ${sideRegion(type, side, hasRA)} ORDER BY t.agent_org_id NULLS LAST LIMIT 1) ${side} ON true`);
   const LIMIT = 20000;
   const rows = (await c.query(
     `WITH src AS (${T.sql})${T.parties ? `, party(charge_id, buyer_type, buyer_id, seller_type, seller_id) AS (${T.parties})` : ''}
@@ -282,15 +301,16 @@ async function simulateReal(c, { type, months, mode, rate, portion, cap }) {
       WHERE src.ok AND src.amount > 0 AND src.at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') - make_interval(months => $1)) AT TIME ZONE 'Asia/Bangkok'
       ORDER BY src.at DESC LIMIT ${LIMIT}`, [months - 1],
   )).rows;
-  const z = () => ({ buyer: 0, seller: 0, payer: 0, logistics: 0, agrolink: 0 });
+  const z = () => ({ buyer: 0, seller: 0, payer: 0, logistics: 0, agrolink: 0, reward: 0, marketing: 0 });
   const now = z(); const old = z(); const prov = {};
   const cover = { buyer: 0, seller: 0, payer: 0, both: 0 };
   let fees = 0; let capped = 0;
   for (const r of rows) {
     const rt = (side) => (r[`${side}_agent`] ? rate : null);
-    const n = SP.split({ fee: r.amount, mode, rateBuyer: rt('buyer'), rateSeller: rt('seller'), ratePayer: rt('payer'), portion, cap, other: r.other });
+    const L = legs ? SP.splitLegs({ fee: r.amount, other: r.other, pct: legs, buyerOk: Boolean(r.buyer_agent), sellerOk: Boolean(r.seller_agent) }) : null;
+    const n = L ? { ...L, payer: 0, agrolink: L.hq } : SP.split({ fee: r.amount, mode, rateBuyer: rt('buyer'), rateSeller: rt('seller'), ratePayer: rt('payer'), portion, cap, other: r.other });
     const p = SP.split({ fee: r.amount, mode: 'payer', ratePayer: rt('payer'), cap, other: r.other });
-    for (const k of Object.keys(now)) { now[k] += n[k]; old[k] += p[k]; }
+    for (const k of Object.keys(now)) { now[k] += n[k] || 0; old[k] += p[k] || 0; }
     fees += Number(r.amount); capped += n.capped ? 1 : 0;
     for (const side of ['buyer', 'seller', 'payer']) {
       if (r[`${side}_agent`]) cover[side] += 1;
@@ -304,12 +324,14 @@ async function simulateReal(c, { type, months, mode, rate, portion, cap }) {
 }
 
 async function retotal(c, statementId) {
+  const two = await SP.ready(c);
   return (await c.query(
     `UPDATE provincial.statement s SET base_total = x.b, share_total = x.s, computed_at = now()
-       FROM (SELECT COALESCE(sum(base_amount), 0) AS b, COALESCE(sum(share_amount), 0) AS s FROM provincial.statement_line WHERE statement_id = $1) x
+       FROM (SELECT COALESCE(sum(l.base_amount) ${two ? `FILTER (WHERE NOT (l.side = 'seller' AND EXISTS (SELECT 1 FROM provincial.statement_line z WHERE z.statement_id = l.statement_id AND z.source_id = l.source_id AND z.revenue_type = l.revenue_type AND z.kind = l.kind AND z.side = 'buyer' AND z.base_amount = l.base_amount AND l.rule_id IS NULL)))` : ''}, 0) AS b, COALESCE(sum(l.share_amount), 0) AS s
+               FROM provincial.statement_line l WHERE l.statement_id = $1) x
       WHERE s.statement_id = $1 RETURNING s.*`, [statementId],
   )).rows[0];
 }
 
 module.exports = {
-  regionOf, sideRegion, WINDOW_START, WINDOW_END, STATUS_AT, RULE_LATERAL, TYPES, TYPE_KEYS, PERIOD_RE, bkkMonth, available, compute, summarize, currentRates, generate, retotal, refreshDrafts, simulateReal };
+  ceoJoin, sideRegion, who, regionOf, WINDOW_START, WINDOW_END, STATUS_AT, RULE_LATERAL, TYPES, TYPE_KEYS, PERIOD_RE, bkkMonth, available, compute, summarize, currentRates, generate, retotal, refreshDrafts, simulateReal };

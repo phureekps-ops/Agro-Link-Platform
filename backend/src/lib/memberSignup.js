@@ -11,6 +11,7 @@ const { withSessionContext } = require('../db/pool');
 const A = require('./authn');
 const NID = require('./nationalId');
 const PV = require('./provincial');
+const CEO = require('./provincialCeo');
 const AC = require('./provincialAccess');
 const M = require('./nationalMember');
 const C = require('./memberCatalog');
@@ -48,8 +49,9 @@ async function inviteBy(c, code) {
 }
 /** หน่วยงานดูแลรายจังหวัด { 'TH-44': ชื่อพันธมิตร } — จังหวัดที่ไม่อยู่ในรายการ = สำนักงานใหญ่ */
 async function offices(c) {
+  const many = (await CEO.ready(c)) ? ' AND t.shared_from IS NULL' : ''; // จังหวัดหลาย CEO: ส่วนกลางยืนยันผู้ดูแลให้หลังสมัคร
   return Object.fromEntries((await c.query(
-    `SELECT p.iso_code, a.org_name FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code JOIN identity.organization a ON a.org_id = t.agent_org_id WHERE t.status IN ('pilot', 'active')`,
+    `SELECT p.iso_code, a.org_name FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code JOIN identity.organization a ON a.org_id = t.agent_org_id WHERE t.status IN ('pilot', 'active')${many}`,
   )).rows.map((r) => [r.iso_code, r.org_name]));
 }
 
@@ -106,7 +108,7 @@ async function register(c, b, by) {
   const id = (await c.query('SELECT membership.create_member($1, $2, $3, $4, $5, $6, $7, $8) AS id', [type, name, at.r, at.d, channel, tok.ph, email, contact])).rows[0].id;
   await c.query('INSERT INTO membership.registration (member_id, challenge_id, channel, page_province, invite_id, assisted_by) VALUES ($1, $2, $3, $4, $5, $6)', [id, tok.ch, channel, page, inv ? inv.invite_id : null, by ? by.label : null]);
   await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, last_used_at) VALUES ('member', $1, 'phone', $2, now())`, [id, tok.ph]);
-  await saveBusinesses(c, id, codes, note); await saveInterests(c, id, interests);
+  await saveBusinesses(c, id, codes, note); await saveInterests(c, id, interests); await CEO.saveMarket(c, id, at.r, b.market);
   await M.setConsents(c, id, { terms: true, privacy: true, partner_contact: ans.partner_contact === true, news: ans.news === true }, by ? by.label : `member:${id}`, by ? 'assisted_signup' : 'signup');
   await M.log(c, id, 'registered', { channel, code: inv ? inv.code : undefined }, by ? by.label : `member:${id}`);
   await require('./memberFollowup').onRegistered(c, id); // ช่วง 3: ผู้ชวน/ผู้ช่วยสมัครรับผิดชอบต่อ // eslint-disable-line global-require

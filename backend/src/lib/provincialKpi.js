@@ -9,6 +9,7 @@ const W = require('./workos');
 const MET = require('./workosMetrics');
 const PS = require('./provincialShare');
 const RG = require('./provincialRegion');
+const CEO = require('./provincialCeo');
 
 const METRICS = {
   new_orgs: { th: 'องค์กรใหม่', unit: 'แห่ง', target: true, def: 'องค์กรที่สมัครในเดือน (ไม่รวมตัวแทน)' },
@@ -43,14 +44,17 @@ function months(end, n) {
 
 /**
  * KPI ของเดือน · codes = รายการ province_code (null = ทุกจังหวัด)
+ * own = { territory_id, agent_org_id } นับเฉพาะสมาชิกของ CEO รายนั้น ณ เวลาที่เกิดรายการ (จังหวัดหลาย CEO)
  * คืน { [province_code]: { new_orgs, ..., referrals } }
  */
-async function compute(c, period, codes = null) {
+async function compute(c, period, codes = null, own = null) {
   if (!PERIOD_RE.test(period)) throw new Error('invalid_period');
   const r = W.periodRange(period);
   const cfg = await MET.metricConfig(c);
   const has = await RG.hasRegionAt(c);
-  const ORG_JOIN = orgJoin(has);
+  const lit = (v) => { if (!/^[0-9a-f-]{36}$/i.test(String(v))) throw new Error('invalid_territory'); return `'${v}'::uuid`; };
+  const mine = (type, id, at) => (own ? ` AND provincial.assigned_at('${type}', ${id}, p.province_code, ${at}) = ${lit(own.territory_id)}` : ''); const agent = (col) => (own ? ` AND ${col} = ${lit(own.agent_org_id)}` : '');
+  const join0 = orgJoin(has); const ORG_JOIN = (col, at) => `${join0(col, at)}${mine('organization', col, at)}`;
   const PERIOD_END = "(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok')";
   const ex = cfg.metric_exclude_orgs;
   const all = (await c.query(`SELECT province_code FROM registry.province p WHERE ${P_FILTER.replace(/\$3/g, '$1')}`, [codes])).rows.map((x) => x.province_code);
@@ -59,9 +63,9 @@ async function compute(c, period, codes = null) {
   const q = async (metric, sql, extra = []) => add(metric, (await c.query(sql, [r.start, r.end, codes, ...extra])).rows);
 
   await q('new_orgs', `SELECT p.province_code, count(*) AS v FROM identity.organization o JOIN registry.province p ON p.iso_code = ${RG.regionSql(has, 'organization', 'o.org_id', 'o.created_at', 'o.region_code')}
-     WHERE o.org_type <> 'ProvincialAgent' AND ${bkk('o.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND o.org_id <> ALL($4::uuid[]) GROUP BY 1`, [ex]);
+     WHERE o.org_type <> 'ProvincialAgent' AND ${bkk('o.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} AND o.org_id <> ALL($4::uuid[])${mine('organization', 'o.org_id', 'now()')} GROUP BY 1`, [ex]);
   await q('new_farmers', `SELECT p.province_code, count(*) AS v FROM identity.farmer f JOIN registry.province p ON p.iso_code = ${RG.regionSql(has, 'farmer', 'f.farmer_id', 'f.created_at', 'f.region_code')}
-     WHERE f.status <> 'closed' AND ${bkk('f.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
+     WHERE f.status <> 'closed' AND ${bkk('f.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER}${mine('farmer', 'f.farmer_id', 'now()')} GROUP BY 1`);
 
   // GMV — นับที่จังหวัดของผู้ขาย
   const gf = cfg.metric_gmv_flows;
@@ -101,23 +105,23 @@ async function compute(c, period, codes = null) {
   // ค่าธรรมเนียมที่ได้รับ (ทุกประเภทที่ติดตั้ง · ค่าธรรมเนียมประกันภัยนับตามจังหวัดของผู้เอาประกัน)
   for (const k of await PS.available(c)) {
     // eslint-disable-next-line no-await-in-loop
-    const join = PS.TYPES[k].region ? `JOIN registry.province p ON p.iso_code = s.region_iso` : ORG_JOIN('s.payer', 's.at');
+    const join = PS.TYPES[k].region ? `JOIN registry.province p ON p.iso_code = s.region_iso${own ? ` AND provincial.assigned_at(s.own_type, s.own_id, p.province_code, s.at) = ${lit(own.territory_id)}` : ''}` : ORG_JOIN('s.payer', 's.at');
     await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${join}
        WHERE s.ok AND s.amount > 0 AND ${bkk('s.at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
   }
   if (await exists(c, 'provincial.statement_line')) {
     await q('agent_share', `SELECT l.province_code, sum(l.share_amount) AS v FROM provincial.statement_line l
        JOIN provincial.statement s ON s.statement_id = l.statement_id JOIN registry.province p ON p.province_code = l.province_code
-      WHERE s.status <> 'void' AND NOT l.voided AND l.kind <> 'manual' AND ${bkk('l.recognized_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
+      WHERE s.status <> 'void' AND NOT l.voided AND l.kind <> 'manual' AND ${bkk('l.recognized_at')} BETWEEN $1 AND $2 AND ${P_FILTER}${agent('s.agent_org_id')} GROUP BY 1`);
   }
   if (await exists(c, 'provincial.lead')) {
     await q('activations', `SELECT p.province_code, count(*) AS v FROM provincial.lead l JOIN registry.province p ON p.province_code = l.province_code
-      WHERE l.stage = 'activation' AND ${bkk('l.activated_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
+      WHERE l.stage = 'activation' AND ${bkk('l.activated_at')} BETWEEN $1 AND $2 AND ${P_FILTER}${agent('l.agent_org_id')} GROUP BY 1`);
     await q('new_leads', `SELECT p.province_code, count(*) AS v FROM provincial.lead l JOIN registry.province p ON p.province_code = l.province_code
-      WHERE ${bkk('l.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
+      WHERE ${bkk('l.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER}${agent('l.agent_org_id')} GROUP BY 1`);
   }
   await q('referrals', `SELECT p.province_code, count(*) AS v FROM provincial.referral x JOIN registry.province p ON p.province_code = x.province_code
-    WHERE ${bkk('x.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
+    WHERE ${bkk('x.created_at')} BETWEEN $1 AND $2 AND ${P_FILTER}${agent('x.agent_org_id')} GROUP BY 1`);
   return out;
 }
 
@@ -134,10 +138,13 @@ async function targets(c, period, codes = null) {
 
 const achievement = (actual, target) => (target > 0 ? Math.round((Number(actual) / target) * 1000) / 10 : null);
 
-/** KPI + เป้า + % ความสำเร็จ ของจังหวัดเดียว (หรือหลายจังหวัด) */
-async function withTargets(c, period, codes) {
-  const kpi = await compute(c, period, codes);
-  const tg = await targets(c, period, codes);
+/** เป้าของ CEO รายหนึ่งในจังหวัดหลาย CEO */
+const ceoTargets = async (c, period, territoryId) => Object.fromEntries((await c.query('SELECT metric, target_value::float AS v FROM provincial.ceo_target WHERE territory_id = $1 AND period = $2', [territoryId, period])).rows.map((x) => [x.metric, x.v]));
+
+/** KPI + เป้า + % ความสำเร็จ ของจังหวัดเดียว (หรือหลายจังหวัด) · own = ของ CEO รายเดียว */
+async function withTargets(c, period, codes, own = null) {
+  const kpi = await compute(c, period, codes, own);
+  const tg = own ? { [codes[0]]: await ceoTargets(c, period, own.territory_id) } : await targets(c, period, codes);
   return Object.fromEntries(Object.entries(kpi).map(([code, v]) => {
     const t = tg[code] || {};
     return [code, { actual: v, target: t, achievement: Object.fromEntries(TARGET_KEYS.map((m) => [m, t[m] === undefined ? null : achievement(v[m], t[m])])) }];
@@ -148,13 +155,14 @@ async function withTargets(c, period, codes) {
 async function comparison(c, period) {
   const data = await withTargets(c, period, null);
   const prov = (await c.query(
-    `SELECT p.province_code, p.province_name_th, p.region_th, p.slug, t.status, a.org_name AS agent_name
+    `SELECT p.province_code, p.province_name_th, p.region_th, p.slug, t.status, t.agent_name
        FROM registry.province p
-       LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND t.status <> 'ended'
-       LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
+       LEFT JOIN LATERAL (SELECT string_agg(a.org_name, ', ' ORDER BY x.created_at) AS agent_name, CASE WHEN bool_or(x.status = 'active') THEN 'active' WHEN bool_or(x.status = 'pilot') THEN 'pilot' ELSE min(x.status) END AS status
+                            FROM provincial.territory x JOIN identity.organization a ON a.org_id = x.agent_org_id WHERE x.province_code = p.province_code AND x.status <> 'ended') t ON true
       ORDER BY p.region_th, p.province_name_th`,
   )).rows;
-  const rows = prov.map((p) => ({ ...p, ...data[p.province_code] }));
+  const rows = prov.map((p) => ({ ...p, ...data[p.province_code], ceos: [] })); const by = new Map(rows.map((r) => [r.province_code, r]));
+  for (const t of (await CEO.ceos(c)).filter((x) => x.shared)) by.get(t.province_code).ceos.push({ territory_id: t.territory_id, ceo_code: t.ceo_code, agent_name: t.agent_name, scope_label: t.scope_label, status: t.status, members: t.members, ...(await withTargets(c, period, [t.province_code], t))[t.province_code] }); // eslint-disable-line no-await-in-loop
   const totals = Object.fromEntries(KEYS.map((m) => [m, r2(rows.reduce((a, x) => a + Number(x.actual[m] || 0), 0))]));
   const withAgent = rows.filter((x) => x.status && x.status !== 'ended');
   const targeted = rows.filter((x) => Object.keys(x.target).length);

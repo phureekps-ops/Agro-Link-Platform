@@ -63,6 +63,7 @@ async function applyChange(c, { type, id, region, district, source, requestId = 
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [type, id, region, district, at, source, requestId, note, by],
   );
   await c.query(`UPDATE ${t.table} SET region_code = $2, district_code = $3, updated_at = now() WHERE ${t.key} = $1`, [id, region, district]);
+  if (s.region_code !== region) await require('./provincialCeo').afterMove(c, type, id, by); // eslint-disable-line global-require
   return { from_region: s.region_code, from_district: s.district_code, to_region: region, to_district: district, effective_at: at };
 }
 

@@ -3,6 +3,7 @@ const express = require('express');
 const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganizationOrStaff } = require('../middleware/auth');
 const PV = require('../lib/provincial');
+const CEO = require('../lib/provincialCeo');
 const PP = require('../lib/promptpay');
 const PS = require('../lib/provincialShare');
 const AC = require('../lib/provincialAccess');
@@ -49,7 +50,7 @@ router.get('/me', route((req) => db(req, async (c) => {
 
 router.get('/overview', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req);
-  const s = await PV.stats(c, t);
+  const s = await PV.stats(c, t, CEO.filterOf(t));
   const ref = (await c.query(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE subject_type = 'farmer')::int AS farmers,
             count(*) FILTER (WHERE subject_type = 'organization')::int AS organizations,
@@ -65,6 +66,7 @@ router.get('/members', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req);
   const params = [t.iso_code, org.org_id];
   const where = [`o.region_code = $1`, `o.org_type <> 'ProvincialAgent'`];
+  if (CEO.filterOf(t)) { params.push(t.territory_id); where.push(CEO.inTerritory('organization', 'o.org_id', `$${params.length}`)); }
   const type = PV.str(req.query.type);
   if (type) { params.push(type); where.push(`o.org_type = $${params.length}`); }
   const kyb = PV.str(req.query.kyb);
@@ -162,16 +164,20 @@ router.post('/qr', route((req) => db(req, async (c) => {
   return { svg: PP.svg(text) };
 })));
 
+/** จังหวัดหลาย CEO มีหน้าเว็บหน้าเดียว: CEO รายแรกเป็นผู้แก้ */
+async function editPage(c, req) {
+  const x = await scope(c, req, 'page'); const e = await CEO.pageEditor(c, x.t.province_code); if (e && e.agent_org_id !== x.org.org_id) fail(409, 'page_editor_other', { name: e.org_name }); return x;
+}
 router.get('/page', route((req) => db(req, async (c) => {
-  const { t } = await scope(c, req);
+  const { org, t } = await scope(c, req); const e = await CEO.pageEditor(c, t.province_code);
   const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
   // ระยะ 4: องค์กรที่ยินยอมแสดงชื่อ (เลือกเป็นสมาชิกเด่นได้)
   return { province: t, page: p || { province_code: t.province_code, draft: {}, published: null, status: 'draft' }, fields: PV.PAGE_FIELDS,
-    consenting: await PV.consenting(c, t.iso_code), featured_max: PV.FEATURED_MAX };
+    consenting: await PV.consenting(c, t.iso_code), featured_max: PV.FEATURED_MAX, editor: e && e.agent_org_id !== org.org_id ? e.org_name : null };
 })));
 
 router.put('/page', route((req) => db(req, async (c) => {
-  const { org, t } = await scope(c, req, 'page');
+  const { org, t } = await editPage(c, req);
   const prev = (await c.query('SELECT draft FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
   const draft = PV.cleanPage(req.body || {}, prev ? prev.draft : {});
   if (draft.featured) {
@@ -189,7 +195,7 @@ router.put('/page', route((req) => db(req, async (c) => {
 })));
 
 router.post('/page/submit', route((req) => db(req, async (c) => {
-  const { t } = await scope(c, req, 'page');
+  const { t } = await editPage(c, req);
   const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1 FOR UPDATE', [t.province_code])).rows[0];
   if (!p || !p.draft || !p.draft.headline) fail(409, 'page_incomplete', { field: 'headline' });
   if (p.status === 'pending') fail(409, 'page_already_pending');
@@ -241,7 +247,7 @@ router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
 
 /* ---------------- ระยะ 3 ส่วนที่ 2: ภาพปกหน้าเว็บ + เป้าหมาย/KPI ---------------- */
 router.post('/page/cover', route((req) => db(req, async (c) => {
-  const { org, t } = await scope(c, req, 'page');
+  const { org, t } = await editPage(c, req);
   const fileId = await PV.saveCover(c, req.subject, req.body || {});
   await c.query(
     `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, jsonb_build_object('cover_file_id', $2::text), 'draft', $3)
@@ -275,11 +281,12 @@ router.get('/kpi', route((req) => db(req, async (c) => {
   const showRevenue = org.me.perms.includes('revenue');
   const keys = PK.KEYS.filter((k) => showRevenue || !PK.METRICS[k].revenue);
   const pick = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => keys.includes(k)));
-  const cur = (await PK.withTargets(c, period, [t.province_code]))[t.province_code];
+  const own = CEO.filterOf(t) ? { territory_id: t.territory_id, agent_org_id: org.org_id } : null; // จังหวัดหลาย CEO: ผลและเป้าของ CEO รายนี้เท่านั้น
+  const cur = (await PK.withTargets(c, period, [t.province_code], own))[t.province_code];
   const trend = [];
   for (const m of PK.months(period, 6)) {
     // eslint-disable-next-line no-await-in-loop
-    const v = m === period ? cur.actual : (await PK.compute(c, m, [t.province_code]))[t.province_code];
+    const v = m === period ? cur.actual : (await PK.compute(c, m, [t.province_code], own))[t.province_code];
     trend.push({ period: m, ...pick(v) });
   }
   await logAccess(c, 'read', 'provincial.kpi', t.territory_id);

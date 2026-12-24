@@ -12,11 +12,13 @@ const OD = require('./orderDelivery');
 const WN = require('./workNotify');
 
 const { fail, bad, str, num, text, isUuid } = M; const { r3 } = S;
-const ready = async (c) => (await c.query(`SELECT to_regclass('market.landing_site_member') IS NOT NULL AS ok`)).rows[0].ok;
+const ready = async (c) => (await c.query(`SELECT to_regclass('market.landing_site_member') IS NOT NULL AND to_regclass('provincial.member_ceo') IS NOT NULL AS ok`)).rows[0].ok;
 const phone = (v, f) => { const p = str(v).replace(/[\s-]/g, '') || null; if (p && !/^\+?[0-9]{9,12}$/.test(p)) bad(f); return p; };
 const LIVE = `t.status IN ('pilot', 'active')`;
+/** CEO ที่ดูแลจุด s: จังหวัดละ 1 ราย = CEO ของจังหวัด · หลาย CEO = รายที่ระบุไว้ที่จุดนั้นเท่านั้น (รายอื่นไม่เห็นข้อมูล) */
+const OF = (t) => `${t}.province_code = s.province_code AND (${t}.shared_from IS NULL OR ${t}.territory_id = s.territory_id)`;
 const SITE = `s.site_id, s.province_code, p.province_name_th, s.name, s.place, s.hours, s.spots, s.note, s.status, t.agent_org_id, o.org_name AS team`;
-const SITE_FROM = `market.landing_site s JOIN registry.province p USING (province_code) LEFT JOIN provincial.territory t ON t.province_code = s.province_code AND ${LIVE} LEFT JOIN identity.organization o ON o.org_id = t.agent_org_id`;
+const SITE_FROM = `market.landing_site s JOIN registry.province p USING (province_code) LEFT JOIN provincial.territory t ON ${OF('t')} AND ${LIVE} LEFT JOIN identity.organization o ON o.org_id = t.agent_org_id`;
 const link = (id) => `/agent/dashboard.html#landing=${id}`;
 const tellTeam = async (c, org, t, l, title, body) => { if (org) await WN.add(c, { org }, { kind: 'market_landing', id: l.landing_id }, title, `${l.landing_no} ${t.title} — ${body}`.slice(0, 500), link(t.tail_id)); };
 const tellSeller = (c, t, l, title, body) => WN.add(c, { org: t.org_id }, { kind: 'market_landing', id: l.landing_id }, title, `${t.tail_no} ${t.title} — ${body}`.slice(0, 500), `/inputsupplier/market.html#tail=${t.tail_id}`);
@@ -60,14 +62,14 @@ const grades = async (c, tailId) => (await ready(c) ? (await c.query('SELECT g.t
 /** ส่วนที่ผู้ขายเห็นในหน้าตู้ของตน */
 async function forSeller(c, v) {
   if (!(await ready(c))) return { ...v, landing: null }; const l = (await c.query(`SELECT l.landing_no, l.site_id, l.status, l.driver_phone, l.ask_note AS note, l.spot, l.decline_reason, l.answered_at, s.name AS site, COALESCE(o.org_name, x.org_name) AS team, m.full_name AS member, s.place->>'contact_phone' AS phone FROM market.landing l JOIN market.landing_site s USING (site_id)
-     LEFT JOIN identity.organization o ON o.org_id = l.agent_org_id LEFT JOIN identity.organization_member m USING (member_id) LEFT JOIN provincial.territory t ON t.province_code = s.province_code AND ${LIVE} LEFT JOIN identity.organization x ON x.org_id = t.agent_org_id WHERE l.tail_id = $1 AND l.status <> 'withdrawn'`, [v.tail_id])).rows[0] || null;
+     LEFT JOIN identity.organization o ON o.org_id = l.agent_org_id LEFT JOIN identity.organization_member m USING (member_id) LEFT JOIN provincial.territory t ON ${OF('t')} AND ${LIVE} LEFT JOIN identity.organization x ON x.org_id = t.agent_org_id WHERE l.tail_id = $1 AND l.status <> 'withdrawn'`, [v.tail_id])).rows[0] || null;
   const g = new Map((await grades(c, v.tail_id)).map((x) => [x.tail_line_id, x.grades])); return { ...v, landing: l, lines: v.lines.map((x) => ({ ...x, grades: g.get(x.tail_line_id) || null })) };
 }
 
 // ------------------------------------------------------------------ ฝั่งทีมลงสินค้า (org = lib/provincialAccess.agent)
 const actorOf = (org) => (org.me.kind === 'staff' ? `staff:${org.me.member_id}` : `dock:${org.org_id}`);
 const files = (org) => [{ type: 'organization', id: org.org_id }, ...(org.me.member_id ? [{ type: 'organization_member', id: org.me.member_id }] : [])];
-const FROM = `market.landing l JOIN market.tail t USING (tail_id) JOIN market.landing_site s USING (site_id) JOIN provincial.territory y ON y.province_code = s.province_code AND y.status IN ('pilot', 'active') AND y.agent_org_id = $1 JOIN identity.organization o ON o.org_id = t.org_id LEFT JOIN identity.organization_member m USING (member_id)`;
+const FROM = `market.landing l JOIN market.tail t USING (tail_id) JOIN market.landing_site s USING (site_id) JOIN provincial.territory y ON ${OF('y')} AND y.status IN ('pilot', 'active') AND y.agent_org_id = $1 JOIN identity.organization o ON o.org_id = t.org_id LEFT JOIN identity.organization_member m USING (member_id)`;
 /** ผู้ประสานงาน = เฉพาะจุดของตน · null = เห็นทุกจุด */
 const only = (org) => (org.me.role === 'agent.dock' ? org.me.member_id : null);
 const mineAt = (p) => `(${p}::uuid IS NULL OR EXISTS (SELECT 1 FROM market.landing_site_member z WHERE z.site_id = s.site_id AND z.member_id = ${p}::uuid))`;
@@ -110,7 +112,7 @@ async function view(c, org, tailId) {
 async function readSite(c, org, b, territories) {
   const p = territories.find((x) => x.province_code === str(b.province_code)); if (!p) bad('province_code'); const spots = (Array.isArray(b.spots) ? b.spots : str(b.spots).split(/[,\n]/)).map((x) => str(x)).filter(Boolean); if (spots.length > 40 || spots.some((x) => x.length > 60)) bad('spots');
   const place = OD.cleanPlace({ ...b, name: b.name, province: p.province_name_th }, ''); const iso = S.ISO[place.province]; if (!iso) bad('province_code'); if (!place.name) bad('name');
-  return [p.province_code, text(b.name, 'name', 2, 150), JSON.stringify({ ...place, province_code: iso }), text(b.hours, 'hours', 0, 120), [...new Set(spots)], text(b.note, 'note', 0, 500)];
+  return [p.shared ? p.territory_id : null, p.province_code, text(b.name, 'name', 2, 150), JSON.stringify({ ...place, province_code: iso }), text(b.hours, 'hours', 0, 120), [...new Set(spots)], text(b.note, 'note', 0, 500)];
 }
 /** member_ids ไม่ส่งมา = ไม่แตะ · ส่งมา = แทนทั้งชุด */
 async function setMembers(c, org, siteId, ids) {
@@ -120,9 +122,9 @@ async function setMembers(c, org, siteId, ids) {
 async function saveSite(c, org, id, b, territories) {
   const v = await readSite(c, org, b, territories);
   try {
-    if (!id) { const n = (await c.query('INSERT INTO market.landing_site (province_code, name, place, hours, spots, note, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING site_id', [...v, actorOf(org)])).rows[0].site_id; await setMembers(c, org, n, b.member_ids); return sites(c, org); }
+    if (!id) { const n = (await c.query('INSERT INTO market.landing_site (territory_id, province_code, name, place, hours, spots, note, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING site_id', [...v, actorOf(org)])).rows[0].site_id; await setMembers(c, org, n, b.member_ids); return sites(c, org); }
     const old = (await sites(c, org)).find((s) => s.site_id === id); if (!old) fail(404, 'site_not_found'); const status = b.status === undefined ? old.status : str(b.status); if (!['open', 'closed'].includes(status)) bad('status');
-    await c.query('UPDATE market.landing_site SET province_code = $2, name = $3, place = $4, hours = $5, spots = $6, note = $7, status = $8, updated_at = now() WHERE site_id = $1', [id, ...v, status]); await setMembers(c, org, id, b.member_ids); return sites(c, org);
+    await c.query('UPDATE market.landing_site SET territory_id = $2, province_code = $3, name = $4, place = $5, hours = $6, spots = $7, note = $8, status = $9, updated_at = now() WHERE site_id = $1', [id, ...v, status]); await setMembers(c, org, id, b.member_ids); return sites(c, org);
   } catch (e) { if (e.code === '23505') fail(409, 'site_exists'); throw e; }
 }
 async function assignee(c, org, id, siteId) { const m = str(id); if (!m) return org.me.member_id; if (!(await team(c, org, siteId)).some((x) => x.member_id === m)) bad('member_id'); return m; }

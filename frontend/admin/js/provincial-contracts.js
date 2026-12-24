@@ -9,9 +9,9 @@
   const time = (v) => new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
   const BADGE = { offered: "status-pending", submitted: "status-active", signed: "status-approved", declined: "status-declined", cancelled: "status-declined" };
   const EV = { selected: "ผ่านการคัดเลือก เปิดหน้าสัญญา", party_saved: "กรอกข้อมูลฝ่ายตัวแทน", submitted: "ส่งฉบับเซ็น รหัสฉบับ", returned: "ส่งกลับให้แก้", signed: "ยืนยันลงนามครบ", cancelled: "ส่วนกลางยกเลิก", declined: "ผู้ได้รับคัดเลือกไม่รับ", extended: "ขยายกำหนดถึง", territory_opened: "มอบเขตแล้ว" };
-  const ERR = { form_not_ready: "ยังไม่มีแบบสัญญาที่ทนายตรวจแล้ว", contract_open: "จังหวัดนี้มีผู้ผ่านการคัดเลือกอยู่แล้ว ยกเลิกรายเดิมก่อน", province_taken: "จังหวัดนี้มี CEO แล้ว", agent_not_verified: "ผู้สมัครยังไม่ผ่านการตรวจเอกสารหรือบทบาท", contract_status_conflict: "สถานะเปลี่ยนไปแล้ว โหลดใหม่", ack_required: "ติ๊กยืนยันก่อน", nothing_to_approve: "ไม่มีฉบับร่างให้ยืนยัน",
+  const ERR = { form_not_ready: "ยังไม่มีแบบสัญญาที่ทนายตรวจแล้ว", contract_open: "จังหวัดนี้มีผู้ผ่านการคัดเลือกอยู่แล้ว ยกเลิกรายเดิมก่อน", province_taken: "จังหวัดนี้มี CEO แล้ว", agent_has_province: "รายนี้ดูแลจังหวัดนี้อยู่แล้ว", form_needs_scope: "แบบสัญญารุ่นนี้ยังไม่มีข้อความเรื่องหลาย CEO แก้ร่างให้มีช่อง {{scope}} แล้วให้ทนายตรวจก่อน", agent_not_verified: "ผู้สมัครยังไม่ผ่านการตรวจเอกสารหรือบทบาท", contract_status_conflict: "สถานะเปลี่ยนไปแล้ว โหลดใหม่", ack_required: "ติ๊กยืนยันก่อน", nothing_to_approve: "ไม่มีฉบับร่างให้ยืนยัน",
     form_incomplete: "แบบสัญญายังไม่ครบ ดูรายการที่ต้องแก้", duty_required: "บัญชีของท่านไม่มีหน้าที่ทำรายการนี้", contract_not_ready: "ยังไม่ได้รัน grant_provincial_contract_ct1.sql" };
-  const FIELD = { province_code: "จังหวัด", agent_org_id: "ผู้สมัคร", starts_on: "วันเริ่มสัญญา", target_members: "เป้าหมายสมาชิก", target_gmv: "เป้าหมายมูลค่าซื้อขาย", respond_by: "กำหนดส่งฉบับเซ็น", reason: "เหตุผล", signed_on: "วันที่ลงนาม", lawyer_name: "ชื่อทนาย", lawyer_checked_on: "วันที่ตรวจ", body: "ข้อความสัญญา" };
+  const FIELD = { province_code: "จังหวัด", agent_org_id: "ผู้สมัคร", starts_on: "วันเริ่มสัญญา", target_members: "เป้าหมายสมาชิก", target_gmv: "เป้าหมายมูลค่าซื้อขาย", respond_by: "กำหนดส่งฉบับเซ็น", reason: "เหตุผล", signed_on: "วันที่ลงนาม", lawyer_name: "ชื่อทนาย", lawyer_checked_on: "วันที่ตรวจ", body: "ข้อความสัญญา", scope_label: "ขอบเขตที่ดูแล" };
   let form = null; let data = null; let open = null; let editing = false; let preset = "";
   const label = (k) => { const f = form && form.fields; return FIELD[k] || (f && ((f.company[k] || f.nums[k] || f.pcts[k] || f.party[k] || [])[0])) || k; };
   const errText = (x) => { const b = (x && x.body) || {}; return b.field ? `ตรวจช่อง${label(b.field)}` : ERR[b.error || x.message] || x.message; };
@@ -40,11 +40,12 @@
   }
   function selectView(pv, agents) {
     const busy = new Set(data.contracts.filter((k) => ["offered", "submitted"].includes(k.status) || (k.status === "signed" && !k.territory_id)).map((k) => k.province_code));
-    const free = pv.filter((p) => !p.territory_id && !busy.has(p.province_code)); const ready = agents.filter((a) => a.ready);
+    const free = pv.filter((p) => p.multi_ceo || (!p.territory_id && !busy.has(p.province_code))); const many = pv.filter((p) => p.multi_ceo).map((p) => p.province_code); const ready = agents.filter((a) => a.ready);
     return `<details class="panel" style="margin-bottom:12px;" id="ctNew" ${preset ? "open" : ""}><summary><strong>+ บันทึกผู้ผ่านการคัดเลือก</strong></summary>${!data.form_ready ? '<p>ยืนยันแบบสัญญาก่อน</p>' : !ready.length ? "<p>ยังไม่มีผู้สมัครที่ผ่านการตรวจเอกสารและบทบาท CEO จังหวัด</p>" : `<p class="muted" style="font-size:14px; line-height:1.7;">เมื่อบันทึกแล้ว เฉพาะผู้ที่เลือกจะเห็นหน้าสัญญาของจังหวัดนี้ในพอร์ทัลของตน ผู้สมัครรายอื่นไม่เห็น</p>
       <div class="form-grid"><div class="field"><label for="ctP">จังหวัด</label><select id="ctP"><option value="">เลือกจังหวัด</option>${free.map((p) => `<option value="${p.province_code}" ${p.province_code === preset ? "selected" : ""}>${e(p.province_name_th)}</option>`).join("")}</select></div>
         <div class="field"><label for="ctA">ผู้สมัครที่ผ่านการคัดเลือก</label><select id="ctA"><option value="">เลือกผู้สมัคร</option>${ready.map((a) => `<option value="${a.org_id}">${e(a.org_name)}${a.territories.length ? ` (ถืออยู่ ${a.territories.length} จังหวัด)` : ""}</option>`).join("")}</select></div>
-        ${fld("ctS", "วันเริ่มสัญญา", iso(30), `type="date" min="${iso()}"`)}${fld("ctR", "กำหนดส่งฉบับเซ็น", iso(15), `type="date" min="${iso()}"`)}${fld("ctM", "เป้าหมายสมาชิกใหม่ปีแรก (ราย)", "", 'type="number" min="0"')}${fld("ctG", "เป้าหมายมูลค่าซื้อขายปีแรก (บาท)", "", 'type="number" min="0"')}</div>
+        ${fld("ctS", "วันเริ่มสัญญา", iso(30), `type="date" min="${iso()}"`)}${fld("ctR", "กำหนดส่งฉบับเซ็น", iso(15), `type="date" min="${iso()}"`)}${fld("ctM", "เป้าหมายสมาชิกใหม่ปีแรก (ราย)", "", 'type="number" min="0"')}${fld("ctG", "เป้าหมายมูลค่าซื้อขายปีแรก (บาท)", "", 'type="number" min="0"')}
+        <div id="ctScBox" data-many="${many.join(",")}" ${many.includes(preset) ? "" : "hidden"}>${fld("ctSc", "ขอบเขตที่ดูแล (จังหวัดนี้มี CEO ได้หลายราย)", "", 'maxlength="200" placeholder="เช่น ตลาดไทและผู้ค้าในตลาด"')}</div></div>
       <button type="button" class="btn btn-primary btn-sm" data-do="select">บันทึกและเปิดหน้าสัญญาให้ผู้นี้</button>`}</details>`;
   }
   function detail(k) {
@@ -73,7 +74,7 @@
     edit: async () => { editing = true; }, "close-form": async () => { editing = false; }, shut: async () => { open = null; },
     "save-form": async () => { const vals = {}; el.querySelectorAll("[data-cf]").forEach((i) => { vals[i.dataset.cf] = i.value.trim(); }); await A.put(`${P}/contract-form`, { vals, body: $("cfBody").value }); toast("บันทึกร่างแล้ว"); },
     "approve-form": async () => { await A.post(`${P}/contract-form/approve`, { lawyer_name: val("cfLaw"), lawyer_checked_on: val("cfOn"), ack: $("cfAck").checked }); editing = false; toast("ใช้แบบสัญญานี้แล้ว"); },
-    select: async () => { open = (await A.post(`${P}/contracts`, { province_code: val("ctP"), agent_org_id: val("ctA"), starts_on: val("ctS"), respond_by: val("ctR"), target_members: val("ctM"), target_gmv: val("ctG") })).contract; preset = ""; toast("บันทึกแล้ว ผู้ได้รับคัดเลือกเปิดหน้าสัญญาได้แล้ว"); },
+    select: async () => { open = (await A.post(`${P}/contracts`, { province_code: val("ctP"), agent_org_id: val("ctA"), starts_on: val("ctS"), respond_by: val("ctR"), target_members: val("ctM"), target_gmv: val("ctG"), scope_label: val("ctSc") })).contract; preset = ""; toast("บันทึกแล้ว ผู้ได้รับคัดเลือกเปิดหน้าสัญญาได้แล้ว"); },
     confirm: async () => { await A.post(`${P}/contracts/${open.contract_id}/confirm`, { signed_on: val("ctOn"), ack: $("ctOk").checked }); toast("ลงนามครบแล้ว มอบเขตได้"); },
     return: async () => { await A.post(`${P}/contracts/${open.contract_id}/return`, { reason: val("ctWhy") }); toast("ส่งกลับให้แก้แล้ว"); }, extend: async () => { await A.post(`${P}/contracts/${open.contract_id}/extend`, { respond_by: val("ctBy") }); toast("เปลี่ยนกำหนดแล้ว"); },
     cancel: async () => { await A.post(`${P}/contracts/${open.contract_id}/cancel`, { reason: val("ctWhy") }); toast("ยกเลิกแล้ว"); },
@@ -86,6 +87,7 @@
       if (DO[b.dataset.do]) { await DO[b.dataset.do](); if (["edit", "close-form", "shut", "save-form", "approve-form"].includes(b.dataset.do)) await load(); else again(); return; }
     } catch (x) { toast(errText(x), true); } b.disabled = false;
   });
+  el.addEventListener("change", (ev) => { if (ev.target.id === "ctP") $("ctScBox").hidden = !$("ctScBox").dataset.many.split(",").includes(ev.target.value); });
   /** ปุ่ม "คัดเลือกผู้สมัคร" ในตาราง 77 จังหวัด */
   document.addEventListener("agrolink:select-agent", async (ev) => { preset = ev.detail; await load(); const x = $("ctNew"); if (x) x.scrollIntoView({ behavior: "smooth", block: "start" }); });
   document.addEventListener("agrolink:territory-changed", load);

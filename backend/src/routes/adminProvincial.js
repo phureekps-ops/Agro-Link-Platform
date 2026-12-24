@@ -7,6 +7,8 @@ const PS = require('../lib/provincialShare');
 const SP = require('../lib/sharePolicy');
 const PK = require('../lib/provincialKpi');
 const K = require('../lib/provincialContract');
+const CEO = require('../lib/provincialCeo');
+const FS = require('../lib/feeSplit');
 
 /**
  * ส่วนกลาง: ตัวแทนจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /admin
@@ -35,6 +37,14 @@ const K = require('../lib/provincialContract');
  *   PUT  /admin/provincial/targets                            { province_code, period, months?: 1–12, targets: { metric: ค่า | null } }
  *   GET  /admin/provincial/pages/:province/cover?which=draft  ภาพปกที่รอตรวจ
  * ระยะ 4 ส่วนที่ 4 (db/grant_provincial_agent_p8.sql)
+ *   หลาย CEO ต่อจังหวัด (db/grant_provincial_multi_ceo_mc1.sql · lib/provincialCeo.js · lib/feeSplit.js)
+ *   POST /admin/provincial/provinces/:province/multi           เปิดให้จังหวัดมี CEO ได้หลายราย (สมาชิกเดิมอยู่กับ CEO เดิม)
+ *   PUT  /admin/provincial/territories/:id/scope               { scope_label?, markets[], districts[], businesses[] }
+ *   GET  /admin/provincial/member-ceo?province=&state=waiting|assigned|all&territory=&q=&page=  · GET .../member-ceo/:member/history
+ *   POST /admin/provincial/member-ceo                          { member_id, territory_id, note? } ยืนยันหรือย้าย · POST .../confirm-all { province_code, count }
+ *   PUT  /admin/provincial/ceo-targets                         { territory_id, period, months?, targets }
+ *   GET  /admin/provincial/fee-splits?period=                  ยอดแบ่งทุกส่วนของเดือน
+ *   GET  /admin/provincial/pools · POST .../pools { pool, category, amount, purpose, payee } · POST .../pools/:id/approve|reject|paid
  *   POST /admin/provincial/provinces/:province/subdomain       { enabled } เปิด/ปิดโดเมนย่อย https://<ชื่อจังหวัด>.agrolinkthai.com
  */
 const router = express.Router();
@@ -61,19 +71,18 @@ router.get('/provincial/provinces', route((req) => db(req, async (c) => {
   const rows = (await c.query(
     `SELECT p.province_code, p.province_name_th, p.region_th, p.iso_code, p.slug,
             t.territory_id, t.status, t.contract_no, to_char(t.starts_on, 'YYYY-MM-DD') AS starts_on, to_char(t.ends_on, 'YYYY-MM-DD') AS ends_on,
-            a.org_id AS agent_org_id, a.org_name AS agent_name,
+            t.agent_org_id, t.agent_name,
             (SELECT count(*)::int FROM identity.organization o WHERE o.region_code = p.iso_code AND o.org_type <> 'ProvincialAgent') AS organizations,
             (SELECT count(*)::int FROM identity.farmer f WHERE f.region_code = p.iso_code) AS farmers,
             (SELECT count(*)::int FROM provincial.referral r WHERE r.province_code = p.province_code AND t.agent_org_id IS NOT NULL AND r.agent_org_id = t.agent_org_id) AS referrals,
             pg.status AS page_status, pg.published_at
        FROM registry.province p
-       LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND t.status <> 'ended'
-       LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
+       LEFT JOIN LATERAL (SELECT x.*, a.org_name AS agent_name FROM provincial.territory x JOIN identity.organization a ON a.org_id = x.agent_org_id WHERE x.province_code = p.province_code AND x.status <> 'ended' ORDER BY x.created_at LIMIT 1) t ON true
        LEFT JOIN provincial.page pg ON pg.province_code = p.province_code
       ORDER BY p.region_th, p.province_name_th`,
   )).rows;
-  const sub = await PV.subdomains(c);
-  return { provinces: rows.map((r) => ({ ...r, status_th: r.status ? PV.STATUS_TH[r.status] : null,
+  const sub = await PV.subdomains(c); const many = await CEO.multiSet(c); const all = await CEO.ceos(c); const by = new Map(); all.forEach((t) => by.set(t.province_code, [...(by.get(t.province_code) || []), t]));
+  return { multi_ready: await CEO.ready(c), provinces: rows.map((r) => ({ ...r, multi_ceo: many.has(r.province_code), ceos: by.get(r.province_code) || [], status_th: r.status ? PV.STATUS_TH[r.status] : null,
     subdomain_enabled: sub.has(r.province_code), subdomain_url: PV.subdomainUrl(r.slug) })) };
 })));
 
@@ -102,7 +111,8 @@ router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, asyn
       WHERE o.org_id = $1 AND o.kyb_status = 'Verified'`, [agentId],
   )).rows[0];
   if (!ok) fail(409, 'agent_not_verified');
-  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended'`, [p.province_code])).rows[0]) fail(409, 'province_taken');
+  const many = await CEO.multi(c, p.province_code);
+  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended' AND (NOT $2 OR agent_org_id = $3)`, [p.province_code, many, agentId])).rows[0]) fail(409, many ? 'agent_has_province' : 'province_taken');
   const deal = await K.signedFor(c, p.province_code, agentId);
   const starts = deal ? deal.starts_on : PV.str(b.starts_on);
   if (!DATE_RE.test(starts)) fail(400, 'invalid_input', { field: 'starts_on' });
@@ -120,6 +130,7 @@ router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, asyn
     if (err.code === '23505') fail(409, 'province_taken');
     throw err;
   }
+  const scope = CEO.label((deal && deal.scope_label) || b.scope_label); if (many && scope) t = (await c.query('UPDATE provincial.territory SET scope_label = $2 WHERE territory_id = $1 RETURNING *', [t.territory_id, scope])).rows[0];
   await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [t.territory_id, status, note || 'มอบเขต', by(req)]);
   if (deal) await K.useFor(c, deal.contract_id, t.territory_id, by(req));
   await PV.defaultInvite(c, agentId, p.province_code, by(req));
@@ -134,7 +145,7 @@ router.post('/provincial/territories/:id/status', route((req) => db(req, (c) => 
   if (!t) fail(404, 'territory_not_found');
   const to = PV.str(req.body && req.body.status);
   if (!(NEXT[t.status] || []).includes(to)) fail(409, 'invalid_transition', { from: t.status, to });
-  const note = PV.str(req.body && req.body.note).slice(0, 500) || null;
+  const note = PV.str(req.body && req.body.note).slice(0, 500) || null; const editor = await CEO.pageEditor(c, t.province_code);
   if (to === 'ended' && !note) fail(400, 'invalid_input', { field: 'note' });
   await c.query(
     `UPDATE provincial.territory SET status = $2, ended_at = CASE WHEN $2 = 'ended' THEN now() ELSE NULL END,
@@ -145,7 +156,7 @@ router.post('/provincial/territories/:id/status', route((req) => db(req, (c) => 
   if (to === 'ended') {
     await c.query('UPDATE provincial.invite SET active = false WHERE agent_org_id = $1 AND province_code = $2', [t.agent_org_id, t.province_code]);
     // หน้าเว็บจังหวัดมีชื่อและช่องทางติดต่อของตัวแทนเดิม — ปิดและล้างร่าง ให้ตัวแทนรายใหม่เขียนใหม่
-    await c.query(`UPDATE provincial.page SET published = NULL, draft = '{}'::jsonb, status = 'draft', submitted_at = NULL, review_note = NULL,
+    if (!editor || editor.territory_id === id) await c.query(`UPDATE provincial.page SET published = NULL, draft = '{}'::jsonb, status = 'draft', submitted_at = NULL, review_note = NULL,
                     published_at = NULL, updated_at = now() WHERE province_code = $1`, [t.province_code]);
   }
   await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [id, to, note, by(req)]);
@@ -158,8 +169,7 @@ router.get('/provincial/pages', route((req) => db(req, async (c) => {
   const rows = (await c.query(
     `SELECT pg.*, p.province_name_th, p.slug, a.org_name AS agent_name
        FROM provincial.page pg JOIN registry.province p ON p.province_code = pg.province_code
-       LEFT JOIN provincial.territory t ON t.province_code = pg.province_code AND t.status <> 'ended'
-       LEFT JOIN identity.organization a ON a.org_id = t.agent_org_id
+       LEFT JOIN LATERAL (SELECT o.org_name FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.province_code = pg.province_code AND t.status <> 'ended' ORDER BY t.created_at LIMIT 1) a ON true
       WHERE ($1 = '' OR pg.status = $1) ORDER BY pg.submitted_at DESC NULLS LAST, p.province_name_th`, [status],
   )).rows;
   // ระยะ 4: ชื่อสมาชิกเด่นในร่าง (เฉพาะรายที่ยังยินยอม)
@@ -263,7 +273,7 @@ router.post('/provincial/share-rules/:id/deactivate', route((req) => db(req, (c)
 
 /* ---------------- ช่วง 7: วิธีแบ่งสองฝั่ง + เครื่องมือจำลอง ---------------- */
 router.get('/provincial/share-policies', route((req) => db(req, async (c) => {
-  const services = (await PS.available(c)).map((k) => ({ revenue_type: k, label: PS.TYPES[k].th, two_sided_ok: Boolean(PS.TYPES[k].parties) }));
+  const legs = await SP.legsReady(c); const services = (await PS.available(c)).map((k) => ({ revenue_type: k, label: PS.TYPES[k].th, two_sided_ok: Boolean(PS.TYPES[k].parties), legs_ok: legs && Boolean(PS.TYPES[k].parties) }));
   const month = PS.bkkMonth();
   if (!(await SP.ready(c))) return { ready: false, services, policies: [], current_month: month };
   const policies = await SP.list(c);
@@ -272,7 +282,7 @@ router.get('/provincial/share-policies', route((req) => db(req, async (c) => {
     s.current = act.find((p) => p.effective_from <= month) || null; // เรียงเดือนล่าสุดก่อน
     s.upcoming = act.filter((p) => p.effective_from > month).pop() || null;
   }
-  return { ready: true, services, policies, current_month: month };
+  return { ready: true, services, policies, current_month: month, leg_default: SP.LEG_DEFAULT };
 })));
 
 router.post('/provincial/share-policies', route((req) => db(req, (c) => txn(c, async () => {
@@ -291,25 +301,28 @@ router.post('/provincial/share-policies/:id/cancel', route((req) => db(req, (c) 
 
 router.post('/provincial/share-simulate', route((req) => db(req, async (c) => {
   const b = req.body || {};
-  const mode = b.mode === 'payer' ? 'payer' : 'two_sided';
+  const mode = ['payer', 'legs'].includes(b.mode) ? b.mode : 'two_sided'; const legs = mode === 'legs' ? Object.fromEntries(SP.LEGS.map((k) => [`${k}_percent`, SP.pct(b[`${k}_percent`], `${k}_percent`)])) : null;
+  if (legs && Object.values(legs).reduce((a, x) => a + Math.round(x * 100), 0) > 10000) fail(400, 'invalid_input', { field: 'legs_total' });
   const amount = Number(b.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1e10) fail(400, 'invalid_input', { field: 'amount' });
   const feePct = SP.pct(b.fee_percent, 'fee_percent');
-  const rate = SP.pct(b.share_percent, 'share_percent');
+  const rate = legs ? 0 : SP.pct(b.share_percent, 'share_percent');
   const portion = mode === 'two_sided' ? SP.pct(b.buyer_portion, 'buyer_portion') : null;
-  const cap = SP.pct(b.cap_percent, 'cap_percent');
+  const cap = legs ? 100 : SP.pct(b.cap_percent, 'cap_percent');
   const logistics = SP.pct(b.logistics_percent == null || b.logistics_percent === '' ? 0 : b.logistics_percent, 'logistics_percent');
   const fee = Math.round(amount * feePct) / 100;
   const has = (k) => b[k] !== false; // ฝั่งนี้มีพันธมิตรดูแลหรือไม่
-  const example = SP.split({ fee, mode, rateBuyer: has('buyer_partner') ? rate : null, rateSeller: has('seller_partner') ? rate : null, ratePayer: rate, portion, cap, other: Math.floor(fee * logistics) / 100 });
+  const other = Math.floor(fee * logistics) / 100;
+  const L = legs ? SP.splitLegs({ fee, other, pct: legs, buyerOk: has('buyer_partner'), sellerOk: has('seller_partner') }) : null;
+  const example = L ? { ...L, payer: 0, agrolink: L.hq, capped: false } : SP.split({ fee, mode, rateBuyer: has('buyer_partner') ? rate : null, rateSeller: has('seller_partner') ? rate : null, ratePayer: rate, portion, cap, other });
   const out = { amount, example };
   if (b.revenue_type) {
     const type = PV.str(b.revenue_type);
     if (!PS.TYPES[type]) fail(400, 'invalid_input', { field: 'revenue_type' });
-    if (mode === 'two_sided' && !PS.TYPES[type].parties) fail(409, 'one_sided_service');
+    if (mode !== 'payer' && !PS.TYPES[type].parties) fail(409, 'one_sided_service');
     const months = Number(b.months || 3);
     if (!Number.isInteger(months) || months < 1 || months > 12) fail(400, 'invalid_input', { field: 'months' });
-    out.real = { revenue_type: type, label: PS.TYPES[type].th, months, ...(await PS.simulateReal(c, { type, months, mode, rate, portion, cap })) };
+    out.real = { revenue_type: type, label: PS.TYPES[type].th, months, ...(await PS.simulateReal(c, { type, months, mode, rate, portion, cap, legs })) };
   }
   return out;
 })));
@@ -329,7 +342,7 @@ router.post('/provincial/statements/generate', route((req) => db(req, (c) => txn
         WHERE t.starts_on < (($1 || '-01')::date + interval '1 month') ORDER BY o.org_name`, [period],
     )).rows;
   }
-  const results = [];
+  await FS.sync(c); const results = [];
   for (const a of agents) {
     // eslint-disable-next-line no-await-in-loop
     const g = await PS.generate(c, a.org_id, period, by(req), { keepEmpty: Boolean(b.agent_org_id) });
@@ -450,9 +463,10 @@ router.get('/provincial/kpi', route((req) => db(req, async (c) => {
   return PK.comparison(c, period);
 })));
 
-router.put('/provincial/targets', route((req) => db(req, (c) => txn(c, async () => {
+router.put(['/provincial/targets', '/provincial/ceo-targets'], (req, res, next) => { req.ceoTarget = /ceo-targets$/.test(req.path); next(); }, route((req) => db(req, (c) => txn(c, async () => {
   const b = req.body || {};
-  const p = await PV.province(c, PV.str(b.province_code));
+  const ceo = req.ceoTarget ? (UUID_RE.test(PV.str(b.territory_id)) && (await CEO.ceos(c)).find((x) => x.shared && x.territory_id === b.territory_id)) || fail(404, 'territory_not_found') : null; // เป้าของ CEO รายเดียว
+  const p = await PV.province(c, ceo ? ceo.province_code : PV.str(b.province_code));
   if (!p) fail(400, 'invalid_input', { field: 'province_code' });
   const period = PV.str(b.period);
   if (!PK.PERIOD_RE.test(period)) fail(400, 'invalid_input', { field: 'period' });
@@ -473,6 +487,11 @@ router.put('/provincial/targets', route((req) => db(req, (c) => txn(c, async () 
   const periods = Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7));
   for (const per of periods) {
     for (const [k, v] of Object.entries(set)) {
+      if (ceo) {
+        if (v === null) await c.query('DELETE FROM provincial.ceo_target WHERE territory_id = $1 AND period = $2 AND metric = $3', [ceo.territory_id, per, k]); // eslint-disable-line no-await-in-loop
+        else await c.query('INSERT INTO provincial.ceo_target (territory_id, period, metric, target_value, note, set_by) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (territory_id, period, metric) DO UPDATE SET target_value = EXCLUDED.target_value, note = EXCLUDED.note, set_by = EXCLUDED.set_by, updated_at = now()', [ceo.territory_id, per, k, v, note, by(req)]); // eslint-disable-line no-await-in-loop
+        continue; // eslint-disable-line no-continue
+      }
       // eslint-disable-next-line no-await-in-loop
       if (v === null) await c.query('DELETE FROM provincial.target WHERE province_code = $1 AND period = $2 AND metric = $3', [p.province_code, per, k]);
       // eslint-disable-next-line no-await-in-loop
@@ -484,6 +503,7 @@ router.put('/provincial/targets', route((req) => db(req, (c) => txn(c, async () 
     }
   }
   await logAccess(c, 'write', 'provincial.target', null);
+  if (ceo) return { ok: true, territory_id: ceo.territory_id, periods };
   return { ok: true, province_code: p.province_code, periods, targets: (await PK.targets(c, period, [p.province_code]))[p.province_code] || {} };
 }))));
 
@@ -499,6 +519,22 @@ router.post('/provincial/provinces/:province/subdomain', route((req) => db(req, 
   await logAccess(c, 'write', 'provincial.subdomain', null);
   return { ok: true, enabled: req.body.enabled, url: PV.subdomainUrl(p.slug) };
 })));
+
+/* ---------------- หลาย CEO ต่อจังหวัด · บันทึกการแบ่ง · กองทุน ---------------- */
+router.post('/provincial/provinces/:province/multi', route((req) => db(req, (c) => txn(c, async () => {
+  const p = await PV.province(c, PV.str(req.params.province)); if (!p) fail(404, 'province_not_found'); const r = await CEO.open(c, p.province_code, by(req)); await logAccess(c, 'write', 'provincial.multi_ceo', null); return { ok: true, ...r };
+}))));
+router.put('/provincial/territories/:id/scope', route((req) => db(req, (c) => txn(c, async () => { const r = await CEO.setScope(c, req.params.id, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.ceo_scope', req.params.id); return r; }))));
+router.get('/provincial/member-ceo', route((req) => db(req, async (c) => { const r = await CEO.queue(c, req.query); await logAccess(c, 'read', 'provincial.member_ceo', null); return { ...r, ceos: (await CEO.ceos(c)).filter((t) => t.shared) }; })));
+router.get('/provincial/member-ceo/:member/history', route((req) => db(req, (c) => CEO.history(c, req.params.member))));
+router.post('/provincial/member-ceo', route((req) => db(req, (c) => txn(c, async () => { const r = await CEO.assign(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.member_ceo', req.body.member_id); return r; }))));
+router.post('/provincial/member-ceo/confirm-all', route((req) => db(req, (c) => txn(c, async () => { const r = await CEO.confirmAll(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.member_ceo', null); return r; }))));
+router.get('/provincial/fee-splits', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); await logAccess(c, 'read', 'provincial.fee_split', null); return FS.report(c, req.query); }))));
+router.get('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); return FS.pools(c, by(req)); }))));
+router.post('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { const r = await FS.askPool(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.pool_request', r.request_id); return FS.pools(c, by(req)); })), 201));
+router.post('/provincial/pools/:id/:act', route((req) => db(req, (c) => txn(c, async () => {
+  if (!['approve', 'reject', 'paid'].includes(req.params.act)) fail(404, 'not_found'); const r = await FS.actPool(c, req.params.id, req.params.act, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.pool_request', req.params.id); return r;
+}))));
 
 router.get('/provincial/pages/:province/cover', async (req, res, next) => {
   try {

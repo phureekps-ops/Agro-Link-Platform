@@ -49,26 +49,27 @@ async function subdomains(c) {
 const subdomainUrl = (slug) => require('./provinceSubdomain').url(slug); // eslint-disable-line global-require
 
 async function territories(c, orgId) {
-  const sub = await subdomains(c);
+  const sub = await subdomains(c); const mc = await require('./provincialCeo').ready(c); // eslint-disable-line global-require
   return (await c.query(
     `SELECT t.territory_id, t.province_code, t.status, t.contract_no, to_char(t.starts_on, 'YYYY-MM-DD') AS starts_on,
-            to_char(t.ends_on, 'YYYY-MM-DD') AS ends_on, p.province_name_th, p.region_th, p.iso_code, p.slug
+            to_char(t.ends_on, 'YYYY-MM-DD') AS ends_on, p.province_name_th, p.region_th, p.iso_code, p.slug${mc ? ', t.ceo_code, t.scope_label, t.shared_from IS NOT NULL AS shared' : ''}
        FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code
       WHERE t.agent_org_id = $1 AND t.status <> 'ended' ORDER BY p.province_name_th`, [orgId],
   )).rows.map((t) => ({ ...t, subdomain_url: sub.has(t.province_code) ? subdomainUrl(t.slug) : null }));
 }
 
-/** ตัวเลขรวมของจังหวัด — ใช้ทั้งพอร์ทัลตัวแทน หน้าเว็บสาธารณะ และส่วนกลาง (ไม่มีข้อมูลรายบุคคล) */
-async function stats(c, p) {
-  const iso = p.iso_code;
+/** ตัวเลขรวมของจังหวัด — ใช้ทั้งพอร์ทัลตัวแทน หน้าเว็บสาธารณะ และส่วนกลาง (ไม่มีข้อมูลรายบุคคล) · ceo = เลขเขต นับเฉพาะสมาชิกของ CEO รายนั้น (จังหวัดหลาย CEO) */
+async function stats(c, p, ceo = null) {
+  const iso = p.iso_code; const args = ceo ? [iso, ceo] : [iso];
+  const own = (type, id) => (ceo ? require('./provincialCeo').inTerritory(type, id, '$2') : 'true'); // eslint-disable-line global-require
   const orgs = (await c.query(
     `SELECT org_type, count(*)::int AS total, count(*) FILTER (WHERE kyb_status = 'Verified')::int AS verified,
             count(*) FILTER (WHERE created_at >= now() - interval '30 days')::int AS new_30d
-       FROM identity.organization WHERE region_code = $1 AND org_type <> 'ProvincialAgent' GROUP BY org_type ORDER BY 2 DESC`, [iso],
+       FROM identity.organization WHERE region_code = $1 AND org_type <> 'ProvincialAgent' AND ${own('organization', 'org_id')} GROUP BY org_type ORDER BY 2 DESC`, args,
   )).rows.map((r) => ({ ...r, label: ORG_TYPE_TH[r.org_type] || r.org_type }));
   const farmers = (await c.query(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= now() - interval '30 days')::int AS new_30d
-       FROM identity.farmer WHERE region_code = $1`, [iso],
+       FROM identity.farmer WHERE region_code = $1 AND ${own('farmer', 'farmer_id')}`, args,
   )).rows[0];
   const coops = (await c.query(
     `SELECT count(*) FILTER (WHERE status = 'active')::int AS official, count(*) FILTER (WHERE status = 'active' AND org_id IS NOT NULL)::int AS joined
@@ -83,7 +84,7 @@ async function stats(c, p) {
        JOIN identity.organization s ON s.org_id = o.org_id
        LEFT JOIN identity.organization b ON b.org_id = o.buyer_org_id
        LEFT JOIN identity.farmer f ON f.farmer_id = o.farmer_id
-      WHERE o.status = 'fulfilled' AND (s.region_code = $1 OR b.region_code = $1 OR f.region_code = $1)`, [iso],
+      WHERE o.status = 'fulfilled' AND ((s.region_code = $1 AND ${own('organization', 's.org_id')}) OR (b.region_code = $1 AND ${own('organization', 'b.org_id')}) OR (f.region_code = $1 AND ${own('farmer', 'f.farmer_id')}))`, args,
   )).rows[0];
   const sum = (k) => orgs.reduce((t, r) => t + r[k], 0);
   return {

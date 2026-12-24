@@ -6,6 +6,7 @@
  */
 const crypto = require('crypto');
 const PV = require('./provincial');
+const CEO = require('./provincialCeo');
 const DEFAULT_BODY = require('./provincialContractText');
 
 const { str } = PV;
@@ -22,14 +23,14 @@ const NUMS = {
   decide_days: ['แจ้งผลหลังชี้แจง (วัน) ข้อ 14.2', 1, 60, 15], notice_days: ['แจ้งเลิกสัญญาล่วงหน้า (วัน) ข้อ 15.1', 1, 365, 60], cure_days: ['เวลาแก้ไขเมื่อผิดสัญญา (วัน) ข้อ 15.2', 1, 180, 30],
   return_days: ['คืนหรือลบข้อมูลสมาชิก (วัน) ข้อ 16', 1, 90, 15], talk_days: ['เจรจาก่อนฟ้อง (วัน) ข้อ 18.5', 1, 180, 30],
 };
-const PCTS = { pct_buyer: ['ฝั่งผู้ซื้อ %', 35], pct_seller: ['ฝั่งผู้ขาย %', 20], pct_both: ['ทั้งสองฝั่งในจังหวัดเดียวกัน %', 55], pct_fund: ['กองทุนเครือข่าย %', 10], pct_company: ['บริษัท %', 35] };
+const PCTS = { pct_buyer: ['ฝั่งผู้ซื้อ %', 35], pct_seller: ['ฝั่งผู้ขาย %', 20], pct_both: ['ทั้งสองฝั่งในจังหวัดเดียวกัน %', 55], pct_reward: ['Reward Pool %', 5], pct_marketing: ['Marketing Pool %', 5], pct_company: ['บริษัท %', 35] };
 /** ช่องที่ผู้ได้รับคัดเลือกกรอก [ชื่อช่อง, ยาวสุด, บังคับ] */
 const PARTY = {
   agent_address: ['ที่อยู่ตามทะเบียน', 300, true], agent_signer: ['ชื่อผู้ลงนาม', 120, true], agent_signer_position: ['ตำแหน่งผู้ลงนาม', 80, false],
   contact_name: ['ผู้รับผิดชอบหลัก', 120, true], contact_position: ['ตำแหน่งผู้รับผิดชอบหลัก', 80, false], contact_phone: ['โทรศัพท์', 20, true], office_address: ['ที่ตั้งสำนักงานในจังหวัด', 300, true], agent_email: ['อีเมลสำหรับหนังสือแจ้ง', 120, true],
 };
-const ISSUED = ['contract_no', 'province', 'agent_name', 'agent_reg_no', 'starts_on', 'ends_on', 'target_members', 'target_gmv'];
-const FIELDS = new Set([...Object.keys(COMPANY), ...Object.keys(NUMS), ...Object.keys(PCTS), ...Object.keys(PARTY), ...ISSUED]);
+const ISSUED = ['contract_no', 'province', 'scope', 'agent_name', 'agent_reg_no', 'starts_on', 'ends_on', 'target_members', 'target_gmv'];
+const FIELDS = new Set([...Object.keys(COMPANY), ...Object.keys(NUMS), ...Object.keys(PCTS), ...Object.keys(PARTY), ...ISSUED, 'pct_fund']); // pct_fund = ชื่อเดิมก่อนแยก Reward/Marketing (ยังใช้ในข้อความที่บันทึกไว้ก่อน)
 const MUST = ['contract_no', 'province', 'agent_name', 'agent_signer', 'starts_on', 'ends_on', 'pct_buyer', 'pct_seller', 'pct_both']; // ช่องที่ห้ามหายจากข้อความ
 
 const isReady = async (c) => (await c.query(`SELECT to_regclass('provincial.contract') IS NOT NULL AS ok`)).rows[0].ok;
@@ -65,6 +66,8 @@ function render(body, vals = {}) {
   return out;
 }
 const join = (r) => r.map((x) => x.text).join('');
+/** แบบที่บันทึกก่อนแยกกองทุน: ครึ่งหนึ่งเป็น Reward อีกครึ่งเป็น Marketing */
+const norm = (v) => { const old = v.pct_reward === undefined ? Number(v.pct_fund ?? 10) : null; const o = old === null ? v : { ...v, pct_reward: Math.round(old * 50) / 100, pct_marketing: Math.round(old * 50) / 100 }; return { ...o, pct_fund: Math.round((o.pct_reward + o.pct_marketing) * 100) / 100 }; };
 const plain = (blocks) => blocks.map((b) => (b.items ? b.items.map((x, i) => `${b.t === 'ul' ? '-' : `${i + 1}.`} ${join(x)}`).join('\n') : b.rows ? b.rows.map((r) => r.map(join).join(' | ')).join('\n') : join(b.runs))).join('\n');
 const docCode = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 8).toUpperCase();
 
@@ -81,7 +84,7 @@ function checkBody(body) {
 function problems(f) {
   const out = checkBody(f.body); const v = f.vals; const empty = Object.keys(COMPANY).filter((k) => !str(v[k]));
   if (empty.length) out.push({ code: 'company_missing', names: empty });
-  if (v.pct_buyer + v.pct_seller !== v.pct_both) out.push({ code: 'pct_both' }); if (v.pct_both + v.pct_fund + v.pct_company !== 100) out.push({ code: 'pct_total' });
+  if (v.pct_buyer + v.pct_seller !== v.pct_both) out.push({ code: 'pct_both' }); if (Math.round((v.pct_both + v.pct_reward + v.pct_marketing + v.pct_company) * 100) !== 10000) out.push({ code: 'pct_total' });
   return out;
 }
 function cleanVals(b, prev) {
@@ -93,10 +96,11 @@ function cleanVals(b, prev) {
 }
 const FORM = `form_id, version_no, status, body, vals, lawyer_name, to_char(lawyer_checked_on, 'YYYY-MM-DD') AS lawyer_checked_on, updated_at, approved_at`;
 const readyForm = async (c) => (await c.query(`SELECT ${FORM} FROM provincial.contract_form WHERE status = 'ready'`)).rows[0] || null;
-const SAMPLE = { contract_no: 'MSK-CONTRACT-001', province: 'ตัวอย่าง' };
+const SAMPLE = { contract_no: 'MSK-CONTRACT-001', province: 'ตัวอย่าง', scope: 'ทั้งจังหวัด มีตัวแทนจังหวัดรายเดียว' };
+const scopeText = (k) => (k.shared ? `${k.scope_label || 'เฉพาะสมาชิกที่บริษัทยืนยันให้'} (จังหวัดนี้มีตัวแทนจังหวัดได้หลายราย)` : 'ทั้งจังหวัด มีตัวแทนจังหวัดรายเดียว');
 async function form(c) {
   const live = await readyForm(c); const draft = (await c.query(`SELECT ${FORM} FROM provincial.contract_form WHERE status = 'draft'`)).rows[0] || null;
-  const f = draft || live || { form_id: null, version_no: 0, status: 'default', body: DEFAULT_BODY, vals: defaults() };
+  const f = { ...(draft || live || { form_id: null, version_no: 0, status: 'default', body: DEFAULT_BODY, vals: defaults() }) }; f.vals = norm(f.vals);
   return { edit: { ...f, problems: problems(f), blocks: render(f.body, { ...f.vals, ...SAMPLE }) }, live: live ? { version_no: live.version_no, lawyer_name: live.lawyer_name, lawyer_checked_on: live.lawyer_checked_on, approved_at: live.approved_at } : null,
     fields: { company: COMPANY, nums: NUMS, pcts: PCTS, party: PARTY, issued: ISSUED } };
 }
@@ -120,7 +124,7 @@ async function approveForm(c, b, actor) {
 
 /* ---------------- สัญญารายราย ---------------- */
 const COLS = `k.contract_id, k.contract_no, k.province_code, p.province_name_th, p.iso_code, k.agent_org_id, o.org_name AS agent_name, o.tax_id AS agent_reg_no, k.form_id, k.status, to_char(k.starts_on, 'YYYY-MM-DD') AS starts_on, to_char(k.ends_on, 'YYYY-MM-DD') AS ends_on,
-  k.target_members, k.target_gmv::float AS target_gmv, to_char(k.respond_by, 'YYYY-MM-DD') AS respond_by, k.party, k.doc_code, to_char(k.signed_on, 'YYYY-MM-DD') AS signed_on, k.status_note, k.territory_id, k.created_at, k.submitted_at, k.confirmed_at,
+  k.target_members, to_jsonb(k) ->> 'scope_label' AS scope_label, COALESCE((to_jsonb(k) ->> 'shared')::boolean, false) AS shared, k.target_gmv::float AS target_gmv, to_char(k.respond_by, 'YYYY-MM-DD') AS respond_by, k.party, k.doc_code, to_char(k.signed_on, 'YYYY-MM-DD') AS signed_on, k.status_note, k.territory_id, k.created_at, k.submitted_at, k.confirmed_at,
   (SELECT count(*)::int FROM provincial.contract_file x WHERE x.contract_id = k.contract_id AND x.removed_at IS NULL) AS files`;
 const FROM = 'FROM provincial.contract k JOIN registry.province p ON p.province_code = k.province_code JOIN identity.organization o ON o.org_id = k.agent_org_id';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -136,7 +140,7 @@ async function find(c, id, { agentOrgId = null, lock = false } = {}) {
 }
 async function text(c, k) {
   const f = (await c.query(`SELECT ${FORM} FROM provincial.contract_form WHERE form_id = $1`, [k.form_id])).rows[0];
-  const blocks = render(f.body, { ...f.vals, ...k.party, contract_no: k.contract_no, province: k.province_name_th, agent_name: k.agent_name, agent_reg_no: k.agent_reg_no, starts_on: thDate(k.starts_on), ends_on: thDate(k.ends_on),
+  const blocks = render(f.body, { ...norm(f.vals), ...k.party, contract_no: k.contract_no, province: k.province_name_th, scope: scopeText(k), agent_name: k.agent_name, agent_reg_no: k.agent_reg_no, starts_on: thDate(k.starts_on), ends_on: thDate(k.ends_on),
     target_members: Number(k.target_members).toLocaleString('th-TH'), target_gmv: Number(k.target_gmv).toLocaleString('th-TH') });
   const t = plain(blocks); return { blocks, plain: t, code: docCode(t), missing: Object.entries(PARTY).filter(([p, d]) => d[2] && !str(k.party[p])).map(([p]) => p) };
 }
@@ -160,13 +164,15 @@ async function select(c, b, actor) {
   const gmv = Number(b.target_gmv); if (str(b.target_gmv) === '' || !Number.isFinite(gmv) || gmv < 0 || gmv >= 1e12) fail(400, 'invalid_input', { field: 'target_gmv' });
   const by = str(b.respond_by) || addDays(today(), RESPOND_DAYS); if (!isDate(by) || by < today()) fail(400, 'invalid_input', { field: 'respond_by' });
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`contract:${p.province_code}`]);
-  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended'`, [p.province_code])).rows[0]) fail(409, 'province_taken');
+  const many = await CEO.multi(c, p.province_code); const scope = many ? CEO.label(b.scope_label) : null; if (many && !scope) fail(400, 'invalid_input', { field: 'scope_label' }); if (many && !f.body.includes('{{scope}}')) fail(409, 'form_needs_scope');
+  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended' AND (NOT $2 OR agent_org_id = $3)`, [p.province_code, many, agent])).rows[0]) fail(409, many ? 'agent_has_province' : 'province_taken');
   const abbr = (await c.query('SELECT COALESCE(abbr, iso_code, province_code) AS a FROM registry.province WHERE province_code = $1', [p.province_code])).rows[0].a;
   const n = (await c.query('SELECT count(*)::int AS n FROM provincial.contract WHERE province_code = $1', [p.province_code])).rows[0].n + 1;
   let id;
   try {
     id = (await c.query(`INSERT INTO provincial.contract (contract_no, province_code, agent_org_id, form_id, starts_on, ends_on, target_members, target_gmv, respond_by, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING contract_id`,
       [`${abbr}-CONTRACT-${String(n).padStart(3, '0')}`, p.province_code, agent, f.form_id, starts, endOf(starts, f.vals.term_years), members, gmv, by, actor])).rows[0].contract_id;
+    if (many) await c.query('UPDATE provincial.contract SET shared = true, scope_label = $2 WHERE contract_id = $1', [id, scope]);
   } catch (e) { if (e.code === '23505') fail(409, 'contract_open'); throw e; }
   await say(c, id, 'selected', actor); return view(c, await find(c, id), { events: true });
 }
@@ -237,7 +243,7 @@ async function readFile(c, id, fileId, opt = {}) {
 /** มอบเขต: ต้องมีสัญญาที่ลงนามครบและยังไม่ถูกใช้ · null = ยังไม่รัน ct1 (มอบเขตแบบเดิม) */
 async function signedFor(c, provinceCode, agentOrgId) {
   if (!(await isReady(c))) return null;
-  const k = (await c.query(`SELECT contract_id, contract_no, to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM provincial.contract WHERE province_code = $1 AND agent_org_id = $2 AND status = 'signed' AND territory_id IS NULL FOR UPDATE`, [provinceCode, agentOrgId])).rows[0];
+  const k = (await c.query(`SELECT contract_id, contract_no, to_jsonb(contract) ->> 'scope_label' AS scope_label, to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM provincial.contract WHERE province_code = $1 AND agent_org_id = $2 AND status = 'signed' AND territory_id IS NULL FOR UPDATE`, [provinceCode, agentOrgId])).rows[0];
   if (!k) fail(409, 'contract_required'); return k;
 }
 async function useFor(c, contractId, territoryId, actor) {

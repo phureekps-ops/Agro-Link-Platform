@@ -18,7 +18,7 @@ const ERR = {
   identity_not_checked: "ตรวจเอกสารยืนยันตัวตนก่อนจ่าย", nothing_to_pay: "ไม่มียอดพร้อมจ่าย", amount_changed: "ยอดเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วตรวจอีกครั้ง", advisor_invite_fixed: "ลิงก์ของที่ปรึกษาเปิดหรือปิดตามสถานะที่ปรึกษา ไปที่เมนูที่ปรึกษาธุรกิจจังหวัด",
   playbook_not_ready: "ยังบันทึกไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล",
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
-  page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
+  page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_editor_other: "จังหวัดนี้มี CEO หลายราย CEO รายแรกเป็นผู้แก้หน้าเว็บ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
   default_invite_fixed: "ลิงก์ของหน้าเว็บจังหวัดปิดไม่ได้", invite_limit: "สร้างลิงก์ได้ไม่เกิน 200 ลิงก์", invalid_input: "ข้อมูลไม่ถูกต้อง",
   agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้", role_not_allowed: "บทบาทของท่านกำหนดบทบาทนี้ไม่ได้", staff_exists: "มีพนักงานเลขบัตรนี้อยู่แล้ว",
   team_limit: "จำนวนพนักงานครบตามที่กำหนด", cannot_change_self: "แก้บัญชีของตัวเองไม่ได้", staff_inactive: "พนักงานคนนี้ออกจากทีมแล้ว",
@@ -256,7 +256,7 @@ async function page(t) {
   const p = d.page;
   const v = p.draft || {};
   const st = PAGE_ST[p.status] || PAGE_ST.draft;
-  const ed = can("page");
+  const ed = can("page") && !d.editor; // จังหวัดหลาย CEO: CEO รายแรกเป็นผู้แก้
   const input = (k, area) => (area ? `<textarea data-pf="${k}" maxlength="${d.fields[k]}" rows="5">${esc(v[k] || "")}</textarea>` : `<input data-pf="${k}" maxlength="${d.fields[k]}" value="${esc(v[k] || "")}">`);
   const newsRow = (n) => `<div class="form-grid" data-news style="border-top:1px solid #eef0ee; padding-top:8px;">
       <div class="field"><label>วันที่</label><input type="date" data-n="date" value="${esc(n.date || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))}"></div>
@@ -268,6 +268,7 @@ async function page(t) {
     <div class="detail-line">สถานะ: <span class="badge ${st[1]}">${st[0]}</span>${p.published_at ? ` · เผยแพร่ล่าสุด ${day(p.published_at)}` : ""}
       · <a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">ดูหน้าเว็บจังหวัด</a></div>
     ${p.status === "rejected" && p.review_note ? `<div class="detail-line" style="color:#b42318;">ส่วนกลางตีกลับ: ${esc(p.review_note)}</div>` : ""}
+    ${d.editor ? `<div class="panel">จังหวัดนี้มี CEO หลายรายและใช้หน้าเว็บร่วมกัน ${esc(d.editor)} เป็นผู้แก้ ท่านดูได้อย่างเดียว</div>` : ""}
     <div class="detail-line muted">แก้แล้วกด "บันทึกร่าง" แล้ว "ส่งตรวจ" — ส่วนกลางอนุมัติก่อนเผยแพร่ หน้าเว็บแสดงฉบับที่อนุมัติล่าสุดจนกว่าฉบับใหม่จะผ่าน</div>
     <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ภาพปก</div>
       <div id="coverBox" class="muted">${v.cover_file_id ? "กำลังโหลดภาพ…" : "ยังไม่มีภาพปก"}</div>
@@ -584,8 +585,8 @@ async function revenue() {
     </div>
     <div class="section-title" style="font-size:16px;">อัตราส่วนแบ่งปัจจุบัน</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภทรายได้ของ AgroLink</th><th class="ag-num">ส่วนแบ่งของท่าน</th></tr></thead>
-      <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}${r.mode === "two_sided" ? `<div class="muted" style="font-size:12px;">แบ่งสองฝั่ง: ผู้ซื้อในจังหวัดของท่านคิดจาก ${num(r.buyer_portion)}% ของค่าธรรมเนียม ผู้ขายคิดจาก ${num(100 - r.buyer_portion)}%</div>` : ""}</td><td class="ag-num">${num(r.share_percent)}%</td></tr>`).join("")}</tbody></table>
-      <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกทุกรายที่อยู่ในจังหวัดของท่าน ระหว่างที่ถือเขต (ช่วงที่เขตถูกระงับไม่นับ) ·
+      <tbody>${d.rates.map((r) => `<tr><td>${esc(r.label)}${r.mode === "two_sided" ? `<div class="muted" style="font-size:12px;">แบ่งสองฝั่ง: ผู้ซื้อในจังหวัดของท่านคิดจาก ${num(r.buyer_portion)}% ของค่าธรรมเนียม ผู้ขายคิดจาก ${num(100 - r.buyer_portion)}%</div>` : r.mode === "legs" ? `<div class="muted" style="font-size:12px;">ดูแลผู้ซื้อ ${num(r.buyer_percent)}% ดูแลผู้ขาย ${num(r.seller_percent)}% ดูแลทั้งสองฝั่ง ${num(r.share_percent)}% ของค่าธรรมเนียม</div>` : ""}</td><td class="ag-num">${r.mode === "legs" ? `${num(r.buyer_percent)}% / ${num(r.seller_percent)}%` : `${num(r.share_percent)}%`}</td></tr>`).join("")}</tbody></table>
+      <div class="detail-line muted" style="margin-top:8px;">คิดจากค่าธรรมเนียมที่ AgroLink ได้รับเงินแล้ว ของสมาชิกที่ท่านดูแลอยู่ ณ วันที่ยืนยันคำสั่งซื้อ (ช่วงที่เขตถูกระงับไม่นับ) ·
         ใช้อัตราที่มีผล ณ เดือนที่ได้รับเงิน · ค่าธรรมเนียมที่ถูกยกเลิกภายหลังจะหักคืนในรอบถัดไป · ค่าแพ็กเกจสหกรณ์ยังไม่นับ</div></div>
     <div class="section-title" style="font-size:16px;">ประมาณการเดือนนี้ แยกตามประเภท</div>
     <div class="panel" style="overflow-x:auto;">${groupTable(d.preview.groups)}</div>

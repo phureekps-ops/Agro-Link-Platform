@@ -1,5 +1,5 @@
 // พันธมิตรจังหวัด AgroLink — ส่วนกลาง (backend /admin/provincial/* · grant_provincial_agent_p1.sql)
-// มอบเขต (1 จังหวัด 1 ราย · 1 รายหลายจังหวัด) · เปลี่ยนสถานะ นำร่อง/ใช้งาน/ระงับ/สิ้นสุด · อนุมัติ/ตีกลับหน้าเว็บจังหวัด
+// มอบเขต (จังหวัดทั่วไป 1 ราย · กรุงเทพฯ ปริมณฑล และจังหวัดที่เปิดไว้ มีได้หลายราย · 1 รายถือได้หลายจังหวัด) · เปลี่ยนสถานะ นำร่อง/ใช้งาน/ระงับ/สิ้นสุด · อนุมัติ/ตีกลับหน้าเว็บจังหวัด
 // โหลดหลัง js/dashboard.js (ใช้ AgroLinkAdminAPI, escapeHtml, toast)
 (function provincialAgents() {
   const el = document.getElementById("provincialAdmin");
@@ -8,7 +8,7 @@
   const NEXT = { pilot: [["active", "เปิดใช้งาน"], ["suspended", "ระงับ"], ["ended", "สิ้นสุด"]], active: [["suspended", "ระงับ"], ["ended", "สิ้นสุด"]],
     suspended: [["active", "เปิดคืน"], ["ended", "สิ้นสุด"]] };
   const PAGE = { draft: "ร่าง", pending: "รอตรวจ", published: "เผยแพร่", rejected: "ตีกลับ" };
-  const ERR = { province_taken: "จังหวัดนี้มี CEO แล้ว — สิ้นสุดเขตเดิมก่อน", agent_not_verified: "CEO จังหวัดยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
+  const ERR = { province_taken: "จังหวัดนี้มี CEO แล้ว — สิ้นสุดเขตเดิมก่อน", agent_has_province: "รายนี้ดูแลจังหวัดนี้อยู่แล้ว", multi_ceo_not_ready: "ยังไม่ได้รัน grant_provincial_multi_ceo_mc1.sql", agent_not_verified: "CEO จังหวัดยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
     invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", contract_required: "ต้องลงนามสัญญาให้ครบก่อนจึงมอบเขตได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
   const FIELD = { province_code: "จังหวัด", agent_org_id: "CEO จังหวัด", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
@@ -28,7 +28,8 @@
       // รัน grant_provincial_contract_ct1.sql แล้ว: มอบเขตได้เฉพาะผู้ที่ลงนามสัญญาครบ (js/provincial-contracts.js)
       const ct = await AgroLinkAdminAPI.get("/admin/provincial/contracts").catch(() => null);
       const deals = ct && ct.ready ? ct.contracts.filter((k) => ["offered", "submitted"].includes(k.status) || (k.status === "signed" && !k.territory_id)) : null;
-      const deal = (p) => deals.find((k) => k.province_code === p.province_code);
+      const deal = (p) => deals.find((k) => k.province_code === p.province_code && k.status === "signed") || deals.find((k) => k.province_code === p.province_code);
+      const list = (p) => (p.ceos && p.ceos.length ? p.ceos : p.territory_id ? [p] : []); // จังหวัดหลาย CEO = หลายรายการ
       const ready = ag.agents.filter((a) => a.ready);
       const assigned = pv.provinces.filter((p) => p.territory_id);
       const rows = pv.provinces.filter((p) => (filter === "open" ? p.territory_id : filter === "none" ? !p.territory_id : true));
@@ -61,11 +62,11 @@
             <td style="padding:6px;"><a href="${provinceUrl(p.slug)}" target="_blank" rel="noopener">${escapeHtml(p.province_name_th)}</a><div class="muted" style="font-size:12px;">${escapeHtml(p.region_th)}</div>
               ${p.territory_id || p.subdomain_enabled ? `<label class="muted" style="font-size:12px; display:flex; gap:4px; align-items:center;" title="เปิดโดเมนย่อยของจังหวัด (ต้องตั้ง DNS wildcard ก่อน — DEPLOY.md ข้อ 68)"><input type="checkbox" data-sub="${p.province_code}" ${p.subdomain_enabled ? "checked" : ""} style="width:auto;"> โดเมนย่อย</label>
                 ${p.subdomain_enabled ? `<a href="${escapeHtml(p.subdomain_url)}" target="_blank" rel="noopener" style="font-size:12px;">${escapeHtml(p.subdomain_url.replace("https://", ""))}</a>` : ""}` : ""}</td>
-            <td>${p.territory_id ? `${escapeHtml(p.agent_name)} <span class="badge ${ST[p.status][1]}">${ST[p.status][0]}</span><div class="muted" style="font-size:12px;">ตั้งแต่ ${escapeHtml(p.starts_on)}${p.ends_on ? ` ถึง ${escapeHtml(p.ends_on)}` : ""}${p.contract_no ? ` · ${escapeHtml(p.contract_no)}` : ""}</div>` : '<span class="muted">–</span>'}</td>
+            <td>${p.multi_ceo ? '<span class="badge status-active" style="font-size:11px;">มี CEO ได้หลายราย</span>' : ""}${list(p).map((t) => `<div style="padding:3px 0;">${escapeHtml(t.agent_name)} <span class="badge ${ST[t.status][1]}">${ST[t.status][0]}</span><div class="muted" style="font-size:12px;">${t.ceo_code ? `<strong>${escapeHtml(t.ceo_code)}</strong> · ` : ""}${t.scope_label ? `${escapeHtml(t.scope_label)} · ` : ""}ตั้งแต่ ${escapeHtml(t.starts_on)}${t.ends_on ? ` ถึง ${escapeHtml(t.ends_on)}` : ""}${t.contract_no ? ` · ${escapeHtml(t.contract_no)}` : ""}${t.shared ? ` · สมาชิก ${num(t.members)} ราย` : ""}</div></div>`).join("") || (p.multi_ceo ? "" : '<span class="muted">–</span>')}</td>
             <td style="text-align:right;">${num(p.organizations)}</td><td style="text-align:right;">${num(p.farmers)}</td><td style="text-align:right;">${p.territory_id ? num(p.referrals) : "–"}</td>
             <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}</td>
-            <td>${p.territory_id
-    ? `<select data-next="${p.territory_id}" style="max-width:130px;"><option value="">เปลี่ยนสถานะ…</option>${NEXT[p.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`
+            <td>${list(p).map((t) => `<select data-next="${t.territory_id}" aria-label="เปลี่ยนสถานะ ${escapeHtml(t.agent_name)}" style="max-width:130px; margin-bottom:4px;"><option value="">${p.multi_ceo ? escapeHtml(t.ceo_code) : "เปลี่ยนสถานะ"}…</option>${NEXT[t.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`).join("")}
+              ${!p.multi_ceo && list(p).length ? (pv.multi_ready && list(p)[0].status !== "suspended" ? `<button type="button" class="btn btn-ghost btn-sm" data-multi="${p.province_code}" title="เปิดให้จังหวัดนี้มี CEO ได้หลายราย">เพิ่มเป็นหลาย CEO</button>` : "")
     : deals && !deal(p) ? `<button type="button" class="btn btn-ghost btn-sm" data-pick="${p.province_code}">คัดเลือกผู้สมัคร</button>` : deals && deal(p).status !== "signed" ? '<span class="muted">รอลงนามสัญญา</span>'
       : `<button type="button" class="btn btn-ghost btn-sm" data-assign="${p.province_code}">มอบเขต</button>`}</td></tr>
             <tr data-form="${p.province_code}" style="display:none;"><td colspan="7" style="padding:8px 6px 14px;"><div class="form-grid">
@@ -101,12 +102,12 @@
     const to = s.value;
     let note = null;
     if (to === "ended") {
-      note = window.prompt("เหตุผลที่สิ้นสุดเขต (ลิงก์ชวนของจังหวัดนี้จะปิด และหน้าเว็บจังหวัดจะถูกล้าง)"); // eslint-disable-line no-alert
+      note = window.prompt("เหตุผลที่สิ้นสุดเขต (ลิงก์ชวนของ CEO รายนี้จะปิด และหน้าเว็บจังหวัดที่ CEO รายนี้ดูแลจะถูกล้าง)"); // eslint-disable-line no-alert
       if (!note) { s.value = ""; return; }
-    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?${to === "suspended" ? "\nระหว่างระงับ ค่าธรรมเนียมที่ได้รับในจังหวัดนี้จะไม่นับส่วนแบ่งให้ CEO จังหวัด (เปิดคืนแล้วนับต่อ ไม่นับย้อนหลัง)" : ""}`)) { s.value = ""; return; } // eslint-disable-line no-alert
+    } else if (!window.confirm(`ยืนยันเปลี่ยนสถานะเป็น "${(NEXT.pilot.concat(NEXT.suspended).find(([k]) => k === to) || [0, to])[1]}"?${to === "suspended" ? "\nระหว่างระงับ คำสั่งซื้อที่ยืนยันระหว่างนั้นจะไม่นับส่วนแบ่งให้ CEO รายนี้ (เปิดคืนแล้วนับต่อ ไม่นับย้อนหลัง)" : ""}`)) { s.value = ""; return; } // eslint-disable-line no-alert
     try {
       await AgroLinkAdminAPI.post(`/admin/provincial/territories/${s.dataset.next}/status`, { status: to, note });
-      toast("เปลี่ยนสถานะแล้ว"); load();
+      toast("เปลี่ยนสถานะแล้ว"); load(); document.dispatchEvent(new CustomEvent("agrolink:territory-changed"));
     } catch (err) { toast(errText(err), true); s.value = ""; }
   });
   el.addEventListener("click", async (e) => {
@@ -114,6 +115,12 @@
     const pk = t.closest("[data-pick]"); if (pk) { document.dispatchEvent(new CustomEvent("agrolink:select-agent", { detail: pk.dataset.pick })); return; }
     const a = t.closest("[data-assign]");
     if (a) { const f = el.querySelector(`[data-form="${a.dataset.assign}"]`); f.style.display = f.style.display === "none" ? "" : "none"; return; }
+    const mu = t.closest("[data-multi]");
+    if (mu) {
+      if (!window.confirm("เปิดให้จังหวัดนี้มี CEO ได้หลายราย?\n\nสมาชิกเดิมอยู่กับ CEO เดิมต่อ สมาชิกใหม่ต้องให้ส่วนกลางยืนยันผู้ดูแล\nเปิดแล้วเปลี่ยนกลับเป็นรายเดียวไม่ได้")) return; // eslint-disable-line no-alert
+      try { const r = await AgroLinkAdminAPI.post(`/admin/provincial/provinces/${mu.dataset.multi}/multi`, {}); toast(`เปิดแล้ว สมาชิกเดิม ${num(r.kept)} รายอยู่กับ CEO เดิม`); load(); document.dispatchEvent(new CustomEvent("agrolink:territory-changed")); } catch (err) { toast(errText(err), true); }
+      return;
+    }
     const sv = t.closest("[data-assign-save]");
     const ap = t.closest("[data-approve]");
     const rj = t.closest("[data-reject]");

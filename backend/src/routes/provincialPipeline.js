@@ -4,6 +4,7 @@ const express = require('express');
 const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganizationOrStaff } = require('../middleware/auth');
 const PV = require('../lib/provincial');
+const CEO = require('../lib/provincialCeo');
 const AC = require('../lib/provincialAccess');
 const nationalIdLib = require('../lib/nationalId');
 
@@ -335,9 +336,9 @@ router.post('/leads/:id/stage', route((req) => db(req, (c) => txn(c, async () =>
   }
   if (to === 'activation') {
     if (!UUID_RE.test(String(b.linked_org_id || ''))) fail(400, 'invalid_input', { field: 'linked_org_id' });
-    const p = await PV.province(c, l.province_code);
-    const o = (await c.query(`SELECT org_id, org_name FROM identity.organization WHERE org_id = $1 AND region_code = $2 AND org_type <> 'ProvincialAgent'`,
-      [b.linked_org_id, p.iso_code])).rows[0];
+    const p = await PV.province(c, l.province_code); const mine = CEO.filterOf((await PV.territories(c, org.org_id)).find((x) => x.province_code === p.province_code));
+    const o = (await c.query(`SELECT org_id, org_name FROM identity.organization WHERE org_id = $1 AND region_code = $2 AND org_type <> 'ProvincialAgent' AND ${mine ? CEO.inTerritory('organization', 'org_id', '$3') : '$3::uuid IS NULL'}`,
+      [b.linked_org_id, p.iso_code, mine])).rows[0]; // จังหวัดหลาย CEO: ผูกได้เฉพาะสมาชิกของตน
     if (!o) fail(400, 'invalid_input', { field: 'linked_org_id' });
     set.linked_org_id = o.org_id;
     set.activated_at = new Date().toISOString();

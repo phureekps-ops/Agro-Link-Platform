@@ -106,9 +106,9 @@ admin.get('/region-changes', route((req) => adb(req, async (c) => {
   if (!['pending', 'approved', 'rejected', 'cancelled', 'all'].includes(st)) fail(400, 'invalid_input', { field: 'status' });
   const rows = (await c.query(
     `SELECT ${REQ_COLS},
-            (SELECT a.org_name FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
+            (SELECT string_agg(a.org_name, ', ' ORDER BY t.created_at) FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
               WHERE t.province_code = pf.province_code AND t.status <> 'ended') AS from_agent,
-            (SELECT a.org_name FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
+            (SELECT string_agg(a.org_name, ', ' ORDER BY t.created_at) FROM provincial.territory t JOIN identity.organization a ON a.org_id = t.agent_org_id
               WHERE t.province_code = pt.province_code AND t.status <> 'ended') AS to_agent
        FROM ${REQ_FROM} WHERE ($1 = 'all' OR r.status = $1) ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 300`, [st],
   )).rows;

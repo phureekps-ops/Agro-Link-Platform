@@ -4,6 +4,9 @@
  *     ฐานของฝั่ง = ค่าธรรมเนียม × สัดส่วนฝั่ง (สองฝั่งบวกกัน = ค่าธรรมเนียมเต็มพอดี เศษสตางค์อยู่ฝั่งผู้ขาย)
  *     ส่วนแบ่ง = ฐานของฝั่ง × อัตราของพันธมิตรฝั่งนั้น แต่ไม่เกิน (เพดาน − ส่วนแบ่งขนส่งที่จองไว้) × สัดส่วนฝั่ง
  *     สองฝั่งปัดเศษลง ผลรวมทุกผู้รับจึงไม่เกินเพดาน
+ *
+ * แบบแยกขา 'legs' (grant_provincial_multi_ceo_mc1.sql): ร้อยละคิดจากค่าธรรมเนียมเต็มหลังหักส่วนแบ่งขนส่ง เช่น ผู้ซื้อ 35 ผู้ขาย 20 Reward 5 Marketing 5 ที่เหลือเป็นของส่วนกลาง
+ *   ฝั่งที่ไม่มี CEO ส่วนของฝั่งนั้นเป็นของส่วนกลาง กองทุนทั้งสองคงเท่าเดิม · ทุกส่วนรวมกันเท่ากับค่าธรรมเนียมพอดี (เศษสตางค์อยู่กับส่วนกลาง)
  */
 const PV = require('./provincial');
 
@@ -13,7 +16,20 @@ const r2 = (n) => Math.round(Number(n) * 100) / 100;
 const satang = (n) => Math.round(Number(n || 0) * 100);
 const bp = (n) => Math.round(Number(n || 0) * 100);
 
-let readyCache = false;
+const LEGS = ['buyer', 'seller', 'reward', 'marketing'];
+const LEG_DEFAULT = { buyer_percent: 35, seller_percent: 20, reward_percent: 5, marketing_percent: 5 };
+/** แบ่งค่าธรรมเนียมหนึ่งรายการแบบแยกขา · buyerOk/sellerOk = ฝั่งนั้นมี CEO ที่มีสิทธิ์ */
+function splitLegs({ fee, other = 0, pct, buyerOk, sellerOk }) {
+  const F = satang(fee); const o = Math.min(satang(other), F); const N = F - o; const part = (k) => Math.floor((N * bp(pct[`${k}_percent`])) / 10000);
+  const b = buyerOk ? part('buyer') : 0; const s = sellerOk ? part('seller') : 0; const r = part('reward'); const m = part('marketing');
+  return { fee: F / 100, logistics: o / 100, base: N / 100, buyer: b / 100, seller: s / 100, reward: r / 100, marketing: m / 100, hq: (N - b - s - r - m) / 100 };
+}
+
+let readyCache = false; let legsCache = false;
+async function legsReady(c) {
+  if (!legsCache) legsCache = (await c.query(`SELECT to_regclass('provincial.fee_split') IS NOT NULL AS ok`)).rows[0].ok;
+  return legsCache;
+}
 async function ready(c) {
   if (!readyCache) readyCache = (await c.query(`SELECT to_regclass('provincial.share_policy') IS NOT NULL AS ok`)).rows[0].ok;
   return readyCache;
@@ -22,7 +38,7 @@ const needReady = async (c) => { if (!(await ready(c))) fail(503, 'not_ready'); 
 
 /** รุ่นที่มีผล ณ ต้นเดือน */
 const policyLateral = (typeParam, monthExpr) => `LEFT JOIN LATERAL (
-    SELECT x.policy_id, x.version_no, x.mode, x.buyer_portion, x.cap_percent FROM provincial.share_policy x
+    SELECT x.* FROM provincial.share_policy x
      WHERE x.active AND x.revenue_type = ${typeParam} AND x.effective_from <= ${monthExpr} ORDER BY x.effective_from DESC LIMIT 1) pol ON true`;
 
 /** ส่วนแบ่งอื่นที่หักจากค่าธรรมเนียมรายการเดียวกันแล้ว (คิว/เส้นทาง/ศูนย์ ของค่าธรรมเนียมขนส่ง) */
@@ -63,6 +79,7 @@ function split({ fee, mode, rateBuyer, rateSeller, ratePayer, portion, cap, othe
 const USED = (id) => `EXISTS (SELECT 1 FROM provincial.statement_line l JOIN provincial.statement s ON s.statement_id = l.statement_id
                        WHERE l.policy_id = ${id} AND NOT l.voided AND s.status IN ('approved', 'paid'))`;
 const COLS = `p.policy_id, p.revenue_type, p.version_no, p.mode, p.buyer_portion::float AS buyer_portion, p.cap_percent::float AS cap_percent,
+  (to_jsonb(p) ->> 'buyer_percent')::float AS buyer_percent, (to_jsonb(p) ->> 'seller_percent')::float AS seller_percent, (to_jsonb(p) ->> 'reward_percent')::float AS reward_percent, (to_jsonb(p) ->> 'marketing_percent')::float AS marketing_percent,
   to_char(p.effective_from, 'YYYY-MM') AS effective_from, p.active, p.note, p.created_by, p.created_at`;
 
 const list = async (c) => (await c.query(
@@ -86,10 +103,13 @@ async function create(c, b, { types, month, by }) {
   const T = types[type];
   if (!T) fail(400, 'invalid_input', { field: 'revenue_type' });
   const mode = PV.str(b.mode);
-  if (!['payer', 'two_sided'].includes(mode)) fail(400, 'invalid_input', { field: 'mode' });
-  if (mode === 'two_sided' && !T.parties) fail(409, 'one_sided_service');
+  if (!['payer', 'two_sided', 'legs'].includes(mode)) fail(400, 'invalid_input', { field: 'mode' });
+  if (mode !== 'payer' && !T.parties) fail(409, 'one_sided_service');
+  if (mode === 'legs' && !(await legsReady(c))) fail(503, 'multi_ceo_not_ready');
+  const legs = mode === 'legs' ? LEGS.map((k) => pct(b[`${k}_percent`], `${k}_percent`)) : null;
+  if (legs && legs.reduce((a, x) => a + bp(x), 0) > 10000) fail(400, 'invalid_input', { field: 'legs_total' });
   const portion = mode === 'two_sided' ? pct(b.buyer_portion, 'buyer_portion') : null;
-  const cap = pct(b.cap_percent, 'cap_percent');
+  const cap = legs ? 100 : pct(b.cap_percent, 'cap_percent');
   const from = PV.str(b.effective_from).slice(0, 7);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(from)) fail(400, 'invalid_input', { field: 'effective_from' });
   if (from < month) fail(409, 'policy_backdated');
@@ -98,14 +118,14 @@ async function create(c, b, { types, month, by }) {
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`share_policy:${type}`]);
   const old = (await c.query(`SELECT ${COLS}, ${USED('p.policy_id')} AS in_use FROM provincial.share_policy p WHERE p.active AND p.revenue_type = $1 AND p.effective_from = ($2 || '-01')::date`, [type, from])).rows[0];
   if (old) {
-    if (old.mode === mode && old.buyer_portion === portion && old.cap_percent === cap) return { policy: old, unchanged: true };
+    if (old.mode === mode && old.buyer_portion === portion && old.cap_percent === cap && LEGS.every((k, i) => old[`${k}_percent`] === (legs ? legs[i] : null))) return { policy: old, unchanged: true };
     if (old.in_use) fail(409, 'policy_in_use');
     await c.query('UPDATE provincial.share_policy SET active = false WHERE policy_id = $1', [old.policy_id]);
   }
   const p = (await c.query(
-    `INSERT INTO provincial.share_policy AS p (revenue_type, version_no, mode, buyer_portion, cap_percent, effective_from, note, created_by)
-     SELECT $1, COALESCE(max(x.version_no), 0) + 1, $2, $3, $4, ($5 || '-01')::date, $6, $7 FROM provincial.share_policy x WHERE x.revenue_type = $1 RETURNING ${COLS}`,
-    [type, mode, portion, cap, from, note, by],
+    `INSERT INTO provincial.share_policy AS p (revenue_type, version_no, mode, buyer_portion, cap_percent, effective_from, note, created_by${legs ? ', buyer_percent, seller_percent, reward_percent, marketing_percent' : ''})
+     SELECT $1, COALESCE(max(x.version_no), 0) + 1, $2, $3, $4, ($5 || '-01')::date, $6, $7${legs ? ', $8, $9, $10, $11' : ''} FROM provincial.share_policy x WHERE x.revenue_type = $1 RETURNING ${COLS}`,
+    [type, mode, portion, cap, from, note, by, ...(legs || [])],
   )).rows[0];
   if (old) await c.query('UPDATE provincial.share_policy SET replaced_by = $2 WHERE policy_id = $1', [old.policy_id, p.policy_id]);
   return { policy: p, replaced: old ? old.policy_id : null };
@@ -123,4 +143,4 @@ async function cancel(c, id, { month }) {
   return p;
 }
 
-module.exports = { ready, needReady, policyLateral, otherSharesSql, sideAmount, split, list, create, cancel, pct };
+module.exports = { LEGS, LEG_DEFAULT, splitLegs, legsReady, ready, needReady, policyLateral, otherSharesSql, sideAmount, split, list, create, cancel, pct };

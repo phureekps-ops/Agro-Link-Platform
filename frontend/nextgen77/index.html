@@ -68,7 +68,7 @@
 const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFractionDigits:2}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 </script>
 <h2 id="calculator">ประมาณรายได้ CEO จังหวัด (Rate Card จริง)</h2>
-<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ อิงอัตราค่าธรรมเนียมจริง 6 บริการหลัก และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 + กองทุน 10%</p>
+<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ อิงอัตราค่าธรรมเนียมจริง 6 บริการหลัก และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 กับ Reward Pool 5% และ Marketing Pool 5%</p>
 <p class="note">ตัวเลขและอัตราส่วนแบ่งเป็นกรอบสำหรับวางแผน ไม่รับประกันรายได้ ปรับยอดซื้อขายและรูปแบบธุรกรรมในตารางด้านล่างได้ทันที</p>
 <style>
 .split-pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:12px 0 0}
@@ -83,10 +83,10 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 <label>จังหวัด<input id="province" value="มหาสารคาม"></label>
 <label>รูปแบบธุรกรรม (Master Fee Split)
 <select id="dealMode">
-<option value="cross" selected>1. ดีลข้ามจังหวัด — ฝั่งผู้ซื้อ (รับ 35% | ส่วนกลาง 35% | ฝั่งขาย 20% | กองทุน 10%)</option>
-<option value="same">2. ดีลในจังหวัดเดียวกัน — ดูแล 2 ขา (รับ 55% | ส่วนกลาง 35% | กองทุน 10%)</option>
-<option value="hq_provider">3. ดีลใหญ่ส่วนกลาง — ประกัน/ธนาคาร/Logistics (รับ 35% | ส่วนกลาง 55% | กองทุน 10%)</option>
-<option value="hq_buyer">4. ดีลใหญ่ส่วนกลาง — ผู้ซื้อรายใหญ่/โรงไฟฟ้า (รับ 20% | ส่วนกลาง 70% | กองทุน 10%)</option>
+<option value="cross" selected>1. ดูแลผู้ซื้อ และผู้ขายมี CEO (รับ 35% | ส่วนกลาง 35% | CEO ฝั่งขาย 20% | Reward 5% | Marketing 5%)</option>
+<option value="same">2. ดูแลทั้งผู้ซื้อและผู้ขาย (รับ 55% | ส่วนกลาง 35% | Reward 5% | Marketing 5%)</option>
+<option value="hq_provider">3. ดูแลผู้ซื้อ แต่ผู้ขายไม่มี CEO (รับ 35% | ส่วนกลาง 55% | Reward 5% | Marketing 5%)</option>
+<option value="hq_buyer">4. ดูแลผู้ขาย แต่ผู้ซื้อไม่มี CEO (รับ 20% | ส่วนกลาง 70% | Reward 5% | Marketing 5%)</option>
 </select>
 </label>
 <label>ยอดขายเทียบกับแผน<select id="factor"><option value=".5">ครึ่งหนึ่งของแผน (50%)</option><option value="1" selected>ตามแผน (100%)</option><option value="1.5">สูงกว่าแผน (150%)</option></select></label>
@@ -100,13 +100,13 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 <div class="split-pills" id="splitBar" aria-live="polite"></div>
 <p id="breakdown" style="margin-top:14px"></p>
 <div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง Rate Card จริง</button></div></section></form>
-<p class="note">กติกากองทุน 10%: แบ่งเป็น 5% กองทุนโบนัสขั้นบันได (Tier) &amp; รางวัล Partner Academy + 5% สำรองต้นทุนธุรกรรมและการตลาด (ไม่หักจากส่วนแบ่งหลัก) • ดีลธนาคารและประกันภัยดำเนินการภายใต้เกณฑ์ ธปท./คปภ. โดยผู้ให้บริการที่มีใบอนุญาต</p>
+<p class="note">Reward Pool 5% ใช้เป็นรางวัลและแรงจูงใจ Marketing Pool 5% ใช้ส่งเสริมการตลาด คงเท่าเดิมทุกกรณี • กรุงเทพฯ และปริมณฑลมี CEO ได้หลายราย แต่ละรายได้ส่วนแบ่งเฉพาะสมาชิกที่ดูแล • ดีลธนาคารและประกันภัยดำเนินการภายใต้เกณฑ์ ธปท./คปภ. โดยผู้ให้บริการที่มีใบอนุญาต</p>
 <script>
 const DEAL_MODES={
-  cross:{label:'ดีลข้ามจังหวัด (ฝั่งซื้อ)',hq:35,partner:35,other:20,pool:10},
-  same:{label:'ดีลในจังหวัด (ครบ 2 ขา)',hq:35,partner:55,other:0,pool:10},
-  hq_provider:{label:'ดีลใหญ่ส่วนกลาง (ประกัน/ธนาคาร/Logistics)',hq:55,partner:35,other:0,pool:10},
-  hq_buyer:{label:'ดีลใหญ่ส่วนกลาง (ผู้ซื้อรายใหญ่/โรงไฟฟ้า)',hq:70,partner:20,other:0,pool:10}
+  cross:{label:'ดูแลผู้ซื้อ ผู้ขายมี CEO',hq:35,partner:35,other:20,pool:10},
+  same:{label:'ดูแลทั้งสองฝั่ง',hq:35,partner:55,other:0,pool:10},
+  hq_provider:{label:'ดูแลผู้ซื้อ ผู้ขายไม่มี CEO',hq:55,partner:35,other:0,pool:10},
+  hq_buyer:{label:'ดูแลผู้ขาย ผู้ซื้อไม่มี CEO',hq:70,partner:20,other:0,pool:10}
 };
 const CORE_SERVICES=[
   {name:'อาหารทะเล',gmv:2000000,fee:2,core:true},
@@ -174,8 +174,8 @@ function calc(){
   $('splitBar').innerHTML=ok
     ? [
         ['Platform Fee รวม / เดือน', fmt(f)+' ฿'],
-        ['กองทุน Tier & Academy (5%)', fmt(poolAmt/2)+' ฿'],
-        ['สำรองธุรกรรม & การตลาด (5%)', fmt(poolAmt/2)+' ฿']
+        ['Reward Pool (5%)', fmt(poolAmt/2)+' ฿'],
+        ['Marketing Pool (5%)', fmt(poolAmt/2)+' ฿']
       ].map(([k,val])=>'<div class="split-pill"><small>'+k+'</small><b>'+val+'</b></div>').join('')
     : '';
   $('breakdown').textContent=ok

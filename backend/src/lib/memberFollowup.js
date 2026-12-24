@@ -5,10 +5,12 @@
  *     องค์กรเห็นชื่อได้ (เหมือนแท็บองค์กรในจังหวัด) แต่ผู้ติดต่อและเบอร์ต้องยินยอม · เปิดดูเบอร์ทีละรายและบันทึกทุกครั้ง
  *   คิวส่วนกลาง เหตุผลที่ส่งมา (reason):
  *     no_partner จังหวัดยังไม่มีพันธมิตร · business ประเภทธุรกิจที่ยังไม่มีบัญชีรองรับ (M16 M18)
+ *     unassigned จังหวัดที่มีหลาย CEO และส่วนกลางยังไม่ได้ยืนยันผู้ดูแล (lib/provincialCeo.js)
  *     no_consent ไม่ยินยอมให้พันธมิตรติดต่อ · late พันธมิตรยังไม่ติดต่อเกิน LATE_DAYS วัน
  *   ขั้น: new ยังไม่ติดต่อ → contacted → introduced แนะนำบริการแล้ว → ready ตรวจสอบตัวตนแล้ว (ระบบเลื่อนเอง) · closed หยุดติดตาม
  */
 const PV = require('./provincial');
+const CEO = require('./provincialCeo');
 const M = require('./nationalMember');
 const C = require('./memberCatalog');
 const mail = require('./workosNotify');
@@ -19,7 +21,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const LATE_DAYS = 3;
 const PAGE = 50;
 const STAGE_TH = { new: 'ยังไม่ติดต่อ', contacted: 'ติดต่อแล้ว', introduced: 'แนะนำบริการแล้ว', ready: 'ตรวจสอบตัวตนแล้ว', closed: 'หยุดติดตาม' };
-const REASON_TH = { no_partner: 'จังหวัดยังไม่มี CEO', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้ CEO จังหวัดติดต่อ', late: `CEO จังหวัดยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
+const REASON_TH = { no_partner: 'จังหวัดยังไม่มี CEO', unassigned: 'รอยืนยัน CEO ที่ดูแล', business: 'ประเภทธุรกิจที่ทีมงานต้องติดต่อกลับ', no_consent: 'ไม่ได้ยินยอมให้ CEO จังหวัดติดต่อ', late: `CEO จังหวัดยังไม่ติดต่อเกิน ${LATE_DAYS} วัน` };
 const CONTACT_KINDS = ['call', 'visit', 'line', 'meeting', 'note'];
 const KIND_TH = { call: 'โทร', visit: 'เยี่ยม', line: 'LINE', meeting: 'นัดพบ', note: 'บันทึก', assign: 'มอบหมาย', introduced: 'แนะนำบริการแล้ว', closed: 'หยุดติดตาม', reopened: 'กลับมาติดตาม', phone_viewed: 'เปิดดูเบอร์', training: 'อบรม' };
 const NEEDS_HQ = C.BUSINESS.filter((b) => b.org === null).map((b) => b.code);
@@ -40,24 +42,23 @@ const optTime = (v, field) => {
  */
 /** สมาชิกทุกรายที่หน่วยงานนี้มองเห็นได้ (CTE ชื่อ q) — จุดเดียวที่กำหนดขอบเขต ทุกคำขอผ่านที่นี่ */
 function scoped(ctx, memberId = null) {
-  const args = [ctx.office, NEEDS_HQ]; const hq = ctx.office === 'hq'; const where = [];
+  const O = ctx.owner; const args = [ctx.office, NEEDS_HQ]; const hq = ctx.office === 'hq'; const where = [];
   if (memberId) { args.push(memberId); where.push(`v.member_id = $${args.length}`); }
-  if (!hq) { args.push(ctx.isos); where.push(`v.region_code = ANY($${args.length}::text[])`); }
+  if (!hq) { args.push(ctx.isos); where.push(`v.region_code = ANY($${args.length}::text[]) AND ${O.id}::text = $1`); }
   const sql = `q AS (SELECT z.*, CASE WHEN z.closed_at IS NOT NULL THEN 'closed' WHEN z.verification = 'verified' AND NOT (${hq} AND z.needs_hq) THEN 'ready'
               WHEN z.introduced_at IS NOT NULL THEN 'introduced' WHEN z.first_contact_at IS NOT NULL THEN 'contacted' ELSE 'new' END AS stage
       FROM (
       SELECT v.member_id, v.member_code, v.member_type, v.display_name, v.contact_name, v.region_code, v.province_name_th, v.district_code, v.created_at, v.source, v.accounts, v.org_types, v.has_farmer, v.verification,
-             k.ok AS consented, b.needs_hq, b.codes AS business_codes, t.agent_org_id AS partner_id, t.agent_name AS partner_name,
+             k.ok AS consented, b.needs_hq, b.codes AS business_codes, ${O.id} AS partner_id, ${O.name} AS partner_name,
              f.next_action, f.next_action_at, f.first_contact_at, f.last_contact_at, f.introduced_at, f.closed_at, f.closed_reason, f.owner_admin, f.owner_admin_name,
              ${ctx.training ? `tn.need AS training_need, ta.attended_at AS trained_at, CASE WHEN tn.need IS NOT NULL AND (ta.attended_at IS NULL OR tn.updated_at > ta.attended_at) THEN tn.need = 'want' ELSE COALESCE(ta.result = 'needs_help', false) END` : 'NULL::text AS training_need, NULL::timestamptz AS trained_at, false'} AS wants_training,
              s.member_id AS owner_staff_id, s.full_name AS owner_staff_name,
-             CASE WHEN t.agent_org_id IS NULL THEN 'no_partner' WHEN b.needs_hq THEN 'business' WHEN NOT k.ok THEN 'no_consent'
-                  WHEN pf.first_contact_at IS NULL AND pf.introduced_at IS NULL AND pf.closed_at IS NULL AND v.verification <> 'verified' AND v.created_at < now() - interval '${LATE_DAYS} days' THEN 'late' END AS reason
+             CASE WHEN ${O.open} THEN 'unassigned' WHEN ${O.id} IS NULL THEN 'no_partner' WHEN b.needs_hq THEN 'business' WHEN NOT k.ok THEN 'no_consent'
+                  WHEN pf.first_contact_at IS NULL AND pf.introduced_at IS NULL AND pf.closed_at IS NULL AND v.verification <> 'verified' AND ${O.since} < now() - interval '${LATE_DAYS} days' THEN 'late' END AS reason
         FROM membership.v_member v
-        LEFT JOIN (SELECT p.iso_code, tt.agent_org_id, o.org_name AS agent_name FROM provincial.territory tt JOIN registry.province p ON p.province_code = tt.province_code JOIN identity.organization o ON o.org_id = tt.agent_org_id
-                    WHERE tt.status IN ('pilot', 'active')) t ON t.iso_code = v.region_code
+        ${O.sql}
         LEFT JOIN membership.follow_up f ON f.member_id = v.member_id AND f.office = $1
-        LEFT JOIN membership.follow_up pf ON pf.member_id = v.member_id AND pf.office = t.agent_org_id::text
+        LEFT JOIN membership.follow_up pf ON pf.member_id = v.member_id AND pf.office = ${O.id}::text
         LEFT JOIN identity.organization_member s ON s.member_id = f.owner_staff_id AND s.org_id = f.agent_org_id AND s.status = 'Active'
               AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))
         ${ctx.training ? `LEFT JOIN membership.training_need tn ON tn.member_id = v.member_id
@@ -219,25 +220,33 @@ async function close(c, ctx, id, b) {
  * สมัครเสร็จ (เรียกในธุรกรรมของการสมัคร): พนักงานที่ช่วยสมัครหรือเจ้าของลิงก์ เป็นผู้รับผิดชอบทันที
  * เฉพาะเมื่อพันธมิตรของพนักงานคนนั้นเป็นผู้ดูแลจังหวัดหลักของสมาชิก · ยังไม่รัน m3 = ข้าม
  */
-async function onRegistered(c, memberId) {
+async function onRegistered(c, memberId, agentOrgId = null) {
   if (!(await c.query(`SELECT to_regclass('membership.follow_up') IS NOT NULL AS ok`)).rows[0].ok) return null;
+  const O = await CEO.ownerJoin(c, 'm');
   const s = (await c.query(
     `SELECT s.member_id, s.full_name, s.org_id FROM membership.member m JOIN membership.registration r USING (member_id) LEFT JOIN provincial.invite i ON i.invite_id = r.invite_id
        JOIN identity.organization_member s ON s.member_id = COALESCE(CASE WHEN r.assisted_by LIKE 'staff:%' THEN substr(r.assisted_by, 7)::uuid END, i.member_id) AND s.status = 'Active'
-       JOIN registry.province p ON p.iso_code = m.region_code JOIN provincial.territory t ON t.province_code = p.province_code AND t.agent_org_id = s.org_id AND t.status IN ('pilot', 'active')
-      WHERE m.member_id = $1 AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))`, [memberId],
+       ${O.sql}
+      WHERE m.member_id = $1 AND ${O.id} = s.org_id AND EXISTS (SELECT 1 FROM identity.subject_role sr WHERE sr.subject_type = 'organization_member' AND sr.subject_id = s.member_id AND sr.role_code IN ('agent.manager', 'agent.sales'))`, [memberId],
   )).rows[0];
-  if (!s) return null;
+  if (!s || (agentOrgId && s.org_id !== agentOrgId)) return null;
   const ctx = { office: s.org_id, orgId: s.org_id, actor: 'system', name: 'ระบบ' };
   await save(c, ctx, memberId, { owner_staff_id: s.member_id }); await log(c, ctx, memberId, 'assign', `มอบหมายให้ ${s.full_name} (ผู้ชวนหรือช่วยสมัคร)`); return s.member_id;
 }
 
+/** ส่วนกลางยืนยัน CEO แล้ว: พนักงานของ CEO รายนั้นที่ชวนหรือช่วยสมัครรับผิดชอบต่อ (ยังไม่เคยมีผู้รับผิดชอบ) */
+async function onAssigned(c, memberId, agentOrgId) {
+  if (!(await c.query(`SELECT to_regclass('membership.follow_up') IS NOT NULL AS ok`)).rows[0].ok || (await c.query('SELECT 1 FROM membership.follow_up WHERE member_id = $1 AND office = $2', [memberId, agentOrgId])).rowCount) return null;
+  return onRegistered(c, memberId, agentOrgId);
+}
+
 // ---------------------------------------------------------------- อบรม (ช่วง 4 · lib/memberTraining.js)
 /** ใส่ข้อมูลอบรมในคิวเมื่อรัน m4 แล้ว */
-async function withTraining(c, ctx) { return { ...ctx, training: (await c.query(`SELECT to_regclass('membership.training') IS NOT NULL AS ok`)).rows[0].ok }; }
+async function withTraining(c, ctx) { return { ...ctx, owner: await CEO.ownerJoin(c), training: (await c.query(`SELECT to_regclass('membership.training') IS NOT NULL AS ok`)).rows[0].ok }; }
 /** เข้าอบรม = ได้รับการแนะนำบริการแล้ว · เฉพาะสมาชิกในจังหวัดของผู้จัด (ส่วนกลาง = ทุกจังหวัด) */
 async function attended(c, office, id, at, title) {
-  if (office.office !== 'hq' && !(await c.query('SELECT 1 FROM membership.member WHERE member_id = $1 AND region_code = $2', [id, office.region])).rowCount) return;
+  const O = await CEO.ownerJoin(c, 'm');
+  if (office.office !== 'hq' && !(await c.query(`SELECT 1 FROM membership.member m ${O.sql} WHERE m.member_id = $1 AND m.region_code = $2 AND ${O.id} = $3`, [id, office.region, office.orgId])).rowCount) return;
   const ctx = { ...office, actor: 'system', name: 'ระบบ' }; await lock(c, ctx, id); await save(c, ctx, id, {});
   await c.query(`UPDATE membership.follow_up SET first_contact_at = LEAST(first_contact_at, $3::timestamptz), last_contact_at = GREATEST(last_contact_at, $3::timestamptz), introduced_at = COALESCE(introduced_at, $3::timestamptz) WHERE member_id = $1 AND office = $2`, [id, office.office, at]);
   await log(c, ctx, id, 'training', `เข้าอบรม ${title}`, at);
@@ -263,20 +272,20 @@ async function flushNotices(c, { force = false } = {}) {
   const offices = (await c.query(
     `SELECT t.agent_org_id::text AS office, o.notify_email AS email, array_agg(p.iso_code) AS isos, string_agg(p.province_name_th, ', ' ORDER BY p.province_name_th) AS names FROM provincial.territory t
        JOIN registry.province p ON p.province_code = t.province_code JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.status IN ('pilot', 'active') GROUP BY 1, 2`)).rows;
-  offices.push({ office: 'hq', email: process.env.MEMBER_HQ_EMAIL || null });
+  offices.push({ office: 'hq', email: process.env.MEMBER_HQ_EMAIL || null }); const O = await CEO.ownerJoin(c, 'm');
   let sent = 0;
   for (const o of offices) {
     /* eslint-disable no-await-in-loop */
     // หน่วยงานใหม่: เริ่มนับจากตอนนี้ (รายที่รออยู่แล้วเห็นในหน้าคิว)
     await c.query(`INSERT INTO membership.office_notice (office) VALUES ($1) ON CONFLICT DO NOTHING`, [o.office]);
     const n = (await c.query(
-      `SELECT x.seen_until, now() - make_interval(mins => $2) AS upto, (SELECT count(*)::int FROM membership.member m WHERE m.status = 'active' AND m.source <> 'legacy' AND m.created_at > x.seen_until AND m.created_at <= now() - make_interval(mins => $2)
-                AND CASE WHEN $1 = 'hq' THEN NOT EXISTS (SELECT 1 FROM provincial.territory t JOIN registry.province p ON p.province_code = t.province_code WHERE t.status IN ('pilot', 'active') AND p.iso_code = m.region_code) ELSE m.region_code = ANY($3::text[]) END) AS n
+      `SELECT x.seen_until, now() - make_interval(mins => $2) AS upto, (SELECT count(*)::int FROM membership.member m ${O.sql} WHERE m.status = 'active' AND m.source <> 'legacy' AND ${O.since} > x.seen_until AND ${O.since} <= now() - make_interval(mins => $2)
+                AND CASE WHEN $1 = 'hq' THEN ${O.id} IS NULL ELSE m.region_code = ANY($3::text[]) AND ${O.id}::text = $1 END) AS n
          FROM membership.office_notice x WHERE x.office = $1 AND COALESCE(x.last_sent_at, '-infinity') < now() - make_interval(mins => $4) AND COALESCE(x.last_try_at, '-infinity') < now() - interval '10 minutes'`, [o.office, SETTLE_MIN, o.isos || null, GAP_MIN])).rows[0];
     if (!n || !n.n) continue;
     if (!o.email) { await c.query('UPDATE membership.office_notice SET seen_until = $2 WHERE office = $1', [o.office, n.upto]); continue; } // ไม่รับอีเมล: ไม่สะสมยอดเก่าไว้ส่งทีเดียวภายหลัง
     const link = o.office === 'hq' ? `${site()}/admin/dashboard.html` : `${site()}/agent/dashboard.html?tab=followups`;
-    const text = [`มีสมาชิกใหม่ ${n.n} ราย${o.names ? ` ในจังหวัด${o.names}` : ' ในจังหวัดที่ยังไม่มี CEO'}`, 'เข้าระบบเพื่อดูรายชื่อและนัดติดต่อ', link].join('\n');
+    const text = [`มีสมาชิกใหม่ ${n.n} ราย${o.names ? ` ในจังหวัด${o.names}` : ' ที่ยังไม่มี CEO ดูแล'}`, 'เข้าระบบเพื่อดูรายชื่อและนัดติดต่อ', link].join('\n');
     try {
       await mail.sendMail({ to: o.email, subject: `[AgroLink] สมาชิกใหม่ ${n.n} ราย รอการติดต่อ`, text });
       await c.query('UPDATE membership.office_notice SET seen_until = $2, last_sent_at = now(), last_try_at = now(), last_error = NULL WHERE office = $1', [o.office, n.upto]); sent += 1;
@@ -290,4 +299,4 @@ function start() {
   require('./jobs').schedule('member-new-email', 5 * 60e3, () => withServiceRole((c) => flushNotices(c)), { firstDelayMs: 60e3 }); // eslint-disable-line global-require
 }
 
-module.exports = { ready, withTraining, scoped, one, demand, attended, unattended, summary, list, detail, claim, assign, phone, contact, close, onRegistered, flushNotices, start, STAGE_TH, LATE_DAYS };
+module.exports = { ready, withTraining, scoped, one, demand, attended, unattended, summary, list, detail, claim, assign, phone, contact, close, onRegistered, onAssigned, flushNotices, start, STAGE_TH, LATE_DAYS };

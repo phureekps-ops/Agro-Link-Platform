@@ -532,6 +532,7 @@ require('./lib/routePlan').start();
 require('./lib/dispatch').startJob();
 // คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
 require('./lib/partnerApi').start();
+require('./lib/feeSplit').start();
 // Coop-lending early-warning / fraud-signal sweep every 6 h (grant_coop_lending_risk.sql; skipped in NODE_ENV=test).
 require('./routes/coopRisk').start();
 // AgroLink WorkOS: แจ้งเตือนตามเวลา (ทุกชั่วโมง) + อีเมลสรุปทุก 5 นาทีเมื่อตั้ง SMTP_HOST (grant_workos_phase2.sql)
