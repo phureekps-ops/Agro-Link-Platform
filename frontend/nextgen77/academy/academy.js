@@ -34,7 +34,7 @@ function lesson(i){
 }
 function exam(){
  const s=course.state;
- if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN77 PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตร CEO จังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้ง CEO จังหวัดต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
+ if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN THAILAND PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตร CEO จังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้ง CEO จังหวัดต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
  return '<h2>ทดสอบความพร้อมเป็น CEO จังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
 }
 // ---- ข้อสอบคู่มือ 90 วัน: โจทย์ส่งมาหลังเข้าสู่ระบบ ตรวจที่ backend บอกคะแนนและหัวข้อที่ควรทบทวน

@@ -139,7 +139,7 @@
       var nextGen = document.createElement('a');
       nextGen.className = 'pv-all';
       nextGen.href = '/nextgen77/';
-      nextGen.textContent = 'AgroLink NextGen77 →';
+      nextGen.textContent = 'AgroLink NextGen Thailand →';
       panel.querySelector('.pv-overview').appendChild(nextGen);
       panel.querySelector('.pv-overview').appendChild(overview);
       parent.appendChild(panel);
