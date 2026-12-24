@@ -7,6 +7,9 @@
 \pset footer off
 \encoding UTF8
 SET default_transaction_read_only = on;
+SET jit = off;
+SET statement_timeout = '180s';
+\echo Checking... please wait (about 1 minute)
 WITH f(seq, file) AS (VALUES
 (0,'00_roles.sql'),
 (1,'01_extensions.sql'),
@@ -10563,23 +10566,24 @@ WITH f(seq, file) AS (VALUES
 (201,'k','procurement.carrier_membership_rate carrier_membership_rate_regular_yearly_fee_check','edeaea2b09b3e3d0013366c241cc7367'),
 (201,'k','procurement.transport_fee_rule transport_fee_rule_truck_tier_check','a662863682b7d6fa7fcad6e87e1d62e4'),
 (201,'k','procurement.transport_job transport_job_truck_tier_check','64bce55c1834fc7d99d2cd238d606aa6')
-), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace),
+), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(pg_get_constraintdef(oid)) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
-cl AS MATERIALIZED (SELECT n.nspname || '.' || c.relname AS t, array_agg(a.attname::text) AS cols FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped WHERE c.relkind IN ('r', 'v', 'm', 'p') GROUP BY 1),
-tg AS MATERIALIZED (SELECT tgrelid::regclass::text || ' ' || tgname AS o FROM pg_trigger WHERE NOT tgisinternal),
-ix AS MATERIALIZED (SELECT indexrelid::regclass::text AS o FROM pg_index),
+rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),
+h AS MATERIALIZED (
+  SELECT 'S' AS k, nspname::text AS o, NULL::text AS d FROM pg_namespace
+  UNION ALL SELECT 'T', t, NULL FROM rel
+  UNION ALL SELECT 'C', rel.t || '.' || a.attname, NULL FROM rel JOIN pg_attribute a ON a.attrelid = rel.oid AND a.attnum > 0 AND NOT a.attisdropped
+  UNION ALL SELECT 'F', o, d FROM fn UNION ALL SELECT 'K', o, d FROM cn
+  UNION ALL SELECT 'G', tgrelid::regclass::text || ' ' || tgname, NULL FROM pg_trigger WHERE NOT tgisinternal
+  UNION ALL SELECT 'I', indexrelid::regclass::text, NULL FROM pg_index),
+x AS MATERIALIZED (
+  SELECT e.seq, e.k, e.o AS item, e.o AS tab, e.d FROM e WHERE e.k <> 'C'
+  UNION ALL SELECT e.seq, 'C', e.o || '.' || c, e.o, '' FROM e, unnest(string_to_array(e.d, ',')) c WHERE e.k = 'C'),
 r AS (
-  SELECT e.seq, e.k, e.o, CASE e.k WHEN 'C' THEN e.o || '.' || x.c ELSE e.o END AS item,
-         CASE e.k WHEN 'S' THEN EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = e.o)
-                  WHEN 'T' THEN EXISTS (SELECT 1 FROM cl WHERE cl.t = e.o)
-                  WHEN 'C' THEN x.c = ANY (cl.cols) OR cl.cols IS NULL
-                  WHEN 'F' THEN EXISTS (SELECT 1 FROM fn WHERE fn.o = e.o) WHEN 'G' THEN EXISTS (SELECT 1 FROM tg WHERE tg.o = e.o)
-                  WHEN 'I' THEN EXISTS (SELECT 1 FROM ix WHERE ix.o = e.o) WHEN 'K' THEN EXISTS (SELECT 1 FROM cn WHERE cn.o = e.o) ELSE true END AS here,
-         CASE e.k WHEN 'f' THEN EXISTS (SELECT 1 FROM fn WHERE fn.o = e.o AND fn.d <> e.d) WHEN 'k' THEN EXISTS (SELECT 1 FROM cn WHERE cn.o = e.o AND cn.d <> e.d) ELSE false END AS old
-    FROM e LEFT JOIN LATERAL unnest(CASE WHEN e.k = 'C' THEN string_to_array(e.d, ',') ELSE ARRAY[NULL::text] END) x(c) ON true
-    LEFT JOIN cl ON e.k = 'C' AND cl.t = e.o
-)
+  SELECT x.seq, x.k, x.item, CASE WHEN x.k IN ('f', 'k') THEN true WHEN x.k = 'C' AND tt.t IS NULL THEN true ELSE h.o IS NOT NULL END AS here,
+         (x.k IN ('f', 'k') AND h.o IS NOT NULL AND h.d <> x.d) AS old
+    FROM x LEFT JOIN h ON h.k = upper(x.k) AND h.o = x.item LEFT JOIN rel tt ON tt.t = x.tab)
 SELECT f.seq AS no, f.file, count(*) FILTER (WHERE NOT r.here) AS missing, count(*) FILTER (WHERE r.old) AS old,
-       left(COALESCE((array_agg(r.item ORDER BY r.k <> 'T', r.item) FILTER (WHERE NOT r.here))[1], 'old: ' || (array_agg(r.item ORDER BY r.item) FILTER (WHERE r.old))[1]), 55) AS example
+       left(COALESCE((array_agg(r.item ORDER BY r.k <> 'T', r.item) FILTER (WHERE NOT r.here))[1], 'old: ' || (array_agg(r.item ORDER BY r.item) FILTER (WHERE r.old))[1]), 45) AS example
   FROM r JOIN f USING (seq) WHERE NOT r.here OR r.old GROUP BY f.seq, f.file ORDER BY f.seq;
 SELECT 'CHECK COMPLETE' AS result;
