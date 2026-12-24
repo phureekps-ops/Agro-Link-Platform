@@ -11,7 +11,7 @@
   const STATUS = { assigned: ["ได้งานแล้ว — กำหนดรถ/คนขับ", "status-pending"], picked_up: ["รับสินค้าแล้ว", "status-active"], in_transit: ["กำลังขนส่ง", "status-active"],
     delivered: ["ส่งถึงแล้ว", "status-approved"], completed: ["ผู้รับยืนยันแล้ว", "status-approved"], cancelled: ["ผู้เรียกรถยกเลิก", "status-declined"] };
   const NEXT = { assigned: ["picked_up", "✅ รับสินค้าแล้ว"], picked_up: ["in_transit", "🚚 ออกเดินทาง"], in_transit: ["delivered", "📍 ส่งถึงแล้ว"] };
-  const ERR = { staff_permission_denied: "บทบาทของท่านทำรายการนี้ไม่ได้ — ติดต่อผู้ดูแลบัญชีองค์กร", job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
+  const ERR = { staff_permission_denied: "บทบาทของท่านทำรายการนี้ไม่ได้ — ติดต่อผู้ดูแลบัญชีองค์กร", job_taken: "มีผู้ขนส่งรายอื่นรับงานนี้ไปแล้ว", regular_first: "ช่วงนี้รถประจำของพื้นที่เสนอราคาก่อน ลองใหม่เมื่อครบเวลา", transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่งที่ใช้งานอยู่ก่อนรับงานใหม่",
     not_transport_member: "บัญชีนี้ยังไม่ผ่านการยืนยันบทบาทผู้ขนส่ง", driver_license_expired: "ใบขับขี่ของคนขับหมดอายุ",
     vehicle_not_assigned: "กำหนดรถและคนขับก่อน", driver_not_assigned: "กำหนดคนขับก่อนรับสินค้า", delivery_proof_required: "ต้องมีหลักฐานส่งมอบก่อน — ให้คนขับถ่ายรูปหรือให้ผู้รับลงลายเซ็นจากลิงก์คนขับ", vehicle_required: "เลือกรถที่จะไปแทน", vehicle_not_eligible: "รถคันนี้ไม่ผ่านเงื่อนไขของงาน (ขนาด ความจุ เอกสาร หรือเป็นรถเดิม)", change_reason_required: "กรอกเหตุผลที่เปลี่ยนรถ", job_not_assignable: "งานนี้จบแล้ว", job_reserved: "งานนี้กำลังเสนอให้ผู้มีสิทธิ์ก่อนอยู่ — จะขึ้นที่นี่เมื่อไม่มีผู้รับ", invalid_transition: "ทำตามลำดับ: รับสินค้า → ออกเดินทาง → ส่งถึง", job_not_open: "งานนี้ปิดรับแล้ว",
     vehicle_not_found: "ไม่พบรถ", driver_not_found: "ไม่พบคนขับ", invalid_input: "ข้อมูลไม่ถูกต้อง", job_not_active: "งานนี้จบหรือยกเลิกแล้ว",
@@ -64,10 +64,11 @@
       <div class="detail-line">รถ ${escapeHtml(j.vehicle_name)} · รับสินค้า ${when(j)} · ผู้เรียกรถ ${escapeHtml(j.requester_name || "")}</div>
       ${j.requirements ? `<div class="detail-line muted">ข้อกำหนด: ${escapeHtml(j.requirements)}</div>` : ""}
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
-        <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท
+        <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท${j.fee_other ? ` (${j.truck_tier === "regular" ? "ใช้รถประจำ · ถ้าใช้รถทั่วไป" : "ใช้รถทั่วไป · ถ้าใช้รถประจำ"} ${money(j.fee_other.fee_percent)}%)` : ""}
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสดเมื่อส่งถึง" : "โอน"})</span></div>
       ${FI.jobLine(j)}
-      <div class="action-row">${bidding
+      ${j.regular_until ? `<div class="detail-line">⏱ ${j.can_bid ? `<span class="badge status-approved">รถประจำเสนอราคาได้ก่อน</span> ถึง ${dt(j.regular_until)}` : `<span class="badge status-pending">รถประจำของพื้นที่เสนอก่อน</span> ท่านเสนอราคาได้ตั้งแต่ ${dt(j.regular_until)}`}</div>` : ""}
+      <div class="action-row">${bidding && !j.can_bid ? "" : bidding
     ? `<input type="number" min="1" step="1" data-bid-price="${j.job_id}" placeholder="ราคาของท่าน (บาท)" value="${j.my_bid && j.my_bid.status === "active" ? j.my_bid.price : ""}" style="max-width:180px;">
            <input data-bid-note="${j.job_id}" maxlength="300" placeholder="หมายเหตุ (ไม่บังคับ)" style="max-width:260px;">
            <button type="button" class="btn btn-primary btn-sm" data-bid="${j.job_id}">${j.my_bid && j.my_bid.status === "active" ? "แก้ราคาเสนอ" : "เสนอราคา"}</button>
@@ -95,7 +96,7 @@
     const dOpts = fleet.drivers.filter((d) => d.status === "active").map((d) => `<option value="${d.driver_id}"${j.driver && j.driver.name === d.full_name ? " selected" : ""}>${escapeHtml(d.full_name)}</option>`).join("");
     return `<div class="item-card" data-mine="${j.job_id}">
       <div class="row"><span class="title">${escapeHtml(j.job_no)} · ${escapeHtml(j.cargo_desc)}</span><span class="badge ${cls}">${escapeHtml(label)}</span></div>
-      <div class="detail-line">ค่าขนส่ง <strong>${money(j.agreed_price)} บาท</strong> · ค่าธรรมเนียม AgroLink ${money(j.fee_percent)}% = ${money(j.fee_amount)} · สุทธิ ${money(j.net_amount)} บาท
+      <div class="detail-line">ค่าขนส่ง <strong>${money(j.agreed_price)} บาท</strong> · ค่าธรรมเนียม AgroLink ${money(j.fee_percent)}%${j.truck_tier ? (j.truck_tier === "regular" ? " (รถประจำ)" : " (รถทั่วไป)") : ""} = ${money(j.fee_amount)} · สุทธิ ${money(j.net_amount)} บาท
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เก็บเงินสดเมื่อส่งถึง" : "โอน"})</div>
       <div class="detail-line">📍 รับ: ${escapeHtml(j.origin.name || "")} ${escapeHtml(j.origin.address)} จ.${escapeHtml(j.origin.province)} ·
         <a href="https://www.google.com/maps/dir/?api=1&destination=${j.origin.lat},${j.origin.lng}" target="_blank" rel="noopener">นำทาง</a>${j.origin.handover ? ' · <span class="badge status-pending">จุดนัดถ่ายสินค้าจากรถเดิม</span>' : ""} ·

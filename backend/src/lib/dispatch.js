@@ -18,6 +18,7 @@ const FB = require('./fleetBooking');
 const L3 = require('./freightL3');
 const { TH_PROVINCE_NAME } = require('./thProvinces');
 const { PERMIT_OK } = require('./border');
+const NT = require('./workNotify');
 
 const { httpErr } = FB;
 const TIER_TH = { own: 'รถของเจ้าของงาน', route_primary: 'รถหลักของเส้นทาง', route_support: 'รถประจำเพิ่ม/รถสำรองของเส้นทาง', queue: 'รถในคิว', regional: 'รถในภูมิภาค', national: 'เปิดทั้งประเทศ', override: 'ทีมงานเสนอข้ามลำดับ' };
@@ -55,9 +56,8 @@ async function withBackup(c, j) {
 }
 /** งานหัวลาก (ช่วง 7): ใครจัดหาหาง/ตู้ · null = งานรถทั่วไป */
 const RIG = '(SELECT w.need FROM logistics.work_rig w WHERE w.job_id = transport_job.job_id) AS rig_need, (SELECT b.border_id FROM logistics.work_border b WHERE b.job_id = transport_job.job_id AND b.scope = \'cross\') AS cross_border_id';   // cross = รถไทยข้ามแดนเอง ต้องมีสิทธิ์ (ช่วง 8)
-const lockJob = async (c, id) => withBackup(c, (await c.query(
-  `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day, ${RIG} FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE`, [id],
-)).rows[0]);
+const JOB = `SELECT *, to_char(pickup_date, 'YYYY-MM-DD') AS pickup_day, ${RIG} FROM procurement.transport_job WHERE job_id = $1`;
+const lockJob = async (c, id) => withBackup(c, (await c.query(`${JOB} FOR UPDATE`, [id])).rows[0]);
 const offerable = (j) => Boolean(j) && (j.status === 'open' || Boolean(j.backup));
 const priceOf = (j) => Number(j.backup ? j.backup.backup_price : j.system_price);
 /** ช่วงเวลาที่ต้องใช้รถ (สูตรเดียวกับตอนกำหนดรถ) */
@@ -193,6 +193,41 @@ async function evaluate(c, j, tier, plan, profile) {
     return { ...x, block, score: s.total, parts: s.parts, org_id: v && v.org_id, key: v && v.key, license_plate: v && v.license_plate, carrier_name: v && v.org_name, capacity_ton: v && v.capacity_ton };
   }).filter((x) => x.block !== 'other_world').sort((a, b) => (a.block ? 1 : 0) - (b.block ? 1 : 0) || cmp(a, b))
     .filter((x) => { if (seen.has(x.key)) return false; seen.add(x.key); return true; });   // รถคันจริงคันเดียวกันนับครั้งเดียว
+}
+
+// ---------------------------------------------------------------- งานเสนอราคา: รถประจำเสนอก่อน (grant_truck_tier_tq1.sql)
+const FIRST = ['own', 'route_primary', 'route_support', 'queue'];
+/** รถประจำของพื้นที่ที่รับงานนี้ได้จริง เรียงตามลำดับสิทธิ์เดียวกับงานราคาระบบ · org = เฉพาะบริษัทนี้ */
+async function regulars(c, jobId, org = null) {
+  const j = (await c.query(JOB, [jobId])).rows[0]; if (!j) return [];
+  const plan = await planOf(c, j); const profile = await profileFor(c, j.cargo_type); const on = new Set((await tiersOf(c)).filter((t) => t.enabled).map((t) => t.tier));
+  const forced = new Set((await c.query(`SELECT carrier_vehicle_id FROM logistics.truck_tier_set WHERE tier = 'regular'`)).rows.map((r) => r.carrier_vehicle_id));
+  const out = []; const seen = new Set();
+  for (const tier of [...FIRST.filter((t) => on.has(t)), ...(forced.size ? ['regional'] : [])]) {
+    // eslint-disable-next-line no-await-in-loop
+    for (const x of await evaluate(c, j, tier, plan, profile)) if (!x.block && !seen.has(x.key) && (!org || x.org_id === org) && (tier !== 'regional' || forced.has(x.vehicle_id))) { seen.add(x.key); out.push({ ...x, tier }); }
+  }
+  if (!out.length) return out;
+  const reg = new Set((await c.query(`SELECT v FROM unnest($1::uuid[]) v WHERE logistics.truck_tier(v) = 'regular'`, [out.map((x) => x.vehicle_id)])).rows.map((r) => r.v));
+  return out.filter((x) => x.tier === 'own' || reg.has(x.vehicle_id));
+}
+/** เริ่มช่วงรถประจำเสนอก่อน · ไม่มีรถประจำที่รับงานนี้ได้ หรือตั้งเป็น 0 นาที = เปิดทุกรายทันที · ไม่เกินครึ่งหนึ่งของเวลารับข้อเสนอ */
+async function regularFirst(c, jobId, actor = 'system') {
+  await c.query('SAVEPOINT regular_first');
+  try {
+    const mins = (await c.query('SELECT bid_regular_minutes AS m FROM logistics.transport_settings')).rows[0].m; const list = mins > 0 ? await regulars(c, jobId) : [];
+    const j = (await c.query(`UPDATE procurement.transport_job SET bid_regular_until = CASE WHEN $2::int > 0 THEN LEAST(now() + make_interval(mins => $2::int), now() + (COALESCE(bid_closes_at, 'infinity') - now()) / 2) END
+                               WHERE job_id = $1 AND pricing_mode = 'bidding' AND status = 'open' RETURNING *`, [jobId, list.length ? mins : 0])).rows[0];
+    if (j && j.bid_regular_until) {
+      await log(c, jobId, 'regular_first', { detail: { trucks: list.length, until: j.bid_regular_until }, actor });
+      const at = new Date(j.bid_regular_until).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
+      for (const org of [...new Set(list.map((x) => x.org_id))].filter((o) => o !== j.requester_org_id).slice(0, 50)) {
+        // eslint-disable-next-line no-await-in-loop
+        await NT.add(c, { org }, { kind: 'transport_job', id: jobId }, `งานเสนอราคา ${j.job_no} · รถประจำเสนอก่อนถึง ${at} น.`, `${j.origin_province} → ${j.dest_province} · ${j.cargo_desc} ${Number(j.weight_tons)} ตัน`, '/logistics/dashboard.html?page=transport-jobs');
+      }
+    }
+    await c.query('RELEASE SAVEPOINT regular_first'); return j ? j.bid_regular_until : null;
+  } catch (e) { console.error('[dispatch] regular first failed', jobId, e.message); await c.query('ROLLBACK TO SAVEPOINT regular_first'); return null; }
 }
 
 // ---------------------------------------------------------------- เดินลำดับ
@@ -451,4 +486,4 @@ function startJob() {
   }), { firstDelayMs: 20e3 });
 }
 
-module.exports = { RIG, facts, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
+module.exports = { RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };

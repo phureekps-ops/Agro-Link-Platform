@@ -151,6 +151,7 @@
             <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
             <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
             <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
+            <button type="button" class="admin-nav-item" data-page="truck-tiers">🚛 รถประจำ &amp; รถทั่วไป (ค่าสมาชิก · ค่าบริหาร)</button>
             <button type="button" class="admin-nav-item" data-page="transport-pricing">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง</button>
             <button type="button" class="admin-nav-item" data-page="partner-api">🔌 คู่ค้าเชื่อมระบบ (API)</button>
           </div>
@@ -1281,6 +1282,12 @@
         <div id="adminTruckQueues"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="truck-tiers" style="display:none;">
+    <div class="section-title">🚛 รถประจำ &amp; รถทั่วไป</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">กำหนดค่าสมาชิกรถ ค่าบริหารเที่ยว เวลาที่รถประจำเสนอราคาก่อน และส่วนแบ่งให้เจ้าของคิว</p>
+    <div id="truckTiersAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="transport-pricing" style="display:none;">
     <div class="section-title">🚚 ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง (Transport Network)</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">
@@ -1700,6 +1707,7 @@
   <script src="../js/transport-file.js"></script>
   <script src="js/dispatch-center.js"></script>
   <script src="js/transport-pricing.js"></script>
+  <script src="js/truck-tiers.js"></script>
   <script src="js/provincial-agents.js"></script>
   <script src="js/share-policy.js"></script>
   <script src="js/multi-ceo.js"></script>

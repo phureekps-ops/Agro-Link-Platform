@@ -4,7 +4,8 @@
  * ราคาค่าขนส่ง = ราคาตั้งต้นของช่วงระยะทาง + ราคาต่อ กม. × (ระยะทาง − ต้นช่วง) + ค่าบริการเพิ่มเติม
  *   ช่วงระยะทาง: ต้นช่วง < ระยะทาง ≤ ปลายช่วง (ช่วงแรก 0 รวม 0 กม.) · ปลายช่วงว่าง = ไม่จำกัด
  * ค่าธรรมเนียม AgroLink = ราคาค่าขนส่ง × อัตรา % แล้วปรับให้อยู่ในขั้นต่ำ/สูงสุด (ถ้าตั้งไว้)
- *   เลือกอัตราที่เฉพาะที่สุด: ผู้ขนส่งรายนี้ + ประเภทงานนี้ → ผู้ขนส่งรายนี้ทุกงาน → ประเภทงานนี้ → ทุกงาน
+ *   เลือกอัตราที่เฉพาะที่สุด: ผู้ขนส่งรายนี้ + ประเภทงานนี้ → ผู้ขนส่งรายนี้ทุกงาน → ประเภทงานนี้ → ทุกงาน · ในชั้นเดียวกัน อัตราของรถประจำ/รถทั่วไปก่อนอัตราทุกคัน
+ *   ไม่ระบุรถ = ดูจากรถขององค์กร (grant_truck_tier_tq1.sql) · ไม่ระบุทั้งคู่ = รถทั่วไป
  *   ผู้ขนส่งได้รับสุทธิ = ราคาค่าขนส่ง − ค่าธรรมเนียม (ผู้ว่าจ้างจ่ายผู้ขนส่งเต็มจำนวน · ผู้ขนส่งชำระค่าธรรมเนียมให้ AgroLink)
  */
 const VEHICLE_CLASSES = ['pickup', 'pickup_reefer', '6w', '6w_reefer', '10w', '10w_reefer', 'trailer'];
@@ -32,13 +33,14 @@ async function findRule(c, vehicleClass, km) {
 }
 
 /** อัตราค่าธรรมเนียมที่ใช้ (เฉพาะที่สุดก่อน) */
-async function findFeeRule(c, { jobType = 'all', carrierOrgId = null } = {}) {
+async function findFeeRule(c, { jobType = 'all', carrierOrgId = null, truckTier = null } = {}) {
   return (await c.query(
-    `SELECT rule_id, job_type, carrier_org_id, fee_percent, min_fee, max_fee, fee_basis FROM procurement.transport_fee_rule
+    `SELECT rule_id, job_type, carrier_org_id, fee_percent, min_fee, max_fee, fee_basis, truck_tier FROM procurement.transport_fee_rule
       WHERE active AND effective_from <= ${TODAY} AND (effective_to IS NULL OR effective_to >= ${TODAY})
         AND job_type = ANY($1::text[] || 'all'::text) AND (carrier_org_id IS NULL OR carrier_org_id = $2::uuid)
-      ORDER BY (carrier_org_id IS NOT NULL) DESC, array_position($1::text[] || 'all'::text, job_type), created_at DESC LIMIT 1`,
-    [[].concat(jobType), carrierOrgId],
+        AND truck_tier IN ('all', COALESCE($3, CASE WHEN $2::uuid IS NULL THEN 'general' ELSE logistics.org_truck_tier($2::uuid) END))
+      ORDER BY (carrier_org_id IS NOT NULL) DESC, array_position($1::text[] || 'all'::text, job_type), (truck_tier = 'all'), created_at DESC LIMIT 1`,
+    [[].concat(jobType), carrierOrgId, truckTier],
   )).rows[0] || null;
 }
 
@@ -54,9 +56,9 @@ function feeFor(rule, amount) {
 }
 
 /** ค่าธรรมเนียมของงานที่ราคาตกลงแล้ว (ใช้ตอนยืนยันงาน — บันทึกผลไว้กับงาน) */
-async function resolveFee(c, { amount, jobType = 'all', carrierOrgId = null }) {
+async function resolveFee(c, { amount, jobType = 'all', carrierOrgId = null, truckTier = null }) {
   if (!(Number(amount) > 0)) return { rule_id: null, fee_percent: 0, fee_amount: 0 };
-  return feeFor(await findFeeRule(c, { jobType, carrierOrgId }), amount);
+  return feeFor(await findFeeRule(c, { jobType, carrierOrgId, truckTier }), amount);
 }
 
 /** ประเภทของงานเรียกรถ เฉพาะที่สุดก่อน: หัวลาก → ข้ามแดน → หลายจุด → งานทั่วไป */
@@ -65,9 +67,15 @@ async function jobTypes(c, jobId) {
   return [...['heavy', 'cross_border', 'multi_stop'].filter((k) => x[k]), 'direct'];
 }
 /** ค่าธรรมเนียมของงานเรียกรถ (ช่วง 9): อัตราตามประเภทงาน · ฐาน trip ตัดค่าบริการตามใบเสนอราคาออก (เฉพาะงานที่จ่ายตามราคาระบบ/สัญญา — ราคาที่เสนอมาเป็นราคารวม) */
-async function feeOfJob(c, j, amount, carrierOrgId) {
-  const total = Number(amount); const rule = total > 0 ? await findFeeRule(c, { jobType: await jobTypes(c, j.job_id), carrierOrgId }) : null; const extra = rule && rule.fee_basis === 'trip' && total === Number(j.system_price) ? Number((j.quote && j.quote.surcharge_total) || 0) : 0;
+async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null) {
+  const total = Number(amount); const rule = total > 0 ? await findFeeRule(c, { jobType: await jobTypes(c, j.job_id), carrierOrgId, truckTier }) : null; const extra = rule && rule.fee_basis === 'trip' && total === Number(j.system_price) ? Number((j.quote && j.quote.surcharge_total) || 0) : 0;
   const base = r2(Math.max(0, total - extra)); return { ...feeFor(rule, base), fee_base: base, fee_basis: rule ? rule.fee_basis : 'freight', job_type: rule ? rule.job_type : null };
+}
+/** ค่าบริหารของรถทั้งสองแบบ + แบบที่ใช้ก่อนรู้ว่าเป็นรถคันใด · same = เท่ากัน */
+async function feeBoth(c, j, amount, carrierOrgId) {
+  const regular = await feeOfJob(c, j, amount, carrierOrgId, 'regular'); const general = await feeOfJob(c, j, amount, carrierOrgId, 'general');
+  const tier = (await c.query('SELECT logistics.org_truck_tier($1) AS t', [carrierOrgId])).rows[0].t;
+  return { regular, general, tier, fee: { regular, general }[tier], same: regular.fee_amount === general.fee_amount && regular.fee_percent === general.fee_percent };
 }
 
 /** คำนวณราคาค่าขนส่ง { vehicle_class, distance_km, surcharges: [{ code, qty }], tons?, job_type?, carrier_org_id? } */
@@ -104,7 +112,8 @@ async function quote(c, input) {
   }
   const surchargeTotal = r2(lines.reduce((s, l) => s + l.amount, 0));
   const freight = r2(base + distanceCharge + surchargeTotal);
-  const fee = feeFor(await findFeeRule(c, { jobType: input.job_type || 'direct', carrierOrgId: input.carrier_org_id || null }), freight);
+  const by = async (truckTier) => feeFor(await findFeeRule(c, { jobType: input.job_type || 'direct', carrierOrgId: input.carrier_org_id || null, truckTier }), freight);
+  const fee = await by('general'); const reg = await by('regular');
   return {
     vehicle_class: vc,
     vehicle_name: VEHICLE_TH[vc],
@@ -116,10 +125,11 @@ async function quote(c, input) {
     surcharge_total: surchargeTotal,
     freight_price: freight,
     fee,
+    fee_regular: reg.fee_amount !== fee.fee_amount || reg.fee_percent !== fee.fee_percent ? reg : null,   // รถประจำใช้อัตราต่างจากรถทั่วไป
     provider_net: r2(freight - fee.fee_amount),
   };
 }
 
 module.exports = {
-  VEHICLE_CLASSES, VEHICLE_TH, JOB_TYPES, UNITS, httpErr, findRule, findFeeRule, feeFor, resolveFee, quote, jobTypes, feeOfJob, FEE_BASES,
+  VEHICLE_CLASSES, VEHICLE_TH, JOB_TYPES, UNITS, httpErr, findRule, findFeeRule, feeFor, resolveFee, quote, jobTypes, feeOfJob, feeBoth, FEE_BASES,
 };

@@ -1170,13 +1170,14 @@ const bkkToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 
 const MEMBERSHIP_PAY_COLS = `p.payment_id, p.payment_no, p.plan, p.periods, p.amount, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.bank_ref,
   p.evidence_url, p.note, p.status, p.decided_at, p.decision_note, p.created_at,
   COALESCE((SELECT json_agg(json_build_object('carrier_vehicle_id', pv.carrier_vehicle_id, 'license_plate', pv.license_plate,
-            'wheel_class', pv.wheel_class, 'unit_fee', pv.unit_fee, 'amount', pv.amount,
+            'wheel_class', pv.wheel_class, 'truck_tier', pv.truck_tier, 'unit_fee', pv.unit_fee, 'amount', pv.amount,
             'period_from', to_char(pv.period_from, 'YYYY-MM-DD'), 'period_to', to_char(pv.period_to, 'YYYY-MM-DD')) ORDER BY pv.license_plate)
        FROM procurement.carrier_membership_payment_vehicle pv WHERE pv.payment_id = p.payment_id), '[]') AS vehicles`;
 
 async function membershipRates(client) {
-  const rows = (await client.query('SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate')).rows;
-  return Object.fromEntries(rows.map((r) => [r.wheel_class, { monthly: Number(r.monthly_fee), yearly: Number(r.yearly_fee) }]));
+  const rows = (await client.query('SELECT wheel_class, monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee FROM procurement.carrier_membership_rate')).rows;
+  // regular = อัตรารถประจำ (ไม่ได้ตั้ง = เท่ารถทั่วไป)
+  return Object.fromEntries(rows.map((r) => [r.wheel_class, { monthly: Number(r.monthly_fee), yearly: Number(r.yearly_fee), regular: { monthly: Number(r.regular_monthly_fee ?? r.monthly_fee), yearly: Number(r.regular_yearly_fee ?? r.yearly_fee) } }]));
 }
 
 /** GET /procurement/carrier-membership/mine — สถานะสมาชิก อัตรารายคัน รถแต่ละคัน (ชำระถึง) วิธีชำระ ประวัติแจ้งโอน */
@@ -1189,7 +1190,7 @@ router.get('/carrier-membership/mine', wrap(async (req, res) => {
     const status = (await client.query('SELECT procurement.transport_member_status($1) AS s', [me])).rows[0].s;
     const fallback = (await client.query('SELECT payment_instructions FROM procurement.seller_fee_config WHERE id')).rows[0] || {};
     const vehicles = (await client.query(
-      `SELECT v.carrier_vehicle_id, v.license_plate, v.plate_province, v.vehicle_type, v.wheel_class,
+      `SELECT v.carrier_vehicle_id, v.license_plate, v.plate_province, v.vehicle_type, v.wheel_class, logistics.truck_tier(v.carrier_vehicle_id) AS truck_tier,
               vm.plan, to_char(vm.paid_until, 'YYYY-MM-DD') AS paid_until, procurement.vehicle_membership_ok(v.carrier_vehicle_id) AS covered
          FROM logistics.carrier_vehicle v
          LEFT JOIN procurement.carrier_vehicle_membership vm ON vm.carrier_vehicle_id = v.carrier_vehicle_id
@@ -1211,7 +1212,7 @@ router.get('/carrier-membership/mine', wrap(async (req, res) => {
 /**
  * POST /procurement/carrier-membership/payments
  *   { plan: monthly|yearly, periods 1–12, vehicle_ids: [...], paid_on, bank_ref, evidence_url?, note? }
- * ยอด = Σ อัตรารายคันตามประเภทรถ × จำนวนงวด (คำนวณที่ระบบ)
+ * ยอด = Σ อัตรารายคันตามขนาดรถและแบบ (รถประจำ/รถทั่วไป) × จำนวนงวด (คำนวณที่ระบบ)
  */
 router.post('/carrier-membership/payments', wrap(async (req, res) => {
   const me = req.subject.subjectId;
@@ -1232,14 +1233,14 @@ router.post('/carrier-membership/payments', wrap(async (req, res) => {
   const out = await db(req, async (client) => {
     await requireCarrier(client, me, { provider: true });
     const vehicles = (await client.query(
-      `SELECT carrier_vehicle_id, license_plate, wheel_class FROM logistics.carrier_vehicle
+      `SELECT carrier_vehicle_id, license_plate, wheel_class, logistics.truck_tier(carrier_vehicle_id) AS truck_tier FROM logistics.carrier_vehicle
         WHERE carrier_vehicle_id = ANY($1::uuid[]) AND org_id = $2 AND status = 'active'`, [ids, me],
     )).rows;
     if (vehicles.length !== ids.length) fail(404, 'vehicle_not_found');
     const noClass = vehicles.filter((v) => !v.wheel_class);
     if (noClass.length) fail(409, 'vehicle_class_required', { plates: noClass.map((v) => v.license_plate) });
     const rates = await membershipRates(client);
-    const lines = vehicles.map((v) => ({ ...v, unit: (rates[v.wheel_class] || {})[plan] || 0 }));
+    const lines = vehicles.map((v) => { const r = rates[v.wheel_class] || {}; return { ...v, unit: (v.truck_tier === 'regular' ? r.regular || {} : r)[plan] || 0 }; });
     const free = lines.filter((l) => !(l.unit > 0));
     if (free.length) fail(409, 'membership_fee_not_set', { plan, wheel_classes: [...new Set(free.map((l) => l.wheel_class))] });
     const amount = Math.round(lines.reduce((t, l) => t + l.unit * periods, 0) * 100) / 100;
@@ -1257,9 +1258,9 @@ router.post('/carrier-membership/payments', wrap(async (req, res) => {
       for (const l of lines) {
         // eslint-disable-next-line no-await-in-loop
         await client.query(
-          `INSERT INTO procurement.carrier_membership_payment_vehicle (payment_id, carrier_vehicle_id, wheel_class, license_plate, unit_fee, amount)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [row.payment_id, l.carrier_vehicle_id, l.wheel_class, l.license_plate, l.unit, Math.round(l.unit * periods * 100) / 100],
+          `INSERT INTO procurement.carrier_membership_payment_vehicle (payment_id, carrier_vehicle_id, wheel_class, license_plate, unit_fee, amount, truck_tier)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [row.payment_id, l.carrier_vehicle_id, l.wheel_class, l.license_plate, l.unit, Math.round(l.unit * periods * 100) / 100, l.truck_tier],
         );
       }
       await client.query('COMMIT');

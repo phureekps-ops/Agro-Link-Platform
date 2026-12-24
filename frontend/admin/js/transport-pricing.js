@@ -6,6 +6,7 @@
   const el = document.getElementById("transportPricingAdmin");
   if (!el) return;
   const JOB = { all: "ทุกประเภทงาน", direct: "เรียกรถทั่วไป", multi_stop: "เรียกรถหลายจุดรับ-ส่ง", cross_border: "งานข้ามแดน", heavy: "รถหัวลาก (แยกหัว หาง ตู้)", procurement: "ขนส่งจากใบสั่งซื้อ (ข้าว/อาหารสัตว์/ปุ๋ย)", group_buy: "ประมูลรวมออเดอร์" };
+  const TIER = { all: "ทุกคัน", regular: "รถประจำ", general: "รถทั่วไป" };
   const BASIS = { freight: "ทั้งยอดค่าขนส่ง", trip: "เฉพาะค่าเที่ยว (ไม่รวมค่าบริการเพิ่มเติม)" };
   const UNIT = { per_trip: "ต่อเที่ยว", per_hour: "ต่อชั่วโมง", per_ton: "ต่อตัน", per_stop: "ต่อจุดส่ง" };
   const ERR = {
@@ -21,7 +22,7 @@
   };
   const FIELD = { vehicle_class: "ประเภทรถ", min_km: "ต้นช่วง", max_km: "ปลายช่วง", base_price: "ราคาตั้งต้น", price_per_km: "ราคาต่อ กม.",
     code: "รหัส", name_th: "ชื่อ", unit: "หน่วย", amount: "ราคา", fee_percent: "อัตรา %", min_fee: "ขั้นต่ำ", max_fee: "สูงสุด",
-    effective_from: "วันเริ่มใช้", note: "หมายเหตุ", carrier_org_id: "ผู้ขนส่ง", job_type: "ประเภทงาน",
+    effective_from: "วันเริ่มใช้", note: "หมายเหตุ", carrier_org_id: "ผู้ขนส่ง", job_type: "ประเภทงาน", truck_tier: "แบบรถ",
     promptpay_id: "พร้อมเพย์ (เลข 13 หลัก หรือเบอร์มือถือ 10 หลัก)", promptpay_name: "ชื่อบัญชี", overdue_grace_days: "วันผ่อนผัน (0–90)" };
   let data = null;
   let opts = null;
@@ -57,7 +58,7 @@
   const td = (v) => `<td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; vertical-align:top;">${v}</td>`;
 
   function feeForm(r) {
-    const x = r || { job_type: "direct", carrier_org_id: "", carrier_name: "", fee_percent: "", min_fee: "", max_fee: "", note: "", fee_basis: "freight" };
+    const x = r || { job_type: "direct", carrier_org_id: "", carrier_name: "", fee_percent: "", min_fee: "", max_fee: "", note: "", fee_basis: "freight", truck_tier: "all" };
     return `<div class="panel" data-form="fee" style="margin:8px 0;">
       <div class="detail-line"><strong>${r ? "แก้อัตราค่าธรรมเนียม (ระบบปิดแถวเดิมและเก็บประวัติ)" : "เพิ่มอัตราค่าธรรมเนียม"}</strong></div>
       <div class="form-grid">
@@ -65,6 +66,7 @@
         <div class="field"><label>ผู้ขนส่ง (อัตราพิเศษตามสัญญา · ว่าง = ทุกราย)</label>
           <input data-f="carrier_q" list="tpCarrierList" placeholder="พิมพ์ชื่อเพื่อค้นหา" value="${escapeHtml(x.carrier_name || "")}">
           <datalist id="tpCarrierList"></datalist><input type="hidden" data-f="carrier_org_id" value="${escapeHtml(x.carrier_org_id || "")}"></div>
+        <div class="field"><label>ใช้กับ</label><select data-f="truck_tier">${opt(TIER, x.truck_tier || "all")}</select></div>
         <div class="field"><label>คิดจาก</label><select data-f="fee_basis">${opt(BASIS, x.fee_basis || "freight")}</select></div>
         <div class="field"><label>อัตรา % (0–20)</label><input type="number" step="0.01" min="0" max="20" data-f="fee_percent" value="${x.fee_percent ?? ""}"></div>
         <div class="field"><label>ขั้นต่ำต่องาน (บาท · ว่าง = ไม่มี)</label><input type="number" step="0.01" min="0" data-f="min_fee" value="${x.min_fee ?? ""}"></div>
@@ -108,7 +110,7 @@
 
   function render() {
     const osrm = opts.road_distance === "osrm";
-    const feeRows = data.fee_rules.map((r) => `<tr>${td(escapeHtml(JOB[r.job_type] || r.job_type) + status(r))}${td(r.carrier_name ? escapeHtml(r.carrier_name) : "ทุกราย")}
+    const feeRows = data.fee_rules.map((r) => `<tr>${td(escapeHtml(JOB[r.job_type] || r.job_type) + status(r))}${td(r.carrier_name ? escapeHtml(r.carrier_name) : "ทุกราย")}${td(TIER[r.truck_tier] || "ทุกคัน")}
       ${td(`${money(r.fee_percent)}%${r.fee_basis === "trip" ? " ของค่าเที่ยว" : ""}`)}${td(money(r.min_fee))}${td(money(r.max_fee))}${td(escapeHtml(r.effective_from || ""))}${td(escapeHtml(r.note || ""))}${td(actions("fee", r))}</tr>`).join("");
     const bandRows = data.pricing_rules.map((r) => `<tr>${td(escapeHtml(r.vehicle_name || r.vehicle_class) + status(r))}
       ${td(`${money(r.min_km)} – ${r.max_km === null ? "ไม่จำกัด" : money(r.max_km)} กม.`)}${td(money(r.base_price))}${td(r.price_per_km ? `+${money(r.price_per_km)}/กม.` : "–")}
@@ -122,9 +124,9 @@
     : '<span class="badge status-pending">ยังไม่ได้ตั้ง OSRM_URL — ใช้ระยะเส้นตรง × 1.3 (ค่าประมาณ)</span>'}
         · <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" id="tpHistory" ${history ? "checked" : ""}> แสดงประวัติ (แถวที่ปิดแล้ว)</label></div>
       <div class="section-title" style="font-size:16px;">💰 อัตราค่าธรรมเนียมขนส่ง (ผู้ขนส่งชำระให้ AgroLink)</div>
-      <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใช้อัตราที่เฉพาะที่สุดก่อน: ผู้ขนส่งรายนั้น → ประเภทงาน → ทุกงาน ·
+      <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใช้อัตราที่เฉพาะที่สุดก่อน: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป → ทุกงาน ·
         งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
-      ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
+      ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "ใช้กับ", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
       ${editing && editing.kind === "fee" ? feeForm(editing.row) : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-add="fee">➕ เพิ่มอัตรา</button></div>`}
       <div class="panel" id="tpFeeCfg" style="margin-top:10px;">
         <div class="detail-line"><strong>การชำระค่าธรรมเนียมของผู้ขนส่ง</strong> — QR พร้อมเพย์ในใบแจ้งยอดรายเดือน · ค้างเกินกำหนด + วันผ่อนผัน → ระงับรับงานใหม่ ·
@@ -170,7 +172,7 @@
   async function save(kind, form) {
     let body;
     if (kind === "fee") {
-      body = { job_type: val(form, "job_type"), fee_basis: val(form, "fee_basis"), carrier_org_id: val(form, "carrier_org_id") || null, fee_percent: val(form, "fee_percent"),
+      body = { job_type: val(form, "job_type"), fee_basis: val(form, "fee_basis"), truck_tier: val(form, "truck_tier"), carrier_org_id: val(form, "carrier_org_id") || null, fee_percent: val(form, "fee_percent"),
         min_fee: val(form, "min_fee"), max_fee: val(form, "max_fee"), effective_from: val(form, "effective_from"), note: val(form, "note") };
     } else if (kind === "band") {
       body = { vehicle_class: val(form, "vehicle_class"), min_km: val(form, "min_km") || 0, max_km: val(form, "max_km"), base_price: val(form, "base_price") || 0,
@@ -255,6 +257,7 @@
     ...q.surcharges.map((s) => `<tr>${td(`${escapeHtml(s.name_th)} × ${money(s.qty)}`)}${td(money(s.amount))}</tr>`),
     `<tr>${td("<strong>ค่าขนส่ง (ผู้ว่าจ้างจ่ายผู้ขนส่ง)</strong>")}${td(`<strong>${money(q.freight_price)}</strong>`)}</tr>`,
     `<tr>${td(`ค่าธรรมเนียม AgroLink ${money(q.fee.fee_percent)}%${q.fee.min_fee !== null && q.fee.min_fee !== undefined ? ` (ขั้นต่ำ ${money(q.fee.min_fee)})` : ""}${q.fee.max_fee !== null && q.fee.max_fee !== undefined ? ` (สูงสุด ${money(q.fee.max_fee)})` : ""}`)}${td(money(q.fee.fee_amount))}</tr>`,
+    q.fee_regular ? `<tr>${td(`ถ้าเป็นรถประจำ ${money(q.fee_regular.fee_percent)}%`)}${td(money(q.fee_regular.fee_amount))}</tr>` : "",
     `<tr>${td("ผู้ขนส่งได้รับสุทธิ")}${td(money(q.provider_net))}</tr>`,
   ].join(""))}`;
       } catch (err) { out.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }

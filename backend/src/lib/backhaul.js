@@ -71,7 +71,8 @@ const JOBS = `SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to
 /** ประเมินหนึ่งงานกับรถ — f = ผล DP.facts ของรถ (ใช้เงื่อนไขเดียวกับการจัดสรรงาน) */
 async function assess(c, org, x, j, ctx) {
   const from = FB.bkk(j.pickup_day, j.time_from || '08:00'); const to = j.time_to ? FB.bkk(j.pickup_day, j.time_to) : new Date(from.getTime() + 2 * HOUR); const w = ctx.border.get(j.job_id) || null; const rig = ctx.rig.get(j.job_id) || null;
-  const fee = await FP.feeOfJob(c, j, Number(j.system_price), org);
+  if (!ctx.truckTier) ctx.truckTier = (await c.query('SELECT logistics.truck_tier($1) AS t', [x.vehicle.carrier_vehicle_id])).rows[0].t;   // ค่าบริหารตามแบบของรถคันนี้
+  const fee = await FP.feeOfJob(c, j, Number(j.system_price), org, ctx.truckTier);
   const p = plan({ free: x.free, deadlines: x.deadlines, booked: ctx.booked, maxDetour: x.max, cost: ctx.cost, load: ctx.cfg.load_minutes, unload: ctx.cfg.unload_minutes, swap: Boolean(x.trailer && rig && rig.trailer_by === 'requester'),
     job: { origin: { lat: Number(j.origin_lat), lng: Number(j.origin_lng) }, dest: { lat: Number(j.dest_lat), lng: Number(j.dest_lng) }, km: Number(j.distance_km), min: Number(j.duration_min) || 0, from, to, release_at: w && w.direction === 'import' && w.release_status !== 'released' && w.expected_at ? new Date(w.expected_at) : null, cutoff_at: w && w.cutoff_at ? new Date(w.cutoff_at) : null, price: Number(j.system_price), fee: Number(fee.fee_amount) } });
   const block = DP.blocked(j, {}, { ...ctx.facts, busy: false, permit_ok: !w || w.scope !== 'cross' || ctx.permits.includes(w.border_id) }); if (block) p.why.unshift({ code: block });

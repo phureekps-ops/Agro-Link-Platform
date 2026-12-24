@@ -51,6 +51,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "equipment-returns": "คืนตู้และหาง",
   "transport-routes": "เส้นทางประจำ",
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
+  "truck-tiers": "รถประจำ &amp; รถทั่วไป",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "national-members": "สมาชิกทั้งประเทศ",
   "national-command": "ศูนย์บัญชาการสมาชิก", "data-security": "ความปลอดภัยข้อมูลสมาชิก",
@@ -3006,15 +3007,14 @@ async function loadCarrierMembershipAdmin() {
     const pending = d.payments.filter((p) => p.status === "reported");
     el.innerHTML = `
       <div class="panel">
+        <div class="detail-line"><strong>อัตราต่อคัน</strong> (รถประจำ | รถทั่วไป) <button type="button" class="btn btn-ghost btn-sm" id="cmRates">กำหนดอัตรา</button></div>
+        ${d.rates.map((r) => { const f = (m, y) => (Number(m) > 0 || Number(y) > 0 ? [Number(m) > 0 ? `${money(m)}/เดือน` : "", Number(y) > 0 ? `${money(y)}/ปี` : ""].filter(Boolean).join(" · ") : "ฟรี"); return `<div class="detail-line muted">${escapeHtml(CM_WHEEL_TH[r.wheel_class])}: ${f(r.regular_monthly_fee ?? r.monthly_fee, r.regular_yearly_fee ?? r.yearly_fee)} | ${f(r.monthly_fee, r.yearly_fee)}</div>`; }).join("")}
         <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
-          ${d.rates.map((r) => `
-            <div class="field"><label>${escapeHtml(CM_WHEEL_TH[r.wheel_class])} — บาท/คัน/เดือน</label><input type="number" min="0" step="0.01" data-cm-rate="${r.wheel_class}" data-cm-plan="monthly_fee" value="${Number(r.monthly_fee)}"></div>
-            <div class="field"><label>${escapeHtml(CM_WHEEL_TH[r.wheel_class])} — บาท/คัน/ปี</label><input type="number" min="0" step="0.01" data-cm-rate="${r.wheel_class}" data-cm-plan="yearly_fee" value="${Number(r.yearly_fee)}"></div>`).join("")}
           <div class="field"><label>ผ่อนผันหลังหมดอายุ (วัน)</label><input type="number" min="0" max="60" id="cmGrace" value="${Number(cfg.grace_days ?? 7)}"></div>
           <div class="field"><label>วิธีชำระที่แสดงให้ผู้ขนส่ง</label><input type="text" maxlength="1000" id="cmInstructions" value="${escapeHtml(cfg.payment_instructions || "")}" placeholder="เว้นว่าง = ใช้วิธีชำระของค่าธรรมเนียม"></div>
         </div>
         <label style="display:flex; gap:8px; align-items:center; margin:8px 0;"><input type="checkbox" id="cmRequired" ${cfg.required ? "checked" : ""}> <strong>บังคับเก็บค่าสมาชิก</strong> (ปิด = ช่วงนำร่อง ฟรี)</label>
-        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="cmSave">บันทึกอัตราและการตั้งค่า</button></div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" id="cmSave">บันทึกการตั้งค่า</button></div>
       </div>
       <div class="detail-line" style="font-weight:700; margin-top:12px;">แจ้งโอนรอตรวจ (${pending.length})</div>
       ${d.payments.slice(0, 30).map((p) => {
@@ -3023,7 +3023,7 @@ async function loadCarrierMembershipAdmin() {
         <div class="item-card">
           <div class="row"><span class="title">${escapeHtml(p.payment_no)} — ${escapeHtml(p.org_name)}</span><span class="badge ${cls}">${label}</span></div>
           <div class="detail-line"><strong>${money(p.amount)} บาท</strong> · ${p.plan === "yearly" ? "รายปี" : "รายเดือน"} × ${p.periods} · โอน ${escapeHtml(p.paid_on)} อ้างอิง ${escapeHtml(p.bank_ref)}${p.evidence_url ? ` · <a href="${escapeHtml(p.evidence_url)}" target="_blank" rel="noopener noreferrer">หลักฐาน</a>` : ""}</div>
-          <div class="detail-line muted">${p.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || v.wheel_class)}) ${money(v.amount)}${v.period_to ? ` → ถึง ${escapeHtml(v.period_to)}` : ""}`).join(" · ")}</div>
+          <div class="detail-line muted">${p.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || v.wheel_class)}${v.truck_tier ? (v.truck_tier === "regular" ? " รถประจำ" : " รถทั่วไป") : ""}) ${money(v.amount)}${v.period_to ? ` → ถึง ${escapeHtml(v.period_to)}` : ""}`).join(" · ")}</div>
           ${p.decision_note ? `<div class="detail-line muted">ทีมงาน: ${escapeHtml(p.decision_note)}</div>` : ""}
           ${p.status === "reported" ? `<div class="action-row">
             <button type="button" class="btn btn-approve btn-sm" data-cm-pay="confirm" data-id="${escapeHtml(p.payment_id)}">ยืนยันรับเงิน (ต่ออายุรถ)</button>
@@ -3036,7 +3036,7 @@ async function loadCarrierMembershipAdmin() {
           <div class="row"><span class="title">${escapeHtml(c.org_name)}</span>
             <span class="badge ${c.member_status === "member" ? "status-approved" : "status-declined"}">${c.member_status === "member" ? "สมาชิก" : "ยังไม่ใช่สมาชิก"}</span></div>
           <div class="detail-line muted">${c.status === "suspended" ? `ถูกระงับ: ${escapeHtml(c.note || "")} · ` : ""}${c.waived ? `ยกเว้นค่าสมาชิก${c.note ? `: ${escapeHtml(c.note)}` : ""} · ` : ""}รถ ${c.vehicles.length} คัน · ใช้รับงานได้ ${c.vehicles.filter((v) => v.covered).length} คัน</div>
-          ${c.vehicles.length ? `<div class="detail-line">${c.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || "ไม่ระบุประเภท")}) ${v.paid_until ? `ถึง ${escapeHtml(v.paid_until)}` : ""} ${v.covered ? "✅" : "⛔"}
+          ${c.vehicles.length ? `<div class="detail-line">${c.vehicles.map((v) => `${escapeHtml(v.license_plate)} (${escapeHtml(CM_WHEEL_TH[v.wheel_class] || "ไม่ระบุประเภท")}${v.truck_tier === "regular" ? " รถประจำ" : ""}) ${v.paid_until ? `ถึง ${escapeHtml(v.paid_until)}` : ""} ${v.covered ? "✅" : "⛔"}
             <button type="button" class="btn btn-ghost btn-sm" data-cm-vehicle="${escapeHtml(v.carrier_vehicle_id)}" data-current="${escapeHtml(v.paid_until || "")}">ตั้งวันหมดอายุ</button>`).join("<br>")}</div>` : ""}
           <div class="action-row">
             ${c.status === "suspended"
@@ -3054,19 +3054,15 @@ document.getElementById("carrierMembershipAdmin")?.addEventListener("click", asy
     membership_fee_required: "เปิดบังคับต้องตั้งอัตราอย่างน้อย 1 ประเภทรถ", invalid_fee: "อัตราไม่ถูกต้อง", invalid_grace_days: "วันผ่อนผัน 0–60",
     note_required: "ต้องระบุเหตุผล", invalid_paid_until: "วันที่ไม่ถูกต้อง (YYYY-MM-DD)", payment_status_conflict: "รายการนี้ตรวจไปแล้ว",
   }[err.body && err.body.error] || err.message);
+  if (e.target.closest("#cmRates")) { document.querySelector('.admin-nav-item[data-page="truck-tiers"]').click(); return; }
   const b = e.target.closest("#cmSave, [data-cm-pay], [data-cm-org], [data-cm-vehicle]");
   if (!b) return;
   try {
     if (b.id === "cmSave") {
-      const rates = {};
-      document.querySelectorAll("[data-cm-rate]").forEach((i) => {
-        rates[i.dataset.cmRate] = rates[i.dataset.cmRate] || {};
-        rates[i.dataset.cmRate][i.dataset.cmPlan] = Number(i.value || 0);
-      });
       const required = document.getElementById("cmRequired").checked;
       if (required && !confirm("เปิดบังคับเก็บค่าสมาชิก? ผู้ขนส่งที่ยังไม่มีรถที่ชำระแล้วจะเห็นประกาศ/เสนอค่าขนส่งงานใหม่ไม่ได้ (งานที่ได้รับแล้วทำต่อได้)")) return;
       await AgroLinkAdminAPI.put("/admin/carrier-membership/config", {
-        required, rates, grace_days: Number(document.getElementById("cmGrace").value),
+        required, grace_days: Number(document.getElementById("cmGrace").value),
         payment_instructions: document.getElementById("cmInstructions").value.trim() || null,
       });
       toast("บันทึกค่าสมาชิกแล้ว");

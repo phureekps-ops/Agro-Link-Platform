@@ -12,7 +12,7 @@ const FP = require('../lib/freightPricing');
  *   POST /admin/freight-pricing-rules/:id/deactivate
  *   POST /admin/freight-surcharges · PUT /admin/freight-surcharges/:id · POST .../:id/deactivate   { code, name_th, unit, amount, vehicle_class? }
  *   POST /admin/transport-fee-rules · PUT /admin/transport-fee-rules/:id · POST .../:id/deactivate
- *        { job_type: all|direct|multi_stop|cross_border|heavy|procurement|group_buy, fee_basis?: freight|trip, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
+ *        { job_type: all|direct|multi_stop|cross_border|heavy|procurement|group_buy, fee_basis?: freight|trip, truck_tier?: all|regular|general, carrier_org_id?, fee_percent, min_fee?, max_fee?, effective_from?, note? }
  *   GET  /admin/transport-carriers?q=              ผู้ขนส่ง (สำหรับอัตราพิเศษตามสัญญา)
  *   GET/PUT /admin/transport-fee-config            { promptpay_id?, promptpay_name?, overdue_grace_days, block_on_overdue } (grant_transport_network_p3.sql)
  * อัตราที่ใช้กับงานที่ยืนยันแล้วถูกบันทึกไว้กับงาน — แก้อัตราไม่กระทบงานเดิม
@@ -66,11 +66,11 @@ router.get('/transport-pricing', async (req, res, next) => {
            FROM procurement.freight_surcharge x ${where} ORDER BY x.name_th, x.created_at DESC`,
       )).rows.map((r) => ({ ...r, amount: n(r.amount) }));
       const fees = (await c.query(
-        `SELECT x.rule_id, x.job_type, x.carrier_org_id, o.org_name AS carrier_name, x.fee_percent, x.min_fee, x.max_fee, x.fee_basis,
+        `SELECT x.rule_id, x.job_type, x.carrier_org_id, o.org_name AS carrier_name, x.fee_percent, x.min_fee, x.max_fee, x.fee_basis, x.truck_tier,
                 to_char(x.effective_from, 'YYYY-MM-DD') AS effective_from, to_char(x.effective_to, 'YYYY-MM-DD') AS effective_to,
                 x.active, x.note, x.created_by, x.created_at
            FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
-           ${where} ORDER BY (x.carrier_org_id IS NOT NULL), x.job_type, x.created_at DESC`,
+           ${where} ORDER BY (x.carrier_org_id IS NOT NULL), x.job_type, x.truck_tier, x.created_at DESC`,
       )).rows.map((r) => ({ ...r, fee_percent: n(r.fee_percent), min_fee: n(r.min_fee), max_fee: n(r.max_fee) }));
       return { pricing_rules: pricing, surcharges, fee_rules: fees, vehicle_classes: FP.VEHICLE_TH, job_types: FP.JOB_TYPES, units: FP.UNITS };
     });
@@ -222,23 +222,26 @@ function cleanFee(b) {
   const maxFee = optNum(b.max_fee, 'max_fee', 1e7);
   if (minFee !== null && maxFee !== null && maxFee < minFee) bad('invalid_input', { field: 'max_fee' });
   const basis = str(b.fee_basis) || 'freight'; if (!FP.FEE_BASES.includes(basis)) bad('invalid_input', { field: 'fee_basis' });
-  return { basis, jobType, carrier, pct, minFee, maxFee, from: optDate(b.effective_from), note: note(b.note) };
+  const tier = str(b.truck_tier) || 'all'; if (!['all', 'regular', 'general'].includes(tier)) bad('invalid_input', { field: 'truck_tier' });
+  return { tier, basis, jobType, carrier, pct, minFee, maxFee, from: optDate(b.effective_from), note: note(b.note) };
 }
 async function feeDup(c, x, exceptId) {
+  // อัตราทั่วไป (ทุกงาน ทุกราย ทุกคัน) ต้องมีเสมอ — แก้ให้เป็นอัตราเฉพาะไม่ได้
+  if (exceptId && (x.jobType !== 'all' || x.carrier || x.tier !== 'all') && (await c.query(`SELECT 1 FROM procurement.transport_fee_rule WHERE rule_id = $1 AND job_type = 'all' AND carrier_org_id IS NULL AND truck_tier = 'all'`, [exceptId])).rowCount) throw FP.httpErr(409, 'default_fee_rule_required');
   if (x.carrier) {
     const org = (await c.query('SELECT 1 FROM identity.organization WHERE org_id = $1', [x.carrier])).rows[0];
     if (!org) throw FP.httpErr(400, 'invalid_input', { field: 'carrier_org_id' });
   }
   const hit = (await c.query(
     `SELECT rule_id FROM procurement.transport_fee_rule WHERE active AND job_type = $1 AND carrier_org_id IS NOT DISTINCT FROM $2::uuid
-        AND ($3::uuid IS NULL OR rule_id <> $3::uuid)`, [x.jobType, x.carrier, exceptId || null],
+        AND ($3::uuid IS NULL OR rule_id <> $3::uuid) AND truck_tier = $4`, [x.jobType, x.carrier, exceptId || null, x.tier],
   )).rows[0];
   if (hit) throw FP.httpErr(409, 'fee_rule_exists', { rule_id: hit.rule_id });
 }
 const insertFee = async (c, x, who) => (await c.query(
-  `INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, min_fee, max_fee, effective_from, note, created_by, fee_basis)
-   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8, $9) RETURNING rule_id`,
-  [x.jobType, x.carrier, x.pct, x.minFee, x.maxFee, x.from, x.note, who, x.basis],
+  `INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, min_fee, max_fee, effective_from, note, created_by, fee_basis, truck_tier)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, ${TODAY}), $7, $8, $9, $10) RETURNING rule_id`,
+  [x.jobType, x.carrier, x.pct, x.minFee, x.maxFee, x.from, x.note, who, x.basis, x.tier],
 )).rows[0];
 router.post('/transport-fee-rules', async (req, res, next) => {
   try {
@@ -258,9 +261,9 @@ router.post('/transport-fee-rules/:id/deactivate', async (req, res, next) => {
   try {
     if (UUID_RE.test(str(req.params.id))) {
       const row = await db(req, async (c) => (await c.query(
-        'SELECT job_type, carrier_org_id FROM procurement.transport_fee_rule WHERE rule_id = $1 AND active', [req.params.id],
+        'SELECT job_type, carrier_org_id, truck_tier FROM procurement.transport_fee_rule WHERE rule_id = $1 AND active', [req.params.id],
       )).rows[0]);
-      if (row && row.job_type === 'all' && !row.carrier_org_id) throw FP.httpErr(409, 'default_fee_rule_required');
+      if (row && row.job_type === 'all' && !row.carrier_org_id && row.truck_tier === 'all') throw FP.httpErr(409, 'default_fee_rule_required');
     }
   } catch (err) { send(res, next, err); return; }
   deactivateRow(req, res, next, 'transport_fee_rule', 'rule_id');

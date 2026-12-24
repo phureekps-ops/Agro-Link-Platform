@@ -45,6 +45,7 @@ const RULES = [
   ...R(['/admin/seller-fees', '/admin/market-fees', '/admin/coop-fees', '/admin/coop-fee-shares', '/admin/coop-fee-payouts', '/admin/coop-plans', '/admin/coop-plan-requests', '/admin/supplier-plans', '/admin/machinery-fees', '/admin/carrier-membership',
     '/admin/transport-fee-config', '/admin/transport-fee-rules', '/admin/transport-fees', '/admin/transport-finance', '/admin/procurement-fees', '/admin/capital-topup', '/admin/credit-model', '/admin/coop-lending', '/admin/insurance'], ['finance']),
   // ขนส่ง
+  ...R(['/admin/truck-tiers/settings'], ['finance'], { read: ['transport', 'finance'] }), ...R(['/admin/truck-tiers'], ['transport', 'finance']),
   ...R(['/admin/transport-pricing', '/admin/freight-pricing-rules', '/admin/freight-surcharges'], ['transport', 'finance']),
   ...R(['/admin/dispatch', '/admin/transport-demo', '/admin/work-control', '/admin/truck-queues', '/admin/transport-routes', '/admin/transport-network', '/admin/transport-carriers', '/admin/hubs', '/admin/borders', '/admin/returns', '/admin/partner-api', '/admin/carrier-scorecards'], ['transport']),
   // ตลาดและจัดซื้อ

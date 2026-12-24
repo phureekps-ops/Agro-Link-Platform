@@ -191,7 +191,8 @@
       const trackUrl = new URL(`${cfg.trackPage || "transport-track.html"}?t=${encodeURIComponent(j.track_token)}`, window.location.href).href;
       const bids = j.pricing_mode === "bidding" && j.status === "open" ? `<div class="detail-line" style="margin-top:6px;"><strong>ข้อเสนอจากผู้ขนส่ง</strong>
           ${j.accepting ? "" : ' <span class="badge status-pending">ปิดรับข้อเสนอแล้ว — เลือกจากที่มี</span>'}</div>
-        ${(j.bids || []).filter((b) => b.status === "active").map((b) => `<div class="detail-line">${esc(b.carrier_name)} · <strong>${money(b.price)} บาท</strong>${b.note ? ` · ${esc(b.note)}` : ""}
+        ${j.regular_until ? `<div class="detail-line">⏱ รถประจำของพื้นที่เสนอราคาก่อนถึง ${dt(j.regular_until)} จากนั้นเปิดให้รถทุกราย <button type="button" class="btn btn-ghost btn-sm" data-openall="${j.job_id}">เปิดให้ทุกรายเลย</button></div>` : ""}
+        ${(j.bids || []).filter((b) => b.status === "active").map((b) => `<div class="detail-line">${esc(b.carrier_name)} · <strong>${money(b.price)} บาท</strong>${b.is_regular ? ' <span class="badge status-approved">รถประจำ</span>' : ""}${b.note ? ` · ${esc(b.note)}` : ""}
           <button type="button" class="btn btn-approve btn-sm" data-award="${j.job_id}" data-bid="${b.bid_id}">เลือกรายนี้</button></div>`).join("") || '<div class="detail-line muted">ยังไม่มีข้อเสนอ</div>'}` : "";
       const dp = j.status === "open" && j.pricing_mode === "fixed" ? j.dispatch : null;
       const finding = j.status !== "open" || j.pricing_mode !== "fixed" ? "" : `<div class="detail-line" style="margin-top:6px;">🔎 ${dp && dp.status === "offering" ? `กำลังเสนองานให้<strong>${esc(dp.tier_th)}</strong>${dp.waiting ? ` ${dp.waiting} คัน · ตอบภายใน ${esc(new Date(dp.until).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }))} น. ไม่ตอบระบบเสนอกลุ่มถัดไปเอง` : ""}` : "เปิดให้ผู้ขนส่งทั่วประเทศกดรับงานแล้ว"}
@@ -309,14 +310,15 @@
         try { await navigator.clipboard.writeText(copy.dataset.copy); toast("คัดลอกลิงก์แล้ว — ส่งให้ผู้รับสินค้าทาง LINE/SMS ได้เลย"); } catch (err) { window.prompt("คัดลอกลิงก์นี้", copy.dataset.copy); } // eslint-disable-line no-alert
         return;
       }
-      const act = t.closest("[data-award], [data-cancel], [data-confirm], [data-openbid]");
+      const act = t.closest("[data-award], [data-cancel], [data-confirm], [data-openbid], [data-openall]");
       if (!act) return;
       try {
         if (act.dataset.award) await api.post(`/transport-network/jobs/${act.dataset.award}/award`, { bid_id: act.dataset.bid });
         else if (act.dataset.openbid) {
           if (!window.confirm("ให้ผู้ขนส่งเสนอราคาเอง แล้วท่านเลือกรายที่ต้องการ? (เปิดรับ 24 ชั่วโมง)")) return; // eslint-disable-line no-alert
           await api.post(`/transport-network/jobs/${act.dataset.openbid}/open-bidding`, { bid_hours: 24 });
-        } else if (act.dataset.cancel) {
+        } else if (act.dataset.openall) await api.post(`/transport-network/jobs/${act.dataset.openall}/open-all`, {});
+        else if (act.dataset.cancel) {
           const reason = window.prompt("เหตุผลที่ยกเลิก"); // eslint-disable-line no-alert
           if (!reason) return;
           await api.post(`/transport-network/jobs/${act.dataset.cancel}/cancel`, { reason });

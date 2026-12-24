@@ -54,7 +54,7 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
       [saved.required, saved.grace_days, saved.payment_instructions]);
     for (const r of savedRates) {
       // eslint-disable-next-line no-await-in-loop
-      await db.query('UPDATE procurement.carrier_membership_rate SET monthly_fee = $2, yearly_fee = $3 WHERE wheel_class = $1', [r.wheel_class, r.monthly_fee, r.yearly_fee]);
+      await db.query('UPDATE procurement.carrier_membership_rate SET monthly_fee = $2, yearly_fee = $3, regular_monthly_fee = $4, regular_yearly_fee = $5 WHERE wheel_class = $1', [r.wheel_class, r.monthly_fee, r.yearly_fee, r.regular_monthly_fee, r.regular_yearly_fee]);
     }
     await db.end();
   });
@@ -125,7 +125,7 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
       [['pickup', 0, 0], ['6w', 300, 3000], ['10w', 500, 5000], ['trailer', 800, 8000]]);
     await call(L.tok, 'PUT', C, { required: false }, 403);
     const mine = await call(L.tok, 'GET', `${M}/mine`);
-    assert.deepEqual(mine.rates['10w'], { monthly: 500, yearly: 5000 });
+    assert.deepEqual(mine.rates['10w'], { monthly: 500, yearly: 5000, regular: { monthly: 500, yearly: 5000 } }, 'ยังไม่ตั้งอัตรารถประจำ = เท่ารถทั่วไป');
   });
 
   await t.test('แจ้งโอนรายคัน: ยอด = Σ อัตราตามประเภท × งวด → ปฏิเสธ → แจ้งใหม่ → ยืนยัน = ต่ออายุรายคัน', async () => {
@@ -168,6 +168,46 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
     const nextStart = new Date(`${addMonths(day(0), 2)}T00:00:00Z`);
     nextStart.setUTCDate(nextStart.getUTCDate() + 1);
     assert.equal(r2.vehicles[0].period_from, nextStart.toISOString().slice(0, 10));
+  });
+
+  await t.test('รถประจำ/รถทั่วไป: ทีมงานกำหนดค่าสมาชิกเอง · ส่วนแบ่งเจ้าของคิวตามร้อยละที่ตั้ง · จ่ายผ่านผู้อนุมัติ', async () => {
+    const S = '/admin/truck-tiers/settings'; const base10 = { monthly_fee: 100, yearly_fee: 1000, regular_monthly_fee: 300, regular_yearly_fee: 3000 };
+    await call(L.tok, 'PUT', S, { rates: { '10w': base10 } }, 403);
+    assert.equal((await call(ADMIN, 'PUT', S, { rates: { '10w': { ...base10, regular_monthly_fee: -1 } } }, 400)).field, 'regular_monthly_fee');
+    const set = await call(ADMIN, 'PUT', S, { rates: { '10w': base10 } });
+    assert.deepEqual(set.rates.find((r) => r.wheel_class === '10w'), { wheel_class: '10w', ...base10 });
+    const R1 = await org('Logistics', 'ขนส่งสองแบบ'); const Q = await org('Cooperative', 'เจ้าของคิวตลาด');
+    const reg = await veh(R1, `${tag}-ป1`, '10w'); const gen = await veh(R1, `${tag}-ท1`, '10w');
+    const queue = async (o, name) => { const q = await call(o.tok, 'POST', '/queue-owner/queues', { name: `${name} ${tag}`, queue_type: 'general', province: 'ระนอง' }, 201); await call(ADMIN, 'POST', `/admin/truck-queues/queues/${q.queue_id}/approve`, {}); return q.queue_id; };
+    const q1 = await queue(Q, 'คิวตลาดหนึ่ง'); const q2 = await queue(X, 'คิวตลาดสอง');
+    for (const [o, q] of [[Q, q1], [X, q2]]) { const m = (await call(R1.tok, 'POST', `/logistics/queues/${q}/apply`, { vehicle_ids: [reg] }, 201)).results[0]; await call(o.tok, 'POST', `/queue-owner/members/${m.member_id}/decision`, { action: 'approve' }); }
+    const mine = await call(R1.tok, 'GET', `${M}/mine`);
+    assert.deepEqual(Object.fromEntries(mine.vehicles.map((v) => [v.carrier_vehicle_id, v.truck_tier])), { [reg]: 'regular', [gen]: 'general' });
+    assert.equal((await call(ADMIN, 'PUT', '/admin/transport-finance/share-rules', { kind: 'member', target_id: q1, percent: 50 })).ok, true);
+    const pay = async (ids, extra) => { const p = await call(R1.tok, 'POST', `${M}/payments`, { plan: 'monthly', periods: 2, vehicle_ids: ids, paid_on: day(0), bank_ref: 'KTB-2001', ...extra }, 201); await call(ADMIN, 'POST', `/admin/carrier-membership/payments/${p.payment_id}/confirm`, {}); return p; };
+    const p = await pay([reg, gen]);
+    assert.equal(Number(p.amount), 800, '(300 + 100) × 2');
+    assert.deepEqual(p.vehicles.map((v) => [v.truck_tier, Number(v.unit_fee)]).sort(), [['general', 100], ['regular', 300]]);
+    const sh = (await db.query('SELECT queue_id, org_id, percent::float8 AS percent, amount::float8 AS amount FROM logistics.member_share WHERE payment_id = $1', [p.payment_id])).rows;
+    assert.deepEqual(sh, [{ queue_id: q1, org_id: Q.id, percent: 50, amount: 300 }], 'รถอยู่สองคิว แบ่งให้คิวแรกคิวเดียว · รถทั่วไปไม่แบ่ง');
+    const own = await call(Q.tok, 'GET', '/transport-finance/shares');
+    assert.deepEqual([own.totals.payable, own.shares[0].kind, own.shares[0].fee_amount], [300, 'member', 600]);
+    const { source } = { source: await require('../src/lib/sharePolicy').otherSharesSql(db, 'carrier_membership') }; // eslint-disable-line global-require
+    assert.equal(Number((await db.query(`SELECT ${source} AS x FROM (SELECT $1::uuid AS source_id) src`, [p.payment_id])).rows[0].x), 300, 'ส่วนของ CEO จังหวัดคิดหลังหักส่วนของเจ้าของคิว');
+    // จ่ายส่วนแบ่ง: เตรียม → ไม่อนุมัติ = กลับมารอจ่าย → เตรียมใหม่
+    const po = await call(ADMIN, 'POST', '/admin/transport-finance/payouts', { org_id: Q.id, bank_ref: 'PO-1' }, 201); assert.equal(po.amount, 300);
+    assert.equal((await call(Q.tok, 'GET', '/transport-finance/shares')).shares[0].state, 'preparing');
+    await call(ADMIN, 'POST', `/admin/transport-finance/requests/${po.request_id}/decision`, { approve: false, note: 'เลขบัญชีผิด' });
+    assert.equal((await call(Q.tok, 'GET', '/transport-finance/shares')).shares[0].state, 'payable');
+    // ทีมงานกำหนดเอง ชนะค่าที่ระบบดูให้ · ล้าง = กลับไปให้ระบบดู
+    const V1 = `/admin/truck-tiers/vehicles/${gen}`;
+    assert.equal((await call(ADMIN, 'PUT', V1, { tier: 'regular' }, 400)).error, 'reason_required');
+    assert.equal((await call(ADMIN, 'PUT', V1, { tier: 'regular', reason: 'รถของตลาดเดิม' })).tier, 'regular');
+    assert.equal((await call(ADMIN, 'GET', `/admin/truck-tiers/vehicles?tier=manual&q=${encodeURIComponent(`${tag}-ท1`)}`)).vehicles[0].reason, 'รถของตลาดเดิม');
+    assert.equal((await call(ADMIN, 'PUT', V1, { tier: 'auto' })).tier, 'general');
+    await call(ADMIN, 'PUT', S, { rates: { '10w': { monthly_fee: 500, yearly_fee: 5000, regular_monthly_fee: '', regular_yearly_fee: '' } } });
+    assert.equal((await call(R1.tok, 'GET', `${M}/mine`)).rates['10w'].regular.monthly, 500);
+    await db.query(`UPDATE logistics.truck_queue SET status = 'closed' WHERE queue_id = ANY($1::uuid[])`, [[q1, q2]]);
   });
 
   await t.test('เปิดบังคับ: รถที่ชำระ/ประเภทฟรี/วันผ่อนผัน/ยกเว้น (ตรวจในธุรกรรมแล้ว ROLLBACK)', async () => {

@@ -266,6 +266,10 @@ test('ระบบขนส่งรวม ช่วง 4: จัดสรรง
     await call(X.tok, 'POST', `${T}/jobs/${j.job_id}/open-bidding`, {}, 404);
     await call(S.tok, 'POST', `${T}/jobs/${j.job_id}/open-bidding`, { bid_hours: 24 });
     assert.deepEqual([(await live(j.job_id)).length, (await run(j.job_id)).status], [0, 'closed']);
+    // รถประจำของพื้นที่เสนอก่อน (grant_truck_tier_tq1.sql) · ผู้เรียกรถเลือกไม่รอได้
+    assert.equal((await call(X.tok, 'PUT', `${T}/carrier/jobs/${j.job_id}/bid`, { price: 9000 }, 409)).error, 'regular_first');
+    await call(X.tok, 'POST', `${T}/jobs/${j.job_id}/open-all`, {}, 404);
+    await call(S.tok, 'POST', `${T}/jobs/${j.job_id}/open-all`, {});
     await call(X.tok, 'PUT', `${T}/carrier/jobs/${j.job_id}/bid`, { price: 9000 });
     const b = await book(S, { pricing_mode: 'bidding', bid_hours: 24 });
     assert.equal(await run(b.job_id), undefined);

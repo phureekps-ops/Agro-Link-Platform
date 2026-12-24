@@ -3106,14 +3106,14 @@ router.get('/carrier-membership', async (req, res, next) => {
     const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
       const config = (await client.query('SELECT * FROM procurement.carrier_membership_config WHERE id')).rows[0];
       const rates = (await client.query(
-        `SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate
+        `SELECT wheel_class, monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee FROM procurement.carrier_membership_rate
           ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`,
       )).rows;
       const carriers = (await client.query(
         `SELECT o.org_id, o.org_name, o.kyb_status, COALESCE(m.waived, false) AS waived, COALESCE(m.status, 'active') AS status, m.note,
                 procurement.transport_member_status(o.org_id) AS member_status,
                 COALESCE((SELECT json_agg(json_build_object('carrier_vehicle_id', v.carrier_vehicle_id, 'license_plate', v.license_plate,
-                          'wheel_class', v.wheel_class, 'paid_until', to_char(vm.paid_until, 'YYYY-MM-DD'),
+                          'wheel_class', v.wheel_class, 'truck_tier', logistics.truck_tier(v.carrier_vehicle_id), 'paid_until', to_char(vm.paid_until, 'YYYY-MM-DD'),
                           'covered', procurement.vehicle_membership_ok(v.carrier_vehicle_id)) ORDER BY v.license_plate)
                     FROM logistics.carrier_vehicle v
                     LEFT JOIN procurement.carrier_vehicle_membership vm ON vm.carrier_vehicle_id = v.carrier_vehicle_id
@@ -3126,7 +3126,7 @@ router.get('/carrier-membership', async (req, res, next) => {
       const payments = (await client.query(
         `SELECT p.payment_id, p.payment_no, p.org_id, o.org_name, p.plan, p.periods, p.amount, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on,
                 p.bank_ref, p.evidence_url, p.note, p.status, p.decision_note, p.created_at,
-                COALESCE((SELECT json_agg(json_build_object('license_plate', pv.license_plate, 'wheel_class', pv.wheel_class,
+                COALESCE((SELECT json_agg(json_build_object('license_plate', pv.license_plate, 'wheel_class', pv.wheel_class, 'truck_tier', pv.truck_tier,
                           'unit_fee', pv.unit_fee, 'amount', pv.amount, 'period_to', to_char(pv.period_to, 'YYYY-MM-DD')) ORDER BY pv.license_plate)
                     FROM procurement.carrier_membership_payment_vehicle pv WHERE pv.payment_id = p.payment_id), '[]') AS vehicles
            FROM procurement.carrier_membership_payment p JOIN identity.organization o ON o.org_id = p.org_id
@@ -3170,7 +3170,7 @@ router.put('/carrier-membership/config', async (req, res, next) => {
           }
         }
         // เปิดบังคับต้องตั้งอัตราอย่างน้อย 1 ประเภท (ประเภทที่เป็น 0 ทั้งสองแผน = ฟรี)
-        const anyFee = (await client.query('SELECT bool_or(monthly_fee > 0 OR yearly_fee > 0) AS ok FROM procurement.carrier_membership_rate')).rows[0].ok;
+        const anyFee = (await client.query('SELECT bool_or(GREATEST(monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee) > 0) AS ok FROM procurement.carrier_membership_rate')).rows[0].ok;
         if (required && !anyFee) { await client.query('ROLLBACK'); return { noFee: true }; }
         const cfg = (await client.query(
           `UPDATE procurement.carrier_membership_config SET required = $1, grace_days = $2, payment_instructions = $3, updated_at = now()

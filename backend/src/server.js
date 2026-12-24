@@ -299,6 +299,7 @@ app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
 app.use('/admin', require('./routes/dispatchAdmin').admin);
+app.use('/admin', require('./routes/adminTruckTier').admin); // รถประจำ/รถทั่วไป: ค่าสมาชิก ค่าบริหาร เสนอราคาก่อน
 app.use('/admin', require('./routes/transportBackup').admin);
 app.use('/api/v1/logistics', require('./routes/partnerApi')); // คู่ค้าเชื่อมระบบ (LG10)
 app.use('/partner-api', require('./routes/partnerPortal'));

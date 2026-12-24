@@ -43,6 +43,8 @@ const policyLateral = (typeParam, monthExpr) => `LEFT JOIN LATERAL (
 
 /** ส่วนแบ่งอื่นที่หักจากค่าธรรมเนียมรายการเดียวกันแล้ว (คิว/เส้นทาง/ศูนย์ ของค่าธรรมเนียมขนส่ง) */
 async function otherSharesSql(c, type) {
+  // ค่าสมาชิกรถ: ส่วนของเจ้าของคิว (grant_truck_tier_tq1.sql)
+  if (type === 'carrier_membership' && (await c.query(`SELECT to_regclass('logistics.member_share') IS NOT NULL AS ok`)).rows[0].ok) return 'COALESCE((SELECT sum(z.amount) FROM logistics.member_share z WHERE z.payment_id = src.source_id), 0)';
   if (type !== 'transport_fee' || !(await c.query(`SELECT to_regclass('logistics.fee_share') IS NOT NULL AS ok`)).rows[0].ok) return '0::numeric';
   return 'COALESCE((SELECT sum(z.amount) FROM logistics.fee_share z WHERE z.charge_id = src.source_id), 0)';
 }
