@@ -257,7 +257,7 @@ Object.assign(window.AGROLINK_I18N, {
   const gallery = document.querySelector('.gallery');
   const slides = [...gallery.querySelectorAll('.scene')];
   slides.forEach(slide => {
-    if (slide.classList.contains('scene-1')) return;
+    if (slide.matches('.scene-1, .scene-greet')) return;
     const backdrop = slide.querySelector('.scene-photo > img').cloneNode(false);
     backdrop.className = 'scene-backdrop';
     backdrop.alt = '';
@@ -266,7 +266,7 @@ Object.assign(window.AGROLINK_I18N, {
   const buttons = [...gallery.querySelectorAll('[data-go]')];
   const toggle = document.getElementById('motion');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let paused = reduced.matches, current = 1, timer, down;
+  let paused = reduced.matches, current = Math.max(0, slides.findIndex(s => s.classList.contains('visible'))), timer, down;
 
   function show(n) {
     current = (n + slides.length) % slides.length;
@@ -274,6 +274,7 @@ Object.assign(window.AGROLINK_I18N, {
       slide.classList.toggle('visible', i === current);
       buttons[i].setAttribute('aria-pressed', String(i === current));
     });
+    gallery.classList.toggle('is-greet', slides[current].classList.contains('scene-greet'));
   }
   function schedule() {
     clearInterval(timer);

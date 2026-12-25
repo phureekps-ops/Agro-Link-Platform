@@ -151,3 +151,11 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
 #parcel-point[open] {padding:8px 20px 18px;border-radius:14px;background:white}
 #parcel-point p {max-width:780px;line-height:1.7}
 #parcel-point a {margin-top:14px}
+/* ภาพอวยพรตามเทศกาล: เห็นครบทั้งภาพ ไม่ตัดขอบ ไม่ถูกแถบจางของข้อความทับ */
+.scene-greet { background:linear-gradient(90deg,#f1f3e5 40%,#dcebf1); }
+.scene.scene-greet .scene-photo>img { object-fit:contain; object-position:right center; }
+@media(min-width:901px) {
+  .gallery .scene.scene-greet .scene-photo { width:56%; padding:10px 24px 10px 0; box-sizing:border-box; mask-image:none; -webkit-mask-image:none; }
+  .scene.scene-greet .scene-photo>img { filter:drop-shadow(0 6px 18px #0a2e1a33); }
+  .gallery.is-greet::after { background:none; }
+}
