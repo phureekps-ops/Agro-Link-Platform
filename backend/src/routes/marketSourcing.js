@@ -8,6 +8,7 @@ const P = require('../lib/marketSourcing');
 const FA = require('../lib/freightAsk');
 const DL = require('../lib/marketDeal');
 const LR = require('../lib/listReader');
+const PI = require('../lib/marketPilot');
 const S = require('../lib/marketSale');
 const BU = require('./marketBuyer');
 const TJ = require('./transportJobs');
@@ -21,16 +22,17 @@ const TJ = require('./transportJobs');
  *   ช่วง 2 (grant_market_sourcing_sp2.sql): POST /lists/:id/items/:item/deal { key, qty, price, note } ต่อราคากับร้าน · /deals/:deal { action: accept|offer|cancel, price, note } · /reprice { plan_id } ใช้ราคาปัจจุบัน
  *        /freight { plan_id, truck, minutes, note } ขอราคาขนส่ง · /freight/:ask/counter { offer_id, price, note } | choose { offer_id } | unchoose | cancel · /loads/:load/open ให้รถอื่นรับแทนคิวที่หารถไม่ได้
  *        pricing_mode: agreed = เรียกรถที่ตกลงราคาไว้
- *   ทีมงาน (/admin/market/sourcing): GET / · PUT / { sourcing_open, plan_max_sites }
+ *   ทีมงาน (/admin/market/sourcing): GET / · PUT / { sourcing_open, plan_max_sites, sourcing_pilot }
+ *   ช่วง 4 นำร่องทีละกลุ่ม (lib/marketPilot.js): GET|POST /pilots { name, origins, dests, note } · GET|PUT /pilots/:id · POST /pilots/:id/open|pause|end · /checks/:key { state: ok|fail|'', note } · GET /pilots/:id/search?q= · POST /pilots/:id/buyers { type, id } · /buyers/remove
  */
 const { bad, num } = M;
 const buyer = express.Router(); buyer.use(requireAuth);
-const open = (fn) => async (c, me, req, b) => { await P.needOpen(c); return fn(c, me, req, b); };
+const open = (fn) => async (c, me, req, b) => { await P.needOpen(c, me); return fn(c, me, req, b); };
 buyer.get('/lists', BU.read(async (c, me) => ({ lists: await P.lists(c, me) })));
 buyer.get('/lists/:id', BU.read((c, me, req) => P.view(c, me, req.params.id)));
 buyer.post('/lists/parse', BU.read(open(async (c, me, req) => ({ items: P.parse((req.body || {}).text) }))));
 // ช่วง 3: รูปหรือเสียง → ข้อความ (ไม่บันทึก) ให้ผู้ซื้อตรวจในกล่องเดียวกับข้อความจาก LINE
-buyer.post('/lists/read', wrap(async (req) => { await BU.db(req, (c) => P.needOpen(c)); return { text: await LR.read((fn) => BU.db(req, fn, true), req.body || {}) }; }));
+buyer.post('/lists/read', wrap(async (req) => { await BU.db(req, (c, me) => P.needOpen(c, me)); return { text: await LR.read((fn) => BU.db(req, fn, true), req.body || {}) }; }));
 buyer.post('/lists', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, null, b))), 201));
 buyer.put('/lists/:id', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, req.params.id, b)))));
 buyer.post('/lists/:id/match', BU.read(open((c, me, req) => P.match(c, me, req.params.id))));
@@ -60,8 +62,18 @@ const db = (req, fn, tx) => withSessionContext('platform', req.subject.subjectId
 const state = async (c) => ({ ...(await P.setting(c)), ...(await LR.report(c)), ...(await c.query(`SELECT count(*) FILTER (WHERE status <> 'cancelled')::int AS lists, count(*) FILTER (WHERE status = 'ordered')::int AS ordered, (SELECT count(*)::int FROM market.sale WHERE buy_list_id IS NOT NULL) AS orders, (SELECT count(*)::int FROM market.ship_round r JOIN market.ship_load l USING (round_id) WHERE r.buy_list_id IS NOT NULL AND l.job_id IS NOT NULL) AS trucks FROM market.buy_list`)).rows[0] });
 admin.get('/', wrap((req) => db(req, state)));
 admin.put('/', wrap((req) => db(req, async (c) => {
-  const b = req.body || {}; if (typeof b.sourcing_open !== 'boolean') bad('sourcing_open'); const by = req.admin ? req.admin.displayName || req.admin.email : 'platform';
+  const b = req.body || {}; if (typeof b.sourcing_open !== 'boolean') bad('sourcing_open'); if (b.sourcing_pilot !== undefined && typeof b.sourcing_pilot !== 'boolean') bad('sourcing_pilot'); const by = req.admin ? req.admin.displayName || req.admin.email : 'platform';
   await LR.saveSetting(c, b); if (b.freight_hold_minutes !== undefined && await FA.ready(c)) await c.query('UPDATE market.setting SET freight_hold_minutes = $1 WHERE id = 1', [num(b.freight_hold_minutes, 'freight_hold_minutes', { min: 10, max: 1440, dp: 0 })]);
-  await c.query('UPDATE market.setting SET sourcing_open = $1, plan_max_sites = $2, updated_by = $3, updated_at = now() WHERE id = 1', [b.sourcing_open, num(b.plan_max_sites, 'plan_max_sites', { min: 1, max: 6, dp: 0 }), by]); await M.log(c, { subject: 'setting', id: 'sourcing', action: 'updated', detail: { name: 'จัดซื้ออัจฉริยะ', open: b.sourcing_open }, actor: by }); await logAccess(c, 'write', 'market', null); return state(c);
+  await c.query('UPDATE market.setting SET sourcing_open = $1, plan_max_sites = $2, updated_by = $3, updated_at = now() WHERE id = 1', [b.sourcing_open, num(b.plan_max_sites, 'plan_max_sites', { min: 1, max: 6, dp: 0 }), by]); if (b.sourcing_pilot !== undefined && await PI.ready(c)) await c.query('UPDATE market.setting SET sourcing_pilot = $1 WHERE id = 1', [b.sourcing_pilot]); await M.log(c, { subject: 'setting', id: 'sourcing', action: 'updated', detail: { name: 'จัดซื้ออัจฉริยะ', open: b.sourcing_open, pilot: b.sourcing_pilot }, actor: by }); await logAccess(c, 'write', 'market', null); return state(c);
 }, true)));
+// นำร่องทีละกลุ่ม
+const byOf = (req) => (req.admin ? req.admin.displayName || req.admin.email : 'platform');
+const pilots = async (c) => ({ pilots: await PI.list(c), setting: await P.setting(c) });
+admin.get('/pilots', wrap((req) => db(req, async (c) => ((await PI.ready(c)) ? pilots(c) : M.fail(503, 'not_ready_yet')))));
+admin.get('/pilots/:id', wrap((req) => db(req, (c) => PI.view(c, req.params.id))));
+admin.get('/pilots/:id/search', wrap((req) => db(req, async (c) => ({ buyers: await PI.search(c, req.params.id, req.query.q) }))));
+const change = (verb, path, fn, code) => admin[verb](`/pilots${path}`, wrap((req) => db(req, async (c) => { const id = await fn(c, req.params, req.body || {}, byOf(req)); await logAccess(c, 'write', 'market', null); return PI.view(c, id || req.params.id); }, true), code));
+change('post', '', (c, p, b, by) => PI.save(c, null, b, by), 201); change('put', '/:id', (c, p, b, by) => PI.save(c, p.id, b, by));
+for (const a of ['open', 'pause', 'end']) change('post', `/:id/${a}`, (c, p, b, by) => PI.step(c, p.id, a, by));
+change('post', '/:id/checks/:key', (c, p, b, by) => PI.check(c, p.id, p.key, b, by)); change('post', '/:id/buyers', (c, p, b, by) => PI.addBuyer(c, p.id, b, by)); change('post', '/:id/buyers/remove', (c, p, b, by) => PI.dropBuyer(c, p.id, b, by));
 module.exports = { buyer, admin };

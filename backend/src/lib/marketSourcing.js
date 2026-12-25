@@ -19,6 +19,7 @@ const T = require('./marketTail');
 const FA = require('./freightAsk');
 const DL = require('./marketDeal');
 const LR = require('./listReader');
+const PI = require('./marketPilot');
 const MS = require('./multiStop');
 const FP = require('./freightPricing');
 const RD = require('./roadDistance');
@@ -33,11 +34,13 @@ const dayOf = (d) => new Date(+new Date(d) + 7 * HOUR).toISOString().slice(0, 10
 const at8 = (day) => new Date(`${day}T08:00:00+07:00`);
 const link = (id) => `/market.html#list=${id}`;
 const whoOf = (l) => ({ [l.buyer_type === 'farmer' ? 'farmer' : 'org']: l.buyer_id });
-const setting = async (c) => (await c.query(`SELECT sourcing_open, plan_max_sites, quote_minutes, (to_jsonb(s)->>'freight_hold_minutes')::int AS freight_hold_minutes FROM market.setting s WHERE id = 1`)).rows[0];
+const setting = async (c) => (await c.query(`SELECT sourcing_open, plan_max_sites, quote_minutes, (to_jsonb(s)->>'freight_hold_minutes')::int AS freight_hold_minutes, (to_jsonb(s)->>'sourcing_pilot')::boolean AS sourcing_pilot FROM market.setting s WHERE id = 1`)).rows[0];
 const ready = async (c) => (await c.query(`SELECT to_regclass('market.buy_list') IS NOT NULL AS ok`)).rows[0].ok;
 /** สำหรับเมนูของผู้ซื้อ (ยังไม่รัน SQL = ไม่แสดง) */
-const status = async (c, me) => ((await ready(c)) ? { ...(await LR.status(c, me)), lists_open: (await setting(c)).sourcing_open, lists: (await c.query(`SELECT count(*)::int AS n FROM market.buy_list WHERE buyer_type = $1 AND buyer_id = $2 AND status <> 'cancelled'`, [me.type, me.id])).rows[0].n } : { lists_open: false, lists: 0 });
-const needOpen = async (c) => { if (!(await ready(c)) || !(await setting(c)).sourcing_open) fail(409, 'sourcing_closed'); };
+/** ช่วง 4: เปิดเฉพาะกลุ่มนำร่อง (lib/marketPilot.js) หรือเปิดทุกคน */
+const openFor = async (c, me) => { const s = await setting(c); return s.sourcing_open && (!s.sourcing_pilot || PI.allowed(c, me)); };
+const status = async (c, me) => ((await ready(c)) ? { ...(await LR.status(c, me)), lists_open: await openFor(c, me), lists: (await c.query(`SELECT count(*)::int AS n FROM market.buy_list WHERE buyer_type = $1 AND buyer_id = $2 AND status <> 'cancelled'`, [me.type, me.id])).rows[0].n } : { lists_open: false, lists: 0 });
+const needOpen = async (c, me) => { if (!(await ready(c)) || !(await openFor(c, me))) fail(409, 'sourcing_closed'); };
 
 // ------------------------------------------------------------------ อ่านข้อความ
 const UNITS = ['กิโลกรัม', 'กิโล', 'กก.', 'กก', 'โล', 'kg', 'ตัน', 'ขีด', 'ลังโฟม', 'ลัง', 'กล่อง', 'ถุง', 'กระสอบ', 'แพ็ค', 'แพ็ก', 'ตะกร้า', 'เข่ง', 'ถาด', 'ขวด', 'ชิ้น', 'ตัว', 'ลูก', 'หัว', 'มัด', 'พวง', 'พาเลท', 'เส้น', 'แผ่น', 'ก้อน', 'ลบ.ม.', 'คิว', 'ลิตร'];
@@ -92,7 +95,7 @@ async function save(c, me, id, b) {
     // eslint-disable-next-line no-await-in-loop
     await c.query('INSERT INTO market.buy_item (list_id, seq, name, spec, category_code, qty, unit, unit_kg, sub_ok, only_keys, rfq_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)', [lid, i + 1, x.name, x.spec, x.cat, x.qty, x.unit, x.kg, x.sub, same ? k.only_keys : [], same && k.qty === x.qty ? k.rfq_id : null]);
   }
-  return lid;
+  await PI.stamp(c, me, lid, v.to.province_code, (await setting(c)).sourcing_pilot); return lid;
 }
 const touch = async (c, id) => { await FA.closeFor(c, id); await c.query('UPDATE market.buy_list SET revision = revision + 1, updated_at = now() WHERE list_id = $1', [id]); };
 async function cancel(c, me, id) { await listOf(c, me, id, { lock: true, draft: true }); await FA.closeFor(c, id); await c.query(`UPDATE market.buy_list SET status = 'cancelled', updated_at = now() WHERE list_id = $1`, [id]); }
