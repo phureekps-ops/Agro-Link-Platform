@@ -88,8 +88,12 @@ Object.assign(window.AGROLINK_I18N, {
     "en": "Booking confirmed"
   },
   "home_intro": {
-    "th": "สหกรณ์รวมซื้อปัจจัยการผลิต จัดคิวเครื่องจักร และรวบรวมผลผลิตไปขายได้ในที่เดียว",
-    "en": "Pool orders, schedule machinery and sell members’ harvests through one cooperative platform."
+    "th": "แพลตฟอร์มกลางที่เชื่อมข้อมูล การผลิต และตลาด",
+    "en": "One platform connecting data, production and markets,"
+  },
+  "home_intro2": {
+    "th": "ให้เกษตรกร สหกรณ์ และหน่วยงานทำงานร่วมกัน",
+    "en": "so farmers, cooperatives and agencies can work together."
   },
   "home_coop": {
     "th": "ลงทะเบียนสหกรณ์",

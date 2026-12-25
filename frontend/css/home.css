@@ -159,3 +159,4 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
   .scene.scene-greet .scene-photo>img { filter:drop-shadow(0 6px 18px #0a2e1a33); }
   .gallery.is-greet::after { background:none; }
 }
+@media(max-width:620px) { .intro p br { display:none; } }
