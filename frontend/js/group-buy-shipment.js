@@ -10,7 +10,7 @@ window.AgroLinkShipmentUI = (() => {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const qty = (n) => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
   const dt = (d) => (d ? new Date(d).toLocaleString("th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "-");
-  const WHEEL = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์", any: "ไม่จำกัด" };
+  const WHEEL = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์", any: "ไม่จำกัด" };
   const fleet = { vehicles: [], drivers: [] };
   const bookings = new Map();
   const TRIP_STATUS = {

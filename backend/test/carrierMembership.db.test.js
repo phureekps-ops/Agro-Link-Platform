@@ -122,7 +122,7 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
       rates: { pickup: { monthly_fee: 0, yearly_fee: 0 }, '6w': { monthly_fee: 300, yearly_fee: 3000 }, '10w': { monthly_fee: 500, yearly_fee: 5000 }, trailer: { monthly_fee: 800, yearly_fee: 8000 } },
     });
     assert.deepEqual(cfg.rates.map((r) => [r.wheel_class, Number(r.monthly_fee), Number(r.yearly_fee)]),
-      [['pickup', 0, 0], ['6w', 300, 3000], ['10w', 500, 5000], ['trailer', 800, 8000]]);
+      [['motorcycle', 0, 0], ['car', 0, 0], ['suv', 0, 0], ['pickup', 0, 0], ['6w', 300, 3000], ['10w', 500, 5000], ['trailer', 800, 8000]]);
     await call(L.tok, 'PUT', C, { required: false }, 403);
     const mine = await call(L.tok, 'GET', `${M}/mine`);
     assert.deepEqual(mine.rates['10w'], { monthly: 500, yearly: 5000, entry: 0, regular: { monthly: 500, yearly: 5000, entry: 0 } }, 'ยังไม่ตั้งอัตรารถประจำ = เท่ารถทั่วไป');

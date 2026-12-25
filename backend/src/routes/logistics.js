@@ -441,7 +441,7 @@ router.get('/vehicles', async (req, res, next) => {
  * plate_province, insurance_expires_on (YYYY-MM-DD) — ไม่บังคับทั้งหมด
  * คืน { value } หรือ { error }
  */
-const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
+const WHEEL_CLASSES = ['motorcycle', 'car', 'suv', 'pickup', '6w', '10w', 'trailer'];
 // ลักษณะตัวถัง (grant_logistics_core_lg1.sql): กระบะเปิด · รถคอก · ตู้ทึบ · ตู้เย็น · พื้นเรียบ · ถังของเหลว · ดัมพ์ · หางบรรทุกตู้คอนเทนเนอร์
 const BODY_TYPES = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'container', 'other', 'tractor'];
 const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,

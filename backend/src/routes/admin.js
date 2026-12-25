@@ -3100,14 +3100,14 @@ router.post('/transport-fees/charges/:id/waive', (req, res, next) => decideSelle
 //   PUT  /admin/carrier-membership/orgs/:orgId            { waived?, status? (active|suspended), note? }
 //   PUT  /admin/carrier-membership/vehicles/:vehicleId    { paid_until? (YYYY-MM-DD | null), plan?, entry_paid? (true = จ่ายแล้ว/ยกเว้นให้) } ตั้งเอง
 //   POST /admin/carrier-membership/payments/:id/confirm   ยืนยันรับเงิน → ต่ออายุรถแต่ละคัน · /reject { note }
-const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
+const WHEEL_CLASSES = ['motorcycle', 'car', 'suv', 'pickup', '6w', '10w', 'trailer'];
 router.get('/carrier-membership', async (req, res, next) => {
   try {
     const out = await withSessionContext('platform', req.subject.subjectId, async (client) => {
       const config = (await client.query(`SELECT *, to_char(entry_from, 'YYYY-MM-DD') AS entry_from FROM procurement.carrier_membership_config WHERE id`)).rows[0];
       const rates = (await client.query(
         `SELECT wheel_class, monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee, entry_fee, regular_entry_fee FROM procurement.carrier_membership_rate
-          ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`,
+          ORDER BY array_position(ARRAY['motorcycle','car','suv','pickup','6w','10w','trailer'], wheel_class)`,
       )).rows;
       const carriers = (await client.query(
         `SELECT o.org_id, o.org_name, o.kyb_status, COALESCE(m.waived, false) AS waived, COALESCE(m.status, 'active') AS status, m.note,
@@ -3186,7 +3186,7 @@ router.put('/carrier-membership/config', async (req, res, next) => {
         await logAccess(client, 'write', 'procurement.carrier_membership_config', null);
         const list = (await client.query(
           `SELECT wheel_class, monthly_fee, yearly_fee FROM procurement.carrier_membership_rate
-            ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`,
+            ORDER BY array_position(ARRAY['motorcycle','car','suv','pickup','6w','10w','trailer'], wheel_class)`,
         )).rows;
         return { ...cfg, rates: list };
       } catch (err) {

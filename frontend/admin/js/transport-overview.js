@@ -12,7 +12,7 @@
   const REVIEW = { unverified: ["ยังไม่ส่งตรวจ", "status-pending"], pending: ["รอตรวจ", "status-active"], verified: ["ผ่านการตรวจ", "status-approved"], rejected: ["ไม่ผ่าน", "status-declined"], suspended: ["ถูกระงับ", "status-declined"] };
   const DOC = { registration: "เล่มทะเบียน", tax: "ป้ายภาษี", insurance: "ประกันภัย", transport_permit: "ใบอนุญาตขนส่ง", driver_license: "ใบขับขี่", photo: "ภาพถ่าย", other: "อื่น ๆ" };
   const BODY = { open: "กระบะเปิด", cage: "รถคอก", box: "ตู้ทึบ", reefer: "ตู้เย็น", flatbed: "พื้นเรียบ", tank: "ถังของเหลว", dump: "ดัมพ์", container: "หางบรรทุกตู้", tractor: "หัวลาก", other: "อื่น ๆ" };
-  const WHEEL = { pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" };
+  const WHEEL = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" };
   const ERR = { reason_required: "กรอกเหตุผล", invalid_period: "ช่วงวันที่ไม่ถูกต้อง", invalid_transition: "สถานะเปลี่ยนไปแล้ว — โหลดใหม่", invalid_load_minutes: "เวลาขึ้นสินค้า 0–720 นาที", invalid_unload_minutes: "เวลาลงสินค้า 0–720 นาที", invalid_coop_default_hours: "เวลาเที่ยวรถสหกรณ์ 1–72 ชั่วโมง" };
   const errText = (e) => (e && e.body && e.body.error === "plate_verified_elsewhere" ? `ทะเบียนนี้ผ่านตรวจกับ ${e.body.org_name} แล้ว — ถ้าใช้รถร่วมกันจริง ใส่เหตุผลแล้วกดผ่านอีกครั้ง` : "") || ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ";
   const badge = (m, s) => { const [l, c] = m[s] || [s, ""]; return `<span class="badge ${c}">${esc(l)}</span>`; };

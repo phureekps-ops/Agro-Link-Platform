@@ -174,6 +174,13 @@ function updateProviderLocationVisibility() {
   }
 }
 orgTypeSelect.addEventListener("change", updateProviderLocationVisibility);
+// ขนส่ง: มีใบสมัครแบบทีละขั้นสำหรับเจ้าของรถรายบุคคล (driver-join.html)
+orgTypeSelect.addEventListener("change", () => {
+  let n = document.getElementById("driverJoinNote"); if (orgTypeSelect.value !== "Logistics") { if (n) n.remove(); return; } if (n) return;
+  n = document.createElement("div"); n.id = "driverJoinNote"; n.className = "hint"; n.style.margin = "8px 0 0";
+  n.innerHTML = `เจ้าของรถรายบุคคล ใช้ <a href="driver-join.html${window.location.search}">ใบสมัครแบบทีละขั้น</a> แนบเอกสารรถและใบขับขี่ได้ในคราวเดียว`;
+  orgTypeSelect.insertAdjacentElement("afterend", n);
+});
 // สหกรณ์การเกษตร: เลขทะเบียนสหกรณ์ (บังคับ) + จำนวนสมาชิก
 orgTypeSelect.addEventListener("change", () => {
   const isCoop = orgTypeSelect.value === "Cooperative";

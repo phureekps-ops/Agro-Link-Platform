@@ -10,6 +10,7 @@ const RG = require('../lib/rig');
 const BD = require('../lib/border');
 const TJ = require('./transportJobs').driverApi;
 const GB = require('./groupBuyShipment').driverApi;
+const OD = require('../lib/onDemand');
 const { UUID_RE, fail, str, wrap, txn } = require('../lib/logisticsCommon');
 
 /**
@@ -205,8 +206,12 @@ const db = (req, fn) => withSessionContext('organization', req.who.org, fn);
 router.get('/', wrap((req) => db(req, async (c) => {
   const d = req.who.driver_id ? (await c.query('SELECT d.full_name, o.org_name FROM logistics.carrier_driver d JOIN identity.organization o ON o.org_id = d.org_id WHERE d.driver_id = $1', [req.who.driver_id])).rows[0] : null;
   const s = (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0];
-  return { now: new Date(), driver: d, works: await works(c, req.who), require_delivery_proof: s.r, incident_codes: Object.fromEntries(['breakdown', 'accident', 'driver_unavailable', 'late', 'over_capacity', 'cargo_not_allowed', 'temperature', 'seal', 'quantity_mismatch', 'other'].map((k) => [k, BK.CODE_TH[k]])) };
+  return { now: new Date(), driver: d, presence: req.who.driver_id ? await OD.presenceView(c, req.who.org, req.who.driver_id) : null, works: await works(c, req.who), require_delivery_proof: s.r, incident_codes: Object.fromEntries(['breakdown', 'accident', 'driver_unavailable', 'late', 'over_capacity', 'cargo_not_allowed', 'temperature', 'seal', 'quantity_mismatch', 'other'].map((k) => [k, BK.CODE_TH[k]])) };
 })));
+// เปิด/ปิดรับงานในพื้นที่ (UT1) — เฉพาะลิงก์คนขับประจำตัว ลิงก์รายงานรายงานเดียวใช้ไม่ได้
+const onlyDriver = (req) => (req.who.driver_id ? req.who.driver_id : fail(403, 'driver_link_required'));
+router.put('/presence', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, async () => { const r = await OD.setPresence(c, req.who.org, d, req.body || {}); return { ...r, presence: await OD.presenceView(c, req.who.org, d) }; })); }));
+router.post('/presence/ping', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, () => OD.ping(c, d, req.body || {}))); }));
 router.post('/events', wrap((req) => db(req, async (c) => {
   const list = req.body && req.body.events;
   if (!Array.isArray(list) || !list.length || list.length > 50) fail(400, 'invalid_events');

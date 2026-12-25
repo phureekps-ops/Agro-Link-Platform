@@ -15,6 +15,10 @@
     dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว",
     equipment_mismatch: "เลขหัว/หาง/ตู้ไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", seal_mismatch: "เลขซีลไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", rig_not_ready: "บริษัทยังไม่ได้ระบุหางหรือตู้", scan_required: "กรอกเลขหางและเลขตู้", seal_required: "กรอกเลขซีล", temp_required: "กรอกอุณหภูมิในตู้", release_required: "ลานยังไม่ได้ตรวจปล่อย — แจ้งเจ้าหน้าที่ลาน", transfer_pending: "ส่งคำขอฝากไปแล้ว รอลานยืนยัน", custody_required: "งานนี้จบเมื่อลานยืนยันรับฝาก", slot_not_found: "ไม่พบช่องจอดนี้ในลาน",
     not_released: "ด่านยังไม่ปล่อยสินค้า — ยังรับสินค้าไม่ได้", handover_name_required: "กรอกชื่อคนขับ/ผู้แทนฝั่งลาว", both_signatures_required: "ต้องลงลายเซ็นครบทั้งสองฝ่าย" };
+  // รับงานในพื้นที่ (UT1): เปิด/ปิดรับงาน เลือกรถและรัศมี · ตำแหน่งส่งเฉพาะตอนเปิด
+  const WHY = { class_not_open: "รถประเภทนี้ยังรอยืนยันข้อกฎหมาย", vehicle_not_verified: "รถรอทีมงานตรวจ", hire_not_checked: "รอทีมงานตรวจสิทธิรับจ้าง", hire_not_allowed: "รถคันนี้ยังไม่ผ่านสิทธิรับจ้าง", hire_expired: "ผลตรวจสิทธิรับจ้างหมดอายุ", dates_missing: "ยังไม่กรอกวันหมดประกันหรือภาษี", insurance_expired: "ประกันภัยหมดอายุ", registration_expired: "ภาษีรถหมดอายุ", permit_expired: "ใบอนุญาตขนส่งหมดอายุ", driver_not_verified: "ใบขับขี่ของท่านรอทีมงานตรวจ", driver_license_expired: "ใบขับขี่หมดอายุ", driver_inactive: "บริษัทปิดใช้งานท่านอยู่", vehicle_inactive: "ปิดใช้งานรถอยู่", membership_required: "ยังไม่ได้ชำระค่าสมาชิกรถ", fee_overdue: "มีค่าธรรมเนียมค้างชำระ", province_closed: "จังหวัดนี้ปิดบริการแล้ว" };
+  const CLS = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+  let onlineTimer = null; let presMsg = ""; let pick = { vehicle: "", radius: 0, ok: false };
   let D = null; let OUT = []; let FAILED = []; let openId = null; let form = null; let sending = false; let dead = false; let files = []; let sign = null; let watchId = null; let points = []; let gps = ""; let lastPt = 0; let wake = null;
 
   // ---------------------------------------------------------------- ที่เก็บในเครื่อง
@@ -158,10 +162,35 @@
     if (load && !lots.some((x) => x.good > 0)) return { error: ERR.nothing_loaded };
     return { lots };
   }
+  function presenceCard() {
+    const p = D.presence; if (!p) return ""; const on = p.now && p.now.online; const ready = p.vehicles.filter((v) => !v.block); const v = p.vehicles.find((x) => x.vehicle_id === (on ? p.now.vehicle_id : pick.vehicle)) || ready[0] || p.vehicles[0];
+    if (!v) return `<div class="dw-card"><strong>รับงานในพื้นที่</strong><div class="dw-h">ยังไม่มีรถในทะเบียน</div></div>`;
+    if (on) return `<div class="dw-card" style="border-left:5px solid #1f7a3a;"><div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><div class="dw-big">เปิดรับงานอยู่</div><span class="dw-pill ${p.now.fresh ? "go" : "wait"}">${p.now.fresh ? "พร้อม" : "รอตำแหน่ง"}</span></div><div class="dw-h">${esc(v.license_plate)} · รับงานในระยะ ${p.now.radius_km} กม. · ส่งตำแหน่งล่าสุด ${esc(dt(p.now.located_at))}</div>${presMsg ? `<div style="color:#8a5a00; margin-top:6px;">${esc(presMsg)}</div>` : ""}<div class="dw-h" style="margin-top:6px;">เปิดหน้านี้ค้างไว้ระหว่างรองาน ถ้าไม่มีตำแหน่งใหม่นานเกินไประบบปิดรับงานให้${p.jobs_open ? "" : " · ตอนนี้ยังไม่เปิดให้ลูกค้าเรียกรถในพื้นที่ จึงยังไม่มีงานเข้ามา"}</div><button class="dw-act warn" data-offline>ปิดรับงาน</button></div>`;
+    const km = pick.radius || (p.now && p.now.radius_km) || p.radius_options[0];
+    return `<div class="dw-card"><div class="dw-big">รับงานในพื้นที่</div>${presMsg ? `<div role="alert" style="color:#b42318; font-weight:600; margin-top:6px;">${esc(presMsg)}</div>` : ""}
+      ${p.vehicles.length > 1 ? `<label for="pv">รถที่ใช้</label><select id="pv">${p.vehicles.map((x) => `<option value="${x.vehicle_id}"${x === v ? " selected" : ""}>${esc(x.license_plate)} ${esc(CLS[x.wheel_class] || "")}${x.block ? " (ยังไม่พร้อม)" : ""}</option>`).join("")}</select>` : `<div style="margin-top:4px;">${esc(v.license_plate)} ${esc(CLS[v.wheel_class] || "")}</div>`}
+      ${v.block ? `<div style="margin-top:8px; color:#8a5a00;">ยังเปิดรับงานไม่ได้: ${esc(WHY[v.block] || v.block)}</div>` : `<label for="pr">รับงานไกลจากท่านไม่เกิน</label><select id="pr">${p.radius_options.map((k) => `<option value="${k}"${k === km ? " selected" : ""}>${k} กม.</option>`).join("")}</select>
+      <label style="display:flex; gap:9px; align-items:flex-start; margin-top:12px;"><input type="checkbox" id="pc"${pick.ok ? " checked" : ""} style="width:18px; height:18px; flex:none; margin:2px 0 0;"><span>ยินยอมให้ใช้ตำแหน่งระหว่างเปิดรับงาน ปิดเมื่อใดระบบลบตำแหน่งทันที</span></label><button class="dw-act" data-online>เปิดรับงาน</button>`}</div>`;
+  }
+  const locate = () => new Promise((ok, no) => { if (!navigator.geolocation) { no(new Error("gps")); return; } navigator.geolocation.getCurrentPosition((x) => ok({ lat: x.coords.latitude, lng: x.coords.longitude, accuracy_m: Math.round(x.coords.accuracy || 0) }), () => no(new Error("gps")), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }); });
+  function armPresence() {
+    const on = D && D.presence && D.presence.now && D.presence.now.online; if (!on) { clearInterval(onlineTimer); onlineTimer = null; return; } if (onlineTimer) return;
+    onlineTimer = setInterval(async () => {
+      if (dead || !navigator.onLine) return; let p; try { p = await locate(); } catch (e) { presMsg = "ไม่ได้รับตำแหน่ง เปิด GPS ของเครื่อง"; if (!form) render(); return; }
+      try { const r = await call("POST", "/presence/ping", p); presMsg = r.online ? "" : `ระบบปิดรับงานแล้ว${r.reason ? `: ${WHY[r.reason] || r.reason}` : ""}`; await load(true); } catch (e) { /* รอบหน้าลองใหม่ */ }
+    }, 60000);
+  }
+  async function online(b) {
+    const v = D.presence.vehicles.find((x) => x.vehicle_id === ((document.getElementById("pv") || {}).value || pick.vehicle)) || D.presence.vehicles.find((x) => !x.block); pick = { vehicle: v.vehicle_id, radius: Number(document.getElementById("pr").value), ok: document.getElementById("pc").checked };
+    if (!pick.ok) { presMsg = "ติ๊กยินยอมให้ใช้ตำแหน่งก่อน"; render(); return; } b.disabled = true; b.textContent = "กำลังหาตำแหน่ง…"; let p;
+    try { p = await locate(); } catch (e) { presMsg = "หาตำแหน่งไม่ได้ เปิด GPS และอนุญาตให้เว็บนี้ใช้ตำแหน่ง"; render(); return; }
+    try { const r = await call("PUT", "/presence", { online: true, vehicle_id: pick.vehicle, radius_km: pick.radius, consent: true, ...p }); D.presence = r.presence; presMsg = ""; toast("เปิดรับงานแล้ว"); } catch (e) { presMsg = e.message === "vehicle_in_use" ? "รถคันนี้มีคนขับอีกคนเปิดรับงานอยู่" : e.message === "not_ready" ? "รถหรือคนขับยังไม่พร้อม" : e.status ? "เปิดรับงานไม่สำเร็จ ลองใหม่อีกครั้ง" : "เชื่อมต่อไม่ได้ ลองใหม่เมื่อมีสัญญาณ"; await load(true); }
+    render();
+  }
   function render() {
-    if (dead || !D) return; const l = works(); const live = l.filter((w) => w.tracking && !["delivered", "arrived", "completed"].includes(w.status));
+    if (dead || !D) return; armPresence(); const l = works(); const live = l.filter((w) => w.tracking && !["delivered", "arrived", "completed"].includes(w.status));
     if (!openId && l[0]) openId = l[0].id;
-    el.innerHTML = `${D.driver ? `<div style="margin:2px 4px 10px;"><strong>${esc(D.driver.full_name)}</strong> <span class="dw-h">${esc(D.driver.org_name)}</span></div>` : ""}
+    el.innerHTML = `${D.driver ? `<div style="margin:2px 4px 10px;"><strong>${esc(D.driver.full_name)}</strong> <span class="dw-h">${esc(D.driver.org_name)}</span></div>` : ""}${presenceCard()}
       ${FAILED.map((f, i) => `<div class="dw-card" style="border-left:4px solid #b42318;">❗ ${esc(f.text)} <span class="dw-h">${esc(dt(f.at))}</span><button class="dw-btn" data-ack="${i}" style="margin-top:8px;">รับทราบ</button></div>`).join("")}
       ${live.length ? `<div class="dw-card" style="display:flex; gap:10px; align-items:center;"><div style="flex:1;"><strong>แชร์ตำแหน่งรถ</strong><div class="dw-h" id="gps">${esc(gps || "ผู้ว่าจ้างเห็นรถบนแผนที่ระหว่างขนส่ง · เปิดหน้านี้ค้างไว้ระหว่างขับ")}</div></div><button class="dw-btn" data-gps>${watchId === null ? "เริ่มแชร์" : "หยุด"}</button></div>` : ""}
       ${l.map(card).join("") || '<div class="dw-card">ยังไม่มีงาน — งานใหม่ขึ้นที่นี่เองเมื่อบริษัทจัดรถให้ท่าน</div>'}<div class="dw-h" style="text-align:center;">อัปเดต ${esc(dt(D.now))}</div>`;
@@ -254,6 +283,7 @@
   el.addEventListener("click", async (e) => {
     const o = e.target.closest("[data-open]"); const b = e.target.closest("button"); const d = b ? b.dataset : {};
     if (!b && o) { openId = openId === o.dataset.open ? "-" : o.dataset.open; render(); return; }
+    if (d.online !== undefined) { online(b); return; } if (d.offline !== undefined) { b.disabled = true; try { D.presence = (await call("PUT", "/presence", { online: false })).presence; presMsg = ""; toast("ปิดรับงานแล้ว"); } catch (x) { presMsg = "ปิดไม่สำเร็จ ลองใหม่เมื่อมีสัญญาณ"; } render(); return; }
     if (d.reload !== undefined) load(); if (d.gps !== undefined) { if (watchId === null) startGps(); else { stopGps(); setGps("หยุดแชร์ตำแหน่งแล้ว"); } }
     if (d.ack) { FAILED.splice(Number(d.ack), 1); render(); }
     if (d.form) { form = { kind: d.form, w: d.w, s: d.s }; showForm(); } if (d.cancel !== undefined) { form = null; render(); } if (d.skip !== undefined) submit(b.form, true);

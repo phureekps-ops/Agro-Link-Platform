@@ -18,7 +18,7 @@ const admin = express.Router();
 admin.use('/truck-tiers', requireAuth, requirePlatform);
 const db = (req, fn) => withSessionContext('platform', req.subject.subjectId, fn);
 const actor = (req) => `admin:${req.subject.adminId || 'platform'}`;
-const CLASSES = ['pickup', '6w', '10w', 'trailer'];
+const CLASSES = ['motorcycle', 'car', 'suv', 'pickup', '6w', '10w', 'trailer'];
 const TODAY = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
 const COMMON = `active AND carrier_org_id IS NULL AND job_type = 'all'`;
 const num = (v, field, max, { empty = false } = {}) => {
@@ -36,7 +36,7 @@ async function read(c) {
     bid_regular_minutes: (await c.query('SELECT bid_regular_minutes AS m FROM logistics.transport_settings')).rows[0].m,
     fee: { common: of('all'), regular: of('regular'), general: of('general') },
     rates: (await c.query(`SELECT wheel_class, monthly_fee::float8 AS monthly_fee, yearly_fee::float8 AS yearly_fee, regular_monthly_fee::float8 AS regular_monthly_fee, regular_yearly_fee::float8 AS regular_yearly_fee, entry_fee::float8 AS entry_fee, regular_entry_fee::float8 AS regular_entry_fee
-                             FROM procurement.carrier_membership_rate ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`)).rows,
+                             FROM procurement.carrier_membership_rate ORDER BY array_position(ARRAY['motorcycle','car','suv','pickup','6w','10w','trailer'], wheel_class)`)).rows,
     membership: m, share: { fee: sh('queue'), member: sh('member') },
     counts: (await c.query(`SELECT count(*) FILTER (WHERE t = 'regular')::int AS regular, count(*) FILTER (WHERE t = 'general')::int AS general, count(*) FILTER (WHERE s)::int AS manual
                               FROM (SELECT logistics.truck_tier(v.carrier_vehicle_id) AS t, EXISTS (SELECT 1 FROM logistics.truck_tier_set z WHERE z.carrier_vehicle_id = v.carrier_vehicle_id) AS s

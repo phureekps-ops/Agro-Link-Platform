@@ -177,7 +177,7 @@ window.AgroLinkGroupBuyUI = (() => {
   // ------------------------------------------------------------ สถานะการจัดส่ง (ผู้ขาย/ผู้ซื้อ)
   const STOP_TH = { pending: "รอส่ง", arrived: "รถถึงแล้ว", delivered: "ส่งมอบแล้ว", failed: "ส่งไม่สำเร็จ" };
   const TRIP_TH = { planned: "วางแผนแล้ว", loading: "กำลังขึ้นของ", in_transit: "กำลังเดินทาง", completed: "จบเที่ยว" };
-  const WHEEL_TH = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง" };
+  const WHEEL_TH = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง" };
   /** เที่ยวรถของใบส่งสินค้า (แผนของผู้ขนส่ง) หรือข้อมูลรถที่ผู้ขายบันทึกตอนส่งเอง — คืน HTML */
   function trackingHtml(n) {
     if (!n) return "";
@@ -553,7 +553,7 @@ window.AgroLinkGroupBuyUI = (() => {
 
   // ------------------------------------------------------------ ค่าสมาชิกผู้ขนส่ง (grant_carrier_membership.sql)
   const MP_STATUS = { reported: ["แจ้งโอนแล้ว รอทีมงานตรวจ", "status-pending"], confirmed: ["ยืนยันแล้ว", "status-approved"], rejected: ["ไม่พบยอด", "status-declined"] };
-  const MP_WHEEL_TH = { pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+  const MP_WHEEL_TH = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
   /** ค่าสมาชิกรายคัน แยกประเภทรถ — เลือกรถ + แผน + งวด ระบบคำนวณยอดให้ */
   function carrierMembershipHtml(d) {
     if (!d) return "";

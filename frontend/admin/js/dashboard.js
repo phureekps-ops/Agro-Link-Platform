@@ -52,6 +52,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "transport-routes": "เส้นทางประจำ",
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
   "truck-tiers": "รถประจำ &amp; รถทั่วไป",
+  "on-demand": "รถรายบุคคล &amp; งานในพื้นที่",
   "transport-pricing": "ราคาค่าขนส่ง & ค่าธรรมเนียมขนส่ง",
   "national-members": "สมาชิกทั้งประเทศ",
   "national-command": "ศูนย์บัญชาการสมาชิก", "data-security": "ความปลอดภัยข้อมูลสมาชิก",
@@ -2995,7 +2996,7 @@ async function onFeeChargeClick(e) {
 document.getElementById("sellerFeeCharges")?.addEventListener("click", onFeeChargeClick);
 
 // ---------------------------------------------------------------- ค่าสมาชิกผู้ขนส่ง รายคัน (grant_carrier_membership.sql)
-const CM_WHEEL_TH = { pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+const CM_WHEEL_TH = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
 const CM_PAY_TH = { reported: ["รอตรวจ", "status-pending"], confirmed: ["ยืนยันแล้ว", "status-approved"], rejected: ["ไม่พบยอด", "status-declined"] };
 async function loadCarrierMembershipAdmin() {
   const el = document.getElementById("carrierMembershipAdmin");

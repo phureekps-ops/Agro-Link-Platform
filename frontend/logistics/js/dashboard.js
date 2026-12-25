@@ -93,6 +93,7 @@ function showKybPendingNotice(orgName, kybStatus) {
         เมื่อได้รับการอนุมัติแล้ว ท่านจะสามารถใช้งานพอร์ทัลนี้ได้เต็มรูปแบบ —
         ลองเข้าสู่ระบบใหม่อีกครั้งในภายหลัง หรือรีเฟรชหน้านี้
       </div>
+      ${kybStatus === "Rejected" ? "" : '<a class="btn btn-primary" href="../driver-join.html" style="display:inline-block; margin-top:16px; width:auto;">กรอกหรือดูใบสมัครรถ</a>'}
     </div>
   `;
 }
@@ -322,7 +323,7 @@ document.getElementById("shipmentsSection").addEventListener("click", async (e) 
 // section above).
 // =============================================================================
 const VEHICLE_TYPE_LABEL_TH = { Truck: "รถบรรทุก", Trailer: "รถพ่วง", Pickup: "รถกระบะ", Other: "อื่นๆ" };
-const WHEEL_CLASS_LABEL_TH = { pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์" };
+const WHEEL_CLASS_LABEL_TH = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "รถ SUV/MPV", pickup: "รถกระบะ", "6w": "รถ 6 ล้อ", "10w": "รถ 10 ล้อ", trailer: "รถพ่วง/เทรลเลอร์" };
 const todayYmd = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const thaiDateOnly = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
 const FLEET_ERR_TH = {

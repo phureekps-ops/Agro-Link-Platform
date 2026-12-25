@@ -23,7 +23,7 @@ const NT = require('./workNotify');
 const { httpErr } = FB;
 const TIER_TH = { own: 'รถของเจ้าของงาน', route_primary: 'รถหลักของเส้นทาง', route_support: 'รถประจำเพิ่ม/รถสำรองของเส้นทาง', queue: 'รถในคิว', regional: 'รถในภูมิภาค', national: 'เปิดทั้งประเทศ', override: 'ทีมงานเสนอข้ามลำดับ' };
 const FACTORS = ['route', 'ready', 'distance', 'capacity', 'history'];
-const CLASS_RANK = { pickup: 1, '6w': 2, '10w': 3, trailer: 4 };
+const CLASS_RANK = { motorcycle: 0.1, car: 0.4, suv: 0.6, pickup: 1, '6w': 2, '10w': 3, trailer: 4 };
 const ROLE_TH = { primary: 'รถหลัก', secondary: 'รถประจำเพิ่ม', backup: 'รถสำรอง' };
 const CODE_OF = Object.fromEntries(Object.entries(TH_PROVINCE_NAME).map(([k, v]) => [v, k]));
 const round1 = (x) => Math.round(x * 10) / 10;

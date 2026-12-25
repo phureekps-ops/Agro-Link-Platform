@@ -4,7 +4,7 @@
   const el = document.getElementById("truckTiersAdmin");
   if (!el) return;
   const API = AgroLinkAdminAPI; const esc = escapeHtml;
-  const WHEEL = { pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+  const WHEEL = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
   const TIER = { regular: ["รถประจำ", "status-approved"], general: ["รถทั่วไป", "status-pending"] };
   const JOB = { all: "ทุกประเภทงาน", direct: "เรียกรถทั่วไป", multi_stop: "หลายจุดรับ-ส่ง", cross_border: "งานข้ามแดน", heavy: "รถหัวลาก", procurement: "ระบบจัดซื้อ", group_buy: "รวมออเดอร์" };
   const FIELD = { bid_regular_minutes: "เวลาที่รถประจำเสนอก่อน (0–1440 นาที จำนวนเต็ม)", fee_regular: "ค่าบริหารรถประจำ (0–20%)", fee_general: "ค่าบริหารรถทั่วไป (0–20%)", monthly_fee: "ค่าสมาชิกรถทั่วไปรายเดือน", yearly_fee: "ค่าสมาชิกรถทั่วไปรายปี", regular_monthly_fee: "ค่าสมาชิกรถประจำรายเดือน", regular_yearly_fee: "ค่าสมาชิกรถประจำรายปี", entry_fee: "ค่าแรกเข้ารถทั่วไป", regular_entry_fee: "ค่าแรกเข้ารถประจำ", share_fee: "ส่วนแบ่งค่าบริหาร (0–100%)", share_member: "ส่วนแบ่งค่าสมาชิก (0–100%)" };
@@ -24,7 +24,7 @@
         <div class="section-title" style="font-size:16px; margin-top:16px;">🪪 ค่าแรกเข้าและค่าสมาชิกรถ (บาทต่อคัน)</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใส่ 0 = ฟรี · ช่องรถประจำเว้นว่าง = ใช้อัตราเดียวกับรถทั่วไป · รถที่จ่ายแล้วใช้ได้จนหมดอายุ อัตราใหม่ใช้ตอนต่ออายุ · ค่าแรกเข้าเก็บครั้งเดียวต่อคัน</p>
         ${rows}
-        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-tt-copy>ใช้อัตราของปิกอัพกับทุกขนาด</button></div>
+        <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-tt-copy>ใช้อัตราของปิกอัพกับรถที่ใหญ่กว่า</button></div>
         <div class="detail-line">${D.membership.required ? '<span class="badge status-approved">เปิดเก็บค่าสมาชิกแล้ว</span>' : '<span class="badge status-pending">ยังไม่เก็บค่าสมาชิก</span>'} ${D.membership.entry_required ? `<span class="badge status-approved">เก็บค่าแรกเข้า รถที่เพิ่มตั้งแต่ ${esc(D.membership.entry_from || "")}</span>` : '<span class="badge status-pending">ยังไม่เก็บค่าแรกเข้า</span>'} เปิดหรือปิดได้ที่ <button type="button" class="btn btn-ghost btn-sm" data-tt-go="seller-fees">💳 ค่าธรรมเนียม &amp; ค่าสมาชิก</button></div>
         <div class="section-title" style="font-size:16px; margin-top:16px;">🚚 ค่าบริหารเที่ยว (% ของค่าขนส่ง ผู้ขนส่งชำระให้ AgroLink)</div>
         <div class="form-grid">
@@ -75,7 +75,7 @@
   el.addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.ttGo) { document.querySelector(`.admin-nav-item[data-page="${d.ttGo}"]`).click(); return; }
-    if (d.ttCopy !== undefined) { const first = D.rates[0].wheel_class; D.rates.slice(1).forEach((r) => ["regular_entry_fee", "regular_monthly_fee", "regular_yearly_fee", "entry_fee", "monthly_fee", "yearly_fee"].forEach((k) => { el.querySelector(`[data-tt="${r.wheel_class}.${k}"]`).value = el.querySelector(`[data-tt="${first}.${k}"]`).value; })); toast("คัดลอกแล้ว กดบันทึกเพื่อใช้จริง"); return; }
+    if (d.ttCopy !== undefined) { const first = "pickup"; D.rates.filter((r) => ["6w", "10w", "trailer"].includes(r.wheel_class)).forEach((r) => ["regular_entry_fee", "regular_monthly_fee", "regular_yearly_fee", "entry_fee", "monthly_fee", "yearly_fee"].forEach((k) => { el.querySelector(`[data-tt="${r.wheel_class}.${k}"]`).value = el.querySelector(`[data-tt="${first}.${k}"]`).value; })); toast("คัดลอกแล้ว กดบันทึกเพื่อใช้จริง"); return; }
     if (d.ttSet) {
       let reason = null; if (d.ttSet !== "auto") { reason = prompt("เหตุผล"); if (!reason || !reason.trim()) return; }
       try { await API.put(`/admin/truck-tiers/vehicles/${d.id}`, { tier: d.ttSet, reason }); toast("บันทึกแล้ว"); await find(); } catch (err) { toast(errText(err), true); }

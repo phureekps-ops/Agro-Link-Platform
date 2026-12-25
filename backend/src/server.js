@@ -305,6 +305,8 @@ app.use('/api/v1/logistics', require('./routes/partnerApi')); // คู่ค้
 app.use('/partner-api', require('./routes/partnerPortal'));
 app.use('/admin/partner-api', require('./routes/partnerPortal').admin);
 app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)
+app.use('/transport-join', require('./routes/transportJoin').router); // ใบสมัครรถรายบุคคล (UT1)
+app.use('/admin', require('./routes/transportJoin').admin);
 app.use('/transport-network', require('./routes/transportBackup'));
 // ช่วง 6: ศูนย์รับส่งสินค้า และหน้าสแกน QR (grant_logistics_hub_lg6.sql)
 app.use('/transport-network', require('./routes/hub').open);
@@ -474,6 +476,7 @@ app.use('/logistics/backhaul', require('./routes/backhaul'));   // งานเ�
 app.use('/logistics', require('./routes/logisticsTeam'));
 app.use('/logistics', require('./routes/transportBackup').carrier);
 app.use('/logistics/queues', require('./routes/truckQueue').carrier);
+app.use('/queue-owner', require('./routes/transportJoin').owner); // QR สมัครประจำคิว
 app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/routes', require('./routes/transportRoutes').carrier);
 app.use('/route-owner', require('./routes/transportRoutes').owner);
@@ -531,6 +534,7 @@ require('./lib/riceMasterPo').start();
 require('./lib/routePlan').start();
 // จัดสรรงานเรียกรถ: ข้อเสนอหมดเวลา → เลื่อนระดับ + แจ้งผู้ขนส่งทาง LINE/อีเมล ทุก 15 วินาที (grant_logistics_dispatch_lg4.sql)
 require('./lib/dispatch').startJob();
+require('./lib/onDemand').startJob();
 // คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
 require('./lib/partnerApi').start();
 require('./lib/feeSplit').start();

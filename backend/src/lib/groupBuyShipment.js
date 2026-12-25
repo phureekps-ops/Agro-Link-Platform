@@ -8,8 +8,8 @@
  *
  * เวลาในประเทศไทย (UTC+7 ไม่มีเวลาออมแสง) ใช้เทียบวัน/เวลารับของของจุดรับของ
  */
-const WHEEL_RANK = { pickup: 1, '6w': 2, '10w': 3, trailer: 4 };
-const WHEEL_TH = { pickup: 'รถกระบะ', '6w': 'รถ 6 ล้อ', '10w': 'รถ 10 ล้อ', trailer: 'รถพ่วง/เทรลเลอร์' };
+const WHEEL_RANK = { motorcycle: 0.1, car: 0.4, suv: 0.6, pickup: 1, '6w': 2, '10w': 3, trailer: 4 };
+const WHEEL_TH = { motorcycle: 'มอเตอร์ไซค์', car: 'รถเก๋ง', suv: 'รถ SUV/MPV', pickup: 'รถกระบะ', '6w': 'รถ 6 ล้อ', '10w': 'รถ 10 ล้อ', trailer: 'รถพ่วง/เทรลเลอร์' };
 const DAY_TH = ['', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
 const ACTIVE_TRIP = ['planned', 'loading', 'in_transit'];
 const TON_UNITS = new Set(['ตัน', 'ton', 'tons', 't']);

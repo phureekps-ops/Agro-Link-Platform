@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — สมัครรับงานขนส่ง</title>
+<meta name="description" content="สมัครรับงานขนส่งกับ AgroLink ทีละขั้น ไม่ต้องสังกัดคิว บันทึกไว้กรอกต่อได้" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* ใบสมัครทีละขั้น — ออกแบบให้กรอกบนมือถือด้วยมือเดียว */
+  body { background:#f4f7f5; margin:0; }
+  .dj { max-width:620px; margin:0 auto; padding:14px 14px 90px; }
+  .dj-card { background:#fff; border-radius:14px; padding:18px 16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .dj h1 { font-size:22px; margin:6px 0 4px; color:var(--green-900, #14532d); } .dj h2 { font-size:18px; margin:0 0 12px; color:var(--green-900, #14532d); }
+  .dj-h { font-size:14px; color:#5b6470; line-height:1.6; }
+  .dj-steps { display:flex; gap:6px; list-style:none; margin:12px 0; padding:0; } .dj-steps li { flex:1; height:6px; border-radius:3px; background:#dbe5de; } .dj-steps li.on { background:#1f7a3a; }
+  .dj label { display:block; font-size:14.5px; font-weight:600; margin:14px 0 5px; color:#26313d; }
+  .dj input:not([type=checkbox]):not([type=radio]), .dj select, .dj textarea { width:100%; box-sizing:border-box; padding:12px; font-size:16px; border:1px solid #cfd6d1; border-radius:10px; background:#fff; font-family:inherit; }
+  .dj [aria-invalid=true] { border-color:#b42318 !important; background:#fff7f6 !important; }
+  .dj-two { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; } @media (max-width:420px) { .dj-two { grid-template-columns:1fr; } }
+  .dj-pick { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:8px; }
+  .dj .dj-pick label, .dj .dj-check { display:flex; gap:9px; align-items:flex-start; font-weight:500; margin:0; padding:12px; border:1px solid #cfd6d1; border-radius:10px; cursor:pointer; line-height:1.5; } .dj .dj-check { margin-bottom:8px; }
+  .dj-pick label:has(:checked), .dj-check:has(:checked) { border-color:#1f7a3a; background:#eef7f0; } .dj-pick small { display:block; color:#8a5a00; font-weight:400; }
+  .dj input[type=checkbox], .dj input[type=radio] { padding:0; width:18px; height:18px; margin:2px 0 0; flex:none; accent-color:#1f7a3a; }
+  .dj-btn { display:block; width:100%; padding:15px; font-size:17px; font-weight:700; border-radius:12px; border:0; background:#1f7a3a; color:#fff; margin-top:16px; cursor:pointer; text-align:center; text-decoration:none; box-sizing:border-box; font-family:inherit; }
+  .dj-btn.sub { background:#eef6f0; color:#14532d; border:1px solid #cfe5d6; font-size:16px; padding:12px; margin-top:10px; } .dj-btn:disabled { opacity:.55; }
+  .dj-err { color:#b42318; font-weight:600; margin-top:12px; line-height:1.5; } .dj-note { background:#fff7e6; color:#7a4d00; border-radius:10px; padding:11px 13px; font-size:14.5px; line-height:1.6; margin:12px 0; }
+  .dj-file { display:flex; justify-content:space-between; align-items:center; gap:10px; border-top:1px solid #e8ece9; padding:12px 0; } .dj-file:first-of-type { border-top:0; } .dj-file button { flex:none; padding:10px 14px; border-radius:10px; border:1px solid #cfe5d6; background:#eef6f0; color:#14532d; font-weight:600; font-size:15px; font-family:inherit; cursor:pointer; }
+  .dj-sum { display:grid; grid-template-columns:minmax(110px, auto) 1fr; gap:6px 14px; font-size:15px; } .dj-sum dt { color:#5b6470; } .dj-sum dd { margin:0; overflow-wrap:anywhere; }
+  .dj-code { font-family:ui-monospace, Menlo, Consolas, monospace; background:#f1f4f2; border-radius:8px; padding:11px; overflow-wrap:anywhere; font-size:14px; }
+  .dj :focus-visible { outline:3px solid #7cc492; outline-offset:2px; }
+</style>
+</head>
+<body>
+  <header class="app-header"><div class="brand"><span>🛵</span><span>AgroLink — สมัครรับงานขนส่ง</span></div></header>
+  <main class="dj" id="app"><div class="loading-line">กำลังโหลด…</div></main>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/provinces.js"></script>
+  <script src="js/districts.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/driver-join.js"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@ window.AgroLinkTruckQueue = (() => {
   const num = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 1 });
   const L = {
     type: { market: "ตลาดต้นทาง", agri: "สินค้าเกษตร", general: "สินค้าทั่วไป", coop: "สหกรณ์", cold: "รถเย็น" },
-    cls: { pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" },
+    cls: { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" },
     cargo: { seafood: "อาหารทะเล", chicken: "ไก่สด", pork: "เนื้อหมู", vegetable_fruit: "ผักผลไม้", frozen: "อาหารแช่แข็ง", rice_produce: "ข้าว/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", building: "วัสดุก่อสร้าง", other: "อื่น ๆ" },
     member: { general: "สมาชิกทั่วไป", backup: "รถสำรองของคิว", temporary: "ชั่วคราว" },
     day: ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."],
@@ -72,13 +72,14 @@ window.AgroLinkTruckQueue = (() => {
         q.status !== "closed" && btn(q.status === "rejected" && !admin ? "แก้ไขและส่งใหม่" : "แก้ไข", `data-tq-edit="${q.queue_id}"`),
         admin && ["pending", "rejected"].includes(q.status) && step("approve", "✔ อนุมัติ", "btn-approve"), admin && q.status === "pending" && step("reject", "ไม่ผ่าน", "btn-decline"),
         q.status === "active" && step("pause", "พักคิว"), q.status === "paused" && step("resume", "เปิดคิว", "btn-approve"), admin && q.status === "closed" && step("reopen", "เปิดอีกครั้ง"),
+        !admin && q.status === "active" && btn("QR สมัครเข้าคิว", `data-tq-qr="${q.queue_id}"`),
         canCreate && q.status !== "closed" && step("close", "ปิดถาวร", "btn-decline"),
       ].filter(Boolean);
       return `<div class="item-card"><div class="row"><span class="title">${esc(q.name)} <span class="muted">${esc(q.queue_no)}</span></span>${badge(L.q, q.status)}</div>
         ${admin ? `<div class="detail-line">เจ้าของคิว: <strong>${esc(q.owner_name)}</strong>${q.priority_level === "contract" ? ' · <span class="badge status-active">สิทธิ์ตามสัญญา</span>' : ""}</div>` : ""}${queueInfo(q)}
         <div class="detail-line">🚛 รถในคิว <strong>${num(q.members)}</strong>${q.member_limit ? ` / ${num(q.member_limit)}` : ""} · พร้อมรับงานตอนนี้ <strong>${num(q.ready)}</strong>${q.pending ? ` · <span class="badge status-pending">รออนุมัติ ${num(q.pending)} คัน</span>` : ""}</div>
         ${q.status_note ? `<div class="detail-line muted">หมายเหตุ: ${esc(q.status_note)}</div>` : ""}
-        <div class="action-row" style="flex-wrap:wrap;">${btn("ดูรถในคิว", `data-tq-open="${q.queue_id}"`, "btn-primary")}${acts.join("")}</div></div>`;
+        <div class="action-row" style="flex-wrap:wrap;">${btn("ดูรถในคิว", `data-tq-open="${q.queue_id}"`, "btn-primary")}${acts.join("")}</div><div data-tq-qrbox="${q.queue_id}"></div></div>`;
     }
 
     // ---------------------------------------------------------------- ฟอร์มคิว
@@ -169,6 +170,10 @@ window.AgroLinkTruckQueue = (() => {
       if (d.tqTab !== undefined) return go({ page: "detail", id: view.id, tab: d.tqTab });
       if (d.tqClear !== undefined) return go({ page: "detail", id: view.id });
       if (d.tqChip) { view.dest = view.dest.filter((p) => p !== d.tqChip); el.querySelector("[data-tq-chips]").innerHTML = chips(); return undefined; }
+      if (d.tqQr) {   // ลิงก์และ QR สมัครประจำคิว (UT1)
+        const box = el.querySelector(`[data-tq-qrbox="${d.tqQr}"]`); if (box.innerHTML) { box.innerHTML = ""; return undefined; } b.disabled = true;
+        try { const r = await api.get(`${base}/queues/${d.tqQr}/join-qr`); box.innerHTML = `<div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-top:10px;"><div style="width:170px; background:#fff; padding:8px;" role="img" aria-label="QR สมัครเข้าคิว ${esc(r.name)}">${r.svg}</div><div style="flex:1; min-width:200px;"><strong>ให้เจ้าของรถสแกนเพื่อสมัครเข้าคิวนี้</strong><div class="detail-line" style="overflow-wrap:anywhere;">${esc(r.url)}</div><div class="detail-line muted">${r.join_open ? "" : "ตอนนี้ AgroLink ยังไม่เปิดรับใบสมัคร QR ใช้ได้เมื่อเปิด · "}สมัครผ่าน QR แล้ว ${num(r.counts.joined)} ราย รอทีมงานตรวจ ${num(r.counts.waiting)} ผ่านแล้ว ${num(r.counts.approved)} · ท่านยังเป็นผู้อนุมัติเข้าคิวเหมือนเดิม</div></div></div>`; } catch (x) { toast(errText(x), true); } b.disabled = false; return undefined;
+      }
       if (d.tqStep) {
         let note = "";
         if (d.tqStep === "reject" || d.tqStep === "pause") { note = window.prompt(d.tqStep === "reject" ? "เหตุผลที่ไม่อนุมัติ (ผู้ขอเห็น)" : "เหตุผลที่พักคิว (ผู้ขนส่งเห็น · ไม่บังคับ)"); if (note === null) return undefined; }
