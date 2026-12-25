@@ -12,6 +12,7 @@ const TJ = require('./transportJobs').driverApi;
 const GB = require('./groupBuyShipment').driverApi;
 const OD = require('../lib/onDemand');
 const LD = require('../lib/localDelivery');
+const LR = require('../lib/localRoute');
 const FB = require('../lib/fleetBooking');
 const FN = require('../lib/finance');
 const DP = require('../lib/dispatch');
@@ -186,7 +187,7 @@ async function handle(c, who, e) {
   const { w, current } = await access(c, who, kind, id, at);
   const actor = who.actor || (who.driver_id ? `driver:${who.driver_id}` : 'driver_link'); const source = who.actor ? 'carrier' : 'driver';
   let r;
-  if (e.kind === 'position') r = current ? await positions(c, kind, id, d, at) : { stored: 0, stopped: true };
+  if (e.kind === 'position') { r = current ? await positions(c, kind, id, d, at) : { stored: 0, stopped: true }; const p = Array.isArray(d.points) ? d.points[d.points.length - 1] : d; if (r.stored && kind === 'transport_job' && who.driver_id && p && Date.now() - at.getTime() < 10 * 60e3) await tripEta(c, who.driver_id, p); }
   else if (e.kind === 'status') { if (!current) fail(409, 'work_handed_over'); r = await applyStatus(c, who, kind, id, d, at, actor, source); } else if (e.kind === 'drop') {
     if (!current) fail(409, 'work_handed_over'); if (kind !== 'transport_job') fail(409, 'not_a_drop_job');
     const x = await RG.drop(c, await loadJob(c, id, true), d, { actor, at, eventId: e.event_id }); r = { transfer_no: x.transfer_no, transfer_status: x.status };
@@ -222,10 +223,12 @@ router.post('/presence/ping', wrap((req) => { const d = onlyDriver(req); return 
   const r = await OD.ping(c, d, req.body || {});
   // กำลังทำงานในพื้นที่: ลูกค้าเห็นตำแหน่งเดียวกันโดยคนขับไม่ต้องกดแชร์อีกครั้ง
   if (r.online) for (const { job_id: id } of (await c.query(`SELECT job_id FROM procurement.transport_job WHERE driver_id = $1 AND source_type = 'local' AND status = ANY($2::text[]) AND (plan_start_at IS NULL OR plan_start_at < now() + interval '1 hour') LIMIT 3`, [d, TJ.ACTIVE_DRIVER])).rows) await TJ.savePosition(c, await loadJob(c, id, true), req.body || {}, new Date()); // eslint-disable-line no-await-in-loop
+  if (r.online) await tripEta(c, d, req.body);
   return r;
 })); }));
 // เรียกรถในพื้นที่ (UT2): รับ/ไม่รับข้อเสนอ รับงานจองล่วงหน้า ขอค่าใช้จ่ายเพิ่ม
 const deps = (c, actor) => ({ award: CA.awardTo(c, actor), assign: CA.assignTo(c, actor) });
+const tripEta = async (c, d, p) => { if (await LD.routeReady(c)) await LR.updateEta(c, await OD.setting(c), d, { lat: Number(p.lat), lng: Number(p.lng) }); };
 const offer = (fn) => wrap((req) => { const d = onlyDriver(req); if (!UUID_RE.test(str(req.params.id))) fail(404, 'offer_not_found'); const actor = `driver:${d}`; return db(req, async (c) => {
   if (!(await LD.ready(c))) fail(404, 'offer_not_found'); const o = (await c.query(`SELECT job_id, status, driver_id FROM logistics.dispatch_offer WHERE offer_id = $1 AND org_id = $2 AND tier = 'nearby'`, [req.params.id, req.who.org])).rows[0]; if (!o || o.driver_id !== d) fail(404, 'offer_not_found');
   try { return await FB.again(() => txn(c, () => fn(c, req, { o, d, actor }))); } catch (e) { if (e && e.body && e.body.error === 'offer_expired') await DP.advance(c, o.job_id); throw e; }
@@ -233,6 +236,9 @@ const offer = (fn) => wrap((req) => { const d = onlyDriver(req); if (!UUID_RE.te
 router.post('/local/offers/:id/accept', offer(async (c, req, { o, d, actor }) => { if (o.status === 'accepted') return { ok: true, job_id: o.job_id, already: true }; const r = await DP.accept(c, { offerId: req.params.id, me: req.who.org, driverId: d, actor, ...deps(c, actor) }); return { ok: true, job_id: r.job_id, job_no: r.job_no }; }));
 router.post('/local/offers/:id/decline', offer((c, req, { actor }) => DP.decline(c, { offerId: req.params.id, me: req.who.org, reason: str(req.body && req.body.reason).slice(0, 300), actor })));
 router.post('/local/jobs/:id/take', wrap((req) => { const d = onlyDriver(req); if (!UUID_RE.test(str(req.params.id))) fail(404, 'job_not_found'); const actor = `driver:${d}`; return db(req, async (c) => { if (!(await LD.ready(c))) fail(404, 'job_not_found'); const r = await FB.again(() => txn(c, () => LD.take(c, { jobId: req.params.id, org: req.who.org, driverId: d, actor, deps: deps(c, actor) }))); return { ok: true, job_id: r.job_id, job_no: r.job_no }; }); }));
+// รับงานตามเส้นทาง (UT3): บอกปลายทางและระยะที่ยอมอ้อม
+router.put('/local/route', wrap((req) => { const d = onlyDriver(req); return db(req, async (c) => { if (!(await LD.routeReady(c))) fail(409, 'route_closed'); return txn(c, async () => LR.save(c, await OD.setting(c), req.who.org, d, req.body || {})); }); }));
+router.delete('/local/route', wrap((req) => { const d = onlyDriver(req); return db(req, async (c) => { if (await LD.routeReady(c)) await LR.end(c, d); return { ok: true }; }); }));
 router.post('/local/jobs/:id/extra', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, async () => {
   const j = UUID_RE.test(str(req.params.id)) && (await c.query(`SELECT job_id, quote FROM procurement.transport_job WHERE job_id = $1 AND driver_id = $2 AND carrier_org_id = $3 AND source_type = 'local'`, [req.params.id, d, req.who.org])).rows[0]; if (!j) fail(404, 'work_not_assigned');
   const b = req.body || {}; const wait = b.code === 'waiting'; if (!['waiting', 'toll', 'other'].includes(b.code)) fail(400, 'invalid_input', { field: 'code' }); if (wait && !(j.quote.wait_per_15 > 0)) fail(409, 'no_wait_fee');
@@ -249,7 +255,7 @@ router.post('/events', wrap((req) => db(req, async (c) => {
     try { results.push({ event_id: e && e.event_id, ok: true, ...(await txn(c, () => handle(c, req.who, e || {}))) }); } catch (err) {
       if (!err.body) throw err;   // ระบบขัดข้อง: มือถือเก็บรายการไว้ส่งใหม่
       if (['equipment_mismatch', 'seal_mismatch'].includes(err.body.error)) await txn(c, () => RG.reportMismatch(c, e.work_id, err, { actor: req.who.driver_id ? `driver:${req.who.driver_id}` : 'driver_link', at: new Date(Math.min(new Date(e.recorded_at || Date.now()).getTime(), Date.now())) })); // eslint-disable-line no-await-in-loop
-      await LD.pinMiss(c, e.work_id, err);
+      await LD.pinMiss(c, e.work_id, err, e.data && e.data.stop_id);
       if (err.body.error === 'seal_mismatch') delete err.body.expected;   // คนขับต้องอ่านซีลจากของจริง
       results.push({ event_id: e && e.event_id, ok: false, status_code: err.status, ...err.body });
     }

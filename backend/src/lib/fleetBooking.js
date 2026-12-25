@@ -62,15 +62,15 @@ function readPlan(body, estimate) {
 }
 
 /** งานที่ทับช่วงเวลานี้ของรถ/คนขับ (ยกเว้นงานของตัวเอง) */
-async function conflicts(c, { me, vehicleId = null, driverId = null, start, end, kind = null, id = null }) {
+async function conflicts(c, { me, vehicleId = null, driverId = null, start, end, kind = null, id = null, trip = null }) {
   const rows = (await c.query(
     `WITH k AS (
        SELECT 'vehicle' AS type, logistics.vehicle_key(license_plate, plate_province, carrier_vehicle_id) AS key FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1
        UNION ALL SELECT 'driver', logistics.driver_key(license_no, full_name, driver_id) FROM logistics.carrier_driver WHERE driver_id = $2)
      SELECT k.type, b.org_id, b.source_kind, b.source_id, b.label, lower(b.period) AS start_at, upper(b.period) AS end_at
        FROM k JOIN logistics.resource_booking b ON b.resource_key = k.key AND b.status <> 'cancelled' AND b.period && tstzrange($3::timestamptz, $4::timestamptz)
-      WHERE NOT ($5::text IS NOT NULL AND b.source_kind = $5 AND b.source_id = $6::uuid) ORDER BY lower(b.period) LIMIT 20`,
-    [vehicleId, driverId, start.toISOString(), end.toISOString(), kind, id],
+      WHERE NOT ($5::text IS NOT NULL AND b.source_kind = $5 AND b.source_id = $6::uuid) AND ($7::text IS NULL OR b.trip_key <> $7) ORDER BY lower(b.period) LIMIT 20`,
+    [vehicleId, driverId, start.toISOString(), end.toISOString(), kind, id, trip],
   )).rows;
   return rows.map((r) => ({
     resource: r.type, start_at: r.start_at, end_at: r.end_at, own: r.org_id === me,
@@ -102,12 +102,12 @@ function readiness({ vehicle, driver, end, cfg }) {
 }
 
 /** ตรวจครบก่อนจัดรถ — โยน 409 เมื่อห้าม · คืนคำเตือน */
-async function assertAssignable(c, { me, vehicle, driver, plan, kind, id }) {
+async function assertAssignable(c, { me, vehicle, driver, plan, kind, id, trip = null }) {
   const cfg = await settings(c);
   const r = readiness({ vehicle, driver, end: plan.end, cfg });
   if (r.errors.length) throw httpErr(409, r.errors[0].code, { ...r.errors[0], errors: r.errors });
   await lockKeys(c, vehicle.carrier_vehicle_id, driver && driver.driver_id);
-  const find = () => conflicts(c, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver && driver.driver_id, start: plan.start, end: plan.end, kind, id });
+  const find = () => conflicts(c, { me, vehicleId: vehicle.carrier_vehicle_id, driverId: driver && driver.driver_id, start: plan.start, end: plan.end, kind, id, trip });
   let list = await find();
   // การจองรอบเส้นทางประจำที่ถึงเวลาคืนรถแล้ว (ช่วง 3) — คืนก่อนตัดสิน
   if (list.length && (await c.query('SELECT logistics.release_due_reservations() AS k')).rows[0].k > 0) list = await find();

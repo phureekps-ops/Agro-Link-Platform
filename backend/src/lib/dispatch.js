@@ -253,7 +253,7 @@ async function toBoard(c, j, { actor = 'system', detail = {} } = {}) {
 }
 
 /** ข้อเสนอที่รถเพิ่งติดงานอื่นในเวลาเดียวกัน (รับงานอื่นไปแล้ว/ถูกจอง) — ไม่ต้องรอจนหมดเวลา */
-const NOW_BUSY = `EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = o.resource_key AND b.status <> 'cancelled' AND b.period && tstzrange(r.plan_start_at, r.plan_end_at)
+const NOW_BUSY = `EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = o.resource_key AND b.status <> 'cancelled' AND b.period && tstzrange(r.plan_start_at, GREATEST(COALESCE((o.breakdown->>'plan_end')::timestamptz, r.plan_end_at), r.plan_start_at)) AND b.trip_key IS DISTINCT FROM 'transport_job:' || (o.breakdown->>'trip')
   AND NOT (b.source_kind = 'route_reservation' AND b.source_id IS NOT DISTINCT FROM o.reservation_id))`;
 
 /** เดินต่อจนมีข้อเสนอที่รอตอบ หรือเปิดทั้งประเทศ — j ต้องล็อกแล้ว · คืนสถานะ run */
@@ -358,10 +358,10 @@ async function lockOffer(c, offerId, me) {
  * ไม่ระบุคนขับ = ใช้คนขับประจำของรถในเส้นทาง/คิว ถ้าว่าง · ยังไม่มี = ล็อกรถก่อน กำหนดคนขับทีหลัง
  */
 async function accept(c, { offerId, me, driverId = null, actor, award, assign }) {
-  const { j, o } = await lockOffer(c, offerId, me); if (isLocal(j)) await LD().beforeAccept(c, o, driverId);
+  const { j, o } = await lockOffer(c, offerId, me); if (isLocal(j)) await LD().beforeAccept(c, o, driverId, j);
   const vehicle = (await c.query(`SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2 AND status = 'active'`, [o.carrier_vehicle_id, me])).rows[0];
   if (!vehicle) throw httpErr(409, 'vehicle_inactive');
-  const run = await loadRun(c, j.job_id); const plan = { start: run.plan_start_at, end: run.plan_end_at };
+  const run = await loadRun(c, j.job_id); const plan = isLocal(j) ? LD().acceptPlan(run, o) : { start: run.plan_start_at, end: run.plan_end_at };
   let driver = null;
   const wanted = driverId || o.driver_id;
   if (wanted) {
@@ -448,7 +448,7 @@ async function acceptBackupOnBoard(c, { jobId, me, vehicleId, driverId, actor, a
   if (!vehicle) throw httpErr(404, 'vehicle_not_found');
   const plan = { start: run.plan_start_at, end: run.plan_end_at };
   const why = blocked(j, {}, (await facts(c, j, plan, [{ vehicle_id: vehicleId }])).get(vehicleId));
-  if (isLocal(j)) await LD().beforeAccept(c, { carrier_vehicle_id: vehicleId }, driverId);
+  if (isLocal(j)) await LD().beforeAccept(c, { carrier_vehicle_id: vehicleId, breakdown: {} }, driverId, j);
   if (why) throw httpErr(409, why === 'busy' ? 'time_conflict' : 'vehicle_not_eligible', { reason: why, conflicts: [] });
   let driver = null;
   if (driverId) { driver = (await c.query(`SELECT * FROM logistics.carrier_driver WHERE driver_id = $1 AND org_id = $2 AND status = 'active'`, [driverId, me])).rows[0]; if (!driver) throw httpErr(404, 'driver_not_found'); }

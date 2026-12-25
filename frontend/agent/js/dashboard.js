@@ -123,7 +123,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ transport: transportReport, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 

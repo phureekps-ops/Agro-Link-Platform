@@ -205,7 +205,7 @@ router.get('/track/:token', async (req, res, next) => {
       const j = await byToken(c, str(req.params.token));
       // รูปตอนส่งของให้ผู้รับดูได้ · ลายเซ็นไม่แสดงในลิงก์
       const proof = (await WP.proofs(c, 'transport_job', j.job_id)).filter((p) => p.stage === 'delivery' && (!j.stop || p.stop_id === j.stop.stop_id)).map((p) => ({ person_name: p.person_name, recorded_at: p.recorded_at, qty_good: p.qty_good, qty_damaged: p.qty_damaged, qty_missing: p.qty_missing, files: p.files.filter((f) => f.kind === 'photo') }));
-      const view = trackView(j, await events(c, j.job_id)); if (LD.isLocal(j)) view.delivery_pin = await LD.pinFor(c, j);
+      const view = trackView(j, await events(c, j.job_id)); if (LD.isLocal(j)) view.delivery_pin = await LD.pinFor(c, j, j.stop);
       const stops = !j.stop && j.multi ? j.multi.stops.map((s) => ({ seq: s.seq, kind: s.kind, name: s.name, province: s.province, status: s.status, planned_at: s.planned_at, eta_at: s.eta_at, done_at: s.done_at, lots: s.lots.map((l) => ({ product: l.product, unit: l.unit, planned: l.planned })) })) : undefined;
       return { ...(j.stop ? stopTrack(j, view) : view), stops, proofs: proof };
     }));
@@ -301,7 +301,7 @@ async function savePosition(c, j, b, at) {
       // เวลาถึงโดยประมาณจากตำแหน่งจริง: ระยะที่เหลือ (เส้นตรง × ตัวคูณถนน) × อัตราเวลาต่อกิโลเมตรของเส้นทางนี้
       let eta = null;
       if (j.status === 'in_transit' && gap > 0 && Date.now() - at.getTime() < 10 * 60e3) {
-        const multi = await MS.updateEta(c, j, pt);
+        const multi = await MS.updateEta(c, j, pt, LD.isLocal(j) ? j.quote.handling_minutes ?? 15 : null);
         const left = RD.estimate(pt, { lat: Number(j.dest_lat), lng: Number(j.dest_lng) }).distance_km;
         const pace = Number(j.distance_km) > 0 && Number(j.duration_min) > 0 ? Number(j.duration_min) / Number(j.distance_km) : 60 / 50;
         eta = multi ?? Math.round(Math.min(left, Number(j.distance_km) || left) * pace);
@@ -845,7 +845,7 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
   const border = await BD.assertPermitted(c, j.job_id, { vehicle: v, driver: d, plan }); BD.assertCutoff(border, j, plan, (await FB.settings(c)).load_minutes);
   const rigged = await RG.beforeAssign(c, j, v, plan, body, { role: 'carrier', org: me, actor });
   await FB.useReservation(c, { me, body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor });
-  const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id });
+  const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id, trip: LD.isLocal(j) ? await LD.tripKey(c, j.job_id) : null });
   // ก่อนรับสินค้า: รถที่ใส่ของไม่ได้จัดไม่ได้ · เปลี่ยนรถระหว่างทางของบนรถอาจเหลือบางส่วนแล้ว = เตือน
   const no = FB.unfit(j, v); if (no.length && ['open', 'assigned'].includes(j.status)) fail(409, no[0].code, { ...no[0], errors: no }); warn.push(...no);
   const vehicle = { license_plate: v.license_plate, plate_province: v.plate_province || null, wheel_class: v.wheel_class || null,
@@ -910,7 +910,7 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   await c.query(`UPDATE procurement.transport_job SET status = $2, ${set}, updated_at = now() WHERE job_id = $1`, [j.job_id, to, when]);
   await event(c, j.job_id, to, actor, note, tempC, when);
   if (loaded) { const short = loaded.rows.filter((x) => x.missing); if (short.length) await BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: 'quantity_mismatch', detail: `ขึ้นรถไม่ครบ: ${short.map((x) => `${x.product} (${x.lot_no}) ขาด ${x.missing} ${x.unit}`).join(' · ')}`, source: 'system', actor, at: when || new Date() }); }
-  if (to === 'in_transit' && stops) await c.query(`UPDATE logistics.work_stop SET eta_at = COALESCE($2, now()) + (planned_at - (SELECT planned_at FROM logistics.work_stop WHERE job_id = $1 AND seq = 1)) - make_interval(mins => (SELECT load_minutes FROM logistics.transport_settings)::int) WHERE job_id = $1 AND status = 'pending' AND planned_at IS NOT NULL`, [j.job_id, when]);
+  if (to === 'in_transit' && stops) await c.query(`UPDATE logistics.work_stop SET eta_at = COALESCE($2, now()) + (planned_at - (SELECT planned_at FROM logistics.work_stop WHERE job_id = $1 AND seq = 1)) - make_interval(mins => COALESCE($3::int, (SELECT load_minutes FROM logistics.transport_settings)::int)) WHERE job_id = $1 AND status = 'pending' AND planned_at IS NOT NULL`, [j.job_id, when, LD.isLocal(j) ? j.quote.handling_minutes ?? 15 : null]);
   if (to !== 'delivered') await BK.originalContinues(c, j, actor); else if (rig) await RG.afterDelivered(c, j);
   if (stops) await MR.hook(c, j);   // รอบส่งของตลาดหลายหมวด: ยอดขึ้นรถจริง → ตัดสต๊อกของแต่ละร้าน
   return { ok: true, status: to };
@@ -924,6 +924,7 @@ async function stopStatus(c, j0, stopId, d, actor, at = null, { hub = false, cus
   const from = Math.max(...[j.assigned_at, j.picked_up_at, j.departed_at].filter(Boolean).map((x) => new Date(x).getTime())); const when = new Date(Math.min(Date.now(), Math.max(at ? at.getTime() : Date.now(), from)));
   if (d && d.status === 'delivered' && !hub && (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0].r
     && !(await c.query(`SELECT 1 FROM logistics.work_proof WHERE work_kind = 'transport_job' AND work_id = $1 AND stage = 'delivery' AND job_stop_id = $2`, [j.job_id, UUID_RE.test(str(stopId)) ? stopId : null])).rowCount) fail(409, 'delivery_proof_required');
+  if (d && d.status === 'delivered' && LD.isLocal(j)) await LD.checkDelivery(c, j, d, stopId);
   if (d && d.status === 'delivered' && ['in_transit'].includes(j.status)) {   // ส่งออกหลายจุด: จุดสุดท้าย = ด่าน
     const w = await BD.borderOf(c, j.job_id); if (w && w.direction === 'export' && (await c.query('SELECT 1 FROM logistics.work_stop WHERE stop_id = $2 AND seq = (SELECT max(seq) FROM logistics.work_stop WHERE job_id = $1)', [j.job_id, UUID_RE.test(str(stopId)) ? stopId : null])).rowCount) await BD.handover(c, j, w, d, { actor, at: when });
   }

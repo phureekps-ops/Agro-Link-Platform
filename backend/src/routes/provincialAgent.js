@@ -9,6 +9,7 @@ const PS = require('../lib/provincialShare');
 const AC = require('../lib/provincialAccess');
 const RF = require('../lib/referral');
 const PK = require('../lib/provincialKpi');
+const PT = require('../lib/provincialTransport');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -295,6 +296,12 @@ router.get('/kpi', route((req) => db(req, async (c) => {
     metrics: keys.map((k) => ({ key: k, ...PK.METRICS[k] })),
     actual: pick(cur.actual), target: pick(cur.target), achievement: pick(cur.achievement), trend,
   };
+})));
+
+/** รายงานขนส่งของเขต (Universal Transport SDS V2.0 ช่วง 3) · ค่าธรรมเนียมและส่วนแบ่งเฉพาะผู้มีสิทธิ์รายได้ */
+router.get('/transport', route((req) => db(req, async (c) => {
+  const { org, t } = await scope(c, req); const now = PS.bkkMonth(); const period = PV.str(req.query.period) || now; if (!PK.PERIOD_RE.test(period) || period > now) fail(400, 'invalid_input', { field: 'period' });
+  const r = await PT.report(c, t, period, { revenue: org.me.perms.includes('revenue') }); await logAccess(c, 'read', 'provincial.transport_report', t.territory_id); return { period, periods: PK.months(now, 12).reverse(), ...r };
 })));
 
 module.exports = router;
