@@ -329,6 +329,7 @@ const FLEET_ERR_TH = {
   invalid_wheel_class: "ขนาดรถไม่ถูกต้อง", invalid_gvw_tons: "น้ำหนักรวมไม่ถูกต้อง", invalid_capacity_ton: "น้ำหนักบรรทุกไม่ถูกต้อง",
   invalid_full_name: "กรอกชื่อ-นามสกุลคนขับ", invalid_phone: "เบอร์โทรไม่ถูกต้อง (9–12 หลัก)", invalid_license_no: "เลขใบขับขี่ไม่ถูกต้อง",
   invalid_license_expires_on: "เลือกวันหมดอายุใบขับขี่", missing_required_fields: "กรอกประเภทรถและทะเบียนรถ",
+  plate_exists: "มีทะเบียนนี้ในรายการรถที่ใช้งานอยู่แล้ว แก้คันเดิม หรือปิดใช้งานคันเดิมก่อน", invalid_vehicle_temp: "กรอกอุณหภูมิต่ำสุดและสูงสุดให้ครบ (-40 ถึง 40 ต่ำสุดไม่เกินสูงสุด)", invalid_permit_expires_on: "วันหมดอายุใบอนุญาตไม่ถูกต้อง",
   invalid_volume_cbm: "ปริมาตรบรรทุกไม่ถูกต้อง", invalid_cargo_length_m: "ความยาวพื้นที่บรรทุกไม่ถูกต้อง (ไม่เกิน 30 เมตร)",
 };
 const fleetErr = (err) => { const c = (err.body && err.body.error) || err.message; return (err.body && err.body.detail) || FLEET_ERR_TH[c] || c; };
@@ -344,7 +345,7 @@ function vehicleCard(v) {
         <span class="badge ${isActive ? "status-active" : "status-declined"}">${isActive ? "ใช้งานอยู่" : "ปิดใช้งาน"}</span>
       </div>
       ${v.capacity_ton ? `<div class="detail-line">น้ำหนักบรรทุก ${Number(v.capacity_ton).toLocaleString("th-TH")} ตัน</div>` : ""}
-      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.body_type === "tractor" ? ` · 🚛 หัวลาก${v.coupling ? ` สลัก ${v.coupling} นิ้ว` : ""}` : ""}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.is_refrigerated ? " · ❄️ รถตู้เย็น" : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}${v.registration_expires_on ? ` · ภาษีถึง ${thaiDateOnly(v.registration_expires_on)}${v.registration_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
+      <div class="detail-line muted">${v.wheel_class ? escapeHtml(WHEEL_CLASS_LABEL_TH[v.wheel_class] || v.wheel_class) : "ยังไม่ระบุขนาดรถ"}${v.body_type === "tractor" ? ` · 🚛 หัวลาก${v.coupling ? ` สลัก ${v.coupling} นิ้ว` : ""}` : ""}${v.gvw_tons ? ` · น้ำหนักรวมสูงสุด ${Number(v.gvw_tons).toLocaleString("th-TH")} ตัน` : ""}${v.plate_province ? ` · ทะเบียน ${escapeHtml(v.plate_province)}` : ""}${v.is_refrigerated ? ` · ❄️ รถตู้เย็น${v.temp_min_c != null ? ` ${Number(v.temp_min_c)} ถึง ${Number(v.temp_max_c)}°C` : ""}` : ""}${v.volume_cbm ? ` · ${Number(v.volume_cbm).toLocaleString("th-TH")} ลบ.ม.` : ""}${v.permit_expires_on ? ` · ใบอนุญาตถึง ${thaiDateOnly(v.permit_expires_on)}${v.permit_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}${v.insurance_expires_on ? ` · ประกันถึง ${thaiDateOnly(v.insurance_expires_on)}${v.insurance_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}${v.registration_expires_on ? ` · ภาษีถึง ${thaiDateOnly(v.registration_expires_on)}${v.registration_expires_on < todayYmd() ? ' <strong style="color:#b42318;">(หมดอายุ)</strong>' : ""}` : ""}</div>
       <div class="detail-line muted">การตรวจเอกสาร: ${{ unverified: "ยังไม่ส่งตรวจ", pending: "รอทีมงานตรวจ", verified: "✔ ผ่านแล้ว", rejected: "ไม่ผ่าน", suspended: "ถูกระงับ" }[v.review_status] || "-"} — แนบเอกสารได้ที่ปฏิทินรถและคนขับ</div>
       <div class="action-row">
         <button type="button" class="btn btn-ghost btn-sm" data-vehicle-edit="${v.carrier_vehicle_id}">แก้ไข</button>
@@ -363,6 +364,17 @@ function vehicleSelectOptionsHtml(vehicles) {
     .join("");
 }
 
+/** เอกสารที่หมดแล้วหรือจะหมดใน 30 วัน และรถที่ยังไม่กรอกวัน (รถที่ใช้งานอยู่) */
+function renderExpiryNotice(vehicles) {
+  const el = document.getElementById("vehicleExpiryNotice"); if (!el) return;
+  const soon = new Date(Date.now() + 7 * 3600e3 + 30 * 864e5).toISOString().slice(0, 10); const today = todayYmd(); const live = vehicles.filter((v) => v.status === "active");
+  const due = live.flatMap((v) => [["ประกันภัย", v.insurance_expires_on], ["ภาษี/ทะเบียน", v.registration_expires_on], ["ใบอนุญาตขนส่ง", v.permit_expires_on]].filter(([, d]) => d && d <= soon).map(([l, d]) => ({ plate: v.license_plate, l, d }))).sort((a, b) => (a.d < b.d ? -1 : 1));
+  const none = live.filter((v) => !v.insurance_expires_on || !v.registration_expires_on);
+  el.innerHTML = !due.length && !none.length ? "" : `<div class="item-card" style="border-left:4px solid ${due.some((x) => x.d < today) ? "#b42318" : "#b54708"}; margin-bottom:12px;"><div class="row"><span class="title">เอกสารรถที่ต้องดู</span></div>
+    ${due.slice(0, 10).map((x) => `<div class="detail-line">${escapeHtml(x.plate)}: ${x.l} ${x.d < today ? `<strong style="color:#b42318;">หมดอายุแล้ว ${thaiDateOnly(x.d)}</strong>` : `จะหมด ${thaiDateOnly(x.d)}`}</div>`).join("")}${due.length > 10 ? `<div class="detail-line muted">และอีก ${due.length - 10} รายการ</div>` : ""}
+    ${none.length ? `<div class="detail-line muted">ยังไม่กรอกวันหมดประกันหรือภาษี ${none.length} คัน: ${none.slice(0, 6).map((v) => escapeHtml(v.license_plate)).join(", ")}${none.length > 6 ? " …" : ""}</div>` : ""}</div>`;
+}
+
 async function loadVehicles() {
   const el = document.getElementById("vehicleListSection");
   try {
@@ -371,6 +383,7 @@ async function loadVehicles() {
     el.innerHTML = vehicles.length === 0
       ? `<div class="empty-state">ยังไม่มีรถในทะเบียน — เพิ่มคันแรกได้ด้านบน</div>`
       : vehicles.map(vehicleCard).join("");
+    renderExpiryNotice(vehicles);
     const select = document.getElementById("emptyLegVehicleSelect");
     if (select) select.innerHTML = vehicleSelectOptionsHtml(vehicles);
   } catch (err) {
@@ -387,13 +400,15 @@ function setVehicleForm(v) {
   set("vehicleWheelSelect", x.wheel_class || ""); set("vehicleGvwInput", x.gvw_tons == null ? "" : Number(x.gvw_tons));
   set("vehicleProvinceInput", x.plate_province); set("vehicleInsuranceInput", x.insurance_expires_on);
   document.getElementById("vehicleReeferInput").checked = Boolean(x.is_refrigerated);
+  set("vehicleTempMinInput", x.temp_min_c == null ? "" : Number(x.temp_min_c)); set("vehicleTempMaxInput", x.temp_max_c == null ? "" : Number(x.temp_max_c)); set("vehiclePermitInput", x.permit_expires_on);
   set("vehicleRegExpInput", x.registration_expires_on); set("vehicleBodySelect", x.body_type || ""); set("vehicleCouplingSelect", x.coupling || ""); syncCoupling();
   set("vehicleVolumeInput", x.volume_cbm == null ? "" : Number(x.volume_cbm)); set("vehicleLengthInput", x.cargo_length_m == null ? "" : Number(x.cargo_length_m));
   document.getElementById("vehicleAddBtn").textContent = x.carrier_vehicle_id ? "บันทึกการแก้ไขรถ" : "เพิ่มรถ";
   document.getElementById("vehicleCancelEditBtn").style.display = x.carrier_vehicle_id ? "" : "none"; // .btn ตั้ง display เอง ใช้ hidden ไม่ได้
 }
-function syncCoupling() { const on = document.getElementById("vehicleBodySelect").value === "tractor"; document.getElementById("vehicleCouplingField").style.display = on ? "" : "none"; if (on && !document.getElementById("vehicleWheelSelect").value) document.getElementById("vehicleWheelSelect").value = "trailer"; }
+function syncCoupling() { document.getElementById("vehicleTempField").style.display = document.getElementById("vehicleReeferInput").checked ? "" : "none"; const on = document.getElementById("vehicleBodySelect").value === "tractor"; document.getElementById("vehicleCouplingField").style.display = on ? "" : "none"; if (on && !document.getElementById("vehicleWheelSelect").value) document.getElementById("vehicleWheelSelect").value = "trailer"; }
 document.getElementById("vehicleBodySelect").addEventListener("change", syncCoupling);
+document.getElementById("vehicleReeferInput").addEventListener("change", syncCoupling);
 document.getElementById("vehicleCancelEditBtn").addEventListener("click", () => setVehicleForm(null));
 
 document.getElementById("vehicleAddBtn").addEventListener("click", async () => {
@@ -415,6 +430,7 @@ document.getElementById("vehicleAddBtn").addEventListener("click", async () => {
     is_refrigerated: document.getElementById("vehicleReeferInput").checked,
     registration_expires_on: document.getElementById("vehicleRegExpInput").value || null, body_type: document.getElementById("vehicleBodySelect").value || null, coupling: document.getElementById("vehicleCouplingSelect").value || null,
     volume_cbm: num("vehicleVolumeInput"), cargo_length_m: num("vehicleLengthInput"),
+    temp_min_c: document.getElementById("vehicleReeferInput").checked ? num("vehicleTempMinInput") : null, temp_max_c: document.getElementById("vehicleReeferInput").checked ? num("vehicleTempMaxInput") : null, permit_expires_on: document.getElementById("vehiclePermitInput").value || null,
   };
   const btn = document.getElementById("vehicleAddBtn");
   btn.disabled = true;

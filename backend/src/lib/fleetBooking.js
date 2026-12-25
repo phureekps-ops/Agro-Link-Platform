@@ -25,9 +25,24 @@ const bkk = (date, hhmm) => new Date(`${date}T${hhmm}:00+07:00`);
 const ymd = (d) => new Date(new Date(d).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
 
 async function settings(c) {
-  return (await c.query('SELECT load_minutes, unload_minutes, coop_default_hours, require_verified FROM logistics.transport_settings')).rows[0]
-    || { load_minutes: 60, unload_minutes: 60, coop_default_hours: 4, require_verified: false };
+  return (await c.query('SELECT load_minutes, unload_minutes, coop_default_hours, require_verified, require_doc_dates FROM logistics.transport_settings')).rows[0]
+    || { load_minutes: 60, unload_minutes: 60, coop_default_hours: 4, require_verified: false, require_doc_dates: false };
 }
+
+/** สินค้าใส่รถคันนี้ไม่ได้เพราะอะไร (รอบ 1 สมาชิกรถขนส่ง) · เทียบเฉพาะค่าที่กรอกทั้งสองฝั่ง · รถระบุช่วงอุณหภูมิไว้ = ต้องทำได้ในช่วงที่งานต้องการ */
+function unfit(j, v) {
+  const has = (x) => x !== null && x !== undefined; const out = [];
+  if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) out.push({ code: 'over_capacity', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
+  if (v.body_type === 'tractor') return out;   // หัวลาก: ปริมาตรและความเย็นอยู่ที่หาง/ตู้
+  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated) out.push({ code: 'not_refrigerated' });
+  if (Number(v.volume_cbm) > 0 && Number(j.volume_cbm) > Number(v.volume_cbm)) out.push({ code: 'over_volume', vehicle_cbm: Number(v.volume_cbm), volume_cbm: Number(j.volume_cbm) });
+  if (has(j.temp_min_c) && has(j.temp_max_c) && has(v.temp_min_c) && has(v.temp_max_c) && (Number(v.temp_min_c) > Number(j.temp_max_c) || Number(v.temp_max_c) < Number(j.temp_min_c))) {
+    out.push({ code: 'temp_not_supported', vehicle_min_c: Number(v.temp_min_c), vehicle_max_c: Number(v.temp_max_c), temp_min_c: Number(j.temp_min_c), temp_max_c: Number(j.temp_max_c) });
+  }
+  return out;
+}
+/** วันหมดอายุที่ยังไม่กรอก (ประกัน ภาษี) */
+const missingDates = (v) => ['insurance_expires_on', 'registration_expires_on'].filter((k) => !v[k]);
 
 /** plan_start_at / plan_end_at จากผู้ขนส่ง — ไม่ส่งมา = ใช้ค่าประมาณของงานนั้น */
 function readPlan(body, estimate) {
@@ -74,6 +89,8 @@ function readiness({ vehicle, driver, end, cfg }) {
     else if (vehicle.review_status !== 'verified') soft.push({ code: 'vehicle_not_verified' });
     if (vehicle.insurance_expires_on && day(vehicle.insurance_expires_on) < last) soft.push({ code: 'vehicle_insurance_expired', insurance_expires_on: day(vehicle.insurance_expires_on) });
     if (vehicle.registration_expires_on && day(vehicle.registration_expires_on) < last) soft.push({ code: 'vehicle_registration_expired', registration_expires_on: day(vehicle.registration_expires_on) });
+    if (vehicle.permit_expires_on && day(vehicle.permit_expires_on) < last) soft.push({ code: 'vehicle_permit_expired', permit_expires_on: day(vehicle.permit_expires_on) });
+    if (cfg.require_doc_dates && missingDates(vehicle).length) errors.push({ code: 'vehicle_dates_missing', missing: missingDates(vehicle) });
   }
   if (driver) {
     if (driver.review_status === 'suspended') errors.push({ code: 'driver_suspended', note: driver.review_note || null });
@@ -132,4 +149,4 @@ async function useReservation(c, { me, body, vehicleId, kind, id, actor }) {
   return v;
 }
 
-module.exports = { again, useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };
+module.exports = { unfit, missingDates, again, useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };

@@ -137,7 +137,7 @@ test('เรียกรถขนส่ง: ราคาระบบ/เสน�
   assert.equal(mine1.origin.contact_phone, '0812345678');
   assert.equal(mine1.net_amount, 1699.32);
 
-  // ---- 2) รถ/คนขับ: รถไม่ใช่ตู้เย็น ความจุ 1 ตัน → เตือน 2 ข้อ · ใบขับขี่หมดอายุไม่ได้ · ของคนอื่นไม่ได้
+  // ---- 2) รถ/คนขับ: รถไม่ใช่ตู้เย็น ความจุ 1 ตัน → จัดไม่ได้ บอกครบ 2 ข้อ · ใบขับขี่หมดอายุไม่ได้ · ของคนอื่นไม่ได้
   const truck = await call(L1.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Pickup', license_plate: `1ขข ${tag.slice(0, 4)}`, capacity_ton: 1, wheel_class: 'pickup', plate_province: 'สมุทรสาคร' }, 201);
   const reefer = await call(L1.tok, 'POST', '/logistics/vehicles', { vehicle_type: 'Pickup', license_plate: `2คค ${tag.slice(0, 4)}`, capacity_ton: 2, wheel_class: 'pickup', is_refrigerated: true }, 201);
   assert.equal(reefer.is_refrigerated, true);
@@ -149,8 +149,8 @@ test('เรียกรถขนส่ง: ราคาระบบ/เสน�
   assert.equal((await call(L1.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: truck.carrier_vehicle_id, driver_id: old.driver_id }, 409)).error, 'driver_license_expired');
   assert.equal((await call(L1.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: truck.carrier_vehicle_id, driver_id: other.driver_id }, 404)).error, 'driver_not_found');
   await call(L2.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: truck.carrier_vehicle_id, driver_id: drv.driver_id }, 404);
-  const a1 = await call(L1.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: truck.carrier_vehicle_id, driver_id: drv.driver_id });
-  assert.deepEqual(a1.warnings.map((w) => w.code).sort(), ['not_refrigerated', 'overweight']);
+  const a1 = await call(L1.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: truck.carrier_vehicle_id, driver_id: drv.driver_id }, 409);
+  assert.deepEqual([a1.error, a1.errors.map((w) => w.code)], ['over_capacity', ['over_capacity', 'not_refrigerated']]);
   const a2 = await call(L1.tok, 'POST', `${J}/assign`, { carrier_vehicle_id: reefer.carrier_vehicle_id, driver_id: drv.driver_id });
   assert.deepEqual(a2.warnings, []);
 
@@ -183,7 +183,7 @@ test('เรียกรถขนส่ง: ราคาระบบ/เสน�
   assert.equal(mineF.status, 'completed');
   assert.equal(mineF.received_by, 'มานี');
   assert.ok(mineF.payment_received_at);
-  assert.deepEqual(mineF.events.map((e) => e.status), ['open', 'assigned', 'vehicle_assigned', 'vehicle_assigned', 'picked_up', 'in_transit', 'delivered', 'payment_received', 'completed']);
+  assert.deepEqual(mineF.events.map((e) => e.status), ['open', 'assigned', 'vehicle_assigned', 'picked_up', 'in_transit', 'delivered', 'payment_received', 'completed']);
   // งานของคนอื่น
   await call(BUY.tok, 'POST', `/transport-network/jobs/${created.job_id}/cancel`, { reason: 'x x' }, 404);
 

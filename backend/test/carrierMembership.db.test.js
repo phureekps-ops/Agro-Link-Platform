@@ -125,7 +125,7 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
       [['pickup', 0, 0], ['6w', 300, 3000], ['10w', 500, 5000], ['trailer', 800, 8000]]);
     await call(L.tok, 'PUT', C, { required: false }, 403);
     const mine = await call(L.tok, 'GET', `${M}/mine`);
-    assert.deepEqual(mine.rates['10w'], { monthly: 500, yearly: 5000, regular: { monthly: 500, yearly: 5000 } }, 'ยังไม่ตั้งอัตรารถประจำ = เท่ารถทั่วไป');
+    assert.deepEqual(mine.rates['10w'], { monthly: 500, yearly: 5000, entry: 0, regular: { monthly: 500, yearly: 5000, entry: 0 } }, 'ยังไม่ตั้งอัตรารถประจำ = เท่ารถทั่วไป');
   });
 
   await t.test('แจ้งโอนรายคัน: ยอด = Σ อัตราตามประเภท × งวด → ปฏิเสธ → แจ้งใหม่ → ยืนยัน = ต่ออายุรายคัน', async () => {
@@ -175,7 +175,7 @@ test('ค่าสมาชิกผู้ขนส่ง: ปิดช่วง
     await call(L.tok, 'PUT', S, { rates: { '10w': base10 } }, 403);
     assert.equal((await call(ADMIN, 'PUT', S, { rates: { '10w': { ...base10, regular_monthly_fee: -1 } } }, 400)).field, 'regular_monthly_fee');
     const set = await call(ADMIN, 'PUT', S, { rates: { '10w': base10 } });
-    assert.deepEqual(set.rates.find((r) => r.wheel_class === '10w'), { wheel_class: '10w', ...base10 });
+    assert.deepEqual(set.rates.find((r) => r.wheel_class === '10w'), { wheel_class: '10w', ...base10, entry_fee: 0, regular_entry_fee: null });
     const R1 = await org('Logistics', 'ขนส่งสองแบบ'); const Q = await org('Cooperative', 'เจ้าของคิวตลาด');
     const reg = await veh(R1, `${tag}-ป1`, '10w'); const gen = await veh(R1, `${tag}-ท1`, '10w');
     const queue = async (o, name) => { const q = await call(o.tok, 'POST', '/queue-owner/queues', { name: `${name} ${tag}`, queue_type: 'general', province: 'ระนอง' }, 201); await call(ADMIN, 'POST', `/admin/truck-queues/queues/${q.queue_id}/approve`, {}); return q.queue_id; };

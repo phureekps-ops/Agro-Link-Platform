@@ -269,13 +269,15 @@ admin.get('/transport-network/fleet', wrap((req) => db(req, async (c) => {
   const key = type === 'vehicle' ? 'logistics.vehicle_key(r.license_plate, r.plate_province, r.carrier_vehicle_id)' : 'logistics.driver_key(r.license_no, r.full_name, r.driver_id)';
   const cols = type === 'vehicle'
     ? `r.carrier_vehicle_id AS id, r.license_plate, r.plate_province, r.vehicle_type, r.wheel_class, r.body_type, r.capacity_ton, r.gvw_tons, r.volume_cbm, r.is_refrigerated,
-       to_char(r.insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, to_char(r.registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on`
+       to_char(r.insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, to_char(r.registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, to_char(r.permit_expires_on, 'YYYY-MM-DD') AS permit_expires_on,
+       r.temp_min_c::float8 AS temp_min_c, r.temp_max_c::float8 AS temp_max_c`
     : `r.driver_id AS id, r.full_name, r.phone, r.license_no, r.license_class, to_char(r.license_expires_on, 'YYYY-MM-DD') AS license_expires_on`;
   const rows = (await c.query(
     `WITH r AS (SELECT ${cols}, r.org_id, o.org_name, r.status, r.review_status, r.review_note, r.reviewed_at, r.updated_at, ${key} AS key
                   FROM ${TABLES[type].table} r JOIN identity.organization o ON o.org_id = r.org_id)
-     SELECT r.*, (SELECT array_agg(DISTINCT x.org_name) FROM r x WHERE x.key = r.key AND x.org_id <> r.org_id AND x.status = 'active') AS also_in
-       FROM r WHERE ($1 = 'all' OR r.review_status = $1 OR ($1 = 'duplicate' AND r.status = 'active' AND EXISTS (SELECT 1 FROM r x WHERE x.key = r.key AND x.org_id <> r.org_id AND x.status = 'active')))
+     SELECT r.*, (SELECT array_agg(DISTINCT x.org_name) FROM r x WHERE x.key = r.key AND x.org_id <> r.org_id AND x.status = 'active') AS also_in,
+            (SELECT count(*)::int FROM r x WHERE x.key = r.key AND x.org_id = r.org_id AND x.id <> r.id AND x.status = 'active' AND r.status = 'active') AS same_org
+       FROM r WHERE ($1 = 'all' OR r.review_status = $1 OR ($1 = 'duplicate' AND r.status = 'active' AND EXISTS (SELECT 1 FROM r x WHERE x.key = r.key AND x.id <> r.id AND x.status = 'active')))
         AND ($2 = '' OR concat_ws(' ', r.org_name, ${type === 'vehicle' ? 'r.license_plate, r.plate_province' : 'r.full_name, r.phone'}) ILIKE '%' || replace(replace($2, '%', ''), '_', '\\_') || '%')
       ORDER BY (r.review_status = 'pending') DESC, r.updated_at DESC LIMIT 200`, [status, text],
   )).rows;
@@ -292,21 +294,29 @@ admin.post('/transport-network/fleet/:type/:id/decision', wrap((req) => db(req, 
   if (['rejected', 'suspended'].includes(a[0]) && !note) fail(400, 'reason_required');
   const row = (await c.query(`SELECT * FROM ${TABLES[type].table} WHERE ${TABLES[type].pk} = $1 FOR UPDATE`, [req.params.id])).rows[0] || fail(404, TABLES[type].missing);
   if (!a[1].includes(row.review_status)) fail(409, 'invalid_transition', { review_status: row.review_status });
+  // ทะเบียนนี้ผ่านตรวจกับบริษัทอื่นแล้ว: ผ่านซ้ำได้เมื่อทีมงานใส่เหตุผล (เช่น รถร่วมบริการ)
+  if (a[0] === 'verified' && type === 'vehicle' && (note || '').length < 3) {
+    const other = (await c.query(`SELECT o.org_name FROM logistics.carrier_vehicle x JOIN identity.organization o ON o.org_id = x.org_id WHERE x.carrier_vehicle_id <> $1 AND x.org_id <> $4 AND x.status = 'active' AND x.review_status = 'verified'
+        AND logistics.vehicle_key(x.license_plate, x.plate_province, x.carrier_vehicle_id) = logistics.vehicle_key($2, $3, $1) LIMIT 1`, [row.carrier_vehicle_id, row.license_plate, row.plate_province, row.org_id])).rows[0];
+    if (other) fail(409, 'plate_verified_elsewhere', { org_name: other.org_name });
+  }
   await setReview(c, type, row, a[0], note, req.subject.adminId ? `admin:${req.subject.adminId}` : 'platform');
   await logAccess(c, 'write', TABLES[type].table, req.params.id);
   return { ok: true, review_status: a[0] };
 }))));
 
+/** รถใช้งานที่ยังไม่กรอกวันหมดประกัน/ภาษี = จะรับงานไม่ได้ถ้าเปิดบังคับ */
+const undated = async (c) => (await c.query(`SELECT count(*)::int AS trucks, count(*) FILTER (WHERE insurance_expires_on IS NULL OR registration_expires_on IS NULL)::int AS undated FROM logistics.carrier_vehicle WHERE status = 'active' AND NOT procurement.is_demo_org(org_id)`)).rows[0];
 admin.get('/transport-network/settings', wrap((req) => db(req, async (c) => ({ ...(await FB.settings(c)),
-  ...(await c.query('SELECT updated_by, updated_at FROM logistics.transport_settings')).rows[0] }))));
+  ...(await c.query('SELECT updated_by, updated_at FROM logistics.transport_settings')).rows[0], ...(await undated(c)) }))));
 admin.put('/transport-network/settings', wrap((req) => db(req, async (c) => {
   const b = req.body || {};
   const int = (v, lo, hi, f) => { const x = Number(v); if (v === '' || v === null || v === undefined || !Number.isInteger(x) || x < lo || x > hi) fail(400, `invalid_${f}`); return x; };
   const r = (await c.query(
-    `UPDATE logistics.transport_settings SET load_minutes = $1, unload_minutes = $2, coop_default_hours = $3, require_verified = $4, updated_by = $5, updated_at = now()
-     RETURNING load_minutes, unload_minutes, coop_default_hours, require_verified, updated_by, updated_at`,
+    `UPDATE logistics.transport_settings SET load_minutes = $1, unload_minutes = $2, coop_default_hours = $3, require_verified = $4, updated_by = $5, updated_at = now(), require_doc_dates = COALESCE($6, require_doc_dates)
+     RETURNING load_minutes, unload_minutes, coop_default_hours, require_verified, require_doc_dates, updated_by, updated_at`,
     [int(b.load_minutes, 0, 720, 'load_minutes'), int(b.unload_minutes, 0, 720, 'unload_minutes'), int(b.coop_default_hours, 1, 72, 'coop_default_hours'), b.require_verified === true,
-      req.subject.adminId ? `admin:${req.subject.adminId}` : 'platform'],
+      req.subject.adminId ? `admin:${req.subject.adminId}` : 'platform', typeof b.require_doc_dates === 'boolean' ? b.require_doc_dates : null],
   )).rows[0];
   await logAccess(c, 'write', 'logistics.transport_settings', null);
   return r;

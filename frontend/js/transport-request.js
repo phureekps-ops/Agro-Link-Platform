@@ -14,7 +14,7 @@
   const ERR = { invalid_input: "ข้อมูลไม่ครบหรือไม่ถูกต้อง", no_pricing_rule: "ยังไม่มีราคาของรถประเภทนี้ในระยะทางนี้ — เลือกรถประเภทอื่น หรือติดต่อทีมงาน",
     invalid_coordinates: "พิกัดไม่ถูกต้อง — ปักหมุดบนแผนที่ หรือพิมพ์ ละติจูด, ลองจิจูด", cannot_cancel: "ยกเลิกไม่ได้ — ผู้ขนส่งรับสินค้าแล้ว",
     job_not_open: "งานนี้ไม่เปิดรับแล้ว", bid_not_found: "ไม่พบข้อเสนอนี้", not_delivered: "ผู้ขนส่งยังไม่ได้แจ้งส่งถึง", carrier_not_eligible: "ผู้ขนส่งรายนี้ไม่ผ่านการตรวจสอบแล้ว" };
-  const FIELD = { cargo_type: "ประเภทสินค้า", cargo_desc: "รายละเอียดสินค้า", weight_tons: "น้ำหนัก", temp_min_c: "อุณหภูมิ", vehicle_class: "ประเภทรถ",
+  const FIELD = { cargo_type: "ประเภทสินค้า", cargo_desc: "รายละเอียดสินค้า", weight_tons: "น้ำหนัก", volume_cbm: "ปริมาตรสินค้า (0.01–200 ลบ.ม.)", temp_min_c: "อุณหภูมิ", vehicle_class: "ประเภทรถ",
     "origin.address": "ที่อยู่ต้นทาง", "origin.province": "จังหวัดต้นทาง", "origin.lat": "พิกัดต้นทาง", "origin.contact_name": "ผู้ติดต่อต้นทาง",
     "origin.contact_phone": "เบอร์ผู้ติดต่อต้นทาง", "destination.address": "ที่อยู่ปลายทาง", "destination.province": "จังหวัดปลายทาง",
     "destination.lat": "พิกัดปลายทาง", "destination.receiver_name": "ชื่อผู้รับสินค้า", "destination.receiver_phone": "เบอร์ผู้รับสินค้า",
@@ -75,6 +75,7 @@
             <div class="field"><label>จำนวน (ไม่บังคับ)</label><input type="number" min="0" step="0.01" data-t="quantity" placeholder="เช่น 40"></div>
             <div class="field"><label>หน่วย</label><input data-t="quantity_unit" maxlength="30" placeholder="เช่น ลัง, กล่องโฟม, กระสอบ"></div>
             <div class="field"><label>น้ำหนักรวม (ตัน)</label><input type="number" min="0.01" max="60" step="0.01" data-t="weight_tons" placeholder="เช่น 1.2"></div>
+            <div class="field"><label>ปริมาตรรวม ลบ.ม. (ไม่บังคับ)</label><input type="number" min="0.01" max="200" step="0.01" data-t="volume_cbm" placeholder="กว้าง × ยาว × สูง เช่น 12"></div>
             <div class="field" data-t="temp_box"><label>อุณหภูมิที่ต้องรักษา (°C) ต่ำสุด–สูงสุด</label>
               <div style="display:flex; gap:8px;"><input type="number" step="0.5" data-t="temp_min_c" placeholder="0"><input type="number" step="0.5" data-t="temp_max_c" placeholder="4"></div></div>
           </div>
@@ -151,7 +152,7 @@
       return {
         rig: g, border: border ? border.read() : undefined, contract_id: deal ? deal.read() : undefined,
         cargo_type: val("cargo_type"), cargo_desc: val("cargo_desc"), quantity: val("quantity") || null, quantity_unit: val("quantity_unit") || null,
-        weight_tons: Number(val("weight_tons")), temp_min_c: cold && val("temp_min_c") !== "" ? Number(val("temp_min_c")) : null,
+        weight_tons: Number(val("weight_tons")), volume_cbm: val("volume_cbm") || null, temp_min_c: cold && val("temp_min_c") !== "" ? Number(val("temp_min_c")) : null,
         temp_max_c: cold && val("temp_max_c") !== "" ? Number(val("temp_max_c")) : null, vehicle_class: val("vehicle_class"),
         origin: { name: val("origin_name"), address: val("origin_address"), province: val("origin_province"), ...point("origin_pt"),
           contact_name: val("origin_contact_name"), contact_phone: val("origin_contact_phone") },
@@ -202,7 +203,7 @@
       return `<div class="item-card" data-job="${j.job_id}">
         <div class="row"><span class="title">${esc(j.job_no)} · ${esc(j.cargo_desc)}</span><span class="badge ${cls}">${esc(label)}</span></div>
         <div class="detail-line">${esc(j.origin.name || j.origin.province)} (${esc(j.origin.province)}) → ${esc(j.destination.name || j.destination.province)} (${esc(j.destination.province)})
-          · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน · ${esc(j.vehicle_name)}</div>
+          · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน${j.volume_cbm ? ` ${money(j.volume_cbm)} ลบ.ม.` : ""} · ${esc(j.vehicle_name)}</div>
         <div class="detail-line">รับสินค้า ${esc(j.pickup_date)}${j.pickup_time_from ? ` ${esc(j.pickup_time_from)}${j.pickup_time_to ? `–${esc(j.pickup_time_to)}` : ""}` : ""} ·
           ค่าขนส่ง <strong>${money(j.agreed_price || j.system_price)} บาท</strong> · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสด" : "โอน"})</div>
         ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong>${v ? ` · รถ ${esc(v.license_plate)}${v.plate_province ? ` ${esc(v.plate_province)}` : ""} (${esc(v.type_name || "")}${v.refrigerated ? " ตู้เย็น" : ""})` : " · รอผู้ขนส่งกำหนดรถ"}

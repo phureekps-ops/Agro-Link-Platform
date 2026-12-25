@@ -21,7 +21,7 @@ const FN = require('../lib/finance');
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
  *
  * ผู้เรียกรถ (เกษตรกร หรือ องค์กรทุกประเภท)
- *   POST /jobs                       { cargo_type, cargo_desc, quantity?, quantity_unit?, weight_tons, temp_min_c?, temp_max_c?, vehicle_class,
+ *   POST /jobs                       { cargo_type, cargo_desc, quantity?, quantity_unit?, weight_tons, volume_cbm?, temp_min_c?, temp_max_c?, vehicle_class,
  *                                      origin:{name?,address,province,lat,lng,contact_name,contact_phone}, destination:{name?,address,province,lat,lng,
  *                                      receiver_name,receiver_phone}, pickup_date, pickup_time_from?, pickup_time_to?, requirements?, surcharges?,
  *                                      payer: requester|receiver, payment_method: transfer|cash, pricing_mode: fixed|bidding, bid_hours? }
@@ -126,7 +126,7 @@ const isOpen = (j) => j.status === 'open' && (j.pricing_mode === 'fixed' || !j.b
 function base(j) {
   return {
     job_id: j.job_id, job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity),
-    quantity_unit: j.quantity_unit, weight_tons: n(j.weight_tons), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c),
+    quantity_unit: j.quantity_unit, weight_tons: n(j.weight_tons), volume_cbm: n(j.volume_cbm), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c),
     vehicle_class: j.vehicle_class, vehicle_name: FP.VEHICLE_TH[j.vehicle_class], origin_province: j.origin_province, dest_province: j.dest_province,
     pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
     payer: j.payer, payment_method: j.payment_method, pricing_mode: j.pricing_mode, bid_closes_at: j.bid_closes_at, regular_until: inFirst(j) ? j.bid_regular_until : null,
@@ -245,7 +245,7 @@ function driverView(j, ev) {
     : { name: j.dest_name, province: j.dest_province, ...(active ? { address: j.dest_address, lat: n(j.dest_lat), lng: n(j.dest_lng), contact_name: j.receiver_name, contact_phone: j.receiver_phone } : {}) });
   return {
     job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity), quantity_unit: j.quantity_unit,
-    weight_tons: n(j.weight_tons), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c), vehicle_class: j.vehicle_class,
+    weight_tons: n(j.weight_tons), volume_cbm: n(j.volume_cbm), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c), vehicle_class: j.vehicle_class,
     vehicle_name: FP.VEHICLE_TH[j.vehicle_class], reefer: /_reefer$/.test(j.vehicle_class) || j.temp_min_c !== null,
     pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
     distance_km: n(j.distance_km), carrier_name: j.carrier_name,
@@ -348,6 +348,8 @@ function parseJob(b) {
   const tmin = b.temp_min_c === undefined || b.temp_min_c === null || b.temp_min_c === '' ? null : Number(b.temp_min_c);
   const tmax = b.temp_max_c === undefined || b.temp_max_c === null || b.temp_max_c === '' ? null : Number(b.temp_max_c);
   if ((tmin === null) !== (tmax === null) || (tmin !== null && (!Number.isFinite(tmin) || !Number.isFinite(tmax) || tmin > tmax || tmin < -40 || tmax > 40))) bad('temp_min_c');
+  const vol = str(b.volume_cbm) === '' ? null : Number(b.volume_cbm);
+  if (vol !== null && !(vol >= 0.01 && vol <= 200)) bad('volume_cbm');
   const vc = str(b.vehicle_class);
   if (!FP.VEHICLE_CLASSES.includes(vc)) bad('vehicle_class');
   const o = cleanPlace(b.origin, 'origin');
@@ -367,7 +369,7 @@ function parseJob(b) {
   if (!['fixed', 'bidding'].includes(mode)) bad('pricing_mode');
   const bidHours = mode === 'bidding' ? Number(b.bid_hours || 24) : null;
   if (mode === 'bidding' && !(bidHours >= 1 && bidHours <= 168)) bad('bid_hours');
-  return { cargoType, cargoDesc, weight, qty, unit, tmin, tmax, vc, o, d, day, tf, tt, reqs, payer, method, mode, bidHours, surcharges: b.surcharges, contractId: str(b.contract_id) };
+  return { cargoType, cargoDesc, weight, volume: vol === null ? null : Math.round(vol * 100) / 100, qty, unit, tmin, tmax, vc, o, d, day, tf, tt, reqs, payer, method, mode, bidHours, surcharges: b.surcharges, contractId: str(b.contract_id) };
 }
 /** บันทึกงานเรียกรถ (อยู่ในธุรกรรมของผู้เรียก) · source = { type: 'marketplace', ref } เมื่อมาจากคำสั่งซื้อ */
 async function insertJob(c, me, p, source = null) {
@@ -386,15 +388,15 @@ async function insertJob(c, me, p, source = null) {
        temp_min_c, temp_max_c, vehicle_class, origin_name, origin_address, origin_province, origin_lat, origin_lng, origin_contact_name,
        origin_contact_phone, dest_name, dest_address, dest_province, dest_lat, dest_lng, receiver_name, receiver_phone, pickup_date,
        pickup_time_from, pickup_time_to, requirements, payer, payment_method, pricing_mode, bid_closes_at, distance_km, duration_min,
-       distance_source, quote, system_price, track_token, source_type, source_ref, contract_id, pay_days)
+       distance_source, quote, system_price, track_token, source_type, source_ref, contract_id, pay_days, volume_cbm)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
              $27, $28, $29, $30, $31, $32, CASE WHEN $33::numeric IS NULL THEN NULL ELSE now() + make_interval(hours => $33::int) END,
-             $34, $35, $36, $37, $38, $39, $40, $41, $42, $43)
+             $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44)
      RETURNING job_id, job_no, track_token`,
     [no, me.type, me.id, cargoType, cargoDesc, qty, unit, weight, tmin, tmax, vc, o.name, o.address, o.province, o.lat, o.lng, o.person,
       o.phone, d.name, d.address, d.province, d.lat, d.lng, d.person, d.phone, day, tf, tt, reqs || null, payer, method, mode, bidHours,
       road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token,
-      source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays],
+      source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays, p.volume ?? null],
   )).rows[0];
   if (me.hook) await me.hook(c, { ...j, price: q.freight_price, estimate: road.source === 'estimate' });   // คู่ค้า API: เลขอ้างอิงและใบเสนอราคาในธุรกรรมเดียวกัน (ช่วง 10)
   await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
@@ -471,7 +473,7 @@ router.post('/jobs/merge/check', route(async (req) => db(req, (c) => txn(c, asyn
 router.post('/jobs/merge', route(async (req) => db(req, (c) => txn(c, async () => {
   const { me, b, jobs, vc, tf, pv, saving } = await mergeSet(c, req); MS.need(pv);
   const reqs = [...new Set(jobs.map((j) => str(j.requirements)).filter(Boolean))].join(' · ').slice(0, 500);
-  const j = await insertJob(c, me, MS.attach(parseJob(MS.jobBody(pv, { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, requirements: reqs, payer: 'requester', payment_method: str(b.payment_method) || jobs[0].payment_method, pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours })), pv));
+  const j = await insertJob(c, me, MS.attach(parseJob(MS.jobBody(pv, { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, requirements: reqs, volume_cbm: jobs.every((j) => j.volume_cbm !== null) ? jobs.reduce((t, j) => t + Number(j.volume_cbm), 0) : null, payer: 'requester', payment_method: str(b.payment_method) || jobs[0].payment_method, pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours })), pv));
   for (const o of jobs) {
     await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', merged_into = $2, cancel_reason = $3, cancelled_at = now(), cancelled_by = $4, updated_at = now() WHERE job_id = $1`, [o.job_id, j.job_id, `รวมเข้าเที่ยว ${j.job_no}`, me.actor]); // eslint-disable-line no-await-in-loop
     await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [o.job_id]); // eslint-disable-line no-await-in-loop
@@ -838,8 +840,8 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
   const rigged = await RG.beforeAssign(c, j, v, plan, body, { role: 'carrier', org: me, actor });
   await FB.useReservation(c, { me, body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor });
   const warn = await FB.assertAssignable(c, { me, vehicle: v, driver: d, plan, kind: 'transport_job', id: j.job_id });
-  if (Number(v.capacity_ton) > 0 && Number(j.weight_tons) > Number(v.capacity_ton)) warn.push({ code: 'overweight', capacity_ton: Number(v.capacity_ton), weight_tons: Number(j.weight_tons) });
-  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated && v.body_type !== 'tractor') warn.push({ code: 'not_refrigerated' });
+  // ก่อนรับสินค้า: รถที่ใส่ของไม่ได้จัดไม่ได้ · เปลี่ยนรถระหว่างทางของบนรถอาจเหลือบางส่วนแล้ว = เตือน
+  const no = FB.unfit(j, v); if (no.length && ['open', 'assigned'].includes(j.status)) fail(409, no[0].code, { ...no[0], errors: no }); warn.push(...no);
   const vehicle = { license_plate: v.license_plate, plate_province: v.plate_province || null, wheel_class: v.wheel_class || null,
     type_name: { Truck: 'รถบรรทุก', Trailer: 'รถพ่วง', Pickup: 'รถกระบะ', Other: 'อื่น ๆ' }[v.vehicle_type] || v.vehicle_type,
     capacity_ton: n(v.capacity_ton), refrigerated: Boolean(v.is_refrigerated) };

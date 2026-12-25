@@ -8,7 +8,7 @@ const { fail, str, needUuid, wrap, txn } = require('../lib/logisticsCommon');
 /**
  * รถประจำ / รถทั่วไป (db/grant_truck_tier_tq1.sql) · mount ที่ /admin
  *   GET /admin/truck-tiers                    อัตราที่ใช้อยู่ทั้งหมด + จำนวนรถแต่ละแบบ + อัตราเฉพาะที่มาก่อน
- *   PUT /admin/truck-tiers/settings           { bid_regular_minutes, fee: { regular, general } (ว่าง = ใช้อัตรากลาง), rates: { pickup|6w|10w|trailer: { monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee } },
+ *   PUT /admin/truck-tiers/settings           { bid_regular_minutes, fee: { regular, general } (ว่าง = ใช้อัตรากลาง), rates: { pickup|6w|10w|trailer: { monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee, entry_fee?, regular_entry_fee? } },
  *                                               share: { fee, member } (ร้อยละให้เจ้าของคิว) }   ส่งเฉพาะส่วนที่แก้ได้
  *   GET /admin/truck-tiers/vehicles?q=&tier=  รายชื่อรถ + เหตุผลที่เป็นรถประจำ
  *   PUT /admin/truck-tiers/vehicles/:id       { tier: auto|regular|general, reason }
@@ -30,12 +30,12 @@ const num = (v, field, max, { empty = false } = {}) => {
 async function read(c) {
   const rows = (await c.query(`SELECT truck_tier, fee_percent::float8 AS p FROM procurement.transport_fee_rule WHERE ${COMMON} AND effective_from <= ${TODAY} ORDER BY created_at DESC`)).rows;
   const of = (t) => { const r = rows.find((x) => x.truck_tier === t); return r ? r.p : null; };
-  const m = (await c.query('SELECT required, grace_days FROM procurement.carrier_membership_config WHERE id')).rows[0];
+  const m = (await c.query(`SELECT required, grace_days, entry_required, to_char(entry_from, 'YYYY-MM-DD') AS entry_from FROM procurement.carrier_membership_config WHERE id`)).rows[0];
   const share = (await c.query(`SELECT kind, percent::float8 AS p FROM logistics.share_rule WHERE active AND target_id IS NULL AND kind IN ('queue', 'member')`)).rows; const sh = (k) => (share.find((x) => x.kind === k) || { p: 0 }).p;
   return {
     bid_regular_minutes: (await c.query('SELECT bid_regular_minutes AS m FROM logistics.transport_settings')).rows[0].m,
     fee: { common: of('all'), regular: of('regular'), general: of('general') },
-    rates: (await c.query(`SELECT wheel_class, monthly_fee::float8 AS monthly_fee, yearly_fee::float8 AS yearly_fee, regular_monthly_fee::float8 AS regular_monthly_fee, regular_yearly_fee::float8 AS regular_yearly_fee
+    rates: (await c.query(`SELECT wheel_class, monthly_fee::float8 AS monthly_fee, yearly_fee::float8 AS yearly_fee, regular_monthly_fee::float8 AS regular_monthly_fee, regular_yearly_fee::float8 AS regular_yearly_fee, entry_fee::float8 AS entry_fee, regular_entry_fee::float8 AS regular_entry_fee
                              FROM procurement.carrier_membership_rate ORDER BY array_position(ARRAY['pickup','6w','10w','trailer'], wheel_class)`)).rows,
     membership: m, share: { fee: sh('queue'), member: sh('member') },
     counts: (await c.query(`SELECT count(*) FILTER (WHERE t = 'regular')::int AS regular, count(*) FILTER (WHERE t = 'general')::int AS general, count(*) FILTER (WHERE s)::int AS manual
@@ -75,8 +75,11 @@ admin.put('/truck-tiers/settings', wrap((req) => db(req, (c) => txn(c, async () 
       const v = [num(r.monthly_fee, 'monthly_fee', 1e7), num(r.yearly_fee, 'yearly_fee', 1e7), num(r.regular_monthly_fee, 'regular_monthly_fee', 1e7, { empty: true }), num(r.regular_yearly_fee, 'regular_yearly_fee', 1e7, { empty: true })];
       // eslint-disable-next-line no-await-in-loop
       await c.query('UPDATE procurement.carrier_membership_rate SET monthly_fee = $2, yearly_fee = $3, regular_monthly_fee = $4, regular_yearly_fee = $5, updated_at = now() WHERE wheel_class = $1', [k, ...v]);
+      // eslint-disable-next-line no-await-in-loop
+      if (r.entry_fee !== undefined) await c.query('UPDATE procurement.carrier_membership_rate SET entry_fee = $2, regular_entry_fee = $3 WHERE wheel_class = $1', [k, num(r.entry_fee, 'entry_fee', 1e7), num(r.regular_entry_fee, 'regular_entry_fee', 1e7, { empty: true })]);
     }
     if ((await c.query(`SELECT 1 FROM procurement.carrier_membership_config WHERE id AND required AND NOT EXISTS (SELECT 1 FROM procurement.carrier_membership_rate WHERE GREATEST(monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee) > 0)`)).rowCount) fail(400, 'membership_fee_required');
+    if ((await c.query(`SELECT 1 FROM procurement.carrier_membership_config WHERE id AND entry_required AND NOT EXISTS (SELECT 1 FROM procurement.carrier_membership_rate WHERE GREATEST(entry_fee, regular_entry_fee) > 0)`)).rowCount) fail(400, 'entry_fee_required');
   }
   if (b.share !== undefined) {
     for (const [k, kind] of [['fee', 'queue'], ['member', 'member']]) {

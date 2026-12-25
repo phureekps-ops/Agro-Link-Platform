@@ -124,8 +124,9 @@ async function facts(c, j, plan, list) {
   const reserve = list.map((x) => x.reservation_id).filter(Boolean);
   const rows = (await c.query(
     `WITH v AS (SELECT v.*, logistics.vehicle_key(v.license_plate, v.plate_province, v.carrier_vehicle_id) AS key FROM logistics.carrier_vehicle v WHERE v.carrier_vehicle_id = ANY($1::uuid[]))
-     SELECT v.carrier_vehicle_id, v.org_id, v.key, v.license_plate, v.plate_province, v.wheel_class, v.body_type, v.capacity_ton::float8 AS capacity_ton, v.is_refrigerated, v.status, v.review_status, o.org_name,
-            (v.insurance_expires_on < $4::date) AS insurance_expired, (v.registration_expires_on < $4::date) AS registration_expired,
+     SELECT v.carrier_vehicle_id, v.org_id, v.key, v.license_plate, v.plate_province, v.wheel_class, v.body_type, v.capacity_ton::float8 AS capacity_ton, v.is_refrigerated, v.volume_cbm::float8 AS volume_cbm, v.temp_min_c::float8 AS temp_min_c, v.temp_max_c::float8 AS temp_max_c, v.status, v.review_status, o.org_name,
+            (v.insurance_expires_on < $4::date) AS insurance_expired, (v.registration_expires_on < $4::date) AS registration_expired, (v.permit_expires_on < $4::date) AS permit_expired,
+            (SELECT s.require_doc_dates FROM logistics.transport_settings s) AND (v.insurance_expires_on IS NULL OR v.registration_expires_on IS NULL) AS dates_missing,
             procurement.transport_member_status(v.org_id) AS member, procurement.transport_fee_blocked(v.org_id) AS fee_blocked, procurement.vehicle_membership_ok(v.carrier_vehicle_id) AS vehicle_paid,
             (procurement.is_demo_org(v.org_id) = procurement.is_demo_org($5)) AS same_world, (SELECT require_verified FROM logistics.transport_settings) AS require_verified,
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz, $3::timestamptz)
@@ -162,10 +163,11 @@ function blocked(j, x, v) {
   if (!v.wheel_class) return 'class_unknown';
   if (CLASS_RANK[v.wheel_class] < CLASS_RANK[base(j.vehicle_class)]) return 'class_too_small';
   if (!(v.capacity_ton > 0)) return 'capacity_unknown';
-  if (Number(j.weight_tons) > v.capacity_ton) return 'over_capacity';
-  if (/_reefer$/.test(j.vehicle_class) && !v.is_refrigerated && !j.rig_need) return 'not_refrigerated';   // งานหัวลาก: ความเย็นอยู่ที่หาง/ตู้
+  const no = FB.unfit(j, v); if (no.length) return no[0].code;   // น้ำหนัก ความเย็น ปริมาตร ช่วงอุณหภูมิ
   if (v.insurance_expired) return 'insurance_expired';
   if (v.registration_expired) return 'registration_expired';
+  if (v.permit_expired) return 'permit_expired';
+  if (v.dates_missing) return 'dates_missing';
   if (v.busy) return 'busy';
   return null;
 }
@@ -484,6 +486,7 @@ function startJob() {
     if ((await c.query(`SELECT to_regclass('logistics.return_task') IS NOT NULL AS ok`)).rows[0].ok) await require('./rig').scan(c); // eslint-disable-line global-require
     await require('./workNotify').flush(c); // eslint-disable-line global-require
   }), { firstDelayMs: 20e3 });
+  require('./fleetExpiry').startJob(); // eslint-disable-line global-require
 }
 
 module.exports = { RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };

@@ -14,7 +14,7 @@
   const BODY = { open: "กระบะเปิด", cage: "รถคอก", box: "ตู้ทึบ", reefer: "ตู้เย็น", flatbed: "พื้นเรียบ", tank: "ถังของเหลว", dump: "ดัมพ์", container: "หางบรรทุกตู้", tractor: "หัวลาก", other: "อื่น ๆ" };
   const WHEEL = { pickup: "กระบะ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "พ่วง/เทรลเลอร์" };
   const ERR = { reason_required: "กรอกเหตุผล", invalid_period: "ช่วงวันที่ไม่ถูกต้อง", invalid_transition: "สถานะเปลี่ยนไปแล้ว — โหลดใหม่", invalid_load_minutes: "เวลาขึ้นสินค้า 0–720 นาที", invalid_unload_minutes: "เวลาลงสินค้า 0–720 นาที", invalid_coop_default_hours: "เวลาเที่ยวรถสหกรณ์ 1–72 ชั่วโมง" };
-  const errText = (e) => ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ";
+  const errText = (e) => (e && e.body && e.body.error === "plate_verified_elsewhere" ? `ทะเบียนนี้ผ่านตรวจกับ ${e.body.org_name} แล้ว — ถ้าใช้รถร่วมกันจริง ใส่เหตุผลแล้วกดผ่านอีกครั้ง` : "") || ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ";
   const badge = (m, s) => { const [l, c] = m[s] || [s, ""]; return `<span class="badge ${c}">${esc(l)}</span>`; };
   const day = (n) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
   const table = (h, rows) => `<div class="table-wrap"><table class="data-table"><thead><tr>${h.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -60,13 +60,14 @@
       .filter((a) => a[3].includes(r.review_status)).map(([k, l, c]) => `<button type="button" class="btn ${c} btn-sm" data-to-act="${k}" data-id="${esc(r.id)}">${l}</button>`).join(" ");
     return `${tabs()}<form id="toFleet" class="action-row" style="flex-wrap:wrap; margin-bottom:12px;">
         <select name="type" aria-label="ประเภท" style="max-width:130px;"><option value="vehicle">รถ</option><option value="driver"${R.type === "driver" ? " selected" : ""}>คนขับ</option></select>
-        <select name="status" aria-label="สถานะ" style="max-width:220px;">${[...Object.entries(REVIEW).map(([k, [l]]) => [k, l]), ["duplicate", "ขึ้นทะเบียนไว้หลายบริษัท"], ["all", "ทั้งหมด"]].map(([k, l]) => `<option value="${k}"${R.status === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <select name="status" aria-label="สถานะ" style="max-width:220px;">${[...Object.entries(REVIEW).map(([k, [l]]) => [k, l]), ["duplicate", "ทะเบียนซ้ำ"], ["all", "ทั้งหมด"]].map(([k, l]) => `<option value="${k}"${R.status === k ? " selected" : ""}>${l}</option>`).join("")}</select>
         <input name="q" aria-label="ค้นหา" value="${esc(R.q)}" placeholder="ทะเบียน ชื่อ หรือบริษัท" style="max-width:220px;"><button class="btn btn-primary btn-sm" style="width:auto;">ค้นหา</button></form>
       ${d.rows.length ? d.rows.map((r) => `<div class="item-card"><div class="row"><span class="title">${esc(r.license_plate || r.full_name)}${r.plate_province ? ` ${esc(r.plate_province)}` : ""}</span>${badge(REVIEW, r.review_status)}</div>
         <div class="detail-line">${esc(r.org_name)}${r.status === "inactive" ? " · ปิดใช้งาน" : ""}</div>
-        ${R.type === "vehicle" ? `<div class="detail-line">${esc(WHEEL[r.wheel_class] || "ไม่ระบุขนาด")}${r.body_type ? ` · ${esc(BODY[r.body_type])}` : ""}${r.is_refrigerated ? " · ตู้เย็น" : ""}${r.capacity_ton ? ` · บรรทุก ${num(r.capacity_ton)} ตัน` : ""}${r.volume_cbm ? ` · ${num(r.volume_cbm)} ลบ.ม.` : ""}</div>
-          <div class="detail-line">${exp("ประกันถึง", r.insurance_expires_on)} · ${exp("ภาษี/ทะเบียนถึง", r.registration_expires_on)}</div>` : `<div class="detail-line">โทร ${esc(r.phone)} · ใบขับขี่ ${esc(r.license_no)} ${esc(r.license_class || "")} · ${exp("หมดอายุ", r.license_expires_on)}</div>`}
+        ${R.type === "vehicle" ? `<div class="detail-line">${esc(WHEEL[r.wheel_class] || "ไม่ระบุขนาด")}${r.body_type ? ` · ${esc(BODY[r.body_type])}` : ""}${r.is_refrigerated ? ` · ตู้เย็น${r.temp_min_c != null ? ` ${r.temp_min_c} ถึง ${r.temp_max_c}°C` : ""}` : ""}${r.capacity_ton ? ` · บรรทุก ${num(r.capacity_ton)} ตัน` : ""}${r.volume_cbm ? ` · ${num(r.volume_cbm)} ลบ.ม.` : ""}</div>
+          <div class="detail-line">${exp("ประกันถึง", r.insurance_expires_on)} · ${exp("ภาษี/ทะเบียนถึง", r.registration_expires_on)}${r.permit_expires_on ? ` · ${exp("ใบอนุญาตขนส่งถึง", r.permit_expires_on)}` : ""}</div>` : `<div class="detail-line">โทร ${esc(r.phone)} · ใบขับขี่ ${esc(r.license_no)} ${esc(r.license_class || "")} · ${exp("หมดอายุ", r.license_expires_on)}</div>`}
         ${(r.also_in || []).length ? `<div class="detail-line" style="color:#b54708;">⚠ ขึ้นทะเบียนไว้กับ ${r.also_in.map(esc).join(", ")} ด้วย — ระบบใช้ปฏิทินจองเดียวกัน</div>` : ""}
+        ${r.same_org ? '<div class="detail-line" style="color:#b42318;">⚠ บริษัทนี้ใส่ทะเบียนเดียวกันไว้มากกว่า 1 รายการ — ให้ผู้ขนส่งปิดใช้งานรายการที่ซ้ำ</div>' : ""}
         <div class="detail-line">เอกสาร: ${r.documents.length ? r.documents.map((x) => `<button type="button" class="btn btn-ghost btn-sm" data-to-file="${esc(x.file_id)}">${esc(DOC[x.doc_type])}</button>`).join(" ") : '<span class="muted">ไม่มี</span>'}</div>
         ${r.review_note ? `<div class="detail-line muted">หมายเหตุ: ${esc(r.review_note)}</div>` : ""}
         <div class="action-row" style="flex-wrap:wrap;"><input data-to-note="${esc(r.id)}" aria-label="เหตุผล" maxlength="300" placeholder="เหตุผล (จำเป็นเมื่อไม่ผ่านหรือระงับ)" style="max-width:300px;">${act(r)}</div></div>`).join("") : '<div class="empty-state">ไม่มีรายการ</div>'}`;
@@ -76,6 +77,7 @@
     const f = (n, l, v, lo, hi) => `<div class="field"><label for="to_${n}">${l}</label><input type="number" id="to_${n}" name="${n}" min="${lo}" max="${hi}" step="1" value="${v}"></div>`;
     return `${tabs()}<form id="toSettings" class="panel"><div class="form-grid">${f("load_minutes", "เผื่อเวลาขึ้นสินค้า (นาที)", s.load_minutes, 0, 720)}${f("unload_minutes", "เผื่อเวลาลงสินค้า (นาที)", s.unload_minutes, 0, 720)}${f("coop_default_hours", "เวลาต่อเที่ยวรถสหกรณ์ที่ไม่ระบุเวลาจบ (ชั่วโมง)", s.coop_default_hours, 1, 72)}</div>
       <label style="display:flex; gap:8px; align-items:flex-start; font-weight:400; margin:8px 0;"><input type="checkbox" name="require_verified" ${s.require_verified ? "checked" : ""} style="width:auto; margin-top:3px;"> <span>ต้องผ่านการตรวจเอกสารก่อนจึงจัดรถ/คนขับให้งานได้<br><span class="muted" style="font-size:12.5px;">เปิดเมื่อตรวจรถเดิมครบแล้ว — รถที่ยังไม่ผ่านตรวจ หรือประกัน/ภาษีหมดอายุ จะรับงานไม่ได้ทันที</span></span></label>
+      <label style="display:flex; gap:8px; align-items:flex-start; font-weight:400; margin:8px 0;"><input type="checkbox" name="require_doc_dates" ${s.require_doc_dates ? "checked" : ""} style="width:auto; margin-top:3px;"> <span>รถต้องกรอกวันหมดประกันและวันหมดภาษีก่อนรับงาน<br><span class="muted" style="font-size:12.5px;">ตอนนี้ยังไม่กรอก ${num(s.undated)} จาก ${num(s.trucks)} คัน — เปิดแล้วรถเหล่านี้รับงานใหม่ไม่ได้จนกว่าจะกรอก</span></span></label>
       <button class="btn btn-primary btn-sm" style="width:auto;">บันทึก</button> <span class="muted" style="font-size:12.5px;">เวลาที่เผื่อใช้เป็นค่าประมาณเมื่อผู้ขนส่งไม่ระบุเวลาเอง · มีผลกับงานที่จัดรถใหม่</span></form>`;
   }
   el.addEventListener("click", async (e) => {
@@ -98,7 +100,7 @@
     if (e.target.id === "toFilter") { Object.keys(W).forEach((k) => { W[k] = String(f.get(k) || "").trim(); }); load(); }
     if (e.target.id === "toFleet") { Object.keys(R).forEach((k) => { R[k] = String(f.get(k) || "").trim(); }); load(); }
     if (e.target.id === "toSettings") {
-      try { await AgroLinkAdminAPI.put("/admin/transport-network/settings", { load_minutes: f.get("load_minutes"), unload_minutes: f.get("unload_minutes"), coop_default_hours: f.get("coop_default_hours"), require_verified: f.get("require_verified") === "on" }); toast("บันทึกค่าตั้งแล้ว"); load(); } catch (err) { toast(errText(err), true); }
+      try { await AgroLinkAdminAPI.put("/admin/transport-network/settings", { load_minutes: f.get("load_minutes"), unload_minutes: f.get("unload_minutes"), coop_default_hours: f.get("coop_default_hours"), require_verified: f.get("require_verified") === "on", require_doc_dates: f.get("require_doc_dates") === "on" }); toast("บันทึกค่าตั้งแล้ว"); load(); } catch (err) { toast(errText(err), true); }
     }
   });
   document.querySelectorAll('[data-page="transport-overview"]').forEach((b) => b.addEventListener("click", load));

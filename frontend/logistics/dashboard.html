@@ -272,6 +272,10 @@
       <div class="field">
         <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400; margin-top:22px;"><input type="checkbox" id="vehicleReeferInput" style="width:auto; margin:0;" /> รถตู้เย็น/ควบคุมอุณหภูมิ</label>
       </div>
+      <div class="field" id="vehicleTempField" style="display:none;">
+        <label for="vehicleTempMinInput">อุณหภูมิที่ตู้ทำได้ (°C) ต่ำสุด–สูงสุด</label>
+        <div style="display:flex; gap:8px;"><input type="number" id="vehicleTempMinInput" min="-40" max="40" step="0.5" placeholder="-20" /><input type="number" id="vehicleTempMaxInput" aria-label="อุณหภูมิสูงสุดที่ตู้ทำได้" min="-40" max="40" step="0.5" placeholder="10" /></div>
+      </div>
       <div class="field">
         <label for="vehicleProvinceInput">จังหวัดของทะเบียน</label>
         <input type="text" id="vehicleProvinceInput" maxlength="100" placeholder="เช่น ขอนแก่น" />
@@ -283,6 +287,10 @@
       <div class="field">
         <label for="vehicleRegExpInput">ภาษี/ทะเบียนรถหมดอายุ</label>
         <input type="date" id="vehicleRegExpInput" />
+      </div>
+      <div class="field">
+        <label for="vehiclePermitInput">ใบอนุญาตขนส่งหมดอายุ (ถ้ามี)</label>
+        <input type="date" id="vehiclePermitInput" />
       </div>
       <div class="field">
         <label for="vehicleBodySelect">ลักษณะตัวถัง</label>
@@ -309,6 +317,7 @@
       <button type="button" class="btn btn-primary btn-sm" id="vehicleAddBtn" style="max-width:220px;">เพิ่มรถ</button>
       <button type="button" class="btn btn-ghost btn-sm" id="vehicleCancelEditBtn" style="display:none;">ยกเลิกการแก้ไข</button>
     </div>
+    <div id="vehicleExpiryNotice"></div>
     <div id="vehicleListSection" class="card-list">
       <div class="loading-line">กำลังโหลดทะเบียนรถ…</div>
     </div>

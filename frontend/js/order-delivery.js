@@ -22,7 +22,7 @@
     no_pricing_rule: "ยังไม่มีตารางราคาสำหรับประเภทรถนี้ — เลือกประเภทรถอื่น", order_closed: "คำสั่งซื้อปิดแล้ว", not_seller_delivery: "คำสั่งซื้อนี้ไม่ได้ให้ผู้ขายจัดส่ง",
   };
   const FIELD = { address: "ที่อยู่", province: "จังหวัด", lat: "ตำแหน่งบนแผนที่ (ปักหมุด)", contact_name: "ชื่อผู้รับ/ผู้ติดต่อ", contact_phone: "เบอร์โทร (9–12 หลัก)",
-    shipping_fee: "ค่าส่ง", weight_tons: "น้ำหนัก (ตัน)", pickup_date: "วันรับสินค้า (วันนี้หรือหลังจากนี้)", vehicle_class: "ประเภทรถ", temp_min_c: "ช่วงอุณหภูมิ",
+    shipping_fee: "ค่าส่ง", weight_tons: "น้ำหนัก (ตัน)", volume_cbm: "ปริมาตร (0.01–200 ลบ.ม.)", pickup_date: "วันรับสินค้า (วันนี้หรือหลังจากนี้)", vehicle_class: "ประเภทรถ", temp_min_c: "ช่วงอุณหภูมิ",
     pickup_time_from: "ช่วงเวลารับสินค้า", note: "หมายเหตุ (ไม่เกิน 300 ตัวอักษร)", mode: "วิธีจัดส่ง" };
   function errText(err) {
     const b = (err && err.body) || {};
@@ -199,6 +199,7 @@
       <div class="form-grid">
         <div class="field"><label>ประเภทรถ</label><select data-odf="vehicle_class">${vcs.map((v) => `<option value="${v.code}" ${(reefer ? v.code === "pickup_reefer" : v.code === "pickup") ? "selected" : ""}>${esc(v.name_th)}</option>`).join("") || '<option value="">ยังไม่มีตารางราคา</option>'}</select></div>
         <div class="field"><label>น้ำหนักรวม (ตัน)</label><input type="number" step="0.01" min="0.01" data-odf="weight_tons" placeholder="เช่น 0.5"></div>
+        <div class="field"><label>ปริมาตรรวม ลบ.ม. (ไม่บังคับ)</label><input type="number" step="0.01" min="0.01" max="200" data-odf="volume_cbm" placeholder="เช่น 3"></div>
         <div class="field"><label>วันรับสินค้า</label><input type="date" data-odf="pickup_date" value="${tomorrow()}" min="${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}"></div>
         <div class="field"><label>ช่วงเวลารับ (ไม่บังคับ)</label><div style="display:flex; gap:4px;"><input type="time" data-odf="pickup_time_from"><input type="time" data-odf="pickup_time_to"></div></div>
         <div class="field"><label>หาผู้ขนส่ง</label><select data-odf="pricing_mode"><option value="fixed">ราคาระบบ (รายแรกที่กดรับ)</option><option value="bidding">เปิดให้เสนอราคา</option></select></div>
@@ -221,6 +222,7 @@
     if (q("pickup_time_from")) body.pickup_time_from = q("pickup_time_from");
     if (q("pickup_time_to")) body.pickup_time_to = q("pickup_time_to");
     if (/_reefer$/.test(vc) && q("temp_min_c") !== "" && q("temp_max_c") !== "") { body.temp_min_c = Number(q("temp_min_c")); body.temp_max_c = Number(q("temp_max_c")); }
+    if (q("volume_cbm")) body.volume_cbm = Number(q("volume_cbm"));
     if (q("requirements")) body.requirements = q("requirements");
     return body;
   }

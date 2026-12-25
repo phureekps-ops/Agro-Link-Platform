@@ -7,25 +7,25 @@
   const WHEEL = { pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
   const TIER = { regular: ["รถประจำ", "status-approved"], general: ["รถทั่วไป", "status-pending"] };
   const JOB = { all: "ทุกประเภทงาน", direct: "เรียกรถทั่วไป", multi_stop: "หลายจุดรับ-ส่ง", cross_border: "งานข้ามแดน", heavy: "รถหัวลาก", procurement: "ระบบจัดซื้อ", group_buy: "รวมออเดอร์" };
-  const FIELD = { bid_regular_minutes: "เวลาที่รถประจำเสนอก่อน (0–1440 นาที จำนวนเต็ม)", fee_regular: "ค่าบริหารรถประจำ (0–20%)", fee_general: "ค่าบริหารรถทั่วไป (0–20%)", monthly_fee: "ค่าสมาชิกรถทั่วไปรายเดือน", yearly_fee: "ค่าสมาชิกรถทั่วไปรายปี", regular_monthly_fee: "ค่าสมาชิกรถประจำรายเดือน", regular_yearly_fee: "ค่าสมาชิกรถประจำรายปี", share_fee: "ส่วนแบ่งค่าบริหาร (0–100%)", share_member: "ส่วนแบ่งค่าสมาชิก (0–100%)" };
-  const errText = (e) => { const b = (e && e.body) || {}; if (b.field) return `ค่าไม่ถูกต้อง: ${FIELD[b.field] || b.field}`; return { membership_fee_required: "เปิดบังคับเก็บค่าสมาชิกอยู่ ต้องมีอัตราอย่างน้อย 1 ช่อง", reason_required: "ใส่เหตุผลอย่างน้อย 3 ตัวอักษร", duty_required: "บัญชีนี้ไม่มีหน้าที่แก้อัตราเงิน", forbidden: "บัญชีนี้ไม่มีหน้าที่แก้อัตราเงิน" }[b.error] || (e && e.message) || "ไม่สำเร็จ"; };
+  const FIELD = { bid_regular_minutes: "เวลาที่รถประจำเสนอก่อน (0–1440 นาที จำนวนเต็ม)", fee_regular: "ค่าบริหารรถประจำ (0–20%)", fee_general: "ค่าบริหารรถทั่วไป (0–20%)", monthly_fee: "ค่าสมาชิกรถทั่วไปรายเดือน", yearly_fee: "ค่าสมาชิกรถทั่วไปรายปี", regular_monthly_fee: "ค่าสมาชิกรถประจำรายเดือน", regular_yearly_fee: "ค่าสมาชิกรถประจำรายปี", entry_fee: "ค่าแรกเข้ารถทั่วไป", regular_entry_fee: "ค่าแรกเข้ารถประจำ", share_fee: "ส่วนแบ่งค่าบริหาร (0–100%)", share_member: "ส่วนแบ่งค่าสมาชิก (0–100%)" };
+  const errText = (e) => { const b = (e && e.body) || {}; if (b.field) return `ค่าไม่ถูกต้อง: ${FIELD[b.field] || b.field}`; return { entry_fee_required: "เปิดเก็บค่าแรกเข้าอยู่ ต้องมีอัตราอย่างน้อย 1 ช่อง", membership_fee_required: "เปิดบังคับเก็บค่าสมาชิกอยู่ ต้องมีอัตราอย่างน้อย 1 ช่อง", reason_required: "ใส่เหตุผลอย่างน้อย 3 ตัวอักษร", duty_required: "บัญชีนี้ไม่มีหน้าที่แก้อัตราเงิน", forbidden: "บัญชีนี้ไม่มีหน้าที่แก้อัตราเงิน" }[b.error] || (e && e.message) || "ไม่สำเร็จ"; };
   const v = (x) => (x === null || x === undefined ? "" : x); const pct = (x) => `${Number(x).toLocaleString("th-TH", { maximumFractionDigits: 2 })}%`;
   let D = null; let q = ""; let tier = ""; let list = null;
   const inp = (k, val, ph = "", max = "") => `<input type="number" min="0" step="0.01"${max ? ` max="${max}"` : ""} data-tt="${k}" value="${v(val)}" placeholder="${esc(ph)}">`;
 
   function render() {
-    const f = D.fee; const RATE = [["regular_monthly_fee", "รถประจำ ต่อเดือน", "เท่ารถทั่วไป"], ["regular_yearly_fee", "รถประจำ ต่อปี", "เท่ารถทั่วไป"], ["monthly_fee", "รถทั่วไป ต่อเดือน", ""], ["yearly_fee", "รถทั่วไป ต่อปี", ""]];
+    const f = D.fee; const RATE = [["regular_entry_fee", "รถประจำ แรกเข้า", "เท่ารถทั่วไป"], ["regular_monthly_fee", "รถประจำ ต่อเดือน", "เท่ารถทั่วไป"], ["regular_yearly_fee", "รถประจำ ต่อปี", "เท่ารถทั่วไป"], ["entry_fee", "รถทั่วไป แรกเข้า", ""], ["monthly_fee", "รถทั่วไป ต่อเดือน", ""], ["yearly_fee", "รถทั่วไป ต่อปี", ""]];
     const rows = D.rates.map((r) => `<fieldset style="border:0; border-top:1px solid #e5e7eb; margin:0; padding:10px 0 4px;"><legend style="font-weight:700; float:left; width:100%; margin-bottom:4px;">${WHEEL[r.wheel_class]}</legend>
-      <div style="clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:4px 12px;">${RATE.map(([k, l, ph]) => `<div class="field" style="margin-bottom:6px;"><label for="tt-${r.wheel_class}-${k}">${l}</label>${inp(`${r.wheel_class}.${k}`, r[k], ph).replace("<input", `<input id="tt-${r.wheel_class}-${k}"`)}</div>`).join("")}</div></fieldset>`).join("");
+      <div style="clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:4px 12px;">${RATE.map(([k, l, ph]) => `<div class="field" style="margin-bottom:6px;"><label for="tt-${r.wheel_class}-${k}">${l}</label>${inp(`${r.wheel_class}.${k}`, r[k], ph).replace("<input", `<input id="tt-${r.wheel_class}-${k}"`)}</div>`).join("")}</div></fieldset>`).join("");
     el.innerHTML = `
       <div class="panel"><div class="detail-line"><strong>แยกอย่างไร</strong> — <strong>รถประจำ</strong> คือรถที่อยู่ในคิวหรือเส้นทางประจำที่เปิดใช้อยู่ · <strong>รถทั่วไป</strong> (รถจร รถเที่ยวกลับ) คือรถอื่นทั้งหมด</div>
         <div class="detail-line muted">ตอนนี้: รถประจำ ${D.counts.regular} คัน · รถทั่วไป ${D.counts.general} คัน${D.counts.manual ? ` · ทีมงานกำหนดเอง ${D.counts.manual} คัน` : ""}</div></div>
       <form id="ttForm">
-        <div class="section-title" style="font-size:16px; margin-top:16px;">🪪 ค่าสมาชิกรถ (บาทต่อคัน)</div>
-        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใส่ 0 = ฟรี · ช่องรถประจำเว้นว่าง = ใช้อัตราเดียวกับรถทั่วไป · รถที่จ่ายแล้วใช้ได้จนหมดอายุ อัตราใหม่ใช้ตอนต่ออายุ</p>
+        <div class="section-title" style="font-size:16px; margin-top:16px;">🪪 ค่าแรกเข้าและค่าสมาชิกรถ (บาทต่อคัน)</div>
+        <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใส่ 0 = ฟรี · ช่องรถประจำเว้นว่าง = ใช้อัตราเดียวกับรถทั่วไป · รถที่จ่ายแล้วใช้ได้จนหมดอายุ อัตราใหม่ใช้ตอนต่ออายุ · ค่าแรกเข้าเก็บครั้งเดียวต่อคัน</p>
         ${rows}
         <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-tt-copy>ใช้อัตราของปิกอัพกับทุกขนาด</button></div>
-        <div class="detail-line">${D.membership.required ? '<span class="badge status-approved">เปิดเก็บค่าสมาชิกแล้ว</span>' : '<span class="badge status-pending">ยังไม่บังคับเก็บค่าสมาชิก</span>'} เปิดหรือปิดได้ที่ <button type="button" class="btn btn-ghost btn-sm" data-tt-go="seller-fees">💳 ค่าธรรมเนียม &amp; ค่าสมาชิก</button></div>
+        <div class="detail-line">${D.membership.required ? '<span class="badge status-approved">เปิดเก็บค่าสมาชิกแล้ว</span>' : '<span class="badge status-pending">ยังไม่เก็บค่าสมาชิก</span>'} ${D.membership.entry_required ? `<span class="badge status-approved">เก็บค่าแรกเข้า รถที่เพิ่มตั้งแต่ ${esc(D.membership.entry_from || "")}</span>` : '<span class="badge status-pending">ยังไม่เก็บค่าแรกเข้า</span>'} เปิดหรือปิดได้ที่ <button type="button" class="btn btn-ghost btn-sm" data-tt-go="seller-fees">💳 ค่าธรรมเนียม &amp; ค่าสมาชิก</button></div>
         <div class="section-title" style="font-size:16px; margin-top:16px;">🚚 ค่าบริหารเที่ยว (% ของค่าขนส่ง ผู้ขนส่งชำระให้ AgroLink)</div>
         <div class="form-grid">
           <div class="field"><label for="ttFr">รถประจำ (%)</label>${inp("fee.regular", f.regular, `อัตรากลาง ${v(f.common)}%`, 20).replace("<input", '<input id="ttFr"')}</div>
@@ -65,7 +65,7 @@
     e.preventDefault();
     if (e.target.id === "ttFind") { q = el.querySelector("#ttQ").value.trim(); tier = el.querySelector("#ttT").value; find(); return; }
     const g = (k) => el.querySelector(`[data-tt="${CSS.escape(k)}"]`).value.trim(); const rates = {};
-    D.rates.forEach((r) => { rates[r.wheel_class] = Object.fromEntries(["monthly_fee", "yearly_fee", "regular_monthly_fee", "regular_yearly_fee"].map((k) => [k, g(`${r.wheel_class}.${k}`)])); ["monthly_fee", "yearly_fee"].forEach((k) => { if (rates[r.wheel_class][k] === "") rates[r.wheel_class][k] = 0; }); });
+    D.rates.forEach((r) => { rates[r.wheel_class] = Object.fromEntries(["monthly_fee", "yearly_fee", "regular_monthly_fee", "regular_yearly_fee", "entry_fee", "regular_entry_fee"].map((k) => [k, g(`${r.wheel_class}.${k}`)])); ["monthly_fee", "yearly_fee", "entry_fee"].forEach((k) => { if (rates[r.wheel_class][k] === "") rates[r.wheel_class][k] = 0; }); });
     const b = e.submitter; if (b) b.disabled = true;
     try {
       D = await API.put("/admin/truck-tiers/settings", { bid_regular_minutes: g("bid_regular_minutes"), fee: { regular: g("fee.regular"), general: g("fee.general") }, rates, share: { member: g("share.member") || 0, fee: g("share.fee") || 0 } });
@@ -75,7 +75,7 @@
   el.addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.ttGo) { document.querySelector(`.admin-nav-item[data-page="${d.ttGo}"]`).click(); return; }
-    if (d.ttCopy !== undefined) { const first = D.rates[0].wheel_class; D.rates.slice(1).forEach((r) => ["regular_monthly_fee", "regular_yearly_fee", "monthly_fee", "yearly_fee"].forEach((k) => { el.querySelector(`[data-tt="${r.wheel_class}.${k}"]`).value = el.querySelector(`[data-tt="${first}.${k}"]`).value; })); toast("คัดลอกแล้ว กดบันทึกเพื่อใช้จริง"); return; }
+    if (d.ttCopy !== undefined) { const first = D.rates[0].wheel_class; D.rates.slice(1).forEach((r) => ["regular_entry_fee", "regular_monthly_fee", "regular_yearly_fee", "entry_fee", "monthly_fee", "yearly_fee"].forEach((k) => { el.querySelector(`[data-tt="${r.wheel_class}.${k}"]`).value = el.querySelector(`[data-tt="${first}.${k}"]`).value; })); toast("คัดลอกแล้ว กดบันทึกเพื่อใช้จริง"); return; }
     if (d.ttSet) {
       let reason = null; if (d.ttSet !== "auto") { reason = prompt("เหตุผล"); if (!reason || !reason.trim()) return; }
       try { await API.put(`/admin/truck-tiers/vehicles/${d.id}`, { tier: d.ttSet, reason }); toast("บันทึกแล้ว"); await find(); } catch (err) { toast(errText(err), true); }

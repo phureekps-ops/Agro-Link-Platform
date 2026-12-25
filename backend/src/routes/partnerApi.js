@@ -160,7 +160,7 @@ async function workOf(c, org, id) {
   if (!seen) fail(404, 'shipment_not_found'); return { ...w, role: 'candidate' };
 }
 const cut = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] === undefined ? null : o[k]]));
-const CARGO = (j) => ({ type: j.cargo_type, description: j.cargo_desc, quantity: j.quantity, unit: j.quantity_unit, weight_tons: j.weight_tons, temp_min_c: j.temp_min_c, temp_max_c: j.temp_max_c });
+const CARGO = (j) => ({ type: j.cargo_type, description: j.cargo_desc, quantity: j.quantity, unit: j.quantity_unit, weight_tons: j.weight_tons, volume_cbm: j.volume_cbm, temp_min_c: j.temp_min_c, temp_max_c: j.temp_max_c });
 /** ก่อนรับงาน: ไม่เห็นที่อยู่ เบอร์ และชื่อผู้เรียกรถรายบุคคล */
 const boardView = (j) => ({ shipment_id: j.job_id, kind: 'transport_job', ref_no: j.job_no, role: 'candidate', status: 'open', cargo: CARGO(j), vehicle_class: j.vehicle_class, origin_province: j.origin_province, dest_province: j.dest_province, distance_km: j.distance_km, pickup_date: j.pickup_date, pickup_time_from: j.pickup_time_from, pickup_time_to: j.pickup_time_to, requirements: j.requirements, pricing_mode: j.pricing_mode, bid_closes_at: j.bid_closes_at, regular_until: j.regular_until || null, can_bid: j.can_bid !== false, price: j.system_price, currency: 'THB' });
 async function detail(c, k, w) {

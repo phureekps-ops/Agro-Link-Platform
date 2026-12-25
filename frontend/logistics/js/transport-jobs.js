@@ -19,7 +19,7 @@
   const FEE_ST = { due: ["รอชำระ", "status-pending"], reported: ["แจ้งโอนแล้ว รอตรวจ", "status-active"], paid: ["ชำระแล้ว", "status-approved"], waived: ["ยกเว้น", "status-declined"] };
   const thMonth = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" }); };
   let feeMonth = "";
-  const W = { overweight: (w) => `น้ำหนักสินค้า ${w.weight_tons} ตัน เกินความจุรถ ${w.capacity_ton} ตัน`, not_refrigerated: () => "งานนี้ต้องใช้รถตู้เย็น แต่รถที่เลือกไม่ใช่รถตู้เย็น" };
+  const W = { overweight: (w) => `น้ำหนักสินค้า ${w.weight_tons} ตัน เกินความจุรถ ${w.capacity_ton} ตัน` };   // งานเก่าที่บันทึกคำเตือนไว้
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
   const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
   const F = window.AgroLinkFleet;
@@ -52,7 +52,7 @@
   }
 
   const when = (j) => `${escapeHtml(j.pickup_date)}${j.pickup_time_from ? ` ${escapeHtml(j.pickup_time_from)}${j.pickup_time_to ? `–${escapeHtml(j.pickup_time_to)}` : ""}` : ""}`;
-  const temp = (j) => (j.temp_min_c !== null && j.temp_min_c !== undefined ? ` · ❄️ ${j.temp_min_c}–${j.temp_max_c}°C` : "");
+  const temp = (j) => (j.volume_cbm ? ` · ${money(j.volume_cbm)} ลบ.ม.` : "") + (j.temp_min_c !== null && j.temp_min_c !== undefined ? ` · ❄️ ${j.temp_min_c}–${j.temp_max_c}°C` : "");
   function openCard(j) {
     const bidding = j.pricing_mode === "bidding";
     return `<div class="item-card" data-open="${j.job_id}">
@@ -92,7 +92,7 @@
     // ค่าประมาณ: เวลารับ + ขึ้นสินค้า 60 นาที + ขับตามระยะถนน + ลงสินค้า 60 นาที (แก้ได้)
     const st0 = new Date(`${j.pickup_date}T${j.pickup_time_from || "08:00"}:00+07:00`);
     const est = { start: st0, end: new Date(st0.getTime() + (120 + (Number(j.duration_min) || 120)) * 60e3) };
-    const vOpts = fleet.vehicles.filter(fits(j)).map((v) => `<option value="${v.carrier_vehicle_id}"${j.vehicle && j.vehicle.license_plate === v.license_plate ? " selected" : ""}>${escapeHtml(v.license_plate)}${v.is_refrigerated ? " ❄️" : ""}${v.capacity_ton ? ` (${money(v.capacity_ton)} ตัน)` : ""}</option>`).join("");
+    const vOpts = fleet.vehicles.filter(fits(j)).map((v) => `<option value="${v.carrier_vehicle_id}"${j.vehicle && j.vehicle.license_plate === v.license_plate ? " selected" : ""}>${escapeHtml(v.license_plate)}${v.is_refrigerated ? " ❄️" : ""}${v.capacity_ton ? ` (${money(v.capacity_ton)} ตัน${v.volume_cbm ? ` ${money(v.volume_cbm)} ลบ.ม.` : ""})` : ""}</option>`).join("");
     const dOpts = fleet.drivers.filter((d) => d.status === "active").map((d) => `<option value="${d.driver_id}"${j.driver && j.driver.name === d.full_name ? " selected" : ""}>${escapeHtml(d.full_name)}</option>`).join("");
     return `<div class="item-card" data-mine="${j.job_id}">
       <div class="row"><span class="title">${escapeHtml(j.job_no)} · ${escapeHtml(j.cargo_desc)}</span><span class="badge ${cls}">${escapeHtml(label)}</span></div>

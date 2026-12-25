@@ -446,7 +446,8 @@ const WHEEL_CLASSES = ['pickup', '6w', '10w', 'trailer'];
 const BODY_TYPES = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'container', 'other', 'tractor'];
 const VEHICLE_COLUMNS = `carrier_vehicle_id, vehicle_type, license_plate, capacity_ton, status, created_at,
   wheel_class, gvw_tons, plate_province, to_char(insurance_expires_on, 'YYYY-MM-DD') AS insurance_expires_on, is_refrigerated,
-  body_type, volume_cbm, cargo_length_m, to_char(registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, coupling, review_status, review_note, reviewed_at`;
+  body_type, volume_cbm, cargo_length_m, to_char(registration_expires_on, 'YYYY-MM-DD') AS registration_expires_on, coupling, review_status, review_note, reviewed_at,
+  temp_min_c, temp_max_c, to_char(permit_expires_on, 'YYYY-MM-DD') AS permit_expires_on`;
 const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function readVehicle(body) {
@@ -478,10 +479,29 @@ function readVehicle(body) {
   if (regExp && !DATE_RE.test(regExp)) return { error: 'invalid_registration_expires_on' };
   const coupling = b.coupling ? String(b.coupling) : null;   // หัวลาก (LG7): ขนาดสลักพ่วง (นิ้ว)
   if (coupling && !['2', '3.5'].includes(coupling)) return { error: 'invalid_coupling', valid: ['2', '3.5'] };
+  // ช่วงอุณหภูมิที่ตู้ทำได้ + ใบอนุญาตขนส่ง (grant_transport_membership_tm1.sql) · รถที่ไม่ใช่ตู้เย็นไม่มีช่วงอุณหภูมิ
+  const cold = reefer !== false && bodyType !== 'tractor'; const tMin = cold ? optNum(b.temp_min_c) : null; const tMax = cold ? optNum(b.temp_max_c) : null;
+  if ((tMin === null) !== (tMax === null) || (tMin !== null && !(tMin >= -40 && tMax <= 40 && tMin <= tMax))) return { error: 'invalid_vehicle_temp' };
+  const permit = b.permit_expires_on ? String(b.permit_expires_on) : null;
+  if (permit && !DATE_RE.test(permit)) return { error: 'invalid_permit_expires_on' };
+  const keepTm = ['temp_min_c', 'temp_max_c', 'permit_expires_on'].every((k) => b[k] === undefined);
   // ไม่ส่งช่องเพิ่มของ LG1 มาเลย (หน้าเดิม/ระบบภายนอก) = คงค่าเดิม
   const keepExtra = ['body_type', 'volume_cbm', 'cargo_length_m', 'registration_expires_on'].every((k) => b[k] === undefined);
-  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer, bodyType, volume, length, regExp, bodyType === 'tractor' ? coupling : null], keepExtra };
+  return { value: [vehicleType, licensePlate, capacityTon, wheelClass, gvw, province || null, insurance, reefer, bodyType, volume, length, regExp, bodyType === 'tractor' ? coupling : null], keepExtra, tm: [tMin, tMax, permit], keepTm, plate: licensePlate, province: province || null };
 }
+/** ทะเบียนเดียวกันที่ใช้งานอยู่ในบริษัทเดียวกันแล้ว = ปฏิเสธ (ล็อกก่อนตรวจ กันกดเพิ่มพร้อมกัน) · จังหวัดไม่ได้กรอกฝั่งใดฝั่งหนึ่ง เทียบเฉพาะเลขทะเบียน
+ *  รถคันเดียวกันในหลายบริษัททำได้ (รถร่วม) — ใช้ปฏิทินจองเดียวกัน และทีมงานเห็นว่าซ้ำตอนตรวจเอกสาร */
+async function plateTaken(client, orgId, plate, province, exceptId = null) {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext('fleet_plate:' || $1::text))`, [orgId]);
+  return (await client.query(
+    `SELECT license_plate, plate_province FROM logistics.carrier_vehicle v WHERE v.org_id = $1 AND v.status = 'active' AND ($4::uuid IS NULL OR v.carrier_vehicle_id <> $4)
+        AND logistics.plate_core(v.license_plate) <> '' AND logistics.plate_core(v.license_plate) = logistics.plate_core($2)
+        AND (logistics.vehicle_key(v.license_plate, v.plate_province, '00000000-0000-0000-0000-000000000000') = logistics.vehicle_key($2, $3, '00000000-0000-0000-0000-000000000000')
+          OR logistics.vehicle_key(v.license_plate, v.plate_province, '00000000-0000-0000-0000-000000000000') LIKE 'v#%' OR logistics.vehicle_key($2, $3, '00000000-0000-0000-0000-000000000000') LIKE 'v#%') LIMIT 1`, [orgId, plate, province, exceptId],
+  )).rows[0] || null;
+}
+/** ทำใน 1 ธุรกรรม */
+async function inTxn(client, fn) { await client.query('BEGIN'); try { const r = await fn(); await client.query('COMMIT'); return r; } catch (e) { await client.query('ROLLBACK'); throw e; } }
 
 /**
  * POST /logistics/vehicles — add one vehicle to this org's fleet.
@@ -494,18 +514,20 @@ router.post('/vehicles', async (req, res, next) => {
   if (v.error) return res.status(400).json(v);
 
   try {
-    const row = await withSessionContext('organization', subjectId, async (client) => {
+    const row = await withSessionContext('organization', subjectId, (client) => inTxn(client, async () => {
+      const dup = await plateTaken(client, subjectId, v.plate, v.province); if (dup) return { dup };
       const { rows } = await client.query(
         `INSERT INTO logistics.carrier_vehicle
            (org_id, vehicle_type, license_plate, capacity_ton, wheel_class, gvw_tons, plate_province, insurance_expires_on, is_refrigerated,
-            body_type, volume_cbm, cargo_length_m, registration_expires_on, coupling)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), $10, $11, $12, $13, $14)
+            body_type, volume_cbm, cargo_length_m, registration_expires_on, coupling, temp_min_c, temp_max_c, permit_expires_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, false), $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING ${VEHICLE_COLUMNS}`,
-        [subjectId, ...v.value],
+        [subjectId, ...v.value, ...v.tm],
       );
       await logAccess(client, 'write', 'logistics.carrier_vehicle', rows[0].carrier_vehicle_id);
       return rows[0];
-    });
+    }));
+    if (row.dup) return res.status(409).json({ error: 'plate_exists', ...row.dup });
     return res.status(201).json(row);
   } catch (err) {
     return next(err);
@@ -519,21 +541,27 @@ router.put('/vehicles/:id', async (req, res, next) => {
   const v = readVehicle(req.body);
   if (v.error) return res.status(400).json(v);
   try {
-    const row = await withSessionContext('organization', subjectId, async (client) => {
+    const row = await withSessionContext('organization', subjectId, (client) => inTxn(client, async () => {
+      // แก้ช่องอื่นของรถที่ซ้ำอยู่ก่อนแล้วยังทำได้ ห้ามเฉพาะตอนเปลี่ยนทะเบียนไปซ้ำคันอื่น
+      const was = (await client.query('SELECT license_plate, plate_province, status FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2', [req.params.id, subjectId])).rows[0];
+      if (was && was.status === 'active' && (was.license_plate !== v.plate || (was.plate_province || null) !== v.province)) { const dup = await plateTaken(client, subjectId, v.plate, v.province, req.params.id); if (dup) return { dup }; }
       const { rows } = await client.query(
         `UPDATE logistics.carrier_vehicle
             SET vehicle_type = $3, license_plate = $4, capacity_ton = $5, wheel_class = $6, gvw_tons = $7,
                 plate_province = $8, insurance_expires_on = $9, is_refrigerated = COALESCE($10, is_refrigerated),
                 body_type = CASE WHEN $16 THEN body_type ELSE $11 END, volume_cbm = CASE WHEN $16 THEN volume_cbm ELSE $12::numeric END,
                 cargo_length_m = CASE WHEN $16 THEN cargo_length_m ELSE $13::numeric END, coupling = CASE WHEN $16 THEN coupling ELSE $15 END,
-                registration_expires_on = CASE WHEN $16 THEN registration_expires_on ELSE $14::date END, updated_at = now()
+                registration_expires_on = CASE WHEN $16 THEN registration_expires_on ELSE $14::date END,
+                temp_min_c = CASE WHEN $10 IS FALSE THEN NULL WHEN $20 THEN temp_min_c ELSE $17::numeric END, temp_max_c = CASE WHEN $10 IS FALSE THEN NULL WHEN $20 THEN temp_max_c ELSE $18::numeric END,
+                permit_expires_on = CASE WHEN $20 THEN permit_expires_on ELSE $19::date END, updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
           RETURNING ${VEHICLE_COLUMNS}`,
-        [req.params.id, subjectId, ...v.value, v.keepExtra],
+        [req.params.id, subjectId, ...v.value, v.keepExtra, ...v.tm, v.keepTm],
       );
       if (rows[0]) await logAccess(client, 'write', 'logistics.carrier_vehicle', req.params.id);
       return rows[0] || null;
-    });
+    }));
+    if (row && row.dup) return res.status(409).json({ error: 'plate_exists', ...row.dup });
     if (!row) return res.status(404).json({ error: 'vehicle_not_found' });
     return res.json(row);
   } catch (err) {
@@ -557,7 +585,9 @@ router.post('/vehicles/:id/status', async (req, res, next) => {
   }
 
   try {
-    const row = await withSessionContext('organization', subjectId, async (client) => {
+    const row = await withSessionContext('organization', subjectId, (client) => inTxn(client, async () => {
+      const was = status === 'active' ? (await client.query('SELECT license_plate, plate_province, status FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2', [id, subjectId])).rows[0] : null;
+      if (was && was.status !== 'active') { const dup = await plateTaken(client, subjectId, was.license_plate, was.plate_province, id); if (dup) return { dup }; }
       const { rows } = await client.query(
         `UPDATE logistics.carrier_vehicle SET status = $3, updated_at = now()
           WHERE carrier_vehicle_id = $1 AND org_id = $2
@@ -565,7 +595,8 @@ router.post('/vehicles/:id/status', async (req, res, next) => {
         [id, subjectId, status],
       );
       return rows[0] || null;
-    });
+    }));
+    if (row && row.dup) return res.status(409).json({ error: 'plate_exists', ...row.dup });
     if (!row) return res.status(404).json({ error: 'vehicle_not_found' });
     return res.json(row);
   } catch (err) {

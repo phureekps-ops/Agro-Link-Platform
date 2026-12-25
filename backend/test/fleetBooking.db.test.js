@@ -186,8 +186,12 @@ test('ระบบขนส่งรวม ช่วง 1: ปฏิทินจ
     // แก้ทะเบียนรถอีกคันให้ตรงกับรถที่ติดงานอยู่ในช่วงเดียวกัน → ไม่ได้
     const vy = await veh(T2, `99-${num}`);
     await assign(T2, jx, vy, await drv(T2, `สาม ${tag}`, `C${tag}`), plan(3, '09:00', '10:00'));
-    const e = await call(T2.tok, 'PUT', `/logistics/vehicles/${vy.carrier_vehicle_id}`, { vehicle_type: 'Truck', license_plate: `80-${num}`, plate_province: 'ขอนแก่น' }, 409);
+    const same = { vehicle_type: 'Truck', license_plate: `80-${num}`, plate_province: 'ขอนแก่น' };
+    assert.equal((await call(T2.tok, 'PUT', `/logistics/vehicles/${vy.carrier_vehicle_id}`, same, 409)).error, 'plate_exists', 'ซ้ำกับรถอีกคันของบริษัทเดียวกัน');
+    await call(T2.tok, 'POST', `/logistics/vehicles/${vx.carrier_vehicle_id}/status`, { status: 'inactive' });
+    const e = await call(T2.tok, 'PUT', `/logistics/vehicles/${vy.carrier_vehicle_id}`, same, 409);
     assert.equal(e.error, 'time_conflict');
+    await call(T2.tok, 'POST', `/logistics/vehicles/${vx.carrier_vehicle_id}/status`, { status: 'active' });
   });
 
   await t.test('จบงาน/ยกเลิก → คืนเวลา · งานเดิมที่ไม่มีเวลาแสดงให้จัดการ · ปฏิทินของตน', async () => {

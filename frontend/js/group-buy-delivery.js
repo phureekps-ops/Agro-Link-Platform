@@ -83,7 +83,7 @@ window.AgroLinkGroupBuyUI = (() => {
     invalid_warehouse_name: "ใส่ชื่อคลัง", invalid_warehouse_province: "ใส่จังหวัดของคลัง", invalid_capacity_qty: "ใส่ปริมาณที่ส่งได้สูงสุด",
     invalid_min_qty: "ขั้นต่ำต้องไม่เกินปริมาณที่ส่งได้", warehouse_already_offered: "มีข้อเสนอของคลังชื่อนี้แล้ว — กด \"แก้\" ที่คลังนั้น",
     buyer_cannot_offer: "ผู้ซื้อในรอบเสนอขายไม่ได้", multi_seller_round_use_supply_offers: "รอบนี้เป็นผู้ขายหลายราย — เสนอเป็นรายคลัง",
-    membership_payment_pending: "มีรายการแจ้งโอนค่าสมาชิกรอตรวจอยู่แล้ว", membership_fee_not_set: "แผนนี้ยังไม่มีอัตราสำหรับประเภทรถที่เลือก",
+    entry_not_due: "มีรถที่ไม่ต้องจ่ายค่าแรกเข้าแล้ว — โหลดหน้าใหม่แล้วเลือกรถอีกครั้ง", membership_payment_pending: "มีรายการแจ้งโอนค่าสมาชิกรอตรวจอยู่แล้ว", membership_fee_not_set: "แผนนี้ยังไม่มีอัตราสำหรับประเภทรถที่เลือก",
     vehicle_class_required: "รถบางคันยังไม่ระบุประเภท (ปิกอัพ/6 ล้อ/10 ล้อ/รถพ่วง) — แก้ที่ทะเบียนรถก่อน", vehicles_required: "เลือกรถอย่างน้อย 1 คัน",
     invalid_periods: "จำนวนงวด 1–12", invalid_plan: "เลือกแผนค่าสมาชิก",
     transport_membership_required: "ต้องเป็นสมาชิกผู้ขนส่ง (ชำระค่าสมาชิก) ก่อนเสนองานใหม่",
@@ -561,7 +561,7 @@ window.AgroLinkGroupBuyUI = (() => {
     const pending = (d.payments || []).some((p) => p.status === "reported");
     const rateText = Object.keys(MP_WHEEL_TH).map((k) => {
       const r = rates[k] || {};
-      const say1 = (x) => (!(x.monthly > 0) && !(x.yearly > 0) ? "ฟรี" : [x.monthly > 0 ? `${money(x.monthly)}/เดือน` : "", x.yearly > 0 ? `${money(x.yearly)}/ปี` : ""].filter(Boolean).join(" · "));
+      const say1 = (x) => (!(x.monthly > 0) && !(x.yearly > 0) && !(d.entry_required && x.entry > 0) ? "ฟรี" : [d.entry_required && x.entry > 0 ? `แรกเข้า ${money(x.entry)}` : "", x.monthly > 0 ? `${money(x.monthly)}/เดือน` : "", x.yearly > 0 ? `${money(x.yearly)}/ปี` : ""].filter(Boolean).join(" · "));
       const g = say1(r); const p = say1(r.regular || r);
       return `${MP_WHEEL_TH[k]}: ${g === p ? g : `รถประจำ ${p} รถทั่วไป ${g}`}`;
     }).join(" | ");
@@ -569,31 +569,31 @@ window.AgroLinkGroupBuyUI = (() => {
     const anyRate = Object.values(rates).some((r) => [r, r.regular || r].some((x) => x.monthly > 0 || x.yearly > 0));
     let state;
     if (d.suspended) state = `<span class="badge status-declined">ถูกระงับ</span> ${esc(d.suspend_note || "")} — ติดต่อทีมงาน AgroLink`;
-    else if (!d.required) state = `<span class="badge status-approved">สมาชิก (ช่วงนำร่อง ยังไม่เก็บค่าสมาชิก)</span>`;
+    else if (!d.required && !d.entry_required) state = `<span class="badge status-approved">สมาชิก (ยังไม่เก็บค่าสมาชิก)</span>`;
     else if (d.waived) state = `<span class="badge status-approved">สมาชิก (ยกเว้นค่าสมาชิก)</span>`;
     else if (d.is_member) state = `<span class="badge status-approved">สมาชิก</span> — รับงานใหม่ได้ · รถที่ยังไม่ชำระใช้ได้แต่ระบบจะเตือนตอนวางแผนเที่ยวรถ`;
     else state = `<span class="badge status-declined">ยังไม่ได้เป็นสมาชิก/หมดอายุ</span> — ชำระค่าสมาชิกรถอย่างน้อย 1 คัน เพื่อเห็นประกาศและเสนอค่าขนส่งงานใหม่ (งานที่ได้รับแล้วทำต่อได้)`;
     const vehicles = d.vehicles || [];
-    const canPay = anyRate && !pending && !d.waived;
+    const owe = vehicles.some((v) => v.entry_due > 0); const canPay = (anyRate || owe) && !pending && !d.waived;
     // เลือกไว้ก่อน: รถที่ยังไม่ชำระ/หมดอายุ และประเภทนั้นมีอัตรา (ประเภทฟรีไม่ต้องจ่าย)
-    const preselect = (v) => (!v.paid_until || v.paid_until < d.today) && (rateOf(v).monthly > 0 || rateOf(v).yearly > 0);
+    const preselect = (v) => v.entry_due > 0 || (d.required || !owe) && (!v.paid_until || v.paid_until < d.today) && (rateOf(v).monthly > 0 || rateOf(v).yearly > 0);
     const vrow = (v) => [
-      canPay && v.wheel_class ? `<input type="checkbox" data-mp-vehicle value="${esc(v.carrier_vehicle_id)}" data-class="${esc(v.wheel_class)}" data-tier="${esc(v.truck_tier || "general")}" ${preselect(v) ? "checked" : ""}>` : "",
+      canPay && v.wheel_class ? `<input type="checkbox" data-mp-vehicle value="${esc(v.carrier_vehicle_id)}" data-class="${esc(v.wheel_class)}" data-tier="${esc(v.truck_tier || "general")}" data-entry="${Number(v.entry_due) || 0}" ${preselect(v) ? "checked" : ""}>` : "",
       `${esc(v.license_plate)} ${esc(v.plate_province || "")}`,
       v.wheel_class ? `${esc(MP_WHEEL_TH[v.wheel_class])}<br><span class="muted">${v.truck_tier === "regular" ? "รถประจำ" : "รถทั่วไป"}</span>` : '<span class="muted">ยังไม่ระบุประเภท — แก้ที่ทะเบียนรถ</span>',
-      v.paid_until ? esc(v.paid_until) : "-",
+      `${v.paid_until ? esc(v.paid_until) : "-"}${v.entry_due > 0 ? `<br><span class="muted">ค้างค่าแรกเข้า ${money(v.entry_due)}</span>` : v.entry_paid_on ? '<br><span class="muted">จ่ายแรกเข้าแล้ว</span>' : ""}`,
       v.covered ? '<span class="badge status-approved">ใช้รับงานได้</span>' : '<span class="badge status-pending">ยังไม่ชำระ/หมดอายุ</span>',
     ];
     return `
       <div class="item-card" style="grid-column:1/-1;" data-mp-card data-rates='${esc(JSON.stringify(rates))}'>
         <div class="row"><span class="title">🪪 สมาชิกผู้ให้บริการขนส่ง AgroLink — ค่าสมาชิกรายคัน</span></div>
         <div class="detail-line">${state}</div>
-        <div class="detail-line muted">อัตรา ${rateText}${d.required ? ` · ผ่อนผันหลังหมดอายุ ${esc(d.grace_days)} วัน` : " · ยังไม่บังคับ — ชำระล่วงหน้าได้"}</div>
+        <div class="detail-line muted">อัตรา ${rateText}${d.required ? ` · ผ่อนผันหลังหมดอายุ ${esc(d.grace_days)} วัน` : d.entry_required ? " · เก็บเฉพาะค่าแรกเข้า ครั้งเดียวต่อคัน" : " · ยังไม่บังคับ — ชำระล่วงหน้าได้"}</div>
         ${d.payment_instructions ? `<div class="detail-line muted">วิธีชำระ: ${esc(d.payment_instructions)}</div>` : ""}
         ${vehicles.length ? table(["", "ทะเบียน", "ประเภท", "ชำระถึง", "สถานะ"], vehicles.map(vrow)) : '<div class="detail-line muted">ยังไม่มีรถในทะเบียน — เพิ่มรถพร้อมประเภท (ปิกอัพ/6 ล้อ/10 ล้อ/รถพ่วง) ก่อน</div>'}
         ${canPay && vehicles.some((v) => v.wheel_class) ? `
           <div class="form-grid" style="margin-top:6px; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
-            <div class="field"><label>แผน</label><select data-mp="plan"><option value="monthly">รายเดือน</option><option value="yearly">รายปี</option></select></div>
+            <div class="field"><label>แผน</label><select data-mp="plan">${owe ? `<option value="entry"${d.required ? "" : " selected"}>เฉพาะค่าแรกเข้า</option>` : ""}${anyRate ? `<option value="monthly"${d.required || !owe ? " selected" : ""}>รายเดือน</option><option value="yearly">รายปี</option>` : ""}</select></div>
             <div class="field"><label>จำนวนงวด</label><input type="number" min="1" max="12" value="1" data-mp="periods"></div>
             <div class="field"><label>วันที่โอน</label><input type="date" max="${esc(d.today)}" value="${esc(d.today)}" data-mp="paid_on"></div>
             <div class="field"><label>เลขอ้างอิงการโอน</label><input type="text" maxlength="120" data-mp="bank_ref"></div>
@@ -603,7 +603,7 @@ window.AgroLinkGroupBuyUI = (() => {
           <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-gb-membership-pay="1">แจ้งโอนค่าสมาชิกรถที่เลือก (☑)</button></div>` : ""}
         ${pending ? `<div class="detail-line muted">มีรายการแจ้งโอนรอทีมงานตรวจ — แจ้งรายการใหม่ได้หลังทีมงานตรวจแล้ว</div>` : ""}
         ${(d.payments || []).length ? table(["เลขที่", "แผน", "รถ", "ยอด", "โอน", "สถานะ"], d.payments.slice(0, 6).map((p) => [
-          esc(p.payment_no), `${p.plan === "yearly" ? "รายปี" : "รายเดือน"} × ${esc(p.periods)}`,
+          esc(p.payment_no), p.plan === "entry" ? "ค่าแรกเข้า" : `${p.plan === "yearly" ? "รายปี" : "รายเดือน"} × ${esc(p.periods)}`,
           (p.vehicles || []).map((v) => `${esc(v.license_plate)} (${esc(MP_WHEEL_TH[v.wheel_class] || v.wheel_class)})${v.period_to ? ` ถึง ${esc(v.period_to)}` : ""}`).join("<br>"),
           money(p.amount), `${esc(p.paid_on)}<br><span class="muted">${esc(p.bank_ref)}</span>`,
           `${badge(MP_STATUS, p.status)}${p.decision_note ? `<br><span class="muted">${esc(p.decision_note)}</span>` : ""}`,
@@ -615,14 +615,17 @@ window.AgroLinkGroupBuyUI = (() => {
     const plan = (card.querySelector('[data-mp="plan"]') || {}).value || "monthly";
     const periods = Number((card.querySelector('[data-mp="periods"]') || {}).value) || 0;
     const picked = Array.from(card.querySelectorAll("[data-mp-vehicle]:checked"));
-    const unit = (i) => { const r = rates[i.dataset.class] || {}; return (i.dataset.tier === "regular" ? r.regular || r : r)[plan] || 0; };
+    const entry = (i) => Number(i.dataset.entry) || 0;
+    const unit = (i) => { if (plan === "entry") return entry(i); const r = rates[i.dataset.class] || {}; return (i.dataset.tier === "regular" ? r.regular || r : r)[plan] || 0; };
     const unpriced = picked.filter((i) => !(unit(i) > 0));
-    const total = picked.reduce((t, i) => t + unit(i) * periods, 0);
+    const total = picked.reduce((t, i) => t + (plan === "entry" ? entry(i) : unit(i) * periods + entry(i)), 0); const first = plan === "entry" ? 0 : picked.reduce((t, i) => t + entry(i), 0);
+    const per = card.querySelector('[data-mp="periods"]'); if (per) per.closest(".field").style.display = plan === "entry" ? "none" : "";
     const el = card.querySelector("[data-mp-total]");
     if (!el) return;
     el.textContent = !picked.length ? "ยอดที่ต้องโอน: เลือกรถอย่างน้อย 1 คัน"
+      : unpriced.length && plan === "entry" ? "มีรถที่ไม่ต้องจ่ายค่าแรกเข้าแล้ว — เอารถคันนั้นออก"
       : unpriced.length ? `แผนนี้ยังไม่มีอัตราสำหรับ ${[...new Set(unpriced.map((i) => MP_WHEEL_TH[i.dataset.class]))].join(", ")} — เลือกแผนอื่นหรือเอารถออก`
-        : `ยอดที่ต้องโอน: ${money(total)} บาท (${picked.length} คัน × ${periods} ${plan === "yearly" ? "ปี" : "เดือน"})`;
+        : plan === "entry" ? `ยอดที่ต้องโอน: ${money(total)} บาท (ค่าแรกเข้า ${picked.length} คัน)` : `ยอดที่ต้องโอน: ${money(total)} บาท (${picked.length} คัน × ${periods} ${plan === "yearly" ? "ปี" : "เดือน"}${first ? ` + ค่าแรกเข้า ${money(first)}` : ""})`;
   }
 
   /** ผู้ขนส่ง: ค่าธรรมเนียมขนส่ง 5% (grant_platform_fee_auto.sql) */
