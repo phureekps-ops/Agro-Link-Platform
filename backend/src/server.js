@@ -307,6 +307,8 @@ app.use('/admin/partner-api', require('./routes/partnerPortal').admin);
 app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)
 app.use('/transport-join', require('./routes/transportJoin').router); // ใบสมัครรถรายบุคคล (UT1)
 app.use('/admin', require('./routes/transportJoin').admin);
+app.use('/local-delivery', require('./routes/localDelivery').router); // เรียกรถในพื้นที่ (UT2)
+app.use('/admin', require('./routes/localDelivery').admin);
 app.use('/transport-network', require('./routes/transportBackup'));
 // ช่วง 6: ศูนย์รับส่งสินค้า และหน้าสแกน QR (grant_logistics_hub_lg6.sql)
 app.use('/transport-network', require('./routes/hub').open);

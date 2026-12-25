@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — เรียกรถในพื้นที่</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="app-header"><div class="brand"><span>🛵</span><span>AgroLink — เรียกรถในพื้นที่</span></div><div class="who" id="who"></div></header>
+  <main class="container" id="app"><div class="loading-line">กำลังโหลด…</div></main>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/api.js"></script>
+  <script src="js/transport-file.js"></script>
+  <script src="js/local-delivery.js"></script>
+  <script>
+  // ใช้บัญชีที่เข้าสู่ระบบอยู่ในเครื่องนี้ ไม่ว่าจะเข้าจากพอร์ทัลใด
+  (function () {
+    const KEYS = ["buyer", "coop", "farmer", "inputsupplier", "ricetrade", "communityenterprise", "marketvenue", "machinery", "villagefund", "savingscoop", "fertilizermixing", "dryingyard", "lender", "logistics"];
+    const el = document.getElementById("app"); let s = null;
+    for (const k of KEYS) { try { const x = JSON.parse(localStorage.getItem(`agrolink_${k}_session`) || "null"); if (x && x.access_token && ["farmer", "organization"].includes(x.subject_type || (k === "farmer" ? "farmer" : "organization"))) { s = x; break; } } catch (e) { /* ข้าม */ } }
+    const login = '<div class="panel"><strong>เข้าสู่ระบบก่อนเรียกรถ</strong><p>ใช้บัญชีสมาชิก AgroLink ประเภทใดก็ได้</p><a class="btn btn-primary" href="login.html" style="text-decoration:none; text-align:center; display:block;">เข้าสู่ระบบ</a></div>';
+    if (!s) { el.innerHTML = login; return; }
+    async function call(method, path, body) {
+      const r = await fetch(`${API_BASE}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.access_token}` }, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({})); if (r.status === 401) el.innerHTML = login; if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, body: j }); return j;
+    }
+    function toast(m, bad) { const t = document.getElementById("toast"); t.textContent = m; t.className = `toast show${bad ? " error" : ""}`; clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = "toast"; }, 3500); }
+    document.getElementById("who").textContent = s.org_name || s.full_name || s.display_name || "";
+    el.textContent = ""; AgroLinkLocalDelivery.mount(el, { api: { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b || {}) }, toast });
+  }());
+  </script>
+<script src="js/track.js"></script>
+</body>
+</html>

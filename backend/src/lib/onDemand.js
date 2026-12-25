@@ -16,7 +16,7 @@ const BODY = ['open', 'cage', 'box', 'reefer', 'flatbed', 'tank', 'dump', 'conta
 const TODAY = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
 const bad = (field, extra) => fail(400, 'invalid_input', { field, ...extra });
 
-const setting = async (c) => (await c.query('SELECT join_open, radius_options, stale_minutes, auto_offline_minutes, updated_by, updated_at FROM logistics.on_demand_setting WHERE id')).rows[0];
+const setting = async (c) => (await c.query('SELECT * FROM logistics.on_demand_setting WHERE id')).rows[0];
 const rules = async (c) => (await c.query(`SELECT wheel_class, open, required_docs, legal_ref, updated_at FROM logistics.hire_rule ORDER BY array_position($1::text[], wheel_class)`, [CLASSES])).rows;
 const provinces = async (c) => (await c.query('SELECT province_code FROM logistics.on_demand_province WHERE enabled ORDER BY 1')).rows.map((r) => r.province_code);
 
@@ -133,7 +133,7 @@ async function presenceView(c, org, driverId) {
     `SELECT v.carrier_vehicle_id AS vehicle_id, v.license_plate, v.wheel_class, logistics.hire_block(v.carrier_vehicle_id, $2) AS block, h.services FROM logistics.carrier_vehicle v LEFT JOIN logistics.hire_check h ON h.carrier_vehicle_id = v.carrier_vehicle_id
       WHERE v.org_id = $1 AND v.status = 'active' ORDER BY (logistics.hire_block(v.carrier_vehicle_id, $2) IS NOT NULL), v.license_plate LIMIT 50`, [org, driverId])).rows;
   const now = (await c.query(`SELECT carrier_vehicle_id AS vehicle_id, online, radius_km, located_at, located_at > now() - make_interval(mins => $2) AS fresh FROM logistics.driver_presence WHERE driver_id = $1 ORDER BY online DESC, changed_at DESC LIMIT 1`, [driverId, s.stale_minutes])).rows[0] || null;
-  return { radius_options: s.radius_options, stale_minutes: s.stale_minutes, vehicles, now };
+  return { radius_options: s.radius_options, stale_minutes: s.stale_minutes, jobs_open: s.booking_open === true, vehicles, now };
 }
 function point(b, need) {
   const has = (v) => v !== undefined && v !== null && v !== ''; if (!has(b.lat) && !has(b.lng) && !need) return null;

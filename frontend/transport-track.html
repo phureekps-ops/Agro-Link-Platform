@@ -75,8 +75,9 @@
       el.innerHTML = `
         <div class="section-title">งานขนส่ง ${esc(j.job_no)}</div>
         ${steps}
+        ${j.delivery_pin ? `<div class="panel" style="margin-bottom:12px;"><div class="detail-line"><strong>รหัสรับของ</strong></div><div style="font-size:30px; font-weight:700; letter-spacing:8px; color:#7a4d00;">${esc(j.delivery_pin)}</div><div class="detail-line">บอกคนขับเมื่อได้ของครบแล้วเท่านั้น</div></div>` : ""}
         <div class="panel">
-          <div class="detail-line">📦 ${esc(j.cargo_desc)}${j.weight_tons ? ` · ${esc(j.weight_tons)} ตัน` : ""}</div>
+          <div class="detail-line">📦 ${esc(j.cargo_desc)}${j.weight_tons ? ` · ${j.weight_tons < 0.1 ? `${Math.round(j.weight_tons * 1e6) / 1e3} กก.` : `${esc(j.weight_tons)} ตัน`}` : ""}</div>
           ${j.lots ? j.lots.map((l) => `<div class="detail-line">• ${esc(l.product)} ${Number(l.planned).toLocaleString("th-TH")} ${esc(l.unit)}${l.good !== null && l.good !== l.planned ? ` — รับดี ${Number(l.good).toLocaleString("th-TH")}${l.damaged ? ` เสียหาย ${esc(l.damaged)}` : ""}${l.rejected ? ` ไม่รับ ${esc(l.rejected)}` : ""}${l.missing ? ` ขาด ${esc(l.missing)}` : ""}` : ""}</div>`).join("") : ""}
           ${j.stops_before ? `<div class="detail-line"><span class="badge status-pending">รถส่งอีก ${esc(j.stops_before)} จุดก่อนถึงท่าน</span></div>` : ""}${j.stop_status === "failed" ? '<div class="detail-line"><span class="badge status-declined">รถส่งไม่ได้ในรอบแรก — ผู้ส่งกำลังนัดใหม่</span></div>' : ""}
           ${j.stops ? `<div style="margin:6px 0;">${j.stops.map((s) => `<div class="detail-line">${esc(s.seq)}. ${s.kind === "pickup" ? "รับ" : "ส่ง"} ${esc(s.name || s.province)} — ${({ pending: "รอถึง", arrived: "ถึงแล้ว", loaded: "รับแล้ว", delivered: "ส่งแล้ว", failed: "ส่งไม่ได้", returned: "ตีกลับ" })[s.status]} ${dt(s.done_at || s.eta_at || s.planned_at)}</div>`).join("")}</div>` : ""}

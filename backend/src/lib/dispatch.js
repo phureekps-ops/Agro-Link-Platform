@@ -21,12 +21,13 @@ const { PERMIT_OK } = require('./border');
 const NT = require('./workNotify');
 
 const { httpErr } = FB;
-const TIER_TH = { own: 'รถของเจ้าของงาน', route_primary: 'รถหลักของเส้นทาง', route_support: 'รถประจำเพิ่ม/รถสำรองของเส้นทาง', queue: 'รถในคิว', regional: 'รถในภูมิภาค', national: 'เปิดทั้งประเทศ', override: 'ทีมงานเสนอข้ามลำดับ' };
+const TIER_TH = { own: 'รถของเจ้าของงาน', route_primary: 'รถหลักของเส้นทาง', route_support: 'รถประจำเพิ่ม/รถสำรองของเส้นทาง', queue: 'รถในคิว', regional: 'รถในภูมิภาค', national: 'เปิดทั้งประเทศ', nearby: 'รถใกล้จุดรับ', override: 'ทีมงานเสนอข้ามลำดับ' };
 const FACTORS = ['route', 'ready', 'distance', 'capacity', 'history'];
 const CLASS_RANK = { motorcycle: 0.1, car: 0.4, suv: 0.6, pickup: 1, '6w': 2, '10w': 3, trailer: 4 };
 const ROLE_TH = { primary: 'รถหลัก', secondary: 'รถประจำเพิ่ม', backup: 'รถสำรอง' };
 const CODE_OF = Object.fromEntries(Object.entries(TH_PROVINCE_NAME).map(([k, v]) => [v, k]));
 const round1 = (x) => Math.round(x * 10) / 10;
+const isLocal = (j) => Boolean(j) && j.source_type === 'local'; const LD = () => require('./localDelivery'); // eslint-disable-line global-require
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const iso = (d) => new Date(d).toISOString();
 
@@ -235,13 +236,13 @@ async function regularFirst(c, jobId, actor = 'system') {
 // ---------------------------------------------------------------- เดินลำดับ
 const loadRun = async (c, id) => (await c.query('SELECT * FROM logistics.dispatch_run WHERE job_id = $1 FOR UPDATE', [id])).rows[0];
 const minutesFor = (t, profile, x) => (x && x.offer_minutes && t.tier.startsWith('route_') ? x.offer_minutes : Number(profile.timeouts[t.tier]) || t.timeout_minutes);
-async function makeOffer(c, j, { tier, round, x, minutes }) {
+async function makeOffer(c, j, { tier, round, x, minutes, seconds = minutes * 60 }) {
   const o = (await c.query(
     `INSERT INTO logistics.dispatch_offer (job_id, org_id, carrier_vehicle_id, driver_id, resource_key, tier, round, route_truck_id, queue_member_id, reservation_id, price, score, breakdown, reason, expires_at, backup_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now() + make_interval(mins => $15::int), $16) RETURNING offer_id, expires_at`,
-    [j.job_id, x.org_id, x.vehicle_id, x.driver_id || null, x.key, tier, round, x.route_truck_id || null, x.queue_member_id || null, x.reservation_id || null, priceOf(j), x.score, JSON.stringify(x.parts), x.why, minutes, j.backup ? j.backup.backup_id : null],
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now() + make_interval(secs => $15::int), $16) RETURNING offer_id, expires_at`,
+    [j.job_id, x.org_id, x.vehicle_id, x.driver_id || null, x.key, tier, round, x.route_truck_id || null, x.queue_member_id || null, x.reservation_id || null, priceOf(j), x.score, JSON.stringify(x.parts), x.why, seconds, j.backup ? j.backup.backup_id : null],
   )).rows[0];
-  await log(c, j.job_id, 'offered', { offerId: o.offer_id, tier, detail: { plate: x.license_plate, score: x.score, why: x.why, minutes } });
+  await log(c, j.job_id, 'offered', { offerId: o.offer_id, tier, detail: { plate: x.license_plate, score: x.score, why: x.why, minutes: Math.round(seconds / 6) / 10 } });
   return o;
 }
 const count = (list) => list.reduce((a, x) => ({ ...a, [x.block]: (a[x.block] || 0) + 1 }), {});
@@ -268,6 +269,7 @@ async function step(c, j) {
     await log(c, j.job_id, 'truck_became_busy', { offerId: o.offer_id, tier: o.tier });
   }
   if ((await c.query(`SELECT 1 FROM logistics.dispatch_offer WHERE job_id = $1 AND status = 'offered'`, [j.job_id])).rowCount) return run;
+  if (isLocal(j)) return LD().step(c, j, run, { makeOffer, toBoard });   // งานในพื้นที่: รถใกล้จุดรับ ไม่ใช้ลำดับคิว/เส้นทาง
   const plan = { start: run.plan_start_at, end: run.plan_end_at };
   if (plan.start.getTime() <= Date.now()) { await toBoard(c, j, { detail: { why: 'pickup_time_reached' } }); return { ...run, status: 'board' }; }
   const profile = await profileFor(c, j.cargo_type, run.profile_id);
@@ -307,6 +309,7 @@ async function start(c, jobId, { actor = 'system', force = false } = {}) {
   const on = force || await enabled(c);
   const j = await lockJob(c, jobId);
   if (!offerable(j) || (!j.backup && j.pricing_mode !== 'fixed')) return null;
+  if (isLocal(j)) return LD().start(c, j, { actor });
   if (!on && !j.backup) return null;
   const plan = await planOf(c, j); const p = await profileFor(c, j.cargo_type); const first = (await tiersOf(c))[0];
   await c.query('SELECT logistics.release_due_reservations()');
@@ -355,7 +358,7 @@ async function lockOffer(c, offerId, me) {
  * ไม่ระบุคนขับ = ใช้คนขับประจำของรถในเส้นทาง/คิว ถ้าว่าง · ยังไม่มี = ล็อกรถก่อน กำหนดคนขับทีหลัง
  */
 async function accept(c, { offerId, me, driverId = null, actor, award, assign }) {
-  const { j, o } = await lockOffer(c, offerId, me);
+  const { j, o } = await lockOffer(c, offerId, me); if (isLocal(j)) await LD().beforeAccept(c, o, driverId);
   const vehicle = (await c.query(`SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2 AND status = 'active'`, [o.carrier_vehicle_id, me])).rows[0];
   if (!vehicle) throw httpErr(409, 'vehicle_inactive');
   const run = await loadRun(c, j.job_id); const plan = { start: run.plan_start_at, end: run.plan_end_at };
@@ -375,7 +378,7 @@ async function accept(c, { offerId, me, driverId = null, actor, award, assign })
   if (j.backup) await require('./backup').handover(c, { j, me, plate: vehicle.license_plate, actor }); // eslint-disable-line global-require
   await award(j, me, Number(o.price));
   const reservation = o.reservation_id && (await c.query(`SELECT 1 FROM logistics.route_reservation WHERE reservation_id = $1 AND status IN ('reserved', 'confirmed')`, [o.reservation_id])).rowCount ? o.reservation_id : null;
-  const out = await assign({ j, me, vehicle, driver, plan, reservation });
+  const out = await assign({ j, me, vehicle, driver, plan, reservation }); if (isLocal(j)) await LD().accepted(c, j, o, { plate: vehicle.license_plate, driver });
   return { ok: true, job_id: j.job_id, job_no: j.job_no, agreed_price: Number(o.price), needs_driver: !driver, ...out };
 }
 async function decline(c, { offerId, me, reason, actor }) {
@@ -400,6 +403,7 @@ async function override(c, { jobId, action, vehicleId, code, reason, minutes = 1
   if (!j) throw httpErr(404, 'job_not_found');
   if (!offerable(j)) throw httpErr(409, 'job_taken', { status: j.status });
   if (!j.backup && j.pricing_mode !== 'fixed') throw httpErr(409, 'bidding_job');
+  if (isLocal(j) && action !== 'restart') throw httpErr(409, 'local_job');   // งานในพื้นที่: หารถใหม่ได้ เลือกรถแทนไม่ได้ (ต้องเป็นรถที่เปิดรับงานเอง)
   let run = await loadRun(c, jobId);
   const detail = { code, reason, code_th: REASONS[code] };
   if (action === 'restart' || !run) {
@@ -444,6 +448,7 @@ async function acceptBackupOnBoard(c, { jobId, me, vehicleId, driverId, actor, a
   if (!vehicle) throw httpErr(404, 'vehicle_not_found');
   const plan = { start: run.plan_start_at, end: run.plan_end_at };
   const why = blocked(j, {}, (await facts(c, j, plan, [{ vehicle_id: vehicleId }])).get(vehicleId));
+  if (isLocal(j)) await LD().beforeAccept(c, { carrier_vehicle_id: vehicleId }, driverId);
   if (why) throw httpErr(409, why === 'busy' ? 'time_conflict' : 'vehicle_not_eligible', { reason: why, conflicts: [] });
   let driver = null;
   if (driverId) { driver = (await c.query(`SELECT * FROM logistics.carrier_driver WHERE driver_id = $1 AND org_id = $2 AND status = 'active'`, [driverId, me])).rows[0]; if (!driver) throw httpErr(404, 'driver_not_found'); }
@@ -480,7 +485,7 @@ function startJob() {
   // eslint-disable-next-line global-require
   require('./jobs').schedule('dispatch-tick', 15e3, () => withSessionContext('platform', null, async (c) => {
     if (!(await c.query(`SELECT to_regclass('logistics.dispatch_run') IS NOT NULL AS ok`)).rows[0].ok) return;
-    await tick(c); await notify.flush(c);
+    await LD().tick(c); await tick(c); await notify.flush(c);
     if (!(await c.query(`SELECT to_regclass('logistics.backup_request') IS NOT NULL AS ok`)).rows[0].ok) return;
     await require('./backup').lateScan(c); // eslint-disable-line global-require
     if ((await c.query(`SELECT to_regclass('logistics.return_task') IS NOT NULL AS ok`)).rows[0].ok) await require('./rig').scan(c); // eslint-disable-line global-require
@@ -489,4 +494,4 @@ function startJob() {
   require('./fleetExpiry').startJob(); // eslint-disable-line global-require
 }
 
-module.exports = { RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
+module.exports = { step, lockJob, makeOffer, RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };

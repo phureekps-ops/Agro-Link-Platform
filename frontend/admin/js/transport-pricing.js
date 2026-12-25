@@ -5,7 +5,7 @@
 (function transportPricing() {
   const el = document.getElementById("transportPricingAdmin");
   if (!el) return;
-  const JOB = { all: "ทุกประเภทงาน", direct: "เรียกรถทั่วไป", multi_stop: "เรียกรถหลายจุดรับ-ส่ง", cross_border: "งานข้ามแดน", heavy: "รถหัวลาก (แยกหัว หาง ตู้)", procurement: "ขนส่งจากใบสั่งซื้อ (ข้าว/อาหารสัตว์/ปุ๋ย)", group_buy: "ประมูลรวมออเดอร์" };
+  const JOB = { all: "ทุกประเภทงาน", direct: "เรียกรถทั่วไป", local: "เรียกรถในพื้นที่", multi_stop: "เรียกรถหลายจุดรับ-ส่ง", cross_border: "งานข้ามแดน", heavy: "รถหัวลาก (แยกหัว หาง ตู้)", procurement: "ขนส่งจากใบสั่งซื้อ (ข้าว/อาหารสัตว์/ปุ๋ย)", group_buy: "ประมูลรวมออเดอร์" };
   const TIER = { all: "ทุกคัน", regular: "รถประจำ", general: "รถทั่วไป" };
   const BASIS = { freight: "ทั้งยอดค่าขนส่ง", trip: "เฉพาะค่าเที่ยว (ไม่รวมค่าบริการเพิ่มเติม)" };
   const UNIT = { per_trip: "ต่อเที่ยว", per_hour: "ต่อชั่วโมง", per_ton: "ต่อตัน", per_stop: "ต่อจุดส่ง" };

@@ -11,6 +11,11 @@ const BD = require('../lib/border');
 const TJ = require('./transportJobs').driverApi;
 const GB = require('./groupBuyShipment').driverApi;
 const OD = require('../lib/onDemand');
+const LD = require('../lib/localDelivery');
+const FB = require('../lib/fleetBooking');
+const FN = require('../lib/finance');
+const DP = require('../lib/dispatch');
+const CA = require('./transportJobs').acceptDeps;
 const { UUID_RE, fail, str, wrap, txn } = require('../lib/logisticsCommon');
 
 /**
@@ -63,6 +68,7 @@ async function jobView(c, id) {
   const stops = m && m.stops.filter((s) => s.seq > 1 || !v.origin.handover).map((s) => ({ stop_id: s.stop_id, seq: s.seq, kind: s.kind, first: s.seq === 1, hub: Boolean(s.hub_id), status: s.status, name: s.name, province: s.province, ...(live && !MS.DONE.includes(s.status) ? { address: s.address, lat: s.lat, lng: s.lng, contact_name: s.contact_name, contact_phone: s.contact_phone } : {}), planned_arrival_at: s.eta_at || s.planned_at, due_to: s.due_to, received_by: s.received_by, left_plan: s.left_plan,
     lots: s.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, owner_name: l.owner_name, planned: l.planned, good: l.good, damaged: l.damaged, rejected: l.rejected, missing: l.missing })), next: j.status !== 'in_transit' || MS.DONE.includes(s.status) || s.seq === 1 ? [] : s.kind === 'pickup' ? (s.status === 'pending' ? ['arrived', 'loaded'] : ['loaded']) : s.status === 'pending' ? ['arrived', 'delivered', 'failed'] : s.status === 'arrived' ? ['delivered', 'failed'] : ['delivered'] })).map((s) => (parking && s.seq === m.stops.length ? { ...s, next: s.next.filter((x) => x === 'arrived') } : s));
   return { kind: 'transport_job', id, ref_no: v.job_no, status: v.status, next: v.next && !((m || parking) && v.next === 'delivered') ? [{ status: v.next }] : [], rig, border, multi: m ? { on_board: m.on_board, on_board_tons: m.on_board_tons, unit: m.unit, lots: m.lots.map((l) => ({ lot_id: l.lot_id, lot_no: l.lot_no, product: l.product, unit: l.unit, quantity: l.quantity, on_board: l.on_board })) } : null, cargo: v.cargo_desc, tons: v.weight_tons, quantity: v.quantity, quantity_unit: v.quantity_unit, carrier_name: v.carrier_name, plate: v.vehicle && v.vehicle.license_plate, reefer: v.reefer, temp_min_c: v.temp_min_c, temp_max_c: v.temp_max_c,
+    local: LD.isLocal(j) ? { price: Number(j.agreed_price), net: Math.round((j.agreed_price - j.fee_amount) * 100) / 100, wait_free_min: j.quote.wait_free_min, wait_per_15: j.quote.wait_per_15, photos: (await WP.filesOf(c, 'local_job', [id]))(id) } : null,
     plan_start_at: j.plan_start_at, plan_end_at: j.plan_end_at, pickup_date: v.pickup_date, requirements: v.requirements, distance_km: v.distance_km, eta_at: v.eta_at, cash: v.cash, origin: v.origin, stops: stops || [{ ...v.destination, seq: 1 }], tracking: v.tracking, last_located_at: v.last_located_at, events: v.events };
 }
 async function tripView(c, id) {
@@ -206,12 +212,34 @@ const db = (req, fn) => withSessionContext('organization', req.who.org, fn);
 router.get('/', wrap((req) => db(req, async (c) => {
   const d = req.who.driver_id ? (await c.query('SELECT d.full_name, o.org_name FROM logistics.carrier_driver d JOIN identity.organization o ON o.org_id = d.org_id WHERE d.driver_id = $1', [req.who.driver_id])).rows[0] : null;
   const s = (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0];
-  return { now: new Date(), driver: d, presence: req.who.driver_id ? await OD.presenceView(c, req.who.org, req.who.driver_id) : null, works: await works(c, req.who), require_delivery_proof: s.r, incident_codes: Object.fromEntries(['breakdown', 'accident', 'driver_unavailable', 'late', 'over_capacity', 'cargo_not_allowed', 'temperature', 'seal', 'quantity_mismatch', 'other'].map((k) => [k, BK.CODE_TH[k]])) };
+  const presence = req.who.driver_id ? await OD.presenceView(c, req.who.org, req.who.driver_id) : null;
+  return { now: new Date(), driver: d, presence, local: presence ? await LD.driverView(c, req.who.org, req.who.driver_id) : null, works: await works(c, req.who), require_delivery_proof: s.r, incident_codes: Object.fromEntries(['breakdown', 'accident', 'driver_unavailable', 'late', 'over_capacity', 'cargo_not_allowed', 'temperature', 'seal', 'quantity_mismatch', 'other'].map((k) => [k, BK.CODE_TH[k]])) };
 })));
 // เปิด/ปิดรับงานในพื้นที่ (UT1) — เฉพาะลิงก์คนขับประจำตัว ลิงก์รายงานรายงานเดียวใช้ไม่ได้
 const onlyDriver = (req) => (req.who.driver_id ? req.who.driver_id : fail(403, 'driver_link_required'));
 router.put('/presence', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, async () => { const r = await OD.setPresence(c, req.who.org, d, req.body || {}); return { ...r, presence: await OD.presenceView(c, req.who.org, d) }; })); }));
-router.post('/presence/ping', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, () => OD.ping(c, d, req.body || {}))); }));
+router.post('/presence/ping', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, async () => {
+  const r = await OD.ping(c, d, req.body || {});
+  // กำลังทำงานในพื้นที่: ลูกค้าเห็นตำแหน่งเดียวกันโดยคนขับไม่ต้องกดแชร์อีกครั้ง
+  if (r.online) for (const { job_id: id } of (await c.query(`SELECT job_id FROM procurement.transport_job WHERE driver_id = $1 AND source_type = 'local' AND status = ANY($2::text[]) AND (plan_start_at IS NULL OR plan_start_at < now() + interval '1 hour') LIMIT 3`, [d, TJ.ACTIVE_DRIVER])).rows) await TJ.savePosition(c, await loadJob(c, id, true), req.body || {}, new Date()); // eslint-disable-line no-await-in-loop
+  return r;
+})); }));
+// เรียกรถในพื้นที่ (UT2): รับ/ไม่รับข้อเสนอ รับงานจองล่วงหน้า ขอค่าใช้จ่ายเพิ่ม
+const deps = (c, actor) => ({ award: CA.awardTo(c, actor), assign: CA.assignTo(c, actor) });
+const offer = (fn) => wrap((req) => { const d = onlyDriver(req); if (!UUID_RE.test(str(req.params.id))) fail(404, 'offer_not_found'); const actor = `driver:${d}`; return db(req, async (c) => {
+  if (!(await LD.ready(c))) fail(404, 'offer_not_found'); const o = (await c.query(`SELECT job_id, status, driver_id FROM logistics.dispatch_offer WHERE offer_id = $1 AND org_id = $2 AND tier = 'nearby'`, [req.params.id, req.who.org])).rows[0]; if (!o || o.driver_id !== d) fail(404, 'offer_not_found');
+  try { return await FB.again(() => txn(c, () => fn(c, req, { o, d, actor }))); } catch (e) { if (e && e.body && e.body.error === 'offer_expired') await DP.advance(c, o.job_id); throw e; }
+}); });
+router.post('/local/offers/:id/accept', offer(async (c, req, { o, d, actor }) => { if (o.status === 'accepted') return { ok: true, job_id: o.job_id, already: true }; const r = await DP.accept(c, { offerId: req.params.id, me: req.who.org, driverId: d, actor, ...deps(c, actor) }); return { ok: true, job_id: r.job_id, job_no: r.job_no }; }));
+router.post('/local/offers/:id/decline', offer((c, req, { actor }) => DP.decline(c, { offerId: req.params.id, me: req.who.org, reason: str(req.body && req.body.reason).slice(0, 300), actor })));
+router.post('/local/jobs/:id/take', wrap((req) => { const d = onlyDriver(req); if (!UUID_RE.test(str(req.params.id))) fail(404, 'job_not_found'); const actor = `driver:${d}`; return db(req, async (c) => { if (!(await LD.ready(c))) fail(404, 'job_not_found'); const r = await FB.again(() => txn(c, () => LD.take(c, { jobId: req.params.id, org: req.who.org, driverId: d, actor, deps: deps(c, actor) }))); return { ok: true, job_id: r.job_id, job_no: r.job_no }; }); }));
+router.post('/local/jobs/:id/extra', wrap((req) => { const d = onlyDriver(req); return db(req, (c) => txn(c, async () => {
+  const j = UUID_RE.test(str(req.params.id)) && (await c.query(`SELECT job_id, quote FROM procurement.transport_job WHERE job_id = $1 AND driver_id = $2 AND carrier_org_id = $3 AND source_type = 'local'`, [req.params.id, d, req.who.org])).rows[0]; if (!j) fail(404, 'work_not_assigned');
+  const b = req.body || {}; const wait = b.code === 'waiting'; if (!['waiting', 'toll', 'other'].includes(b.code)) fail(400, 'invalid_input', { field: 'code' }); if (wait && !(j.quote.wait_per_15 > 0)) fail(409, 'no_wait_fee');
+  // ค่ารอคิดตามอัตราในใบเสนอราคาเท่านั้น: เกินเวลารอฟรีแล้วนับทุก 15 นาที
+  const qty = wait ? Math.ceil((Number(b.minutes) - j.quote.wait_free_min) / 15) : 1; if (wait && !(qty > 0 && qty < 1000)) fail(409, 'within_free_wait', { free_min: j.quote.wait_free_min });
+  return FN.proposeExtra(c, j.job_id, { type: 'organization', id: req.who.org, actor: `driver:${d}` }, { code: b.code, qty, rate: wait ? j.quote.wait_per_15 : b.amount, detail: [wait ? `รอ ${Number(b.minutes)} นาที` : '', str(b.detail)].filter(Boolean).join(' · '), files: b.files });
+})); }));
 router.post('/events', wrap((req) => db(req, async (c) => {
   const list = req.body && req.body.events;
   if (!Array.isArray(list) || !list.length || list.length > 50) fail(400, 'invalid_events');
@@ -221,6 +249,7 @@ router.post('/events', wrap((req) => db(req, async (c) => {
     try { results.push({ event_id: e && e.event_id, ok: true, ...(await txn(c, () => handle(c, req.who, e || {}))) }); } catch (err) {
       if (!err.body) throw err;   // ระบบขัดข้อง: มือถือเก็บรายการไว้ส่งใหม่
       if (['equipment_mismatch', 'seal_mismatch'].includes(err.body.error)) await txn(c, () => RG.reportMismatch(c, e.work_id, err, { actor: req.who.driver_id ? `driver:${req.who.driver_id}` : 'driver_link', at: new Date(Math.min(new Date(e.recorded_at || Date.now()).getTime(), Date.now())) })); // eslint-disable-line no-await-in-loop
+      await LD.pinMiss(c, e.work_id, err);
       if (err.body.error === 'seal_mismatch') delete err.body.expected;   // คนขับต้องอ่านซีลจากของจริง
       results.push({ event_id: e && e.event_id, ok: false, status_code: err.status, ...err.body });
     }

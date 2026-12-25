@@ -95,7 +95,7 @@ async function request(c, j, { incident, role, actor, body = {} }) {
   const s = await suggest(c, j, h); if (h) Object.assign(h, { distance_km: s.distance_km, duration_min: s.duration_min });
   const price = amount(body.backup_price, s.backup_price, 'backup_price', 1); const prior = after ? amount(body.prior_amount, s.prior_amount, 'prior_amount', 0) : 0;
   const plan0 = j.plan_start_at || (await DP.planOf(c, { ...j, pickup_day: new Date(j.pickup_date.getTime() - j.pickup_date.getTimezoneOffset() * 60e3).toISOString().slice(0, 10) })).start;
-  const at = body.pickup_at ? new Date(body.pickup_at) : new Date(Math.max(new Date(plan0).getTime(), Date.now() + 60 * 60e3));
+  const at = body.pickup_at ? new Date(body.pickup_at) : new Date(Math.max(new Date(plan0).getTime(), Date.now() + (j.source_type === 'local' ? 10 : 60) * 60e3));
   if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 5 * 60e3 || at.getTime() > Date.now() + 60 * 864e5) throw httpErr(400, 'invalid_pickup_at');
   const v = (await c.query('SELECT license_plate FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [j.carrier_vehicle_id])).rows[0];
   const extra = r2(price + prior - Number(j.agreed_price)); const auto = role !== 'requester' && !after && extra <= 0;

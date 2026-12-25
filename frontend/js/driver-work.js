@@ -18,6 +18,9 @@
   // รับงานในพื้นที่ (UT1): เปิด/ปิดรับงาน เลือกรถและรัศมี · ตำแหน่งส่งเฉพาะตอนเปิด
   const WHY = { class_not_open: "รถประเภทนี้ยังรอยืนยันข้อกฎหมาย", vehicle_not_verified: "รถรอทีมงานตรวจ", hire_not_checked: "รอทีมงานตรวจสิทธิรับจ้าง", hire_not_allowed: "รถคันนี้ยังไม่ผ่านสิทธิรับจ้าง", hire_expired: "ผลตรวจสิทธิรับจ้างหมดอายุ", dates_missing: "ยังไม่กรอกวันหมดประกันหรือภาษี", insurance_expired: "ประกันภัยหมดอายุ", registration_expired: "ภาษีรถหมดอายุ", permit_expired: "ใบอนุญาตขนส่งหมดอายุ", driver_not_verified: "ใบขับขี่ของท่านรอทีมงานตรวจ", driver_license_expired: "ใบขับขี่หมดอายุ", driver_inactive: "บริษัทปิดใช้งานท่านอยู่", vehicle_inactive: "ปิดใช้งานรถอยู่", membership_required: "ยังไม่ได้ชำระค่าสมาชิกรถ", fee_overdue: "มีค่าธรรมเนียมค้างชำระ", province_closed: "จังหวัดนี้ปิดบริการแล้ว" };
   const CLS = { motorcycle: "มอเตอร์ไซค์", car: "รถเก๋ง", suv: "SUV/MPV", pickup: "ปิกอัพ", "6w": "6 ล้อ", "10w": "10 ล้อ", trailer: "รถพ่วง" };
+  // เรียกรถในพื้นที่ (UT2): ข้อเสนอ งานจองล่วงหน้า รายได้ รหัสรับของ
+  Object.assign(ERR, { pin_wrong: "รหัสรับของไม่ถูกต้อง ขอให้ผู้รับดูอีกครั้ง", pin_locked: "ใส่รหัสผิดเกิน 5 ครั้ง ถ่ายรูปตอนส่งแทน", pin_or_photo_required: "ใส่รหัสรับของ หรือถ่ายรูปตอนส่ง", offer_expired: "หมดเวลาตอบแล้ว", offer_closed: "มีคนรับงานนี้แล้ว", job_taken: "มีคนรับงานนี้แล้ว", offer_not_found: "งานนี้ไม่อยู่แล้ว", time_conflict: "เวลานี้ท่านมีงานอยู่แล้ว", vehicle_not_eligible: "รถรับงานนี้ไม่ได้ อาจชนกับงานที่มีอยู่", offline: "เปิดรับงานก่อน", not_ready: "รถหรือคนขับยังไม่พร้อม", within_free_wait: "ยังไม่เกินเวลารอฟรี", evidence_required: "แนบรูปหลักฐาน", no_wait_fee: "งานนี้ไม่มีค่ารอ" });
+  let fastTimer = null; let seen = new Set(); let gotAt = 0; let ask = ""; let upOpen = false;
   let onlineTimer = null; let presMsg = ""; let pick = { vehicle: "", radius: 0, ok: false };
   let D = null; let OUT = []; let FAILED = []; let openId = null; let form = null; let sending = false; let dead = false; let files = []; let sign = null; let watchId = null; let points = []; let gps = ""; let lastPt = 0; let wake = null;
 
@@ -64,7 +67,7 @@
     net.style.display = off || n ? "" : "none"; net.textContent = off ? `ไม่มีสัญญาณ — ทำงานต่อได้ ระบบเก็บไว้ในเครื่อง${n ? ` (รอส่ง ${n} รายการ)` : ""}` : `กำลังส่ง ${n} รายการ…`;
   }
   async function load(quiet) {
-    try { D = await call("GET", ""); await save(`works:${token}`, D); } catch (e) {
+    try { D = await call("GET", ""); gotAt = Date.now(); alertNew(); await save(`works:${token}`, D); } catch (e) {
       if (e.status === 401) { dead = true; stopGps(); el.innerHTML = `<div class="dw-card">${esc(ERR.invalid_driver_link)}</div>`; return; }
       D = D || await read(`works:${token}`);
       if (!D && !quiet) { el.innerHTML = '<div class="dw-card">เชื่อมต่อไม่ได้ — เปิดหน้านี้ตอนมีสัญญาณหนึ่งครั้งก่อนออกเดินทาง<button class="dw-act sub" data-reload>ลองใหม่</button></div>'; return; }
@@ -101,13 +104,14 @@
   function card(w) {
     const done = ["delivered", "arrived", "completed", "cancelled"].includes(w.status); const on = openId === w.id;
     return `<div class="dw-card"><div data-open="${w.id}" role="button" tabindex="0" aria-expanded="${on}" style="cursor:pointer;"><div style="display:flex; justify-content:space-between; gap:8px;"><span class="dw-h">${esc(w.ref_no)} · ${esc(w.plate || "")}</span>${pill(w.status)}</div>
-      <div class="dw-big">${esc(w.origin.province || w.origin.name || "")} → ${w.multi ? `${w.stops.filter((s) => s.kind === "delivery").length} จุดส่ง` : w.stops.length > 1 ? `${w.stops.length} จุดส่ง` : esc(w.stops[0] ? w.stops[0].province || w.stops[0].name : "")}</div><div>${esc(w.cargo || "")}${w.tons ? ` · ${num(w.tons)} ตัน` : ""}</div><div class="dw-h">🕒 ${esc(dt(w.plan_start_at))}${w.eta_at ? ` · ถึงประมาณ ${esc(dt(w.eta_at))}` : ""}${w.wait ? " · รอส่งข้อมูล" : ""}</div></div>
+      <div class="dw-big">${esc(w.origin.province || w.origin.name || "")} → ${w.multi ? `${w.stops.filter((s) => s.kind === "delivery").length} จุดส่ง` : w.stops.length > 1 ? `${w.stops.length} จุดส่ง` : esc(w.stops[0] ? w.stops[0].province || w.stops[0].name : "")}</div><div>${esc(w.cargo || "")}${w.tons ? ` · ${w.local ? `${num(w.tons * 1000)} กก.` : `${num(w.tons)} ตัน`}` : ""}</div><div class="dw-h">🕒 ${esc(dt(w.plan_start_at))}${w.eta_at ? ` · ถึงประมาณ ${esc(dt(w.eta_at))}` : ""}${w.wait ? " · รอส่งข้อมูล" : ""}</div></div>
       ${on ? body(w, done) : ""}</div>`;
   }
   function body(w, done) {
     const has = (stage, stop) => w.proofs.find((p) => p.stage === stage && (!stop || p.stop_id === stop));
     const p1 = has("pickup"); const start = ["assigned", "planned", "loading"].includes(w.status); const single = w.kind !== "group_buy_trip" && !w.multi;
     return `${w.backup_open ? `<div class="dw-pill wait" style="white-space:normal; margin-top:8px;">กำลังหารถสำรอง (${esc(w.backup_open)}) — ถ้าไปต่อได้ กดขั้นถัดไปตามปกติ</div>` : ""}
+      ${w.local ? `<div class="dw-h" style="margin-top:8px;">ค่าขนส่ง ${num(w.local.price)} บาท ท่านได้ ${num(w.local.net)} บาท${w.local.wait_per_15 ? ` · รอฟรี ${w.local.wait_free_min} นาที` : ""}</div>${w.local.photos.length ? `<div class="dw-pics">${w.local.photos.map((x) => `<a href="${esc(API_BASE + x.url)}" target="_blank" rel="noopener"><img src="${esc(API_BASE + x.url)}" alt="รูปของที่จะส่ง"></a>`).join("")}</div>` : ""}` : ""}
       ${w.requirements ? `<div style="margin-top:8px;">📝 ${esc(w.requirements)}</div>` : ""}${w.temp_min_c != null ? `<div style="color:#0369a1; font-weight:600;">❄️ คุมอุณหภูมิ ${w.temp_min_c}–${w.temp_max_c}°C</div>` : ""}
       ${w.booking ? `<div>🅿️ คิวลงสินค้า ${esc(dt(w.booking.slot_start))}</div>` : w.booking_required && start ? '<div style="color:#b42318;">ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง</div>' : ""}
       ${w.cash && !done ? `<div class="dw-pill wait" style="margin-top:8px; white-space:normal;">💵 เก็บเงินสด ${num(w.cash.amount)} บาท ${w.cash.from === "receiver" ? "จากผู้รับ เมื่อส่งถึง" : w.origin.handover ? "จากผู้เรียกรถ — สอบถามบริษัทขนส่งก่อนออกเดินทาง" : "จากผู้ส่ง เมื่อรับสินค้า"}</div>` : ""}
@@ -119,6 +123,7 @@
       ${w.multi && w.next.some((n) => n.status === "picked_up") && !w.origin.handover && !w.border && !w.rig ? `<button class="dw-act sub" data-form="short" data-w="${w.id}" data-s="${esc((w.stops.find((s) => s.first) || {}).stop_id || "")}">ขึ้นของไม่ครบตามแผน</button>` : ""}
       ${w.next.map((n) => (single && ["delivered", "arrived"].includes(n.status) ? `<button class="dw-act" data-form="delivery" data-w="${w.id}">${w.kind === "transport_job" ? "📷 ส่งสินค้า + หลักฐาน" : "📷 ถึงปลายทาง + หลักฐาน"}</button>` : waiting(w) && n.status === "picked_up" ? '<button class="dw-act" disabled style="opacity:.55;">⏳ รอด่านปล่อยสินค้าก่อนจึงรับได้</button>' : !w.rig && n.status === "picked_up" && needSign(w, "import") ? `<button class="dw-act" data-form="border" data-w="${w.id}">✍️ รับสินค้าจากรถฝั่งลาว</button>` : w.rig && n.status === "picked_up" ? `<button class="dw-act" data-form="hook" data-w="${w.id}">✅ ${w.rig.returning ? "รับหาง/ตู้ขึ้นหัวลาก" : "รับชุดรถ + ตรวจซีล"}</button>` : `<button class="dw-act" data-go="${n.status}" data-w="${w.id}">${ACT[n.status]}</button>`)).join("")}
       ${w.proofs.length ? `<div class="dw-h" style="margin-top:10px;">หลักฐานที่บันทึก: ${w.proofs.map((p) => `${STAGE[p.stage]} ${p.count} ไฟล์${p.wait ? " (รอส่ง)" : ""}`).join(" · ")}</div>` : ""}
+      ${w.local && ["picked_up", "in_transit", "delivered"].includes(w.status) ? `<button class="dw-act sub" data-form="extra" data-w="${w.id}">ขอค่าใช้จ่ายเพิ่ม</button>` : ""}
       ${done ? "" : `<button class="dw-act warn" data-form="incident" data-w="${w.id}">⚠️ แจ้งเหตุขัดข้อง</button>`}${w.backup_open ? `<button class="dw-act sub" data-form="handover" data-w="${w.id}">📷 ถ่ายรูปตอนถ่ายของให้รถอีกคัน</button>` : ""}`;
   }
   /** หัวลาก หาง ตู้ (ช่วง 7) */
@@ -173,7 +178,34 @@
       <label style="display:flex; gap:9px; align-items:flex-start; margin-top:12px;"><input type="checkbox" id="pc"${pick.ok ? " checked" : ""} style="width:18px; height:18px; flex:none; margin:2px 0 0;"><span>ยินยอมให้ใช้ตำแหน่งระหว่างเปิดรับงาน ปิดเมื่อใดระบบลบตำแหน่งทันที</span></label><button class="dw-act" data-online>เปิดรับงาน</button>`}</div>`;
   }
   const locate = () => new Promise((ok, no) => { if (!navigator.geolocation) { no(new Error("gps")); return; } navigator.geolocation.getCurrentPosition((x) => ok({ lat: x.coords.latitude, lng: x.coords.longitude, accuracy_m: Math.round(x.coords.accuracy || 0) }), () => no(new Error("gps")), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }); });
+  // ---------------------------------------------------------------- งานในพื้นที่
+  const left = (o) => Math.max(0, Math.round(o.seconds_left - (Date.now() - gotAt) / 1000));
+  const area = (p, t) => `<a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${t} จ.${esc(p.province)}</a>`;
+  const jobFacts = (o) => `<div style="margin-top:8px;">${esc(o.cargo)}</div><div class="dw-h">${num(o.weight_kg)} กก.${o.pieces ? ` · ${num(o.pieces)} ชิ้น` : ""}${o.longest_cm ? ` · ยาว ${num(o.longest_cm)} ซม.` : ""}${o.help_load ? " · ต้องช่วยยก" : ""}${o.temp_min_c != null ? ` · คุมอุณหภูมิ ${o.temp_min_c}–${o.temp_max_c}°C` : ""}</div>${o.requirements ? `<div class="dw-h">${esc(o.requirements)}</div>` : ""}
+    <div style="margin-top:6px;">${area(o.origin, "บริเวณที่รับ")} → ${area(o.destination, "บริเวณที่ส่ง")}</div><div class="dw-h">${o.payment_method === "cash" ? `เก็บเงินสด ${num(o.price)} บาทจาก${o.payer === "receiver" ? "ผู้รับ" : "ผู้ส่ง"}` : "ลูกค้าโอนให้หลังส่ง"} · ค่าธรรมเนียม AgroLink ${num(o.fee_amount)} บาท (${num(o.fee_percent)}%)${o.wait_per_15 ? ` · รอเกิน ${o.wait_free_min} นาที ได้ ${num(o.wait_per_15)} บาทต่อ 15 นาที` : ""}</div>`;
+  function localCards() {
+    const L = D.local; if (!L) return ""; const live = L.offers.filter((o) => left(o) > 0); const on = D.presence && D.presence.now && D.presence.now.online;
+    return `${live.map((o) => `<div class="dw-card dw-offer" data-offer="${o.offer_id}"><div style="display:flex; justify-content:space-between; gap:10px;"><strong>${o.kind === "now" ? "งานใหม่ รับทันที" : `งานจอง ${esc(dt(o.pickup_at))}`}</strong><span class="dw-cd" data-cd="${o.offer_id}">เหลือ ${left(o)} วิ</span></div>
+        <div class="dw-money">${num(o.net)} บาท</div><div class="dw-h">ท่านได้หลังหักค่าธรรมเนียม จากค่าขนส่ง ${num(o.price)} บาท</div><div class="dw-grid" style="grid-template-columns:1fr 1fr;"><div><strong>${num(o.pickup_km)} กม.</strong><span class="dw-h">ไปรับ ประมาณ ${num(o.eta_min)} นาที</span></div><div><strong>${num(o.trip_km)} กม.</strong><span class="dw-h">ระยะส่ง ประมาณ ${num(o.trip_min)} นาที</span></div></div>${jobFacts(o)}
+        <button class="dw-act" data-take="${o.offer_id}">รับงานนี้</button><button class="dw-act sub" data-no="${o.offer_id}">ไม่รับ</button></div>`).join("")}
+      ${on && L.upcoming.length ? `<details class="dw-card" data-up${upOpen ? " open" : ""}><summary style="cursor:pointer; font-weight:700;">งานจองล่วงหน้าใกล้ท่าน ${L.upcoming.length} งาน</summary>${L.upcoming.map((o) => `<div class="dw-stop"><div style="display:flex; justify-content:space-between; gap:10px;"><strong>${esc(dt(o.pickup_at))}</strong><strong style="white-space:nowrap;">ได้ ${num(o.net)} บาท</strong></div><div class="dw-h">ห่างท่าน ${num(o.pickup_km)} กม. · ระยะส่ง ${num(o.trip_km)} กม.</div>${jobFacts(o)}<button class="dw-act${ask === o.job_id ? "" : " sub"}" data-book="${o.job_id}">${ask === o.job_id ? "แตะอีกครั้งเพื่อยืนยันรับงาน" : "รับงานนี้"}</button></div>`).join("")}</details>` : ""}`;
+  }
+  function incomeCard() {
+    const L = D.local; if (!L) return ""; const e = L.income; const on = D.presence && D.presence.now && D.presence.now.online;
+    return `${on || e.month_jobs ? `<div class="dw-card"><strong>รายได้จากงานในพื้นที่</strong><div class="dw-grid"><div><strong>${num(e.today_net)}</strong><span class="dw-h">วันนี้ ${num(e.today_jobs)} งาน</span></div><div><strong>${num(e.month_net)}</strong><span class="dw-h">เดือนนี้ ${num(e.month_jobs)} งาน</span></div><div><strong>${num(e.month_fee)}</strong><span class="dw-h">ค่าธรรมเนียมเดือนนี้</span></div></div></div>` : ""}`;
+  }
+  /** ข้อเสนอใหม่: สั่นและส่งเสียงสั้น */
+  function alertNew() {
+    const now = ((D.local && D.local.offers) || []).map((o) => o.offer_id); const fresh = now.some((k) => !seen.has(k)); seen = new Set(now); if (!fresh) return; if (navigator.vibrate) navigator.vibrate([300, 120, 300]); document.title = "🔔 มีงานใหม่ — AgroLink"; setTimeout(() => { document.title = "AgroLink — งานของคนขับ"; }, 20000);
+    try { const A = window.AudioContext || window.webkitAudioContext; const a = new A(); [0, 0.25].forEach((t) => { const o = a.createOscillator(); const g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.15); }); setTimeout(() => a.close(), 1500); } catch (e) { /* เครื่องไม่ให้เล่นเสียง */ }
+  }
+  function armFast() {
+    const on = D && D.presence && D.presence.jobs_open && D.presence.now && D.presence.now.online; if (!on) { clearInterval(fastTimer); fastTimer = null; return; } if (fastTimer) return; let n = 0;
+    fastTimer = setInterval(() => { n += 1; if (D.local) D.local.offers.forEach((o) => { const s = el.querySelector(`[data-cd="${o.offer_id}"]`); if (!s) return; const k = left(o); if (k > 0) s.textContent = `เหลือ ${k} วิ`; else { s.closest(".dw-card").remove(); n = 8; } }); if (n >= 8) { n = 0; if (!dead && navigator.onLine && !document.hidden && !form) load(true); } }, 1000);
+  }
+  async function answer(b, path, ok) { b.disabled = true; try { const r = await call("POST", path, {}); ask = ""; if (r.job_id) openId = r.job_id; toast(ok); } catch (e) { toast(ERR[e.message] || (e.status ? "ทำรายการไม่สำเร็จ" : "ไม่มีสัญญาณ ลองใหม่"), true); } await load(true); }
   function armPresence() {
+    armFast();
     const on = D && D.presence && D.presence.now && D.presence.now.online; if (!on) { clearInterval(onlineTimer); onlineTimer = null; return; } if (onlineTimer) return;
     onlineTimer = setInterval(async () => {
       if (dead || !navigator.onLine) return; let p; try { p = await locate(); } catch (e) { presMsg = "ไม่ได้รับตำแหน่ง เปิด GPS ของเครื่อง"; if (!form) render(); return; }
@@ -190,10 +222,10 @@
   function render() {
     if (dead || !D) return; armPresence(); const l = works(); const live = l.filter((w) => w.tracking && !["delivered", "arrived", "completed"].includes(w.status));
     if (!openId && l[0]) openId = l[0].id;
-    el.innerHTML = `${D.driver ? `<div style="margin:2px 4px 10px;"><strong>${esc(D.driver.full_name)}</strong> <span class="dw-h">${esc(D.driver.org_name)}</span></div>` : ""}${presenceCard()}
+    el.innerHTML = `${D.driver ? `<div style="margin:2px 4px 10px;"><strong>${esc(D.driver.full_name)}</strong> <span class="dw-h">${esc(D.driver.org_name)}</span></div>` : ""}${presenceCard()}${localCards()}
       ${FAILED.map((f, i) => `<div class="dw-card" style="border-left:4px solid #b42318;">❗ ${esc(f.text)} <span class="dw-h">${esc(dt(f.at))}</span><button class="dw-btn" data-ack="${i}" style="margin-top:8px;">รับทราบ</button></div>`).join("")}
       ${live.length ? `<div class="dw-card" style="display:flex; gap:10px; align-items:center;"><div style="flex:1;"><strong>แชร์ตำแหน่งรถ</strong><div class="dw-h" id="gps">${esc(gps || "ผู้ว่าจ้างเห็นรถบนแผนที่ระหว่างขนส่ง · เปิดหน้านี้ค้างไว้ระหว่างขับ")}</div></div><button class="dw-btn" data-gps>${watchId === null ? "เริ่มแชร์" : "หยุด"}</button></div>` : ""}
-      ${l.map(card).join("") || '<div class="dw-card">ยังไม่มีงาน — งานใหม่ขึ้นที่นี่เองเมื่อบริษัทจัดรถให้ท่าน</div>'}<div class="dw-h" style="text-align:center;">อัปเดต ${esc(dt(D.now))}</div>`;
+      ${l.map(card).join("") || '<div class="dw-card">ยังไม่มีงาน — งานใหม่ขึ้นที่นี่เองเมื่อบริษัทจัดรถให้ท่าน</div>'}${incomeCard()}<div class="dw-h" style="text-align:center;">อัปเดต ${esc(dt(D.now))}</div>`;
   }
   const numIn = (n, l, v = "") => `<div><label>${l}</label><input name="${n}" type="number" min="0" step="0.001" inputmode="decimal" value="${esc(v)}"></div>`;
   function showForm() {
@@ -207,6 +239,12 @@
         <div role="alert" id="wrong" style="color:#b42318; font-weight:600; margin-top:8px;"></div><button class="dw-act">${k === "drop" ? "ขอให้ลานยืนยัน" : "ตรงแล้ว — รับขึ้นรถ"}</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
       files = []; sign = null; window.scrollTo(0, 0); armPads(); return;
     }
+    if (k === "extra") {
+      const L = w.local; el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">ขอค่าใช้จ่ายเพิ่ม</div><div class="dw-h">${esc(w.ref_no)} · ลูกค้าต้องอนุมัติก่อนจึงเก็บได้</div><label for="xc">เรื่อง</label><select name="code" id="xc">${L.wait_per_15 ? '<option value="waiting">รอนานเกินเวลาฟรี</option>' : ""}<option value="toll">ค่าทางด่วน</option><option value="other">อื่น ๆ</option></select>
+        <div id="xw" style="${L.wait_per_15 ? "" : "display:none;"}"><label for="xm">รอทั้งหมดกี่นาที</label><input id="xm" name="minutes" type="number" min="1" inputmode="numeric"><div class="dw-h">ฟรี ${L.wait_free_min} นาทีแรก จากนั้น ${num(L.wait_per_15)} บาทต่อ 15 นาที</div></div><div id="xa" style="${L.wait_per_15 ? "display:none;" : ""}"><label for="xn">จำนวนเงิน (บาท)</label><input id="xn" name="amount" type="number" min="1" step="0.01" inputmode="decimal"></div><label for="xd">รายละเอียด</label><input id="xd" name="detail" maxlength="300">
+        <label>รูปหลักฐาน เช่น ใบเสร็จ หรือจุดที่รอ</label><label class="dw-act sub" style="text-align:center; margin:0;">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" multiple id="pic" style="display:none;"></label><div class="dw-pics" id="pics"></div><button class="dw-act">ส่งให้ลูกค้าอนุมัติ</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
+      files = []; sign = null; window.scrollTo(0, 0); return;
+    }
     if (["load", "short"].includes(k)) {
       el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">รับของขึ้นรถ</div><div class="dw-h">${esc(w.ref_no)} · จุดที่ ${s.seq} ${esc(s.name || "")}</div>${lotInputs(s, true)}<button class="dw-act">บันทึก + รับสินค้าแล้ว</button><button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
       files = []; sign = null; window.scrollTo(0, 0); return;
@@ -214,12 +252,13 @@
     el.innerHTML = `<form class="dw-card" id="f"><div class="dw-big">${inc ? "แจ้งเหตุขัดข้อง" : k === "failed" ? "ส่งไม่ได้ที่จุดนี้" : `หลักฐาน${STAGE[k]}`}</div><div class="dw-h">${esc(w.ref_no)}${s ? ` · จุดที่ ${s.seq} ${esc(s.name)}` : ""}</div>
       ${inc ? `<label>เกิดอะไรขึ้น</label><select name="code" required><option value="">— เลือก —</option>${Object.entries(D.incident_codes).map(([c, t]) => `<option value="${c}">${esc(t)}</option>`).join("")}</select><label>รายละเอียด</label><textarea name="detail" rows="3" maxlength="1000" placeholder="เช่น ยางแตก กม. 84 รอช่าง 1 ชั่วโมง"></textarea>` : ""}
       ${k === "failed" ? '<label>เหตุผล</label><textarea name="note" rows="3" maxlength="500" required placeholder="เช่น ร้านปิด โทรไม่ติด"></textarea>' : ""}
+      ${deliver && w.local ? '<label for="pinv">รหัสรับของ 4 หลัก ขอจากผู้รับ</label><input id="pinv" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" style="font-size:26px; letter-spacing:10px; text-align:center;"><div class="dw-h" style="margin-top:6px;">ผู้รับไม่มีรหัส ให้ถ่ายรูปหรือลงลายเซ็นด้านล่างแทน</div>' : ""}
       ${k !== "failed" ? `<label>${inc ? "รูปถ่าย (ไม่บังคับ)" : "รูปสินค้า/ใบส่งของ"}</label><label class="dw-act sub" style="text-align:center; margin:0;">📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" multiple id="pic" style="display:none;"></label><div class="dw-pics" id="pics"></div>` : ""}
       ${!inc && k !== "failed" ? `<label>${k === "pickup" ? "ชื่อผู้ส่งมอบ" : k === "handover" ? "ชื่อคนขับรถใหม่" : "ชื่อผู้รับสินค้า"}</label><input name="person_name" maxlength="120" ${s ? "required" : ""}>
         ${deliver && s && s.lots ? `<details style="margin-top:10px;" open><summary>จำนวนที่ส่งจริง</summary>${lotInputs(s, false)}</details><details style="margin-top:10px;"><summary>เลขซีล (ถ้ามีการเปิดตู้)</summary><div class="dw-row"><div><label>ซีลเดิม</label><input name="seal_open" maxlength="60"></div><div><label>ซีลใหม่</label><input name="seal_close" maxlength="60"></div></div></details>` : deliver ? `<details style="margin-top:10px;" ${s ? "open" : ""}><summary>จำนวนไม่ครบ/เสียหาย</summary><div class="dw-row">${numIn("qty_good", "รับดี", s ? s.quantity : "")}${numIn("qty_damaged", "เสียหาย")}${numIn("qty_rejected", "ปฏิเสธรับ")}${numIn("qty_missing", "ขาด")}</div></details>` : ""}
         ${w.reefer ? '<label>🌡 อุณหภูมิในตู้ (°C)</label><input name="temp_c" type="number" step="0.1" inputmode="decimal">' : ""}<label>หมายเหตุ</label><input name="note" maxlength="300">
         ${out ? borderBlock(w, true) : `<label>ลายเซ็น${k === "pickup" ? "ผู้ส่งมอบ" : "ผู้รับ"}</label><canvas class="dw-sign" id="sign" aria-label="ช่องลงลายเซ็น"></canvas><button type="button" class="dw-btn" id="clr" style="margin-top:6px;">ล้างลายเซ็น</button>`}` : ""}
-      <button class="dw-act">${inc ? "ส่งแจ้งเหตุ" : deliver ? (w.kind === "procurement_trip" ? "บันทึก + ถึงปลายทาง" : "บันทึก + ส่งถึงแล้ว") : "บันทึก"}</button>${deliver && !D.require_delivery_proof && !s && !out ? '<button type="button" class="dw-act sub" data-skip>แจ้งส่งถึงโดยไม่แนบหลักฐาน</button>' : ""}<button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
+      <button class="dw-act">${inc ? "ส่งแจ้งเหตุ" : deliver ? (w.kind === "procurement_trip" ? "บันทึก + ถึงปลายทาง" : "บันทึก + ส่งถึงแล้ว") : "บันทึก"}</button>${deliver && !D.require_delivery_proof && !w.local && !s && !out ? '<button type="button" class="dw-act sub" data-skip>แจ้งส่งถึงโดยไม่แนบหลักฐาน</button>' : ""}<button type="button" class="dw-act sub" data-cancel>ยกเลิก</button></form>`;
     files = []; sign = null; window.scrollTo(0, 0); const c = document.getElementById("sign"); if (c) signature(c); armPads();
   }
   function signature(c, clr = document.getElementById("clr"), set = (x) => { sign = x; }) {
@@ -239,7 +278,13 @@
     const w = works().find((x) => x.id === form.w); const v = Object.fromEntries(new FormData(f)); const k = form.kind; const s = form.s && w.stops.find((x) => x.stop_id === form.s); const pics = files.map((data) => ({ kind: "photo", data })); if (sign) pics.push({ kind: "signature", data: sign.toDataURL("image/png") });
     const hand = el.querySelector("[data-bsign]") ? handoverOf(v) : undefined; if (hand === null) { toast(ERR.both_signatures_required, true); return; }
     if (k === "border") { f.querySelectorAll("button").forEach((b) => { b.disabled = true; }); await add(w, "status", { status: "picked_up", handover: hand }); await finish("บันทึกแล้ว"); return; }
-    if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length && !hand) { toast(ERR.photo_or_signature_required, true); return; }
+    if (k === "extra") {
+      if (!pics.length) { toast(ERR.evidence_required, true); return; } const b = f.querySelector("button"); b.disabled = true;
+      try { const r = await call("POST", `/local/jobs/${w.id}/extra`, { code: v.code, minutes: Number(v.minutes), amount: v.amount, detail: v.detail, files: pics }); form = null; await load(true); toast(`ส่งแล้ว ${num(r.amount)} บาท รอลูกค้าอนุมัติ`); } catch (e) { b.disabled = false; toast(ERR[e.message] || (e.status ? "ตรวจข้อมูลอีกครั้ง" : "ไม่มีสัญญาณ ลองใหม่"), true); } return;
+    }
+    const pin = k === "delivery" && w.local ? String(v.pin || "").trim() : ""; if (pin && !/^\d{4}$/.test(pin)) { toast("รหัสรับของมี 4 หลัก", true); return; }
+    if (k === "delivery" && w.local && !pin && !pics.length) { toast(ERR.pin_or_photo_required, true); return; }
+    if (["pickup", "delivery", "handover"].includes(k) && !skip && !pics.length && !hand && !pin) { toast(ERR.photo_or_signature_required, true); return; }
     if (["hook", "drop"].includes(k)) {
       const bad = rigWrong(w.rig, v); if (bad && !form.sure) { form.sure = true; document.getElementById("wrong").textContent = `${bad} — ตรวจอีกครั้ง ถ้าของจริงเป็นเลขนี้ กดปุ่มอีกครั้งเพื่อแจ้งว่าเลขไม่ตรง (งานจะหยุดรอบริษัท)`; return; }
       if (k === "drop" && !pics.length) { toast("ถ่ายรูปหาง ตู้ และซีลก่อน", true); return; }
@@ -255,12 +300,12 @@
     if (k === "incident") { await add(w, "incident", { code: v.code, detail: v.detail, files: pics, ...pt }); await finish("แจ้งเหตุแล้ว — ผู้ว่าจ้างและบริษัทขนส่งได้รับข้อความ"); return; }
     if (k === "failed") { await add(w, "status", { status: "failed", stop_id: form.s, note: v.note }); await finish("บันทึกแล้ว"); return; }
     if (hand && !pics.length) pics.push({ kind: "signature", data: hand.sign_to });
-    if (!skip) await add(w, "proof", { stage: k, stop_id: k === "delivery" && s ? s.stop_id : undefined, person_name: v.person_name, qty_good: v.qty_good, qty_damaged: v.qty_damaged, qty_rejected: v.qty_rejected, qty_missing: v.qty_missing, note: [v.temp_c ? `อุณหภูมิ ${v.temp_c}°C` : "", v.note].filter(Boolean).join(" · "), files: pics, ...pt });
+    if (!skip && !(pin && !pics.length)) await add(w, "proof", { stage: k, stop_id: k === "delivery" && s ? s.stop_id : undefined, person_name: v.person_name, qty_good: v.qty_good, qty_damaged: v.qty_damaged, qty_rejected: v.qty_rejected, qty_missing: v.qty_missing, note: [v.temp_c ? `อุณหภูมิ ${v.temp_c}°C` : "", v.note].filter(Boolean).join(" · "), files: pics, ...pt });
     if (k === "delivery") {
       const bad = ["qty_damaged", "qty_rejected", "qty_missing"].reduce((a, x) => a + Number(v[x] || 0), 0);
       if (real) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, lots: real.lots, note: v.note, seal_open: v.seal_open, seal_close: v.seal_close, handover: hand });
       else if (s) await add(w, "status", { status: "delivered", stop_id: s.stop_id, received_by: v.person_name, delivered_qty: v.qty_good === "" ? Math.max(0, s.quantity - bad) : Math.min(s.quantity, Number(v.qty_good)), note: v.note });
-      else await add(w, "status", { status: w.kind === "procurement_trip" ? "arrived" : "delivered", note: v.note, temp_c: v.temp_c, handover: hand });
+      else await add(w, "status", { status: w.kind === "procurement_trip" ? "arrived" : "delivered", note: v.note, temp_c: v.temp_c, handover: hand, pin: pin || undefined });
     }
     await finish(k === "delivery" ? "บันทึกส่งถึงแล้ว — ขอบคุณครับ" : "บันทึกหลักฐานแล้ว");
   }
@@ -284,6 +329,7 @@
     const o = e.target.closest("[data-open]"); const b = e.target.closest("button"); const d = b ? b.dataset : {};
     if (!b && o) { openId = openId === o.dataset.open ? "-" : o.dataset.open; render(); return; }
     if (d.online !== undefined) { online(b); return; } if (d.offline !== undefined) { b.disabled = true; try { D.presence = (await call("PUT", "/presence", { online: false })).presence; presMsg = ""; toast("ปิดรับงานแล้ว"); } catch (x) { presMsg = "ปิดไม่สำเร็จ ลองใหม่เมื่อมีสัญญาณ"; } render(); return; }
+    if (d.take) { answer(b, `/local/offers/${d.take}/accept`, "รับงานแล้ว เห็นที่อยู่ด้านล่าง"); return; } if (d.no) { answer(b, `/local/offers/${d.no}/decline`, "ไม่รับงานนี้"); return; } if (d.book) { if (ask !== d.book) { ask = d.book; render(); return; } answer(b, `/local/jobs/${d.book}/take`, "รับงานจองแล้ว"); return; }
     if (d.reload !== undefined) load(); if (d.gps !== undefined) { if (watchId === null) startGps(); else { stopGps(); setGps("หยุดแชร์ตำแหน่งแล้ว"); } }
     if (d.ack) { FAILED.splice(Number(d.ack), 1); render(); }
     if (d.form) { form = { kind: d.form, w: d.w, s: d.s }; showForm(); } if (d.cancel !== undefined) { form = null; render(); } if (d.skip !== undefined) submit(b.form, true);
@@ -294,7 +340,8 @@
     }
   });
   el.addEventListener("keydown", (e) => { const o = e.target.closest("[data-open]"); if (o && ["Enter", " "].includes(e.key)) { e.preventDefault(); o.click(); } });
-  el.addEventListener("change", async (e) => { if (e.target.id !== "pic") return; for (const f of [...e.target.files].slice(0, 4 - files.length)) { try { files.push(await shrink(f)); } catch (x) { toast("เปิดรูปนี้ไม่ได้", true); } } e.target.value = ""; const p = document.getElementById("pics"); if (p) p.innerHTML = files.map((x) => `<img src="${x}" alt="รูปที่ถ่าย">`).join(""); });
+  el.addEventListener("change", async (e) => { if (e.target.id === "xc") { const wt = e.target.value === "waiting"; document.getElementById("xw").style.display = wt ? "" : "none"; document.getElementById("xa").style.display = wt ? "none" : ""; } if (e.target.id !== "pic") return; for (const f of [...e.target.files].slice(0, 4 - files.length)) { try { files.push(await shrink(f)); } catch (x) { toast("เปิดรูปนี้ไม่ได้", true); } } e.target.value = ""; const p = document.getElementById("pics"); if (p) p.innerHTML = files.map((x) => `<img src="${x}" alt="รูปที่ถ่าย">`).join(""); });
+  el.addEventListener("toggle", (e) => { if (e.target.dataset && e.target.dataset.up !== undefined) upOpen = e.target.open; }, true);
   el.addEventListener("submit", (e) => { e.preventDefault(); submit(e.target, false); });
   window.addEventListener("online", () => { status(); flush(); }); window.addEventListener("offline", status);
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; flush(); if (watchId !== null && navigator.wakeLock && (!wake || wake.released)) navigator.wakeLock.request("screen").then((w) => { wake = w; }).catch(() => {}); });

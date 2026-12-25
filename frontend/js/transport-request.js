@@ -3,6 +3,7 @@
 // ปักหมุดต้นทาง/ปลายทาง (หรือพิมพ์พิกัด) → ระบบคำนวณราคาจากระยะทางถนน → ยืนยันเรียกรถ → ติดตามรถ คนขับ เวลาถึงโดยประมาณ
 // ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง (ผู้เรียกรถ หรือ ผู้รับสินค้าจ่าย · โอน หรือ เงินสดให้คนขับ) — AgroLink ไม่ถือเงิน
 (function () {
+  const HERE = (document.currentScript && document.currentScript.src) || "js/transport-request.js";
   const CARGO = { seafood: "อาหารทะเล", chicken: "ไก่สด/ชิ้นส่วนไก่", pork: "เนื้อหมู", vegetable_fruit: "ผักและผลไม้", frozen: "อาหารแช่แข็ง",
     rice_produce: "ข้าวสาร/สินค้าเกษตร", fertilizer_input: "ปุ๋ย/วัสดุการเกษตร", drinking_water: "น้ำดื่ม", ice: "น้ำแข็ง", building: "วัสดุก่อสร้าง", other: "อื่น ๆ" };
   const COLD = ["seafood", "chicken", "pork", "frozen"];
@@ -180,6 +181,20 @@
           ไม่มีค่าธรรมเนียมเพิ่มสำหรับผู้เรียกรถ</div></div>`;
     }
 
+    /** ส่งของในพื้นที่ด้วยรถเล็ก (js/local-delivery.js) — แท็บขึ้นเมื่อเปิดบริการ หรือมีงานค้างอยู่ */
+    let localOn = false; let localUi = null;
+    async function initLocal() {
+      try {
+        const x = await api.get("/local-delivery/options"); if (!x.open && !(await api.get("/local-delivery/jobs")).jobs.length) return;
+        if (!window.AgroLinkLocalDelivery) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = new URL("local-delivery.js", HERE).href; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+        let bar = el.querySelector(':scope > [role="tablist"]'); if (!bar) { bar = document.createElement("div"); bar.className = "action-row"; bar.setAttribute("role", "tablist"); bar.style.marginBottom = "10px"; bar.innerHTML = '<button type="button" role="tab" class="btn btn-primary btn-sm" data-mode="single">รถขนส่งทั่วไป</button>'; el.prepend(bar); }
+        bar.style.flexWrap = "wrap"; bar.insertAdjacentHTML("beforeend", '<button type="button" role="tab" aria-selected="false" class="btn btn-ghost btn-sm" data-mode="local">🛵 ส่งของในพื้นที่</button>'); bar.insertAdjacentHTML("afterend", '<div data-t="local" style="display:none;"></div>'); localOn = true;
+      } catch (e) { /* บริการนี้ยังไม่พร้อม: หน้าเดิมใช้ได้ตามปกติ */ }
+    }
+    function showLocal(on) {
+      if (!localOn) return; const box4 = field("local"); [...el.children].forEach((x) => { if (x === box4 || x.getAttribute("role") === "tablist") return; if (on) { if (x.dataset.was === undefined) x.dataset.was = x.style.display; x.style.display = "none"; } else if (x.dataset.was !== undefined) { x.style.display = x.dataset.was; delete x.dataset.was; } }); box4.style.display = on ? "" : "none";
+      if (on) { if (localUi) localUi.shown(); else localUi = window.AgroLinkLocalDelivery.mount(box4, { api, toast, trackPage: cfg.trackPage }); }
+    }
     const mergeable = (j) => M() && j.status === "open" && !j.multi && !j.rig && !j.border && j.payer === "requester" && jobs.some((k) => k !== j && k.status === "open" && !k.multi && !k.rig && !k.border && k.payer === "requester" && k.pickup_date === j.pickup_date);
     function mergeBar() {
       const b = field("merge"); if (!b) return; [...picked].forEach((id) => { if (!jobs.some((j) => j.job_id === id && mergeable(j))) picked.delete(id); });
@@ -233,7 +248,7 @@
     async function loadJobs() {
       const box2 = field("jobs");
       try {
-        jobs = (await api.get("/transport-network/jobs/mine")).filter((j) => !j.merged_into_no); mergeBar();
+        jobs = (await api.get("/transport-network/jobs/mine")).filter((j) => !j.merged_into_no && !(j.local && localOn)); mergeBar();
         box2.innerHTML = jobs.length ? jobs.map(jobCard).join("") : '<div class="empty-state">ยังไม่มีงานขนส่ง — กรอกแบบฟอร์มด้านบนเพื่อเรียกรถ</div>';
       } catch (err) { box2.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`; }
     }
@@ -242,7 +257,7 @@
     const PRICED = '[data-t="origin_pt"], [data-t="dest_pt"], [data-t="vehicle_class"], [data-t="weight_tons"], [data-sur]';
     el.addEventListener("change", (e) => {
       if (e.target.dataset.pick) { if (e.target.checked) picked.add(e.target.dataset.pick); else picked.delete(e.target.dataset.pick); mergeBar(); return; }
-      if (e.target.closest('[data-t="multi"], [data-t="merge"], [data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"]')) return;
+      if (e.target.closest('[data-t="multi"], [data-t="merge"], [data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"], [data-t="local"]')) return;
       if (e.target.matches('[data-t="cargo_type"], [data-t="vehicle_class"], [data-t="pricing_mode"]')) toggleBoxes();
       if (e.target.matches(PRICED)) { quote = null; }
       renderQuote();
@@ -250,13 +265,14 @@
     el.addEventListener("input", (e) => { if (e.target.matches(PRICED) && quote) { quote = null; renderQuote(); } });
     el.addEventListener("click", async (e) => {
       const t = e.target;
-      if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"]')) return;
+      if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"], [data-t="local"]')) return;
       if (window.AgroLinkFinance && window.AgroLinkFinance.click(t, { api, jobs, toast, reload: async () => { await loadJobs(); if (fin) await fin.load(); } })) return;
       if (window.AgroLinkBorder && window.AgroLinkBorder.click(t, { api, jobs, toast, reload: loadJobs })) return;
       if (window.AgroLinkRig && window.AgroLinkRig.requesterClick(t, { api, jobs, toast, reload: loadJobs })) return;
       const md = t.closest("[data-mode]");
       if (md) {
         mode = md.dataset.mode; el.querySelectorAll("[data-mode]").forEach((b) => { b.className = `btn ${b === md ? "btn-primary" : "btn-ghost"} btn-sm`; b.setAttribute("aria-selected", b === md); });
+        showLocal(mode === "local"); if (mode === "local") return;
         field("form").style.display = mode === "single" ? "" : "none"; const box3 = field("multi"); box3.style.display = mode === "multi" ? "" : "none"; if (mode === "single" && map) map.invalidateSize();
         if (mode === "multi" && !box3.dataset.on) { box3.dataset.on = "1"; M().form(box3, { api, options: o, toast, onDone: loadJobs }); } return;
       }
@@ -331,7 +347,7 @@
 
     (async () => {
       try { o = await api.get("/transport-network/pricing-options"); } catch (err) { el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`; return; }
-      render();
+      render(); await initLocal();
       loadJobs();
     })();
   }

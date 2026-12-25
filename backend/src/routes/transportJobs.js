@@ -16,6 +16,8 @@ const MR = require('../lib/marketRound');
 const RG = require('../lib/rig');
 const BD = require('../lib/border');
 const FN = require('../lib/finance');
+const LD = require('../lib/localDelivery');
+const NT = require('../lib/workNotify');
 
 /**
  * AgroLink Transport Network ระยะ 1 ส่วนที่ 2 — เรียกรถขนส่ง (db/grant_transport_network_p2.sql) · mount ที่ /transport-network
@@ -125,7 +127,7 @@ const isOpen = (j) => j.status === 'open' && (j.pricing_mode === 'fixed' || !j.b
 
 function base(j) {
   return {
-    job_id: j.job_id, job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity),
+    job_id: j.job_id, job_no: j.job_no, status: j.status, local: LD.isLocal(j), cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity),
     quantity_unit: j.quantity_unit, weight_tons: n(j.weight_tons), volume_cbm: n(j.volume_cbm), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c),
     vehicle_class: j.vehicle_class, vehicle_name: FP.VEHICLE_TH[j.vehicle_class], origin_province: j.origin_province, dest_province: j.dest_province,
     pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
@@ -203,7 +205,7 @@ router.get('/track/:token', async (req, res, next) => {
       const j = await byToken(c, str(req.params.token));
       // รูปตอนส่งของให้ผู้รับดูได้ · ลายเซ็นไม่แสดงในลิงก์
       const proof = (await WP.proofs(c, 'transport_job', j.job_id)).filter((p) => p.stage === 'delivery' && (!j.stop || p.stop_id === j.stop.stop_id)).map((p) => ({ person_name: p.person_name, recorded_at: p.recorded_at, qty_good: p.qty_good, qty_damaged: p.qty_damaged, qty_missing: p.qty_missing, files: p.files.filter((f) => f.kind === 'photo') }));
-      const view = trackView(j, await events(c, j.job_id));
+      const view = trackView(j, await events(c, j.job_id)); if (LD.isLocal(j)) view.delivery_pin = await LD.pinFor(c, j);
       const stops = !j.stop && j.multi ? j.multi.stops.map((s) => ({ seq: s.seq, kind: s.kind, name: s.name, province: s.province, status: s.status, planned_at: s.planned_at, eta_at: s.eta_at, done_at: s.done_at, lots: s.lots.map((l) => ({ product: l.product, unit: l.unit, planned: l.planned })) })) : undefined;
       return { ...(j.stop ? stopTrack(j, view) : view), stops, proofs: proof };
     }));
@@ -271,7 +273,7 @@ router.get('/driver/:token', async (req, res, next) => {
 router.post('/driver/:token/status', async (req, res, next) => {
   try {
     res.json(await withServiceRole((c) => txn(c, async () => {
-      const j = await byDriverToken(c, str(req.params.token), true);
+      const j = await byDriverToken(c, str(req.params.token), true); if (LD.isLocal(j) && str(req.body && req.body.pin)) fail(409, 'use_driver_page');   // หน้าเดิมไม่นับรหัสผิด
       return applyStatus(c, j, req.body, 'driver_link');
     })));
   } catch (err) { send(res, next, err); }
@@ -377,8 +379,8 @@ async function insertJob(c, me, p, source = null) {
   const road = p.road || await RD.route(c, o, d);   // หลายจุด: ระยะรวมของแผน
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
-  const q0 = await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = deal ? FN.contractQuote(q0, deal, weight) : q0;
-  const payDays = method === 'cash' ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
+  const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = deal ? FN.contractQuote(q0, deal, weight) : q0;
+  const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
     `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
   )).rows[0].no;
@@ -404,6 +406,7 @@ async function insertJob(c, me, p, source = null) {
   if (p.multi) await MS.save(c, j.job_id, p.multi);
   if (p.rig) await RG.save(c, j.job_id, p.rig.row, p.rig.body, me, me.actor);
   if (p.border) await BD.save(c, j.job_id, p.border, me.actor);
+  if (p.local) await LD.save(c, j.job_id, p.local.row);
   if (p.returnTasks) await c.query(`UPDATE logistics.return_task SET return_job_id = $1, state = 'assigned', updated_at = now() WHERE closed_at IS NULL AND state = 'ready' AND (task_id::text = ANY($2::text[]) OR resource_key = ANY($2::text[]))`, [j.job_id, p.returnTasks]);
   // เสนองานตามลำดับสิทธิ์ (ช่วง 4) — ขัดข้องไม่ทำให้เรียกรถไม่ได้: งานขึ้นกระดานงานตามเดิม
   if (mode === 'fixed') {
@@ -456,7 +459,7 @@ async function mergeSet(c, req) {
   const me = requester(req); const b = req.body || {}; const ids = Array.isArray(b.job_ids) ? [...new Set(b.job_ids.map(str))] : [];
   if (ids.length < 2 || ids.length > 20 || ids.some((x) => !UUID_RE.test(x))) bad('job_ids');
   const jobs = (await c.query(`SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to_char(j.pickup_time_from, 'HH24:MI') AS time_from FROM procurement.transport_job j WHERE j.job_id = ANY($1::uuid[]) AND j.${me.col} = $2 ORDER BY j.job_id FOR UPDATE`, [ids, me.id])).rows;
-  if (jobs.length !== ids.length) fail(404, 'job_not_found');
+  if (jobs.length !== ids.length) fail(404, 'job_not_found'); if (jobs.some(LD.isLocal)) fail(409, 'local_job');
   const taken = jobs.filter((j) => j.status !== 'open').map((j) => j.job_no); if (taken.length) fail(409, 'job_taken', { jobs: taken });
   if ((await c.query('SELECT 1 FROM logistics.work_stop WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'already_multi_stop');
   if ((await c.query('SELECT 1 FROM logistics.work_rig WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'rig_job_not_mergeable');
@@ -590,6 +593,7 @@ router.post('/jobs/:id/award', route(async (req) => db(req, (c) => txn(c, async 
 
 router.post('/jobs/:id/open-bidding', route(async (req) => db(req, (c) => txn(c, async () => {
   const { j, me } = await myJob(c, req, str(req.params.id));
+  if (LD.isLocal(j)) fail(409, 'local_job');
   if (j.pricing_mode !== 'fixed') fail(409, 'bidding_job');
   if (j.status !== 'open') fail(409, 'job_not_open');
   const h = Number((req.body && req.body.bid_hours) || 24);
@@ -622,6 +626,7 @@ router.post('/jobs/:id/cancel', route(async (req) => db(req, (c) => txn(c, async
   await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), cancelled_by = $3, updated_at = now()
                   WHERE job_id = $1`, [j.job_id, reason, me.actor]);
   await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [j.job_id]);
+  if (LD.isLocal(j) && j.carrier_org_id) await NT.add(c, { org: j.carrier_org_id }, { kind: 'transport_job', id: j.job_id }, `${j.job_no}: ลูกค้ายกเลิกงาน`, reason, '/driver-work.html');
   await event(c, j.job_id, 'cancelled', me.actor, reason); await MR.hook(c, j);
   return { ok: true, status: 'cancelled' };
 }))));
@@ -646,7 +651,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
     `SELECT ${JOB_COLS}, (SELECT row_to_json(x) FROM (SELECT b.bid_id, b.price, b.note, b.status FROM procurement.transport_job_bid b
                            WHERE b.job_id = j.job_id AND b.carrier_org_id = $1) x) AS my_bid
        FROM ${JOB_FROM}
-      WHERE j.status = 'open' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
+      WHERE j.status = 'open' AND j.source_type <> 'local' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
         AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') -- ยังเสนอให้ผู้มีสิทธิ์ก่อน
         AND (j.contract_id IS NULL OR EXISTS (SELECT 1 FROM logistics.rate_contract k WHERE k.contract_id = j.contract_id AND k.carrier_org_id = $1)) -- ราคาตามสัญญา: เฉพาะคู่สัญญา
         AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1)
@@ -774,6 +779,7 @@ router.post('/carrier/jobs/:id/accept', route(async (req) => db(req, (c) => txn(
     const x = await DP.accept(c, { offerId: o.offer_id, me, actor: LS.actor(req), award: awardTo(c, LS.actor(req)), assign: assignTo(c, LS.actor(req)) });
     return { status: 'assigned', ...x };
   }
+  if (LD.isLocal(j)) fail(409, 'job_reserved');   // งานในพื้นที่: เฉพาะรถที่ระบบเสนอ
   await award(c, j, me, Number(j.system_price), null, LS.actor(req));
   return { ok: true, status: 'assigned', agreed_price: Number(j.system_price) };
 }))));
@@ -888,6 +894,7 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   }
   if (to === 'delivered' && !custody && (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0].r
     && !stops && !(await c.query(`SELECT 1 FROM logistics.work_proof WHERE work_kind = 'transport_job' AND work_id = $1 AND stage = 'delivery'`, [j.job_id])).rowCount) fail(409, 'delivery_proof_required');
+  if (to === 'delivered' && LD.isLocal(j)) await LD.checkDelivery(c, j, body);
   // เวลาไม่ย้อนก่อนขั้นก่อนหน้า และไม่อยู่ในอนาคต
   const prev = Math.max(...[j.assigned_at, j.picked_up_at, j.departed_at].filter(Boolean).map((x) => new Date(x).getTime()));
   const when = at ? new Date(Math.min(Date.now(), Math.max(at.getTime(), prev))) : null;
@@ -941,7 +948,7 @@ router.post('/carrier/jobs/:id/status', route(async (req) => db(req, async (c) =
       const j = await carrierJob(c, req, str(req.params.id), me);
       return applyStatus(c, j, req.body, LS.actor(req));
     });
-  } catch (e) { await txn(c, () => RG.reportMismatch(c, req.params.id, e, { actor: LS.actor(req), source: 'carrier' })); throw e; }
+  } catch (e) { await LD.pinMiss(c, req.params.id, e); await txn(c, () => RG.reportMismatch(c, req.params.id, e, { actor: LS.actor(req), source: 'carrier' })); throw e; }
 })));
 /** ผู้ขนส่งขอฝากหาง/ตู้ที่ลานแทนคนขับ (ข้อมูลเดียวกับที่คนขับส่งจากมือถือ) */
 router.post('/carrier/jobs/:id/drop', route(async (req) => db(req, async (c) => {
