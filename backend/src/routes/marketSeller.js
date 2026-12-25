@@ -60,7 +60,7 @@ const branchList = async (c, me, x) => (await c.query(
           (SELECT count(*)::int FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE s.branch_id = b.branch_id AND m.status = 'Active') AS staff
      FROM market.branch b WHERE b.org_id = $1 AND b.kind = 'shop' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
 
-const USES = `SELECT EXISTS (SELECT 1 FROM market.ship_group_member WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.ship_round WHERE owner_org_id = $1) AS rounds, EXISTS (SELECT 1 FROM market.tail WHERE org_id = $1) AS tails,
+const USES = `SELECT EXISTS (SELECT 1 FROM market.ship_group_member WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.ship_round WHERE owner_org_id = $1) OR EXISTS (SELECT 1 FROM market.ship_sale WHERE org_id = $1) AS rounds, EXISTS (SELECT 1 FROM market.tail WHERE org_id = $1) AS tails,
   EXISTS (SELECT 1 FROM market.plan WHERE seller_org_id = $1) OR EXISTS (SELECT 1 FROM market.slot s JOIN market.branch b USING (branch_id) WHERE b.org_id = $1) OR EXISTS (SELECT 1 FROM market.tank_type WHERE org_id = $1) AS water,
   EXISTS (SELECT 1 FROM market.tech WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.unit WHERE org_id = $1) AS service, EXISTS (SELECT 1 FROM market.recall WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.lot l JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND l.status = 'hold') AS quality,
   EXISTS (SELECT 1 FROM market.fuel_permit f WHERE f.org_id = $1) AS fuel, EXISTS (SELECT 1 FROM market.rfq_bid WHERE org_id = $1) AS rfqs`;

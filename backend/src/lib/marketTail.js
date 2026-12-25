@@ -355,4 +355,4 @@ function start() {
   if (started || process.env.NODE_ENV === 'test') return; started = true; const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-tails', 60e3, () => withSessionContext('platform', null, tick), { firstDelayMs: 55e3 }); // eslint-disable-line global-require
 }
-module.exports = { tailOf, jobs, create, edit, publish, remove, setEta, arrive, openUp, recount, reading, pause, resume, extend, close, returned, cancel, answer, askDue, PAY_BY, forSale, gate, shelf, pub, fileOf, list, listAll, view, due, tick, start };
+module.exports = { SELL, tailOf, jobs, create, edit, publish, remove, setEta, arrive, openUp, recount, reading, pause, resume, extend, close, returned, cancel, answer, askDue, PAY_BY, forSale, gate, shelf, pub, fileOf, list, listAll, view, due, tick, start };

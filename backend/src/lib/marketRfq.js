@@ -208,4 +208,4 @@ function start() {
   if (started || process.env.NODE_ENV === 'test') return; started = true; const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-rfq', 60e3, () => withSessionContext('platform', null, (c) => tick(c)), { firstDelayMs: 75e3 }); // eslint-disable-line global-require
 }
-module.exports = { stage, poolable, create, forBuyer, join, putShare, lockPool, extend, cancel, forSeller, bid, withdraw, readFiles, bidsOf, best, award, issue, settleShare, listBuyer, buyerView, listSeller, sellerView, fileOf, linesOf, sitesOf, logOf, HEAD, DIGEST, outRow, tick, start, MEMBER };
+module.exports = { guess, stage, poolable, create, forBuyer, join, putShare, lockPool, extend, cancel, forSeller, bid, withdraw, readFiles, bidsOf, best, award, issue, settleShare, listBuyer, buyerView, listSeller, sellerView, fileOf, linesOf, sitesOf, logOf, HEAD, DIGEST, outRow, tick, start, MEMBER };

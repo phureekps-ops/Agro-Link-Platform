@@ -220,7 +220,7 @@ app.use('/admin', supplierPlanRouters.admin);
 app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
 app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales'), require('./routes/marketRounds'), require('./routes/marketTails').router, require('./routes/marketWater').router, require('./routes/marketFuel').router, require('./routes/sellerAI').router, require('./routes/marketRfq').seller, require('./routes/marketService').seller); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
-app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer, require('./routes/marketService').buyer); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
+app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer, require('./routes/marketSourcing').buyer, require('./routes/marketService').buyer); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
 app.use('/stay-host', require('./lib/marketStaff').gate('/stay-host', require('./lib/stayStaff').allowed), require('./routes/stayHost'), require('./routes/rentalHost')); // พอร์ทัลผู้ให้บริการที่พักและรถเช่า (grant_market_stay_mk8.sql · grant_market_rental_mk9.sql)
 app.use('/stays', require('./routes/stays')); // ผู้จองที่พัก และการจองทุกชนิด
 app.use('/rentals', require('./routes/rentals')); // ผู้เช่ารถ: ค้นหาและขอราคา
@@ -231,6 +231,7 @@ app.use('/market-lot', require('./routes/adminMarketQuality').publicLot); // QR 
 app.use('/admin/market/quality', require('./routes/adminMarketQuality').router);
 app.use('/market-tech', require('./routes/marketService').tech); // หน้าของช่าง เปิดด้วยลิงก์ส่วนตัว (grant_market_appliance_mk7.sql)
 app.use('/admin/market/service', require('./routes/marketService').admin); // เคลมที่ส่งให้ทีมงานตัดสิน และทะเบียนเลขเครื่อง
+app.use('/admin/market/sourcing', require('./routes/marketSourcing').admin); // จัดซื้ออัจฉริยะ (grant_market_sourcing_sp1.sql)
 app.use('/admin/market/rfqs', require('./routes/marketRfq').admin); // ขอราคาและรวมซื้อ (grant_market_build_mk6.sql)
 app.use('/admin/market/tanks', require('./routes/marketWater').admin); // ถังและมัดจำที่ส่งให้ทีมงานตัดสิน (grant_market_water_mk5.sql)
 app.use('/admin/market/tails', require('./routes/marketTails').admin); // เปิดท้ายตู้ (grant_market_tail_mk4.sql)

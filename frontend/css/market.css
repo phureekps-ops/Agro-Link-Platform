@@ -76,3 +76,8 @@ details.mk-d { background:#fff; border-radius:12px; box-shadow:var(--shadow); pa
 .ai-form { display:flex; gap:10px; align-items:flex-end; }
 .ai-form textarea { flex:1; min-width:0; padding:11px 13px; border:1px solid #cfd8d3; border-radius:10px; font:inherit; resize:vertical; }
 .ai-form .btn { width:auto; }
+/* รายการซื้อ (js/market-list.js) */
+.ls-it { position:relative; border-top:1px solid #e2e8e4; padding:12px 0; } .ls-it:first-of-type { border-top:0; padding-top:0; }
+.ls-g { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); gap:8px 12px; margin-bottom:6px; } .ls-g .field { margin:0; }
+.ls-it summary { cursor:pointer; width:fit-content; padding:4px 0; } .ls-it .ls-del { position:absolute; right:0; bottom:14px; margin:0; color:#a02c20; padding:4px 0; } .ls-it details[open] ~ .ls-del { bottom:10px; }
+@media (max-width:640px) { .ls-g { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .ls-g .field:nth-child(-n+2) { grid-column:1/-1; } }

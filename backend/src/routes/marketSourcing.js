@@ -1,0 +1,50 @@
+const express = require('express');
+
+const { withSessionContext, logAccess } = require('../db/pool');
+const { requireAuth, requirePlatform } = require('../middleware/auth');
+const { wrap, txn } = require('../lib/logisticsCommon');
+const M = require('../lib/marketCore');
+const P = require('../lib/marketSourcing');
+const BU = require('./marketBuyer');
+const TJ = require('./transportJobs');
+
+/**
+ * จัดซื้ออัจฉริยะ ช่วง 1 (grant_market_sourcing_sp1.sql · lib/marketSourcing.js) · mount ที่ /market
+ *   GET  /lists · /lists/:id · POST /lists { title, deliver_to, need_by, budget, allow_split, items: [{ name, spec, category_code, qty, unit, unit_kg, sub_ok }] } · PUT /lists/:id { …, revision }
+ *   POST /lists/parse { text } → ร่างรายการ (ไม่บันทึก) · /lists/:id/match ผู้ขายของแต่ละรายการ · /items/:item/pick { keys } · /ask { item_ids, hours } · /cancel
+ *   POST /lists/:id/plans คิดแผน · /confirm { plan_id, note } กดซ้ำไม่สร้างเพิ่ม · /again หาร้านแทนส่วนที่ร้านไม่รับ
+ *   POST /lists/:id/loads { at, sale_ids, note } นัดเก็บของ · /loads/:load/preview · /loads/:load/call { pricing_mode, bid_hours, payment_method } · /loads/:load/drop { sale_ids }
+ *   ทีมงาน (/admin/market/sourcing): GET / · PUT / { sourcing_open, plan_max_sites }
+ */
+const { bad, num } = M;
+const buyer = express.Router(); buyer.use(requireAuth);
+const open = (fn) => async (c, me, req, b) => { await P.needOpen(c); return fn(c, me, req, b); };
+buyer.get('/lists', BU.read(async (c, me) => ({ lists: await P.lists(c, me) })));
+buyer.get('/lists/:id', BU.read((c, me, req) => P.view(c, me, req.params.id)));
+buyer.post('/lists/parse', BU.read(open(async (c, me, req) => ({ items: P.parse((req.body || {}).text) }))));
+buyer.post('/lists', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, null, b))), 201));
+buyer.put('/lists/:id', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, req.params.id, b)))));
+buyer.post('/lists/:id/match', BU.read(open((c, me, req) => P.match(c, me, req.params.id))));
+const act = (path, fn, needOpen = true) => { const run = async (c, me, req, b) => { const x = await fn(c, me, req.params.id, b, req); return { ...(await P.view(c, me, req.params.id)), ...(x || {}) }; }; buyer.post(`/lists/:id${path}`, BU.write(needOpen ? open(run) : run)); };
+act('/items/:item/pick', async (c, me, id, b, req) => { await P.pick(c, me, id, req.params.item, b); });
+act('/ask', async (c, me, id, b) => ({ rfqs: await P.ask(c, me, id, b) }));
+act('/plans', async (c, me, id) => { const r = await P.plans(c, me, id); return { problems: r.problems, tried: r.tried }; });
+act('/confirm', async (c, me, id, b) => ({ repeat: (await P.confirm(c, me, id, b)).repeat }));
+act('/cancel', (c, me, id) => P.cancel(c, me, id), false);
+buyer.post('/lists/:id/again', BU.write(open(async (c, me, req) => P.view(c, me, await P.again(c, me, req.params.id))), 201));
+// ซื้อแล้วต้องจัดรถต่อได้ แม้ทีมงานปิดเมนูรายการซื้อภายหลัง
+act('/loads', (c, me, id, b) => P.book(c, me, id, b), false);
+act('/loads/:load/call', async (c, me, id, b, req) => { await P.call(c, me, id, req.params.load, b, TJ.requesterOf(req)); }, false);
+act('/loads/:load/drop', (c, me, id, b, req) => P.drop(c, me, id, req.params.load, b), false);
+buyer.post('/lists/:id/loads/:load/preview', BU.write((c, me, req) => P.preview(c, me, req.params.id, req.params.load)));
+
+// ------------------------------------------------------------------ ทีมงาน
+const admin = express.Router(); admin.use(requireAuth, requirePlatform);
+const db = (req, fn, tx) => withSessionContext('platform', req.subject.subjectId, (c) => (tx ? txn(c, () => fn(c)) : fn(c)));
+const state = async (c) => ({ ...(await P.setting(c)), ...(await c.query(`SELECT count(*) FILTER (WHERE status <> 'cancelled')::int AS lists, count(*) FILTER (WHERE status = 'ordered')::int AS ordered, (SELECT count(*)::int FROM market.sale WHERE buy_list_id IS NOT NULL) AS orders, (SELECT count(*)::int FROM market.ship_round r JOIN market.ship_load l USING (round_id) WHERE r.buy_list_id IS NOT NULL AND l.job_id IS NOT NULL) AS trucks FROM market.buy_list`)).rows[0] });
+admin.get('/', wrap((req) => db(req, state)));
+admin.put('/', wrap((req) => db(req, async (c) => {
+  const b = req.body || {}; if (typeof b.sourcing_open !== 'boolean') bad('sourcing_open'); const by = req.admin ? req.admin.displayName || req.admin.email : 'platform';
+  await c.query('UPDATE market.setting SET sourcing_open = $1, plan_max_sites = $2, updated_by = $3, updated_at = now() WHERE id = 1', [b.sourcing_open, num(b.plan_max_sites, 'plan_max_sites', { min: 1, max: 6, dp: 0 }), by]); await M.log(c, { subject: 'setting', id: 'sourcing', action: 'updated', detail: { name: 'จัดซื้ออัจฉริยะ', open: b.sourcing_open }, actor: by }); await logAccess(c, 'write', 'market', null); return state(c);
+}, true)));
+module.exports = { buyer, admin };
