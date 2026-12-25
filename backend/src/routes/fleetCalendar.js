@@ -94,7 +94,7 @@ router.get('/calendar', wrap((req) => db(req, async (c, me) => {
        LEFT JOIN logistics.v_transport_work w ON b.org_id = $1 AND w.source_kind = b.source_kind AND w.source_id = b.source_id
       ORDER BY lower(b.period)`, [me, start.toISOString(), end.toISOString()],
   )).rows.map((b) => (b.own
-    ? { ...b, tons: n(b.tons), overdue: b.status === 'active' && !['fleet_block', 'route_reservation'].includes(b.source_kind) && new Date(b.end_at).getTime() < Date.now() }
+    ? { ...b, tons: n(b.tons), overdue: b.status === 'active' && !['fleet_block', 'route_reservation', 'freight_hold'].includes(b.source_kind) && new Date(b.end_at).getTime() < Date.now() }
     : { resource: b.resource, resource_id: b.resource_id, own: false, booking_id: b.booking_id, start_at: b.start_at, end_at: b.end_at, status: b.status }));
   // งานที่ต้องจัดการ: ยังไม่จัดรถ หรือจัดรถแล้วแต่ยังไม่ได้จองเวลา (งานเดิมที่เวลาชนกัน)
   const todo = (await c.query(

@@ -6,6 +6,7 @@ const { wrap, txn } = require('../lib/logisticsCommon');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const { cleanPoint } = require('../lib/roadDistance');
 const { buildXlsx } = require('../lib/xlsx');
+const DL = require('../lib/marketDeal');
 const { readTable } = require('../lib/xlsxRead');
 const media = require('../lib/media');
 const SP = require('../lib/supplierPlan');
@@ -81,7 +82,7 @@ router.get('/me', read(async (c, me, x, req) => {
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
-    rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
+    deals: await DL.todo(c, me, x.branches), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
     // เมนูของร้านแสดงตามหมวดที่ขาย และส่วนที่เคยใช้งานแล้ว
     sells: (await c.query(`SELECT DISTINCT category_code FROM market.product WHERE org_id = $1 AND status <> 'archived'`, [me])).rows.map((r) => r.category_code), uses: (await c.query(USES, [me])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
@@ -118,6 +119,10 @@ router.put('/branches/:id', write(async (c, me, x, req, b) => {
   await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: old.status !== r.status ? `status_${r.status}` : 'updated', detail: { name: r.name }, actor: x.actor });
   return branchOut(r);
 }));
+
+// ------------------------------------------------------------------ ต่อราคา (จัดซื้ออัจฉริยะ ช่วง 2)
+router.get('/deals', read(async (c, me, x) => ({ deals: await DL.forSeller(c, me, x.branches) })));
+router.post('/deals/:id', write(async (c, me, x, req, b) => { await DL.bySeller(c, me, x.branches, req.params.id, b, x.actor); return { deals: await DL.forSeller(c, me, x.branches) }; }));
 
 require('../lib/marketTeam').mount(router, { kind: 'shop', roles: MS.ROLES, needOwner, read, write });
 

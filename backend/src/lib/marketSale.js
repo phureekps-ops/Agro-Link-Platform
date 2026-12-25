@@ -32,6 +32,7 @@ const tanks = () => require('./marketTank'); // eslint-disable-line global-requi
 const loads = () => require('./marketLoad'); // eslint-disable-line global-require
 const units = () => require('./marketUnit'); // eslint-disable-line global-require
 const jobs = () => require('./marketJob'); // eslint-disable-line global-require
+const deals = () => require('./marketDeal'); // eslint-disable-line global-require
 const fuels = () => require('./marketFuel'); // eslint-disable-line global-require
 const buyerActor = (b) => `buyer:${b.type}:${b.id}`;
 
@@ -58,8 +59,8 @@ async function quote(c, buyer, b, { plan = null } = {}) {
     if (!r || r.why.includes('category_closed') || r.why.some((w) => /^(product|branch|seller)_/.test(w)) || r.why.includes('not_sold_here')) { problems.push({ ...l, why: ['unavailable'] }); continue; } // eslint-disable-line no-continue
     if (r.why.includes('no_permit')) fuels().deny(r); if (r.fuel_type && (plan || t)) fail(409, 'fuel_pickup_only', { name: r.name });
     const why = [...new Set([...r.why.map((w) => (['docs_missing', 'fuel_type_closed', 'no_cylinder'].includes(w) ? 'unavailable' : w)), ...qtyProblems(r, l.qty), ...fuels().checkQuote(l, r)])]; if (buyer.type === 'organization' && r.org_id === buyer.id) why.push('own_product'); if (l.install && !r.service) why.push('no_install');
-    const price = t ? { unit_price: t.lines.get(l.product_id).price, amount: Math.round((t.lines.get(l.product_id).price * l.qty + Number.EPSILON) * 100) / 100, price_set_id: null } : await M.priceFor(c, { productId: l.product_id, branchId: l.branch_id, qty: l.qty, buyer }); if (!price && !why.includes('no_price')) why.push('no_price');
-    if (why.length) problems.push({ ...l, name: r.name, unit: r.unit, available: r.available, min_qty: r.min_qty, step_qty: r.step_qty, max_qty: r.max_qty, why }); else { rows.push({ ...r, ...l, unit: r.unit, fuel_type: r.fuel_type, price }); orgs.set(l.branch_id, r); }
+    const price = t ? { unit_price: t.lines.get(l.product_id).price, amount: Math.round((t.lines.get(l.product_id).price * l.qty + Number.EPSILON) * 100) / 100, price_set_id: null } : await M.priceFor(c, { productId: l.product_id, branchId: l.branch_id, qty: l.qty, buyer }); if (!price && !why.includes('no_price')) why.push('no_price'); const cut = plan ? price : await deals().priceWith(c, buyer, { ...l, tail_id: t && t.tail_id }, price);
+    if (why.length) problems.push({ ...l, name: r.name, unit: r.unit, available: r.available, min_qty: r.min_qty, step_qty: r.step_qty, max_qty: r.max_qty, why }); else { rows.push({ ...r, ...l, unit: r.unit, fuel_type: r.fuel_type, price: cut }); orgs.set(l.branch_id, r); }
     /* eslint-enable no-await-in-loop */
   }
   if (problems.length) fail(409, 'lines_unavailable', { problems });
@@ -75,6 +76,7 @@ async function quote(c, buyer, b, { plan = null } = {}) {
   await c.query(`DELETE FROM market.quote WHERE buyer_type = $1 AND buyer_id = $2 AND used_at IS NULL AND expires_at < now() - interval '1 day'`, [buyer.type, buyer.id]);
   const q = (await c.query(`INSERT INTO market.quote (buyer_type, buyer_id, deliver_to, modes, tail_id, slots, ship, expires_at) SELECT $1, $2, $3, $4, $5, $6, $7, LEAST(now() + make_interval(mins => quote_minutes), $8) FROM market.setting WHERE id = 1 RETURNING quote_id`, [buyer.type, buyer.id, to, modes, t ? t.tail_id : null, JSON.stringify(slots), JSON.stringify(ship), rows.reduce((a, r) => (r.fuel_type && r.price.until && (!a || r.price.until < a) ? r.price.until : a), null)])).rows[0];
   for (const r of rows) await c.query('INSERT INTO market.quote_line (quote_id, product_id, branch_id, qty, unit_price, amount, fee_percent, price_set_id, service, price_until) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [q.quote_id, r.product_id, r.branch_id, r.qty, r.price.unit_price, r.price.amount, r.fee_percent, r.price.price_set_id, r.install ? JSON.stringify(r.service) : null, r.fuel_type ? r.price.until : null]); // eslint-disable-line no-await-in-loop
+  for (const r of rows.filter((x) => x.price.deal_id)) await c.query('UPDATE market.quote_line SET deal_id = $4 WHERE quote_id = $1 AND product_id = $2 AND branch_id = $3', [q.quote_id, r.product_id, r.branch_id, r.price.deal_id]); // eslint-disable-line no-await-in-loop
   return quoteView(c, buyer, q.quote_id);
 }
 /** ของในตู้: จำนวน ราคา ขั้นต่ำ และจุดรับมาจากตู้ ไม่ใช่สต๊อกปกติของสาขา */
@@ -151,7 +153,7 @@ async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
     }
     /* eslint-enable no-await-in-loop */
   }
-  await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
+  await deals().use(c, lines, made); await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
   // จองจากตู้: ของกันไว้แล้วและราคาประกาศไว้แล้ว จึงยืนยันทันที ยกเว้นร้านต้องแจ้งค่าส่งก่อน
   // รอบส่งประจำ: ร้านรับแผนและค่าส่งไว้แล้ว ยืนยันทันทีและไม่แจ้งเตือนทุกรอบ (ดูที่งานส่งของวัน)
   if (plan) { const [s] = made; if (plan.shipping_fee > 0) await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่งตามรอบ', $2)`, [s.sale_id, plan.shipping_fee]); await say(c, s, 'placed', 'system'); await becomeConfirmed(c, s, 'system'); return existing(false); }

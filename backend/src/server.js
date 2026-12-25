@@ -297,6 +297,7 @@ app.use('/admin', require('./routes/adminCoopFees'));
 app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
+app.use('/admin/truck-queues/freight-asks', require('./routes/freightAsk').admin); // คิวที่ AgroLink ดูแลเอง
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
 app.use('/admin', require('./routes/dispatchAdmin').admin);
@@ -480,6 +481,7 @@ app.use('/logistics', require('./routes/logisticsTeam'));
 app.use('/logistics', require('./routes/transportBackup').carrier);
 app.use('/logistics/queues', require('./routes/truckQueue').carrier);
 app.use('/queue-owner', require('./routes/transportJoin').owner); // QR สมัครประจำคิว
+app.use('/queue-owner/freight-asks', require('./routes/freightAsk').owner); // ขอราคาขนส่งจากแผนซื้อ (grant_market_sourcing_sp2.sql)
 app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/routes', require('./routes/transportRoutes').carrier);
 app.use('/route-owner', require('./routes/transportRoutes').owner);
@@ -554,6 +556,7 @@ require('./lib/marketRound').start();
 require('./lib/marketTail').start();
 require('./lib/marketPlan').start();
 require('./lib/marketRfq').start();
+require('./lib/marketSourcing').start();
 require('./lib/marketFuel').start();
 require('./lib/sellerAI').start();
 require('./lib/booking').start();

@@ -173,11 +173,12 @@ async function call(c, me, x, id, loadId, b, who) {
   const r = await roundOf(c, me, x, id, { lock: true, owner: true }); live(r); const l = await loadOf(c, r, loadId); if (l.status !== 'plan') fail(409, 'truck_called'); return launch(c, me, r, l, await plan(c, me, r, l, x.actor), b, who);
 }
 /** สร้างงานเรียกรถหลายจุดจากแผนของรถคันนี้ (ใช้ร่วมกับรถเก็บของของผู้ซื้อ — me ว่าง) */
-async function launch(c, me, r, l, p, b, who) {
+async function launch(c, me, r, l, p, b, who, agreed = null) {
   const TJ = require('../routes/transportJobs'); // eslint-disable-line global-require
   if (l.slot_to < new Date()) bad('slot_to'); MS.need(p.pv); const id = r.round_id;
   const req = [r.round_no, `คันที่ ${l.seq}`, `ขึ้นของ ${bkk(l.slot_from).slice(11, 16)}–${bkk(l.slot_to).slice(11, 16)} น.`, l.note, str(b.requirements)].filter(Boolean).join(' · ').slice(0, 500);
-  const j = await TJ.insertJob(c, who, MS.attach(TJ.parseJob(MS.jobBody(p.pv, { ...p.body, pickup_time_to: null, payer: 'requester', payment_method: str(b.payment_method) || 'transfer', pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours, requirements: req })), p.pv), { type: 'market', ref: `load:${l.load_id}:${crypto.randomBytes(4).toString('hex')}` });
+  const pj = MS.attach(TJ.parseJob(MS.jobBody(p.pv, { ...p.body, pickup_time_to: null, payer: 'requester', payment_method: str(b.payment_method) || 'transfer', pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours, requirements: req })), p.pv); if (agreed) pj.agreed = agreed;
+  const j = await TJ.insertJob(c, who, pj, { type: 'market', ref: `load:${l.load_id}:${crypto.randomBytes(4).toString('hex')}` });
   await saveItems(c, l, p.items, new Map((await c.query('SELECT lot_no, lot_id FROM logistics.work_lot WHERE job_id = $1', [j.job_id])).rows.map((w) => [w.lot_no, w.lot_id])));
   await c.query(`UPDATE market.ship_load SET status = 'called', job_id = $2, own_truck = NULL, risk = NULL, risk_told = NULL, sync_error = NULL, updated_at = now() WHERE load_id = $1`, [l.load_id, j.job_id]); for (const s of p.share) if (s.org_id !== me) await WN.add(c, { org: s.org_id }, { kind: 'market_round', id }, 'เรียกรถแล้ว เตรียมของให้พร้อม', `${s.sale_no} ขึ้นรถคันที่ ${l.seq} เวลา ${bkk(l.slot_from).slice(11, 16)} น.`, link(id)); return j; // eslint-disable-line no-await-in-loop
 }

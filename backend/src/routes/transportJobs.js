@@ -379,7 +379,7 @@ async function insertJob(c, me, p, source = null) {
   const road = p.road || await RD.route(c, o, d);   // หลายจุด: ระยะรวมของแผน
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
-  const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = deal ? FN.contractQuote(q0, deal, weight) : q0;
+  const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
     `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
@@ -401,7 +401,7 @@ async function insertJob(c, me, p, source = null) {
       source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays, p.volume ?? null],
   )).rows[0];
   if (me.hook) await me.hook(c, { ...j, price: q.freight_price, estimate: road.source === 'estimate' });   // คู่ค้า API: เลขอ้างอิงและใบเสนอราคาในธุรกรรมเดียวกัน (ช่วง 10)
-  await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
+  await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${p.agreed ? `ราคาที่ตกลงไว้ ${p.agreed.ref}` : deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
   await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
   if (p.multi) await MS.save(c, j.job_id, p.multi);
   if (p.rig) await RG.save(c, j.job_id, p.rig.row, p.rig.body, me, me.actor);
@@ -409,7 +409,8 @@ async function insertJob(c, me, p, source = null) {
   if (p.local) await LD.save(c, j.job_id, p.local.row);
   if (p.returnTasks) await c.query(`UPDATE logistics.return_task SET return_job_id = $1, state = 'assigned', updated_at = now() WHERE closed_at IS NULL AND state = 'ready' AND (task_id::text = ANY($2::text[]) OR resource_key = ANY($2::text[]))`, [j.job_id, p.returnTasks]);
   // เสนองานตามลำดับสิทธิ์ (ช่วง 4) — ขัดข้องไม่ทำให้เรียกรถไม่ได้: งานขึ้นกระดานงานตามเดิม
-  if (mode === 'fixed') {
+  if (p.agreed) await p.agreed.start(j.job_id);   // เสนอเฉพาะคิวหรือรถที่ตกลงไว้ — จัดไม่ได้ = ไม่สร้างงาน
+  else if (mode === 'fixed') {
     await c.query('SAVEPOINT dispatch');
     try { await DP.start(c, j.job_id); await c.query('RELEASE SAVEPOINT dispatch'); } catch (e) { console.error('[dispatch] start failed', j.job_no, e.message); await c.query('ROLLBACK TO SAVEPOINT dispatch'); }
   } else await DP.regularFirst(c, j.job_id, me.actor);   // งานเสนอราคา: รถประจำของพื้นที่เสนอก่อน

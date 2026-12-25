@@ -97,7 +97,7 @@ async function pool(c, j, tier, plan) {
   }
   if (tier === 'queue') {
     return (await c.query(
-      `SELECT m.carrier_vehicle_id AS vehicle_id, m.member_id AS queue_member_id, m.driver_id, m.member_type, m.priority, m.accepting_since, q.queue_no, q.name, q.priority_level, ($3 = ANY (q.dest_provinces)) AS exact,
+      `SELECT m.carrier_vehicle_id AS vehicle_id, m.member_id AS queue_member_id, m.driver_id, m.member_type, m.priority, m.accepting_since, q.queue_id, q.owner_org_id, q.queue_no, q.name, q.priority_level, ($3 = ANY (q.dest_provinces)) AS exact,
               CASE WHEN m.state <> 'active' THEN 'queue_unavailable' WHEN NOT (EXTRACT(dow FROM $5::date)::smallint = ANY (q.open_days)) THEN 'queue_closed_day'
                    WHEN q.open_from IS NOT NULL AND NOT (CASE WHEN q.open_from < q.open_to THEN $6::time >= q.open_from AND $6::time < q.open_to ELSE $6::time >= q.open_from OR $6::time < q.open_to END) THEN 'queue_closed_hours' END AS block
          FROM logistics.v_truck_queue_member m JOIN logistics.truck_queue q ON q.queue_id = m.queue_id
@@ -105,7 +105,7 @@ async function pool(c, j, tier, plan) {
           AND (cardinality(q.cargo_types) = 0 OR $4 = ANY (q.cargo_types)) AND (cardinality(q.vehicle_classes) = 0 OR $2 = ANY (q.vehicle_classes))
         ORDER BY (q.priority_level = 'general'), (m.member_type = 'backup'), m.priority, m.accepting_since LIMIT 500`,
       [j.origin_province, cls, j.dest_province, cargo, day, new Date(plan.start.getTime() + 7 * 3600e3).toISOString().slice(11, 16)],
-    )).rows.map((r) => ({ ...r, order: [r.priority_level === 'contract' ? 0 : 1, r.member_type === 'backup' ? 1 : 0, r.priority], since: r.accepting_since, route: r.exact ? 1 : 0.7, why: `อยู่ในคิว ${r.queue_no} ${r.name}${r.priority_level === 'contract' ? ' (คิวตามสัญญา)' : ''}` }));
+    )).rows.filter((r) => !j.only_queue || r.queue_id === j.only_queue).map((r) => ({ ...r, order: [j.held && r.vehicle_id === j.held ? -1 : r.priority_level === 'contract' ? 0 : 1, r.member_type === 'backup' ? 1 : 0, r.priority], since: r.accepting_since, route: r.exact ? 1 : 0.7, why: `อยู่ในคิว ${r.queue_no} ${r.name}${r.priority_level === 'contract' ? ' (คิวตามสัญญา)' : ''}` }));
   }
   // ภูมิภาค: พื้นที่ให้บริการของผู้ขนส่งครอบคลุมจังหวัดต้นทาง หรือทะเบียนรถอยู่ภาคเดียวกัน
   const code = CODE_OF[j.origin_province]; const dest = CODE_OF[j.dest_province]; const region = L3.regionOf(code);
@@ -131,7 +131,8 @@ async function facts(c, j, plan, list) {
             procurement.transport_member_status(v.org_id) AS member, procurement.transport_fee_blocked(v.org_id) AS fee_blocked, procurement.vehicle_membership_ok(v.carrier_vehicle_id) AS vehicle_paid,
             (procurement.is_demo_org(v.org_id) = procurement.is_demo_org($5)) AS same_world, (SELECT require_verified FROM logistics.transport_settings) AS require_verified,
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz, $3::timestamptz)
-                    AND NOT (b.source_kind = 'route_reservation' AND (b.source_id = ANY($6::uuid[]) OR EXISTS (SELECT 1 FROM logistics.route_reservation z WHERE z.reservation_id = b.source_id AND z.status = 'reserved' AND z.release_at <= now())))) AS busy,
+                    AND NOT (b.source_kind = 'route_reservation' AND (b.source_id = ANY($6::uuid[]) OR EXISTS (SELECT 1 FROM logistics.route_reservation z WHERE z.reservation_id = b.source_id AND z.status = 'reserved' AND z.release_at <= now())))
+                    AND NOT (b.source_kind = 'freight_hold' AND b.source_id IS NOT DISTINCT FROM $9::uuid)) AS busy,
             EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = v.key AND b.status <> 'cancelled' AND b.period && tstzrange($2::timestamptz - interval '3 hours', $3::timestamptz + interval '3 hours')) AS tight,
             ($7::uuid IS NULL OR ${PERMIT_OK('carrier_vehicle_id', 'v.carrier_vehicle_id', '$7::uuid', '$4')}) AS permit_ok,
             ($8::uuid IS NULL OR v.org_id = (SELECT r.carrier_org_id FROM logistics.rate_contract r WHERE r.contract_id = $8)) AS contract_ok,
@@ -143,7 +144,7 @@ async function facts(c, j, plan, list) {
        LEFT JOIN LATERAL (SELECT count(*)::int AS replaced FROM logistics.backup_request w WHERE w.prior_org_id = v.org_id AND w.status = 'confirmed' AND w.confirmed_at > now() - interval '180 days') q ON true
        LEFT JOIN LATERAL (SELECT count(*)::int AS asked, (count(*) FILTER (WHERE x.status = 'accepted'))::int AS said_yes FROM logistics.dispatch_offer x
                            WHERE x.org_id = v.org_id AND x.status IN ('accepted', 'declined', 'expired') AND x.offered_at > now() - interval '90 days') f ON true`,
-    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve, j.cross_border_id || null, j.backup ? null : j.contract_id || null],
+    [vids, iso(plan.start), iso(plan.end), FB.ymd(plan.end), j.requester_org_id, reserve, j.cross_border_id || null, j.backup ? null : j.contract_id || null, j.hold_id || null],
   )).rows;
   return new Map(rows.map((r) => [r.carrier_vehicle_id, r]));
 }
@@ -195,7 +196,7 @@ async function evaluate(c, j, tier, plan, profile) {
     const s = v ? score(j, x, v, profile.weights) : { total: 0, parts: {} };
     return { ...x, block, score: s.total, parts: s.parts, org_id: v && v.org_id, key: v && v.key, license_plate: v && v.license_plate, carrier_name: v && v.org_name, capacity_ton: v && v.capacity_ton };
   }).filter((x) => x.block !== 'other_world').sort((a, b) => (a.block ? 1 : 0) - (b.block ? 1 : 0) || cmp(a, b))
-    .filter((x) => { if (seen.has(x.key)) return false; seen.add(x.key); return true; });   // รถคันจริงคันเดียวกันนับครั้งเดียว
+    .filter((x) => { const k = j.each_queue ? `${x.key}|${x.queue_id || ''}` : x.key; if (seen.has(k)) return false; seen.add(k); return true; });   // รถคันจริงคันเดียวกันนับครั้งเดียว (ขอราคาขนส่ง: นับแยกคิว)
 }
 
 // ---------------------------------------------------------------- งานเสนอราคา: รถประจำเสนอก่อน (grant_truck_tier_tq1.sql)
@@ -253,7 +254,7 @@ async function toBoard(c, j, { actor = 'system', detail = {} } = {}) {
 }
 
 /** ข้อเสนอที่รถเพิ่งติดงานอื่นในเวลาเดียวกัน (รับงานอื่นไปแล้ว/ถูกจอง) — ไม่ต้องรอจนหมดเวลา */
-const NOW_BUSY = `EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = o.resource_key AND b.status <> 'cancelled' AND b.period && tstzrange(r.plan_start_at, GREATEST(COALESCE((o.breakdown->>'plan_end')::timestamptz, r.plan_end_at), r.plan_start_at)) AND b.trip_key IS DISTINCT FROM 'transport_job:' || (o.breakdown->>'trip')
+const NOW_BUSY = `EXISTS (SELECT 1 FROM logistics.resource_booking b WHERE b.resource_key = o.resource_key AND b.status <> 'cancelled' AND b.period && tstzrange(r.plan_start_at, GREATEST(COALESCE((o.breakdown->>'plan_end')::timestamptz, r.plan_end_at), r.plan_start_at)) AND b.trip_key IS DISTINCT FROM 'transport_job:' || (o.breakdown->>'trip') AND NOT (b.source_kind = 'freight_hold' AND b.source_id::text IS NOT DISTINCT FROM (o.breakdown->>'hold'))
   AND NOT (b.source_kind = 'route_reservation' AND b.source_id IS NOT DISTINCT FROM o.reservation_id))`;
 
 /** เดินต่อจนมีข้อเสนอที่รอตอบ หรือเปิดทั้งประเทศ — j ต้องล็อกแล้ว · คืนสถานะ run */
@@ -271,6 +272,7 @@ async function step(c, j) {
   if ((await c.query(`SELECT 1 FROM logistics.dispatch_offer WHERE job_id = $1 AND status = 'offered'`, [j.job_id])).rowCount) return run;
   if (isLocal(j)) return LD().step(c, j, run, { makeOffer, toBoard });   // งานในพื้นที่: รถใกล้จุดรับ ไม่ใช้ลำดับคิว/เส้นทาง
   const plan = { start: run.plan_start_at, end: run.plan_end_at };
+  if (run.queue_id) return stepQueue(c, j, run, plan);   // ผู้ซื้อเลือกคิวไว้แล้ว (grant_market_sourcing_sp2.sql)
   if (plan.start.getTime() <= Date.now()) { await toBoard(c, j, { detail: { why: 'pickup_time_reached' } }); return { ...run, status: 'board' }; }
   const profile = await profileFor(c, j.cargo_type, run.profile_id);
   const tiers = await tiersOf(c);
@@ -301,6 +303,34 @@ async function step(c, j) {
   }
   await toBoard(c, j);
   return { ...run, status: 'board', tier: 'national' };
+}
+
+/**
+ * งานที่ผู้ซื้อตกลงราคากับคิวไว้แล้ว: เสนอรถที่กันไว้ก่อน แล้วรถอื่นในคิวเดียวกันตามลำดับคิว — ไม่ออกไปคิวอื่นหรือกระดานงานเอง
+ * ไม่มีรถรับ = แจ้งผู้ซื้อครั้งเดียว รถในคิวที่ว่างทีหลังยังได้รับข้อเสนอต่อ
+ */
+async function stepQueue(c, j, run, plan) {
+  const hold = run.hold_id ? (await c.query(`SELECT hold_id, carrier_vehicle_id FROM logistics.freight_hold WHERE hold_id = $1 AND status = 'active'`, [run.hold_id])).rows[0] : null;
+  Object.assign(j, { only_queue: run.queue_id, held: hold && hold.carrier_vehicle_id, hold_id: hold && hold.hold_id }); const t = (await tiersOf(c)).find((x) => x.tier === 'queue'); const profile = await profileFor(c, j.cargo_type, run.profile_id);
+  const tried = new Set((await c.query('SELECT resource_key FROM logistics.dispatch_offer WHERE job_id = $1 AND offered_at >= $2', [j.job_id, run.started_at])).rows.map((r) => r.resource_key));
+  const all = plan.start.getTime() > Date.now() ? await evaluate(c, j, 'queue', plan, profile) : []; const x = all.find((y) => !y.block && !tried.has(y.key));
+  if (!x) {
+    if (!run.queue_empty_at) { await log(c, j.job_id, 'queue_empty', { tier: 'queue', detail: { trucks: all.length, reasons: count(all.filter((y) => y.block)) } }); await require('./freightAsk').queueEmpty(c, j); } // eslint-disable-line global-require
+    await c.query('UPDATE logistics.dispatch_run SET queue_empty_at = COALESCE(queue_empty_at, now()), updated_at = now() WHERE job_id = $1', [j.job_id]); return run;
+  }
+  await c.query(`UPDATE logistics.dispatch_run SET tier = 'queue', round = LEAST(round + 1, 1000), queue_empty_at = NULL, updated_at = now() WHERE job_id = $1`, [j.job_id]);
+  await makeOffer(c, j, { tier: 'queue', round: Math.min(run.round + 1, 1000), x: { ...x, parts: { ...x.parts, ...(hold && x.vehicle_id === hold.carrier_vehicle_id ? { hold: hold.hold_id } : {}) } }, minutes: minutesFor(t, profile, x) }); return run;
+}
+/** (ในธุรกรรมที่สร้างงาน) เริ่มเสนองานให้คิวที่ผู้ซื้อเลือก */
+async function startQueue(c, jobId, { queueId, holdId, actor }) {
+  const j = await lockJob(c, jobId); const plan = await planOf(c, j); const p = await profileFor(c, j.cargo_type);
+  await c.query(`INSERT INTO logistics.dispatch_run (job_id, tier, profile_id, plan_start_at, plan_end_at, queue_id, hold_id) VALUES ($1, 'queue', $2, $3, $4, $5, $6)`, [jobId, p.profile_id, plan.start.toISOString(), plan.end.toISOString(), queueId, holdId]);
+  await log(c, jobId, 'started', { actor, detail: { profile: p.name, queue_id: queueId } }); return step(c, j);
+}
+/** ผู้ซื้อเปิดให้รถอื่นรับแทนคิวที่เลือก */
+async function leaveQueue(c, jobId, actor) {
+  const j = await lockJob(c, jobId); if (!offerable(j)) throw httpErr(409, 'job_taken'); await withdrawLive(c, jobId, actor); await c.query('UPDATE logistics.dispatch_run SET queue_id = NULL, hold_id = NULL, queue_empty_at = NULL WHERE job_id = $1', [jobId]);
+  await log(c, jobId, 'left_queue', { actor }); if (await enabled(c)) return start(c, jobId, { actor }); return toBoard(c, j, { actor });
 }
 
 const enabled = async (c) => { const r = (await c.query('SELECT dispatch_enabled FROM logistics.transport_settings')).rows[0]; return Boolean(r && r.dispatch_enabled); };
@@ -377,6 +407,7 @@ async function accept(c, { offerId, me, driverId = null, actor, award, assign })
   await log(c, j.job_id, 'offer_accepted', { offerId: o.offer_id, tier: o.tier, actor });
   if (j.backup) await require('./backup').handover(c, { j, me, plate: vehicle.license_plate, actor }); // eslint-disable-line global-require
   await award(j, me, Number(o.price));
+  if (run.hold_id) await c.query(`UPDATE logistics.freight_hold SET status = CASE WHEN carrier_vehicle_id = $2 THEN 'used' ELSE 'released' END, updated_at = now() WHERE hold_id = $1 AND status = 'active'`, [run.hold_id, vehicle.carrier_vehicle_id]);
   const reservation = o.reservation_id && (await c.query(`SELECT 1 FROM logistics.route_reservation WHERE reservation_id = $1 AND status IN ('reserved', 'confirmed')`, [o.reservation_id])).rowCount ? o.reservation_id : null;
   const out = await assign({ j, me, vehicle, driver, plan, reservation }); if (isLocal(j)) await LD().accepted(c, j, o, { plate: vehicle.license_plate, driver });
   return { ok: true, job_id: j.job_id, job_no: j.job_no, agreed_price: Number(o.price), needs_driver: !driver, ...out };
@@ -494,4 +525,4 @@ function startJob() {
   require('./fleetExpiry').startJob(); // eslint-disable-line global-require
 }
 
-module.exports = { step, lockJob, makeOffer, RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };
+module.exports = { startQueue, leaveQueue, step, lockJob, makeOffer, RIG, facts, regulars, regularFirst, acceptBackupOnBoard, priceOf, withBackup, TIER_TH, FACTORS, REASONS, tiersOf, profileFor, planOf, evaluate, score, blocked, start, advance, tick, accept, decline, override, history, startJob };

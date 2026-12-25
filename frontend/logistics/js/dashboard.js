@@ -13,6 +13,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   performance: "ผลงานแยกเส้นทาง",
   "truck-queues": "คิวรถของฉัน",
   "queue-owner": "คิวที่ฉันดูแล",
+  "freight-asks": "คำขอราคาขนส่ง",
   hub: "ศูนย์รับส่งสินค้า",
   "transport-routes": "เส้นทางประจำของฉัน",
   "route-owner": "เส้นทางที่ฉันดูแล",

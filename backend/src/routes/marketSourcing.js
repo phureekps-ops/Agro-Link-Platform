@@ -5,6 +5,9 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const { wrap, txn } = require('../lib/logisticsCommon');
 const M = require('../lib/marketCore');
 const P = require('../lib/marketSourcing');
+const FA = require('../lib/freightAsk');
+const DL = require('../lib/marketDeal');
+const S = require('../lib/marketSale');
 const BU = require('./marketBuyer');
 const TJ = require('./transportJobs');
 
@@ -14,6 +17,9 @@ const TJ = require('./transportJobs');
  *   POST /lists/parse { text } → ร่างรายการ (ไม่บันทึก) · /lists/:id/match ผู้ขายของแต่ละรายการ · /items/:item/pick { keys } · /ask { item_ids, hours } · /cancel
  *   POST /lists/:id/plans คิดแผน · /confirm { plan_id, note } กดซ้ำไม่สร้างเพิ่ม · /again หาร้านแทนส่วนที่ร้านไม่รับ
  *   POST /lists/:id/loads { at, sale_ids, note } นัดเก็บของ · /loads/:load/preview · /loads/:load/call { pricing_mode, bid_hours, payment_method } · /loads/:load/drop { sale_ids }
+ *   ช่วง 2 (grant_market_sourcing_sp2.sql): POST /lists/:id/items/:item/deal { key, qty, price, note } ต่อราคากับร้าน · /deals/:deal { action: accept|offer|cancel, price, note } · /reprice { plan_id } ใช้ราคาปัจจุบัน
+ *        /freight { plan_id, truck, minutes, note } ขอราคาขนส่ง · /freight/:ask/counter { offer_id, price, note } | choose { offer_id } | unchoose | cancel · /loads/:load/open ให้รถอื่นรับแทนคิวที่หารถไม่ได้
+ *        pricing_mode: agreed = เรียกรถที่ตกลงราคาไว้
  *   ทีมงาน (/admin/market/sourcing): GET / · PUT / { sourcing_open, plan_max_sites }
  */
 const { bad, num } = M;
@@ -27,6 +33,12 @@ buyer.put('/lists/:id', BU.write(open(async (c, me, req, b) => P.view(c, me, awa
 buyer.post('/lists/:id/match', BU.read(open((c, me, req) => P.match(c, me, req.params.id))));
 const act = (path, fn, needOpen = true) => { const run = async (c, me, req, b) => { const x = await fn(c, me, req.params.id, b, req); return { ...(await P.view(c, me, req.params.id)), ...(x || {}) }; }; buyer.post(`/lists/:id${path}`, BU.write(needOpen ? open(run) : run)); };
 act('/items/:item/pick', async (c, me, id, b, req) => { await P.pick(c, me, id, req.params.item, b); });
+act('/items/:item/deal', async (c, me, id, b, req) => { await P.haggle(c, me, id, req.params.item, b, S.buyerActor(me)); });
+act('/deals/:deal', async (c, me, id, b, req) => { await P.listOf(c, me, id); await DL.byBuyer(c, me, req.params.deal, b, S.buyerActor(me)); });
+act('/reprice', async (c, me, id, b) => ({ changed: (await P.reprice(c, me, id, b)).changed }));
+act('/freight', (c, me, id, b) => P.askFreight(c, me, id, b));
+const onAsk = (path, fn) => act(`/freight/:ask/${path}`, async (c, me, id, b, req) => { await P.onAsk(c, me, id, req.params.ask, (a) => fn(c, a, b)); });
+onAsk('counter', FA.counter); onAsk('choose', FA.choose); onAsk('unchoose', FA.unchoose); onAsk('cancel', (c, a) => { if (!['open', 'chosen'].includes(a.status)) M.fail(409, 'ask_closed'); return FA.shut(c, a, 'buyer_closed'); });
 act('/ask', async (c, me, id, b) => ({ rfqs: await P.ask(c, me, id, b) }));
 act('/plans', async (c, me, id) => { const r = await P.plans(c, me, id); return { problems: r.problems, tried: r.tried }; });
 act('/confirm', async (c, me, id, b) => ({ repeat: (await P.confirm(c, me, id, b)).repeat }));
@@ -35,6 +47,7 @@ buyer.post('/lists/:id/again', BU.write(open(async (c, me, req) => P.view(c, me,
 // ซื้อแล้วต้องจัดรถต่อได้ แม้ทีมงานปิดเมนูรายการซื้อภายหลัง
 act('/loads', (c, me, id, b) => P.book(c, me, id, b), false);
 act('/loads/:load/call', async (c, me, id, b, req) => { await P.call(c, me, id, req.params.load, b, TJ.requesterOf(req)); }, false);
+act('/loads/:load/open', (c, me, id, b, req) => P.openLoad(c, me, id, req.params.load), false);
 act('/loads/:load/drop', (c, me, id, b, req) => P.drop(c, me, id, req.params.load, b), false);
 buyer.post('/lists/:id/loads/:load/preview', BU.write((c, me, req) => P.preview(c, me, req.params.id, req.params.load)));
 
@@ -45,6 +58,7 @@ const state = async (c) => ({ ...(await P.setting(c)), ...(await c.query(`SELECT
 admin.get('/', wrap((req) => db(req, state)));
 admin.put('/', wrap((req) => db(req, async (c) => {
   const b = req.body || {}; if (typeof b.sourcing_open !== 'boolean') bad('sourcing_open'); const by = req.admin ? req.admin.displayName || req.admin.email : 'platform';
+  if (b.freight_hold_minutes !== undefined && await FA.ready(c)) await c.query('UPDATE market.setting SET freight_hold_minutes = $1 WHERE id = 1', [num(b.freight_hold_minutes, 'freight_hold_minutes', { min: 10, max: 1440, dp: 0 })]);
   await c.query('UPDATE market.setting SET sourcing_open = $1, plan_max_sites = $2, updated_by = $3, updated_at = now() WHERE id = 1', [b.sourcing_open, num(b.plan_max_sites, 'plan_max_sites', { min: 1, max: 6, dp: 0 }), by]); await M.log(c, { subject: 'setting', id: 'sourcing', action: 'updated', detail: { name: 'จัดซื้ออัจฉริยะ', open: b.sourcing_open }, actor: by }); await logAccess(c, 'write', 'market', null); return state(c);
 }, true)));
 module.exports = { buyer, admin };

@@ -157,6 +157,7 @@
       <div class="coop-page" data-page-content="queue-owner" style="display:none;">
         <div class="section-title">📋 คิวรถของสหกรณ์</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เปิดคิวรถของสหกรณ์ รับสมัครรถจากผู้ขนส่ง จัดลำดับ และดูรถที่พร้อมรับงาน — ทีมงาน AgroLink ตรวจคิวใหม่ก่อนเปิดให้รถสมัคร</p>
+        <div id="coopFreightAsks"></div>
         <div id="coopQueueOwner"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
@@ -1251,18 +1252,20 @@
   <script src="../js/provinces.js"></script>
   <script src="../js/fleet-ui.js"></script>
   <script src="../js/truck-queue-ui.js"></script>
+  <script src="../js/freight-ask.js"></script>
   <script src="../js/transport-route-ui.js"></script>
   <script>
     // คิวรถ (ช่วง 2) และเส้นทางประจำ (ช่วง 3) ของสหกรณ์ — โหลดเมื่อเปิดหน้า
     (function () {
-      let q = null; let r = null;
+      let q = null; let r = null; let fa = null;
       document.querySelectorAll('[data-page="route-owner"]').forEach((b) => b.addEventListener("click", () => {
         if (!r) r = AgroLinkRoute.mountOwner(document.getElementById("coopRouteOwner"), { api: AgroLinkCoopAPI, base: "/route-owner", toast });
         r.home();
       }));
       document.querySelectorAll('[data-page="queue-owner"]').forEach((b) => b.addEventListener("click", () => {
         if (!q) q = AgroLinkTruckQueue.mountOwner(document.getElementById("coopQueueOwner"), { api: AgroLinkCoopAPI, base: "/queue-owner", toast });
-        q.home();
+        if (!fa) fa = AgroLinkFreightAsk.mount(document.getElementById("coopFreightAsks"), { api: AgroLinkCoopAPI, base: "/queue-owner/freight-asks", toast, quiet: true });
+        q.home(); fa.load();
       }));
     }());
     // ศูนย์รับส่งสินค้า (ระบบขนส่งรวม ช่วง 6)

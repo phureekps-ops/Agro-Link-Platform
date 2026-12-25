@@ -1280,6 +1280,7 @@
       <div class="admin-page" data-page-content="truck-queues" style="display:none;">
         <div class="section-title">📋 คิวรถ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติคิวที่ผู้ขนส่ง/สหกรณ์ขอเปิด · สร้างคิวที่ AgroLink ดูแลเองหรือมอบให้องค์กรดูแล · ดูรถและประวัติทุกคิว</p>
+        <div id="adminFreightAsks"></div>
         <div id="adminTruckQueues"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
@@ -1662,6 +1663,7 @@
   <script src="../js/fleet-ui.js"></script>
   <script src="js/transport-overview.js"></script>
   <script src="../js/truck-queue-ui.js"></script>
+  <script src="../js/freight-ask.js"></script>
   <script src="../js/transport-route-ui.js"></script>
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
@@ -1700,14 +1702,15 @@
     }());
     // คิวรถ (ช่วง 2) และเส้นทางประจำ (ช่วง 3) ของระบบขนส่งรวม
     (function () {
-      let q = null; let r = null;
+      let q = null; let r = null; let fa = null;
       document.querySelectorAll('[data-page="transport-routes"]').forEach((b) => b.addEventListener("click", () => {
         if (!r) r = AgroLinkRoute.mountOwner(document.getElementById("adminTransportRoutes"), { api: AgroLinkAdminAPI, base: "/admin/transport-routes", admin: true, toast });
         r.home();
       }));
       document.querySelectorAll('[data-page="truck-queues"]').forEach((b) => b.addEventListener("click", () => {
         if (!q) q = AgroLinkTruckQueue.mountOwner(document.getElementById("adminTruckQueues"), { api: AgroLinkAdminAPI, base: "/admin/truck-queues", admin: true, toast });
-        q.home();
+        if (!fa) fa = AgroLinkFreightAsk.mount(document.getElementById("adminFreightAsks"), { api: AgroLinkAdminAPI, base: "/admin/truck-queues/freight-asks", toast, quiet: true });
+        q.home(); fa.load();
       }));
     }());
   </script>
