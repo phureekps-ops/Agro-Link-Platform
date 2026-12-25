@@ -18,6 +18,7 @@ const R = require('./marketRound');
 const T = require('./marketTail');
 const FA = require('./freightAsk');
 const DL = require('./marketDeal');
+const LR = require('./listReader');
 const MS = require('./multiStop');
 const FP = require('./freightPricing');
 const RD = require('./roadDistance');
@@ -35,7 +36,7 @@ const whoOf = (l) => ({ [l.buyer_type === 'farmer' ? 'farmer' : 'org']: l.buyer_
 const setting = async (c) => (await c.query(`SELECT sourcing_open, plan_max_sites, quote_minutes, (to_jsonb(s)->>'freight_hold_minutes')::int AS freight_hold_minutes FROM market.setting s WHERE id = 1`)).rows[0];
 const ready = async (c) => (await c.query(`SELECT to_regclass('market.buy_list') IS NOT NULL AS ok`)).rows[0].ok;
 /** สำหรับเมนูของผู้ซื้อ (ยังไม่รัน SQL = ไม่แสดง) */
-const status = async (c, me) => ((await ready(c)) ? { lists_open: (await setting(c)).sourcing_open, lists: (await c.query(`SELECT count(*)::int AS n FROM market.buy_list WHERE buyer_type = $1 AND buyer_id = $2 AND status <> 'cancelled'`, [me.type, me.id])).rows[0].n } : { lists_open: false, lists: 0 });
+const status = async (c, me) => ((await ready(c)) ? { ...(await LR.status(c, me)), lists_open: (await setting(c)).sourcing_open, lists: (await c.query(`SELECT count(*)::int AS n FROM market.buy_list WHERE buyer_type = $1 AND buyer_id = $2 AND status <> 'cancelled'`, [me.type, me.id])).rows[0].n } : { lists_open: false, lists: 0 });
 const needOpen = async (c) => { if (!(await ready(c)) || !(await setting(c)).sourcing_open) fail(409, 'sourcing_closed'); };
 
 // ------------------------------------------------------------------ อ่านข้อความ
@@ -108,7 +109,7 @@ const shops = async (c, me, item, words) => (await c.query(`SELECT ${COLS}, pb.m
      (SELECT r.result FROM market.qc_result r JOIN market.lot t USING (lot_id) WHERE t.product_id = p.product_id AND t.branch_id = b.branch_id AND t.on_hand > t.reserved ORDER BY r.created_at DESC LIMIT 1) AS qc
    FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id
   WHERE ${WORDS} AND ($2::text IS NULL OR p.category_code = $2) AND NOT ($3 = 'organization' AND p.org_id = $4) AND k.group_code NOT IN ('stay', 'rental', 'fuel') AND b.kind = 'shop' AND cardinality(${M.BLOCK_SQL}) = 0 LIMIT 300`, [words.map(like), item.category_code, me.type, me.id])).rows;
-const tails = async (c, me, item, words) => (await c.query(`SELECT ${COLS}, t.tail_id, t.tail_no, t.status AS tail_status, t.eta, t.place, n.min_qty::float8 AS min_qty, 1::float8 AS step_qty, NULL::float8 AS max_qty, n.unit_price::float8 AS tail_price, (l.on_hand - l.reserved)::float8 AS available, t.origin,
+const tails = async (c, me, item, words) => (await c.query(`SELECT ${COLS}, t.tail_id, t.tail_no, t.status AS tail_status, t.eta, t.place, n.min_qty::float8 AS min_qty, 1::float8 AS step_qty, NULL::float8 AS max_qty, ${T.PRICE}::float8 AS tail_price, (l.on_hand - l.reserved)::float8 AS available, t.origin,
      (SELECT r.result FROM market.qc_result r WHERE r.lot_id = n.lot_id ORDER BY r.created_at DESC LIMIT 1) AS qc
    FROM market.tail t JOIN market.tail_line n USING (tail_id) JOIN market.lot l ON l.lot_id = n.lot_id JOIN market.product p ON p.product_id = n.product_id JOIN market.branch b ON b.branch_id = t.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id
   WHERE ${WORDS} AND ($2::text IS NULL OR p.category_code = $2) AND NOT ($3 = 'organization' AND p.org_id = $4) AND ${T.SELL} AND t.paused_at IS NULL AND p.status = 'active' AND market.is_open(p.category_code, t.branch_id) AND (l.status = 'ok' OR l.hold_by = 'tail') AND l.on_hand > l.reserved LIMIT 300`, [words.map(like), item.category_code, me.type, me.id])).rows;

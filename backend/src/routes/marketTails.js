@@ -7,7 +7,10 @@ const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const T = require('../lib/marketTail');
+const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const LD = require('../lib/marketLanding');
+const CT = require('../lib/marketContainer');
+const ST = require('../lib/marketSite');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -18,7 +21,8 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *        | temp { temp_c } | pause { reason } | resume { temp_c, note } | close { lines: [{ tail_line_id, to: stock|waste, note }] } | returned { receipt_no, file_ids }
  *   GET /landing-sites จุดลงสินค้าที่มีทีมช่วย · POST/PUT /tails ส่ง landing: { site_id, driver_phone?, note? } | null (lib/marketLanding.js)
  *   เฉพาะเจ้าของร้าน: extend { hours, reason, temp_c } · cancel { reason }
- *   admin (/admin/market/tails): GET /?state= · GET /:id  ดูอย่างเดียว
+ *   ช่วง 3: offers { whole_off, lot_off } · flash { lines: [{ tail_line_id, price }], hours } · groups { product_ids, province_code, steps: [{ qty, off }], close_at } · groups/:g/close · sites { from, own_cost, customs_ok } เทียบจุดเปิดท้าย · site { hub_id }
+ *   admin (/admin/market/tails): GET /board ภาพรวมตลาด (ไม่มีราคาและชื่อร้าน) · GET /?state= · GET /:id  ดูอย่างเดียว
  */
 const router = express.Router();
 router.use(requireAuth, requireOrganization);
@@ -34,6 +38,13 @@ router.post('/tails', write(async (c, me, x, req, b) => { const id = await T.cre
 router.put('/tails/:id', write(async (c, me, x, req, b) => { await T.edit(c, me, x, req.params.id, await LD.prep(c, b, req.params.id), { branchOf }); await LD.choose(c, req.params.id, b, x.actor); return view(c, me, x, req.params.id); }));
 const act = (path, fn, { owner = false } = {}) => router.post(`/tails/:id/${path}`, write(async (c, me, x, req, b) => { if (owner) needOwner(req); const extra = await fn(c, me, x, req.params.id, b, req); return { ...(await view(c, me, x, req.params.id)), ...(extra && typeof extra === 'object' ? extra : {}) }; }));
 act('publish', async (c, me, x, id) => { await T.publish(c, me, x, id); await LD.announce(c, id); });
+// จัดซื้ออัจฉริยะ ช่วง 3: ซื้อทั้งตู้ ยกล็อต เร่งระบาย รวมซื้อ และเทียบจุดเปิดท้าย
+act('offers', (c, me, x, id, b) => CT.offers(c, me, x, id, b));
+act('flash', (c, me, x, id, b) => CT.flash(c, me, x, id, b));
+act('groups', (c, me, x, id, b) => CT.openGroup(c, me, x, id, b));
+act('groups/:g/close', (c, me, x, id, b, req) => CT.closeNow(c, me, x, id, req.params.g));
+act('sites', async (c, me, x, id, b) => ({ compare: await ST.compare(c, me, x, id, b) }));
+act('site', (c, me, x, id, b) => ST.choose(c, me, x, id, b));
 act('remove', (c, me, x, id) => T.remove(c, me, x, id));
 act('eta', async (c, me, x, id, b) => { const r = await T.setEta(c, me, x, id, b); await LD.changed(c, id, 'รถเปลี่ยนเวลาถึง', (t, when) => `เป็น ${when(t.eta)}`); return r; });
 act('arrive', (c, me, x, id, b) => T.arrive(c, me, x, id, b));
@@ -53,5 +64,6 @@ router.get('/tails/:id/files/:file', async (req, res, next) => {
 const admin = express.Router(); admin.use(requireAuth, requirePlatform);
 const team = (fn) => wrap((req) => withSessionContext('platform', req.subject.subjectId, (c) => fn(c, req)));
 admin.get('/', team(async (c, req) => ({ tails: await T.listAll(c, str(req.query.state)) })));
+admin.get('/board', team(async (c, req) => { const p = str(req.query.province); if (p && !TH_PROVINCE_NAME[p]) M.bad('province'); return ST.board(c, p ? [p] : null); }));
 admin.get('/:id', team(async (c, req) => { const t = isUuid(req.params.id) ? (await c.query(`SELECT * FROM market.tail WHERE tail_id = $1 AND status <> 'draft'`, [req.params.id])).rows[0] : null; if (!t) fail(404, 'tail_not_found'); await logAccess(c, 'read', 'market.tail', t.tail_id); return { ...(await LD.forSeller(c, await T.view(c, t))), can: {} }; }));
 module.exports = { router, admin };

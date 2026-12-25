@@ -8,6 +8,7 @@ const { again, sendFile } = require('../lib/marketSale');
 const PV = require('../lib/provincial');
 const AC = require('../lib/provincialAccess');
 const L = require('../lib/marketLanding');
+const ST = require('../lib/marketSite');
 
 /**
  * ศูนย์ลงสินค้า ฝั่งทีมของ CEO จังหวัด (grant_market_landing_ld1.sql · lib/marketLanding.js) · mount ที่ /agent
@@ -27,6 +28,8 @@ router.get('/landing', AC.route((req) => AC.db(req, async (c) => {
   const manage = org.me.perms.includes('dock_manage'); const done = PV.str(req.query.state) === 'done';
   return { ready: true, sites: await L.sites(c, org), landings: await L.list(c, org, done ? 'done' : 'now'), dockers: manage ? await L.team(c, org) : [], provinces: manage ? (await lands(c, org)).map((t) => ({ province_code: t.province_code, province_name_th: t.province_name_th })) : [], can: { manage } };
 })));
+/** ภาพรวมตลาดของจังหวัดที่ดูแล: จำนวนตู้ ของตามชนิด ลาน และรถพร้อม — ไม่มีราคา ชื่อร้าน หรือชื่อผู้ซื้อ */
+router.get('/market-board', requireAuth, requireOrganizationOrStaff, AC.route((req) => AC.db(req, async (c) => { const { t } = await AC.scope(c, req, 'view'); return ST.board(c, [t.province_code]); })));
 router.post('/landing/sites', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, null, b, await lands(c, org)) }), { perm: 'dock_manage', code: 201 }));
 router.put('/landing/sites/:id', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, req.params.id, b, await lands(c, org)) }), { perm: 'dock_manage' }));
 router.get('/landing/:tail', read(async (c, org, req) => { const v = await L.view(c, org, req.params.tail); await logAccess(c, 'read', 'market.landing', v.landing_id); return v; }));

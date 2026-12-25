@@ -87,6 +87,9 @@ function build(isAdmin) {
     await c.query('UPDATE logistics.hub SET status = $2, status_note = $3, paused_by = $4, updated_at = now() WHERE hub_id = $1', [h.hub_id, a[1], note, action === 'pause' ? (isAdmin ? 'platform' : 'owner') : null]);
     await HB.log(c, h.hub_id, action, { note }, actor(req)); return { ok: true, status: a[1] };
   }));
+  // ค่าใช้ลานจอดตู้ ใช้เทียบจุดเปิดท้าย (grant_market_sourcing_sp3.sql)
+  r.get('/hubs/:id/rates', wrap((req) => db(req, async (c, me) => ({ rates: await require('../lib/marketSite').rates(c, (await hubRow(c, req.params.id, me)).hub_id) })))); // eslint-disable-line global-require
+  r.put('/hubs/:id/rates', run(async (req, c, me) => { if (req.actingStaff) fail(403, 'staff_permission_denied'); const h = await hubRow(c, req.params.id, me, true); if (!h.is_yard) fail(409, 'not_a_yard', { hub: h.name }); await require('../lib/marketSite').saveRates(c, h.hub_id, req.body || {}, actor(req)); await HB.log(c, h.hub_id, 'rates', {}, actor(req)); return { ok: true }; })); // eslint-disable-line global-require
   r.get('/hubs/:id/log', wrap((req) => db(req, async (c, me) => { const h = await hubRow(c, req.params.id, me); return { log: (await c.query(`SELECT l.log_id, l.action, l.detail, l.created_at, ${ACTOR_NAME} AS actor_name FROM logistics.hub_log l WHERE l.hub_id = $1 ORDER BY l.log_id DESC LIMIT 200`, [h.hub_id])).rows }; })));
 
   // ---------------------------------------------------------------- ภาพรวมและล็อต

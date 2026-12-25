@@ -9,6 +9,7 @@ const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const Q = require('../lib/marketQuality');
 const T = require('../lib/marketTail');
+const CT = require('../lib/marketContainer');
 const P = require('../lib/marketPlan');
 const TK = require('../lib/marketTank');
 const L = require('../lib/marketLoad');
@@ -79,6 +80,7 @@ router.get('/catalog/:product/:branch', read(async (c, me, req) => {
 // ------------------------------------------------------------------ เปิดท้ายตู้
 router.get('/tails', read(async (c, me, req) => { const p = str(req.query.province) || null; if (p && !TH_PROVINCE_NAME[p]) bad('province'); return { tails: await T.shelf(c, { province: p }) }; }));
 router.get('/tails/:id', read((c, me, req) => T.pub(c, me, req.params.id)));
+router.post('/tails/:id/groups/:g/join', write((c, me, req, b) => CT.join(c, me, req.params.id, req.params.g, b), 201)); // รวมซื้อตามตู้ (lib/marketContainer.js)
 router.get('/tails/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => { await T.pub(c, me, req.params.id); return T.fileOf(c, req.params.id, req.params.file, ['open', 'recount']); }); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });
@@ -107,6 +109,7 @@ act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req
 act('/fuel-answer', (c, s, req, b, a) => require('../lib/marketFuel').answerPrice(c, s, b, a)); // eslint-disable-line global-require
 act('/slot-answer', (c, s, req, b, a) => P.answerSlot(c, s, b, a));
 act('/tank-pay', async (c, s, req, b, a) => { await TK.pay(c, await TK.accountsOf(c, s), 'buyer', { ...b, kind: 'pay' }, a, { saleId: s.sale_id }); });
+act('/leave-group', (c, s, req, b, a) => CT.leave(c, s, a));
 act('/tail-answer', (c, s, req, b, a) => T.answer(c, s, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'buyer', TJ.requesterOf(req), b));
 // แบ่งเที่ยว ใบชั่ง ของขาด ค่าใช้จ่ายเพิ่ม (lib/marketLoad.js)

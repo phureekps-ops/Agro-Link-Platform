@@ -50,7 +50,7 @@ function qtyProblems(r, qty) {
   if (r.available > 0 && qty > r.available) w.push('not_enough'); return w;
 }
 async function quote(c, buyer, b, { plan = null } = {}) {
-  const lines = readLines(b.lines); const rows = []; const problems = []; const t = b.tail_id ? await tails().forSale(c, str(b.tail_id)) : null; if (t && lines.some((l) => l.branch_id !== t.branch_id || !t.lines.has(l.product_id))) bad('lines');
+  const lines = readLines(b.lines); const rows = []; const problems = []; const t = b.tail_id ? await tails().forSale(c, str(b.tail_id)) : null; if (t && lines.some((l) => l.branch_id !== t.branch_id || !t.lines.has(l.product_id))) bad('lines'); const deal = str(b.deal) || null; if (deal) { if (!t) bad('deal'); require('./marketContainer').deal(t, lines, deal); } // eslint-disable-line global-require
   const orgs = new Map();
   for (const l of lines) {
     /* eslint-disable no-await-in-loop */
@@ -76,6 +76,7 @@ async function quote(c, buyer, b, { plan = null } = {}) {
   await c.query(`DELETE FROM market.quote WHERE buyer_type = $1 AND buyer_id = $2 AND used_at IS NULL AND expires_at < now() - interval '1 day'`, [buyer.type, buyer.id]);
   const q = (await c.query(`INSERT INTO market.quote (buyer_type, buyer_id, deliver_to, modes, tail_id, slots, ship, expires_at) SELECT $1, $2, $3, $4, $5, $6, $7, LEAST(now() + make_interval(mins => quote_minutes), $8) FROM market.setting WHERE id = 1 RETURNING quote_id`, [buyer.type, buyer.id, to, modes, t ? t.tail_id : null, JSON.stringify(slots), JSON.stringify(ship), rows.reduce((a, r) => (r.fuel_type && r.price.until && (!a || r.price.until < a) ? r.price.until : a), null)])).rows[0];
   for (const r of rows) await c.query('INSERT INTO market.quote_line (quote_id, product_id, branch_id, qty, unit_price, amount, fee_percent, price_set_id, service, price_until) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [q.quote_id, r.product_id, r.branch_id, r.qty, r.price.unit_price, r.price.amount, r.fee_percent, r.price.price_set_id, r.install ? JSON.stringify(r.service) : null, r.fuel_type ? r.price.until : null]); // eslint-disable-line no-await-in-loop
+  if (deal) await c.query('UPDATE market.quote SET tail_deal = $2 WHERE quote_id = $1', [q.quote_id, deal]);
   for (const r of rows.filter((x) => x.price.deal_id)) await c.query('UPDATE market.quote_line SET deal_id = $4 WHERE quote_id = $1 AND product_id = $2 AND branch_id = $3', [q.quote_id, r.product_id, r.branch_id, r.price.deal_id]); // eslint-disable-line no-await-in-loop
   return quoteView(c, buyer, q.quote_id);
 }
@@ -153,6 +154,7 @@ async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
     }
     /* eslint-enable no-await-in-loop */
   }
+  if (q.tail_deal) await c.query('UPDATE market.sale SET tail_deal = $2 WHERE sale_id = ANY($1::uuid[])', [made.map((s) => s.sale_id), q.tail_deal]);
   await deals().use(c, lines, made); await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
   // จองจากตู้: ของกันไว้แล้วและราคาประกาศไว้แล้ว จึงยืนยันทันที ยกเว้นร้านต้องแจ้งค่าส่งก่อน
   // รอบส่งประจำ: ร้านรับแผนและค่าส่งไว้แล้ว ยืนยันทันทีและไม่แจ้งเตือนทุกรอบ (ดูที่งานส่งของวัน)
@@ -453,7 +455,7 @@ async function view(c, s0, side) {
   const load = await loads().ofSale(c, s, side, lines, trucks); if (rd) load.can.plan = false; const rfq = s.rfq_id ? (await c.query('SELECT rfq_id, rfq_no FROM market.rfq WHERE rfq_id = $1', [s.rfq_id])).rows[0] : null;
   const { quote_id: _q, buyer_id: _i, bid_id: _b, site_id: _s, ...pub } = s;
   const plan = s.plan_id ? (await c.query('SELECT plan_id, plan_no FROM market.plan WHERE plan_id = $1', [s.plan_id])).rows[0] : null; const hours = (await c.query('SELECT min(k.max_hours) AS h FROM market.sale_line l JOIN market.category k USING (category_code) WHERE l.sale_id = $1', [s.sale_id])).rows[0].h;
-  return { ...pub, ask_slot: undefined, fuel_ask: undefined, fuel, slot, plan, rfq, load, appliance, work, max_hours: hours, tank, tail: t && { ...t, place: undefined, waiting_count: !s.count_ok_at }, side, can, recalls, round: side === 'buyer' ? (rd && { window_from: rd.window_from, status: rd.status }) : rd, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
+  return { ...pub, ask_slot: undefined, fuel_ask: undefined, fuel, slot, plan, rfq, load, appliance, work, max_hours: hours, tank, tail: t && { ...t, place: undefined, place_name: t.place.name, waiting_count: !s.count_ok_at }, side, can, recalls, round: side === 'buyer' ? (rd && { window_from: rd.window_from, status: rd.status }) : rd, branch_province: TH_PROVINCE_NAME[s.branch_province], money: m, charges, lines: lines.map(({ fee_percent: f, ...l }) => ({ ...l, can_return: returnable.has(l.line_id) ? r3(l.accepted - l.returned) : 0, ...(side === 'buyer' ? {} : { fee_percent: f }) })), changes: hs, open_change: open ? open.change_id : null,
     trips: trips.map((d) => ({ ...d, late: hours !== null && (d.arrived_at || d.received_at || new Date()) - d.sent_at > hours * 3600e3, files: of(d.delivery_id), can_close: side === 'seller' && d.status === 'arrived' && Date.now() - d.arrived_at >= st.accept_days * 864e5 })), payments: pays.map((p) => ({ ...p, files: of(p.payment_id), ref_used_elsewhere: side === 'buyer' ? undefined : p.ref_used_elsewhere })),
     jobs: trucks, account, fee, log, return_days: st.return_days, accept_days: st.accept_days, answer_days: st.answer_days };
 }

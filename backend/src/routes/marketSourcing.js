@@ -7,6 +7,7 @@ const M = require('../lib/marketCore');
 const P = require('../lib/marketSourcing');
 const FA = require('../lib/freightAsk');
 const DL = require('../lib/marketDeal');
+const LR = require('../lib/listReader');
 const S = require('../lib/marketSale');
 const BU = require('./marketBuyer');
 const TJ = require('./transportJobs');
@@ -28,6 +29,8 @@ const open = (fn) => async (c, me, req, b) => { await P.needOpen(c); return fn(c
 buyer.get('/lists', BU.read(async (c, me) => ({ lists: await P.lists(c, me) })));
 buyer.get('/lists/:id', BU.read((c, me, req) => P.view(c, me, req.params.id)));
 buyer.post('/lists/parse', BU.read(open(async (c, me, req) => ({ items: P.parse((req.body || {}).text) }))));
+// ช่วง 3: รูปหรือเสียง → ข้อความ (ไม่บันทึก) ให้ผู้ซื้อตรวจในกล่องเดียวกับข้อความจาก LINE
+buyer.post('/lists/read', wrap(async (req) => { await BU.db(req, (c) => P.needOpen(c)); return { text: await LR.read((fn) => BU.db(req, fn, true), req.body || {}) }; }));
 buyer.post('/lists', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, null, b))), 201));
 buyer.put('/lists/:id', BU.write(open(async (c, me, req, b) => P.view(c, me, await P.save(c, me, req.params.id, b)))));
 buyer.post('/lists/:id/match', BU.read(open((c, me, req) => P.match(c, me, req.params.id))));
@@ -54,11 +57,11 @@ buyer.post('/lists/:id/loads/:load/preview', BU.write((c, me, req) => P.preview(
 // ------------------------------------------------------------------ ทีมงาน
 const admin = express.Router(); admin.use(requireAuth, requirePlatform);
 const db = (req, fn, tx) => withSessionContext('platform', req.subject.subjectId, (c) => (tx ? txn(c, () => fn(c)) : fn(c)));
-const state = async (c) => ({ ...(await P.setting(c)), ...(await c.query(`SELECT count(*) FILTER (WHERE status <> 'cancelled')::int AS lists, count(*) FILTER (WHERE status = 'ordered')::int AS ordered, (SELECT count(*)::int FROM market.sale WHERE buy_list_id IS NOT NULL) AS orders, (SELECT count(*)::int FROM market.ship_round r JOIN market.ship_load l USING (round_id) WHERE r.buy_list_id IS NOT NULL AND l.job_id IS NOT NULL) AS trucks FROM market.buy_list`)).rows[0] });
+const state = async (c) => ({ ...(await P.setting(c)), ...(await LR.report(c)), ...(await c.query(`SELECT count(*) FILTER (WHERE status <> 'cancelled')::int AS lists, count(*) FILTER (WHERE status = 'ordered')::int AS ordered, (SELECT count(*)::int FROM market.sale WHERE buy_list_id IS NOT NULL) AS orders, (SELECT count(*)::int FROM market.ship_round r JOIN market.ship_load l USING (round_id) WHERE r.buy_list_id IS NOT NULL AND l.job_id IS NOT NULL) AS trucks FROM market.buy_list`)).rows[0] });
 admin.get('/', wrap((req) => db(req, state)));
 admin.put('/', wrap((req) => db(req, async (c) => {
   const b = req.body || {}; if (typeof b.sourcing_open !== 'boolean') bad('sourcing_open'); const by = req.admin ? req.admin.displayName || req.admin.email : 'platform';
-  if (b.freight_hold_minutes !== undefined && await FA.ready(c)) await c.query('UPDATE market.setting SET freight_hold_minutes = $1 WHERE id = 1', [num(b.freight_hold_minutes, 'freight_hold_minutes', { min: 10, max: 1440, dp: 0 })]);
+  await LR.saveSetting(c, b); if (b.freight_hold_minutes !== undefined && await FA.ready(c)) await c.query('UPDATE market.setting SET freight_hold_minutes = $1 WHERE id = 1', [num(b.freight_hold_minutes, 'freight_hold_minutes', { min: 10, max: 1440, dp: 0 })]);
   await c.query('UPDATE market.setting SET sourcing_open = $1, plan_max_sites = $2, updated_by = $3, updated_at = now() WHERE id = 1', [b.sourcing_open, num(b.plan_max_sites, 'plan_max_sites', { min: 1, max: 6, dp: 0 }), by]); await M.log(c, { subject: 'setting', id: 'sourcing', action: 'updated', detail: { name: 'จัดซื้ออัจฉริยะ', open: b.sourcing_open }, actor: by }); await logAccess(c, 'write', 'market', null); return state(c);
 }, true)));
 module.exports = { buyer, admin };
