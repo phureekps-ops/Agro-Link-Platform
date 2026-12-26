@@ -198,6 +198,10 @@ app.use('/auth/my-portals', portalsRouter.router);
 // authn.js — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + ผู้ดูแลรายบุคคลพร้อม MFA (grant_auth_login.sql)
 app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
+const urgentSale = require('./routes/urgentSale');
+app.use('/urgent-sales', urgentSale.publicApi);
+app.use('/admin/urgent-sales', urgentSale.admin);
+app.get('/agent/urgent-sales', require('./middleware/auth').requireAuth, urgentSale.revenue);
 app.use('/nextgen77', require('./routes/nextgen77'));
 // ldd.js — ข้อมูลดินกรมพัฒนาที่ดินสำหรับปุ๋ยสั่งตัด (grant_fertilizer_ldd.sql).
 // Mounted before '/farmer' and '/admin' for the same reason as plotai.js.
@@ -591,6 +595,8 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+urgentSale.setup(require('./db/pool').pool)
+  .catch(e => console.error('[urgent-sale] setup failed:', e.message));
 require('./lib/ceoWebsite').setup(require('./db/pool').pool)
   .catch(e => console.error('[ceo-website] setup failed:', e.message));
 
