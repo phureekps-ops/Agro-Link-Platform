@@ -23,8 +23,11 @@
       const [pv, ag, pages] = await Promise.all([
         AgroLinkAdminAPI.get("/admin/provincial/provinces"),
         AgroLinkAdminAPI.get("/admin/provincial/agents"),
-        AgroLinkAdminAPI.get("/admin/provincial/pages?status=pending"),
+        AgroLinkAdminAPI.get("/admin/provincial/pages"),
       ]);
+      const pageKey=p=>escapeHtml(p.ceo_code ? "site-"+p.ceo_code : p.province_code);
+      const visible=pages.pages.filter(p=>p.ceo_code && p.published_at);
+      pages.pages=pages.pages.filter(p=>p.status==="pending");
       // รัน grant_provincial_contract_ct1.sql แล้ว: มอบเขตได้เฉพาะผู้ที่ลงนามสัญญาครบ (js/provincial-contracts.js)
       const ct = await AgroLinkAdminAPI.get("/admin/provincial/contracts").catch(() => null);
       const deals = ct && ct.ready ? ct.contracts.filter((k) => ["offered", "submitted"].includes(k.status) || (k.status === "signed" && !k.territory_id)) : null;
@@ -45,12 +48,15 @@
           <div class="detail-line" style="white-space:pre-line;">${escapeHtml(p.draft.about || "")}</div>
           <div class="detail-line muted">${["office_address", "phone", "email", "line_id", "facebook_url"].filter((k) => p.draft[k]).map((k) => escapeHtml(p.draft[k])).join(" · ")}</div>
           ${(p.featured_names || []).length ? `<div class="detail-line"><strong>สมาชิกเด่น ${p.featured_names.length} ราย:</strong> ${p.featured_names.map((n) => escapeHtml(n)).join(" · ")}</div>` : ""}
-          ${p.draft.cover_file_id ? `<div data-cover="${p.province_code}" class="detail-line muted">กำลังโหลดภาพปก…</div>` : ""}
+          ${p.draft.logo_file_id ? `<div data-cover="${pageKey(p)}" data-asset="logo" class="detail-line muted">กำลังโหลดโลโก้…</div>` : ""}
+          ${p.draft.cover_file_id ? `<div data-cover="${pageKey(p)}" class="detail-line muted">กำลังโหลดภาพปก…</div>` : ""}
           ${(p.draft.news || []).map(n=>`<div class="detail-line" style="white-space:pre-line;overflow-wrap:anywhere"><b>${escapeHtml(({news:"ข่าวสาร",product:"สินค้าเด่น",urgent:"ประกาศขายด่วน",transport:"บริการขนส่ง",event:"กิจกรรมในจังหวัด"})[n.kind]||"ข่าวสาร")} · ${escapeHtml(n.title)}</b> · ${escapeHtml(n.date)}${n.until?" ถึง "+escapeHtml(n.until):""}<br>${escapeHtml(n.body||"")}${n.url?` <a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.url)}</a>`:""}</div>`).join("")}
           ${p.published ? `<div class="detail-line muted">ฉบับที่เผยแพร่อยู่: ${escapeHtml(p.published.headline || "")}</div>` : ""}
-          <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-approve="${p.province_code}">อนุมัติเผยแพร่</button>
-            <input data-reject-note="${p.province_code}" maxlength="500" placeholder="เหตุผลที่ตีกลับ" style="max-width:280px;">
-            <button type="button" class="btn btn-decline btn-sm" data-reject="${p.province_code}">ตีกลับ</button></div></div>`).join("")}` : ""}
+          <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-approve="${pageKey(p)}">อนุมัติเผยแพร่</button>
+            <input data-reject-note="${pageKey(p)}" maxlength="500" placeholder="เหตุผลที่ตีกลับ" style="max-width:280px;">
+            <button type="button" class="btn btn-decline btn-sm" data-reject="${pageKey(p)}">ตีกลับ</button></div></div>`).join("")}` : ""}
+        ${visible.map(p=>`<div class="item-card"><b>${escapeHtml(p.province_name_th)} · ${escapeHtml(p.agent_name)}</b> · ${escapeHtml(p.published?.headline || "")}
+          <button type="button" data-hide-page="${pageKey(p)}" class="btn btn-ghost btn-sm">ซ่อนเนื้อหาเว็บนี้</button></div>`).join("")}
         <div class="section-title" style="font-size:16px;">📍 77 จังหวัด</div>
         <div class="filter-bar"><div class="field"><label>แสดง</label><select id="pvFilter">
           <option value="" ${filter === "" ? "selected" : ""}>ทุกจังหวัด</option><option value="open" ${filter === "open" ? "selected" : ""}>มี CEO แล้ว</option>
@@ -81,7 +87,7 @@
       // ภาพปกร่างที่รอตรวจ (ต้องส่ง token)
       el.querySelectorAll("[data-cover]").forEach(async (box) => {
         try {
-          const r = await fetch(`${API_BASE}/admin/provincial/pages/${box.dataset.cover}/cover?which=draft`, { headers: { Authorization: `Bearer ${AgroLinkAdminAPI.getSession().access_token}` } });
+          const r = await fetch(`${API_BASE}/admin/provincial/pages/${box.dataset.cover}/cover?which=draft&asset=${box.dataset.asset || "cover"}`, { headers: { Authorization: `Bearer ${AgroLinkAdminAPI.getSession().access_token}` } });
           box.innerHTML = r.ok ? `<img src="${URL.createObjectURL(await r.blob())}" alt="ภาพปก" style="max-width:420px; max-height:200px; border-radius:8px;">` : "โหลดภาพปกไม่สำเร็จ";
         } catch (e) { box.textContent = "โหลดภาพปกไม่สำเร็จ"; }
       });
@@ -135,7 +141,7 @@
         document.dispatchEvent(new CustomEvent("agrolink:territory-changed"));
         toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้ CEO จังหวัด");
       } else if (hide) {
-        if (!confirm("ซ่อนเนื้อหาที่เผยแพร่ของจังหวัดนี้และคงร่างไว้เพื่อส่งตรวจใหม่หรือไม่?")) return;
+        if (!confirm("ซ่อนเนื้อหาที่เผยแพร่ของเว็บไซต์นี้และคงร่างไว้เพื่อส่งตรวจใหม่หรือไม่?")) return;
         await AgroLinkAdminAPI.post(`/admin/provincial/pages/${hide.dataset.hidePage}/withdraw`, {});
         toast("ซ่อนเนื้อหาแล้ว");
       } else if (ap) {

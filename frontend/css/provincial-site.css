@@ -36,3 +36,15 @@
 .pc-preview::backdrop{background:#08261c99}
 .pc-preview>button{position:sticky;top:0;z-index:4;margin-bottom:10px}
 @media(max-width:850px){.pc-services,.pc-list,.pc-about{grid-template-columns:1fr;gap:10px}.pc-services img{width:54px;height:50px}.pc-copy{padding:32px 20px}.pc-hero:after{background:linear-gradient(90deg,#062e24ee,#062e2477)}.pc-filters button,.pc-actions a{padding:9px 11px;font-size:14px}.pc-filters{gap:6px}.pc-about{padding:18px}}
+
+.pc-sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:14px}
+.pc-sites a{display:flex;flex-direction:column;gap:7px;background:#fff;padding:21px;border:1px solid #bfd7c7;border-radius:18px}
+.pc-sites a:is(:hover,:focus-visible){border-color:#156444;background:#f4fbf6;text-decoration:none}
+.pc-sites b{font-size:19px;color:#133e30}
+.pc-sites a span{align-self:flex-start;margin-top:auto;padding-top:8px}
+.pc-owner{margin-top:12px;font-size:16px}
+.pc-copy .pc-company{font-size:clamp(26px,3vw,38px);margin-bottom:14px}
+.pc-logo{display:block;margin-top:12px;width:92px;height:92px;object-fit:contain;background:white;padding:5px;border-radius:14px}
+.pc-site .pc-actions a{color:white}
+.pc-site .pc-actions a:first-child{color:#183e30}
+#ceo-sites{scroll-margin-top:80px}

@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <!-- หน้าเดียวรองรับทั้ง /province และ /province/<ชื่อจังหวัด> (rewrite บน Render) จึงใช้ path แบบเต็มจากราก -->
 <link rel="stylesheet" href="/css/style.css" />
-<link rel="stylesheet" href="/css/provincial-site.css">
+<link rel="stylesheet" href="/css/provincial-site.css?v=ceo1">
 <style>
   /* หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · backend /public/provinces · grant_provincial_agent_p1.sql) */
   .pv-info { display:block; margin:0 0 20px; }
@@ -77,7 +77,7 @@
   </header>
   <div class="container" id="pv"><div class="loading-line">กำลังโหลด…</div></div>
   <script src="/js/api.js"></script>
-  <script src="/js/provincial-site.js"></script>
+  <script src="/js/provincial-site.js?v=ceo1"></script>
   <script>
   (function () {
     const el = document.getElementById("pv");
@@ -95,15 +95,16 @@
       document.querySelector(".app-header .who a").textContent = "เข้าสู่ระบบ CEO";
       document.querySelector(".app-header .brand a").href = MAIN + "/index.html";
       if (!/^[a-z-]{2,40}$/.test(slug)) { el.innerHTML = back; return; }
-      getJson("/public/provinces/" + encodeURIComponent(slug) + "?view=site").then(d => {
-        if (!d.open || d.province.slug !== slug) {
+      const code = new URLSearchParams(location.search).get("ceo")?.trim().toUpperCase();
+      getJson("/public/provinces/" + encodeURIComponent(slug) + "?view=site" + (code !== undefined ? "&ceo="+encodeURIComponent(code) : "")).then(d => {
+        if (!d.open || d.province.slug !== slug || (code !== undefined && (!code || d.site_code !== code))) {
           el.innerHTML = '<p>จังหวัดนี้ยังไม่เปิดเว็บไซต์</p>' + back;
           return;
         }
-        document.title = "AgroLink จังหวัด" + d.province.name_th;
+        document.title = (d.site_code ? d.agent.org_name+" · " : "") + "AgroLink จังหวัด" + d.province.name_th;
         document.getElementById("crumb").textContent = " • " + d.province.name_th;
         ProvincialSite.mount(el, d, MAIN);
-      }).catch(() => { el.innerHTML = '<p>ไม่พบจังหวัดหรือโหลดข้อมูลไม่สำเร็จ</p>' + back; });
+      }).catch(() => { el.innerHTML = '<p>ไม่พบเว็บไซต์นี้หรือโหลดข้อมูลไม่สำเร็จ</p>' + back; });
       return;
     }
 

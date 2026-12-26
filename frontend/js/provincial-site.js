@@ -14,6 +14,10 @@ window.ProvincialSite = (() => {
   }
   function mount(root, data, base="", preview=false) {
     const p=data.page || {}, slug=encodeURIComponent(data.province.slug), name=escape(data.province.name_th);
+    const directory=Boolean(data.ceos?.length), code=data.site_code;
+    const provinceUrl=base+"/province/"+slug;
+    const imageUrl=()=>API_BASE+"/public/provinces/"+slug+"/cover?v="+encodeURIComponent(p.published_at||"")+(code?"&ceo="+encodeURIComponent(code):"");
+    const logo=preview ? data.logo : p.has_logo ? imageUrl()+"&asset=logo" : "";
     const signup=base+"/signup.html?p="+slug+(data.invite_code && !data.ceos?.length ? "&ref="+encodeURIComponent(data.invite_code) : "");
     const ceos=data.ceos?.length ? data.ceos : data.agent ? [data.agent] : [];
     const contacts=[escape(p.office_address),p.phone && `<a href="tel:${escape(p.phone.replace(/[^+0-9]/g,''))}">${escape(p.phone)}</a>`,
@@ -27,19 +31,24 @@ window.ProvincialSite = (() => {
     ];
     root.innerHTML=`<div class="pc-site">
       <div class="pc-hero">
-        <img class="pc-photo" alt="" src="${escape(preview && data.cover || (p.has_cover ? API_BASE+'/public/provinces/'+slug+'/cover?v='+encodeURIComponent(p.published_at||'') : '/assets/home/hero-network.jpg'))}">
+        <img class="pc-photo" alt="" src="${escape(preview && data.cover || (p.has_cover ? imageUrl() : '/assets/home/hero-network.jpg'))}">
         <div class="pc-copy"><strong>AgroLink &nbsp; / &nbsp; ภาค${escape(data.province.region_th || "")}</strong>
-          <h1>${name}</h1><p>${escape(p.headline || "ซื้อขายผลผลิต จัดหารถขนส่ง และติดตามข่าวสารจากเครือข่ายในจังหวัด")}</p>
-          <div class="pc-actions"><a href="${escape(signup)}">สมัครสมาชิกจังหวัด</a><a href="${base}/province.html#provinces">เลือกจังหวัดอื่น</a></div>
+          ${logo ? `<img class="pc-logo" alt="โลโก้องค์กร" src="${escape(logo)}">` : ""}
+          ${code ? `<div class="pc-owner">จังหวัด${name} · ${escape(code)}</div><h1 class="pc-company">${escape(data.agent.org_name)}</h1>${data.agent.scope ? `<p>${escape(data.agent.scope)}</p>` : ""}` : `<h1>${name}</h1>`}<p>${escape(p.headline || "ซื้อขายผลผลิต จัดหารถขนส่ง และติดตามข่าวสารจากเครือข่ายในจังหวัด")}</p>
+          <div class="pc-actions">${directory ? '<a href="#ceo-sites">เลือกเว็บไซต์ CEO</a>' : code && !data.invite_code ? "" : `<a href="${escape(signup)}">สมัครสมาชิกจังหวัด</a>`}${code ? `<a href="${provinceUrl}">กลับหน้าจังหวัด${name}</a>` : `<a href="${base}/province.html#provinces">เลือกจังหวัดอื่น</a>`}</div>
         </div>
       </div>
+      ${directory ? `<section id="ceo-sites"><h2>เว็บไซต์ CEO จังหวัด${name}</h2>
+        <div class="pc-sites">${ceos.map(o=>`<a href="${provinceUrl}?ceo=${encodeURIComponent(o.code)}">
+          <small>${escape(o.code)}</small><b>${escape(o.org_name)}</b>${o.scope?`<small>${escape(o.scope)}</small>`:""}
+          <span>เข้าเว็บไซต์ →</span></a>`).join("")}</div></section>` : ""}
       <div class="pc-services">${cards.map(([url,pic,label,hint])=>`<a href="${base}/${url}"><img src="/assets/home/${pic}" alt=""><span><b>${label}</b><small>${hint}</small></span><span aria-hidden="true">›</span></a>`).join("")}</div>
       <section class="pc-board"><h2>อัปเดตจาก${name}</h2>
         <div class="pc-filters" role="group" aria-label="หมวดประกาศ">${Object.entries(categories).map(([k,title])=>`<button type="button" data-kind="${k}">${title}</button>`).join("")}</div>
         <div class="pc-list" aria-live="polite"></div>
       </section>
       ${data.featured?.length ? `<section><h2>สมาชิกเด่น</h2><div class="pc-list">${data.featured.map(o=>`<article><small>${escape(o.org_type_th)}</small><h3>${escape(o.org_name)}</h3><p>${escape(o.tagline)}</p></article>`).join("")}</div></section>` : ""}
-      <section class="pc-about"><div><h2>CEO จังหวัด${name}</h2>${ceos.map(o=>`<p><b>${escape(o.org_name)}</b>${o.scope ? " · "+escape(o.scope):""}</p>`).join("")}<p>${escape(p.about)}</p></div>
+      <section class="pc-about"><div><h2>${directory?"เกี่ยวกับ":"CEO "}จังหวัด${name}</h2>${directory ? "" : ceos.map(o=>`<p><b>${escape(o.org_name)}</b>${o.scope ? " · "+escape(o.scope):""}</p>`).join("")}<p>${escape(p.about)}</p></div>
       <div><h2>ติดต่อเรา</h2>${contacts.map(c=>`<p>${c}</p>`).join("") || `<a href="${base}/contact.html">ติดต่อทีม AgroLink →</a>`}</div></section>
     </div>`;
     root.querySelector(".pc-photo").onerror=function(){this.onerror=null;this.src="/assets/home/hero-network.jpg";};
