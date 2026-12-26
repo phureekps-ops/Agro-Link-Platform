@@ -9,7 +9,7 @@
     suspended: [["active", "เปิดคืน"], ["ended", "สิ้นสุด"]] };
   const PAGE = { draft: "ร่าง", pending: "รอตรวจ", published: "เผยแพร่", rejected: "ตีกลับ" };
   const ERR = { province_taken: "จังหวัดนี้มี CEO แล้ว — สิ้นสุดเขตเดิมก่อน", agent_has_province: "รายนี้ดูแลจังหวัดนี้อยู่แล้ว", multi_ceo_not_ready: "ยังไม่ได้รัน grant_provincial_multi_ceo_mc1.sql", agent_not_verified: "CEO จังหวัดยังไม่ผ่าน KYB หรือบทบาทยังไม่อนุมัติ",
-    invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", contract_required: "ต้องลงนามสัญญาให้ครบก่อนจึงมอบเขตได้", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
+    invalid_transition: "เปลี่ยนสถานะนี้ไม่ได้", contract_required: "ต้องลงนามสัญญาให้ครบก่อนจึงมอบเขตได้", use_appointment_order: "สัญญานี้มาจากใบสมัคร ให้ออกคำสั่งแต่งตั้งที่เมนูคัดเลือก CEO จังหวัด", recheck_failed: "ยังคืนสิทธิ์ไม่ได้ สัญญา ใบประกาศ หรือบัญชีไม่ผ่านการตรวจซ้ำ ดูที่เมนูคัดเลือก CEO จังหวัด", page_not_pending: "หน้านี้ไม่ได้รอตรวจแล้ว", invalid_input: "ข้อมูลไม่ถูกต้อง" };
   const FIELD = { province_code: "จังหวัด", agent_org_id: "CEO จังหวัด", starts_on: "วันเริ่ม", ends_on: "วันสิ้นสุด", note: "เหตุผล/หมายเหตุ" };
   const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}` : ERR[b.error || e.message] || e.message; };
   const num = (v) => Number(v || 0).toLocaleString("th-TH");

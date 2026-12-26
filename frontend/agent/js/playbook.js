@@ -6,6 +6,12 @@ let pbView = "plan";
 const PB_VIEWS = [["plan", "แผน 90 วัน"], ["script", "สคริปต์เข้าพบ"], ["faq", "ตอบคำถามลูกค้า"], ["rate", "อัตราตามแผน"], ["ethics", "จริยธรรม"]];
 const PB_EXAM_URL = "/nextgen77/academy/#playbook";
 
+/** แผนที่เสนอตอนสมัคร CEO เทียบผลจริง — เฉพาะบัญชี CEO ที่แต่งตั้งผ่านการคัดเลือก · โหลดไม่ได้หรือไม่มี = ไม่แสดง */
+let pbCeo = null;
+async function pbCeoPlan(at) {
+  if (!can("contract")) return; if (!pbCeo) pbCeo = AgroLinkAgentAPI.get("/ceo/plans").then((r) => r.plans).catch(() => []); const name = (me.territories || []).find((t) => t.province_code === at); const p = (await pbCeo).find((x) => name && x.province === name.province_name_th && x.status !== "ended");
+  const box = document.getElementById("pbCeo"); if (box && p && pbView === "plan") box.innerHTML = `<div class="panel" style="margin-bottom:14px;">${CeoPlan.html(p)}</div>`;
+}
 function pbPlan(d) {
   const g = d.guide; const p = d.progress;
   const done = new Map(p.checks.map((x) => [x.item_key, x]));
@@ -59,7 +65,8 @@ async function playbook() {
     content.innerHTML = `<div class="section-title">คู่มือ 90 วันของ CEO จังหวัด</div>
       <div class="panel pb-rule"><strong>${esc(g.principle.title)}</strong><ol>${g.principle.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol><p>${esc(g.principle.note)}</p></div>
       <div class="pb-views" role="group" aria-label="หัวข้อคู่มือ">${PB_VIEWS.map(([k, n]) => `<button type="button" data-pb-view="${k}" aria-pressed="${pbView === k}">${n}</button>`).join("")}</div>
-      <div id="pbBody">${{ plan: pbPlan, script: pbScript, faq: pbFaq, rate: pbRate, ethics: pbEthics }[pbView](d)}</div>`;
+      <div id="pbCeo"></div><div id="pbBody">${{ plan: pbPlan, script: pbScript, faq: pbFaq, rate: pbRate, ethics: pbEthics }[pbView](d)}</div>`;
+    pbCeoPlan(at);
     content.querySelectorAll("[data-pb-view]").forEach((b) => b.addEventListener("click", () => { pbView = b.dataset.pbView; draw(); }));
     content.querySelectorAll("[data-pb-tab]").forEach((b) => b.addEventListener("click", () => document.querySelector(`.ag-tab[data-tab="${b.dataset.pbTab}"]`).click()));
     const save = async (el, path, body, msg) => {

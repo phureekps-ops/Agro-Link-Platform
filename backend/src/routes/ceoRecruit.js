@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const R = require('../lib/ceoRecruit');
+const A = require('../lib/ceoAppointment');
 
 /**
  * คัดเลือก CEO จังหวัด ช่วง 1 (db/grant_ceo_recruitment_rc1.sql · lib/ceoRecruit.js)
@@ -27,7 +28,10 @@ applicant.put('/applications/:id', send(own((c, m, req) => R.save(c, m, req.para
 for (const [path, fn] of [['submit', R.submit], ['withdraw', R.withdraw], ['files', R.addFile], ['meeting', R.answer]]) post(`/applications/:id/${path}`, (c, m, req) => fn(c, m, req.params.id, req.body || {}));
 post('/applications/:id/files/:doc/remove', (c, m, req) => R.dropFile(c, m, req.params.id, req.params.doc)); applicant.get('/applications/:id/files/:doc', sendFile(own((c, m, req) => R.readFile(c, req.params.id, req.params.doc, { me: m }))));
 
-const admin = express.Router(); admin.use(['/ceo-applications', '/ceo-decisions', '/ceo-rounds', '/ceo-setting'], requireAuth, requirePlatform);
+/** ช่วง 2 · แผน 30/60/90 วันของบัญชีนี้ นับผลใน session ส่วนกลาง (เห็นเฉพาะจำนวน) · คำสั่งแต่งตั้งเป็น PDF */
+applicant.get('/plans', send(async (req) => { const m = me(req); if (!m.id) return { plans: [] }; return withSessionContext('platform', null, (c) => A.plans(c, m)); })); applicant.get('/applications/:id/order.pdf', sendFile(own((c, m, req) => A.orderPdf(c, req.params.id, m))));
+
+const admin = express.Router(); admin.use(['/ceo-applications', '/ceo-decisions', '/ceo-orders', '/ceo-rounds', '/ceo-setting'], requireAuth, requirePlatform);
 /** ผู้ทำรายการ · รหัสกลางเดิมที่ยังไม่มีผู้ดูแลรายบุคคล = เจ้าของระบบ */
 const by = (req) => (req.admin ? { id: req.admin.adminId, name: req.admin.displayName || req.admin.email, email: req.admin.email, owner: (req.admin.duties || []).includes('owner'), actor: `admin:${req.admin.adminId}` } : { id: 'platform', name: 'ผู้ดูแลระบบ', email: null, owner: true, actor: 'platform' });
 const hq = (fn, write) => (req) => withSessionContext('platform', null, async (c) => { await R.need(c); const run = () => fn(c, by(req), req, req.body || {}); return write ? txn(c, run) : run(); });
@@ -37,6 +41,12 @@ admin.get('/ceo-applications/:id', send(hq(async (c, x, req) => { const r = awai
 admin.get('/ceo-applications/:id/files/:doc', sendFile(hq(async (c, x, req) => { const a = await R.find(c, req.params.id); R.mineOnly(a, x); const f = await R.readFile(c, req.params.id, req.params.doc); await logAccess(c, 'read', 'provincial.ceo_app_file', req.params.doc); return f; })));
 const act = (path, fn) => admin.post(path, send(hq(async (c, x, req, b) => { await fn(c, req.params.id, x, b); await logAccess(c, 'write', 'provincial.ceo_application', req.params.id); return R.view(c, req.params.id, { x }); }, true)));
 act('/ceo-applications/:id/take', async (c, id, x, b) => R.take(c, id, x, b, await admins(c))); act('/ceo-applications/:id/file', R.reviewFile); act('/ceo-applications/:id/ask', R.askInfo); act('/ceo-applications/:id/invite', R.invite); act('/ceo-applications/:id/meeting', R.meetingResult); act('/ceo-applications/:id/reopen', R.reopen); act('/ceo-applications/:id/hold', R.hold); act('/ceo-applications/:id/note', R.note); act('/ceo-decisions/:id', R.decide);
+// ช่วง 2 (db/grant_ceo_appointment_rc2.sql): สัญญา · คำสั่งแต่งตั้ง พัก คืน ยุติสิทธิ์ (owner) · ทบทวนแผน
+act('/ceo-applications/:id/contract', A.issueContract); act('/ceo-applications/:id/review', A.review); act('/ceo-orders/:id/cancel', A.cancelOrder); act('/ceo-orders/:id/change', A.change);
+/** ออกคำสั่ง หรือลองเปิดสิทธิ์อีกครั้ง → เปิดทันทีเมื่อถึงวันมีผล · เปิดไม่สำเร็จ = คำสั่งยังอยู่ และบอกว่าติดอะไร */
+const order = (path, fn) => admin.post(path, send((req) => withSessionContext('platform', null, async (c) => { await R.need(c); await A.need(c); const x = by(req); await txn(c, () => fn(c, req.params.id, x, req.body || {})); await A.tryActivate(c, req.params.id, x.actor); await logAccess(c, 'write', 'provincial.ceo_appointment', req.params.id); return R.view(c, req.params.id, { x }); })));
+order('/ceo-orders/:id', A.issueOrder); order('/ceo-orders/:id/retry', async (c, id, x, b) => { A.owner(x); await R.hq(c, id, x, b); });
+admin.get('/ceo-applications/:id/order.pdf', sendFile(hq(async (c, x, req) => { R.mineOnly(await R.find(c, req.params.id), x); return A.orderPdf(c, req.params.id); }))); admin.get('/ceo-applications/:id/progress', send(hq(async (c, x, req) => { R.mineOnly(await R.find(c, req.params.id), x); const z = await A.byApp(c, req.params.id); return z && z.territory_id ? A.progress(c, z, true) : { now: null, reviews: [] }; })));
 const change = (verb, path, fn) => admin[verb](path, send(hq(async (c, x, req, b) => { await fn(c, req.params.id, b, x, req); await logAccess(c, 'write', 'provincial.ceo_round', req.params.id || null); return R.overview(c); }, true)));
 admin.get('/ceo-rounds', send(hq((c) => R.overview(c)))); change('post', '/ceo-rounds', (c, id, b, x) => R.saveRound(c, null, b, x)); change('put', '/ceo-rounds/:id', (c, id, b, x) => R.saveRound(c, id, b, x)); for (const s of ['open', 'close']) change('post', `/ceo-rounds/:id/${s}`, (c, id) => R.stepRound(c, id, s)); change('put', '/ceo-setting', (c, id, b, x) => R.saveSetting(c, b, x));
 module.exports = { applicant, admin };

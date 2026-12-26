@@ -128,7 +128,8 @@ const COLS = `k.contract_id, k.contract_no, k.province_code, p.province_name_th,
   (SELECT count(*)::int FROM provincial.contract_file x WHERE x.contract_id = k.contract_id AND x.removed_at IS NULL) AS files`;
 const FROM = 'FROM provincial.contract k JOIN registry.province p ON p.province_code = k.province_code JOIN identity.organization o ON o.org_id = k.agent_org_id';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const say = (c, id, kind, actor, note = null) => c.query('INSERT INTO provincial.contract_event (contract_id, kind, note, actor) VALUES ($1, $2, $3, $4)', [id, kind, note, actor]);
+/** บันทึกประวัติ และแจ้งใบสมัคร CEO ที่เป็นต้นทางของสัญญานี้ (lib/ceoAppointment.js) */
+const say = async (c, id, kind, actor, note = null) => { await c.query('INSERT INTO provincial.contract_event (contract_id, kind, note, actor) VALUES ($1, $2, $3, $4)', [id, kind, note, actor]); await require('./ceoAppointment').onContract(c, id, kind, actor, note); }; // eslint-disable-line global-require
 const brief = ({ form_id, party, agent_reg_no, iso_code, ...k }) => ({ ...k, status_th: STATUS_TH[k.status], overdue: k.status === 'offered' && k.respond_by < today() }); // eslint-disable-line no-unused-vars
 async function list(c, { agentOrgId = null } = {}) {
   return (await c.query(`SELECT ${COLS} ${FROM} WHERE ($1::uuid IS NULL OR k.agent_org_id = $1) ORDER BY k.status IN ('declined', 'cancelled'), k.created_at DESC LIMIT 500`, [agentOrgId])).rows.map(brief);
@@ -250,4 +251,4 @@ async function useFor(c, contractId, territoryId, actor) {
   await c.query('UPDATE provincial.contract SET territory_id = $2, updated_at = now() WHERE contract_id = $1', [contractId, territoryId]); await say(c, contractId, 'territory_opened', actor);
 }
 
-module.exports = { DEFAULT_BODY, FIELDS, STATUS_TH, isReady, ready, render, plain, docCode, defaults, problems, form, saveForm, approveForm, list, find, view, select, admin, saveParty, addFile, removeFile, submit, decline, readFile, signedFor, useFor, today, endOf };
+module.exports = { DEFAULT_BODY, FIELDS, STATUS_TH, isReady, ready, render, plain, docCode, defaults, problems, form, saveForm, approveForm, list, find, view, select, admin, saveParty, addFile, removeFile, submit, decline, readFile, signedFor, useFor, say, today, endOf };

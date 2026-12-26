@@ -54,7 +54,7 @@ let contracts = [];
 async function loadContracts() { if (!can("contract")) return; try { contracts = (await AgroLinkAgentAPI.get("/agent/contracts")).contracts.filter((x) => !["declined", "cancelled"].includes(x.status)); } catch (err) { contracts = []; } if (contracts.length) document.getElementById("contractLink").style.display = ""; }
 function waiting() {
   const k = contracts.find((x) => !x.territory_id);
-  if (!k) return showGate("อยู่ระหว่างคัดเลือกตัวแทนจังหวัด", "เอกสารของท่านผ่านการตรวจแล้ว เมื่อได้รับคัดเลือก หน้าสัญญาแต่งตั้งจะเปิดที่นี่ให้อ่านและลงนาม");
+  if (!k) return showGate("อยู่ระหว่างคัดเลือกตัวแทนจังหวัด", "เอกสารของท่านผ่านการตรวจแล้ว เมื่อได้รับคัดเลือก หน้าสัญญาแต่งตั้งจะเปิดที่นี่ให้อ่านและลงนาม<div style='margin-top:18px;'><a class='btn btn-primary' href='/nextgen77/apply/'>กรอกหรือติดตามใบสมัคร</a></div>");
   const btn = (t) => `<div style="margin-top:18px;"><a class="btn btn-primary" href="contract.html">${t}</a></div>`;
   if (k.status === "offered") return showGate(`ท่านผ่านการคัดเลือกเป็นตัวแทนจังหวัด${esc(k.province_name_th)}`, `อ่าน กรอก และลงนามสัญญาภายใน ${new Date(`${k.respond_by}T00:00:00Z`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} เมื่อลงนามครบแล้วทีมงานจะเปิดเขตจังหวัดให้${btn("เปิดหน้าสัญญา")}`, "🎉");
   return showGate(k.status === "submitted" ? "ได้รับสัญญาฉบับเซ็นแล้ว" : "ลงนามสัญญาครบแล้ว", `${k.status === "submitted" ? "ทีมงาน AgroLink กำลังตรวจ" : "ทีมงาน AgroLink กำลังเปิดเขตจังหวัด"}${esc(k.province_name_th)}${btn("ดูสัญญา")}`);

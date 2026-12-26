@@ -6,7 +6,7 @@ const PV = require('../lib/provincial');
 const PS = require('../lib/provincialShare');
 const SP = require('../lib/sharePolicy');
 const PK = require('../lib/provincialKpi');
-const K = require('../lib/provincialContract');
+const TERR = require('../lib/provincialTerritory');
 const CEO = require('../lib/provincialCeo');
 const FS = require('../lib/feeSplit');
 
@@ -65,7 +65,6 @@ const route = (fn, code = 200) => async (req, res, next) => {
     return next(err);
   }
 };
-const NEXT = { pilot: ['active', 'suspended', 'ended'], active: ['suspended', 'ended'], suspended: ['pilot', 'active', 'ended'] };
 
 router.get('/provincial/provinces', route((req) => db(req, async (c) => {
   const rows = (await c.query(
@@ -98,71 +97,9 @@ router.get('/provincial/agents', route((req) => db(req, async (c) => {
   return { agents: rows.map((r) => ({ ...r, ready: r.kyb_status === 'Verified' && r.role_status === 'Verified' })) };
 })));
 
-router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, async () => {
-  const b = req.body || {};
-  const p = await PV.province(c, PV.str(b.province_code));
-  if (!p) fail(400, 'invalid_input', { field: 'province_code' });
-  const agentId = PV.str(b.agent_org_id);
-  if (!UUID_RE.test(agentId)) fail(400, 'invalid_input', { field: 'agent_org_id' });
-  const status = PV.str(b.status) || 'pilot';
-  if (!['pilot', 'active'].includes(status)) fail(400, 'invalid_input', { field: 'status' });
-  const ok = (await c.query(
-    `SELECT 1 FROM identity.organization o JOIN identity.organization_role r ON r.org_id = o.org_id AND r.role_type = 'ProvincialAgent' AND r.status = 'Verified'
-      WHERE o.org_id = $1 AND o.kyb_status = 'Verified'`, [agentId],
-  )).rows[0];
-  if (!ok) fail(409, 'agent_not_verified');
-  const many = await CEO.multi(c, p.province_code);
-  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended' AND (NOT $2 OR agent_org_id = $3)`, [p.province_code, many, agentId])).rows[0]) fail(409, many ? 'agent_has_province' : 'province_taken');
-  const deal = await K.signedFor(c, p.province_code, agentId);
-  const starts = deal ? deal.starts_on : PV.str(b.starts_on);
-  if (!DATE_RE.test(starts)) fail(400, 'invalid_input', { field: 'starts_on' });
-  const ends = deal ? deal.ends_on : PV.str(b.ends_on) || null;
-  if (ends && (!DATE_RE.test(ends) || ends < starts)) fail(400, 'invalid_input', { field: 'ends_on' });
-  const contract = deal ? deal.contract_no : PV.str(b.contract_no).slice(0, 60) || null;
-  const note = PV.str(b.note).slice(0, 500) || null;
-  let t;
-  try {
-    t = (await c.query(
-      `INSERT INTO provincial.territory (province_code, agent_org_id, status, contract_no, starts_on, ends_on, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`, [p.province_code, agentId, status, contract, starts, ends, note, by(req)],
-    )).rows[0];
-  } catch (err) {
-    if (err.code === '23505') fail(409, 'province_taken');
-    throw err;
-  }
-  const scope = CEO.label((deal && deal.scope_label) || b.scope_label); if (many && scope) t = (await c.query('UPDATE provincial.territory SET scope_label = $2 WHERE territory_id = $1 RETURNING *', [t.territory_id, scope])).rows[0];
-  await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [t.territory_id, status, note || 'มอบเขต', by(req)]);
-  if (deal) await K.useFor(c, deal.contract_id, t.territory_id, by(req));
-  await PV.defaultInvite(c, agentId, p.province_code, by(req));
-  await logAccess(c, 'write', 'provincial.territory', t.territory_id);
-  return { territory: t };
-})), 201));
-
-router.post('/provincial/territories/:id/status', route((req) => db(req, (c) => txn(c, async () => {
-  const id = PV.str(req.params.id);
-  if (!UUID_RE.test(id)) fail(404, 'territory_not_found');
-  const t = (await c.query('SELECT * FROM provincial.territory WHERE territory_id = $1 FOR UPDATE', [id])).rows[0];
-  if (!t) fail(404, 'territory_not_found');
-  const to = PV.str(req.body && req.body.status);
-  if (!(NEXT[t.status] || []).includes(to)) fail(409, 'invalid_transition', { from: t.status, to });
-  const note = PV.str(req.body && req.body.note).slice(0, 500) || null; const editor = await CEO.pageEditor(c, t.province_code);
-  if (to === 'ended' && !note) fail(400, 'invalid_input', { field: 'note' });
-  await c.query(
-    `UPDATE provincial.territory SET status = $2, ended_at = CASE WHEN $2 = 'ended' THEN now() ELSE NULL END,
-            ends_on = CASE WHEN $2 = 'ended' THEN GREATEST(starts_on, LEAST(COALESCE(ends_on, (now() AT TIME ZONE 'Asia/Bangkok')::date), (now() AT TIME ZONE 'Asia/Bangkok')::date)) ELSE ends_on END,
-            updated_at = now() WHERE territory_id = $1`, [id, to],
-  );
-  // ตัวแทนพ้นสภาพ = ลิงก์ชวนของจังหวัดนั้นปิด (การผูกสมาชิกสิ้นสุดตามข้อตัดสินใจข้อ 6)
-  if (to === 'ended') {
-    await c.query('UPDATE provincial.invite SET active = false WHERE agent_org_id = $1 AND province_code = $2', [t.agent_org_id, t.province_code]);
-    // หน้าเว็บจังหวัดมีชื่อและช่องทางติดต่อของตัวแทนเดิม — ปิดและล้างร่าง ให้ตัวแทนรายใหม่เขียนใหม่
-    if (!editor || editor.territory_id === id) await c.query(`UPDATE provincial.page SET published = NULL, draft = '{}'::jsonb, status = 'draft', submitted_at = NULL, review_note = NULL,
-                    published_at = NULL, updated_at = now() WHERE province_code = $1`, [t.province_code]);
-  }
-  await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [id, to, note, by(req)]);
-  await logAccess(c, 'write', 'provincial.territory', id);
-  return { ok: true, status: to };
-}))));
+// มอบเขตและเปลี่ยนสถานะเขต: lib/provincialTerritory.js (ใช้ร่วมกับคำสั่งแต่งตั้งจากการคัดเลือก)
+router.post('/provincial/territories', route((req) => db(req, (c) => txn(c, async () => { const t = await TERR.open(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.territory', t.territory_id); return { territory: t }; })), 201));
+router.post('/provincial/territories/:id/status', route((req) => db(req, (c) => txn(c, async () => { const r = await TERR.setStatus(c, PV.str(req.params.id), PV.str(req.body && req.body.status), req.body && req.body.note, by(req)); await logAccess(c, 'write', 'provincial.territory', req.params.id); return r; }))));
 
 router.get('/provincial/pages', route((req) => db(req, async (c) => {
   const status = PV.str(req.query.status);
