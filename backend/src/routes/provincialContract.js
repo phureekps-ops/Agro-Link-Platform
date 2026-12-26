@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform, requireOrganizationOrStaff } = require('../middleware/auth');
 const AC = require('../lib/provincialAccess');
 const K = require('../lib/provincialContract');
+const AP = require('../lib/ceoAppointment');
 
 /**
  * สัญญาแต่งตั้งตัวแทนจังหวัด (db/grant_provincial_contract_ct1.sql · lib/provincialContract.js)
@@ -41,11 +42,13 @@ const hq = (fn, write) => (req) => withSessionContext('platform', req.subject.su
 admin.get('/provincial/contract-form', AC.route(hq(async (c) => ({ ready: true, ...(await K.form(c)) }))));
 admin.put('/provincial/contract-form', AC.route(hq((c, req) => K.saveForm(c, req.body || {}, by(req)), true)));
 admin.post('/provincial/contract-form/approve', AC.route(hq((c, req) => K.approveForm(c, req.body || {}, by(req)), true)));
-admin.get('/provincial/contracts', AC.route(hq(async (c) => ({ ready: true, form_ready: Boolean((await K.form(c)).live), contracts: await K.list(c),
+/** from_application = สัญญาที่มาจากใบสมัคร CEO: เปิดเขตด้วยคำสั่งแต่งตั้ง ไม่ใช่ปุ่มมอบเขต (lib/ceoAppointment.js) */
+const fromApp = async (c, list) => { const ids = await AP.linkedIds(c, list.map((k) => k.contract_id)); return list.map((k) => ({ ...k, from_application: ids.has(k.contract_id) })); };
+admin.get('/provincial/contracts', AC.route(hq(async (c) => ({ ready: true, form_ready: Boolean((await K.form(c)).live), contracts: await fromApp(c, await K.list(c)),
   shares_set: (await c.query('SELECT EXISTS (SELECT 1 FROM provincial.share_rule WHERE active AND share_percent > 0) AS ok')).rows[0].ok }))));
 admin.post('/provincial/contracts', AC.route(hq(async (c, req) => { const k = await K.select(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.contract', k.contract_id); return { contract: k }; }, true), 201));
-admin.get('/provincial/contracts/:id', AC.route(hq(async (c, req) => { const k = await K.view(c, await K.find(c, req.params.id), { events: true }); await logAccess(c, 'read', 'provincial.contract', k.contract_id); return { contract: k }; }, false)));
+admin.get('/provincial/contracts/:id', AC.route(hq(async (c, req) => { const k = await K.view(c, await K.find(c, req.params.id), { events: true }); await logAccess(c, 'read', 'provincial.contract', k.contract_id); return { contract: (await fromApp(c, [k]))[0] }; }, false)));
 admin.get('/provincial/contracts/:id/files/:file', sendFile(hq(async (c, req) => { const f = await K.readFile(c, req.params.id, req.params.file); await logAccess(c, 'read', 'provincial.contract_file', req.params.file); return f; }, false)));
-for (const act of ['confirm', 'return', 'cancel', 'extend']) admin.post(`/provincial/contracts/:id/${act}`, AC.route(hq(async (c, req) => { const k = await K.admin(c, req.params.id, act, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.contract', k.contract_id); return { contract: k }; }, true)));
+for (const act of ['confirm', 'return', 'cancel', 'extend']) admin.post(`/provincial/contracts/:id/${act}`, AC.route(hq(async (c, req) => { const k = await K.admin(c, req.params.id, act, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.contract', k.contract_id); return { contract: (await fromApp(c, [k]))[0] }; }, true)));
 
 module.exports = { agent, admin };

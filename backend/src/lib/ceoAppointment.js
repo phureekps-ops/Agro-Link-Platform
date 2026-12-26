@@ -42,6 +42,7 @@ async function issueContract(c, id, x, b) {
 }
 /** สัญญานี้มาจากใบสมัครหรือไม่ (มอบเขตต้องผ่านคำสั่งแต่งตั้ง) */
 const linked = async (c, contractId) => (await isReady(c)) && (await c.query('SELECT 1 FROM provincial.ceo_appointment WHERE contract_id = $1', [contractId])).rowCount > 0;
+const linkedIds = async (c, ids) => new Set((await isReady(c)) ? (await c.query('SELECT contract_id FROM provincial.ceo_appointment WHERE contract_id = ANY($1::uuid[])', [ids])).rows.map((r) => r.contract_id) : []);
 /** เรียกทุกครั้งที่สัญญาเปลี่ยน (provincialContract.say) · สัญญาที่ไม่ได้มาจากใบสมัคร = ไม่ทำอะไร */
 async function onContract(c, contractId, kind, actor, note) {
   if (!['submitted', 'returned', 'signed', 'cancelled', 'declined'].includes(kind) || !(await isReady(c))) return; const z = (await c.query('SELECT * FROM provincial.ceo_appointment WHERE contract_id = $1 FOR UPDATE', [contractId])).rows[0]; if (!z || z.territory_id) return;
@@ -176,4 +177,4 @@ async function tick(c) {
 }
 function start() { const { withSessionContext } = require('../db/pool'); require('./jobs').schedule('ceo-appointment', 600e3, () => withSessionContext('platform', null, tick), { firstDelayMs: 120e3 }); } // eslint-disable-line global-require
 
-module.exports = { isReady, need, owner, agents, issueContract, linked, onContract, dropContract, issueOrder, cancelOrder, activate, tryActivate, recheck, onStatus, change, measure, progress, review, byApp, forApplicant, forHq, todo, plans, orderPdf, tick, start, STATUS_TH, RESULT_TH };
+module.exports = { isReady, need, owner, agents, issueContract, linked, linkedIds, onContract, dropContract, issueOrder, cancelOrder, activate, tryActivate, recheck, onStatus, change, measure, progress, review, byApp, forApplicant, forHq, todo, plans, orderPdf, tick, start, STATUS_TH, RESULT_TH };
