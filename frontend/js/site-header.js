@@ -54,7 +54,8 @@
         ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
         ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions'],
         ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business'],
-        ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant']
+        ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
+        ['urgentSale','ประกาศขายด่วน','Urgent sale announcements']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -92,7 +93,8 @@
           income: 'assets/video/AgroLink_Farm_Income.mp4',
           fertilizer: 'assets/video/AgroLink_Fertilizer.mp4',
           queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4',
-          aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4'
+          aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
+          urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
