@@ -203,14 +203,15 @@ function cleanFeatured(list) {
  * องค์กรในจังหวัดที่ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (ระยะ 4 · grant_provincial_agent_p6.sql) — ผ่าน KYB · ไม่รวมตัวแทน
  * ids = เฉพาะรายการนี้ (คงลำดับ) · ยังไม่รัน p6 = []
  */
-async function consenting(c, iso, { ids = null, limit = 200 } = {}) {
+async function consenting(c, iso, { ids = null, limit = 200, territoryId = null } = {}) {
   if (!(await c.query(`SELECT to_regclass('provincial.listing_consent') IS NOT NULL AS ok`)).rows[0].ok) return [];
   const rows = (await c.query(
     `SELECT o.org_id, o.org_name, o.org_type, o.district_code, lc.tagline
        FROM provincial.listing_consent lc JOIN identity.organization o ON o.org_id = lc.org_id
       WHERE lc.consented AND o.region_code = $1 AND o.kyb_status = 'Verified' AND o.org_type <> 'ProvincialAgent'
         AND ($2::uuid[] IS NULL OR o.org_id = ANY($2::uuid[]))
-      ORDER BY o.org_name LIMIT $3`, [iso, ids, limit],
+      ${territoryId ? 'AND ' + require('./provincialCeo').inTerritory('organization','o.org_id','$4') : ''}
+      ORDER BY o.org_name LIMIT $3`, territoryId ? [iso, ids, limit, territoryId] : [iso, ids, limit],
   )).rows.map((r) => ({ ...r, org_type_th: ORG_TYPE_TH[r.org_type] || r.org_type }));
   if (!ids) return rows;
   const by = new Map(rows.map((r) => [r.org_id, r]));
@@ -232,6 +233,7 @@ function cleanPage(b, prev = {}) {
   if (news.length) out.news = news;
   const featured = cleanFeatured(b && b.featured);
   if (featured.length) out.featured = featured;
+  if (prev?.logo_file_id && !b?.remove_logo) out.logo_file_id = prev.logo_file_id;
   if (prev && prev.cover_file_id && !(b && b.remove_cover)) out.cover_file_id = prev.cover_file_id;
   return out;
 }

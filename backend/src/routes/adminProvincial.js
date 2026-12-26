@@ -47,6 +47,7 @@ const FS = require('../lib/feeSplit');
  *   GET  /admin/provincial/pools · POST .../pools { pool, category, amount, purpose, payee } · POST .../pools/:id/approve|reject|paid
  *   POST /admin/provincial/provinces/:province/subdomain       { enabled } เปิด/ปิดโดเมนย่อย https://<ชื่อจังหวัด>.agrolinkthai.com
  */
+const Web = require('../lib/ceoWebsite');
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
 
@@ -109,46 +110,40 @@ router.get('/provincial/pages', route((req) => db(req, async (c) => {
        LEFT JOIN LATERAL (SELECT o.org_name FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.province_code = pg.province_code AND t.status <> 'ended' ORDER BY t.created_at LIMIT 1) a ON true
       WHERE ($1 = '' OR pg.status = $1) ORDER BY pg.submitted_at DESC NULLS LAST, p.province_name_th`, [status],
   )).rows;
+  if ((await c.query("SELECT to_regclass('provincial.ceo_page') AS installed")).rows[0].installed) {
+    const sites = await c.query(`SELECT pg.*, t.province_code, p.province_name_th, p.slug,
+            t.ceo_code, t.ceo_code || ' · ' || a.org_name AS agent_name
+       FROM provincial.ceo_page pg JOIN provincial.territory t USING (territory_id)
+       JOIN registry.province p USING (province_code) JOIN identity.organization a ON a.org_id=t.agent_org_id
+       WHERE t.shared_from IS NOT NULL AND t.status IN ('pilot','active') AND ($1 = '' OR pg.status=$1)
+       ORDER BY pg.updated_at DESC`, [status]);
+    rows.push(...sites.rows);
+  }
   // ระยะ 4: ชื่อสมาชิกเด่นในร่าง (เฉพาะรายที่ยังยินยอม)
   for (const r of rows) {
     const ids = (r.draft && r.draft.featured) || [];
     // eslint-disable-next-line no-await-in-loop
-    r.featured_names = ids.length ? (await PV.consenting(c, (await PV.province(c, r.province_code)).iso_code, { ids })).map((x) => x.org_name) : [];
+    r.featured_names = ids.length ? (await PV.consenting(c, (await PV.province(c, r.province_code)).iso_code, { ids, territoryId: r.territory_id })).map((x) => x.org_name) : [];
   }
   return { pages: rows };
 })));
 
-async function lockPage(c, code) {
-  const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1 FOR UPDATE', [PV.str(code)])).rows[0];
-  if (!p) fail(404, 'page_not_found');
-  if (p.status !== 'pending') fail(409, 'page_not_pending');
-  return p;
+for (const action of ['approve','reject','withdraw']) {
+  router.post('/provincial/pages/:province/' + action, route((req) => db(req, (c) => txn(c, async () => {
+    const {table,key,id} = await Web.forAdmin(c, req.params.province);
+    const p = (await c.query(`SELECT * FROM ${table} WHERE ${key}=$1 FOR UPDATE`, [id])).rows[0];
+    if (!p) fail(404, 'page_not_found');
+    if (action !== 'withdraw' && p.status !== 'pending') fail(409, 'page_not_pending');
+    if (action === 'withdraw' && !p.published) fail(404, 'page_not_found');
+    const note = action === 'reject' ? PV.str(req.body?.note) : null;
+    if (action === 'reject' && (note.length < 2 || note.length > 500)) fail(400, 'invalid_input', {field:'note'});
+    const status = {approve:'published', reject:'rejected', withdraw:'draft'}[action];
+    const update = {approve:'published=draft, published_at=now(),', reject:'', withdraw:'published=NULL, published_at=NULL,'}[action];
+    await c.query(`UPDATE ${table} SET ${update} status=$2, reviewed_by=$3, reviewed_at=now(), review_note=$4, updated_at=now() WHERE ${key}=$1`, [id,status,by(req),note]);
+    await logAccess(c, 'write', table, key === 'territory_id' ? id : null);
+    return {ok:true, status};
+  }))));
 }
-router.post('/provincial/pages/:province/approve', route((req) => db(req, (c) => txn(c, async () => {
-  const p = await lockPage(c, req.params.province);
-  await c.query(`UPDATE provincial.page SET published = draft, status = 'published', reviewed_at = now(), reviewed_by = $2, review_note = NULL,
-                  published_at = now(), updated_at = now() WHERE province_code = $1`, [p.province_code, by(req)]);
-  await logAccess(c, 'write', 'provincial.page', null);
-  return { ok: true, status: 'published' };
-}))));
-// Withdraw public content without removing the editable draft or disabling the CEO.
-router.post('/provincial/pages/:province/withdraw', route((req) => db(req, (c) => txn(c, async () => {
-  const r = await c.query(`UPDATE provincial.page SET published = NULL, published_at = NULL,
-      status = 'draft', reviewed_by = $2, reviewed_at = now(), updated_at = now()
-      WHERE province_code = $1 AND published IS NOT NULL`, [PV.str(req.params.province), by(req)]);
-  if (!r.rowCount) fail(404, 'page_not_found');
-  await logAccess(c, 'write', 'provincial.page', null);
-  return { ok: true, status: 'draft' };
-}))));
-router.post('/provincial/pages/:province/reject', route((req) => db(req, (c) => txn(c, async () => {
-  const note = PV.str(req.body && req.body.note);
-  if (note.length < 2 || note.length > 500) fail(400, 'invalid_input', { field: 'note' });
-  const p = await lockPage(c, req.params.province);
-  await c.query(`UPDATE provincial.page SET status = 'rejected', reviewed_at = now(), reviewed_by = $2, review_note = $3, updated_at = now()
-                  WHERE province_code = $1`, [p.province_code, by(req), note]);
-  return { ok: true, status: 'rejected' };
-}))));
-
 
 /* ---------------- ระยะ 2: ส่วนแบ่งรายได้ ---------------- */
 const AGENT_ORG = `SELECT o.org_id, o.org_name FROM identity.organization o WHERE o.org_id = $1 AND o.org_type = 'ProvincialAgent'`;
@@ -485,9 +480,10 @@ router.post('/provincial/pools/:id/:act', route((req) => db(req, (c) => txn(c, a
 router.get('/provincial/pages/:province/cover', async (req, res, next) => {
   try {
     const buf = await db(req, async (c) => {
-      const pg = (await c.query('SELECT draft, published FROM provincial.page WHERE province_code = $1', [PV.str(req.params.province)])).rows[0];
+      const {table,key,id} = await Web.forAdmin(c, req.params.province);
+      const pg = (await c.query(`SELECT draft, published FROM ${table} WHERE ${key}=$1`, [id])).rows[0];
       const src = pg && (req.query.which === 'published' ? pg.published : pg.draft);
-      return PV.sendImage(c, res, src && src.cover_file_id);
+      return PV.sendImage(c, res, src && src[req.query.asset === 'logo' ? 'logo_file_id' : 'cover_file_id']);
     });
     res.send(buf);
   } catch (err) {

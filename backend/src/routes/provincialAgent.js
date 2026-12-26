@@ -1,9 +1,10 @@
+const CEO = require('../lib/provincialCeo');
 const express = require('express');
 
 const { logAccess } = require('../db/pool');
 const { requireAuth, requireOrganizationOrStaff } = require('../middleware/auth');
 const PV = require('../lib/provincial');
-const CEO = require('../lib/provincialCeo');
+const Web = require('../lib/ceoWebsite');
 const PP = require('../lib/promptpay');
 const PS = require('../lib/provincialShare');
 const AC = require('../lib/provincialAccess');
@@ -58,7 +59,8 @@ router.get('/overview', route((req) => db(req, async (c) => {
             count(*) FILTER (WHERE created_at >= now() - interval '30 days')::int AS new_30d
        FROM provincial.referral WHERE agent_org_id = $1 AND province_code = $2`, [org.org_id, t.province_code],
   )).rows[0];
-  const page = (await c.query('SELECT status, published_at FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0] || null;
+  const {table,key,id} = Web.target(t);
+  const page = (await c.query(`SELECT status, published_at FROM ${table} WHERE ${key} = $1`, [id])).rows[0] || null;
   await logAccess(c, 'read', 'provincial.overview', t.territory_id);
   return { territory: t, stats: s, referrals: ref, page };
 })));
@@ -165,43 +167,49 @@ router.post('/qr', route((req) => db(req, async (c) => {
   return { svg: PP.svg(text) };
 })));
 
-/** จังหวัดหลาย CEO มีหน้าเว็บหน้าเดียว: CEO รายแรกเป็นผู้แก้ */
+// Never use a browser-supplied organization or territory as the page owner.
 async function editPage(c, req) {
-  const x = await scope(c, req, 'page'); const e = await CEO.pageEditor(c, x.t.province_code); if (e && e.agent_org_id !== x.org.org_id) fail(409, 'page_editor_other', { name: e.org_name }); return x;
+  const x = await scope(c, req, 'page');
+  if (x.t.shared && req.body?.site_code !== x.t.ceo_code) fail(409, 'page_owner_changed');
+  return x;
 }
 router.get('/page', route((req) => db(req, async (c) => {
-  const { org, t } = await scope(c, req); const e = await CEO.pageEditor(c, t.province_code);
-  const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
+  const { org, t } = await scope(c, req);
+  const { table,key,id } = Web.target(t);
+  const p = (await c.query(`SELECT * FROM ${table} WHERE ${key} = $1`, [id])).rows[0];
+  const invite = t.shared ? (await c.query('SELECT code FROM provincial.invite WHERE agent_org_id=$1 AND province_code=$2 AND active AND is_default',[org.org_id,t.province_code])).rows[0] : null;
   // ระยะ 4: องค์กรที่ยินยอมแสดงชื่อ (เลือกเป็นสมาชิกเด่นได้)
   return { province: t, page: p || { province_code: t.province_code, draft: {}, published: null, status: 'draft' }, fields: PV.PAGE_FIELDS,
-    consenting: await PV.consenting(c, t.iso_code), featured_max: PV.FEATURED_MAX, editor: e && e.agent_org_id !== org.org_id ? e.org_name : null };
+    consenting: await PV.consenting(c, t.iso_code, { territoryId: CEO.filterOf(t) }), featured_max: PV.FEATURED_MAX, editor: null, site_code: t.shared ? t.ceo_code : null, invite_code: invite?.code || null };
 })));
 
 router.put('/page', route((req) => db(req, async (c) => {
   const { org, t } = await editPage(c, req);
-  const prev = (await c.query('SELECT draft FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
+  const { table,key,id } = Web.target(t);
+  const prev = (await c.query(`SELECT draft FROM ${table} WHERE ${key} = $1`, [id])).rows[0];
   const draft = PV.cleanPage(req.body || {}, prev ? prev.draft : {});
   if (draft.featured) {
-    const ok = new Set((await PV.consenting(c, t.iso_code, { ids: draft.featured })).map((x) => x.org_id));
+    const ok = new Set((await PV.consenting(c, t.iso_code, { ids: draft.featured, territoryId: CEO.filterOf(t) })).map((x) => x.org_id));
     const bad = draft.featured.filter((x) => !ok.has(x));
     if (bad.length) fail(400, 'invalid_input', { field: 'featured', not_consenting: bad });
   }
   const r = (await c.query(
-    `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, $2, 'draft', $3)
-     ON CONFLICT (province_code) DO UPDATE SET draft = EXCLUDED.draft, status = 'draft', edited_by = EXCLUDED.edited_by, updated_at = now()
-     RETURNING *`, [t.province_code, JSON.stringify(draft), org.me.label],
+    `INSERT INTO ${table} (${key}, draft, status, edited_by) VALUES ($1, $2, 'draft', $3)
+     ON CONFLICT (${key}) DO UPDATE SET draft = EXCLUDED.draft, status = 'draft', edited_by = EXCLUDED.edited_by, updated_at = now()
+     RETURNING *`, [id, JSON.stringify(draft), org.me.label],
   )).rows[0];
-  await logAccess(c, 'write', 'provincial.page', t.territory_id);
+  await logAccess(c, 'write', table, t.territory_id);
   return { page: r };
 })));
 
 router.post('/page/submit', route((req) => db(req, async (c) => {
   const { t } = await editPage(c, req);
-  const p = (await c.query('SELECT * FROM provincial.page WHERE province_code = $1 FOR UPDATE', [t.province_code])).rows[0];
+  const {table,key,id} = Web.target(t);
+  const p = (await c.query(`SELECT * FROM ${table} WHERE ${key} = $1`, [id])).rows[0];
   if (!p || !p.draft || !p.draft.headline) fail(409, 'page_incomplete', { field: 'headline' });
   if (p.status === 'pending') fail(409, 'page_already_pending');
   if (p.status === 'published') fail(409, 'page_not_changed');
-  await c.query(`UPDATE provincial.page SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now() WHERE province_code = $1`, [t.province_code]);
+  await c.query(`UPDATE ${table} SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now() WHERE ${key} = $1`, [id]);
   return { ok: true, status: 'pending' };
 })));
 
@@ -249,23 +257,26 @@ router.get('/revenue/statements/:id', route((req) => db(req, async (c) => {
 /* ---------------- ระยะ 3 ส่วนที่ 2: ภาพปกหน้าเว็บ + เป้าหมาย/KPI ---------------- */
 router.post('/page/cover', route((req) => db(req, async (c) => {
   const { org, t } = await editPage(c, req);
+  const {table,key,id} = Web.target(t);
+  const field = req.body.asset === 'logo' ? 'logo_file_id' : 'cover_file_id';
   const fileId = await PV.saveCover(c, req.subject, req.body || {});
   await c.query(
-    `INSERT INTO provincial.page (province_code, draft, status, edited_by) VALUES ($1, jsonb_build_object('cover_file_id', $2::text), 'draft', $3)
-     ON CONFLICT (province_code) DO UPDATE SET draft = provincial.page.draft || jsonb_build_object('cover_file_id', $2::text), status = 'draft',
-       edited_by = EXCLUDED.edited_by, updated_at = now()`, [t.province_code, fileId, org.me.label],
+    `INSERT INTO ${table} (${key}, draft, status, edited_by) VALUES ($1, jsonb_build_object('${field}', $2::text), 'draft', $3)
+     ON CONFLICT (${key}) DO UPDATE SET draft = ${table}.draft || jsonb_build_object('${field}', $2::text), status = 'draft',
+       edited_by = EXCLUDED.edited_by, updated_at = now()`, [id, fileId, org.me.label],
   );
-  await logAccess(c, 'write', 'provincial.page', t.territory_id);
-  return { ok: true, cover_file_id: fileId };
+  await logAccess(c, 'write', table, t.territory_id);
+  return { ok: true, [field]: fileId };
 })));
 
 router.get('/page/cover', async (req, res, next) => {
   try {
     const buf = await db(req, async (c) => {
       const { t } = await scope(c, req);
-      const p = (await c.query('SELECT draft, published FROM provincial.page WHERE province_code = $1', [t.province_code])).rows[0];
+      const {table,key,id} = Web.target(t);
+      const p = (await c.query(`SELECT draft, published FROM ${table} WHERE ${key} = $1`, [id])).rows[0];
       const src = p && (req.query.which === 'published' ? p.published : p.draft);
-      return PV.sendImage(c, res, src && src.cover_file_id);
+      return PV.sendImage(c, res, src && src[req.query.asset === 'logo' ? 'logo_file_id' : 'cover_file_id']);
     });
     res.send(buf);
   } catch (err) {
@@ -305,3 +316,4 @@ router.get('/transport', route((req) => db(req, async (c) => {
 })));
 
 module.exports = router;
+

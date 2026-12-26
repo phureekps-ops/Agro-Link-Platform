@@ -591,9 +591,13 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+require('./lib/ceoWebsite').setup(require('./db/pool').pool)
+  .catch(e => console.error('[ceo-website] setup failed:', e.message));
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`[server] AgroLink Farmer Portal API listening on port ${PORT}`);
 });
 
 module.exports = app;
+

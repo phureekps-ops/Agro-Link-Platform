@@ -11,6 +11,7 @@ const CEO = require('../lib/provincialCeo');
  *   GET /public/provinces/:slug/cover  ภาพปกของหน้าเว็บที่อนุมัติแล้ว (ระยะ 3 ส่วนที่ 2)
  *   แสดงเฉพาะตัวเลขรวมและชื่อองค์กร — ไม่มีข้อมูลรายบุคคล
  */
+const Web = require('../lib/ceoWebsite');
 const router = express.Router();
 /** ข้อมูลที่แสดงสาธารณะของสมาชิกที่ยินยอม (ไม่มีรหัสภายใน) */
 const pub = (r) => ({ org_name: r.org_name, org_type_th: r.org_type_th, district_code: r.district_code, tagline: r.tagline || null });
@@ -38,7 +39,7 @@ router.get('/:slug', async (req, res, next) => {
   if (!/^[a-z-]{2,40}$/.test(slug)) return res.status(404).json({ error: 'province_not_found' });
   try {
     const site = req.query.view === 'site';
-    res.set('Cache-Control', site ? 'no-store' : 'public, max-age=120');
+    res.set('Cache-Control', site || req.query.ceo !== undefined ? 'no-store' : 'public, max-age=120');
     return res.json(await withServiceRole(async (c) => {
       const p = await PV.provinceBySlug(c, slug);
       if (!p) throw PV.httpErr(404, 'province_not_found');
@@ -47,24 +48,27 @@ router.get('/:slug', async (req, res, next) => {
           WHERE t.province_code = $1 AND t.status IN ('pilot', 'active') ORDER BY t.created_at LIMIT 1`, [p.province_code],
       )).rows[0] || null;
       const many = (await CEO.ceos(c, p.province_code)).filter((x) => x.shared && PV.LIVE.includes(x.status)); // จังหวัดหลาย CEO: ไม่ระบุรายใดรายหนึ่ง และไม่ใช้ลิงก์ชวนของรายใด
-      const page = t ? (await c.query('SELECT published, published_at FROM provincial.page WHERE province_code = $1', [p.province_code])).rows[0] : null;
-      const invite = t && !many.length ? (await c.query(
-        'SELECT code FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default AND active', [t.agent_org_id, p.province_code],
+      const person = req.query.ceo !== undefined ? Web.choose(many, PV.str(req.query.ceo).toUpperCase()) : null;
+      const {table,key,id} = Web.target(person || p);
+      const page = t ? (await c.query(`SELECT published, published_at FROM ${table} WHERE ${key} = $1`, [id])).rows[0] : null;
+      const invite = t && (person || !many.length) ? (await c.query(
+        'SELECT code FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default AND active', [(person || t).agent_org_id, p.province_code],
       )).rows[0] : null;
       const visible = {
         province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
         // ระยะ 4: โดเมนย่อยของจังหวัด (เปิดโดยส่วนกลาง + มีตัวแทน) — null = ใช้หน้าแบบ path
         subdomain_url: t && (await PV.subdomains(c)).has(p.province_code) ? PV.subdomainUrl(p.slug) : null,
         open: Boolean(t),
-        agent: t && !many.length ? { org_name: t.org_name } : null,
-        ceos: many.map((x) => ({ org_name: x.agent_name, scope: x.scope_label })),
-        page: page && page.published ? (({ cover_file_id: cf, featured: _f, ...rest }) => ({ ...rest, has_cover: Boolean(cf), published_at: page.published_at }))(page.published) : null,
+        site_code: person ? person.ceo_code : null,
+        agent: person ? { org_name: person.agent_name, scope: person.scope_label } : t && !many.length ? { org_name: t.org_name } : null,
+        ceos: person ? [] : many.map((x) => ({ code: x.ceo_code, org_name: x.agent_name, scope: x.scope_label })),
+        page: page && page.published ? (({ cover_file_id: cf, logo_file_id: lf, featured: _f, ...rest }) => ({ ...rest, has_cover: Boolean(cf), has_logo: Boolean(lf), published_at: page.published_at }))(page.published) : null,
         // ระยะ 4: สมาชิกเด่น (ตัวแทนเลือก ส่วนกลางอนุมัติ) + รายชื่อองค์กรที่ยินยอมแสดงชื่อ — ตรวจความยินยอม ณ เวลาที่เปิดดู
         featured: t && page && page.published && Array.isArray(page.published.featured) && page.published.featured.length
-          ? (await PV.consenting(c, p.iso_code, { ids: page.published.featured })).map(pub) : [],
+          ? (await PV.consenting(c, p.iso_code, { ids: page.published.featured, territoryId: person?.territory_id })).map(pub) : [],
       };
       // The provincial website does not need membership totals, directories or sales.
-      if (site) {
+      if (site || person) {
         if (visible.page) visible.page.news = PV.visiblePosts(visible.page.news);
         return { ...visible, invite_code: invite ? invite.code : null };
       }
@@ -100,10 +104,15 @@ router.get('/:slug/cover', async (req, res, next) => {
     const buf = await withServiceRole(async (c) => {
       const p = await PV.provinceBySlug(c, slug);
       if (!p) throw PV.httpErr(404, 'province_not_found');
+      if (req.query.ceo !== undefined) {
+        const person = Web.choose(await CEO.ceos(c, p.province_code), PV.str(req.query.ceo).toUpperCase());
+        const r = (await c.query('SELECT published FROM provincial.ceo_page WHERE territory_id=$1', [person.territory_id])).rows[0];
+        return PV.sendImage(c, res, r?.published?.[req.query.asset === 'logo' ? 'logo_file_id' : 'cover_file_id'], 'no-store');
+      }
       const pg = (await c.query(
         `SELECT pg.published FROM provincial.page pg WHERE pg.province_code = $1 AND EXISTS (SELECT 1 FROM provincial.territory t WHERE t.province_code = pg.province_code AND t.status IN ('pilot', 'active'))`, [p.province_code],
       )).rows[0];
-      return PV.sendImage(c, res, pg && pg.published && pg.published.cover_file_id, 'public, max-age=600');
+      return PV.sendImage(c, res, pg && pg.published && pg.published[req.query.asset === 'logo' ? 'logo_file_id' : 'cover_file_id'], 'public, max-age=600');
     });
     return res.send(buf);
   } catch (err) { return send(res, next, err); }
