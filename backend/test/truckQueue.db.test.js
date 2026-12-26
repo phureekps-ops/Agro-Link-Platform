@@ -28,6 +28,14 @@ test('บทบาทพนักงานขนส่ง: ทำได้เฉ
   assert.equal(ok('logistics.fleet', 'GET', '/transport-network/carrier/fees'), false);
   assert.ok(ok('logistics.queue', 'POST', '/queue-owner/members/x/decision'));
   for (const p of ['/queue-owner/queues', '/queue-owner/queues/x/close', '/logistics/vehicles']) assert.equal(ok('logistics.queue', 'POST', p), false, p);
+  // คำขอราคาจากผู้ซื้อ: ผู้ดูแลคิวและผู้รับงานเสนอแทนบริษัทได้ · ราคาตั้งต้นของคิวเฉพาะบัญชีองค์กร
+  for (const r of ['logistics.queue', 'logistics.dispatcher']) {
+    for (const p of ['offer', 'withdraw', 'move']) assert.ok(ok(r, 'POST', `/queue-owner/freight-asks/x/${p}`), `${r} ${p}`);
+    for (const p of ['', '/todo', '/tariffs', '/x/trucks']) assert.ok(ok(r, 'GET', `/queue-owner/freight-asks${p}`), `${r} ${p}`);
+    assert.equal(ok(r, 'PUT', '/queue-owner/freight-asks/tariffs/x'), false);
+  }
+  for (const r of ['logistics.fleet', 'logistics.viewer', 'logistics.finance', 'logistics.hub']) assert.equal(ok(r, 'POST', '/queue-owner/freight-asks/x/offer'), false, r);
+  assert.equal(ok('logistics.dispatcher', 'GET', '/queue-owner/queues'), false);
   assert.ok(ok('logistics.viewer', 'GET', '/logistics/vehicles/'));
   for (const m of ['POST', 'PUT', 'DELETE', 'PATCH']) for (const p of ['/logistics/vehicles', '/queue-owner/queues/x/pause', '/logistics/fleet/blocks']) assert.equal(ok('logistics.viewer', m, p), false);
   assert.equal(ok('logistics.viewer', 'GET', '/logistics/team'), false);

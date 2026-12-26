@@ -5,7 +5,7 @@
  *   gate(prefix)   ต่อหน้าเส้นทางของระบบขนส่ง — มีผลเฉพาะ token พนักงานที่มีบทบาท logistics.* : ตรวจสถานะ + เส้นทางที่บทบาททำได้
  *                  แล้ววาง req.resolvedStaff ให้ requireAuth แปลงเป็นองค์กรต้นสังกัด · token อื่นผ่านไปตามเดิม
  *   allowed(role, method, path)   ฟังก์ชันล้วน — path เต็ม เช่น /logistics/vehicles · ไม่อยู่ในรายการ = ทำไม่ได้
- * งานที่ทำได้เฉพาะบัญชีองค์กร: เสนอราคา · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิวและเส้นทาง
+ * งานที่ทำได้เฉพาะบัญชีองค์กร: เสนอราคาในประกาศงานและงานเปิดเสนอราคา · ราคาตั้งต้นของคิว · การเงินและค่าธรรมเนียม · ค่าสมาชิก · จัดการทีม · เปิด/ปิดถาวรคิวและเส้นทาง
  */
 const jwt = require('jsonwebtoken');
 
@@ -22,6 +22,8 @@ const FLEET_READ = [
 const RIG_READ = [['GET', /^\/transport-network\/(equipment|returns|borders|border-permits|border-jobs)(\/.*)?$/]];   // ช่วง 7–8
 const FIN_READ = [['GET', /^\/transport-finance\/(settlements(\/[^/]+)?|jobs\/[^/]+|pending|contracts|shares|reports|reports\.xlsx)$/], ['GET', /^\/transport-network\/carrier\/(jobs|fees)$/]];   // ช่วง 9
 const HUB_READ = [['GET', /^\/hub\/.+$/]];
+// คำขอราคาจากผู้ซื้อ (FA-): ผู้ดูแลคิวและผู้รับงานและจัดรถ เสนอ ต่อรอง ถอนตัว และตอบเรื่องเลื่อนเวลาแทนบริษัทได้ — PUT tariffs (ราคาตั้งต้น) ไม่อยู่ในนี้
+const QUOTE = [['GET', /^\/queue-owner\/freight-asks(\/(todo|tariffs|[^/]+\/trucks))?$/], ['POST', /^\/queue-owner\/freight-asks\/[^/]+\/(offer|withdraw|move)$/]];
 const QUEUE_READ = [['GET', /^\/(queue-owner|route-owner)(\/.*)?$/]];
 const RULES = {
   'logistics.viewer': [...COMMON, ...FLEET_READ, ...QUEUE_READ, ...HUB_READ, ...RIG_READ],
@@ -51,7 +53,7 @@ const RULES = {
     ['POST', /^\/storage\/upload$/],
   ],
   'logistics.queue': [
-    ...COMMON, ...QUEUE_READ,
+    ...COMMON, ...QUEUE_READ, ...QUOTE,
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
     ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['POST', /^\/queue-owner\/offers\/[^/]+\/accept$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
     // เส้นทางประจำ (ช่วง 3): ทุกอย่างยกเว้นเปิดเส้นทางใหม่และปิดถาวร
@@ -61,8 +63,8 @@ const RULES = {
   ],
 };
 
-// ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบแทนบริษัท
-RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
+// ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบ + เสนอราคาตามคำขอของผู้ซื้อแทนบริษัท
+RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ...QUOTE, ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
   ['POST', /^\/logistics\/backhaul\/accept$/], ['GET', /^\/transport-finance\/jobs\/[^/]+$/], ['POST', /^\/transport-finance\/jobs\/[^/]+\/extras$/],
   ['POST', /^\/transport-network\/(jobs\/[^/]+\/backup\/quote|backups\/[^/]+\/cancel)$/]];
 
