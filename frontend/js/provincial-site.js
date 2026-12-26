@@ -43,6 +43,7 @@ window.ProvincialSite = (() => {
           <small>${escape(o.code)}</small><b>${escape(o.org_name)}</b>${o.scope?`<small>${escape(o.scope)}</small>`:""}
           <span>เข้าเว็บไซต์ →</span></a>`).join("")}</div></section>` : ""}
       <div class="pc-services">${cards.map(([url,pic,label,hint])=>`<a href="${base}/${url}"><img src="/assets/home/${pic}" alt=""><span><b>${label}</b><small>${hint}</small></span><span aria-hidden="true">›</span></a>`).join("")}</div>
+      <div data-urgent-feed></div>
       <section class="pc-board"><h2>อัปเดตจาก${name}</h2>
         <div class="pc-filters" role="group" aria-label="หมวดประกาศ">${Object.entries(categories).map(([k,title])=>`<button type="button" data-kind="${k}">${title}</button>`).join("")}</div>
         <div class="pc-list" aria-live="polite"></div>
@@ -55,7 +56,7 @@ window.ProvincialSite = (() => {
     const fallback={
       news:["ติดตามข่าวจากเครือข่าย AgroLink","/index.html","ไปหน้าหลัก"],
       product:["ค้นหาผลผลิตจากผู้ขายในเครือข่าย","/marketplace.html","เข้าตลาดซื้อขาย"],
-      urgent:["ผลผลิตล้นตลาด อยากหาผู้ซื้อให้ทันเวลา?","/assets/video/AgroLink_Urgent_Sale_TH.mp4","ชมวิธีประกาศขายด่วน"],
+      urgent:["ผลผลิตล้นตลาด อยากหาผู้ซื้อให้ทันเวลา?","/urgent-sale.html","ดูประกาศและลงขายด่วน"],
       transport:["รวมสินค้า จัดคิวรถ และติดตามการส่งมอบ","/logistics-portal.html#food-network","ดูบริการขนส่ง"],
       event:["สนใจจัดกิจกรรมในพื้นที่","/contact.html","ติดต่อทีม AgroLink"]
     };
@@ -69,6 +70,7 @@ window.ProvincialSite = (() => {
     }
     root.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>show(b.dataset.kind));
     show(posts.some(n=>n.kind==="urgent")?"urgent":Object.hasOwn(categories, posts[0]?.kind) ? posts[0].kind : "news");
+    if(!preview) window.UrgentFeed?.(root.querySelector('[data-urgent-feed]'));
     if(preview) root.querySelectorAll('a').forEach(a=>a.onclick=e=>e.preventDefault());
   }
   return {mount,categories,today};

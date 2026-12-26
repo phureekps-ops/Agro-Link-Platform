@@ -77,7 +77,8 @@
   </header>
   <div class="container" id="pv"><div class="loading-line">กำลังโหลด…</div></div>
   <script src="/js/api.js"></script>
-  <script src="/js/provincial-site.js?v=ceo1"></script>
+  <script src="/js/urgent-feed.js"></script>
+  <script src="/js/provincial-site.js?v=sale1"></script>
   <script>
   (function () {
     const el = document.getElementById("pv");
@@ -97,12 +98,16 @@
       if (!/^[a-z-]{2,40}$/.test(slug)) { el.innerHTML = back; return; }
       const code = new URLSearchParams(location.search).get("ceo")?.trim().toUpperCase();
       getJson("/public/provinces/" + encodeURIComponent(slug) + "?view=site" + (code !== undefined ? "&ceo="+encodeURIComponent(code) : "")).then(d => {
-        if (!d.open || d.province.slug !== slug || (code !== undefined && (!code || d.site_code !== code))) {
+        if (d.province.slug !== slug || (code !== undefined && (!code || d.site_code !== code))) {
           el.innerHTML = '<p>จังหวัดนี้ยังไม่เปิดเว็บไซต์</p>' + back;
           return;
         }
         document.title = (d.site_code ? d.agent.org_name+" · " : "") + "AgroLink จังหวัด" + d.province.name_th;
         document.getElementById("crumb").textContent = " • " + d.province.name_th;
+        if (!d.open) {
+          el.innerHTML='<h1>จังหวัด'+esc(d.province.name_th)+'</h1><p>ยังไม่มี CEO จังหวัด</p><div data-urgent-feed></div>'+back;
+          window.UrgentFeed?.(el.querySelector('[data-urgent-feed]')); return;
+        }
         ProvincialSite.mount(el, d, MAIN);
       }).catch(() => { el.innerHTML = '<p>ไม่พบเว็บไซต์นี้หรือโหลดข้อมูลไม่สำเร็จ</p>' + back; });
       return;
@@ -197,7 +202,7 @@
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<div class="pv-prov ${p.open ? "open" : ""}">
             <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `CEO จังหวัด: ${esc(p.agent_name)}` : "ยังไม่มี CEO จังหวัด"}</div>
-            ${p.open ? `<a class="pv-visit" href="/province/${encodeURIComponent(p.slug)}" aria-label="เว็บไซต์จังหวัด${esc(p.province_name_th)}">เว็บไซต์จังหวัด →</a>` : ""}
+            ${p.open ? `<a class="pv-visit" href="/province/${encodeURIComponent(p.slug)}" aria-label="เว็บไซต์จังหวัด${esc(p.province_name_th)}">เว็บไซต์จังหวัด →</a>` : `<a class="pv-visit" href="/province/${encodeURIComponent(p.slug)}">ตลาดขายด่วน →</a>`}
             <a class="pv-signup" href="/signup.html?p=${encodeURIComponent(p.slug)}" aria-label="สมัครสมาชิกจังหวัด${esc(p.province_name_th)}">สมัครสมาชิก</a></div>`).join("")}</div>`).join("")}`;
     }
 

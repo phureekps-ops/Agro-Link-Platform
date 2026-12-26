@@ -127,6 +127,16 @@
       if (window.AgroLinkFinance) { deal = window.AgroLinkFinance.contractField({ api, onChange: () => renderQuote() }); field("deal").appendChild(deal.node); fin = window.AgroLinkFinance.mount(field("finance"), { api, toast, side: "payer" }); }
       if (window.AgroLinkBorder) { border = window.AgroLinkBorder.fields({ api, onFill: (k, p) => { setPin(k, p.lat, p.lng); field(`${k}_name`).value = p.name; field(`${k}_province`).value = p.province; if (!val(`${k}_address`)) field(`${k}_address`).value = p.name; } }); field("border").appendChild(border.node); }
       const G = window.AgroLinkRig; if (G) { rig = G.fields({ api, onChange: () => { quote = null; renderQuote(); } }); field("rig").appendChild(rig.node); G.returns(field("returns"), { api, toast, hideEmpty: true, onChange: () => loadJobs() }); G.equipment(field("equipment"), { api, toast, hideEmpty: true }); }
+      if(new URLSearchParams(location.search).get("from")==="urgent"){
+        try{
+          const info=JSON.parse(sessionStorage.getItem("urgentCargo"));
+          if(info){
+            for(const k of ["cargo_desc","origin_name","origin_province","quantity","quantity_unit"])field(k).value=info[k]||"";
+            field("cargo_type").value="rice_produce";
+            sessionStorage.removeItem("urgentCargo");
+          }
+        }catch{}
+      }
       toggleBoxes();
       initMap();
     }

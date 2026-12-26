@@ -20,6 +20,14 @@
       logisticsItem.querySelector('b').textContent = translations.sh_m_smart_logistics[document.documentElement.lang === 'en' ? 'en' : 'th'];
       portals.appendChild(logisticsItem);
     }
+    if(portals && !portals.querySelector('[href="urgent-sale.html"]')){
+      portals.insertAdjacentHTML('beforeend','<li><a href="urgent-sale.html"><span class="sh-mi"><i class="fa-solid fa-bullhorn"></i></span><span><b>ประกาศขายด่วนทั่วไทย</b></span></a></li>');
+    }
+    var provinceSection=document.querySelector('#provincial');
+    if(provinceSection && !document.querySelector('[data-urgent-feed]')){
+      provinceSection.insertAdjacentHTML('beforebegin','<div data-urgent-feed></div>');
+      var feed=document.createElement('script');feed.src='/js/urgent-feed.js';document.head.appendChild(feed);
+    }
     var partners = header.querySelector('#sh-mega-partners .sh-col ul');
     if (partners) {
       var layout = document.createElement('style');

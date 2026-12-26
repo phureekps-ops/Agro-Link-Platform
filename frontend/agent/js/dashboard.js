@@ -613,6 +613,7 @@ function groupTable(groups) {
 let revDetail = null;
 async function revenue() {
   const d = await AgroLinkAgentAPI.get("/agent/revenue");
+  const urgent=await AgroLinkAgentAPI.get("/agent/urgent-sales").catch(()=>null);
   const card = (label, value, sub) => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value" style="font-size:20px;">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   let detail = "";
   if (revDetail) {
@@ -632,6 +633,7 @@ async function revenue() {
   }
   content.innerHTML = `
     <div class="summary-grid">
+      ${urgent?card("ขายด่วน · ส่วนแบ่งสะสมแยกจากใบแจ้งยอด",baht(urgent.seller+urgent.buyer),`ผู้ขาย ${baht(urgent.seller)} · ผู้ซื้อ ${baht(urgent.buyer)}`):""}
       ${card(`ประมาณการเดือนนี้ (${periodTh(d.preview.period)})`, baht(d.preview.share_total), "ยอดที่ยังไม่เข้าใบแจ้งยอด · อาจเปลี่ยนจนกว่าส่วนกลางจะอนุมัติ")}
       ${card("อนุมัติแล้ว รอโอน", baht(d.totals.approved_unpaid))}
       ${card("โอนแล้วทั้งหมด", baht(d.totals.paid))}
