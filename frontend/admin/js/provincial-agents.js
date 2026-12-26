@@ -46,7 +46,7 @@
           <div class="detail-line muted">${["office_address", "phone", "email", "line_id", "facebook_url"].filter((k) => p.draft[k]).map((k) => escapeHtml(p.draft[k])).join(" · ")}</div>
           ${(p.featured_names || []).length ? `<div class="detail-line"><strong>สมาชิกเด่น ${p.featured_names.length} ราย:</strong> ${p.featured_names.map((n) => escapeHtml(n)).join(" · ")}</div>` : ""}
           ${p.draft.cover_file_id ? `<div data-cover="${p.province_code}" class="detail-line muted">กำลังโหลดภาพปก…</div>` : ""}
-          ${(p.draft.news || []).length ? `<div class="detail-line"><strong>ข่าว ${p.draft.news.length} รายการ:</strong> ${p.draft.news.map((n) => `${escapeHtml(n.date)} ${escapeHtml(n.title)}${n.url ? ` (<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">ลิงก์</a>)` : ""}`).join(" · ")}</div>` : ""}
+          ${(p.draft.news || []).map(n=>`<div class="detail-line" style="white-space:pre-line;overflow-wrap:anywhere"><b>${escapeHtml(({news:"ข่าวสาร",product:"สินค้าเด่น",urgent:"ประกาศขายด่วน",transport:"บริการขนส่ง",event:"กิจกรรมในจังหวัด"})[n.kind]||"ข่าวสาร")} · ${escapeHtml(n.title)}</b> · ${escapeHtml(n.date)}${n.until?" ถึง "+escapeHtml(n.until):""}<br>${escapeHtml(n.body||"")}${n.url?` <a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.url)}</a>`:""}</div>`).join("")}
           ${p.published ? `<div class="detail-line muted">ฉบับที่เผยแพร่อยู่: ${escapeHtml(p.published.headline || "")}</div>` : ""}
           <div class="action-row"><button type="button" class="btn btn-approve btn-sm" data-approve="${p.province_code}">อนุมัติเผยแพร่</button>
             <input data-reject-note="${p.province_code}" maxlength="500" placeholder="เหตุผลที่ตีกลับ" style="max-width:280px;">
@@ -64,7 +64,7 @@
                 ${p.subdomain_enabled ? `<a href="${escapeHtml(p.subdomain_url)}" target="_blank" rel="noopener" style="font-size:12px;">${escapeHtml(p.subdomain_url.replace("https://", ""))}</a>` : ""}` : ""}</td>
             <td>${p.multi_ceo ? '<span class="badge status-active" style="font-size:11px;">มี CEO ได้หลายราย</span>' : ""}${list(p).map((t) => `<div style="padding:3px 0;">${escapeHtml(t.agent_name)} <span class="badge ${ST[t.status][1]}">${ST[t.status][0]}</span><div class="muted" style="font-size:12px;">${t.ceo_code ? `<strong>${escapeHtml(t.ceo_code)}</strong> · ` : ""}${t.scope_label ? `${escapeHtml(t.scope_label)} · ` : ""}ตั้งแต่ ${escapeHtml(t.starts_on)}${t.ends_on ? ` ถึง ${escapeHtml(t.ends_on)}` : ""}${t.contract_no ? ` · ${escapeHtml(t.contract_no)}` : ""}${t.shared ? ` · สมาชิก ${num(t.members)} ราย` : ""}</div></div>`).join("") || (p.multi_ceo ? "" : '<span class="muted">–</span>')}</td>
             <td style="text-align:right;">${num(p.organizations)}</td><td style="text-align:right;">${num(p.farmers)}</td><td style="text-align:right;">${p.territory_id ? num(p.referrals) : "–"}</td>
-            <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}</td>
+            <td>${p.page_status ? escapeHtml(PAGE[p.page_status]) : "–"}${p.published_at ? `<button type="button" data-hide-page="${p.province_code}" class="btn btn-ghost btn-sm">ซ่อนเนื้อหา</button>` : ""}</td>
             <td>${list(p).map((t) => `<select data-next="${t.territory_id}" aria-label="เปลี่ยนสถานะ ${escapeHtml(t.agent_name)}" style="max-width:130px; margin-bottom:4px;"><option value="">${p.multi_ceo ? escapeHtml(t.ceo_code) : "เปลี่ยนสถานะ"}…</option>${NEXT[t.status].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`).join("")}
               ${!p.multi_ceo && list(p).length ? (pv.multi_ready && list(p)[0].status !== "suspended" ? `<button type="button" class="btn btn-ghost btn-sm" data-multi="${p.province_code}" title="เปิดให้จังหวัดนี้มี CEO ได้หลายราย">เพิ่มเป็นหลาย CEO</button>` : "")
     : deals && !deal(p) ? `<button type="button" class="btn btn-ghost btn-sm" data-pick="${p.province_code}">คัดเลือกผู้สมัคร</button>` : deals && deal(p).status !== "signed" ? '<span class="muted">รอลงนามสัญญา</span>' : deals && deal(p).from_application ? '<span class="muted">รอคำสั่งแต่งตั้งที่เมนูคัดเลือก CEO จังหวัด</span>'
@@ -122,6 +122,7 @@
       return;
     }
     const sv = t.closest("[data-assign-save]");
+    const hide = t.closest("[data-hide-page]");
     const ap = t.closest("[data-approve]");
     const rj = t.closest("[data-reject]");
     try {
@@ -133,6 +134,10 @@
         await AgroLinkAdminAPI.post("/admin/provincial/territories", body);
         document.dispatchEvent(new CustomEvent("agrolink:territory-changed"));
         toast("มอบเขตแล้ว — ระบบสร้างลิงก์ชวนสมัครของหน้าเว็บจังหวัดให้ CEO จังหวัด");
+      } else if (hide) {
+        if (!confirm("ซ่อนเนื้อหาที่เผยแพร่ของจังหวัดนี้และคงร่างไว้เพื่อส่งตรวจใหม่หรือไม่?")) return;
+        await AgroLinkAdminAPI.post(`/admin/provincial/pages/${hide.dataset.hidePage}/withdraw`, {});
+        toast("ซ่อนเนื้อหาแล้ว");
       } else if (ap) {
         await AgroLinkAdminAPI.post(`/admin/provincial/pages/${ap.dataset.approve}/approve`, {});
         toast("อนุมัติแล้ว — หน้าเว็บจังหวัดเผยแพร่ฉบับใหม่");

@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <!-- หน้าเดียวรองรับทั้ง /province และ /province/<ชื่อจังหวัด> (rewrite บน Render) จึงใช้ path แบบเต็มจากราก -->
 <link rel="stylesheet" href="/css/style.css" />
+<link rel="stylesheet" href="/css/provincial-site.css">
 <style>
   /* หน้าเว็บสาธารณะรายจังหวัด (Provincial Portal ระยะ 1 · backend /public/provinces · grant_provincial_agent_p1.sql) */
   .pv-info { display:block; margin:0 0 20px; }
@@ -76,6 +77,7 @@
   </header>
   <div class="container" id="pv"><div class="loading-line">กำลังโหลด…</div></div>
   <script src="/js/api.js"></script>
+  <script src="/js/provincial-site.js"></script>
   <script>
   (function () {
     const el = document.getElementById("pv");
@@ -85,9 +87,23 @@
     const onSub = Boolean(sub && sub[1] !== "www");
     const devMain = sub && sub[2] === "localhost";
     const MAIN = onSub ? (devMain ? `${window.location.protocol}//localhost:${window.location.port}` : "https://www.agrolinkthai.com") : "";
-    // Public directory only. Legacy province links must not load the detail view.
-    if (onSub || /^\/province\/[^/]+/.test(window.location.pathname) || new URLSearchParams(window.location.search).has("p")) {
-      window.location.replace(MAIN + "/province.html#provinces");
+    const slug = (onSub ? sub[1] : location.pathname.match(/^\/province\/([a-z-]+)\/?$/)?.[1] || new URLSearchParams(location.search).get("p") || "").toLowerCase();
+    const directory = MAIN + "/province.html#provinces";
+    if (slug || location.pathname.startsWith("/province/") && location.pathname !== "/province/") {
+      const back = '<a href="'+directory+'">กลับไปเลือกจังหวัด</a>';
+      document.querySelector(".app-header .who a").href = MAIN + "/agent/index.html";
+      document.querySelector(".app-header .who a").textContent = "เข้าสู่ระบบ CEO";
+      document.querySelector(".app-header .brand a").href = MAIN + "/index.html";
+      if (!/^[a-z-]{2,40}$/.test(slug)) { el.innerHTML = back; return; }
+      getJson("/public/provinces/" + encodeURIComponent(slug) + "?view=site").then(d => {
+        if (!d.open || d.province.slug !== slug) {
+          el.innerHTML = '<p>จังหวัดนี้ยังไม่เปิดเว็บไซต์</p>' + back;
+          return;
+        }
+        document.title = "AgroLink จังหวัด" + d.province.name_th;
+        document.getElementById("crumb").textContent = " • " + d.province.name_th;
+        ProvincialSite.mount(el, d, MAIN);
+      }).catch(() => { el.innerHTML = '<p>ไม่พบจังหวัดหรือโหลดข้อมูลไม่สำเร็จ</p>' + back; });
       return;
     }
 
@@ -180,6 +196,7 @@
         ${regions.map((rg) => `<div class="section-title" style="font-size:17px;">${esc(rg)}</div>
           <div class="pv-grid">${d.provinces.filter((p) => p.region_th === rg).map((p) => `<div class="pv-prov ${p.open ? "open" : ""}">
             <div class="nm">${esc(p.province_name_th)}</div><div class="sub">${p.open ? `CEO จังหวัด: ${esc(p.agent_name)}` : "ยังไม่มี CEO จังหวัด"}</div>
+            ${p.open ? `<a class="pv-visit" href="/province/${encodeURIComponent(p.slug)}" aria-label="เว็บไซต์จังหวัด${esc(p.province_name_th)}">เว็บไซต์จังหวัด →</a>` : ""}
             <a class="pv-signup" href="/signup.html?p=${encodeURIComponent(p.slug)}" aria-label="สมัครสมาชิกจังหวัด${esc(p.province_name_th)}">สมัครสมาชิก</a></div>`).join("")}</div>`).join("")}`;
     }
 

@@ -37,7 +37,8 @@ router.get('/:slug', async (req, res, next) => {
   const slug = PV.str(req.params.slug).toLowerCase();
   if (!/^[a-z-]{2,40}$/.test(slug)) return res.status(404).json({ error: 'province_not_found' });
   try {
-    res.set('Cache-Control', 'public, max-age=120');
+    const site = req.query.view === 'site';
+    res.set('Cache-Control', site ? 'no-store' : 'public, max-age=120');
     return res.json(await withServiceRole(async (c) => {
       const p = await PV.provinceBySlug(c, slug);
       if (!p) throw PV.httpErr(404, 'province_not_found');
@@ -47,17 +48,10 @@ router.get('/:slug', async (req, res, next) => {
       )).rows[0] || null;
       const many = (await CEO.ceos(c, p.province_code)).filter((x) => x.shared && PV.LIVE.includes(x.status)); // จังหวัดหลาย CEO: ไม่ระบุรายใดรายหนึ่ง และไม่ใช้ลิงก์ชวนของรายใด
       const page = t ? (await c.query('SELECT published, published_at FROM provincial.page WHERE province_code = $1', [p.province_code])).rows[0] : null;
-      const s = await PV.stats(c, p);
-      // ชื่อสหกรณ์ที่ใช้ AgroLink — แสดงล่าสุด 30 แห่ง + จำนวนทั้งหมด
-      const coops = (await c.query(
-        `SELECT org_name FROM identity.organization WHERE region_code = $1 AND org_type = 'Cooperative' AND kyb_status = 'Verified'
-          ORDER BY created_at DESC, org_name LIMIT 30`, [p.iso_code],
-      )).rows.map((r) => r.org_name);
-      const coopRow = s.organizations.by_type.find((r) => r.org_type === 'Cooperative');
       const invite = t && !many.length ? (await c.query(
         'SELECT code FROM provincial.invite WHERE agent_org_id = $1 AND province_code = $2 AND is_default AND active', [t.agent_org_id, p.province_code],
       )).rows[0] : null;
-      return {
+      const visible = {
         province: { slug: p.slug, name_th: p.province_name_th, region_th: p.region_th },
         // ระยะ 4: โดเมนย่อยของจังหวัด (เปิดโดยส่วนกลาง + มีตัวแทน) — null = ใช้หน้าแบบ path
         subdomain_url: t && (await PV.subdomains(c)).has(p.province_code) ? PV.subdomainUrl(p.slug) : null,
@@ -68,6 +62,21 @@ router.get('/:slug', async (req, res, next) => {
         // ระยะ 4: สมาชิกเด่น (ตัวแทนเลือก ส่วนกลางอนุมัติ) + รายชื่อองค์กรที่ยินยอมแสดงชื่อ — ตรวจความยินยอม ณ เวลาที่เปิดดู
         featured: t && page && page.published && Array.isArray(page.published.featured) && page.published.featured.length
           ? (await PV.consenting(c, p.iso_code, { ids: page.published.featured })).map(pub) : [],
+      };
+      // The provincial website does not need membership totals, directories or sales.
+      if (site) {
+        if (visible.page) visible.page.news = PV.visiblePosts(visible.page.news);
+        return { ...visible, invite_code: invite ? invite.code : null };
+      }
+      const s = await PV.stats(c, p);
+      // ชื่อสหกรณ์ที่ใช้ AgroLink — แสดงล่าสุด 30 แห่ง + จำนวนทั้งหมด
+      const coops = (await c.query(
+        `SELECT org_name FROM identity.organization WHERE region_code = $1 AND org_type = 'Cooperative' AND kyb_status = 'Verified'
+          ORDER BY created_at DESC, org_name LIMIT 30`, [p.iso_code],
+      )).rows.map((r) => r.org_name);
+      const coopRow = s.organizations.by_type.find((r) => r.org_type === 'Cooperative');
+      return {
+        ...visible,
         directory: (await PV.consenting(c, p.iso_code)).map(pub),
         stats: {
           organizations: s.organizations.verified,

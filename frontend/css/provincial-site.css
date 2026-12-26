@@ -1,0 +1,38 @@
+.pc-site{color:#183e30;overflow-wrap:anywhere;font:16px/1.65 "Noto Sans Thai",sans-serif}
+.pc-site *{box-sizing:border-box}
+.pc-site :is(h1,h2,h3,p){margin:0;color:inherit}
+.pc-site a,.pv-visit{color:#086346;text-decoration:none;font-weight:700}
+.pc-site a:hover,.pv-visit:hover{text-decoration:underline}
+.pc-site .pc-hero{position:relative;isolation:isolate;background:#103e31;color:#fff;overflow:hidden;border-radius:24px}
+.pc-photo,.pc-hero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.pc-hero:after{content:"";background:linear-gradient(90deg,#062e24fa 0%,#062e24db 32%,#062e2460 72%,transparent);z-index:-1}
+.pc-copy{padding:44px 5%;max-width:620px}
+.pc-copy strong{color:#f6d884;font-size:15px}
+.pc-copy h1{font-size:clamp(36px,5vw,58px);line-height:1.38;margin:6px 0}
+.pc-copy p{font-size:18px;text-shadow:0 1px 4px #062e24}
+.pc-actions,.pc-filters,.pc-empty{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pc-actions{margin-top:26px}
+.pc-actions a,.pc-filters button{font:inherit;font-weight:600;font-size:15px;border-radius:12px;padding:10px 17px;cursor:pointer}
+.pc-actions a{color:#fff;border:1px solid #ffffff99;background:#103e3177}
+.pc-actions a:first-child{background:#ffdc88;color:#183e30;border-color:transparent}
+.pc-services,.pc-list,.pc-about{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.pc-services a,.pc-list article,.pc-empty,.pc-about{border-radius:18px;background:white;border:1px solid #dde6df;padding:18px}
+.pc-services a{display:flex;align-items:center;gap:14px;padding:12px}
+.pc-services img{width:68px;height:70px;border-radius:11px;object-fit:cover}
+.pc-services a span:last-child{margin-left:auto;font-size:26px}
+.pc-site small{display:block;font-size:13px;color:#536b61;font-weight:400}
+.pc-site h2{font-size:23px;margin-bottom:14px}
+.pc-site h3{font-size:19px;margin:6px 0}
+.pc-board,.pc-site section{margin-top:34px}
+.pc-filters button{background:white;border:1px solid #d4dfd8;color:#235441}
+.pc-filters button[aria-pressed=true]{background:#105439;color:white}
+.pc-filters button[data-kind=urgent]{color:#a33015;border-color:#d88772}
+.pc-filters button[data-kind=urgent][aria-pressed=true]{color:white;background:#a33015}
+.pc-empty{grid-column:1/-1;justify-content:space-between;padding:23px}
+.pc-about{grid-template-columns:1.55fr 1fr;padding:26px;background:#ecf5ef}
+.pc-site section p{white-space:pre-line;color:#475b50;margin:5px 0}
+.pv-visit{display:block;padding:7px 0;font-size:14px}
+.pc-preview{width:min(1100px,96vw);border:none;border-radius:18px;padding:16px;margin:auto;max-height:90vh;background:#f6f8f6}
+.pc-preview::backdrop{background:#08261c99}
+.pc-preview>button{position:sticky;top:0;z-index:4;margin-bottom:10px}
+@media(max-width:850px){.pc-services,.pc-list,.pc-about{grid-template-columns:1fr;gap:10px}.pc-services img{width:54px;height:50px}.pc-copy{padding:32px 20px}.pc-hero:after{background:linear-gradient(90deg,#062e24ee,#062e2477)}.pc-filters button,.pc-actions a{padding:9px 11px;font-size:14px}.pc-filters{gap:6px}.pc-about{padding:18px}}

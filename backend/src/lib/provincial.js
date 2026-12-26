@@ -159,19 +159,36 @@ async function recordReferral(c, subjectType, subjectId, code, regionIso) {
  * ระยะ 3 ส่วนที่ 2: ข่าว/กิจกรรม news[] สูงสุด 10 รายการ { date, title, body?, url? }
  */
 const NEWS_MAX = 10;
+
+function visiblePosts(list, now = Date.now()) {
+  const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
+  return (list || []).filter(n => (!n.until || n.until >= today)
+    && (n.kind !== 'urgent' || Boolean(n.until))
+    && (n.kind !== 'event' || (n.until || n.date) >= today));
+}
+
 function cleanNews(list) {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list) || list.length > NEWS_MAX) throw httpErr(400, 'invalid_input', { field: 'news', max: NEWS_MAX });
   return list.map((n, i) => {
     const item = { date: str(n && n.date), title: str(n && n.title), body: str(n && n.body), url: str(n && n.url) };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || Number.isNaN(Date.parse(item.date))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'date' });
+    const kind = str(n.kind) || 'news';
+    const until = str(n.until);
+    const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+    if (!validDay(item.date)) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'date' });
+    if (!['news', 'product', 'urgent', 'transport', 'event'].includes(kind)) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'kind' });
+    if (kind !== 'news') item.kind = kind;
+    if ((kind === 'urgent' && !until) || (until && (!validDay(until) || until < item.date))) {
+      throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'until' });
+    }
+    if (until) item.until = until;
     if (item.title.length < 2 || item.title.length > 120) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'title' });
     if (item.body.length > 1000) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'body' });
     if (item.url && (item.url.length > 300 || !/^https:\/\/[^\s]+$/.test(item.url))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'url' });
     if (!item.body) delete item.body;
     if (!item.url) delete item.url;
     return item;
-  }).sort((a, b) => (a.date < b.date ? 1 : -1));
+  }).sort((a, b) => b.date.localeCompare(a.date));
 }
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const FEATURED_MAX = 12;
@@ -252,6 +269,6 @@ async function sendImage(c, res, fileId, cache = 'private, max-age=60') {
 module.exports = {
   saveCover, sendImage, subdomains, subdomainUrl,
   ORG_TYPE_TH, LIVE, HOLDING, STATUS_TH, PAGE_FIELDS, httpErr, str,
-  province, provinceBySlug, provinceByIso, territories, stats, newCode, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
+  province, provinceBySlug, provinceByIso, territories, stats, newCode, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews, visiblePosts,
   NEWS_MAX, COVER_TYPES, COVER_MAX, FEATURED_MAX, cleanFeatured, consenting,
 };

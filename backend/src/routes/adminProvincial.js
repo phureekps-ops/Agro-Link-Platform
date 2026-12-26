@@ -131,6 +131,15 @@ router.post('/provincial/pages/:province/approve', route((req) => db(req, (c) =>
   await logAccess(c, 'write', 'provincial.page', null);
   return { ok: true, status: 'published' };
 }))));
+// Withdraw public content without removing the editable draft or disabling the CEO.
+router.post('/provincial/pages/:province/withdraw', route((req) => db(req, (c) => txn(c, async () => {
+  const r = await c.query(`UPDATE provincial.page SET published = NULL, published_at = NULL,
+      status = 'draft', reviewed_by = $2, reviewed_at = now(), updated_at = now()
+      WHERE province_code = $1 AND published IS NOT NULL`, [PV.str(req.params.province), by(req)]);
+  if (!r.rowCount) fail(404, 'page_not_found');
+  await logAccess(c, 'write', 'provincial.page', null);
+  return { ok: true, status: 'draft' };
+}))));
 router.post('/provincial/pages/:province/reject', route((req) => db(req, (c) => txn(c, async () => {
   const note = PV.str(req.body && req.body.note);
   if (note.length < 2 || note.length > 500) fail(400, 'invalid_input', { field: 'note' });
