@@ -23,6 +23,10 @@
     if(portals && !portals.querySelector('[href="urgent-sale.html"]')){
       portals.insertAdjacentHTML('beforeend','<li><a href="urgent-sale.html"><span class="sh-mi"><i class="fa-solid fa-bullhorn"></i></span><span><b>ประกาศขายด่วนทั่วไทย</b></span></a></li>');
     }
+    var serviceMenu=header.querySelector('#sh-mega-services .sh-col ul');
+    if(serviceMenu&&!serviceMenu.querySelector('[href="inspection.html"]')){
+      serviceMenu.insertAdjacentHTML('beforeend','<li><a href="inspection.html"><span class="sh-mi"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><span><b>ตรวจคุณภาพสินค้าและรีวิวผู้ตรวจ</b></span></a></li>');
+    }
     var provinceSection=document.querySelector('#provincial');
     if(provinceSection && !document.querySelector('[data-urgent-feed]')){
       provinceSection.insertAdjacentHTML('beforebegin','<div data-urgent-feed></div>');
@@ -63,7 +67,8 @@
         ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions'],
         ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business'],
         ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
-        ['urgentSale','ประกาศขายด่วน','Urgent sale announcements']
+        ['urgentSale','ประกาศขายด่วน','Urgent sale announcements'],
+        ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -87,7 +92,7 @@
       panel.innerHTML = '<div class="pv-menu"><ol></ol><div class="pv-overview"></div></div>';
       topics.forEach(function(t,i) {
         var li = document.createElement('li'), link = document.createElement('a');
-        link.href = base + '#topic-' + t[0];
+        link.href = t[0]==='inspection' ? 'inspection.html' : base + '#topic-' + t[0];
         link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b>';
         caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
         var videoPath = {
