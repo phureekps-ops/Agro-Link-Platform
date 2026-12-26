@@ -344,6 +344,9 @@ const provincialContract = require('./routes/provincialContract'); // สัญ�
 app.use('/agent', provincialContract.agent);
 app.use('/agent', require('./routes/marketLanding')); // ศูนย์ลงสินค้า เช่น ตลาดไท (grant_market_landing_ld1.sql)
 app.use('/admin', provincialContract.admin);
+const ceoRecruit = require('./routes/ceoRecruit'); // คัดเลือก CEO จังหวัด (grant_ceo_recruitment_rc1.sql)
+app.use('/ceo', ceoRecruit.applicant);
+app.use('/admin/provincial', ceoRecruit.admin);
 app.use('/membership', membership.member);
 app.use('/admin', membership.admin);
 // ช่วง 3: ส่งต่อและติดตามสมาชิกใหม่ — พันธมิตรจังหวัดและคิวส่วนกลาง (grant_national_member_m3.sql)
@@ -563,6 +566,7 @@ require('./lib/booking').start();
 // อีเมลแจ้งพันธมิตรจังหวัดเมื่อมีสมาชิกใหม่ (จำนวนอย่างเดียว)
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();
+require('./lib/ceoRecruit').start();
 require('./routes/adminCommand').start();
 // WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)
 require('./routes/workosPhase3').start();

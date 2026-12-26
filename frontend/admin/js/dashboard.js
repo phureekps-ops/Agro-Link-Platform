@@ -31,6 +31,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-quality": "คุณภาพและเรียกคืนสินค้า",
   "market-tails": "เปิดท้ายตู้",
   "market-pilot": "นำร่องรายการซื้อ",
+  "ceo-recruit": "คัดเลือก CEO จังหวัด",
   "market-tanks": "ส่งประจำและถัง",
   "market-rfqs": "ขอราคาและรวมซื้อ",
   "market-service": "เคลมและเลขเครื่อง",

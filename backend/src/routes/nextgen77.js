@@ -32,6 +32,15 @@ async function install(){
 async function ready(){if(!init)init=install().catch(e=>{init=null;throw e});await init}
 router.use((req,res,next)=>{res.set('Cache-Control','private, no-store');next()});
 router.get('/ready',async(req,res)=>{await ready();res.json({course:'NextGen77',lessons:keys.length})});
+// ตรวจใบประกาศจาก QR: บอกเฉพาะชื่อผู้เรียน หลักสูตร และวันที่ออก · ไม่บอกข้อมูลติดต่อหรือผลคัดเลือก CEO
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+router.get('/verify/:id',async(req,res)=>{
+ if(!UUID.test(req.params.id))return res.status(404).json({valid:false});
+ await ready();
+ const row=await withSessionContext('platform',null,async db=>(await db.query('SELECT learner,issued FROM public.nextgen77_learning WHERE certificate=$1',[req.params.id])).rows[0]);
+ if(!row)return res.status(404).json({valid:false});
+ res.json({valid:true,learner:row.learner,issued:row.issued,course:'AgroLink NextGen Thailand Partner Academy'});
+});
 router.use(requireAuth,(req,res,next)=>req.demoToken||req.apiCall?res.sendStatus(403):next());
 router.get('/report',requirePlatform,async(req,res)=>{
  await ready();
@@ -49,6 +58,16 @@ const sources={
  organization_member:"SELECT full_name AS name FROM identity.organization_member WHERE member_id=$1 AND status='Active'",
  government_officer:"SELECT full_name AS name FROM identity.government_officer WHERE officer_id=$1 AND status='Active'"
 };
+router.get('/certificate.pdf',async(req,res)=>{
+ const {subjectType:k,subjectId:id}=req.subject;
+ if(!Object.hasOwn(sources,k)||!id)return res.sendStatus(403);
+ await ready();
+ const row=await withSessionContext(k,id,async db=>(await db.query('SELECT learner,score,certificate,issued FROM public.nextgen77_learning WHERE kind=$1 AND owner_id=$2 AND certificate IS NOT NULL',[k,id])).rows[0]);
+ if(!row)return res.status(404).json({error:'certificate_required'});
+ const pdf=await require('../lib/nextgen77Certificate')(row);
+ res.set({'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="nextgen-thailand-certificate.pdf"'});
+ res.send(pdf);
+});
 const cols='learner,done,attempts,score,certificate,issued';
 router.post('/study',async(req,res)=>{
  const {subjectType:k,subjectId:id}=req.subject;

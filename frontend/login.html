@@ -249,6 +249,7 @@
       var mine = await r2.json().catch(function () { return {}; });
       if (!r2.ok) { showError("เข้าสู่ระบบแล้ว แต่ดึงรายการพอร์ทัลไม่สำเร็จ — ใช้ \"เลือกพอร์ทัลเอง\" ด้านล่าง"); return; }
       var ready = mine.portals.filter(function (p) { return p.status === "ready"; });
+      if (new URLSearchParams(location.search).get('next') === 'ceo') { sessionStorage.setItem('ng77_login', JSON.stringify(session)); location.replace('/nextgen77/apply/'); return; } // ใบสมัคร CEO จังหวัด
       if (new URLSearchParams(location.search).get('next') === 'academy') {
         sessionStorage.setItem('ng77_login', JSON.stringify(session));
         location.replace('/nextgen77/academy/');

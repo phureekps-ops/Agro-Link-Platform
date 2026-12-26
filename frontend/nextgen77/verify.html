@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>ตรวจสอบใบประกาศ | AgroLink NextGen Thailand</title><link rel="stylesheet" href="academy/academy.css"></head>
+<body><header><nav><a href="/nextgen77/"><b>AgroLink</b> / NextGen Thailand</a></nav></header>
+<main style="max-width:640px;padding:28px 0;"><article id="view" aria-live="polite">กำลังตรวจสอบ…</article></main>
+<script>
+// ตรวจใบประกาศจาก QR (backend /nextgen77/verify/:id) — แสดงเฉพาะชื่อผู้เรียน หลักสูตร และวันที่ออก
+(async function () {
+  var esc = function (x) { return String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }; var view = document.getElementById("view"); var id = new URLSearchParams(location.search).get("id") || "";
+  var api = ["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0 ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com";
+  try {
+    var r = await fetch(api + "/nextgen77/verify/" + encodeURIComponent(id), { cache: "no-store" }); if (r.status === 404) { view.innerHTML = "<h2>ไม่พบใบประกาศนี้</h2><p>ตรวจเลขที่บนใบประกาศอีกครั้ง หรือสแกน QR จากเอกสารต้นฉบับ</p>"; return; } if (!r.ok) throw Error();
+    var c = await r.json(); view.innerHTML = "<small>ใบประกาศถูกต้อง</small><h2>" + esc(c.learner) + "</h2><p>ผ่านหลักสูตร " + esc(c.course) + "</p><p>ออกเมื่อ " + new Date(c.issued).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", year: "numeric", month: "long", day: "numeric" }) + "</p><p>เลขที่ " + esc(id) + '</p><div class="box">รับรองผลการเรียนเท่านั้น ไม่ใช่หลักฐานการแต่งตั้ง CEO จังหวัด</div>';
+  } catch (e) { view.innerHTML = "<h2>ตรวจสอบไม่ได้ตอนนี้</h2><p>ลองเปิดหน้านี้ใหม่อีกครั้ง</p>"; }
+}());
+</script></body></html>

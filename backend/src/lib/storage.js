@@ -118,6 +118,13 @@ async function readFile(storagePath) {
   return fsp.readFile(localPath(storagePath));
 }
 
+/** ลบตัวไฟล์ตามระยะเก็บ (ทั้ง bucket และดิสก์เครื่อง) · แถวใน storage.file_object ยังอยู่เป็นประวัติ */
+async function deleteFile(storagePath) {
+  const cfg = remote();
+  if (cfg) await s3.deleteObject(cfg, storagePath);
+  await fsp.rm(localPath(storagePath), { force: true });
+}
+
 /** อัปโหลดไฟล์บนดิสก์เครื่องนี้ที่ยังไม่มีใน bucket (ทำซ้ำได้) · คืนจำนวนไฟล์ที่อัปโหลด */
 async function migrateLocalFiles(log = console) {
   const cfg = remote();
@@ -146,4 +153,5 @@ module.exports = {
   decodeBase64Payload,
   saveFile,
   readFile,
+  deleteFile,
 };

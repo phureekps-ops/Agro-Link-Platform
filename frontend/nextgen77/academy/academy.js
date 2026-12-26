@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const admin=new URLSearchParams(location.search).get('admin')==='1';
-const root='https://agrolink-backend-vhv6.onrender.com',api=root+'/nextgen77';
+const root=['localhost','127.0.0.1'].includes(location.hostname)?'http://localhost:4000':'https://agrolink-backend-vhv6.onrender.com',api=root+'/nextgen77';
 const PB=20; // ข้อสอบคู่มือ 90 วัน เฉพาะ CEO จังหวัดและทีม (backend /agent/playbook/exam)
 const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็น CEO จังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
 const date=x=>new Date(x).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',year:'numeric',month:'long',day:'numeric'});
@@ -34,7 +34,7 @@ function lesson(i){
 }
 function exam(){
  const s=course.state;
- if(s.certificate)return '<section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN THAILAND PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตร CEO จังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้ง CEO จังหวัดต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
+ if(s.certificate)return '<div class="box"><b>ยินดีด้วย คุณผ่านหลักสูตร AgroLink NextGen Thailand แล้ว</b>ดาวน์โหลดใบประกาศได้ทันที หากต้องการเป็น CEO จังหวัด กรุณายืนยันพื้นที่และส่งข้อมูลเพื่อให้ส่วนกลางพิจารณา</div><div class="row"><a class="cta" id="apply" href="/nextgen77/apply/">สมัครรับการแต่งตั้ง</a><button class="soft" id="pdf">ดาวน์โหลดใบประกาศ</button><a class="cta soft" href="/nextgen77/apply/">ติดตามสถานะ</a><a class="cta soft" href="/nextgen77/#calculator">คำนวณรายได้</a></div><p id="pdfNote" class="note" role="status"></p><section id="cert"><small>AGROLINK &nbsp; / &nbsp; NEXTGEN THAILAND PARTNER ACADEMY</small><h2>ใบรับรองการผ่านหลักสูตร</h2><p>ขอมอบให้แก่</p><strong>'+esc(s.learner)+'</strong><p>ผ่านการเรียนหลักสูตร CEO จังหวัดครบ 12 บท<br>ผลสอบ '+s.score+' / 12 คะแนน</p><p>ออกเมื่อ '+date(s.issued)+'</p><div class="note">เลขที่ '+esc(s.certificate)+'<br>รับรองผลการเรียนเท่านั้น การแต่งตั้ง CEO จังหวัดต้องผ่านการพิจารณาแยกต่างหาก</div></section><div class="row"><button id="print">พิมพ์ใบรับรอง / บันทึก PDF</button></div>';
  return '<h2>ทดสอบความพร้อมเป็น CEO จังหวัด</h2><p>ข้อสอบ 12 ข้อ ผ่านเมื่อได้อย่างน้อย 80% (10 ข้อ) สอบซ้ำได้หากยังไม่ผ่าน</p>'+(s.attempts?'<div class="box">คะแนนล่าสุด '+s.score+'/12 · ยังไม่ผ่าน ทบทวนเนื้อหาแล้วลองสอบอีกครั้ง</div>':'')+(!member?'<p>เข้าสู่ระบบและผ่านแบบทดสอบท้ายบทครบทั้ง 12 บทก่อนสอบ</p>'+login:!course.exam?'<p>เหลืออีก '+(12-s.done)+' บทก่อนสอบ</p>'+go(s.done):form(course.exam));
 }
 // ---- ข้อสอบคู่มือ 90 วัน: โจทย์ส่งมาหลังเข้าสู่ระบบ ตรวจที่ backend บอกคะแนนและหัวข้อที่ควรทบทวน
@@ -72,6 +72,9 @@ async function playbook(){
 function show(i,scroll=true){
  active=i;menu();if(i===PB)playbook();else $('view').innerHTML=i===12?exam():lesson(i);
  if($('print'))$('print').onclick=()=>window.print();
+ // มีใบสมัครค้างอยู่ = พาไปใบเดิม
+ if($('apply'))fetch(root+'/ceo/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{const x=m&&m.applications.find(z=>!['rejected','withdrawn'].includes(z.status)),b=$('apply');if(x&&b){b.href='/nextgen77/apply/?id='+x.id;if(x.status==='draft')b.textContent='กรอกใบสมัครต่อ';else b.style.display='none'}}).catch(()=>{});
+ if($('pdf'))$('pdf').onclick=async()=>{const b=$('pdf');b.disabled=true;$('pdfNote').textContent='กำลังสร้างไฟล์…';try{const r=await fetch(api+'/certificate.pdf',{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob()),l=document.createElement('a');l.href=u;l.download='AgroLink-NextGen-Certificate.pdf';l.click();setTimeout(()=>URL.revokeObjectURL(u),60000);$('pdfNote').textContent=''}catch{$('pdfNote').textContent='ดาวน์โหลดไม่ได้ ลองใหม่อีกครั้ง'}finally{b.disabled=false}};
  if($('quiz'))$('quiz').onsubmit=submit;
  if(scroll){if(matchMedia('(max-width:820px)').matches)$('syllabus').open=false;$('view').focus();$('view').scrollIntoView()}
 }

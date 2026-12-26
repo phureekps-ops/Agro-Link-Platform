@@ -31,6 +31,8 @@ const RULES = [
   ...R(['/admin/provincial/share-rules', '/admin/provincial/share-policies', '/admin/provincial/share-simulate', '/admin/provincial/statements', '/admin/provincial/fee-splits', '/admin/provincial/pools'], ['finance']),
   ...R(['/admin/provincial/member-ceo'], ['members'], { personal: true }),
   ...R(['/admin/provincial/contract-form'], ['owner'], { read: ['members'] }), ...R(['/admin/provincial/contracts'], ['members'], { personal: true }),
+  // คัดเลือก CEO จังหวัด: ลงมติและตั้งระยะเก็บเอกสารเฉพาะเจ้าของระบบ
+  ...R(['/admin/provincial/ceo-decisions', '/admin/provincial/ceo-setting'], ['owner'], { personal: true }), ...R(['/admin/provincial/ceo-applications', '/admin/provincial/ceo-rounds'], ['members'], { personal: true }),
   ...R(['/admin/provincial/advisor-cap'], ['finance'], { read: ['finance', 'members'] }), ...R(['/admin/provincial/advisors'], ['members'], { read: ['members', 'finance'], personal: true }),
   ...R(['/admin/provincial/agents', '/admin/provincial/provinces', '/admin/provincial/kpi'], ['members'], { read: ANY }), ...R(['/admin/provincial'], ['members']),
   // สมาชิก

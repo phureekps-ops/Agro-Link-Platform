@@ -116,4 +116,11 @@ async function headObject(cfg, key, opts = {}) {
   return true;
 }
 
-module.exports = { config, sign, objectUrl, putObject, getObject, headObject, EMPTY_SHA256, sha256hex };
+/** ลบไฟล์ (ไม่มีอยู่แล้ว = สำเร็จ) */
+async function deleteObject(cfg, key, opts = {}) {
+  const res = await request(cfg, 'DELETE', key, opts);
+  if (!res.ok && res.status !== 404) throw await failFrom(res, 'delete');
+  await res.arrayBuffer().catch(() => null);
+}
+
+module.exports = { config, sign, objectUrl, putObject, getObject, headObject, deleteObject, EMPTY_SHA256, sha256hex };
