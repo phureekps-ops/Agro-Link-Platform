@@ -24,6 +24,8 @@ async function setup(pool){
   await c.query("SELECT pg_advisory_xact_lock(hashtext('provincial.qc_review'))");
   const r=await one(c,"SELECT to_regclass('provincial.qc_review') installed,to_regclass('procurement.inspection_request') rice");
   if(!r.installed&&r.rice)await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/inspection_feedback.sql'),'utf8'));
+  if(r.rice&&!(await one(c,"SELECT to_regclass('provincial.qc_bundle') ready")).ready)
+   await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/inspection_bundle.sql'),'utf8'));
  })}finally{c.release()}
 }
 function route(fn,ops=false){
@@ -52,7 +54,7 @@ const account=async(c,code)=>{
  if(!row)fail('unknown_member');
  return row.member_id;
 };
-const jobs=`SELECT t.*,i.label FROM provincial.qc_tasks t LEFT JOIN provincial.qc_inspector i ON i.member=t.inspector`;
+const jobs=`SELECT t.*,i.label,to_jsonb(b)-'quoted_by' AS bundle FROM provincial.qc_tasks t LEFT JOIN provincial.qc_bundle b ON b.job=t.id LEFT JOIN provincial.qc_inspector i ON i.member=t.inspector`;
 async function task(c,key){
  const id=uuid(key);
  await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",[id]);
@@ -90,9 +92,9 @@ app.get('/profiles',async(req,res,next)=>{
 app.use(requireAuth);
 admin.use(requireAuth,requirePlatform);
 app.get('/me',route(async(c,mid)=>{
- const tasks=await rows(c,`SELECT t.id,t.item,t.place,t.role,t.source,t.report,t.result,t.completed,i.label,
+ const tasks=await rows(c,`SELECT t.id,t.item,t.place,t.role,t.source,t.report,t.result,t.completed,i.label,to_jsonb(b)-'quoted_by' AS bundle,
  t.requester=$1 AS requester,t.inspector IS NOT DISTINCT FROM $1 AS worker,d.buyer IS NOT NULL AS received
- FROM provincial.qc_tasks t LEFT JOIN provincial.qc_inspector i ON i.member=t.inspector
+ FROM provincial.qc_tasks t LEFT JOIN provincial.qc_bundle b ON b.job=t.id LEFT JOIN provincial.qc_inspector i ON i.member=t.inspector
  LEFT JOIN provincial.qc_receipt d ON d.job=t.id AND d.buyer=$1
  WHERE t.requester=$1 OR t.inspector=$1 OR d.buyer IS NOT NULL ORDER BY t.created DESC`,[mid]);
  const reviews=await rows(c,`SELECT ${reviewCols},r.reviewer=$1 AS mine FROM provincial.qc_review r
@@ -100,12 +102,45 @@ app.get('/me',route(async(c,mid)=>{
  const own=await rows(c,`SELECT r.job,r.service,r.accuracy FROM provincial.qc_review r JOIN provincial.qc_tasks t ON t.id=r.job WHERE t.inspector=$1 AND r.state='approved'`,[mid]);
  return {tasks,reviews,profile:profile(own)};
 }));
+app.post('/bundle',route(async(c,mid,b)=>{
+ if(!Array.isArray(b.items)||b.items.length<2||b.items.length>100)fail('items');
+ const items=b.items.map(x=>({name:str(x?.name,90),quantity:str(x?.quantity,60),shop:str(x?.shop,100),criteria:str(x?.criteria,240)}));
+ const at=Date.parse(b.loading);
+ if(!Number.isFinite(at)||at<=Date.now())fail('loading');
+ const j=await one(c,`INSERT INTO provincial.qc_job(requester,role,item,place) VALUES($1,'buyer',$2,$3) RETURNING id`,
+ [mid,'ตรวจรวมก่อนขึ้นรถ · '+items.length+' รายการ · '+items[0].name,str(b.place,180)]);
+ await c.query('INSERT INTO provincial.qc_bundle(job,items,loading_at) VALUES($1,$2,$3)',[j.id,JSON.stringify(items),new Date(at)]);
+}));
+admin.post('/quote',route(async(c,aid,b)=>{
+ const j=await task(c,b.job);
+ if(!j.bundle||j.inspector||j.bundle.decision||j.bundle.quote||![200,300].includes(b.quote))fail('quote',409);
+ if(Date.parse(j.bundle.loading_at)<=Date.now())fail('loading');
+ await c.query('UPDATE provincial.qc_bundle SET quote=$2,quoted_by=$3 WHERE job=$1',[j.id,b.quote,aid]);
+},true));
+app.post('/accept',route(async(c,mid,b)=>{
+ const j=await task(c,b.job);
+ if(!j.bundle||j.requester!==mid||j.bundle.decision||!j.bundle.quote||b.quote!==j.bundle.quote||!['accepted','declined'].includes(b.choice))fail('quote',409);
+ if(b.choice==='accepted'&&Date.parse(j.bundle.loading_at)<=Date.now())fail('loading');
+ await c.query('UPDATE provincial.qc_bundle SET decision=$2,decided_at=now() WHERE job=$1',[j.id,b.choice]);
+}));
 app.post('/request',route(async(c,mid,b)=>{
  if(!['buyer','seller','stall'].includes(b.role))fail();
  await c.query('INSERT INTO provincial.qc_job(requester,role,item,place) VALUES($1,$2,$3,$4)',[mid,b.role,str(b.item,160),str(b.place,180)]);
 }));
 app.post('/report',route(async(c,mid,b)=>{
  const j=await task(c,b.job);
+ if(j.bundle){
+  if(j.bundle.decision!=='accepted'||j.inspector!==mid||j.completed)fail('denied',403);
+  if(!Array.isArray(b.findings)||b.findings.length!==j.bundle.items.length)fail('incomplete');
+  const findings=b.findings.map((f,i)=>{
+   if(f?.index!==i||!['pass','note','fail'].includes(f?.result))fail('incomplete');
+   return {index:i,result:f.result,note:str(f.note,400,2)};
+  });
+  b.result=findings.some(x=>x.result==='fail')?'fail':findings.some(x=>x.result==='note')?'note':'pass';
+  const counts=['pass','note','fail'].map(k=>findings.filter(x=>x.result===k).length);
+  b.report='ผ่าน '+counts[0]+' · มีข้อสังเกต '+counts[1]+' · ไม่ผ่าน '+counts[2]+' รายการ';
+  await c.query('UPDATE provincial.qc_bundle SET findings=$2 WHERE job=$1',[j.id,JSON.stringify(findings)]);
+ }
  if(j.source!=='market'||j.inspector!==mid||j.completed||!['pass','note','fail'].includes(b.result))fail('denied',403);
  if(!await one(c,'SELECT 1 FROM provincial.qc_inspector WHERE member=$1 AND active',[mid]))fail('denied',403);
  await c.query('UPDATE provincial.qc_job SET report=$2,result=$3,completed=now() WHERE id=$1',[j.id,str(b.report,1800,10),b.result]);
@@ -169,6 +204,7 @@ admin.post('/inspector',route(async(c,aid,b)=>{
 },true));
 admin.post('/assign',route(async(c,aid,b)=>{
  const j=await task(c,b.job),person=uuid(b.inspector);
+ if(j.bundle&&(j.bundle.decision!=='accepted'||Date.parse(j.bundle.loading_at)<=Date.now()))fail('quote',409);
  if(j.source!=='market'||j.inspector||j.requester===person||!await one(c,'SELECT 1 FROM provincial.qc_inspector WHERE member=$1 AND active',[person]))fail('assignment',409);
  await c.query('UPDATE provincial.qc_job SET inspector=$2,assigned_by=$3 WHERE id=$1',[j.id,person,aid]);
 },true));
