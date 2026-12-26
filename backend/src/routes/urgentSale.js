@@ -142,6 +142,7 @@ admin.post('/:id/:action',manage(async(c,req)=>tx(c,async()=>{
   await c.query("UPDATE provincial.urgent_sale SET state='approved',note=$2 WHERE id=$1",[a.id,clean(b.note,240)]);
  }else if(a.state==='checking'&&action==='publish'&&recipient()){
   if(ref(b.ref)!==a.transfer_ref||b.amount!==100||b.received!==true)fail(400,'verify_payment');
+  await require('../lib/qcDispatch').checkRef(c,a.transfer_ref,'urgent');
   await c.query(`UPDATE provincial.urgent_sale SET state='live',verified_by=$2,bank_ref=transfer_ref,paid_at=now(),
   expires_at=now()+interval '168 hours',seller_org=$3 WHERE id=$1`,[a.id,actor,await owner(c,a.seller)]);
  }else if(a.state==='live'&&a.valid&&action==='withdraw'){

@@ -2,6 +2,7 @@ const express=require('express');
 const {withSessionContext,withServiceRole}=require('../db/pool');
 const {requireAuth,requirePlatform}=require('../middleware/auth');
 const M=require('../lib/nationalMember');
+const Q=require('../lib/qcDispatch');
 const app=express.Router(),admin=express.Router();
 const fail=(error='invalid',status=400)=>{throw Object.assign(new Error(error),{body:{error},status})};
 const str=(x,max=600,min=1)=>{
@@ -26,6 +27,8 @@ async function setup(pool){
   if(!r.installed&&r.rice)await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/inspection_feedback.sql'),'utf8'));
   if(r.rice&&!(await one(c,"SELECT to_regclass('provincial.qc_bundle') ready")).ready)
    await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/inspection_bundle.sql'),'utf8'));
+  if(r.rice&&!(await one(c,"SELECT to_regclass('provincial.qc_roster') ready")).ready)
+   await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/qc_dispatch.sql'),'utf8'));
  })}finally{c.release()}
 }
 function route(fn,ops=false){
@@ -89,6 +92,7 @@ app.get('/profiles',async(req,res,next)=>{
   res.set('Cache-Control','no-store').json(list.filter(i=>i.active).map(({member,...p})=>p));
  }catch(e){next(e)}
 });
+app.get('/pricing',(req,res)=>res.set('Cache-Control','no-store').json({enabled:!!Q.config()}));
 app.use(requireAuth);
 admin.use(requireAuth,requirePlatform);
 app.get('/me',route(async(c,mid)=>{
@@ -100,8 +104,19 @@ app.get('/me',route(async(c,mid)=>{
  const reviews=await rows(c,`SELECT ${reviewCols},r.reviewer=$1 AS mine FROM provincial.qc_review r
  JOIN provincial.qc_tasks t ON t.id=r.job WHERE r.reviewer=$1 OR t.inspector=$1 ORDER BY r.updated DESC`,[mid]);
  const own=await rows(c,`SELECT r.job,r.service,r.accuracy FROM provincial.qc_review r JOIN provincial.qc_tasks t ON t.id=r.job WHERE t.inspector=$1 AND r.state='approved'`,[mid]);
- return {tasks,reviews,profile:profile(own)};
+ return {tasks,reviews,profile:profile(own),fees:await Q.mine(c,mid),
+ roster:await one(c,'SELECT markets,skills,ready_until FROM provincial.qc_roster WHERE member=$1',[mid])};
 }));
+app.post('/availability',route(async(c,mid,b)=>{
+ await Q.ready(c,mid,b.on);
+ if(b.on===true)await Q.dispatch(c);
+}));
+app.post('/pass',route(async(c,mid,b)=>Q.pass(c,await task(c,b.job),mid)));
+app.post('/notify',route(async(c,mid,b)=>Q.notify(c,mid,{...b,job:uuid(b.job)})));
+admin.get('/fees',route(async c=>rows(c,`SELECT j.id,j.item,f.amount,f.payee,f.reference,f.paid_at,f.note
+ FROM provincial.qc_job j JOIN provincial.qc_fee f ON j.id=f.job WHERE j.completed IS NOT NULL ORDER BY f.paid_at NULLS FIRST,j.completed DESC`),true));
+admin.post('/fees',route(async(c,aid,b)=>Q.verify(c,aid,{...b,job:uuid(b.job)}),true));
+admin.post('/roster',route(async(c,aid,b)=>Q.roster(c,aid,{...b,member:uuid(b.member)}),true));
 app.post('/bundle',route(async(c,mid,b)=>{
  if(!Array.isArray(b.items)||b.items.length<2||b.items.length>100)fail('items');
  const items=b.items.map(x=>({name:str(x?.name,90),quantity:str(x?.quantity,60),shop:str(x?.shop,100),criteria:str(x?.criteria,240)}));
@@ -122,10 +137,16 @@ app.post('/accept',route(async(c,mid,b)=>{
  if(!j.bundle||j.requester!==mid||j.bundle.decision||!j.bundle.quote||b.quote!==j.bundle.quote||!['accepted','declined'].includes(b.choice))fail('quote',409);
  if(b.choice==='accepted'&&Date.parse(j.bundle.loading_at)<=Date.now())fail('loading');
  await c.query('UPDATE provincial.qc_bundle SET decision=$2,decided_at=now() WHERE job=$1',[j.id,b.choice]);
+ if(b.choice==='accepted'){
+  await Q.fee(c,j.id,j.bundle.quote,b.consent);
+  await Q.dispatch(c,j.id);
+ }
 }));
 app.post('/request',route(async(c,mid,b)=>{
  if(!['buyer','seller','stall'].includes(b.role))fail();
- await c.query('INSERT INTO provincial.qc_job(requester,role,item,place) VALUES($1,$2,$3,$4)',[mid,b.role,str(b.item,160),str(b.place,180)]);
+ const j=await one(c,'INSERT INTO provincial.qc_job(requester,role,item,place) VALUES($1,$2,$3,$4) RETURNING id',[mid,b.role,str(b.item,160),str(b.place,180)]);
+ await Q.fee(c,j.id,100,b.consent);
+ await Q.dispatch(c,j.id);
 }));
 app.post('/report',route(async(c,mid,b)=>{
  const j=await task(c,b.job);
@@ -144,6 +165,7 @@ app.post('/report',route(async(c,mid,b)=>{
  if(j.source!=='market'||j.inspector!==mid||j.completed||!['pass','note','fail'].includes(b.result))fail('denied',403);
  if(!await one(c,'SELECT 1 FROM provincial.qc_inspector WHERE member=$1 AND active',[mid]))fail('denied',403);
  await c.query('UPDATE provincial.qc_job SET report=$2,result=$3,completed=now() WHERE id=$1',[j.id,str(b.report,1800,10),b.result]);
+ await Q.dispatch(c);
 }));
 async function media(c,id,stage,f){
  if(!f)return;
@@ -191,6 +213,7 @@ app.post('/response',route(async(c,mid,b)=>{
 admin.get('/',route(async c=>({
  jobs:await rows(c,jobs+' ORDER BY t.created DESC'),
  people:await profiles(c),
+ roster:await rows(c,'SELECT * FROM provincial.qc_roster'),
  reviews:await rows(c,`SELECT ${reviewCols},r.flags,t.item,t.result,t.report,i.label,
  (SELECT json_agg(json_build_object('event',event,'at',at,'note',note) ORDER BY at) FROM provincial.qc_history h WHERE h.review=r.id) history
  FROM provincial.qc_review r JOIN provincial.qc_tasks t ON t.id=r.job LEFT JOIN provincial.qc_inspector i ON i.member=t.inspector
@@ -206,7 +229,10 @@ admin.post('/assign',route(async(c,aid,b)=>{
  const j=await task(c,b.job),person=uuid(b.inspector);
  if(j.bundle&&(j.bundle.decision!=='accepted'||Date.parse(j.bundle.loading_at)<=Date.now()))fail('quote',409);
  if(j.source!=='market'||j.inspector||j.requester===person||!await one(c,'SELECT 1 FROM provincial.qc_inspector WHERE member=$1 AND active',[person]))fail('assignment',409);
- await c.query('UPDATE provincial.qc_job SET inspector=$2,assigned_by=$3 WHERE id=$1',[j.id,person,aid]);
+ await c.query("SELECT pg_advisory_xact_lock(hashtext('inspection-matching'))");
+ if(await one(c,'SELECT 1 FROM provincial.qc_pass WHERE job=$1 AND member=$2',[j.id,person]))fail('assignment',409);
+ const updated=await c.query('UPDATE provincial.qc_job SET inspector=$2,assigned_by=$3 WHERE id=$1 AND inspector IS NULL',[j.id,person,aid]);
+ if(!updated.rowCount)fail('assignment',409);
 },true));
 admin.post('/receipt',route(async(c,aid,b)=>{
  const j=await task(c,b.job),mid=await account(c,b.code);
