@@ -198,6 +198,9 @@ app.use('/auth/my-portals', portalsRouter.router);
 // authn.js — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + ผู้ดูแลรายบุคคลพร้อม MFA (grant_auth_login.sql)
 app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
+const inspectionFeedback = require('./routes/inspectionFeedback');
+app.use('/inspections', inspectionFeedback.app);
+app.use('/admin/inspections', inspectionFeedback.admin);
 const urgentSale = require('./routes/urgentSale');
 app.use('/urgent-sales', urgentSale.publicApi);
 app.use('/admin/urgent-sales', urgentSale.admin);
@@ -595,6 +598,8 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+inspectionFeedback.setup(require('./db/pool').pool)
+  .catch(e => console.error('[inspections] setup failed:', e.message));
 urgentSale.setup(require('./db/pool').pool)
   .catch(e => console.error('[urgent-sale] setup failed:', e.message));
 require('./lib/ceoWebsite').setup(require('./db/pool').pool)

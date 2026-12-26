@@ -20,6 +20,7 @@ const ANY = '*';
 /** [เส้นทาง, หน้าที่ที่อ่านได้, หน้าที่ที่แก้ได้] เรียงจากเจาะจงไปกว้าง · อ่านไม่ระบุ = เท่ากับแก้ · P = ข้อมูลส่วนบุคคล (viewer ไม่เห็น และบันทึกทุกครั้งที่เปิดดู) */
 const R = (paths, write, { read = write, personal = false } = {}) => paths.map((p) => ({ p, write, read, personal }));
 const RULES = [
+  ...R(['/admin/inspections'], ['market'], { personal: true }),
   ...R(['/admin/urgent-sales'], ['finance'], { personal: true }),
   // บัญชีผู้ดูแล
   ...R(['/auth/admin/me', '/auth/admin/password'], ANY),
