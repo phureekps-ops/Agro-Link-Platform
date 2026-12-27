@@ -5,6 +5,7 @@
  *   search       งานที่เปิดรับทั้งหมด → ใช้ได้ (เรียงตามกำไรเพิ่ม) และตัดออก (พร้อมเหตุผล แม้ราคาสูงกว่า)
  * ระยะรถเปล่าและต้นทุนเป็นค่าประมาณ — ระบุไว้ในผลทุกครั้ง
  */
+const IR = require('./insuredReturn');
 const FB = require('./fleetBooking');
 const FP = require('./freightPricing');
 const RD = require('./roadDistance');
@@ -65,7 +66,7 @@ async function readInput(c, org, b) {
     list.push({ kind, label: str(d.label).slice(0, 120) || (bp ? bp.name : KIND_TH[kind]), lat: q.lat, lng: q.lng, at: when });
   }
   let trailer = null; if (b.trailer_id) { trailer = await RG.lockEquipment(c, b.trailer_id); if (trailer.org_id !== org || trailer.kind !== 'trailer') throw httpErr(404, 'equipment_not_found'); }
-  return { vehicle: v, free, max, days, trailer, deadlines: list.sort((a, z) => a.at - z.at) };
+  return { passing: b, vehicle: v, free, max, days, trailer, deadlines: list.sort((a, z) => a.at - z.at) };
 }
 const JOBS = `SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to_char(j.pickup_time_from, 'HH24:MI') AS time_from, to_char(j.pickup_time_to, 'HH24:MI') AS time_to, ${DP.RIG.replaceAll('transport_job.job_id', 'j.job_id')} FROM procurement.transport_job j`;
 /** ประเมินหนึ่งงานกับรถ — f = ผล DP.facts ของรถ (ใช้เงื่อนไขเดียวกับการจัดสรรงาน) */
@@ -73,11 +74,12 @@ async function assess(c, org, x, j, ctx) {
   const from = FB.bkk(j.pickup_day, j.time_from || '08:00'); const to = j.time_to ? FB.bkk(j.pickup_day, j.time_to) : new Date(from.getTime() + 2 * HOUR); const w = ctx.border.get(j.job_id) || null; const rig = ctx.rig.get(j.job_id) || null;
   if (!ctx.truckTier) ctx.truckTier = (await c.query('SELECT logistics.truck_tier($1) AS t', [x.vehicle.carrier_vehicle_id])).rows[0].t;   // ค่าบริหารตามแบบของรถคันนี้
   const fee = await FP.feeOfJob(c, j, Number(j.system_price), org, ctx.truckTier);
-  const p = plan({ free: x.free, deadlines: x.deadlines, booked: ctx.booked, maxDetour: x.max, cost: ctx.cost, load: ctx.cfg.load_minutes, unload: ctx.cfg.unload_minutes, swap: Boolean(x.trailer && rig && rig.trailer_by === 'requester'),
+  const p = plan({ free: x.free, deadlines: x.deadlines, booked: ctx.booked, maxDetour: IR.read(j) ? null : x.max, cost: ctx.cost, load: ctx.cfg.load_minutes, unload: ctx.cfg.unload_minutes, swap: Boolean(x.trailer && rig && rig.trailer_by === 'requester'),
     job: { origin: { lat: Number(j.origin_lat), lng: Number(j.origin_lng) }, dest: { lat: Number(j.dest_lat), lng: Number(j.dest_lng) }, km: Number(j.distance_km), min: Number(j.duration_min) || 0, from, to, release_at: w && w.direction === 'import' && w.release_status !== 'released' && w.expected_at ? new Date(w.expected_at) : null, cutoff_at: w && w.cutoff_at ? new Date(w.cutoff_at) : null, price: Number(j.system_price), fee: Number(fee.fee_amount) } });
   const block = DP.blocked(j, {}, { ...ctx.facts, busy: false, permit_ok: !w || w.scope !== 'cross' || ctx.permits.includes(w.border_id) }); if (block) p.why.unshift({ code: block });
   if (w && w.direction === 'import' && w.release_status === 'held') p.why.push({ code: 'held_at_border', label: w.name });
   if (x.trailer && rig && rig.trailer_by === 'carrier') { const m = RG.misfit({ ...j, plan_end_at: p.finish_at }, { container_size: rig.container_size, reefer: rig.reefer, uses_container: rig.uses_container }, { tractor: x.vehicle, trailer: x.trailer, container: rig.uses_container ? { size: rig.container_size, tare_tons: 0, is_reefer: true } : null }); if (m.length) p.why.push({ code: 'rig_incompatible', label: m.map((k) => k.detail).join(' · ') }); }
+  if (IR.read(j) && !IR.fits(x.passing,j,x.vehicle,p,RD.estimate)) p.why.push({code:'route_mismatch'});
   p.ok = !p.why.length; return { p, from, fee };
 }
 async function context(c, org, x, jobs) {
@@ -88,14 +90,35 @@ async function context(c, org, x, jobs) {
 }
 async function search(c, org, b) {
   const x = await readInput(c, org, b); const last = FB.ymd(new Date(x.free.at.getTime() + x.days * 864e5));
-  const jobs = (await c.query(`${JOBS} WHERE j.status = 'open' AND (j.contract_id IS NULL OR EXISTS (SELECT 1 FROM logistics.rate_contract r WHERE r.contract_id = j.contract_id AND r.carrier_org_id = $1)) AND j.pickup_date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1) AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now()) ORDER BY j.pickup_date, j.created_at LIMIT 200`, [org, FB.ymd(x.free.at), last])).rows;
+  const jobs = (await c.query(`${JOBS} WHERE j.status = 'open' AND
+    (CASE WHEN $4::boolean THEN j.quote->'insuredReturn'->>'status'='verified' AND j.pricing_mode='bidding'
+      AND j.requester_org_id IS DISTINCT FROM $1 AND j.quote->'insuredReturn'->>'insurer' <> $1::uuid::text
+      ELSE NOT (j.quote ? 'insuredReturn') END)
+    AND (j.contract_id IS NULL OR EXISTS (SELECT 1 FROM logistics.rate_contract r WHERE r.contract_id = j.contract_id AND r.carrier_org_id = $1)) AND j.pickup_date BETWEEN $2::date AND $3::date AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1) AND (j.pricing_mode = 'fixed' OR j.bid_closes_at IS NULL OR j.bid_closes_at > now()) ORDER BY j.pickup_date, j.created_at LIMIT 200`, [org, FB.ymd(x.free.at), last, Boolean(b.trip_mode)])).rows;
   const ctx = await context(c, org, x, jobs); const out = [];
   for (const j of jobs) {
     const { p } = await assess(c, org, x, j, ctx); // eslint-disable-line no-await-in-loop
-    out.push({ job_id: j.job_id, job_no: j.job_no, cargo_desc: j.cargo_desc, weight_tons: Number(j.weight_tons), origin_province: j.origin_province, dest_province: j.dest_province, pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, pricing_mode: j.pricing_mode, border: BD.board(ctx.border.get(j.job_id)), rig: RG.board(ctx.rig.get(j.job_id)), multi: MS.board(ctx.multi.get(j.job_id)), ...p });
+    out.push({ insured: Boolean(IR.read(j)), job_id: j.job_id, job_no: j.job_no, cargo_desc: j.cargo_desc, weight_tons: Number(j.weight_tons), origin_province: j.origin_province, dest_province: j.dest_province, pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, pricing_mode: j.pricing_mode, border: BD.board(ctx.border.get(j.job_id)), rig: RG.board(ctx.rig.get(j.job_id)), multi: MS.board(ctx.multi.get(j.job_id)), ...p });
+  }
+  if (b.trip_mode && jobs.length) {
+    const bids=await c.query("SELECT job_id,price FROM procurement.transport_job_bid WHERE carrier_org_id=$1 AND job_id=ANY($2::uuid[]) AND status='active'",[org,jobs.map(j=>j.job_id)]);
+    const mine=new Map(bids.rows.map(r=>[r.job_id,Number(r.price)]));
+    for (const row of out) row.bid_price=mine.get(row.job_id)||null;
+  }
+  const active=[];
+  if (b.trip_mode) {
+    // Keep withdrawal available when a carrier has moved past an open offer.
+    const mine=await c.query(`SELECT j.job_id,j.job_no,j.quote,j.status,b.note,b.price
+      FROM procurement.transport_job_bid b JOIN procurement.transport_job j ON j.job_id=b.job_id
+      WHERE b.carrier_org_id=$1 AND b.status IN ('active','awarded') AND j.quote ? 'insuredReturn'
+        AND j.status IN ('open','assigned') ORDER BY b.updated_at DESC LIMIT 100`,[org]);
+    for(const r of mine.rows){
+      const offer=IR.offer(r,r);
+      if (r.status==='assigned' || offer) active.push({job_id:r.job_id,job_no:r.job_no,price:Number(r.price),status:r.status,expires:offer?.expires});
+    }
   }
   const sum = (a, z) => z.gain - a.gain || a.finish_at - z.finish_at; const next = x.deadlines[0] || null; const run = next ? RD.estimate(x.free, next) : null;
-  return { now: new Date(), vehicle: { license_plate: x.vehicle.license_plate, body_type: x.vehicle.body_type }, free_at: x.free.at, deadlines: x.deadlines.map((d) => ({ ...d, kind_th: KIND_TH[d.kind] })), empty: { km: run ? run.distance_km : 0, cost: run ? r2(run.distance_km * ctx.cost.cost_per_km) : 0, to: next && next.label }, cost: ctx.cost, estimated: ['ระยะรถเปล่า', 'เวลาเดินทาง', 'ต้นทุน'], fit: out.filter((j) => j.ok).sort(sum), rejected: out.filter((j) => !j.ok).sort((a, z) => z.revenue - a.revenue) };
+  return { active, passing: Boolean(b.trip_mode), now: new Date(), vehicle: { license_plate: x.vehicle.license_plate, body_type: x.vehicle.body_type }, free_at: x.free.at, deadlines: x.deadlines.map((d) => ({ ...d, kind_th: KIND_TH[d.kind] })), empty: { km: run ? run.distance_km : 0, cost: run ? r2(run.distance_km * ctx.cost.cost_per_km) : 0, to: next && next.label }, cost: ctx.cost, estimated: ['ระยะรถเปล่า', 'เวลาเดินทาง', 'ต้นทุน'], fit: out.filter((j) => j.ok).sort(sum), rejected: out.filter((j) => !j.ok).sort((a, z) => z.revenue - a.revenue) };
 }
 /** ตรวจซ้ำก่อนรับงาน (งานล็อกแล้ว) → ช่วงเวลาใช้รถ · แผนที่พลาดนัดถูกปฏิเสธแม้กำไรสูง */
 async function verify(c, org, b, jobId) {

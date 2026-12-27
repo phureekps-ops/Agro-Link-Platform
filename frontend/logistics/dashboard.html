@@ -104,7 +104,7 @@
           <button type="button" class="logistics-nav-item" data-page="rfq">📢 ประกาศงานขนส่ง / เสนอราคา</button>
           <button type="button" class="logistics-nav-item" data-page="gb-transport">📦 ประมูลรวมออเดอร์ (เสนอค่าขนส่ง) <span id="gbTransportBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
           <button type="button" class="logistics-nav-item" data-page="transport-jobs">🚚 งานเรียกรถ (Transport Network) <span id="tnJobsBadge" class="badge status-active" style="display:none; margin-left:4px;"></span></button>
-          <button type="button" class="logistics-nav-item" data-page="backhaul">↩️ หางานเที่ยวกลับ</button>
+          <button type="button" class="logistics-nav-item" data-page="backhaul">↩️ รถผ่านทาง / เที่ยวกลับ</button>
           <button type="button" class="logistics-nav-item" data-page="empty-legs">🔄 รถเที่ยวเปล่า</button>
         </div>
         <div class="logistics-nav-group">
@@ -473,7 +473,7 @@
       </div>
 
       <div class="logistics-page" data-page-content="backhaul" style="display:none;">
-        <div class="section-title">↩️ หางานเที่ยวกลับ</div>
+        <div class="section-title">↩️ รถผ่านทาง / หางานเที่ยวกลับ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">บอกว่ารถจะว่างที่ไหนเมื่อไร ระบบเทียบการวิ่งเปล่ากับการแวะรับงาน หักค่าวิ่งเพิ่ม ค่ารอ และค่าเปลี่ยนอุปกรณ์ · งานที่ทำให้พลาดนัดด่าน กำหนดคืนตู้ หรืองานถัดไป ถูกตัดออกแม้ราคาสูงกว่า</p>
         <div id="backhaulPage"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
@@ -581,7 +581,7 @@
     }());
   </script>
   <script src="js/transport-jobs.js"></script>
-  <script src="js/backhaul.js"></script>
+  <script src="js/backhaul.js?v=insured1"></script>
   <script>
     // การเงินขนส่ง (ช่วง 9)
     (function () {
