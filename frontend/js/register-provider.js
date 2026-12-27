@@ -419,7 +419,8 @@ copyClaimBtn.addEventListener("click", async () => {
 
 if(consumerFlow){
   document.title='AgroLink — สมัครสมาชิกทั่วไป';
-  document.querySelector('.login-sub').textContent='สมัครสมาชิกทั่วไปในนามบุคคลธรรมดา ใช้บัญชีผู้ซื้อ (M04) เพื่อซื้อสินค้าและเรียกรถรับ–ส่งของเมื่อผ่านการตรวจสอบ';
+  document.querySelector('.login-brand h1').textContent='สมัครสมาชิกทั่วไป';
+  document.querySelector('.login-sub').textContent='เมื่อผ่านการตรวจสอบแล้ว คุณสามารถซื้อสินค้าและเรียกรถรับ–ส่งของได้';
   orgTypeSelect.closest('.field').hidden=true;
   ORG_TYPE_LABEL.Buyer='สมาชิกทั่วไป';
   document.querySelector('[for="orgNameInput"]').textContent='ชื่อและนามสกุล';

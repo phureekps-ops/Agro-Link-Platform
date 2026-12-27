@@ -75,7 +75,7 @@
       location.replace("/register-provider.html?type=Buyer&consumer=1&" + p);
       return;
     }
-    view.innerHTML = '<div class="sec-h">ท่านสมัครในฐานะใด</div><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register-provider.html?type=Buyer&amp;consumer=1&amp;' + p + '"><b>สมาชิกทั่วไป (บุคคลธรรมดา)</b><small>ซื้อสินค้าปลีกและเรียกใช้บริการรับ–ส่งของ</small></a><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register.html?' + p + '"><b>เกษตรกร</b><small>ใช้ชื่อ เบอร์โทร และเลขบัตรประชาชน</small></a>' +
+    view.innerHTML = '<div class="sec-h">ท่านสมัครในฐานะใด</div><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register-provider.html?type=Buyer&amp;consumer=1&amp;' + p + '"><b>สมาชิกทั่วไป</b><small>ซื้อสินค้าปลีกและเรียกใช้บริการรับ–ส่งของ</small></a><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register.html?' + p + '"><b>เกษตรกร</b><small>ใช้ชื่อ เบอร์โทร และเลขบัตรประชาชน</small></a>' +
       '<a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register-provider.html?' + p + '"><b>องค์กร ร้านค้า สหกรณ์ หรือผู้ให้บริการ</b><small>ใช้ชื่อกิจการและเลขประจำตัวผู้เสียภาษี</small></a>';
   }
 
@@ -139,7 +139,7 @@
       var t = type(); var keep = chosen("data-biz"); $("nameL").textContent = t === "individual" ? "ชื่อ-นามสกุล" : "ชื่อนิติบุคคลหรือสหกรณ์"; $("contactF").hidden = t === "individual";
       if(!$('biz').children.length && t==='individual' && new URLSearchParams(location.search).get('consumer')==='1')keep.push('M04');
       $("biz").innerHTML = opt.businesses.filter(function (b) { return b.who.indexOf(t) >= 0; }).map(function (b) {
-        return '<label class="su-opt"><input type="checkbox" data-biz="' + b.code + '"' + (keep.indexOf(b.code) >= 0 ? " checked" : "") + "><span>" + esc(b.code==='M04' && t==='individual'?'สมาชิกทั่วไป · ผู้ซื้อสินค้าและผู้ใช้บริการ':b.th) + (b.contact ? "<small>ทีมงานติดต่อกลับเพื่อเปิดบริการ</small>" : "") + "</span></label>";
+        return '<label class="su-opt"><input type="checkbox" data-biz="' + b.code + '"' + (keep.indexOf(b.code) >= 0 ? " checked" : "") + "><span>" + esc(b.code==='M04' && t==='individual'?'สมาชิกทั่วไป':b.th) + (b.contact ? "<small>ทีมงานติดต่อกลับเพื่อเปิดบริการ</small>" : "") + "</span></label>";
       }).join(""); drawInterests();
     }
     function drawInterests() {
