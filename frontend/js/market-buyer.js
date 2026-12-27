@@ -8,6 +8,17 @@
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ใช้ต่อได้โดยไม่จำค่า */ } return null; };
   const have = ACCOUNTS.filter(([k]) => sess(k)); const want = new URLSearchParams(window.location.search).get("as"); const last = store("agrolink_market_as");
   let acc = have.find(([k]) => k === `agrolink_${want}_session`) || have.find(([k]) => k === last) || have[0]; let me = null; let seq = 0;
+  const fromStore=want==="inputsupplier" && new URLSearchParams(location.search).get("from")==="store";
+  if(fromStore)acc=have.find(([k])=>k==="agrolink_inputsupplier_session");
+  const initialStoreToken=fromStore&&acc?sess(acc[0]).access_token:null;
+  function accessToken(){
+    const current=acc&&sess(acc[0])?.access_token;
+    if(!current||(fromStore&&initialStoreToken!==current)){
+      login("บัญชีร้านเปลี่ยนแล้ว กรุณาเปิดตลาดใหม่จากหน้าร้าน");
+      throw new Error("session");
+    }
+    return current;
+  }
   const WHY = { unavailable: "ตอนนี้ซื้อไม่ได้", no_install: "ร้านไม่รับติดตั้งสินค้านี้แล้ว เอาบริการติดตั้งออก", out_of_stock: "ของหมด", no_price: "ยังไม่มีราคา", below_min: "น้อยกว่าขั้นต่ำ", above_max: "เกินจำนวนต่อครั้ง", bad_step: "จำนวนไม่ลงตัว", not_enough: "ของไม่พอ", own_product: "เป็นสินค้าของร้านคุณเอง", no_permit: "จุดบริการนี้ยังขายไม่ได้" };
   const PLACE = { address: "ที่อยู่", province: "จังหวัด", lat: "ตำแหน่งบนแผนที่", contact_name: "ชื่อผู้รับ", contact_phone: "เบอร์ผู้รับ", note: "หมายเหตุ" };
   const ERR = { quote_expired: "ราคานี้หมดเวลาแล้ว ขอราคาใหม่จากตะกร้า", product_not_found: "ไม่พบสินค้านี้ หรือร้านหยุดขายแล้ว", quote_not_found: "ไม่พบใบเสนอราคา", too_many_waiting: "มีคำสั่งซื้อที่รอร้านตอบมากเกินไป รอให้ร้านตอบก่อน", buyer_account_required: "บัญชีพนักงานสั่งซื้อไม่ได้ ใช้บัญชีขององค์กร", kyb_not_verified: "องค์กรนี้ยังไม่ผ่านการยืนยันตัวตน จึงยังสั่งซื้อไม่ได้", account_not_active: "บัญชีนี้ถูกระงับ", tail_not_found: "ตู้นี้ปิดรับแล้วหรือไม่มีอยู่" };
@@ -19,7 +30,7 @@
   }
   const toast = (m, bad) => { toastEl.textContent = m; toastEl.className = `toast show${bad ? " error" : ""}`; clearTimeout(toast.t); toast.t = setTimeout(() => { toastEl.className = "toast"; }, bad ? 6000 : 3000); };
   async function api(method, path, body, blob, base = "/market") {
-    const r = await fetch(`${API_BASE}${base}${path}`, { method, headers: { Authorization: `Bearer ${sess(acc[0]).access_token}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); if (r.status === 401) { login("หมดเวลาเข้าสู่ระบบ เข้าใหม่อีกครั้ง"); throw new Error("session"); }
+    const r = await fetch(`${API_BASE}${base}${path}`, { method, headers: { Authorization: `Bearer ${accessToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); if (r.status === 401) { login("หมดเวลาเข้าสู่ระบบ เข้าใหม่อีกครั้ง"); throw new Error("session"); }
     if (blob && r.ok) return r.blob(); const b = await r.json().catch(() => null); if (!r.ok) throw Object.assign(new Error((b && b.error) || "failed"), { body: b || {}, status: r.status }); return b;
   }
   function login(text) { tabs.innerHTML = ""; main.innerHTML = `<div class="panel mk-p"><h3>${text}</h3><p>เกษตรกรและองค์กรที่ยืนยันตัวตนแล้วสั่งซื้อได้ ราคาที่เห็นเป็นราคาตามสิทธิ์ของบัญชี</p><div class="mk-acts"><a class="btn btn-primary btn-sm" href="farmer-login.html">เกษตรกร</a><a class="btn btn-ghost btn-sm" href="login.html">สหกรณ์และองค์กร</a></div></div>`; }
@@ -139,9 +150,9 @@
     const my = ++seq; main.innerHTML = '<div class="loading-line">กำลังโหลด…</div>'; const r = await run(null, () => api("GET", `/orders?tab=${ot}`)); if (my !== seq || tab !== "orders") return; if (!r.orders) { main.innerHTML = `<div class="empty-state">${esc(errText(r))}</div>`; return; }
     main.innerHTML = `<div class="mk-tabs">${[["all", "ทั้งหมด"], ["todo", "รอคุณทำ"], ["open", "กำลังดำเนินการ"], ["done", "จบแล้ว"]].map(([k, t]) => `<button type="button" class="mk-tab${k === ot ? " on" : ""}" data-ot="${k}">${t}</button>`).join("")}</div>${r.orders.map((o) => O.card(o, "buyer")).join("") || '<div class="empty-state">ไม่มีคำสั่งซื้อ</div>'}${r.total > r.size ? `<div class="mk-sub">แสดง ${r.size} รายการล่าสุดจาก ${num(r.total)}</div>` : ""}`;
   }
-  const box = document.createElement("div"); const detail = O.mount(box, { side: "buyer", api: (m, p, b) => api(m, `/orders${p}`, b), upload: O.uploader(API_BASE, () => sess(acc[0]).access_token, () => me.buyer.name), file: (o, id) => api("GET", `/orders/${o}/files/${id}`, null, true), toast, back: () => go("#orders"), onChange: () => refresh() });
-  const wbox = document.createElement("div"); const water = window.AgroLinkMarketWater.mount(wbox, { side: "buyer", api, toast, go, change: () => refresh(), upload: O.uploader(API_BASE, () => sess(acc[0]).access_token, () => me.buyer.name), place: { form: () => { place = place || me.last_deliver_to || {}; return placeForm(); }, read: () => keepPlace(), get: () => place, bind: () => bindPin() } });
-  const rbox = document.createElement("div"); const rfq = window.AgroLinkMarketRfq.mount(rbox, { api, toast, go, change: () => refresh(), categories: () => me.categories, upload: O.uploader(API_BASE, () => sess(acc[0]).access_token, () => me.buyer.name), place: { form: (access) => placeForm(access), read: () => keepPlace(), get: () => place || me.last_deliver_to, set: (v) => { place = { ...v }; }, bind: () => bindPin() } });
+  const box = document.createElement("div"); const detail = O.mount(box, { side: "buyer", api: (m, p, b) => api(m, `/orders${p}`, b), upload: O.uploader(API_BASE, accessToken, () => me.buyer.name), file: (o, id) => api("GET", `/orders/${o}/files/${id}`, null, true), toast, back: () => go("#orders"), onChange: () => refresh() });
+  const wbox = document.createElement("div"); const water = window.AgroLinkMarketWater.mount(wbox, { side: "buyer", api, toast, go, change: () => refresh(), upload: O.uploader(API_BASE, accessToken, () => me.buyer.name), place: { form: () => { place = place || me.last_deliver_to || {}; return placeForm(); }, read: () => keepPlace(), get: () => place, bind: () => bindPin() } });
+  const rbox = document.createElement("div"); const rfq = window.AgroLinkMarketRfq.mount(rbox, { api, toast, go, change: () => refresh(), categories: () => me.categories, upload: O.uploader(API_BASE, accessToken, () => me.buyer.name), place: { form: (access) => placeForm(access), read: () => keepPlace(), get: () => place || me.last_deliver_to, set: (v) => { place = { ...v }; }, bind: () => bindPin() } });
   const lbox = document.createElement("div"); const buyList = window.AgroLinkMarketList.mount(lbox, { api, net: (m, p, b) => api(m, p, b, false, ""), toast, go, change: () => refresh(), open: () => me.lists_open, ai: () => me, categories: () => me.categories, place: { form: (access) => { place = place || {}; return placeForm(access); }, read: () => keepPlace(), get: () => place || me.last_deliver_to, set: (v) => { place = { ...v }; }, bind: () => bindPin() } });
   const ubox = document.createElement("div"); const unitPage = window.AgroLinkMarketService.mount(ubox, { api, go });
   const refresh = async () => { try { me = await api("GET", "/status"); drawTabs(); } catch (e) { /* ตัวเลขบนเมนูเท่านั้น */ } };
@@ -185,8 +196,11 @@
   });
   window.addEventListener("hashchange", () => { if (me) route(); });
   (async () => {
-    if (!acc) { login("เข้าสู่ระบบเพื่อซื้อสินค้า"); return; } document.getElementById("mbBack").href = acc[2]; if (want) store("agrolink_market_as", acc[0]);
-    try { me = await api("GET", "/status"); document.getElementById("mbWho").innerHTML = have.length > 1 ? `<select id="mbAs" aria-label="ซื้อในนาม" style="max-width:190px;">${have.map(([k, t]) => `<option value="${k}"${k === acc[0] ? " selected" : ""}>${t}${k === acc[0] ? ` — ${esc(me.buyer.name)}` : ""}</option>`).join("")}</select>` : esc(me.buyer.name); await route(); } catch (e) { if (e.message !== "session") main.innerHTML = `<div class="empty-state">${esc(errText(e))}</div>`; }
+    if(fromStore&&!acc){location.replace("inputsupplier/index.html");return;}
+    if (!acc) { login("เข้าสู่ระบบเพื่อซื้อสินค้า"); return; } const back=document.getElementById("mbBack");
+    back.href=fromStore?"inputsupplier/market.html#stalls":acc[2];
+    if(fromStore)back.textContent="กลับไปขายสินค้า"; if (want && !fromStore) store("agrolink_market_as", acc[0]);
+    try { me = await api("GET", "/status"); document.getElementById("mbWho").innerHTML = !fromStore && have.length > 1 ? `<select id="mbAs" aria-label="ซื้อในนาม" style="max-width:190px;">${have.map(([k, t]) => `<option value="${k}"${k === acc[0] ? " selected" : ""}>${t}${k === acc[0] ? ` — ${esc(me.buyer.name)}` : ""}</option>`).join("")}</select>` : esc(me.buyer.name); await route(); } catch (e) { if (e.message !== "session") main.innerHTML = `<div class="empty-state">${esc(errText(e))}</div>`; }
   })();
 }());
 

@@ -31,7 +31,7 @@ router.get('/landing', AC.route((req) => AC.db(req, async (c) => {
 /** ภาพรวมตลาดของจังหวัดที่ดูแล: จำนวนตู้ ของตามชนิด ลาน และรถพร้อม — ไม่มีราคา ชื่อร้าน หรือชื่อผู้ซื้อ */
 router.get('/wholesale-stalls', requireAuth, requireOrganizationOrStaff, AC.route((req) => AC.db(req, async (c) => {
   const { t } = await AC.scope(c, req, 'view');
-  const rows = (await c.query(`SELECT b.name,w.market_name,w.building,w.stall_no,
+  const rows = (await c.query(`SELECT b.name,w.market_name,w.building,w.stall_no,w.trade_mode,w.product_group,w.district_code,
     to_char(b.open_from,'HH24:MI') AS opens,to_char(b.open_to,'HH24:MI') AS closes
     FROM provincial.wholesale_stall w JOIN market.branch b USING(branch_id)
     WHERE b.province_code=$1 AND b.kind='shop' AND b.status='active' AND w.listed

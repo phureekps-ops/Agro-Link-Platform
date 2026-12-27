@@ -59,26 +59,41 @@ router.setupStalls = async (pool) => {
   try {
     await txn(c, async () => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('provincial.wholesale_stall'))");
-      if ((await c.query("SELECT to_regclass('provincial.wholesale_stall') AS present")).rows[0].present) return;
-      await c.query(`CREATE TABLE provincial.wholesale_stall (
-        branch_id uuid PRIMARY KEY REFERENCES market.branch(branch_id) ON DELETE CASCADE,
-        market_name varchar(100) NOT NULL, building varchar(80) NOT NULL, stall_no varchar(50) NOT NULL,
-        street varchar(500) NOT NULL, listed boolean NOT NULL DEFAULT false
-      )`);
-      await c.query('GRANT SELECT,INSERT,UPDATE,DELETE ON provincial.wholesale_stall TO agrolink_app');
+      if (!(await c.query("SELECT to_regclass('provincial.wholesale_stall') AS present")).rows[0].present) {
+        await c.query(`CREATE TABLE provincial.wholesale_stall (
+          branch_id uuid PRIMARY KEY REFERENCES market.branch(branch_id) ON DELETE CASCADE,
+          market_name varchar(100) NOT NULL, building varchar(80) NOT NULL, stall_no varchar(50) NOT NULL,
+          street varchar(500) NOT NULL, listed boolean NOT NULL DEFAULT false
+        )`);
+        await c.query('GRANT SELECT,INSERT,UPDATE,DELETE ON provincial.wholesale_stall TO agrolink_app');
+      }
+      if (!(await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema='provincial' AND table_name='wholesale_stall' AND column_name='trade_mode'")).rowCount) {
+        await c.query("SET LOCAL lock_timeout='5s'");
+        await c.query(`ALTER TABLE provincial.wholesale_stall
+          ADD COLUMN trade_mode text NOT NULL DEFAULT 'ค้าส่ง' CHECK(trade_mode IN ('ค้าส่ง','ค้าปลีก','ค้าส่งและค้าปลีก')),
+          ADD COLUMN product_group text NOT NULL DEFAULT 'อื่น ๆ',
+          ADD COLUMN district_code varchar(12)`);
+      }
     });
   } finally { c.release(); }
 };
 function stallDetails(body) {
   if (!body.stall) return null;
   const s = body.stall;
-  const market = text(s.market_name,'market_name',2,100);
-  const building = str(s.building);
+  const isShop = s.location_kind === 'shop';
+  const market = isShop ? '' : text(s.market_name,'market_name',2,100);
+  const mode = s.trade_mode;
+  const group = s.product_group;
+  const district = str(s.district_code);
+  if (!['ค้าส่ง','ค้าปลีก','ค้าส่งและค้าปลีก'].includes(mode)) bad('trade_mode');
+  if (!['อาหารทะเล','ผักและผลไม้','เนื้อสัตว์','ข้าวสาร','ของชำ','อื่น ๆ'].includes(group)) bad('product_group');
+  if (!/^TH-[0-9]{2}-[0-9]{2}$/.test(district) || district.slice(0,5)!==body.province_code) bad('district_code');
+  const building = isShop ? '' : str(s.building);
   if (building.length > 80) bad('building');
-  const no = text(s.stall_no,'stall_no',1,50);
+  const no = isShop ? '' : text(s.stall_no,'stall_no',1,50);
   const street = text(body.address,'address',2,500);
-  return { market, building, no, street, listed: s.listed === true,
-    address: [market, building, 'แผง ' + no, street].filter(Boolean).join(' · ') };
+  return { market, building, no, street, mode, group, district, listed: s.listed === true,
+    address: [market, building, no && 'แผง ' + no, street].filter(Boolean).join(' · ') };
 }
 async function saveStall(c, id, s, input) {
   if (input === undefined) {
@@ -89,10 +104,11 @@ async function saveStall(c, id, s, input) {
     await c.query('DELETE FROM provincial.wholesale_stall WHERE branch_id=$1',[id]);
     return;
   }
-  await c.query(`INSERT INTO provincial.wholesale_stall(branch_id,market_name,building,stall_no,street,listed)
-    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(branch_id) DO UPDATE SET market_name=excluded.market_name,
-    building=excluded.building,stall_no=excluded.stall_no,street=excluded.street,listed=excluded.listed`,
-    [id,s.market,s.building,s.no,s.street,s.listed]);
+  await c.query(`INSERT INTO provincial.wholesale_stall(branch_id,market_name,building,stall_no,street,listed,trade_mode,product_group,district_code)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(branch_id) DO UPDATE SET market_name=excluded.market_name,
+    building=excluded.building,stall_no=excluded.stall_no,street=excluded.street,listed=excluded.listed,
+    trade_mode=excluded.trade_mode,product_group=excluded.product_group,district_code=excluded.district_code`,
+    [id,s.market,s.building,s.no,s.street,s.listed,s.mode,s.group,s.district]);
 }
 const BRANCH_COLS = `b.branch_id, b.branch_code, b.name, b.address, b.province_code, b.lat, b.lng, b.contact_name, b.contact_phone, b.service_provinces, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to,
   to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.status, b.pay_when, b.version`;
@@ -116,7 +132,7 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
    
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },

@@ -107,12 +107,13 @@ async function wholesaleStalls(t) {
   const { rows } = await AgroLinkAgentAPI.get('/agent/wholesale-stalls?province='+encodeURIComponent(t.province_code));
   if(tab!=='stalls'||province!==t.province_code)return;
   const url=new URL('../inputsupplier/market.html#stalls',location.href).href;
-  content.innerHTML=`<section class="panel"><h2>ร้านค้าและแผงค้าส่งประจำ · ${esc(t.province_name_th)}</h2>
+  content.innerHTML=`<section class="panel"><h2>ร้านค้าและแผงค้าส่ง/ค้าปลีก · ${esc(t.province_name_th)}</h2>
     <p>เจ้าของแผงใช้บัญชีผู้ขายเพื่อลงทะเบียนร้าน จัดการสินค้า ราคา สต๊อก และคำสั่งซื้อเอง ทีมจังหวัดดูได้เฉพาะร้านที่เปิดทำการและยินยอมให้แสดงในจังหวัดนี้</p>
     <div class="action-row"><a class="btn btn-primary btn-sm" href="${esc(url)}" target="_blank" rel="noopener">เปิดหน้าลงทะเบียนสำหรับผู้ขาย</a>
     <button type="button" class="btn btn-ghost btn-sm" id="copyStall">คัดลอกลิงก์เชิญร้านค้า</button></div>
     <p id="stallCopyResult" role="status" style="overflow-wrap:anywhere"></p>
-    <div class="field"><label for="stallSearch">ค้นหาร้าน ตลาด อาคาร หรือเลขแผง</label><input id="stallSearch" type="search" placeholder="เช่น ตลาดไท หรือ A12"></div></section>
+    <div class="field"><label for="tradeFilter">รูปแบบการขาย</label><select id="tradeFilter"><option value="">ทุกแบบ</option><option>ค้าส่ง</option><option>ค้าปลีก</option><option>ค้าส่งและค้าปลีก</option></select></div>
+    <div class="field"><label for="stallSearch">ค้นหาชื่อร้าน อำเภอ สินค้า ตลาด หรือเลขแผง</label><input id="stallSearch" type="search" placeholder="เช่น บรบือ อาหารทะเล หรือ A12"></div></section>
     <h3 id="stallTotal" aria-live="polite"></h3><div class="ld-grid" id="stallList"></div>`;
   const result=document.getElementById('stallCopyResult');
   document.getElementById('copyStall').onclick=async()=>{
@@ -121,11 +122,14 @@ async function wholesaleStalls(t) {
   const search=document.getElementById('stallSearch');
   function draw(){
     const q=search.value.trim().toLowerCase();
-    const list=rows.filter(r=>[r.name,r.market_name,r.building,r.stall_no].join(' ').toLowerCase().includes(q));
-    document.getElementById('stallTotal').textContent=list.length?num(list.length)+' แผง':q?'ไม่พบแผงที่ค้นหา':'ยังไม่มีร้านที่เปิดให้แสดงในจังหวัดนี้';
+    const mode=document.getElementById('tradeFilter').value;
+    const list=rows.filter(r=>(!mode||r.trade_mode===mode||r.trade_mode==='ค้าส่งและค้าปลีก')&&[r.name,r.market_name,r.building,r.stall_no,r.product_group,districtName(r.district_code)].join(' ').toLowerCase().includes(q));
+    document.getElementById('stallTotal').textContent=list.length?num(list.length)+' ร้าน':q||mode?'ไม่พบร้านที่ค้นหา':'ยังไม่มีร้านที่เปิดให้แสดงในจังหวัดนี้';
     document.getElementById('stallList').innerHTML=list.map(r=>`<article class="panel" style="overflow-wrap:anywhere"><strong>${esc(r.name)}</strong>
-      <p>${[r.market_name,r.building,'แผง '+r.stall_no].filter(Boolean).map(esc).join(' · ')}</p>
+      <p>${esc(r.trade_mode)} · ${esc(r.product_group)}</p>
+      <p>${[districtName(r.district_code),r.market_name,r.building,r.stall_no&&'แผง '+r.stall_no].filter(Boolean).map(esc).join(' · ')}</p>
       ${r.opens?`<small>เปิด ${esc(r.opens)}–${esc(r.closes)} น.</small>`:''}</article>`).join('');
   }
+  document.getElementById('tradeFilter').onchange=draw;
   search.oninput=draw;draw();
 }
