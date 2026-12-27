@@ -382,6 +382,9 @@ async function insertJob(c, me, p, source = null) {
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
   const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
+  const estimate = FP.transportFee({vehicle_class:vc,cargo_type:cargoType,returnTrip:Boolean(p.cover),
+    source_type:p.local?'local':'direct'}, q.freight_price);
+  if (estimate) Object.assign(q,{fee:estimate,fee_regular:null,provider_net:Math.round((q.freight_price-estimate.fee_amount)*100)/100});
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
     `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
@@ -621,7 +624,7 @@ async function award(c, j, carrierId, price, bidId, actor) {
   await c.query(
     `UPDATE procurement.transport_job SET status = 'assigned', carrier_org_id = $2, agreed_price = $3, awarded_bid_id = $4, fee_rule_id = $5,
             fee_percent = $6, fee_amount = $7, fee_base_amount = $8, truck_tier = $9, fee_quotes = $10, assigned_at = now(), updated_at = now() WHERE job_id = $1`,
-    [j.job_id, carrierId, price, bidId, fee.rule_id, fee.fee_percent, fee.fee_amount, fee.fee_base, both.tier, JSON.stringify({ regular: both.regular, general: both.general })],
+    [j.job_id, carrierId, price, bidId, fee.rule_id, fee.fee_percent, fee.fee_amount, fee.fee_base, both.tier, JSON.stringify({ regular: both.regular, general: both.general, ...both.alternatives })],
   );
   await event(c, j.job_id, 'assigned', actor, `ค่าขนส่ง ${price} บาท`);
 }
@@ -747,7 +750,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
       ...base(j), multi: MS.board(VO.get(j.job_id)), rig: RG.board(RO.get(j.job_id)), border: BD.board(GO.get(j.job_id)),
       requester_name: j.requester_org_name || firstName(j.requester_farmer_name),
       can_bid: mayBid, truck_tier: both.tier, fee_other: both.same ? null : both[both.tier === 'regular' ? 'general' : 'regular'],   // อัตราของรถอีกแบบ เมื่อต่างกัน
-      fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
+      fee_cage: both.alternatives?.cage || null, fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
       my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null, backup: j.backup || null,
     });
   }
@@ -788,7 +791,7 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
   await DP.tick(c);
   const rows = (await c.query(
     `SELECT ${JOB_COLS}, f.offer_id, f.tier, f.price AS offer_price, f.reason, f.status AS offer_status, f.offered_at, f.expires_at, f.responded_at, f.decline_reason, f.driver_id AS default_driver_id, f.reservation_id, bk.after_pickup AS bk_after, bk.handover AS bk_handover, bk.backup_id AS bk_id,
-            v.license_plate AS offer_plate, logistics.truck_tier(f.carrier_vehicle_id) AS offer_truck_tier, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
+            v.body_type AS offer_body, v.license_plate AS offer_plate, logistics.truck_tier(f.carrier_vehicle_id) AS offer_truck_tier, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
        FROM logistics.dispatch_offer f JOIN ${JOB_FROM.replace('procurement.transport_job j', 'procurement.transport_job j ON j.job_id = f.job_id')}
        JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN logistics.dispatch_run r ON r.job_id = f.job_id
        LEFT JOIN logistics.backup_request bk ON bk.backup_id = f.backup_id
@@ -797,7 +800,7 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
   const out = []; const V = await MS.view(c, [...new Set(rows.map((x) => x.job_id))]); const R = await RG.view(c, [...new Set(rows.map((x) => x.job_id))]); const G = await BD.view(c, [...new Set(rows.map((x) => x.job_id))]);
   for (const x of rows) {
     // eslint-disable-next-line no-await-in-loop
-    const fee = await FP.feeOfJob(c, x, Number(x.offer_price), me, x.offer_truck_tier);
+    const fee = await FP.feeOfJob(c, x, Number(x.offer_price), me, x.offer_truck_tier, x.offer_body);
     const b = base(x);
     out.push({
       offer_id: x.offer_id, tier: x.tier, tier_th: DP.TIER_TH[x.tier], reason: x.reason, status: x.offer_status, offered_at: x.offered_at, expires_at: x.expires_at, responded_at: x.responded_at, decline_reason: x.decline_reason,
@@ -944,8 +947,11 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
   // ค่าบริหารตามรถที่วิ่งจริง: ใช้อัตราที่ล็อกไว้ตอนได้งาน · รับสินค้าแล้วไม่เปลี่ยน
   const fx = (await c.query(
     `UPDATE procurement.transport_job t SET truck_tier = z.tier, fee_rule_id = (z.q->>'rule_id')::uuid, fee_percent = (z.q->>'fee_percent')::numeric, fee_amount = (z.q->>'fee_amount')::numeric, fee_base_amount = (z.q->>'fee_base')::numeric
-       FROM (SELECT job_id, x.tier, fee_quotes->x.tier AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
-      WHERE t.job_id = z.job_id AND t.status = 'assigned' AND z.q IS NOT NULL AND t.truck_tier IS DISTINCT FROM z.tier RETURNING z.tier, z.was::float8 AS was, t.fee_percent::float8 AS now`, [j.job_id, vid],
+       FROM (SELECT job_id, x.tier, CASE WHEN $3::text='cage' AND fee_quotes ? 'cage' THEN fee_quotes->'cage'
+         ELSE fee_quotes->x.tier END AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
+      WHERE t.job_id = z.job_id AND t.status = 'assigned' AND z.q IS NOT NULL AND (t.truck_tier IS DISTINCT FROM z.tier
+        OR (t.fee_quotes ? 'cage' AND t.fee_percent IS DISTINCT FROM (z.q->>'fee_percent')::numeric))
+        RETURNING z.tier, z.was::float8 AS was, t.fee_percent::float8 AS now`, [j.job_id, vid, v.body_type || null],
   )).rows[0];
   if (fx && fx.was !== fx.now) await c.query(`INSERT INTO logistics.dispatch_log (job_id, action, detail, actor) VALUES ($1, 'fee_by_truck', $2, 'system')`, [j.job_id, JSON.stringify({ plate: v.license_plate, truck_tier: fx.tier, from: fx.was, to: fx.now })]);
   await rigged();   // หาง/ตู้ จองในธุรกรรมเดียวกัน — ชิ้นใดชน ทั้งชุดไม่ถูกจอง

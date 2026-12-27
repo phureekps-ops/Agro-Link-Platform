@@ -291,7 +291,8 @@ const card = (j, l) => ({ job_id: j.job_id, job_no: j.job_no, kind: l.kind, serv
   trip_km: Number(j.distance_km), trip_min: Math.round(Number(j.duration_min) || 0), origin: { district: Areas.districts[CODE_OF[j.origin_province]]?.[j.quote.pickup_district], province: j.origin_province, ...rough(j.origin_lat, j.origin_lng) }, destination: { province: j.dest_province, ...rough(j.dest_lat, j.dest_lng) }, requirements: j.requirements, payer: j.payer, payment_method: j.payment_method,
   wait_free_min: j.quote.wait_free_min, wait_per_15: j.quote.wait_per_15 });
 async function money(c, j, amount, org, vehicleId) {
-  const tier = (await c.query('SELECT logistics.truck_tier($1) AS t', [vehicleId])).rows[0].t; const f = await FP.feeOfJob(c, j, amount, org, tier); return { price: amount, fee_percent: f.fee_percent, fee_amount: f.fee_amount, net: Math.round((amount - f.fee_amount) * 100) / 100 };
+  const truck = (await c.query('SELECT logistics.truck_tier($1) AS t, body_type FROM logistics.carrier_vehicle WHERE carrier_vehicle_id=$1', [vehicleId])).rows[0];
+  const f = await FP.feeOfJob(c, j, amount, org, truck?.t, truck?.body_type); return { price: amount, fee_percent: f.fee_percent, fee_amount: f.fee_amount, net: Math.round((amount - f.fee_amount) * 100) / 100 };
 }
 async function driverView(c, org, driverId) {
   if (!(await ready(c))) return null; const s = await OD.setting(c);
