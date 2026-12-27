@@ -549,6 +549,8 @@ require('./lib/riceMasterPo').start();
 require('./lib/routePlan').start();
 // จัดสรรงานเรียกรถ: ข้อเสนอหมดเวลา → เลื่อนระดับ + แจ้งผู้ขนส่งทาง LINE/อีเมล ทุก 15 วินาที (grant_logistics_dispatch_lg4.sql)
 require('./lib/dispatch').startJob();
+require('./lib/pickupAreas').setup(require('./db/pool').pool)
+  .catch(e => console.error('[pickup-areas] setup failed:', e.message));
 require('./lib/onDemand').startJob();
 // คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
 require('./lib/partnerApi').start();

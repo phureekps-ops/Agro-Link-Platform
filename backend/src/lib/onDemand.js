@@ -130,10 +130,10 @@ async function presenceView(c, org, driverId) {
   if (!(await c.query('SELECT 1 FROM logistics.on_demand_province p JOIN identity.organization o ON o.region_code = p.province_code WHERE o.org_id = $1 AND p.enabled', [org])).rowCount) return null;
   const s = await setting(c);
   const vehicles = (await c.query(
-    `SELECT v.carrier_vehicle_id AS vehicle_id, v.license_plate, v.wheel_class, logistics.hire_block(v.carrier_vehicle_id, $2) AS block, h.services FROM logistics.carrier_vehicle v LEFT JOIN logistics.hire_check h ON h.carrier_vehicle_id = v.carrier_vehicle_id
+    `SELECT v.carrier_vehicle_id AS vehicle_id, v.license_plate, v.wheel_class, logistics.hire_block(v.carrier_vehicle_id, $2) AS block, h.services, (SELECT p.pickup_districts FROM logistics.driver_presence p WHERE p.carrier_vehicle_id=v.carrier_vehicle_id AND p.org_id=v.org_id) AS pickup_districts FROM logistics.carrier_vehicle v LEFT JOIN logistics.hire_check h ON h.carrier_vehicle_id = v.carrier_vehicle_id
       WHERE v.org_id = $1 AND v.status = 'active' ORDER BY (logistics.hire_block(v.carrier_vehicle_id, $2) IS NOT NULL), v.license_plate LIMIT 50`, [org, driverId])).rows;
   const now = (await c.query(`SELECT carrier_vehicle_id AS vehicle_id, online, radius_km, located_at, located_at > now() - make_interval(mins => $2) AS fresh FROM logistics.driver_presence WHERE driver_id = $1 ORDER BY online DESC, changed_at DESC LIMIT 1`, [driverId, s.stale_minutes])).rows[0] || null;
-  return { radius_options: s.radius_options, stale_minutes: s.stale_minutes, jobs_open: s.booking_open === true, vehicles, now };
+  return { pickup_provinces: (await provinces(c)).map(k=>[k,TH_PROVINCE_NAME[k]]), radius_options: s.radius_options, stale_minutes: s.stale_minutes, jobs_open: s.booking_open === true, vehicles, now };
 }
 function point(b, need) {
   const has = (v) => v !== undefined && v !== null && v !== ''; if (!has(b.lat) && !has(b.lng) && !need) return null;
@@ -143,13 +143,14 @@ async function setPresence(c, org, driverId, b) {
   if (typeof b.online !== 'boolean') bad('online');
   if (!b.online) { await goOffline(c, 'driver_id = $1', [driverId]); return { ok: true, online: false }; }
   const vid = str(b.vehicle_id); if (!UUID_RE.test(vid) || !(await c.query(`SELECT 1 FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1 AND org_id = $2`, [vid, org])).rowCount) fail(404, 'vehicle_not_found');
+  const areas = require('./pickupAreas').selection(await provinces(c), b.pickup_districts);
   if (b.consent !== true) fail(400, 'consent_required'); const s = await setting(c); const km = Number(b.radius_km); if (!s.radius_options.includes(km)) bad('radius_km'); const p = point(b, true);
   const why = (await c.query('SELECT logistics.hire_block($1, $2) AS w', [vid, driverId])).rows[0].w; if (why) fail(409, 'not_ready', { reason: why });
   await c.query(`SELECT pg_advisory_xact_lock(hashtext('presence:' || k)) FROM unnest(ARRAY[$1::text, $2::text]) k ORDER BY k`, [vid, driverId]);
   if ((await c.query('SELECT 1 FROM logistics.driver_presence WHERE carrier_vehicle_id = $1 AND online AND driver_id <> $2', [vid, driverId])).rowCount) fail(409, 'vehicle_in_use');
   await goOffline(c, 'driver_id = $1 AND carrier_vehicle_id <> $2', [driverId, vid]);
-  await c.query(`INSERT INTO logistics.driver_presence (carrier_vehicle_id, driver_id, org_id, online, radius_km, lat, lng, accuracy_m, located_at, consent_at) VALUES ($1, $2, $3, true, $4, $5, $6, $7, now(), now())
-                 ON CONFLICT (carrier_vehicle_id) DO UPDATE SET driver_id = EXCLUDED.driver_id, org_id = EXCLUDED.org_id, online = true, radius_km = EXCLUDED.radius_km, lat = EXCLUDED.lat, lng = EXCLUDED.lng, accuracy_m = EXCLUDED.accuracy_m, located_at = now(), consent_at = now(), changed_at = now()`, [vid, driverId, org, km, p.lat, p.lng, p.acc]);
+  await c.query(`INSERT INTO logistics.driver_presence (carrier_vehicle_id, driver_id, org_id, online, radius_km, lat, lng, accuracy_m, located_at, consent_at, pickup_districts) VALUES ($1, $2, $3, true, $4, $5, $6, $7, now(), now(), $8::text[])
+                 ON CONFLICT (carrier_vehicle_id) DO UPDATE SET pickup_districts = EXCLUDED.pickup_districts, driver_id = EXCLUDED.driver_id, org_id = EXCLUDED.org_id, online = true, radius_km = EXCLUDED.radius_km, lat = EXCLUDED.lat, lng = EXCLUDED.lng, accuracy_m = EXCLUDED.accuracy_m, located_at = now(), consent_at = now(), changed_at = now()`, [vid, driverId, org, km, p.lat, p.lng, p.acc, areas]);
   return { ok: true, online: true };
 }
 /** ตำแหน่งใหม่ระหว่างรอรับงาน (ทับค่าเดิม ไม่เก็บเส้นทาง) · หมดสิทธิ์ระหว่างทาง = ปิดให้พร้อมเหตุผล */

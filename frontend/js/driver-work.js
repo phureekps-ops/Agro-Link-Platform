@@ -167,20 +167,64 @@
     if (load && !lots.some((x) => x.good > 0)) return { error: ERR.nothing_loaded };
     return { lots };
   }
+  // Keep draft choices by vehicle across GPS updates and view refreshes.
+  const areaDraft = new Map();
+  function coverage(v) {
+    const provinces=D.presence.pickup_provinces || [];
+    const allowed=TH_DISTRICTS.filter(d=>provinces.some(([code])=>code===d[2]));
+    const previous=areaDraft.get(v.vehicle_id);
+    const saved=previous ? previous.codes : new Set(v.pickup_districts || []);
+    const codes=new Set(allowed.filter(([code])=>saved.has(code)).map(([code])=>code));
+    const province=previous?.province || [...codes][0]?.slice(0,5) || provinces[0]?.[0];
+    const draft={codes,province};
+    areaDraft.set(v.vehicle_id,draft);
+    const summary=provinces.map(([code,name])=>{
+      const rows=allowed.filter(d=>d[2]===code);
+      const selected=rows.filter(d=>codes.has(d[0]));
+      return selected.length ? esc(name)+' · '+(selected.length===rows.length?'ทุกอำเภอ/เขต':selected.map(d=>esc(d[1])).join(', ')) : '';
+    }).filter(Boolean).join(' / ');
+    if(D.presence.now?.online)return summary;
+    const rows=allowed.filter(d=>d[2]===province);
+    return `<div id="zones" data-vehicle="${esc(v.vehicle_id)}" style="background:#f3f8f5;padding:12px;border-radius:12px;margin-top:12px">
+      <strong>พื้นที่รับของของรถคันนี้</strong>
+      <div class="dw-h">เลือกได้หลายจังหวัดและหลายอำเภอ ระบบจะหางานในพื้นที่ที่เลือกตามรัศมีรับงาน</div>
+      <label for="pickupProvince">จังหวัด</label><select id="pickupProvince">${provinces.map(([k,n])=>`<option value="${k}"${k===province?' selected':''}>${esc(n)}</option>`).join('')}</select>
+      <label><input type="checkbox" id="allZones" style="width:18px;height:18px" ${rows.length && rows.every(d=>codes.has(d[0]))?'checked':''}> ทุกอำเภอ/เขตในจังหวัดนี้</label>
+      <div style="max-height:200px;overflow:auto;background:white;padding:0 10px 10px">${rows.map(([k,n])=>`<label style="display:block"><input style="width:18px;height:18px" type="checkbox" data-zone="${k}" ${codes.has(k)?'checked':''}> ${esc(n)}</label>`).join('')}</div>
+      <div class="dw-h" aria-live="polite" style="margin-top:8px">${summary||'เลือกอย่างน้อย 1 อำเภอหรือเขตก่อนเปิดรับงาน'}</div></div>`;
+  }
+  el.addEventListener('change',e=>{
+    const t=e.target;
+    if(t.id==='pv'){pick={vehicle:t.value,radius:0,ok:false};presMsg='';render();return;}
+    const box=t.closest('#zones');if(!box)return;
+    const v=D.presence.vehicles.find(x=>x.vehicle_id===box.dataset.vehicle);
+    const draft=areaDraft.get(v.vehicle_id);
+    if(t.id==='pickupProvince')draft.province=t.value;
+    else for(const [k,,p] of TH_DISTRICTS){
+      if(p===draft.province && (t.id==='allZones'||t.dataset.zone===k)){
+        if(t.checked)draft.codes.add(k);else draft.codes.delete(k);
+      }
+    }
+    const scroll=box.querySelector('div[style*="overflow"]').scrollTop;
+    const selector=t.dataset.zone?`[data-zone="${t.dataset.zone}"]`:'#'+t.id;
+    box.outerHTML=coverage(v);
+    document.querySelector('#zones div[style*="overflow"]').scrollTop=t.id==='pickupProvince'?0:scroll;
+    document.querySelector(selector)?.focus({preventScroll:true});
+  });
   function presenceCard() {
     const p = D.presence; if (!p) return ""; const on = p.now && p.now.online; const ready = p.vehicles.filter((v) => !v.block); const v = p.vehicles.find((x) => x.vehicle_id === (on ? p.now.vehicle_id : pick.vehicle)) || ready[0] || p.vehicles[0];
     if (!v) return `<div class="dw-card"><strong>รับงานในพื้นที่</strong><div class="dw-h">ยังไม่มีรถในทะเบียน</div></div>`;
-    if (on) return `<div class="dw-card" style="border-left:5px solid #1f7a3a;"><div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><div class="dw-big">เปิดรับงานอยู่</div><span class="dw-pill ${p.now.fresh ? "go" : "wait"}">${p.now.fresh ? "พร้อม" : "รอตำแหน่ง"}</span></div><div class="dw-h">${esc(v.license_plate)} · รับงานในระยะ ${p.now.radius_km} กม. · ส่งตำแหน่งล่าสุด ${esc(dt(p.now.located_at))}</div>${presMsg ? `<div style="color:#8a5a00; margin-top:6px;">${esc(presMsg)}</div>` : ""}<div class="dw-h" style="margin-top:6px;">เปิดหน้านี้ค้างไว้ระหว่างรองาน ถ้าไม่มีตำแหน่งใหม่นานเกินไประบบปิดรับงานให้${p.jobs_open ? "" : " · ตอนนี้ยังไม่เปิดให้ลูกค้าเรียกรถในพื้นที่ จึงยังไม่มีงานเข้ามา"}</div><button class="dw-act warn" data-offline>ปิดรับงาน</button></div>`;
+    if (on) return `<div class="dw-card" style="border-left:5px solid #1f7a3a;"><div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><div class="dw-big">เปิดรับงานอยู่</div><span class="dw-pill ${p.now.fresh ? "go" : "wait"}">${p.now.fresh ? "พร้อม" : "รอตำแหน่ง"}</span></div><div class="dw-h">${esc(v.license_plate)} · ${coverage(v)} · รับงานในระยะ ${p.now.radius_km} กม. · ส่งตำแหน่งล่าสุด ${esc(dt(p.now.located_at))}</div>${presMsg ? `<div style="color:#8a5a00; margin-top:6px;">${esc(presMsg)}</div>` : ""}<div class="dw-h" style="margin-top:6px;">เปิดหน้านี้ค้างไว้ระหว่างรองาน ถ้าไม่มีตำแหน่งใหม่นานเกินไประบบปิดรับงานให้${p.jobs_open ? "" : " · ตอนนี้ยังไม่เปิดให้ลูกค้าเรียกรถในพื้นที่ จึงยังไม่มีงานเข้ามา"}</div><button class="dw-act warn" data-offline>ปิดรับงาน</button></div>`;
     const km = pick.radius || (p.now && p.now.radius_km) || p.radius_options[0];
     return `<div class="dw-card"><div class="dw-big">รับงานในพื้นที่</div>${presMsg ? `<div role="alert" style="color:#b42318; font-weight:600; margin-top:6px;">${esc(presMsg)}</div>` : ""}
       ${p.vehicles.length > 1 ? `<label for="pv">รถที่ใช้</label><select id="pv">${p.vehicles.map((x) => `<option value="${x.vehicle_id}"${x === v ? " selected" : ""}>${esc(x.license_plate)} ${esc(CLS[x.wheel_class] || "")}${x.block ? " (ยังไม่พร้อม)" : ""}</option>`).join("")}</select>` : `<div style="margin-top:4px;">${esc(v.license_plate)} ${esc(CLS[v.wheel_class] || "")}</div>`}
-      ${v.block ? `<div style="margin-top:8px; color:#8a5a00;">ยังเปิดรับงานไม่ได้: ${esc(WHY[v.block] || v.block)}</div>` : `<label for="pr">รับงานไกลจากท่านไม่เกิน</label><select id="pr">${p.radius_options.map((k) => `<option value="${k}"${k === km ? " selected" : ""}>${k} กม.</option>`).join("")}</select>
+      ${v.block ? `<div style="margin-top:8px; color:#8a5a00;">ยังเปิดรับงานไม่ได้: ${esc(WHY[v.block] || v.block)}</div>` : `${coverage(v)}<label for="pr">รับงานไกลจากท่านไม่เกิน</label><select id="pr">${p.radius_options.map((k) => `<option value="${k}"${k === km ? " selected" : ""}>${k} กม.</option>`).join("")}</select>
       <label style="display:flex; gap:9px; align-items:flex-start; margin-top:12px;"><input type="checkbox" id="pc"${pick.ok ? " checked" : ""} style="width:18px; height:18px; flex:none; margin:2px 0 0;"><span>ยินยอมให้ใช้ตำแหน่งระหว่างเปิดรับงาน ปิดเมื่อใดระบบลบตำแหน่งทันที</span></label><button class="dw-act" data-online>เปิดรับงาน</button>`}</div>`;
   }
   const locate = () => new Promise((ok, no) => { if (!navigator.geolocation) { no(new Error("gps")); return; } navigator.geolocation.getCurrentPosition((x) => ok({ lat: x.coords.latitude, lng: x.coords.longitude, accuracy_m: Math.round(x.coords.accuracy || 0) }), () => no(new Error("gps")), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }); });
   // ---------------------------------------------------------------- งานในพื้นที่
   const left = (o) => Math.max(0, Math.round(o.seconds_left - (Date.now() - gotAt) / 1000));
-  const area = (p, t) => `<a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${t} จ.${esc(p.province)}</a>`;
+  const area = (p, t) => `<a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${t} ${esc(p.district || "")} ${esc(p.province)}</a>`;
   const extra = (o) => (o.extra_km == null ? "" : ` · ${o.extra_km ? `อ้อมเพิ่ม ${num(o.extra_km)} กม.` : "ผ่านทางพอดี ไม่ต้องอ้อม"}`);
   function orderCard() {
     const l = D.local && D.local.order; if (!l) return "";
@@ -245,9 +289,11 @@
   }
   async function online(b) {
     const v = D.presence.vehicles.find((x) => x.vehicle_id === ((document.getElementById("pv") || {}).value || pick.vehicle)) || D.presence.vehicles.find((x) => !x.block); pick = { vehicle: v.vehicle_id, radius: Number(document.getElementById("pr").value), ok: document.getElementById("pc").checked };
+    const pickup_districts=[...(areaDraft.get(v.vehicle_id)?.codes||[])];
+    if(!pickup_districts.length){presMsg="เลือกจังหวัดและอำเภอที่รับของก่อน";render();return;}
     if (!pick.ok) { presMsg = "ติ๊กยินยอมให้ใช้ตำแหน่งก่อน"; render(); return; } b.disabled = true; b.textContent = "กำลังหาตำแหน่ง…"; let p;
     try { p = await locate(); } catch (e) { presMsg = "หาตำแหน่งไม่ได้ เปิด GPS และอนุญาตให้เว็บนี้ใช้ตำแหน่ง"; render(); return; }
-    try { const r = await call("PUT", "/presence", { online: true, vehicle_id: pick.vehicle, radius_km: pick.radius, consent: true, ...p }); D.presence = r.presence; presMsg = ""; toast("เปิดรับงานแล้ว"); } catch (e) { presMsg = e.message === "vehicle_in_use" ? "รถคันนี้มีคนขับอีกคนเปิดรับงานอยู่" : e.message === "not_ready" ? "รถหรือคนขับยังไม่พร้อม" : e.status ? "เปิดรับงานไม่สำเร็จ ลองใหม่อีกครั้ง" : "เชื่อมต่อไม่ได้ ลองใหม่เมื่อมีสัญญาณ"; await load(true); }
+    try { const r = await call("PUT", "/presence", { online: true, pickup_districts, vehicle_id: pick.vehicle, radius_km: pick.radius, consent: true, ...p }); D.presence = r.presence; presMsg = ""; toast("เปิดรับงานแล้ว"); } catch (e) { presMsg = e.message === "vehicle_in_use" ? "รถคันนี้มีคนขับอีกคนเปิดรับงานอยู่" : e.message === "not_ready" ? "รถหรือคนขับยังไม่พร้อม" : e.status ? "เปิดรับงานไม่สำเร็จ ลองใหม่อีกครั้ง" : "เชื่อมต่อไม่ได้ ลองใหม่เมื่อมีสัญญาณ"; await load(true); }
     render();
   }
   function render() {
