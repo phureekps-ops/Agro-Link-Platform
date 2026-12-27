@@ -83,10 +83,10 @@ function stallDetails(body) {
   const isShop = s.location_kind === 'shop';
   const market = isShop ? '' : text(s.market_name,'market_name',2,100);
   const mode = s.trade_mode;
-  const group = s.product_group;
+  const group = text(s.product_group,'product_group',2,60);
   const district = str(s.district_code);
   if (!['ค้าส่ง','ค้าปลีก','ค้าส่งและค้าปลีก'].includes(mode)) bad('trade_mode');
-  if (!['อาหารทะเล','ผักและผลไม้','เนื้อสัตว์','ข้าวสาร','ของชำ','อื่น ๆ'].includes(group)) bad('product_group');
+  if (/[<>\u0000-\u001f]/.test(group)) bad('product_group');
   if (!/^TH-[0-9]{2}-[0-9]{2}$/.test(district) || district.slice(0,5)!==body.province_code) bad('district_code');
   const building = isShop ? '' : str(s.building);
   if (building.length > 80) bad('building');

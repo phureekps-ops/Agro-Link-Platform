@@ -130,6 +130,13 @@ const providerLocationFields = document.getElementById("providerLocationFields")
 const providerRegionSelect = document.getElementById("providerRegionSelect");
 const providerDistrictSelect = document.getElementById("providerDistrictSelect");
 const orgTypeSelect = document.getElementById("orgTypeSelect");
+const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
+const shopGroup = document.getElementById("shopGroup");
+const shopTrade = document.getElementById("shopTrade");
+const shopOther = document.getElementById("shopOther");
+function shopRole(){
+  return ({"อาหารทะเล":"SeafoodSupplier","เนื้อสัตว์":"MeatSupplier","ผักและผลไม้":"ProduceSupplier"})[shopGroup.value] || "InputSupplier";
+}
 
 providerRegionSelect.innerHTML =
   `<option value="">-- เลือกจังหวัด --</option>` +
@@ -200,6 +207,10 @@ registerForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   hideError();
 
+  if(shopFlow && (!shopGroup.value || !shopTrade.value || orgTypeSelect.value!==shopRole() ||
+     (shopGroup.value==="อื่น ๆ" && shopOther.value.trim().length<2))){
+    showError("กรุณาเลือกกลุ่มสินค้าและรูปแบบการขาย หากเลือกอื่น ๆ ให้ระบุสินค้าอย่างน้อย 2 ตัวอักษร"); return;
+  }
   const orgName = document.getElementById("orgNameInput").value.trim();
   const taxId = document.getElementById("taxIdInput").value.trim();
   const orgType = document.getElementById("orgTypeSelect").value;
@@ -353,6 +364,14 @@ registerForm.addEventListener("submit", async (e) => {
 
     if (portal) {
       localStorage.setItem(portal.sessionKey, JSON.stringify(body));
+      if(shopFlow && body.subject_id){
+        try {
+          localStorage.setItem("shopDraft:"+body.subject_id,JSON.stringify({
+            product_group:shopGroup.value==="อื่น ๆ"?shopOther.value.trim():shopGroup.value,
+            trade_mode:shopTrade.value, province_code:regionCode, district_code:districtCode
+          }));
+        } catch { /* ร้านกรอกเองได้ในหน้าสาขา */ }
+      }
       continueBtn.style.display = "";
       backHomeLink.style.display = "none";
       continueBtn.onclick = () => { window.location.href = portal.dashboardUrl; };
@@ -391,3 +410,19 @@ copyClaimBtn.addEventListener("click", async () => {
     orgTypeSelect.dispatchEvent(new Event("change"));
   }
 })();
+
+if(shopFlow){
+  document.querySelector('.login-sub').textContent='สมัครร้านค้าและแผงค้าส่ง/ค้าปลีก ใช้บัญชีร้านเดียวกันซื้อสินค้าเข้าร้านและขายสินค้าได้เมื่อผ่านการตรวจสอบ';
+  document.getElementById('shopFields').hidden=false;
+  orgTypeSelect.closest('.field').hidden=true;
+  shopGroup.required=shopTrade.required=true;
+  for(const g of ["อาหารทะเล","ผักและผลไม้","เนื้อสัตว์","ข้าวสาร","ของชำ","อาหารสดและแปรรูป","ไข่และผลิตภัณฑ์นม","น้ำดื่ม","น้ำแข็ง","ปุ๋ยและปัจจัยการผลิต","อุปกรณ์การเกษตร","อาหารสัตว์","วัสดุก่อสร้าง","เครื่องใช้ไฟฟ้า","เชื้อเพลิง","ของใช้ในครัวเรือน","อื่น ๆ"])shopGroup.add(new Option(g,g));
+  const syncShop=()=>{
+    shopOther.hidden=shopGroup.value!=="อื่น ๆ";
+    shopOther.required=!shopOther.hidden;
+    orgTypeSelect.value=shopRole();
+    orgTypeSelect.dispatchEvent(new Event("change"));
+  };
+  shopGroup.onchange=syncShop;
+  syncShop();
+}

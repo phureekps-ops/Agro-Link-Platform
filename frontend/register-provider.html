@@ -19,6 +19,16 @@
     <div id="errorBox" class="error-box"></div>
 
     <form id="registerForm">
+      <div id="shopFields" hidden>
+        <div class="field"><label for="shopGroup">กลุ่มสินค้าหลัก</label>
+          <select id="shopGroup"><option value="">เลือกกลุ่มสินค้า</option></select>
+          <input hidden id="shopOther" maxlength="60" placeholder="ระบุสินค้าที่จำหน่าย" aria-label="ชื่อกลุ่มสินค้าอื่น ๆ" />
+        </div>
+        <div class="field"><label for="shopTrade">รูปแบบการขาย</label><select id="shopTrade">
+          <option value="">เลือกรูปแบบการขาย</option><option>ค้าส่ง</option><option>ค้าปลีก</option><option>ค้าส่งและค้าปลีก</option>
+        </select></div>
+        <div class="hint">หลังผ่านการตรวจสอบ ให้ยืนยันข้อมูลสาขาที่เมนูร้านค้าและแผงค้าส่ง/ค้าปลีก ระบบจะช่วยกรอกข้อมูลที่เลือกไว้บนอุปกรณ์นี้</div>
+      </div>
       <div class="field">
         <label for="orgNameInput">ชื่อองค์กร/ธุรกิจ</label>
         <input type="text" id="orgNameInput" placeholder="เช่น สหกรณ์การเกษตรตัวอย่าง จำกัด" autocomplete="organization" required />
@@ -53,8 +63,8 @@
           <option value="SavingsCooperative">สหกรณ์ออมทรัพย์ (ให้สหกรณ์การเกษตรกู้)</option>
           <option value="CreditUnion">สหกรณ์เครดิตยูเนี่ยน (ให้สหกรณ์การเกษตรกู้)</option>
           <option value="SeafoodSupplier">ร้านค้าและแผงอาหารทะเล / สัตว์น้ำ (ค้าส่งและค้าปลีก)</option>
-          <option value="MeatSupplier">ผู้จำหน่ายเนื้อสัตว์ — ไก่/หมู (ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต)</option>
-          <option value="ProduceSupplier">ผู้จำหน่ายผักผลไม้ (ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต)</option>
+          <option value="MeatSupplier">ร้านค้าและแผงเนื้อสัตว์ (ค้าส่งและค้าปลีก)</option>
+          <option value="ProduceSupplier">ร้านค้าและแผงผักผลไม้ (ค้าส่งและค้าปลีก)</option>
           <option value="BookingProvider">ผู้ให้บริการที่พักและรถเช่า — โรงแรม รีสอร์ต โฮมสเตย์ รถเช่า</option>
           <option value="InsuranceCompany">บริษัทประกันภัย (ทีมงานติดต่อกลับเพื่อเชื่อมบริการ)</option>
           <option value="ProvincialAgent">CEO จังหวัด AgroLink (ตรวจเอกสาร คัดเลือก ลงนามสัญญา แล้วจึงมอบเขต)</option>
@@ -129,7 +139,7 @@
 
   <script src="js/provinces.js"></script>
   <script src="js/districts.js"></script>
-  <script src="js/register-provider.js"></script>
+  <script src="js/register-provider.js?v=shops2"></script>
 <script src="js/signup-redirect.js"></script>
 <script src="js/referral-visit.js"></script>
 <script src="js/track.js"></script>

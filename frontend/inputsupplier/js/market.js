@@ -168,7 +168,14 @@
   let brEdit = null;
   function branchForm(b) {
     const v = b || (me.pickup_point && !me.branches.length ? { ...me.pickup_point, name: me.pickup_point.name || "สาขาหลัก", branch_code: "MAIN" } : { branch_code: me.branches.length ? "" : "MAIN" }); const dn = v.open_days || [0, 1, 2, 3, 4, 5, 6]; const sp = v.service_provinces || [];
-    const stall = v.stall || {};
+    let draft=null;
+    if(!b && !me.branches.length && me.org_id && owner()){
+      try { draft=JSON.parse(localStorage.getItem("shopDraft:"+me.org_id)); } catch {}
+      if(draft && !v.province_code)v.province_code=draft.province_code;
+    }
+    const stall = v.stall || draft || {};
+    const productGroups=["อาหารทะเล","ผักและผลไม้","เนื้อสัตว์","ข้าวสาร","ของชำ","อาหารสดและแปรรูป","ไข่และผลิตภัณฑ์นม","น้ำดื่ม","น้ำแข็ง","ปุ๋ยและปัจจัยการผลิต","อุปกรณ์การเกษตร","อาหารสัตว์","วัสดุก่อสร้าง","เครื่องใช้ไฟฟ้า","เชื้อเพลิง","ของใช้ในครัวเรือน","อื่น ๆ"];
+    const customGroup=typeof stall.product_group==="string"&&!productGroups.includes(stall.product_group)?stall.product_group:"";
     const kind=b ? (b.stall ? (stall.market_name?'stall':'store') : 'shop') : (brEdit==='stall'||(!brEdit&&stallLink)?'stall':'store');
     const districtOptions=TH_DISTRICTS.filter(d=>d[2]===v.province_code);
     return `<form class="panel mk-p mk-form" id="brForm"><h3>${b ? `แก้ ${esc(b.name)}` : "ลงทะเบียนร้านหรือแผง"}</h3>${!b && me.pickup_point && !me.branches.length ? '<div class="hint" style="margin-bottom:8px;">เติมข้อมูลจากจุดรับสินค้าเดิมให้แล้ว ตรวจแล้วกดบันทึก</div>' : ""}<div class="form-grid">${field("สถานที่ขาย", `<select id="bfKind">${opts([["store","ร้านค้าประจำ"],["stall","แผงค้าในตลาดสด / ตลาดค้าส่ง"],["shop","สาขาทั่วไป"]],kind)}</select>`)}
@@ -176,7 +183,7 @@
       ${field("จังหวัด *", `<select id="bfProv">${opts(TH_PROVINCES, v.province_code, "เลือกจังหวัด")}</select>`)}<div class="field full" id="tradeFields" style="display:${kind!=='shop'?'block':'none'}">
       <div class="form-grid">
         ${field("รูปแบบการขาย *",`<select id="bfTrade">${opts(["ค้าส่ง","ค้าปลีก","ค้าส่งและค้าปลีก"].map(t=>[t,t]),stall.trade_mode,"เลือกรูปแบบการขาย")}</select>`)}
-        ${field("กลุ่มสินค้าหลัก *",`<select id="bfGroup">${opts(["อาหารทะเล","ผักและผลไม้","เนื้อสัตว์","ข้าวสาร","ของชำ","อื่น ๆ"].map(t=>[t,t]),stall.product_group,"เลือกกลุ่มสินค้า")}</select>`)}
+        ${field("กลุ่มสินค้าหลัก *",`<select id="bfGroup">${opts(productGroups.map(t=>[t,t]),customGroup?"อื่น ๆ":stall.product_group,"เลือกกลุ่มสินค้า")}</select><input id="bfOther" maxlength="60" aria-label="ชื่อกลุ่มสินค้าอื่น ๆ" placeholder="ระบุสินค้าอื่น ๆ" value="${esc(customGroup)}" ${customGroup||stall.product_group==="อื่น ๆ"?"":"hidden"}>`)}
         ${field("อำเภอ / เขต *",`<select id="bfDistrict">${opts(districtOptions,stall.district_code,"เลือกอำเภอ / เขต")}</select>`)}
       </div>
       <div id="stallFields" style="display:${kind==='stall'?'block':'none'}">
@@ -199,6 +206,7 @@
     main.innerHTML = `<div class="mk-note"><b>ร้านค้าและแผงค้าส่ง/ค้าปลีก</b><p>แก้ไขสาขาเดิมเพื่อระบุรูปแบบการขายและอำเภอได้โดยใช้สต๊อกเดิม</p></div>${showForm ? branchForm(brEdit === "new" || brEdit === "stall" || !brEdit ? null : brEdit) : owner() ? '<div class="mk-acts" style="margin-bottom:12px;"><button type="button" class="btn btn-primary btn-sm" data-brnew>+ เพิ่มสาขา</button><button type="button" class="btn btn-primary btn-sm" data-brnew="stall">+ ลงทะเบียนแผงค้า</button></div>' : ""}${me.branches.map((b) => `<div class="mk-row"><span class="mk-pic">🏪</span><div class="mk-main"><b>${esc(b.name)}</b> <span class="badge ${{ active: "status-active", paused: "status-pending", closed: "" }[b.status]}">${{ active: "เปิดทำการ", paused: "หยุดชั่วคราว", closed: "ปิดถาวร" }[b.status]}</span>
       <div class="mk-sub">${b.stall?`${[b.stall.trade_mode,b.stall.product_group,TH_DISTRICTS.find(d=>d[0]===b.stall.district_code)?.[1]].filter(Boolean).map(esc).join(" · ")}<br>`:""}${esc(b.branch_code)} · ${esc(b.address)} ${esc(b.province)} · ${esc(b.contact_name)} ${esc(b.contact_phone)}</div><div class="mk-sub">${b.open_days.length === 7 ? "ทุกวัน" : b.open_days.map((d) => DAYS[d]).join(" ")}${b.open_from ? ` ${b.open_from}–${b.open_to}` : ""}${b.cutoff_time ? ` · ตัดรอบ ${b.cutoff_time}` : ""} · ส่งใน${[b.province_code, ...b.service_provinces.filter((c) => c !== b.province_code)].map(prov).join(" ")}</div><div class="mk-chips"><span class="mk-chip">สินค้าที่ขาย ${b.products}</span><span class="mk-chip">พนักงาน ${b.staff}</span></div></div>${owner() ? `<button type="button" class="btn btn-ghost btn-sm" data-bredit="${b.branch_id}">แก้ไข</button>` : ""}</div>`).join("")}`;
     if (showForm) {
+      document.getElementById("bfGroup").onchange=()=>{document.getElementById("bfOther").hidden=val("bfGroup")!=="อื่น ๆ";};
       document.getElementById("bfProv").onchange=()=>{
         document.getElementById("bfDistrict").innerHTML=opts(TH_DISTRICTS.filter(d=>d[2]===val("bfProv")),"","เลือกอำเภอ / เขต");
       };
@@ -278,11 +286,15 @@
         const isStall=val("bfKind")==="stall";
         if(!isStall)Object.assign(body.stall,{market_name:"",building:"",stall_no:""});
         Object.assign(body.stall,{location_kind:isStall?"stall":"shop",trade_mode:val("bfTrade"),product_group:val("bfGroup"),district_code:val("bfDistrict")});
+        if(body.stall.product_group==="อื่น ๆ" && val("bfOther").trim()){
+          body.stall.product_group=val("bfOther").trim();
+          if(body.stall.product_group.length<2)return toast("ระบุสินค้าอย่างน้อย 2 ตัวอักษร",true);
+        }
         if(!body.stall.trade_mode||!body.stall.product_group||!body.stall.district_code)return toast("กรุณาเลือกรูปแบบการขาย กลุ่มสินค้า จังหวัด และอำเภอ",true);
         if(isStall&&(body.stall.market_name.length<2||!body.stall.stall_no))return toast("กรุณาระบุชื่อตลาดและเลขแผง",true);
         if(isStall&&[body.stall.market_name,body.stall.building,"แผง "+body.stall.stall_no,body.address].filter(Boolean).join(" · ").length>500)return toast("ที่อยู่รวมข้อมูลแผงต้องไม่เกิน 500 ตัวอักษร",true);
       }else if(b?.stall&&!confirm("เปลี่ยนเป็นสาขาทั่วไปและลบข้อมูลการค้าและเลขแผงออกจากสาขานี้หรือไม่?"))return;
-      if (await run(document.getElementById("bfSave"), () => (b ? api("PUT", `/branches/${b.branch_id}`, body) : api("POST", "/branches", body)))) { toast(body.stall?"บันทึกร้านค้าแล้ว":"บันทึกสาขาแล้ว"); brEdit = null; await run(null, refreshMe); branchesPage(); }
+      if (await run(document.getElementById("bfSave"), () => (b ? api("PUT", `/branches/${b.branch_id}`, body) : api("POST", "/branches", body)))) { if(body.stall&&me.org_id){try{localStorage.removeItem("shopDraft:"+me.org_id);}catch{}} toast(body.stall?"บันทึกร้านค้าแล้ว":"บันทึกสาขาแล้ว"); brEdit = null; await run(null, refreshMe); branchesPage(); }
     }
     if (e.target.id === "tmForm") { const body = { role_code: val("tmRole"), branch_ids: [...document.querySelectorAll("[name=tmB]:checked")].map((i) => i.value) }; const x = tmEdit; const name = val("tmName"); const r = await run(document.getElementById("tmSave"), () => (x ? api("PUT", `/team/${x.member_id}`, body) : api("POST", "/team", { ...body, full_name: name, national_id: val("tmId") }))); if (r) { toast("บันทึกแล้ว"); tmEdit = null; await run(null, refreshMe); run(null, () => teamPage(r.login_code ? { name, code: r.login_code } : null)); window.scrollTo(0, 0); } }
   });
