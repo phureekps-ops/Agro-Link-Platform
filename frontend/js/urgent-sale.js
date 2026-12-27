@@ -60,14 +60,23 @@ async function market(){
  render();
  if(target&&!location.hash)el('sale-'+target)?.scrollIntoView();
 }
+function shipping(a){
+ if(a.state!=='sold')return '';
+ const j=a.shipment;
+ if(!j)return `<div class="actions">${a.can_book?button('ship','เลือกรถขนส่ง',a.id):'กรุณาเลือกบัญชีเกษตรกรหรือองค์กรที่ผูกกับสมาชิกนี้เพื่อเรียกรถ'}${button(a.selected?'inspect':'inspect-own','ตรวจคุณภาพก่อนขึ้นรถ',a.id,'class="soft"')}</div>`;
+ const state={open:'รอผู้ขนส่ง',assigned:'ได้รถแล้ว',picked_up:'รับสินค้าแล้ว',in_transit:'กำลังขนส่ง',delivered:'ส่งถึงแล้ว',completed:'เสร็จสิ้น'};
+ return `<p>งานขนส่ง ${esc(j.no)} · ${esc(state[j.status]||j.status)}</p><div class="actions">
+ ${j.manage?button('ship','ดูงานขนส่งและข้อเสนอราคา',a.id):''}
+ ${j.track?`<a href="/transport-track.html?t=${encodeURIComponent(j.track)}">ติดตามรถและยืนยันรับสินค้า</a>`:''}</div>`;
+}
 async function personal(){
  const d=await api('/mine');
  list=[...d.rows,...d.bids];
- el('mine').innerHTML='<h2>ประกาศของฉัน</h2>'+ (d.rows.map(a=>`<article><small>${a.id}</small><strong class="alert">${label(a)}</strong>${card(a)}<p>${esc(a.note)}</p>
+ el('mine').innerHTML='<h2>ประกาศของฉัน</h2>'+ (d.rows.map(a=>`<article><small>${a.id}</small><strong class="alert">${label(a)}</strong>${card(a)}<p>${esc(a.note)}</p>${shipping(a)}
  ${a.state==='approved'?(d.pay?`<p>ชำระ 100 บาทให้ ${esc(d.pay.name)} · ${esc(d.pay.mask)} เท่านั้น<br>ตรวจสอบชื่อผู้รับก่อนโอน หากจ่ายแล้วไม่ต้องโอนซ้ำ</p>${d.pay.svg}${button('notify','แจ้งเลขอ้างอิงการโอน',a.id)}`:'รอเปิดรับชำระเงิน กรุณาอย่าโอน'):''}
  ${valid(a)?`<div class="actions">${button('inspect-own','ตรวจสินค้าเข้าแผง',a.id)}${button('truck','เรียกรถขนส่ง',a.id)}${a.buyer?button('reset','ยกเลิกการเลือกผู้ซื้อ',a.id):button('close','ปิดประกาศ',a.id)}</div>
  <h3>ข้อเสนอซื้อ (${a.offers.length})</h3>${a.offers.map(o=>`<hr><p>${esc(o.terms)} · ${esc(o.contact)}</p>${a.buyer===o.buyer?'รอผู้ซื้อยืนยันการซื้อขาย':a.buyer?'':button('select','ยืนยันว่าขายหมดให้รายนี้',a.id,`data-buyer="${o.buyer}"`)}`).join('')}`:''}</article>`).join('')||'<p>ยังไม่มีประกาศ</p>')+
- '<h2>ข้อเสนอซื้อของฉัน</h2>'+ (d.bids.map(a=>`<article>${card(a)}<p>${esc(a.terms)} · ${label(a)}</p><div class="actions">${a.selected&&valid(a)?button('confirm','ยืนยันซื้อขายสำเร็จ',a.id):''}${button('truck','เรียกรถ',a.id)}</div></article>`).join('')||'ยังไม่มีข้อเสนอ');
+ '<h2>ข้อเสนอซื้อของฉัน</h2>'+ (d.bids.map(a=>`<article>${card(a)}<p>${esc(a.terms)} · ${label(a)}</p><div class="actions">${a.selected&&valid(a)?button('confirm','ยืนยันซื้อขายสำเร็จ',a.id):''}${a.selected?shipping(a):''}${valid(a)?button('truck','เรียกรถ',a.id):''}</div></article>`).join('')||'ยังไม่มีข้อเสนอ');
 }
 async function finance(){
  const d=await api('');list=d.rows;
@@ -125,6 +134,10 @@ document.addEventListener('click',e=>{
   agroInspectionDraft({account:account.value,origin:'ประกาศขายด่วน',role:action==='inspect'?'buyer':'seller',place:a.pickup+' '+a.province_name_th,
     items:[{name:a.title,quantity:a.qty+' '+a.unit,criteria:a.spec,shop:a.pickup}]});return;
  }
+ if(action==='ship'){
+  sessionStorage.setItem('urgentAccount:'+id,account.value);
+  location.href='/transport-request.html?from=urgent&v=ship1&sale='+encodeURIComponent(id);return;
+ }
  if(action==='truck'){
   sessionStorage.setItem('urgentCargo',JSON.stringify({cargo_desc:a.title,origin_name:a.pickup,origin_province:a.province_name_th,quantity:a.qty,quantity_unit:a.unit}));
   location.href='/transport-request.html?from=urgent';return;
@@ -141,6 +154,7 @@ document.addEventListener('click',e=>{
   if(!confirm(b.textContent+' · '+a.title+' ใช่หรือไม่?'))return;
   await api('/'+id+'/'+action,body);
   await market();await view();
+  if(action==='confirm')el('mine').querySelector(`[data-id="${id}"]`)?.closest('article')?.scrollIntoView({block:'center'});
  });
 });
 el('find').onsubmit=e=>{e.preventDefault();say('');top=false;render()};
@@ -159,6 +173,7 @@ if(window.LanguageModel?.availability)LanguageModel.availability().then(state=>{
   }finally{model.destroy()}
  });
 }).catch(()=>{});
+window.addEventListener('pageshow',event=>{if(event.persisted&&active==='mine')view()});
 window.onhashchange=view;account.onchange=view;
 setInterval(()=>{if(active==='market'&&items.some(a=>Date.parse(a.expires_at)<=Date.now())){items=items.filter(a=>Date.parse(a.expires_at)>Date.now());render()}},15000);
 market().then(view).catch(()=>say('โหลดตลาดไม่สำเร็จ โปรดลองอีกครั้ง'));

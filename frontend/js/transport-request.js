@@ -12,7 +12,10 @@
     in_transit: ["กำลังขนส่ง", "status-active"], delivered: ["ส่งถึงแล้ว — รอยืนยันรับ", "status-approved"], completed: ["เสร็จสิ้น", "status-approved"],
     cancelled: ["ยกเลิกแล้ว", "status-declined"] };
   const UNIT = { per_trip: "ต่อเที่ยว", per_hour: "ต่อชั่วโมง", per_ton: "ต่อตัน", per_stop: "ต่อจุดส่ง" };
-  const ERR = { invalid_input: "ข้อมูลไม่ครบหรือไม่ถูกต้อง", no_pricing_rule: "ยังไม่มีราคาของรถประเภทนี้ในระยะทางนี้ — เลือกรถประเภทอื่น หรือติดต่อทีมงาน",
+  const ERR = {
+    urgent_no_merge: "งานจากประกาศขายด่วนต้องขนส่งแยกเที่ยว",
+    urgent_not_party: "กรุณาตรวจสอบบัญชีและสถานะการขาย",
+    urgent_already_booked: "มีการจองรถแล้ว กรุณากลับไปดูงานในประกาศของฉัน", invalid_input: "ข้อมูลไม่ครบหรือไม่ถูกต้อง", no_pricing_rule: "ยังไม่มีราคาของรถประเภทนี้ในระยะทางนี้ — เลือกรถประเภทอื่น หรือติดต่อทีมงาน",
     invalid_coordinates: "พิกัดไม่ถูกต้อง — ปักหมุดบนแผนที่ หรือพิมพ์ ละติจูด, ลองจิจูด", cannot_cancel: "ยกเลิกไม่ได้ — ผู้ขนส่งรับสินค้าแล้ว",
     job_not_open: "งานนี้ไม่เปิดรับแล้ว", bid_not_found: "ไม่พบข้อเสนอนี้", not_delivered: "ผู้ขนส่งยังไม่ได้แจ้งส่งถึง", carrier_not_eligible: "ผู้ขนส่งรายนี้ไม่ผ่านการตรวจสอบแล้ว" };
   const FIELD = { cargo_type: "ประเภทสินค้า", cargo_desc: "รายละเอียดสินค้า", weight_tons: "น้ำหนัก", volume_cbm: "ปริมาตรสินค้า (0.01–200 ลบ.ม.)", temp_min_c: "อุณหภูมิ", vehicle_class: "ประเภทรถ",
@@ -67,7 +70,7 @@
 
     function render() {
       const priced = o.vehicle_classes.filter((v) => v.priced);
-      el.innerHTML = `${M() ? `<div class="action-row" role="tablist" style="margin-bottom:10px;"><button type="button" role="tab" class="btn btn-primary btn-sm" data-mode="single">จุดส่งเดียว</button><button type="button" role="tab" class="btn btn-ghost btn-sm" data-mode="multi">🗺️ หลายจุดรับ-ส่ง</button></div><div data-t="multi" style="display:none;"></div>` : ""}
+      el.innerHTML = `${!cfg.sale && M() ? `<div class="action-row" role="tablist" style="margin-bottom:10px;"><button type="button" role="tab" class="btn btn-primary btn-sm" data-mode="single">จุดส่งเดียว</button><button type="button" role="tab" class="btn btn-ghost btn-sm" data-mode="multi">🗺️ หลายจุดรับ-ส่ง</button></div><div data-t="multi" style="display:none;"></div>` : ""}
         <div class="panel" data-t="form">
           <div class="section-title" style="font-size:16px; margin-top:0;">📦 สินค้าที่จะขนส่ง</div><button type="button" class="btn btn-ghost btn-sm" data-inspect-cargo>ตรวจสินค้าก่อนขึ้นรถ</button>
           <div class="form-grid">
@@ -127,7 +130,15 @@
       if (window.AgroLinkFinance) { deal = window.AgroLinkFinance.contractField({ api, onChange: () => renderQuote() }); field("deal").appendChild(deal.node); fin = window.AgroLinkFinance.mount(field("finance"), { api, toast, side: "payer" }); }
       if (window.AgroLinkBorder) { border = window.AgroLinkBorder.fields({ api, onFill: (k, p) => { setPin(k, p.lat, p.lng); field(`${k}_name`).value = p.name; field(`${k}_province`).value = p.province; if (!val(`${k}_address`)) field(`${k}_address`).value = p.name; } }); field("border").appendChild(border.node); }
       const G = window.AgroLinkRig; if (G) { rig = G.fields({ api, onChange: () => { quote = null; renderQuote(); } }); field("rig").appendChild(rig.node); G.returns(field("returns"), { api, toast, hideEmpty: true, onChange: () => loadJobs() }); G.equipment(field("equipment"), { api, toast, hideEmpty: true }); }
-      if(new URLSearchParams(location.search).get("from")==="urgent"){
+      if(cfg.sale){
+        const a=cfg.sale;
+        field("form").hidden=!!a.shipment;
+        const unit=a.unit.trim().toLowerCase();
+        const tons=/^(ตัน|t|ton|tons)$/.test(unit)?Number(a.qty):/^(กก[.]?|กิโลกรัม|kg)$/.test(unit)?Number(a.qty)/1000:0;
+        const values={cargo_desc:a.title,quantity:a.qty,quantity_unit:a.unit,origin_name:a.pickup,origin_province:a.province_name_th,cargo_type:"rice_produce"};
+        if(tons>=0.01 && tons<=60)values.weight_tons=tons;
+        for(const [key,value] of Object.entries(values))field(key).value=value;
+      }else if(new URLSearchParams(location.search).get("from")==="urgent"){
         try{
           const info=JSON.parse(sessionStorage.getItem("urgentCargo"));
           if(info){
@@ -161,7 +172,7 @@
       const surcharges = Array.from(el.querySelectorAll("[data-sur]:checked")).map((c) => ({ code: c.dataset.sur }));
       const cold = field("temp_box").style.display !== "none"; const g = rig ? rig.read() : undefined; const y = g && rig.yard();   // ปลดหัว: ปลายทาง = ลาน
       return {
-        rig: g, border: border ? border.read() : undefined, contract_id: deal ? deal.read() : undefined,
+        urgent_sale_id: cfg.sale?.id, rig: g, border: border ? border.read() : undefined, contract_id: deal ? deal.read() : undefined,
         cargo_type: val("cargo_type"), cargo_desc: val("cargo_desc"), quantity: val("quantity") || null, quantity_unit: val("quantity_unit") || null,
         weight_tons: Number(val("weight_tons")), volume_cbm: val("volume_cbm") || null, temp_min_c: cold && val("temp_min_c") !== "" ? Number(val("temp_min_c")) : null,
         temp_max_c: cold && val("temp_max_c") !== "" ? Number(val("temp_max_c")) : null, vehicle_class: val("vehicle_class"),
@@ -205,7 +216,7 @@
       if (!localOn) return; const box4 = field("local"); [...el.children].forEach((x) => { if (x === box4 || x.getAttribute("role") === "tablist") return; if (on) { if (x.dataset.was === undefined) x.dataset.was = x.style.display; x.style.display = "none"; } else if (x.dataset.was !== undefined) { x.style.display = x.dataset.was; delete x.dataset.was; } }); box4.style.display = on ? "" : "none";
       if (on) { if (localUi) localUi.shown(); else localUi = window.AgroLinkLocalDelivery.mount(box4, { api, toast, trackPage: cfg.trackPage }); }
     }
-    const mergeable = (j) => M() && j.status === "open" && !j.multi && !j.rig && !j.border && j.payer === "requester" && jobs.some((k) => k !== j && k.status === "open" && !k.multi && !k.rig && !k.border && k.payer === "requester" && k.pickup_date === j.pickup_date);
+    const mergeable = (j) => !j.urgent && M() && j.status === "open" && !j.multi && !j.rig && !j.border && j.payer === "requester" && jobs.some((k) => k !== j && !k.urgent && k.status === "open" && !k.multi && !k.rig && !k.border && k.payer === "requester" && k.pickup_date === j.pickup_date);
     function mergeBar() {
       const b = field("merge"); if (!b) return; [...picked].forEach((id) => { if (!jobs.some((j) => j.job_id === id && mergeable(j))) picked.delete(id); });
       const classes = o.vehicle_classes.filter((v) => v.priced);
@@ -258,7 +269,11 @@
     async function loadJobs() {
       const box2 = field("jobs");
       try {
-        jobs = (await api.get("/transport-network/jobs/mine")).filter((j) => !j.merged_into_no && !(j.local && localOn)); mergeBar();
+        jobs = (await api.get("/transport-network/jobs/mine")).filter((j) => !j.merged_into_no && !(j.local && localOn) && (!cfg.sale || j.job_id===cfg.sale.shipment?.manage)); mergeBar();
+        if(cfg.sale && jobs[0]?.status==="cancelled"){
+          cfg.sale.shipment=null;
+          field("form").hidden=false;
+        }
         box2.innerHTML = jobs.length ? jobs.map(jobCard).join("") : '<div class="empty-state">ยังไม่มีงานขนส่ง — กรอกแบบฟอร์มด้านบนเพื่อเรียกรถ</div>';
       } catch (err) { box2.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`; }
     }
@@ -279,7 +294,7 @@
         const place=['origin_name','origin_address','origin_province'].map(val).filter(Boolean).join(' ');
         const quantity=val('quantity')?[val('quantity'),val('quantity_unit')].join(' '):val('weight_tons')?val('weight_tons')+' ตัน':'';
         const loading=[val('pickup_date'),val('pickup_time_from')].filter(Boolean).join(' ');
-        agroInspectionDraft({role:'buyer',origin:'จองรถขนส่ง',place,items:[{name:val('cargo_desc'),quantity,shop:val('origin_name')}],loading});return;
+        agroInspectionDraft({account:cfg.account,role:cfg.sale&&!cfg.sale.selected?'seller':'buyer',origin:'จองรถขนส่ง',place,items:[{name:val('cargo_desc'),quantity,shop:val('origin_name')}],loading});return;
       }
       if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"], [data-t="local"]')) return;
       if (window.AgroLinkFinance && window.AgroLinkFinance.click(t, { api, jobs, toast, reload: async () => { await loadJobs(); if (fin) await fin.load(); } })) return;
@@ -330,6 +345,11 @@
         btn.disabled = true;
         try {
           const r = await api.post("/transport-network/jobs", body());
+          if(cfg.sale){
+            cfg.sale.shipment={manage:r.job_id};
+            field("form").hidden=true;
+            el.scrollIntoView({block:"start"});
+          }
           toast(`เรียกรถแล้ว เลขงาน ${r.job_no} · ค่าขนส่ง ${money(r.freight_price)} บาท`);
           quote = null; renderQuote();
           await loadJobs();
@@ -363,7 +383,7 @@
 
     (async () => {
       try { o = await api.get("/transport-network/pricing-options"); } catch (err) { el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${esc(errText(err))}</div>`; return; }
-      render(); await initLocal();
+      render(); if(!cfg.sale)await initLocal();
       loadJobs();
     })();
   }

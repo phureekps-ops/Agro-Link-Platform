@@ -75,13 +75,26 @@ async function photo(c,req,res,internal){
  res.set({'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}).send(r.photo);
 }
 publicApi.get('/:id/photo',route((req,res)=>withServiceRole(c=>photo(c,req,res,false))));
-publicApi.get('/mine',requireAuth,member(async(c,mid)=>{
+publicApi.get('/mine',requireAuth,member(async(c,mid,req)=>{
  const rows=(await c.query(`SELECT ${fields},a.state,a.note,a.created_at,a.buyer,a.transfer_ref,
  COALESCE((SELECT json_agg(json_build_object('buyer',o.buyer,'terms',o.terms,'contact',o.contact) ORDER BY o.created_at DESC)
  FROM provincial.urgent_offer o WHERE o.sale=a.id AND (a.state='live' OR o.buyer=a.buyer)), '[]') AS offers
  ${source} WHERE a.seller=$1 ORDER BY a.created_at DESC`,[mid])).rows;
  const bids=(await c.query(`SELECT ${fields},a.state,o.terms,(a.buyer=o.buyer) selected
  ${source} JOIN provincial.urgent_offer o ON a.id=o.sale WHERE o.buyer=$1 ORDER BY o.created_at DESC`,[mid])).rows;
+ const parties=[...rows,...bids.filter(a=>a.selected)].filter(a=>a.state==='sold');
+ if(parties.length){
+  const {subjectType,subjectId}=req.subject;
+  const jobs=(await c.query(`SELECT source_ref,job_id,job_no,status,track_token,
+    (requester_type=$2 AND COALESCE(requester_org_id,requester_farmer_id)=$3) AS mine
+    FROM procurement.transport_job WHERE source_type='direct' AND status<>'cancelled'
+    AND source_ref=ANY($1::text[])`,[parties.map(a=>'urgent:'+a.id),subjectType,subjectId])).rows;
+  for(const a of parties){
+   const j=jobs.find(x=>x.source_ref==='urgent:'+a.id);
+   a.can_book=['farmer','organization'].includes(subjectType);
+   if(j)a.shipment={no:j.job_no,status:j.status,manage:j.mine?j.job_id:null,track:a.selected?j.track_token:null};
+  }
+ }
  return {rows,bids,pay:rows.some(r=>r.state==='approved')?recipient():null};
 }));
 publicApi.post('/',requireAuth,member(async(c,mid,req)=>tx(c,async()=>{

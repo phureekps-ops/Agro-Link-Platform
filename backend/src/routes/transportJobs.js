@@ -417,14 +417,32 @@ async function insertJob(c, me, p, source = null) {
   return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
 }
 
+// Both parties serialize on the same sale until the transport job is committed.
+async function urgentSource(c, me, sale) {
+  if (sale === undefined) return null;
+  if (typeof sale !== 'string' || !UUID_RE.test(sale)) bad('urgent_sale_id');
+  const m = await require('../lib/nationalMember').memberOf(c, { type: me.type, id: me.id });
+  if (!m || m.status !== 'active' || m.demo) fail(403, 'urgent_not_party');
+  const a = (await c.query(`SELECT id FROM provincial.urgent_sale
+    WHERE id = $1 AND state = 'sold' AND (seller = $2 OR buyer = $2) FOR UPDATE`, [sale, m.member_id])).rows[0];
+  if (!a) fail(403, 'urgent_not_party');
+  const ref = `urgent:${a.id}`;
+  const existing = await c.query(`SELECT 1 FROM procurement.transport_job
+    WHERE source_type = 'direct' AND source_ref = $1 AND status <> 'cancelled' LIMIT 1`, [ref]);
+  if (existing.rowCount) fail(409, 'urgent_already_booked');
+  return { type: 'direct', ref };
+}
+
 router.post('/jobs', route(async (req) => {
   const me = requester(req);
-  if (!(req.body && req.body.rig)) { const p = parseJob(req.body || {}); return db(req, (c) => txn(c, async () => insertJob(c, me, { ...p, border: await BD.read(c, req.body.border) }))); }
+  const body = req.body || {};
   return db(req, (c) => txn(c, async () => {
-    const row = await readRig(c, me, req.body); let b = req.body;
+    const source = await urgentSource(c, me, body.urgent_sale_id);
+    if (!body.rig) return insertJob(c, me, { ...parseJob(body), border: await BD.read(c, body.border) }, source);
+    const row = await readRig(c, me, body); let b = body;
     if (row.drop_hub_id) { const h = MS.hubPlace(await MS.hubFor(c, row.drop_hub_id, orgOf(me))); b = { ...b, destination: { ...h, receiver_name: h.contact_name, receiver_phone: h.contact_phone } }; }   // ปลดหัว: ปลายทางของเที่ยว = ลาน
     const border = await BD.read(c, b.border); noExportDrop(row, border);
-    return insertJob(c, me, coldOk({ ...parseJob(b), rig: { row, body: b.rig }, border }));
+    return insertJob(c, me, coldOk({ ...parseJob(b), rig: { row, body: b.rig }, border }), source);
   }));
 }, 201));
 /** เงื่อนไขชุดหัวลาก (ช่วง 7) */
@@ -461,6 +479,7 @@ async function mergeSet(c, req) {
   if (ids.length < 2 || ids.length > 20 || ids.some((x) => !UUID_RE.test(x))) bad('job_ids');
   const jobs = (await c.query(`SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to_char(j.pickup_time_from, 'HH24:MI') AS time_from FROM procurement.transport_job j WHERE j.job_id = ANY($1::uuid[]) AND j.${me.col} = $2 ORDER BY j.job_id FOR UPDATE`, [ids, me.id])).rows;
   if (jobs.length !== ids.length) fail(404, 'job_not_found'); if (jobs.some(LD.isLocal)) fail(409, 'local_job');
+  if (jobs.some((j) => j.source_type === 'direct' && str(j.source_ref).startsWith('urgent:'))) fail(409, 'urgent_no_merge');
   const taken = jobs.filter((j) => j.status !== 'open').map((j) => j.job_no); if (taken.length) fail(409, 'job_taken', { jobs: taken });
   if ((await c.query('SELECT 1 FROM logistics.work_stop WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'already_multi_stop');
   if ((await c.query('SELECT 1 FROM logistics.work_rig WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'rig_job_not_mergeable');
@@ -539,7 +558,7 @@ router.get('/jobs/mine', route(async (req) => {
     const merged = new Map((await c.query('SELECT j.job_id, m.job_no FROM procurement.transport_job j JOIN procurement.transport_job m ON m.job_id = j.merged_into WHERE j.job_id = ANY($1::uuid[])', [rows.map((j) => j.job_id)])).rows.map((r) => [r.job_id, r.job_no]));
     const EV = await eventsMany(c, rows.map((j) => j.job_id)); const AL = await alertsMany(c, rows.map((j) => j.job_id));
     for (const j of rows) {
-      const x = { ...full(j), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: EV.get(j.job_id) };
+      const x = { ...full(j), urgent: j.source_type === 'direct' && str(j.source_ref).startsWith('urgent:'), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: EV.get(j.job_id) };
       if (j.pricing_mode === 'bidding') {
         // eslint-disable-next-line no-await-in-loop
         x.bids = (await c.query(
