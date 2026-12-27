@@ -110,6 +110,11 @@ async function init() {
     document.querySelectorAll(".ag-tab").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
   }
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
+  const requestedTab = new URLSearchParams(location.search).get("tab");
+  if ((requestedTab === "stalls" && can("view")) || (requestedTab === "landing" && can("dock"))) {
+    tab = requestedTab;
+    document.querySelectorAll(".ag-tab").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
+  }
   if (/^#landing=/.test(window.location.hash) && can("dock")) { tab = "landing"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากการแจ้งเตือน
   if (can("view")) followupBadge(); else document.getElementById("provinceBar").style.display = "none";
   return render();
@@ -127,7 +132,7 @@ async function render() {
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   try {
-    await ({ transport: transportReport, market: async () => { content.innerHTML = AgroLinkMarketBoard.html(await AgroLinkAgentAPI.get(`/agent/market-board?province=${province}`)); }, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ stalls: wholesaleStalls, transport: transportReport, market: async () => { content.innerHTML = AgroLinkMarketBoard.html(await AgroLinkAgentAPI.get(`/agent/market-board?province=${province}`)); }, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 

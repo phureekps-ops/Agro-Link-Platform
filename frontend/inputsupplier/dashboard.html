@@ -28,7 +28,7 @@
     <div class="sl-brand"><span class="sl-logo">🌱</span><div><strong>AgroLink</strong><small class="sl-sub">พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต</small><small id="slNow"></small></div><button type="button" class="sl-toggle" id="slToggle" aria-expanded="false" aria-controls="spNav">☰ เมนู</button></div>
     <!-- เมนูจัดกลุ่มตามแพ็กเกจ ฟรี/Pro/Max (js/supplier-plan.js · grant_supplier_plans.sql) -->
     <nav class="sl-nav" id="spNav" aria-label="เมนูพอร์ทัลผู้จำหน่าย"></nav>
-    <div class="sl-foot"><a href="market.html" class="sl-item"><span>🏪 ร้านในตลาดใหม่</span><span class="sp-tag">ใหม่</span></a><a href="../ricetrade/dashboard.html" class="sl-item"><span>🌱 ประมูลขายปุ๋ย (ระบบจัดซื้อ)</span></a><a href="../manage-roles.html" class="sl-item"><span>🧩 จัดการบทบาทธุรกิจ</span></a></div>
+    <div class="sl-foot"><a href="market.html#stalls" class="sl-item">🏪 ร้านค้าและแผงค้าส่งประจำ</a><a href="market.html" class="sl-item"><span>🏪 ร้านในตลาดใหม่</span><span class="sp-tag">ใหม่</span></a><a href="../ricetrade/dashboard.html" class="sl-item"><span>🌱 ประมูลขายปุ๋ย (ระบบจัดซื้อ)</span></a><a href="../manage-roles.html" class="sl-item"><span>🧩 จัดการบทบาทธุรกิจ</span></a></div>
   </aside>
   <div class="sl-main">
   <header class="app-header">
@@ -334,7 +334,9 @@
   <script src="../js/provinces.js"></script>
   <script src="../js/districts.js"></script>
   <script src="js/api.js"></script>
-  <script>/* พนักงานประจำสาขาใช้หน้าสาขาและสินค้า */ if ((AgroLinkInputSupplierAPI.getSession() || {}).subject_type === "organization_member") window.location.replace("market.html");</script>
+  <script>if (Number(sessionStorage.getItem("openStallsUntil"))>Date.now() && AgroLinkInputSupplierAPI.getSession()?.access_token) {
+    sessionStorage.removeItem("openStallsUntil"); location.replace("market.html#stalls");
+  } else /* พนักงานประจำสาขาใช้หน้าสาขาและสินค้า */ if ((AgroLinkInputSupplierAPI.getSession() || {}).subject_type === "organization_member") window.location.replace("market.html");</script>
   <script src="../js/transport-file.js"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="../js/offline-payment.js"></script>

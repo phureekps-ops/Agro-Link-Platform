@@ -600,6 +600,8 @@ if (process.env.NODE_ENV === 'production') {
 
 inspectionFeedback.setup(require('./db/pool').pool)
   .catch(e => console.error('[inspections] setup failed:', e.message));
+require('./routes/marketSeller').setupStalls(require('./db/pool').pool)
+  .catch(e => console.error('[wholesale-stalls] setup failed:', e.message));
 urgentSale.setup(require('./db/pool').pool)
   .catch(e => console.error('[urgent-sale] setup failed:', e.message));
 require('./lib/ceoWebsite').setup(require('./db/pool').pool)
