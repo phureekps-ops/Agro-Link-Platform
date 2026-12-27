@@ -1308,6 +1308,41 @@
   // ===========================================================================
   // Business Pipeline
   // ===========================================================================
+  async function viewGroups(){
+    view.innerHTML=head('กลุ่มสมาชิก','ข้อมูลปัจจุบันจากทะเบียนสมาชิกและบทบาทที่เชื่อมกับบัญชี',
+      `<div class="wo-filters"><label>จังหวัดหลัก <select id="groupArea">${opt([...TH_PROVINCES,['none','ยังไม่ระบุจังหวัด']], '', {blank:'ทั่วประเทศ'})}</select></label>
+      <label>ค้นหากลุ่ม <input type="search" id="groupQuery" placeholder="เช่น ร้านค้า หรือ โดรน"></label>
+      <label><input type="checkbox" id="withMembers"> เฉพาะกลุ่มที่มีสมาชิก</label>
+      <button class="wo-btn ghost" data-print>พิมพ์</button></div>`)+
+      '<div id="groupTotals" class="wo-grid wo-cards"></div><div class="wo-card"><h2>จำนวนสมาชิกแยกตามกลุ่ม</h2><p>หนึ่งเลขสมาชิกอาจอยู่หลายกลุ่ม ยอดรวมด้านบนนับแต่ละเลขเพียงครั้งเดียว ไม่รวมบัญชีทดลองและบัญชีที่ปิดแล้ว</p><div id="groupRows"></div></div>';
+    const box=$('#groupRows'), totals=$('#groupTotals');
+    let dataset,revision=0;
+    function paint(){
+      if(!dataset||!box.isConnected)return;
+      const q=$('#groupQuery').value.trim().toLowerCase();
+      const rows=Object.entries(dataset.counts).filter(([code,x])=>
+        (!$('#withMembers').checked||x.total>0)&&(dataset.labels[code]+' '+code).toLowerCase().includes(q));
+      rows.sort(([a,x],[b,y])=>y.total-x.total||dataset.labels[a].localeCompare(dataset.labels[b],'th'));
+      box.innerHTML=`<small>แสดง ${rows.length} จาก ${Object.keys(dataset.labels).length} กลุ่ม</small>
+        <div class="wo-scroll"><table class="wo-table"><thead><tr><th>กลุ่มสมาชิก</th><th class="num">รวม</th><th class="num">บุคคล</th><th class="num">องค์กร</th><th class="num">ยืนยันแล้ว</th></tr></thead>
+        <tbody>${rows.map(([code,x])=>`<tr><td>${esc(dataset.labels[code])}</td><td class="num"><b>${num(x.total)}</b></td><td class="num">${num(x.individual)}</td><td class="num">${num(x.organization)}</td><td class="num">${num(x.verified)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+    async function load(){
+      const id=++revision;
+      dataset=null;box.textContent='กำลังโหลด…';totals.textContent='';
+      try{
+        const d=await WO.get('/workos/member-groups?region='+encodeURIComponent($('#groupArea').value));
+        if(id!==revision||!box.isConnected)return;
+        dataset=d;
+        totals.innerHTML=stat('รวมไม่ซ้ำ',num(d.total),'สมาชิกและบัญชี CEO')+stat('สมาชิก',num(d.members),'ไม่รวมบัญชี CEO')+
+          stat('CEO จังหวัด',num(d.agents),'นับบัญชีตามทะเบียน')+stat('หลายกลุ่ม',num(d.multi),'อยู่ตั้งแต่ 2 กลุ่มขึ้นไป');
+        paint();
+      }catch(e){if(id===revision)box.textContent=errText(e);}
+    }
+    $('#groupArea').onchange=load;$('#groupQuery').oninput=paint;$('#withMembers').onchange=paint;
+    await load();
+  }
+
   async function viewPipeline() {
     const d = await WO.get("/workos/dashboard/pipeline");
     const c = d.cards;
@@ -1331,9 +1366,11 @@
           ${d.stale.length ? `<h4 style="margin:14px 0 6px;font-size:13px">ดีลที่ไม่ขยับ</h4><ul class="wo-list">${d.stale.map((x) => `<li class="click" data-deal="${x.deal_id}"><div><div class="t">${esc(x.code)} ${esc(x.name)}</div><div class="s">${esc(x.partner_name)} · ${esc(STAGE_TH[x.stage])} · เคลื่อนไหวล่าสุด ${fmtD(x.last_activity_at)}</div></div></li>`).join("")}</ul>` : ""}</div>
       </div>
       <div class="wo-card" style="margin-top:16px"><div class="wo-filters" style="margin-bottom:8px"><h2 style="margin:0;flex:1">ดีลทั้งหมด</h2>
+        <label>กลุ่มสมาชิก / พันธมิตร <select id="dPartner">${opt(Object.entries(PARTNER_TH), "", {blank:"ทุกกลุ่ม"})}</select></label>
         <label>ขั้น <select id="dStage">${opt(Object.entries(STAGE_TH), "", { blank: "ทุกขั้น" })}</select></label><label><input type="checkbox" id="dMine"> เฉพาะของฉัน</label><input id="dQ" placeholder="ค้นหาชื่อ/พันธมิตร"></div><div id="dList"></div></div>`;
     const load = async () => {
       const p = new URLSearchParams();
+      if($('#dPartner').value)p.set('partner_type',$('#dPartner').value);
       if ($("#dStage").value) p.set("stage", $("#dStage").value);
       if ($("#dMine").checked) p.set("mine", "1");
       if ($("#dQ").value.trim()) p.set("q", $("#dQ").value.trim());
@@ -1346,7 +1383,7 @@
           <td>${esc(x.owner_name || "—")}</td><td>${x.next_step_date ? fmtD(x.next_step_date) : "—"}</td></tr>`).join("")}</tbody></table></div>` : '<div class="wo-empty">ยังไม่มีดีล</div>';
       $$("#dList [data-deal]").forEach((r) => r.addEventListener("click", () => openDeal(r.dataset.deal, viewPipeline)));
     };
-    ["dStage", "dMine"].forEach((i) => $(`#${i}`).addEventListener("change", load));
+    ["dStage", "dMine", "dPartner"].forEach((i) => $(`#${i}`).addEventListener("change", load));
     let tq; $("#dQ").addEventListener("input", () => { clearTimeout(tq); tq = setTimeout(load, 350); });
     $$(".wo-two [data-deal]").forEach((r) => r.addEventListener("click", () => openDeal(r.dataset.deal, viewPipeline)));
     const dn = $("#dNew"); if (dn) dn.addEventListener("click", () => dealForm({}, viewPipeline));
@@ -1401,7 +1438,7 @@
       <form class="wo-form" id="df2">
         <div class="full"><label>ชื่อดีล / โอกาส *</label><input class="wo-in" name="name" required minlength="2" maxlength="300" value="${esc(d.name || "")}"></div>
         <div><label>พันธมิตร / ลูกค้า *</label><input class="wo-in" name="partner_name" required minlength="2" maxlength="200" value="${esc(d.partner_name || "")}"></div>
-        <div><label>ประเภท</label><select class="wo-in" name="partner_type">${opt(Object.entries(PARTNER_TH), d.partner_type || "cooperative", { blank: null })}</select></div>
+        <div><label>กลุ่มสมาชิก / พันธมิตร</label><select class="wo-in" name="partner_type">${opt(Object.entries(PARTNER_TH), d.partner_type || "cooperative", { blank: null })}</select></div>
         <div><label>ผู้ติดต่อ</label><input class="wo-in" name="contact_name" maxlength="200" value="${esc(d.contact_name || "")}"></div>
         <div><label>เจ้าของดีล</label><select class="wo-in" name="owner_id">${peopleOpts(d.owner_id || st.me.user.user_id)}</select></div>
         <div><label>มูลค่าคาดการณ์/ปี (บาท)</label><input class="wo-in" type="number" min="0" step="1" name="expected_value" value="${d.expected_value == null ? "" : esc(d.expected_value)}"></div>
@@ -1690,6 +1727,7 @@
       ["kpi", "KPI & OKR"],
       c.see_all && ["analytics", "Business Analytics"],
       c.see_all && ["provinces", "Provinces"],
+      c.see_all && ["members","กลุ่มสมาชิก"],
       c.pipeline && ["pipeline", "Business Pipeline"],
       ["finance", c.finance_view ? "Finance & Budget" : "เบิกจ่าย"],
       ["reports", "รายงาน"],
@@ -1714,7 +1752,8 @@
     view.innerHTML = '<div class="wo-empty">กำลังโหลด…</div>';
     try {
       if (page === "overview" && c.see_all) await viewOverview();
-      else if (page === "pmo" && c.see_all) await viewPmo();
+      else if (page==='members'&&c.see_all) await viewGroups();
+      else if (page === "pmo"  && c.see_all) await viewPmo();
       else if (page === "dept") await viewDept(parts[1]);
       else if (page === "work") await viewWork(parts[1]);
       else if (page === "kpi") await (parts[1] === "okr" ? viewOkr() : viewKpi());
@@ -1743,6 +1782,7 @@
     $("#logoutBtn").addEventListener("click", WO.logout);
     try { st.me = await WO.get("/workos/me"); } catch (e) { view.innerHTML = `<div class="wo-card"><h2>เข้าสู่ระบบไม่สำเร็จ</h2><p>${esc(errText(e))}</p><p><a href="index.html">กลับไปหน้าเข้าสู่ระบบ</a></p></div>`; return; }
     st.period = st.me.period;
+    Object.assign(PARTNER_TH,st.me.member_groups||{});
     $("#bellBtn").addEventListener("click", () => openBell().catch((e) => toast(errText(e), true)));
     refreshBell();
     setInterval(() => { if (document.visibilityState === "visible") refreshBell(); }, 60000);

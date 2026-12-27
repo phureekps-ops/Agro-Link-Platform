@@ -76,8 +76,13 @@ const cols=`f.id,f.channel,f.sender_name,f.province,f.category,f.title,f.stars,f
  coalesce((SELECT o.org_name FROM identity.organization o WHERE o.org_id=f.agent_id),'ส่วนกลาง') AS destination`;
 async function listing(c,a){
  const [where,args]=scope(a);
- const threads=(await c.query(`SELECT ${cols} FROM provincial.feedback_thread f WHERE ${where} ORDER BY f.updated_at DESC`,args)).rows;
+ const threads=(await c.query(`SELECT ${cols} ${a.mode==='hq'?`, CASE WHEN f.sender_type='organization_member' THEN 'organization:'||(SELECT org_id FROM identity.organization_member WHERE member_id=f.sender_id) ELSE f.sender_type||':'||f.sender_id END AS subject_key`:''} FROM provincial.feedback_thread f WHERE ${where} ORDER BY f.updated_at DESC`,args)).rows;
  const areas=(await targets(c,a)).map(({agent,...rest})=>rest);
+ if(a.mode==='hq'){
+  const groups=require('../lib/workosGroups');
+  await groups.attach(c,threads);
+  return {name:a.name,areas,threads,labels:groups.labels};
+ }
  return {name:a.name,province:a.region_code,areas,threads};
 }
 async function append(c,a,id,revision,state,body){

@@ -250,6 +250,10 @@ const needAdmin = (req, _res, next) => (req.wu.is_admin ? next() : next(Object.a
 // ===========================================================================
 // ผู้ใช้ปัจจุบัน + รายชื่อที่ใช้ในฟอร์ม
 // ===========================================================================
+router.get('/member-groups',wrap(async(req,res)=>{
+  if(!W.seesAll(req.wu))return res.status(403).json({error:'forbidden'});
+  res.json(await db(c=>require('../lib/workosGroups').summary(c,req.query.region||'')));
+}));
 router.get('/me', wrap(async (req, res) => {
   const u = req.wu;
   const out = await db(async (c) => ({
@@ -262,6 +266,7 @@ router.get('/me', wrap(async (req, res) => {
     )).rows,
   }));
   res.json({
+    member_groups: require('../lib/workosGroups').labels,
     user: {
       user_id: u.user_id, email: u.email, display_name: u.display_name, position: u.position, role: u.role, role_th: W.ROLE_TH[u.role],
       is_admin: u.is_admin, department_id: u.department_id, department_name: u.department_name,

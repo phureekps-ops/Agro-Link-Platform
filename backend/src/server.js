@@ -606,6 +606,7 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+require('./lib/workosGroups').setup(require('./db/pool').pool).catch(e=>console.error('[workos-groups]',e.message));
 feedback.setup(require('./db/pool').pool).catch(e=>console.error('[feedback]',e.message));
 inspectionFeedback.setup(require('./db/pool').pool)
   .catch(e => console.error('[inspections] setup failed:', e.message));

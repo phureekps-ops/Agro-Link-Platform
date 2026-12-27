@@ -21,18 +21,19 @@ window.AgroFeedback=async(root,mode,api)=>{
  <div id="panel"></div>
  <section id="inbox" hidden><h2>${member?'เรื่องที่ฉันส่ง':'กล่องข้อความ'}</h2>
  <div class="grid">${member?'':filter('channel','ช่องทาง',{member:'จากสมาชิก',consult:'CEO ติดต่อส่วนกลาง'})}
+ ${hq?filter('memberGroup','กลุ่มสมาชิก',{}):''}
  ${filter('status','สถานะ',states)}${filter('kind','ประเภท',names)}${filter('region','จังหวัด',prov)}
  <label>ค้นหา<input id="search" placeholder="หัวข้อหรือชื่อผู้ส่ง"></label></div>
  <div id="result"></div></section>`;
  let data,version=0;
  const err=t=>{el('err').textContent=t};
  function render(){
-  const rows=data.threads.filter(t=>(member||!val('channel')||t.channel===val('channel'))&&(!val('kind')||t.category===val('kind'))&&(!val('region')||t.province===val('region'))&&(!val('status')||t.state===val('status'))&&[t.title,t.sender_name,t.destination].join(' ').toLowerCase().includes(val('search').trim().toLowerCase()));
+  const rows=data.threads.filter(t=>(!hq||!val('memberGroup')||t.groups?.includes(val('memberGroup')))&&(member||!val('channel')||t.channel===val('channel'))&&(!val('kind')||t.category===val('kind'))&&(!val('region')||t.province===val('region'))&&(!val('status')||t.state===val('status'))&&[t.title,t.sender_name,t.destination].join(' ').toLowerCase().includes(val('search').trim().toLowerCase()));
   const rated=rows.filter(t=>t.stars);
   el('totals').textContent=`${rows.length} เรื่อง · รอรับเรื่อง ${rows.filter(t=>t.state==='new').length} · ${rated.length?'★ '+(rated.reduce((s,x)=>s+x.stars,0)/rated.length).toFixed(1)+' / 5 จาก '+rated.length+' เรื่อง':'ยังไม่มีคะแนน'}`;
   el('result').innerHTML=rows.map(t=>`<button type="button" class="item" data-open="${t.id}">
    <div class="row"><small>${esc(channel(t))} · ${esc(prov[t.province])}</small><span class="tag">${states[t.state]}</span></div>
-   ${esc(t.title)}<br><small>${names[t.category]} ${t.stars?'★ '+t.stars+'/5':''} · ${when(t.updated_at)}</small></button>`).join('')||'<p>ยังไม่มีเรื่องในรายการนี้</p>';
+   ${esc(t.title)}<br>${hq&&t.groups?.length?'<small>'+esc(t.groups.map(k=>data.labels[k]).join(' · '))+'</small><br>':''}<small>${names[t.category]} ${t.stars?'★ '+t.stars+'/5':''} · ${when(t.updated_at)}</small></button>`).join('')||'<p>ยังไม่มีเรื่องในรายการนี้</p>';
  }
  function channel(t){return t.channel==='consult'?t.sender_name+' → ส่วนกลาง':t.sender_name+' → '+t.destination}
  function panel(html){
@@ -116,6 +117,11 @@ window.AgroFeedback=async(root,mode,api)=>{
    const result=await api.get(endpoint);
    if(n!==version)return;
    data=result;
+   if(hq){
+    const selected=val('memberGroup');
+    el('memberGroup').innerHTML='<option value="">ทุกกลุ่ม</option>'+options(data.labels||{});
+    if(data.labels?.[selected])el('memberGroup').value=selected;
+   }
    el('account').textContent=data.name;
    el('inbox').hidden=false;render();
    if(id)await open(id);
