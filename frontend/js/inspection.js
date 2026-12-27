@@ -4,9 +4,9 @@ const $=id=>document.getElementById(id),box=$('content'),account=$('account');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names={fair:'ความซื่อสัตย์และเป็นกลาง',detail:'ความละเอียดในการตรวจ',time:'ความรวดเร็วและตรงต่อเวลา',communication:'การสื่อสารและบริการ',accuracy:'ผลตรวจตรงกับสินค้าจริงเพียงใด'};
 const labels={buyer:'ผู้ซื้อ',seller:'ผู้ขาย',stall:'เจ้าของแผงรับฝากขาย',supplier:'ผู้ขาย',pending:'รอตรวจรีวิว',approved:'นำคะแนนมาคำนวณแล้ว',excluded:'ไม่นับคะแนน',disputed:'อยู่ระหว่างอุทธรณ์',pass:'ผ่าน',note:'มีข้อสังเกต',fail:'ไม่ผ่าน',transport:'อาจเสียหายจากการขนส่ง',low:'พบคะแนนต่ำ',conflict:'ผลตรวจสินค้าไม่ผ่าน',repeat:'คู่เดิมรีวิวหลายงาน',service:'หลังรับรายงาน',receipt:'หลังรับสินค้า',appeal:'อุทธรณ์',reply:'ชี้แจง'};
-const errors={loading:'กรุณาเลือกเวลาในอนาคตตามเวลาประเทศไทย',quote:'กรุณาตรวจราคา สถานะตอบรับ และเวลาขึ้นรถอีกครั้ง',items:'กรุณาระบุสินค้าอย่างน้อย 2 รายการ',incomplete:'กรุณาตรวจให้ครบทุกสินค้า',denied:'บัญชีนี้ไม่มีสิทธิ์ดำเนินการ หรือเป็นบัญชีสาธิต',duplicate:'มีข้อมูลรายการนี้แล้ว กรุณาเปิดงานใหม่อีกครั้ง',unknown_member:'ไม่พบเลขสมาชิกที่ใช้งานได้',assignment:'มอบหมายไม่ได้ กรุณาตรวจสอบผู้ตรวจและเจ้าของงาน',file:'ใช้ภาพ JPEG หรือคลิป MP4 ไม่เกิน 3 MB',changed:'ข้อมูลเปลี่ยนแปลง กรุณาโหลดใหม่',invalid:'กรุณาตรวจสอบข้อมูลที่กรอก',under_review:'รอการพิจารณาอุทธรณ์ก่อน'};
+const errors={confirm_price:'กรุณาโหลดหน้าใหม่เพื่อยืนยันค่าตรวจ',keywords:'กรอกตลาดและสินค้าที่ตรวจได้อย่างน้อยคำละ 2 ตัวอักษร',bank_ref:'กรุณาตรวจสอบเลขอ้างอิงและจำนวนเงิน',loading:'กรุณาเลือกเวลาในอนาคตตามเวลาประเทศไทย',quote:'กรุณาตรวจราคา สถานะตอบรับ และเวลาขึ้นรถอีกครั้ง',items:'กรุณาระบุสินค้าอย่างน้อย 2 รายการ',incomplete:'กรุณาตรวจให้ครบทุกสินค้า',denied:'บัญชีนี้ไม่มีสิทธิ์ดำเนินการ หรือเป็นบัญชีสาธิต',duplicate:'มีข้อมูลรายการนี้แล้ว กรุณาเปิดงานใหม่อีกครั้ง',unknown_member:'ไม่พบเลขสมาชิกที่ใช้งานได้',assignment:'มอบหมายไม่ได้ กรุณาตรวจสอบผู้ตรวจและเจ้าของงาน',file:'ใช้ภาพ JPEG หรือคลิป MP4 ไม่เกิน 3 MB',changed:'ข้อมูลเปลี่ยนแปลง กรุณาโหลดใหม่',invalid:'กรุณาตรวจสอบข้อมูลที่กรอก',under_review:'รอการพิจารณาอุทธรณ์ก่อน'};
 const date=x=>new Date(x).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'});
-const ops=()=>location.hash==='#admin';
+const ops=()=>['#admin','#fees'].includes(location.hash);
 const token=()=>JSON.parse(localStorage.getItem(ops()?'agrolink_admin_session':account.value)||'{}').access_token;
 const msg=s=>{$('msg').textContent=s};
 for(const k of Object.keys(localStorage)){
@@ -15,6 +15,38 @@ for(const k of Object.keys(localStorage)){
   const s=JSON.parse(localStorage[k]),p=JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
   if(['member','farmer','organization'].includes(p.subjectType)&&p.exp*1000>Date.now())account.add(new Option(s.display_name||s.org_name||k.split('_')[1],k));
  }catch{}
+}
+let draft,enabled=false;
+try{
+ const d=JSON.parse(sessionStorage.getItem('agrolink_qc_draft'));
+ if(new URLSearchParams(location.search).get('from')==='order'&&Date.now()-d.at<3600000&&d.items?.length){
+  draft=d;
+  if(d.account&&Array.from(account.options).some(a=>a.value===d.account))account.value=d.account;
+ }
+}catch{}
+function fillDraft(){
+ if(!draft)return;
+ const multi=draft.items.length>1;
+ const f=box.querySelector(multi?'[data-action=bundle]':'[data-action=request]');
+ if(!f)return;
+ const put=(root,key,v)=>{
+  const input=root.querySelector('[name="'+key+'"]');
+  if(input&&v)input.value=String(v).slice(0,input.maxLength>0?input.maxLength:200);
+ };
+ put(f,'place',draft.place);
+ if(multi){
+  $('lines').innerHTML=draft.items.map(()=>itemRow()).join('');
+  Array.from($('lines').children).forEach((row,i)=>{
+   for(const k of ['name','quantity','shop','criteria'])put(row,k,draft.items[i][k]);
+  });
+ }else{
+  const a=draft.items[0];
+  put(f,'role',draft.role);
+  put(f,'item',[a.name,a.quantity,a.shop!==draft.place?a.shop:'',draft.loading?'ขึ้นรถ '+draft.loading:'',a.criteria].filter(Boolean).join(' · '));
+ }
+ const hint=document.createElement('p');hint.className='stats';
+ hint.textContent='ข้อมูลจาก'+draft.origin+' · ตรวจสอบบัญชี ปริมาณ หน่วย และจุดนัดตรวจ'+(multi?'รวมที่เดียวกัน':'')+' ก่อนส่งคำขอ';
+ f.prepend(hint);
 }
 async function api(path,body,file=false){
  const headers={};
@@ -59,7 +91,7 @@ function itemRow(){
  <button type="button" class="soft" data-remove>ลบรายการ</button></fieldset>`;
 }
 function requestSet(){
- return '<h2>ตรวจสินค้ารวมก่อนขึ้นรถ</h2><div class="panel"><p>สำหรับร้านอาหารและผู้ซื้อที่สั่งหลายแผง ให้นำสินค้ามารวมที่จุดขึ้นรถเดียวกัน ผู้ตรวจคนเดียวตรวจแยกทุกรายการแล้วสรุปเป็นรายงานเดียว</p><div class="stats">ค่าตรวจ 200 หรือ 300 บาทต่อชุด ตามปริมาณงานและความซับซ้อน ส่วนกลางเสนอราคาให้ยืนยันก่อนมอบหมายงาน ยังไม่หักเงินออนไลน์</div>'+
+ return `<h2>ตรวจสินค้ารวมก่อนขึ้นรถ</h2><div class="panel"><p>สำหรับร้านอาหารและผู้ซื้อที่สั่งหลายแผง ให้นำสินค้ามารวมที่จุดขึ้นรถเดียวกัน ผู้ตรวจคนเดียวตรวจแยกทุกรายการแล้วสรุปเป็นรายงานเดียว</p><div class="stats">ค่าตรวจ 200 หรือ 300 บาทต่อชุด ตามปริมาณงานและความซับซ้อน ส่วนกลางเสนอราคาให้ยืนยันก่อนมอบหมายงาน ${enabled?'ชำระหลังส่งรายงาน':'ยังไม่เปิดรับชำระออนไลน์'}</div>`+
  form('bundle',input('place','ตลาด จังหวัด และจุดรวมสินค้าก่อนขึ้นรถ',180)+
  '<label>กำหนดขึ้นรถ (เวลาประเทศไทย)<input type="datetime-local" name="loading" required></label>'+
  '<div id="lines">'+itemRow()+itemRow()+'</div><p><button type="button" class="soft" data-add>+ เพิ่มสินค้าอีกชนิด</button></p>','ขอราคาตรวจทั้งชุด')+'</div>';
@@ -91,11 +123,35 @@ function job(j){
  <p>${esc(j.place)} · ${esc(j.label||(j.bundle?'ตรวจรวมชุด':null)||((j.worker||j.inspector||j.completed)?'มีผู้ตรวจแล้ว':'รอส่วนกลางจัดผู้ตรวจ'))}</p>
  ${bundle(j)}${j.completed?`<span class="pill">${esc(labels[String(j.result).toLowerCase()]||j.result)} · ${date(j.completed)}</span><blockquote>${esc(j.report)}</blockquote>`:''}`;
 }
+function charge(f){
+ if(!f)return '';
+ const summary=`<h3>ค่าตรวจ ${f.amount} บาท</h3>`;
+ if(f.paid_at)return summary+'ยืนยันรับเงินแล้ว · '+date(f.paid_at);
+ if(f.reference)return summary+'กำลังตรวจยอด · '+esc(f.reference)+' กรุณาอย่าโอนซ้ำ';
+ if(!f.qr)return summary+'โปรดติดต่อส่วนกลางก่อนโอน';
+ return summary+`<div>${esc(f.note)}<p>สแกนพร้อมเพย์ · ${esc(f.payee)} ${esc(f.mask)}<br>ตรวจชื่อผู้รับและยอดก่อนโอน หากโอนแล้วไม่ต้องโอนซ้ำ</p>${f.qr}</div>`+
+ form('notify',input('ref','เลขอ้างอิงธนาคาร',80,6),'แจ้งยอดโอน',f.job);
+}
+function finance(list){
+ return '<h2>ตรวจยอดค่าตรวจสินค้า</h2>'+ (list.map(f=>`<article><small>${esc(f.id)}</small><h3>${esc(f.item)} · ${f.amount} บาท</h3>
+ <p>ผู้รับ ${esc(f.payee)}</p>${f.paid_at?'รับเงินแล้ว · '+date(f.paid_at):!f.reference?'รอแจ้งโอน':
+ `<p>ผู้ชำระแจ้ง ${esc(f.reference)} · ตรวจเทียบกับยอดเข้าจริงในบัญชีบริษัท</p>`+
+ form('fees',input('ref','เลขอ้างอิงธนาคาร',80,6)+input('amount','ยอดเข้าจริง (บาท)',10)+'<label><input type="checkbox" name="received" required> ตรวจบัญชีแล้ว ได้รับเงินครบถ้วน</label>','ยืนยันยอด',f.id)+
+ details('ขอแก้ข้อมูล',form('fees',note('เหตุผลที่ขอตรวจใหม่'),'ส่งกลับ',f.id,'data-reject="yes"'))}</article>`).join('')||'<p>ยังไม่มีรายการเรียกเก็บ</p>');
+}
+function availability(r){
+ if(!r)return '';
+ const on=Date.parse(r.ready_until)>Date.now();
+ return `<div class="panel"><h3>${on?'พร้อมรับงานถึง '+date(r.ready_until):'พักรับงานอัตโนมัติ'}</h3>
+ <p>${esc(r.markets.join(', '))} · ${esc(r.skills.join(', '))}</p>
+ ${form('availability','',on?'พักรับงาน':'พร้อมรับงาน 8 ชั่วโมง','','data-on="'+(!on)+'"')}</div>`;
+}
 function mine(d){
- return '<h2>งานของฉันและรีวิว</h2>'+ (d.tasks.some(j=>j.worker)?`<div class="stats">คะแนนของฉัน${score(d.profile)}</div>`:'')+
+ return '<h2>งานของฉันและรีวิว</h2>'+availability(d.roster)+ (d.tasks.some(j=>j.worker)?`<div class="stats">คะแนนของฉัน${score(d.profile)}</div>`:'')+
  (d.tasks.map(j=>{
   const reviews=d.reviews.filter(r=>r.job===j.id),r=reviews.find(v=>v.mine);
-  let s=job(j)+reviews.map(v=>review(v,j.worker)).join('');
+  let s=job(j)+charge(d.fees?.find(f=>f.job===j.id))+reviews.map(v=>review(v,j.worker)).join('');
+  if(j.worker&&!j.completed)s+=details('ไม่สะดวกตรวจหรือมีผลประโยชน์ทับซ้อน',form('pass','','คืนงานเพื่อจัดผู้ตรวจใหม่',j.id));
   if(j.worker&&!j.completed&&j.bundle)s+=reportSet(j);
   if(j.worker&&!j.completed&&!j.bundle)s+=form('report','<label>ผลตรวจ<select name="result" required><option value="">เลือกผลตรวจ</option><option value="pass">ผ่าน</option><option value="note">มีข้อสังเกต</option><option value="fail">ไม่ผ่าน</option></select></label>'+note('ผลตรวจ เลขล็อต จำนวนตัวอย่าง วิธีตรวจ และข้อจำกัด (อย่างน้อย 10 ตัวอักษร)','report',1800),'ส่งรายงาน',j.id);
   if(j.completed&&!j.worker&&!['disputed','excluded'].includes(r?.state)){
@@ -106,30 +162,43 @@ function mine(d){
   return `<article>${s}</article>`;
  }).join('')||'<div class="panel">ยังไม่มีงานตรวจในบัญชีนี้ <a href="#request">ขอตรวจสินค้า →</a></div>');
 }
+function areas(d){
+ return details('กำหนดพื้นที่และความชำนาญสำหรับจัดงานอัตโนมัติ', '<p>ระบุชื่อพื้นที่และชื่อสินค้าที่ตรงกับงาน คั่นด้วยจุลภาค เมื่อแก้ไขแล้วผู้ตรวจต้องเปิดพร้อมรับงานอีกครั้ง</p>'+d.people.map(p=>{
+  const r=d.roster?.find(x=>x.member===p.member);
+  return `<div class="case"><b>${esc(p.label)}</b> · ${esc(p.specialty)}
+  ${form('roster',`<label>พื้นที่ เช่น ตลาดไท, ตลาดสี่มุมเมือง<input required name="markets" value="${esc(r?.markets.join(', '))}"></label>
+  <label>สินค้า เช่น กุ้ง, ปลา, หมึก<input required name="skills" value="${esc(r?.skills.join(', '))}"></label>`,'บันทึกขอบเขต',p.member)}</div>`;
+ }).join(''));
+}
 function manage(d){
  const code=input('code','เลขสมาชิก AgroLink',64);
  return '<h2>ส่วนกลาง · ตรวจสอบรีวิว</h2>'+d.reviews.map(r=>`<article><h3>${esc(r.item)} · ${esc(r.label)}</h3><p>${esc(r.result)} · ${esc(r.report)}</p>${review(r,false,true)}</article>`).join('')+
  details('ขึ้นทะเบียนผู้ตรวจที่ตรวจคุณสมบัติแล้ว',form('inspector',code+input('label','ชื่อที่อนุญาตให้แสดงต่อสาธารณะ',90)+input('specialty','ตลาดและประเภทสินค้าที่ชำนาญ',150),'บันทึกผู้ตรวจ'))+
- '<h2>งานตรวจและสิทธิ์หลังรับสินค้า</h2>'+d.jobs.map(j=>`<article>${job(j)}${!j.inspector&&(!j.bundle||j.bundle.decision==='accepted'&&Date.parse(j.bundle.loading_at)>Date.now())?form('assign',`<label>เลือกผู้ตรวจตามพื้นที่และความชำนาญ<select name="inspector" required><option value="">เลือกผู้ตรวจ</option>${d.people.filter(i=>i.active&&i.member!==j.requester).map(i=>`<option value="${i.member}">${esc(i.label)} · ${esc(i.specialty)} · ${i.rated?i.avg:'รอจัดระดับ'}</option>`).join('')}</select></label>`,'มอบหมายงาน',j.id):''}
+ areas(d)+'<h2>งานตรวจและสิทธิ์หลังรับสินค้า</h2>'+d.jobs.map(j=>`<article>${job(j)}${!j.inspector&&(!j.bundle||j.bundle.decision==='accepted'&&Date.parse(j.bundle.loading_at)>Date.now())?form('assign',`<label>เลือกผู้ตรวจตามพื้นที่และความชำนาญ<select name="inspector" required><option value="">เลือกผู้ตรวจ</option>${d.people.filter(i=>i.active&&i.member!==j.requester).map(i=>`<option value="${i.member}">${esc(i.label)} · ${esc(i.specialty)} · ${i.rated?i.avg:'รอจัดระดับ'}</option>`).join('')}</select></label>`,'มอบหมายงาน',j.id):''}
  ${j.completed?details('ยืนยันผู้ซื้อที่ได้รับสินค้าจริง',form('receipt',code+input('ref','เลขอ้างอิงใบรับสินค้าที่ตรวจสอบแล้ว',120,4),'เปิดสิทธิ์ประเมินผลหลังรับสินค้า',j.id)):''}</article>`).join('');
 }
 let version=0,urls=[];
 async function render(){
  const v=++version;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
- const tab=['#admin','#jobs','#request','#bundle'].includes(location.hash)?location.hash:'#profiles';
+ const tab=['#fees','#admin','#jobs','#request','#bundle'].includes(location.hash)?location.hash:'#profiles';
  document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.hash===tab));
  account.hidden=ops()||!account.options.length;
  box.textContent='กำลังโหลด…';msg('');
  try{
   let html='';
+  if(['#request','#bundle','#jobs'].includes(tab)){
+   try{enabled=(await fetch(API_BASE+'/inspections/pricing',{cache:'no-store'}).then(r=>r.json())).enabled===true}catch{enabled=false}
+   if(v!==version)return;
+  }
   if(tab==='#profiles'){
    const d=await api('/profiles');
    html='<h2>ผู้ตรวจสอบและคะแนนจากงานจริง</h2><div class="cards">'+(d.map(p=>`<article><h3>${esc(p.label)}</h3><p>${esc(p.specialty)}</p>${score(p)}</article>`).join('')||'<div class="panel">ยังไม่มีผู้ตรวจที่ขึ้นทะเบียนแสดงโปรไฟล์</div>')+'</div>';
   }else if(!token())html=ops()?'<a href="/admin/index.html">เข้าสู่ระบบส่วนกลาง</a>':'<div class="panel"><a href="/login.html">เข้าสู่ระบบ</a> หรือ <a href="/signup.html">สมัครสมาชิก</a> เพื่อเปิดใบงานและรีวิว</div>';
+  else if(tab==='#fees')html=finance(await api('/fees'));
   else if(tab==='#bundle')html=requestSet();
-  else if(tab==='#request')html='<h2>ขอตรวจสินค้าที่ตลาดค้าส่ง</h2><div class="panel"><p>ส่งคำขอให้ส่วนกลางตรวจสอบพื้นที่และยืนยันผู้ตรวจ ขั้นตอนนี้ยังไม่เรียกเก็บเงิน</p>'+form('request','<label>ผู้เรียกตรวจ<select name="role"><option value="buyer">ผู้ซื้อ</option><option value="seller">ผู้ขาย</option><option value="stall">เจ้าของแผงรับฝากขาย</option></select></label>'+input('item','สินค้า เลขล็อต และปริมาณ',160)+input('place','ชื่อตลาด จังหวัด อาคาร และแผงค้า',180),'ส่งคำขอตรวจ')+'</div>';
+  else if(tab==='#request')html='<h2>ขอตรวจสินค้าที่ตลาดค้าส่ง</h2><div class="panel"><p>ค่าตรวจ 100 บาทต่อรายการ ระบบค้นหาผู้ตรวจที่พร้อมในพื้นที่ หากไม่พบส่วนกลางจะช่วยจัดให้ · '+(enabled?'ชำระหลังส่งรายงาน':'ยังไม่เปิดรับชำระเงินจริง')+'</p>'+form('request','<label>ผู้เรียกตรวจ<select name="role"><option value="buyer">ผู้ซื้อ</option><option value="seller">ผู้ขาย</option><option value="stall">เจ้าของแผงรับฝากขาย</option></select></label>'+input('item','สินค้า เลขล็อต และปริมาณ',160)+input('place','ชื่อตลาด จังหวัด อาคาร และแผงค้า',180),'ส่งคำขอตรวจ')+'</div>';
   else html=ops()?manage(await api('')):mine(await api('/me'));
-  if(v===version)box.innerHTML=html;
+  if(v===version){box.innerHTML=html;fillDraft()}
  }catch(e){if(v===version)box.textContent=e.message}
 }
 box.onsubmit=async e=>{
@@ -137,7 +206,18 @@ box.onsubmit=async e=>{
  const f=e.target,d=f.dataset,b=Object.fromEntries(new FormData(f)),v=version;
  const submit=f.querySelector('button');submit.disabled=true;
  try{
-  if(['accept','quote','report','decision','review','response','receipt','assign','inspector'].includes(d.action)&&!confirm('ยืนยันข้อมูลที่กรอกและส่งเข้าระบบ?'))return;
+  if(d.action==='request'&&enabled){
+   if(!confirm('ยืนยันค่าตรวจ 100 บาท ชำระหลังผู้ตรวจส่งรายงาน?'))return;
+   b.consent=100;
+  }
+  if(d.action==='accept'&&b.choice==='accepted'&&enabled){
+   if(!confirm('ยืนยันค่าตรวจทั้งชุด '+b.quote+' บาท ชำระหลังได้รับรายงาน?'))return;
+   b.consent=Number(b.quote);
+  }
+  if(d.action==='roster')b.member=d.key;
+  if(d.action==='availability')b.on=d.on==='true';
+  if(d.action==='fees'){b.received=b.received==='on';b.amount=Number(b.amount);b.reject=!!d.reject}
+  if(['fees','pass','notify','roster','accept','quote','report','decision','review','response','receipt','assign','inspector'].includes(d.action)&&!confirm('ยืนยันข้อมูลที่กรอกและส่งเข้าระบบ?'))return;
   if(d.action==='bundle'){
    b.items=Array.from(f.querySelectorAll('[data-row]'),row=>Object.fromEntries(Array.from(row.querySelectorAll('input'),el=>[el.name,el.value])));
    if(b.items.length<2)throw Error(errors.items);
@@ -164,7 +244,7 @@ box.onsubmit=async e=>{
   if(v!==version)return;
   await api('/'+d.action,b);
   if(v!==version)return;
-  if(['bundle','request'].includes(d.action)){location.hash='jobs';return}
+  if(['bundle','request'].includes(d.action)){draft=null;sessionStorage.removeItem('agrolink_qc_draft');location.hash='jobs';return}
   await render();msg('บันทึกเรียบร้อยแล้ว');window.scrollTo(0,0);
  }catch(e){msg(e.message);$('msg').scrollIntoView()}finally{submit.disabled=false}
 };

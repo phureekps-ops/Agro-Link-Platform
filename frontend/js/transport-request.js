@@ -69,7 +69,7 @@
       const priced = o.vehicle_classes.filter((v) => v.priced);
       el.innerHTML = `${M() ? `<div class="action-row" role="tablist" style="margin-bottom:10px;"><button type="button" role="tab" class="btn btn-primary btn-sm" data-mode="single">จุดส่งเดียว</button><button type="button" role="tab" class="btn btn-ghost btn-sm" data-mode="multi">🗺️ หลายจุดรับ-ส่ง</button></div><div data-t="multi" style="display:none;"></div>` : ""}
         <div class="panel" data-t="form">
-          <div class="section-title" style="font-size:16px; margin-top:0;">📦 สินค้าที่จะขนส่ง</div>
+          <div class="section-title" style="font-size:16px; margin-top:0;">📦 สินค้าที่จะขนส่ง</div><button type="button" class="btn btn-ghost btn-sm" data-inspect-cargo>ตรวจสินค้าก่อนขึ้นรถ</button>
           <div class="form-grid">
             <div class="field"><label>ประเภทสินค้า</label><select data-t="cargo_type">${opts(CARGO, "seafood")}</select></div>
             <div class="field"><label>รายละเอียดสินค้า</label><input data-t="cargo_desc" maxlength="300" placeholder="เช่น กุ้งสดแช่น้ำแข็ง 40 ลังโฟม"></div>
@@ -275,6 +275,12 @@
     el.addEventListener("input", (e) => { if (e.target.matches(PRICED) && quote) { quote = null; renderQuote(); } });
     el.addEventListener("click", async (e) => {
       const t = e.target;
+      if(t.closest('[data-inspect-cargo]')){
+        const place=['origin_name','origin_address','origin_province'].map(val).filter(Boolean).join(' ');
+        const quantity=val('quantity')?[val('quantity'),val('quantity_unit')].join(' '):val('weight_tons')?val('weight_tons')+' ตัน':'';
+        const loading=[val('pickup_date'),val('pickup_time_from')].filter(Boolean).join(' ');
+        agroInspectionDraft({role:'buyer',origin:'จองรถขนส่ง',place,items:[{name:val('cargo_desc'),quantity,shop:val('origin_name')}],loading});return;
+      }
       if (t.closest('[data-t="returns"], [data-t="equipment"], [data-t="rig"], [data-t="border"], [data-t="deal"], [data-t="finance"], [data-t="local"]')) return;
       if (window.AgroLinkFinance && window.AgroLinkFinance.click(t, { api, jobs, toast, reload: async () => { await loadJobs(); if (fin) await fin.load(); } })) return;
       if (window.AgroLinkBorder && window.AgroLinkBorder.click(t, { api, jobs, toast, reload: loadJobs })) return;
@@ -364,3 +370,12 @@
 
   window.AgroLinkTransportRequest = { mount };
 }());
+
+// Keep the source form open. Only pass editable product fields, never session tokens.
+function agroInspectionDraft(draft){
+ const tab=window.open('about:blank','_blank');
+ if(tab)tab.opener=null;
+ const dest=tab||window;
+ dest.sessionStorage.setItem('agrolink_qc_draft',JSON.stringify({...draft,at:Date.now()}));
+ dest.location.href='/inspection.html?from=order#'+(draft.items?.length>1?'bundle':'request');
+}

@@ -279,7 +279,7 @@ function productCard(p) {
       </div>
       <div class="action-row">
         <input type="number" class="order-qty-input" data-qty-for="${p.listing_id}" min="0.01" step="0.01" value="1" style="max-width:120px;" />
-        <button type="button" class="btn btn-primary btn-sm" data-order="${p.listing_id}">สั่งซื้อ</button>
+        <button type="button" class="btn btn-primary btn-sm" data-order="${p.listing_id}">สั่งซื้อ</button><button type="button" class="btn btn-ghost btn-sm" data-check-goods="${escapeHtml(p.product_name)}" data-check-shop="${escapeHtml(p.org_name)}">เรียกตรวจสินค้า</button>
       </div>
     </div>
   `;
@@ -484,3 +484,17 @@ async function init() {
 }
 
 init();
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-check-goods]');if(!b)return;
+ agroInspectionDraft({account:'agrolink_farmer_session',role:'buyer',origin:'ตลาดสินค้า',items:[{name:b.dataset.checkGoods,quantity:b.parentNode.querySelector('input').value,shop:b.dataset.checkShop}],place:b.dataset.checkShop});
+});
+
+// Keep the source form open. Only pass editable product fields, never session tokens.
+function agroInspectionDraft(draft){
+ const tab=window.open('about:blank','_blank');
+ if(tab)tab.opener=null;
+ const dest=tab||window;
+ dest.sessionStorage.setItem('agrolink_qc_draft',JSON.stringify({...draft,at:Date.now()}));
+ dest.location.href='/inspection.html?from=order#'+(draft.items?.length>1?'bundle':'request');
+}

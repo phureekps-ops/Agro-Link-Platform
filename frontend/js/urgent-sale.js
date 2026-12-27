@@ -46,7 +46,7 @@ function render(){
  }
  el('total').textContent=(top?'ราคาต่ำสุด · ':'ประกาศที่เปิดขาย · ')+rows.length+' รายการ';
  el('items').innerHTML=rows.map(a=>`<article id="sale-${a.id}"><img loading="lazy" src="${root}/${a.id}/photo" alt="${esc(a.title)}">${card(a)}
- <div class="actions">${button('offer','เสนอซื้อ',a.id)}${button('truck','เรียกรถ',a.id,'class="soft"')}</div></article>`).join('')||'<div class="panel">ยังไม่มีประกาศที่ตรงกับเงื่อนไขนี้ <a href="#post">ลงประกาศขายด่วน →</a></div>';
+ <div class="actions">${button('offer','เสนอซื้อ',a.id)}${button('inspect','ตรวจคุณภาพก่อนซื้อ',a.id)}${button('truck','เรียกรถ',a.id,'class="soft"')}</div></article>`).join('')||'<div class="panel">ยังไม่มีประกาศที่ตรงกับเงื่อนไขนี้ <a href="#post">ลงประกาศขายด่วน →</a></div>';
 }
 async function market(){
  const r=await fetch(root,{cache:'no-store'});if(!r.ok)throw Error('โหลดประกาศไม่สำเร็จ');
@@ -65,7 +65,7 @@ async function personal(){
  list=[...d.rows,...d.bids];
  el('mine').innerHTML='<h2>ประกาศของฉัน</h2>'+ (d.rows.map(a=>`<article><small>${a.id}</small><strong class="alert">${label(a)}</strong>${card(a)}<p>${esc(a.note)}</p>
  ${a.state==='approved'?(d.pay?`<p>ชำระ 100 บาทให้ ${esc(d.pay.name)} · ${esc(d.pay.mask)} เท่านั้น<br>ตรวจสอบชื่อผู้รับก่อนโอน หากจ่ายแล้วไม่ต้องโอนซ้ำ</p>${d.pay.svg}${button('notify','แจ้งเลขอ้างอิงการโอน',a.id)}`:'รอเปิดรับชำระเงิน กรุณาอย่าโอน'):''}
- ${valid(a)?`<div class="actions">${button('truck','เรียกรถขนส่ง',a.id)}${a.buyer?button('reset','ยกเลิกการเลือกผู้ซื้อ',a.id):button('close','ปิดประกาศ',a.id)}</div>
+ ${valid(a)?`<div class="actions">${button('inspect-own','ตรวจสินค้าเข้าแผง',a.id)}${button('truck','เรียกรถขนส่ง',a.id)}${a.buyer?button('reset','ยกเลิกการเลือกผู้ซื้อ',a.id):button('close','ปิดประกาศ',a.id)}</div>
  <h3>ข้อเสนอซื้อ (${a.offers.length})</h3>${a.offers.map(o=>`<hr><p>${esc(o.terms)} · ${esc(o.contact)}</p>${a.buyer===o.buyer?'รอผู้ซื้อยืนยันการซื้อขาย':a.buyer?'':button('select','ยืนยันว่าขายหมดให้รายนี้',a.id,`data-buyer="${o.buyer}"`)}`).join('')}`:''}</article>`).join('')||'<p>ยังไม่มีประกาศ</p>')+
  '<h2>ข้อเสนอซื้อของฉัน</h2>'+ (d.bids.map(a=>`<article>${card(a)}<p>${esc(a.terms)} · ${label(a)}</p><div class="actions">${a.selected&&valid(a)?button('confirm','ยืนยันซื้อขายสำเร็จ',a.id):''}${button('truck','เรียกรถ',a.id)}</div></article>`).join('')||'ยังไม่มีข้อเสนอ');
 }
@@ -121,6 +121,10 @@ el('cancel').onclick=()=>el('offer').close();
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const {id,action,buyer}=b.dataset,a=[...items,...list].find(x=>x.id===id);
+ if(action==='inspect'||action==='inspect-own'){
+  agroInspectionDraft({account:account.value,origin:'ประกาศขายด่วน',role:action==='inspect'?'buyer':'seller',place:a.pickup+' '+a.province_name_th,
+    items:[{name:a.title,quantity:a.qty+' '+a.unit,criteria:a.spec,shop:a.pickup}]});return;
+ }
  if(action==='truck'){
   sessionStorage.setItem('urgentCargo',JSON.stringify({cargo_desc:a.title,origin_name:a.pickup,origin_province:a.province_name_th,quantity:a.qty,quantity_unit:a.unit}));
   location.href='/transport-request.html?from=urgent';return;
@@ -159,3 +163,11 @@ window.onhashchange=view;account.onchange=view;
 setInterval(()=>{if(active==='market'&&items.some(a=>Date.parse(a.expires_at)<=Date.now())){items=items.filter(a=>Date.parse(a.expires_at)>Date.now());render()}},15000);
 market().then(view).catch(()=>say('โหลดตลาดไม่สำเร็จ โปรดลองอีกครั้ง'));
 })();
+// Keep the source form open. Only pass editable product fields, never session tokens.
+function agroInspectionDraft(draft){
+ const tab=window.open('about:blank','_blank');
+ if(tab)tab.opener=null;
+ const dest=tab||window;
+ dest.sessionStorage.setItem('agrolink_qc_draft',JSON.stringify({...draft,at:Date.now()}));
+ dest.location.href='/inspection.html?from=order#'+(draft.items?.length>1?'bundle':'request');
+}

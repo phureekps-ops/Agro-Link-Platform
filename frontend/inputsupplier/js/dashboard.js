@@ -470,7 +470,7 @@ function productCard(p) {
       </div>
 
       <div class="action-row">
-        <button type="button" class="btn btn-sm btn-ghost" data-edit="${p.listing_id}">แก้ไข</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-check-arrival="${escapeHtml(p.product_name)}">เรียกตรวจสินค้าเข้าแผง</button><button type="button" class="btn btn-sm btn-ghost" data-edit="${p.listing_id}">แก้ไข</button>
         <button type="button" class="btn btn-sm btn-decline" data-delete="${p.listing_id}">ลบสินค้า</button>
       </div>
     </div>
@@ -1818,4 +1818,18 @@ if (window.AgroLinkGroupBuyUI) {
   AgroLinkGroupBuyUI.bind(document.getElementById("groupBuyDeliveryNotesSection"), {
     api: AgroLinkInputSupplierAPI, toast, reload: async () => { await Promise.all([loadGroupBuyDeliveryNotes(), loadPurchaseOrdersMine()]); },
   });
+}
+
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-check-arrival]');if(!button)return;
+ agroInspectionDraft({account:'agrolink_inputsupplier_session',role:'seller',origin:'ร้านผู้ขาย',items:[{name:button.dataset.checkArrival}]});
+});
+
+// Keep the source form open. Only pass editable product fields, never session tokens.
+function agroInspectionDraft(draft){
+ const tab=window.open('about:blank','_blank');
+ if(tab)tab.opener=null;
+ const dest=tab||window;
+ dest.sessionStorage.setItem('agrolink_qc_draft',JSON.stringify({...draft,at:Date.now()}));
+ dest.location.href='/inspection.html?from=order#'+(draft.items?.length>1?'bundle':'request');
 }
