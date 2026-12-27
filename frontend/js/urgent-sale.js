@@ -15,6 +15,16 @@ for(const k of Object.keys(localStorage)){
   if(['member','farmer','organization'].includes(p.subjectType)&&p.exp*1000>Date.now())account.add(new Option(s.display_name||s.org_name||k.split('_')[1],k));
  }catch{}
 }
+if(new URLSearchParams(location.search).get('from')==='consumer'){
+ const as=new URLSearchParams(location.search).get('as');
+ const key='agrolink_'+as+'_session';
+ if(!['buyer','farmer'].includes(as)||!Array.from(account.options).some(o=>o.value===key)){
+  location.replace('/login.html?next=consumer');return;
+ }
+ account.value=key;account.disabled=true;
+ const back=document.createElement('a');back.href='/consumer.html?as='+as;back.textContent='← สมาชิกทั่วไป';
+ document.querySelector('nav.tabs')?.prepend(back);
+}
 if(new URLSearchParams(location.search).get('from')==='merchant'){
  if(!Array.from(account.options).some(o=>o.value==='agrolink_inputsupplier_session')){
   location.replace('/inputsupplier/merchant.html');return;

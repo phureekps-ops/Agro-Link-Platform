@@ -93,6 +93,7 @@
     <div id="allPortals">
     <div class="portal-section-label">เกษตรกร</div>
     <div class="portal-grid">
+      <a href="consumer.html" class="portal-card featured"><span class="icon">🛵</span><span><span class="label">สมาชิกทั่วไป</span><span class="desc">ซื้อสินค้าปลีก เรียกรถยนต์หรือมอเตอร์ไซค์รับ–ส่งของ</span></span></a>
       <a href="farmer-login.html" class="portal-card featured">
         <span class="icon">🌾</span>
         <span>
@@ -256,6 +257,10 @@
         return;
       }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });
+      if(new URLSearchParams(location.search).get('next')==='consumer'){
+        const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session');
+        if(target){location.replace('/consumer.html?as='+target.storage_key.split('_')[1]);return;}
+      }
       if (new URLSearchParams(location.search).get('next') === 'advisor' && ready.length) { location.replace('/advisor.html'); return; } // กลับไปตอบรับคำเชิญที่ปรึกษา
       if (new URLSearchParams(location.search).get('next') === 'training' && ready.length) { location.replace('/training.html'); return; } // กลับไปลงทะเบียน/เช็กชื่ออบรมต่อ
       // ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ (เช่น บริษัทประกันภัย) — เก็บ session ให้หน้า "จังหวัดของบัญชี" ใช้ได้

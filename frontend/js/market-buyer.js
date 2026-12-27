@@ -6,15 +6,20 @@
     ["agrolink_marketvenue_session", "ตลาด", "marketvenue/dashboard.html"], ["agrolink_machinery_session", "ผู้ให้บริการเครื่องจักร", "machinery/dashboard.html"], ["agrolink_logistics_session", "ผู้ขนส่ง", "logistics/dashboard.html"], ["agrolink_inputsupplier_session", "ผู้จำหน่าย", "inputsupplier/dashboard.html"]];
   const sess = (k) => { try { const s = JSON.parse(localStorage.getItem(k) || "null"); return s && s.access_token ? s : null; } catch (e) { return null; } };
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ใช้ต่อได้โดยไม่จำค่า */ } return null; };
-  const have = ACCOUNTS.filter(([k]) => sess(k)); const want = new URLSearchParams(window.location.search).get("as"); const last = store("agrolink_market_as");
+  const want = new URLSearchParams(window.location.search).get("as");
+  const consumer = new URLSearchParams(location.search).get("from")==="consumer";
+  const have = ACCOUNTS.filter(([k]) => sess(k) && (!consumer || (["farmer","buyer"].includes(want) && k===`agrolink_${want}_session`)));
+  if(consumer&&!have.length){location.replace("login.html?next=consumer");return;}
+  if(consumer)have[0][2]="consumer.html?as="+want;
+  const last = store("agrolink_market_as");
   let acc = have.find(([k]) => k === `agrolink_${want}_session`) || have.find(([k]) => k === last) || have[0]; let me = null; let seq = 0;
   const fromStore=want==="inputsupplier" && new URLSearchParams(location.search).get("from")==="store";
   if(fromStore)acc=have.find(([k])=>k==="agrolink_inputsupplier_session");
-  const initialStoreToken=fromStore&&acc?sess(acc[0]).access_token:null;
+  const initialStoreToken=(fromStore||consumer)&&acc?sess(acc[0]).access_token:null;
   function accessToken(){
     const current=acc&&sess(acc[0])?.access_token;
-    if(!current||(fromStore&&initialStoreToken!==current)){
-      login("บัญชีร้านเปลี่ยนแล้ว กรุณาเปิดตลาดใหม่จากหน้าร้าน");
+    if(!current||((fromStore||consumer)&&initialStoreToken!==current)){
+      login(consumer?"บัญชีเปลี่ยนแล้ว โปรดเข้าสู่ระบบใหม่":"บัญชีร้านเปลี่ยนแล้ว กรุณาเปิดตลาดใหม่จากหน้าร้าน");
       throw new Error("session");
     }
     return current;
@@ -199,7 +204,7 @@
     if(fromStore&&!acc){location.replace("inputsupplier/index.html");return;}
     if (!acc) { login("เข้าสู่ระบบเพื่อซื้อสินค้า"); return; } const back=document.getElementById("mbBack");
     back.href=fromStore?"inputsupplier/market.html#stalls":acc[2];
-    if(fromStore)back.textContent="กลับไปขายสินค้า"; if (want && !fromStore) store("agrolink_market_as", acc[0]);
+    if(consumer)back.textContent="สมาชิกทั่วไป"; if(fromStore)back.textContent="กลับไปขายสินค้า"; if (want && !fromStore) store("agrolink_market_as", acc[0]);
     try { me = await api("GET", "/status"); document.getElementById("mbWho").innerHTML = !fromStore && have.length > 1 ? `<select id="mbAs" aria-label="ซื้อในนาม" style="max-width:190px;">${have.map(([k, t]) => `<option value="${k}"${k === acc[0] ? " selected" : ""}>${t}${k === acc[0] ? ` — ${esc(me.buyer.name)}` : ""}</option>`).join("")}</select>` : esc(me.buyer.name); await route(); } catch (e) { if (e.message !== "session") main.innerHTML = `<div class="empty-state">${esc(errText(e))}</div>`; }
   })();
 }());

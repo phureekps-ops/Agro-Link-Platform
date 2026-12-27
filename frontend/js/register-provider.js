@@ -130,6 +130,8 @@ const providerLocationFields = document.getElementById("providerLocationFields")
 const providerRegionSelect = document.getElementById("providerRegionSelect");
 const providerDistrictSelect = document.getElementById("providerDistrictSelect");
 const orgTypeSelect = document.getElementById("orgTypeSelect");
+const consumerParams=new URLSearchParams(location.search);
+const consumerFlow=consumerParams.get("consumer")==="1" && consumerParams.get("type")==="Buyer" && consumerParams.get("shop")!=="1";
 const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
 const shopGroup = document.getElementById("shopGroup");
 const shopTrade = document.getElementById("shopTrade");
@@ -214,6 +216,10 @@ registerForm.addEventListener("submit", async (e) => {
   const orgName = document.getElementById("orgNameInput").value.trim();
   const taxId = document.getElementById("taxIdInput").value.trim();
   const orgType = document.getElementById("orgTypeSelect").value;
+  if(consumerFlow && (orgType!=='Buyer'|| !/^[1-8][0-9]{12}$/.test(taxId) ||
+    (11-[...taxId.slice(0,12)].reduce((n,d,i)=>n+Number(d)*(13-i),0)%11)%10!==Number(taxId[12]))){
+    showError('กรุณาตรวจเลขประจำตัวประชาชน 13 หลัก');return;
+  }
   const needsLocation = ORG_TYPES_REQUIRING_LOCATION.includes(orgType);
   const regionCode = needsLocation ? providerRegionSelect.value : "";
   const districtCode = needsLocation ? providerDistrictSelect.value : "";
@@ -292,7 +298,7 @@ registerForm.addEventListener("submit", async (e) => {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
-      Buyer: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
+      Buyer: { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
@@ -411,6 +417,15 @@ copyClaimBtn.addEventListener("click", async () => {
   }
 })();
 
+if(consumerFlow){
+  document.title='AgroLink — สมัครสมาชิกทั่วไป';
+  document.querySelector('.login-sub').textContent='สมัครสมาชิกทั่วไปในนามบุคคลธรรมดา ใช้บัญชีผู้ซื้อ (M04) เพื่อซื้อสินค้าและเรียกรถรับ–ส่งของเมื่อผ่านการตรวจสอบ';
+  orgTypeSelect.closest('.field').hidden=true;
+  ORG_TYPE_LABEL.Buyer='สมาชิกทั่วไป';
+  document.querySelector('[for="orgNameInput"]').textContent='ชื่อและนามสกุล';
+  document.getElementById('orgNameInput').placeholder='ชื่อจริงและนามสกุล';
+  document.querySelector('[for="taxIdInput"]').textContent='เลขประจำตัวประชาชน 13 หลัก';
+}
 if(shopFlow){
   document.querySelector('.login-sub').textContent='สมัครร้านค้าและแผงค้าส่ง/ค้าปลีก ใช้บัญชีร้านเดียวกันซื้อสินค้าเข้าร้านและขายสินค้าได้เมื่อผ่านการตรวจสอบ';
   document.getElementById('shopFields').hidden=false;
