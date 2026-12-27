@@ -67,8 +67,8 @@
 <script>
 const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFractionDigits:2}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 </script>
-<h2 id="calculator">ประมาณรายได้ CEO จังหวัด (Rate Card จริง)</h2>
-<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ อิงอัตราค่าธรรมเนียมจริง 6 บริการหลัก และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 กับ Reward Pool 5% และ Marketing Pool 5%</p>
+<h2 id="calculator">ประมาณรายได้ CEO จังหวัด</h2>
+<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ ใช้อัตราค่าธรรมเนียมตามแผน และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 กับ Reward Pool 5% และ Marketing Pool 5%</p>
 <p class="note">ตัวเลขและอัตราส่วนแบ่งเป็นกรอบสำหรับวางแผน ไม่รับประกันรายได้ ปรับยอดซื้อขายและรูปแบบธุรกรรมในตารางด้านล่างได้ทันที</p>
 <style>
 .split-pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:12px 0 0}
@@ -96,10 +96,10 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 </form>
 <dialog id="estimateDialog" aria-labelledby="estimateTitle"><button type="button" class="alt" onclick="this.closest('dialog').close()">ปิด ×</button><section class="local noprint"><h2 id="estimateTitle"></h2><div id="fuelBox" hidden></div><div class="grid" id="inputs"></div><div class="row"><output id="forecast"></output><button id="use" type="button">ใช้ยอดนี้ในตาราง</button></div><small>คิดเฉพาะยอดสินค้าและบริการที่ใช้จริงหลังหักคืน ไม่รวมเงินประกันที่พักหรือรถเช่า มัดจำถัง ค่ารถ หรือค่าติดตั้ง เพื่อป้องกันการนับซ้ำ</small></section></dialog>
 <div role="status" id="feedback"></div>
-<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ค่าเริ่มต้นใส่ตัวอย่างจังหวัดนำร่อง 9 บริการ: ตาม Rate Card จริง 7 บริการ (เครื่องจักร 5%, ขนส่ง 3%, อาหารทะเล/ไก่และหมู/ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 0.5%) และค่าธรรมเนียมสำหรับวางแผน 1% อีก 2 บริการ (พืชไร่และอาหารสัตว์, ฟางและชีวมวล) กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ตัวอย่างยอดซื้อขาย 9 บริการ คิดค่าธรรมเนียมเครื่องจักรและโดรน 5%, ขนส่งและพัสดุ 5%, อาหารทะเล 2%, ไก่และหมูสด 2%, ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 1%, พืชไร่และอาหารสัตว์ 1% และฟางและชีวมวล 1% กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="split-pills" id="splitBar" aria-live="polite"></div>
 <p id="breakdown" style="margin-top:14px"></p>
-<div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง Rate Card จริง</button></div></section></form>
+<div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง</button></div></section></form>
 <p class="note">Reward Pool 5% ใช้เป็นรางวัลและแรงจูงใจ Marketing Pool 5% ใช้ส่งเสริมการตลาด คงเท่าเดิมทุกกรณี • กรุงเทพฯ และปริมณฑลมี CEO ได้หลายราย แต่ละรายได้ส่วนแบ่งเฉพาะสมาชิกที่ดูแล • ดีลธนาคารและประกันภัยดำเนินการภายใต้เกณฑ์ ธปท./คปภ. โดยผู้ให้บริการที่มีใบอนุญาต</p>
 <script>
 const DEAL_MODES={
@@ -113,8 +113,8 @@ const CORE_SERVICES=[
   {name:'เครื่องจักรและโดรน',gmv:600000,fee:5,core:true},
   {name:'ผักผลไม้',gmv:3000000,fee:2,core:true},
   {name:'ประมูลปุ๋ย',gmv:540000,fee:1,core:true},
-  {name:'ข้าวสาร',gmv:4000000,fee:0.5,core:true},
-  {name:'ขนส่งและพัสดุ',gmv:1500000,fee:3,core:true},
+  {name:'ข้าวสาร',gmv:4000000,fee:1,core:false},
+  {name:'ขนส่งและพัสดุ',gmv:1500000,fee:5,core:false},
   {name:'ไก่และหมูสด',gmv:5000000,fee:2,core:true},
   {name:'พืชไร่และอาหารสัตว์',gmv:2500000,fee:1,core:false},
   {name:'ฟางและชีวมวล',gmv:500000,fee:1,core:false},
