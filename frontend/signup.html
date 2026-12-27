@@ -71,6 +71,10 @@
   // ---------------------------------------------------------------- ยังไม่เปิดสมัครด้วย OTP: ฟอร์มเดิม
   function classic() {
     var p = qs({ classic: 1, ref: ref, region: region });
+    if (q.get("consumer") === "1" && !assist) {
+      location.replace("/register-provider.html?type=Buyer&consumer=1&" + p);
+      return;
+    }
     view.innerHTML = '<div class="sec-h">ท่านสมัครในฐานะใด</div><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register-provider.html?type=Buyer&amp;consumer=1&amp;' + p + '"><b>สมาชิกทั่วไป (บุคคลธรรมดา)</b><small>ซื้อสินค้าปลีกและเรียกใช้บริการรับ–ส่งของ</small></a><a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register.html?' + p + '"><b>เกษตรกร</b><small>ใช้ชื่อ เบอร์โทร และเลขบัตรประชาชน</small></a>' +
       '<a class="acc-pick" style="text-decoration:none; color:inherit;" href="/register-provider.html?' + p + '"><b>องค์กร ร้านค้า สหกรณ์ หรือผู้ให้บริการ</b><small>ใช้ชื่อกิจการและเลขประจำตัวผู้เสียภาษี</small></a>';
   }
