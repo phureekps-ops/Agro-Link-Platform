@@ -109,6 +109,7 @@
     };
     var opt = data.consents.filter(function (c) { return c.optional; }); var ack = data.consents.filter(function (c) { return !c.optional; }); var due = ack.filter(function (c) { return !c.granted; });
     view.innerHTML = (note ? '<div class="mb-ok" role="status">' + note + "</div>" : "") +
+      '<a class="btn btn-primary" href="/feedback.html?k=' + encodeURIComponent(acc.key) + '">ส่งคำแนะนำถึง CEO</a>' +
       '<div class="mb-card"><small>เลขสมาชิก · ' + (m.member_type === 'individual' && (data.businesses || []).some(b => b.code === 'M04') ? 'สมาชิกทั่วไป' : TYPE[m.member_type]) + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
       "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + (acc.type === "member" ? "" : ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a>') + "</div>" +
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +

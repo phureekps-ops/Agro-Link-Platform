@@ -1,0 +1,20 @@
+.fb{font:16px/1.55 system-ui,sans-serif;color:#18392e;padding-bottom:42px;overflow-wrap:anywhere}
+.fb *{box-sizing:border-box;min-width:0}.fb [hidden]{display:none!important}
+.fb h1,.fb h2,.fb p{margin:4px 0 10px;color:inherit;line-height:1.45}
+.fb h1{font-size:clamp(20px,3vw,28px)}.fb h2{font-size:19px}.fb small{font-size:14px;color:#526b61}
+.fb .hero,.fb section{padding:20px;border-radius:16px;margin-bottom:14px;background:#fff;border:1px solid #dbe6df}
+.fb .hero{background:#123f32;color:white}.fb .hero small{color:#cef2df}
+.fb .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.fb button,.fb textarea,.fb input,.fb select{font:inherit;border-radius:10px;padding:10px;border:1px solid #c4d6cc;background:white;color:#153d2c;max-width:100%}
+.fb textarea,.fb input,.fb select{width:100%;display:block;margin:4px 0 10px}.fb textarea{resize:vertical;min-height:110px}
+.fb button{cursor:pointer;font-weight:600}.fb button:disabled{opacity:.5}
+.fb .primary{background:#166448;color:white;border-color:#166448}.fb .hero button{background:#e4f5c6}
+.fb .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.fb .item{display:block;text-align:left;width:100%;margin:9px 0;padding:14px}.fb .item:hover{background:#f4faf5}
+.fb .tag{font-size:14px;color:#175c43;background:#e4f6ec;padding:4px 10px;border-radius:24px}
+.fb .stars{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.fb .stars button{font-size:25px;padding:0 6px;color:#75827b}.fb .stars button[aria-pressed=true]{color:#9d6100;background:#fff4cf}
+.fb article{border-left:4px solid #94b8a3;padding:10px 14px;margin:12px 0;background:#f6faf7;border-radius:7px}
+.fb article.hq{border-color:#b5822b;background:#fffaf0}.fb article.ceo{border-color:#256b89;background:#f3f9fc}
+.fb article p{white-space:pre-wrap}.fb .alert{color:#9f351c;background:#fff3ea;position:sticky;top:0;z-index:3}.fb .alert:not(:empty){padding:10px}
+@media(max-width:550px){.fb section,.fb .hero{padding:14px}.fb .grid{gap:0}.fb .stars button{padding:0 5px}}

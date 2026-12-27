@@ -346,6 +346,8 @@ app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่ว�
 // ระบบสมาชิกระดับประเทศ ช่วง 1: เลขสมาชิกเดียว เชื่อมบัญชี ความยินยอม (grant_national_member_m1.sql)
 const membership = require('./routes/membership');
 const provincialAdvisor = require('./routes/provincialAdvisor'); // ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (grant_provincial_advisor_ad1.sql)
+const feedback=require('./routes/feedback');
+app.use('/membership/feedback',feedback.publicRouter);
 app.use('/membership/advisor', provincialAdvisor.member);
 app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);
@@ -604,6 +606,7 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+feedback.setup(require('./db/pool').pool).catch(e=>console.error('[feedback]',e.message));
 inspectionFeedback.setup(require('./db/pool').pool)
   .catch(e => console.error('[inspections] setup failed:', e.message));
 require('./routes/marketSeller').setupStalls(require('./db/pool').pool)
