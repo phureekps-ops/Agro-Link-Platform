@@ -42,10 +42,16 @@ async function verify(c,actor,b){
 }
 async function checkRef(c,ref,source){
  await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['payment:'+ref]);
- const table=source==='qc'?'provincial.urgent_sale':'provincial.qc_fee';
- if(!(await c.query('SELECT to_regclass($1) AS available',[table])).rows[0].available)return;
- const q=source==='qc'?'SELECT 1 FROM provincial.urgent_sale WHERE bank_ref=$1':'SELECT 1 FROM provincial.qc_fee WHERE reference=$1 AND paid_at IS NOT NULL';
- if((await c.query(q,[ref])).rowCount)error('duplicate');
+ const checks=[
+  ['qc','provincial.qc_fee','reference=$1 AND paid_at IS NOT NULL'],
+  ['urgent','provincial.urgent_sale','bank_ref=$1'],
+  ['commission','provincial.urgent_commission','settled_ref=$1']
+ ];
+ for(const [kind,table,condition] of checks){
+  if(kind===source)continue;
+  if(!(await c.query('SELECT to_regclass($1) AS available',[table])).rows[0].available)continue;
+  if((await c.query(`SELECT 1 FROM ${table} WHERE ${condition}`,[ref])).rowCount)error('duplicate');
+ }
 }
 const norm=s=>String(s).normalize('NFC').toLowerCase().replace(/\s+/g,'');
 const words=s=>[...new Set(String(s||'').split(/[,，\n]/).map(norm).filter(t=>t.length>=2))].slice(0,60);

@@ -21,10 +21,10 @@ const ref=v=>{
  if(!/^[A-Z0-9]{6,80}$/.test(x))fail(400,'invalid_reference');
  return x;
 };
-const recipient=()=>{
+const recipient=(amount=100)=>{
  const account=process.env.URGENT_PROMPTPAY_ID||'', name=(process.env.URGENT_PROMPTPAY_NAME||'').trim();
  if(!name||! /^(0\d{9}|\d{13})$/.test(account))return null;
- return {name,mask:PP.mask(account),svg:PP.svg(PP.payload(account,100))};
+ return {name,mask:PP.mask(account),svg:PP.svg(PP.payload(account,amount))};
 };
 async function setup(pool){
  const c=await pool.connect();
@@ -34,6 +34,29 @@ async function setup(pool){
   await c.query("SELECT pg_advisory_xact_lock(hashtext('provincial.urgent_sale'))");
   const r=(await c.query("SELECT to_regclass('provincial.urgent_sale') present,to_regclass('membership.member') members")).rows[0];
   if(!r.present&&r.members)await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/urgent_sale.sql'),'utf8'));
+  if(r.members&&!(await c.query("SELECT to_regclass('provincial.urgent_commission') present")).rows[0].present){
+   await c.query(`CREATE TABLE provincial.urgent_commission(
+    sale uuid PRIMARY KEY REFERENCES provincial.urgent_sale(id), buyer uuid NOT NULL,
+    goods numeric(14,2) NOT NULL CHECK(goods>0),
+    commission numeric(14,2) GENERATED ALWAYS AS (round(goods*0.02,2)) STORED,
+    agreed_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz,
+    reported_ref text, settled_ref text UNIQUE, settled_at timestamptz, verifier text, reason text,
+    CHECK(settled_at IS NULL OR (due_at IS NOT NULL AND settled_ref IS NOT NULL AND verifier IS NOT NULL))
+   );
+   GRANT SELECT,INSERT,UPDATE ON provincial.urgent_commission TO agrolink_app;
+   CREATE VIEW provincial.urgent_receipts AS
+   SELECT id,seller_org,buyer_org,fee,held,buyer_amount,seller_amount,hq,reward,marketing FROM provincial.urgent_ledger
+   UNION ALL
+   SELECT id,seller_org,buyer_org,commission,0,b,s,commission-b-s-p-p,p,p FROM (
+    SELECT a.id,a.seller_org,a.buyer_org,f.commission,
+     CASE WHEN a.buyer_org IS NULL THEN 0 ELSE trunc(f.commission*0.35,2) END b,
+     CASE WHEN a.seller_org IS NULL THEN 0 ELSE trunc(f.commission*0.20,2) END s,
+     trunc(f.commission*0.05,2) p
+    FROM provincial.urgent_commission f JOIN provincial.urgent_sale a ON a.id=f.sale
+    WHERE f.settled_at IS NOT NULL AND a.state='sold'
+   ) paid;
+   GRANT SELECT ON provincial.urgent_receipts TO agrolink_app`);
+  }
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
@@ -63,6 +86,8 @@ const member=fn=>route(req=>{
 const manage=fn=>route(req=>withSessionContext('platform',req.subject.subjectId,c=>fn(c,req)));
 const fields='a.id,a.title,a.spec,a.price,a.qty,a.unit,a.pickup,a.province,p.province_name_th,a.paid_at,a.expires_at';
 const source=' FROM provincial.urgent_sale a JOIN registry.province p ON p.province_code=a.province ';
+const fees=' LEFT JOIN provincial.urgent_commission f ON f.sale=a.id AND f.buyer=a.buyer ';
+const bill='f.goods,f.commission,f.due_at,f.reported_ref,f.settled_at,f.reason';
 const live="a.state='live' AND a.expires_at>now()";
 publicApi.get('/',route(()=>withServiceRole(async c=>({
  provinces:(await c.query('SELECT province_code,province_name_th,slug FROM registry.province ORDER BY province_name_th')).rows,
@@ -76,12 +101,12 @@ async function photo(c,req,res,internal){
 }
 publicApi.get('/:id/photo',route((req,res)=>withServiceRole(c=>photo(c,req,res,false))));
 publicApi.get('/mine',requireAuth,member(async(c,mid,req)=>{
- const rows=(await c.query(`SELECT ${fields},a.state,a.note,a.created_at,a.buyer,a.transfer_ref,
+ const rows=(await c.query(`SELECT ${fields},a.state,a.note,a.created_at,a.buyer,a.transfer_ref,${bill},
  COALESCE((SELECT json_agg(json_build_object('buyer',o.buyer,'terms',o.terms,'contact',o.contact) ORDER BY o.created_at DESC)
  FROM provincial.urgent_offer o WHERE o.sale=a.id AND (a.state='live' OR o.buyer=a.buyer)), '[]') AS offers
- ${source} WHERE a.seller=$1 ORDER BY a.created_at DESC`,[mid])).rows;
- const bids=(await c.query(`SELECT ${fields},a.state,o.terms,(a.buyer=o.buyer) selected
- ${source} JOIN provincial.urgent_offer o ON a.id=o.sale WHERE o.buyer=$1 ORDER BY o.created_at DESC`,[mid])).rows;
+ ${source} ${fees} WHERE a.seller=$1 ORDER BY a.created_at DESC`,[mid])).rows;
+ const bids=(await c.query(`SELECT ${fields},a.state,o.terms,(a.buyer=o.buyer) selected,CASE WHEN a.buyer=o.buyer THEN f.goods END goods
+ ${source} ${fees} JOIN provincial.urgent_offer o ON a.id=o.sale WHERE o.buyer=$1 ORDER BY o.created_at DESC`,[mid])).rows;
  const parties=[...rows,...bids.filter(a=>a.selected)].filter(a=>a.state==='sold');
  if(parties.length){
   const {subjectType,subjectId}=req.subject;
@@ -95,6 +120,7 @@ publicApi.get('/mine',requireAuth,member(async(c,mid,req)=>{
    if(j)a.shipment={no:j.job_no,status:j.status,manage:j.mine?j.job_id:null,track:a.selected?j.track_token:null};
   }
  }
+ for(const a of rows)if(a.due_at&&!a.reported_ref&&!a.settled_at&&Number(a.commission)>0)a.payment=recipient(Number(a.commission));
  return {rows,bids,pay:rows.some(r=>r.state==='approved')?recipient():null};
 }));
 publicApi.post('/',requireAuth,member(async(c,mid,req)=>tx(c,async()=>{
@@ -118,15 +144,28 @@ async function lock(c,req){
 publicApi.post('/:id/:action',requireAuth,member(async(c,mid,req)=>tx(c,async()=>{
  const a=await lock(c,req),action=req.params.action,b=req.body||{};
  const mine=a.seller===mid;
- if(action==='notify'&&mine&&a.state==='approved'&&recipient()){
+ if(action==='report-fee'&&mine&&a.state==='sold'&&recipient()){
+  const r=await c.query(`UPDATE provincial.urgent_commission SET reported_ref=$2,reason=NULL
+   WHERE sale=$1 AND due_at IS NOT NULL AND commission>0 AND settled_at IS NULL AND reported_ref IS NULL`,[a.id,ref(b.ref)]);
+  if(!r.rowCount)fail(409,'unavailable');
+ }else if(action==='notify'&&mine&&a.state==='approved'&&recipient()){
   await c.query("UPDATE provincial.urgent_sale SET state='checking',transfer_ref=$2,note=NULL WHERE id=$1",[a.id,ref(b.ref)]);
  }else if(a.state==='live'&&a.valid){
   if(action==='offer'&&!mine){
    await c.query('INSERT INTO provincial.urgent_offer(sale,buyer,contact,terms) VALUES($1,$2,$3,$4)',[a.id,mid,clean(b.contact,100,5),clean(b.terms,300,2)]);
   }else if(action==='select'&&mine&&!a.buyer){
+   const goods=number(b.goods);
+   if(b.acceptRate!==2)fail(400,'accept_rate');
    const r=await c.query('UPDATE provincial.urgent_sale SET buyer=$2 WHERE id=$1 AND EXISTS(SELECT 1 FROM provincial.urgent_offer WHERE sale=$1 AND buyer=$2)',[a.id,id(b.buyer)]);
    if(!r.rowCount)fail(409,'invalid_offer');
+   const draft=await c.query(`INSERT INTO provincial.urgent_commission(sale,buyer,goods) VALUES($1,$2,$3)
+    ON CONFLICT(sale) DO UPDATE SET buyer=excluded.buyer,goods=excluded.goods,agreed_at=now()
+    WHERE urgent_commission.due_at IS NULL`,[a.id,b.buyer,goods]);
+   if(!draft.rowCount)fail(409,'unavailable');
   }else if(action==='confirm'&&!mine&&a.buyer===mid){
+   const due=await c.query(`UPDATE provincial.urgent_commission SET due_at=now()
+    WHERE sale=$1 AND buyer=$2 AND goods=$3 AND due_at IS NULL`,[a.id,mid,number(b.goods)]);
+   if(!due.rowCount)fail(409,'amount_changed');
    await c.query("UPDATE provincial.urgent_sale SET state='sold',buyer_org=$2,closed_at=now() WHERE id=$1",[a.id,await owner(c,mid)]);
   }else if(action==='reset'&&mine){
    await c.query("UPDATE provincial.urgent_sale SET buyer=NULL WHERE id=$1",[a.id]);
@@ -138,9 +177,10 @@ publicApi.post('/:id/:action',requireAuth,member(async(c,mid,req)=>tx(c,async()=
 })));
 admin.use(requireAuth,requirePlatform);
 admin.get('/',manage(async c=>({
- rows:(await c.query(`SELECT ${fields},a.state,a.transfer_ref,a.created_at,a.bank_ref,l.held,l.buyer_amount,l.seller_amount,l.hq,l.reward,l.marketing,
- s.org_name seller_name,b.org_name buyer_name ${source} LEFT JOIN provincial.urgent_ledger l ON l.id=a.id
- LEFT JOIN identity.organization s ON s.org_id=l.seller_org LEFT JOIN identity.organization b ON b.org_id=l.buyer_org
+ rows:(await c.query(`SELECT ${fields},a.state,a.transfer_ref,a.created_at,a.bank_ref,${bill},l.held,l.buyer_amount,l.seller_amount,l.hq,l.reward,l.marketing,l.fee,
+ s.org_name seller_name,b.org_name buyer_name ${source} ${fees} LEFT JOIN (SELECT id,sum(fee) fee,sum(held) held,sum(buyer_amount) buyer_amount,sum(seller_amount) seller_amount,
+ sum(hq) hq,sum(reward) reward,sum(marketing) marketing FROM provincial.urgent_receipts GROUP BY id) l ON l.id=a.id
+ LEFT JOIN identity.organization s ON s.org_id=a.seller_org LEFT JOIN identity.organization b ON b.org_id=a.buyer_org
  ORDER BY (a.state IN ('checking','review')) DESC,a.created_at DESC`)).rows,
  enabled:!!recipient()
 })));
@@ -149,7 +189,17 @@ admin.post('/:id/:action',manage(async(c,req)=>tx(c,async()=>{
  const a=await lock(c,req),action=req.params.action,b=req.body||{};
  const actor=req.subject.adminId;
  if(!actor)fail(403,'named_admin_required');
- if(a.state==='review'&&['approve','reject'].includes(action)){
+ if(a.state==='sold'&&['verify-fee','retry-fee'].includes(action)){
+  const f=(await c.query('SELECT * FROM provincial.urgent_commission WHERE sale=$1 FOR UPDATE',[a.id])).rows[0];
+  if(!f?.reported_ref||!f.due_at||f.settled_at)fail(409,'unavailable');
+  if(action==='retry-fee'){
+   await c.query('UPDATE provincial.urgent_commission SET reported_ref=NULL,reason=$2 WHERE sale=$1',[a.id,clean(b.note,240)]);
+  }else{
+   if(!recipient()||!b.received||ref(b.ref)!==f.reported_ref||b.amount!==Number(f.commission))fail(400,'verify_payment');
+   await require('../lib/qcDispatch').checkRef(c,f.reported_ref,'commission');
+   await c.query('UPDATE provincial.urgent_commission SET settled_ref=reported_ref,settled_at=now(),verifier=$2 WHERE sale=$1',[a.id,actor]);
+  }
+ }else if(a.state==='review'&&['approve','reject'].includes(action)){
   await c.query('UPDATE provincial.urgent_sale SET state=$2,reviewed_by=$3,note=$4 WHERE id=$1',[a.id,action==='approve'?'approved':'rejected',actor,action==='approve'?null:clean(b.note,240)]);
  }else if(a.state==='checking'&&action==='retry'){
   await c.query("UPDATE provincial.urgent_sale SET state='approved',note=$2 WHERE id=$1",[a.id,clean(b.note,240)]);
@@ -165,8 +215,8 @@ admin.post('/:id/:action',manage(async(c,req)=>tx(c,async()=>{
 })));
 const revenue=route(req=>AC.db(req,async c=>{
  const org=await AC.agent(c,req,'revenue');
- return (await c.query(`SELECT COALESCE(sum(seller_amount) FILTER(WHERE seller_org=$1),0)::int seller,
- COALESCE(sum(buyer_amount) FILTER(WHERE buyer_org=$1),0)::int buyer FROM provincial.urgent_ledger
+ return (await c.query(`SELECT COALESCE(sum(seller_amount) FILTER(WHERE seller_org=$1),0)::float8 seller,
+ COALESCE(sum(buyer_amount) FILTER(WHERE buyer_org=$1),0)::float8 buyer FROM provincial.urgent_receipts
  WHERE seller_org=$1 OR buyer_org=$1`,[org.org_id])).rows[0];
 }));
 module.exports={publicApi,admin,setup,revenue};
