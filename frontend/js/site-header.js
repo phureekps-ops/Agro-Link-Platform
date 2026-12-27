@@ -155,7 +155,7 @@
       nextGen.className = 'pv-all';
       nextGen.href = '/nextgen77/';
       nextGen.textContent = 'AgroLink NextGen Thailand →';
-      panel.querySelector('.pv-overview').appendChild(nextGen);
+      panel.querySelector('.pv-menu').prepend(nextGen);
       panel.querySelector('.pv-overview').appendChild(overview);
       parent.appendChild(panel);
       var pvStyle = document.createElement('style');
@@ -179,6 +179,7 @@
         #sh-province a:hover,#sh-province a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
         #sh-province b{font-weight:600}
         #sh-province span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
+        #sh-province .pv-menu > .pv-all{margin-bottom:10px}
         #sh-province .pv-overview{margin-top:12px;padding-top:8px;border-top:1px solid var(--sh-border)}
         #sh-province .pv-all{width:fit-content;font-size:14px;color:var(--sh-green);font-weight:600}
         @media(max-width:1179px){#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
