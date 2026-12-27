@@ -15,6 +15,14 @@ for(const k of Object.keys(localStorage)){
   if(['member','farmer','organization'].includes(p.subjectType)&&p.exp*1000>Date.now())account.add(new Option(s.display_name||s.org_name||k.split('_')[1],k));
  }catch{}
 }
+if(new URLSearchParams(location.search).get('from')==='merchant'){
+ if(!Array.from(account.options).some(o=>o.value==='agrolink_inputsupplier_session')){
+  location.replace('/inputsupplier/merchant.html');return;
+ }
+ account.value='agrolink_inputsupplier_session';
+ const back=document.createElement('a');back.href='/inputsupplier/merchant.html';back.textContent='← พอร์ทัลร้านค้า';
+ document.querySelector('nav.tabs')?.prepend(back);
+}
 account.hidden=!account.options.length;
 let items=[],list=[],data={},busy=false,top=false,active='';
 const say=msg=>{el('status').textContent=msg};

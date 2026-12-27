@@ -74,6 +74,13 @@ router.setupStalls = async (pool) => {
           ADD COLUMN product_group text NOT NULL DEFAULT 'อื่น ๆ',
           ADD COLUMN district_code varchar(12)`);
       }
+      if (!(await c.query("SELECT to_regclass('market.merchant_cost') AS present")).rows[0].present) {
+        await c.query(`CREATE TABLE market.merchant_cost(
+          org_id uuid NOT NULL REFERENCES identity.organization(org_id), period date NOT NULL,
+          cost numeric(16,2) NOT NULL CHECK(cost>=0), revision integer NOT NULL DEFAULT 1,
+          updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(org_id,period))`);
+        await c.query('GRANT SELECT,INSERT,UPDATE ON market.merchant_cost TO agrolink_app');
+      }
     });
   } finally { c.release(); }
 };
@@ -122,6 +129,78 @@ const USES = `SELECT EXISTS (SELECT 1 FROM market.ship_group_member WHERE org_id
   EXISTS (SELECT 1 FROM market.plan WHERE seller_org_id = $1) OR EXISTS (SELECT 1 FROM market.slot s JOIN market.branch b USING (branch_id) WHERE b.org_id = $1) OR EXISTS (SELECT 1 FROM market.tank_type WHERE org_id = $1) AS water,
   EXISTS (SELECT 1 FROM market.tech WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.unit WHERE org_id = $1) AS service, EXISTS (SELECT 1 FROM market.recall WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.lot l JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND l.status = 'hold') AS quality,
   EXISTS (SELECT 1 FROM market.fuel_permit f WHERE f.org_id = $1) AS fuel, EXISTS (SELECT 1 FROM market.rfq_bid WHERE org_id = $1) AS rfqs`;
+// Only verified owners can see totals across the entire organization.
+function merchantMonth(value) {
+  if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(str(value))) bad('month');
+  return str(value)+'-01';
+}
+router.get('/merchant', read(async (c, me, x, req) => {
+  needOwner(req);
+  const month = merchantMonth(req.query.month);
+  const result = await c.query(`WITH orders AS (
+    SELECT s.sale_id, s.seller_org_id=$1 AS selling,
+           sum(round((l.accepted_qty-l.returned_qty)*l.unit_price,2)) AS amount
+    FROM market.sale s JOIN market.sale_line l USING(sale_id)
+    WHERE (s.seller_org_id=$1 OR (s.buyer_type='organization' AND s.buyer_id=$1))
+      AND s.status='completed'
+      AND s.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Bangkok')
+      AND s.completed_at < (($2::date+interval '1 month') AT TIME ZONE 'Asia/Bangkok')
+    GROUP BY s.sale_id,s.seller_org_id
+  ), totals AS (
+    SELECT coalesce(sum(amount) FILTER(WHERE selling),0) AS sold,
+           coalesce(sum(amount) FILTER(WHERE NOT selling),0) AS bought,
+           count(*) FILTER(WHERE selling)::int AS sales,
+           count(*) FILTER(WHERE NOT selling)::int AS purchases FROM orders
+  )
+  SELECT totals.*, mc.cost, sold-mc.cost AS profit, coalesce(mc.revision,0) AS revision,
+    (SELECT count(*)::int FROM market.branch WHERE org_id=$1 AND kind='shop' AND status='active') AS branches
+  FROM totals LEFT JOIN market.merchant_cost mc ON mc.org_id=$1 AND mc.period=$2::date`,[me,month]);
+  return { ...result.rows[0], name:x.orgName, month:month.slice(0,7) };
+}));
+router.put('/merchant/cost',write(async(c,me,x,req,b)=>{
+  needOwner(req);
+  const month=merchantMonth(b.month);
+  if(!/^\d{1,14}(?:\.\d{1,2})?$/.test(str(b.cost))||!Number.isInteger(b.revision)||b.revision<0)bad('cost');
+  const saved=b.revision===0
+    ?await c.query('INSERT INTO market.merchant_cost(org_id,period,cost) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[me,month,b.cost])
+    :await c.query(`UPDATE market.merchant_cost SET cost=$3,revision=revision+1,updated_at=now()
+       WHERE org_id=$1 AND period=$2 AND revision=$4`,[me,month,b.cost,b.revision]);
+  if(!saved.rowCount)fail(409,'version_conflict');
+  return {ok:true};
+}));
+// Compare the same quantity and unit. Use the catalogue's branch, eligibility and price-tier rules.
+router.get('/merchant/compare',read(async(c,me,x,req)=>{
+  needOwner(req);
+  const q=text(req.query.q,'q',2,80),unit=text(req.query.unit,'unit',1,30);
+  const province=str(req.query.province)||null,qty=str(req.query.qty);
+  if(province&&!TH_PROVINCE_NAME[province])bad('province');
+  if(!/^\d{1,9}(?:\.\d{1,3})?$/.test(qty)||Number(qty)<=0)bad('qty');
+  const groups=await M.buyerGroups(c,{type:'organization',id:me});
+  const rows=(await c.query(`WITH ranked AS (
+    SELECT p.product_id,b.branch_id,p.name,b.name AS branch_name,o.org_name AS seller,b.province_code,
+      price.unit_price,round(price.unit_price*$3::numeric,2) AS total,
+      row_number() OVER(PARTITION BY p.org_id ORDER BY price.unit_price,p.product_id,b.branch_id) AS rank
+    FROM market.product_branch pb JOIN market.product p USING(product_id)
+    JOIN market.branch b ON b.branch_id=pb.branch_id AND b.org_id=p.org_id
+    JOIN market.category k ON k.category_code=p.category_code JOIN identity.organization o ON o.org_id=p.org_id
+    JOIN LATERAL (
+      SELECT tier.unit_price FROM market.price_set ps
+      JOIN LATERAL (SELECT unit_price FROM market.price_tier t WHERE t.price_set_id=ps.price_set_id
+        AND t.min_qty<=$3::numeric ORDER BY t.min_qty DESC LIMIT 1) tier ON true
+      WHERE ps.product_id=p.product_id AND (ps.branch_id IS NULL OR ps.branch_id=b.branch_id)
+      AND ps.status='active' AND ps.valid @> now() AND (ps.audience='general' OR
+        (ps.audience='group' AND ps.group_code=ANY($6::text[])) OR (ps.audience='contract' AND ps.buyer_org_id=$1))
+      ORDER BY array_position(ARRAY['contract','group','general'],ps.audience), (ps.branch_id IS NULL),tier.unit_price LIMIT 1
+    ) price ON true
+    WHERE p.org_id<>$1 AND b.kind='shop' AND strpos(lower(p.name),lower($2))>0 AND p.unit=$4
+      AND ($5::text IS NULL OR b.province_code=$5 OR $5=ANY(b.service_provinces))
+      AND $3::numeric>=pb.min_qty AND (pb.max_qty IS NULL OR $3::numeric<=pb.max_qty)
+      AND mod($3::numeric-pb.min_qty,nullif(pb.step_qty,0))=0
+      AND market.available(p.product_id,b.branch_id)>=$3::numeric AND cardinality(${M.BLOCK_SQL})=0
+    ) SELECT * FROM ranked WHERE rank=1 ORDER BY unit_price,product_id,branch_id LIMIT 3`,[me,q,qty,unit,province,groups])).rows;
+  return { items:rows.map(r=>({...r,province:TH_PROVINCE_NAME[r.province_code]})) };
+}));
+
 router.get('/me', read(async (c, me, x, req) => {
   const branches = await branchList(c, me, x);
   const cats = (await c.query(
