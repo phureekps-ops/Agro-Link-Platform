@@ -34,8 +34,12 @@ const TYPES = {
                 FROM procurement.seller_fee_charge f LEFT JOIN procurement.invoice i ON i.invoice_id = f.invoice_id LEFT JOIN procurement.purchase_order po ON po.po_id = i.po_id
                 LEFT JOIN procurement.group_buy g ON g.group_buy_id = f.group_buy_id` },
   transport_fee: { th: 'ค่าธรรมเนียมขนส่ง', table: 'procurement.transport_fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, carrier_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT j.assigned_at FROM procurement.transport_job j WHERE j.job_id = z.job_id), created_at) AS ord
-            FROM procurement.transport_fee_charge z`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, carrier_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT j.assigned_at FROM procurement.transport_job j WHERE j.job_id = z.job_id), created_at) AS ord,
+            COALESCE(lj.source_type='local' AND lj.quote->>'local_goods'='true',false) AS local_v7,
+            lp.iso_code AS local_iso
+            FROM procurement.transport_fee_charge z LEFT JOIN LATERAL
+              (SELECT source_type,quote,origin_province FROM procurement.transport_job WHERE job_id=z.job_id) lj ON true
+            LEFT JOIN LATERAL (SELECT iso_code FROM registry.province WHERE province_name_th=lj.origin_province LIMIT 1) lp ON true`,
     parties: `SELECT f.charge_id, CASE WHEN j.requester_farmer_id IS NOT NULL THEN 'farmer' ELSE 'organization' END, COALESCE(j.requester_farmer_id, j.requester_org_id, g.lead_org_id), 'organization', f.carrier_org_id
                 FROM procurement.transport_fee_charge f LEFT JOIN procurement.transport_job j ON j.job_id = f.job_id LEFT JOIN procurement.group_buy g ON g.group_buy_id = f.group_buy_id` },
   coop_sale_fee: { th: 'ค่าธรรมเนียมการขายข้าวของสหกรณ์', table: 'procurement.coop_sale_fee_charge',
@@ -81,6 +85,7 @@ const regionOf = (k, hasRA, at = 'src.at') => TYPES[k].region || RG.regionSql(ha
 /** จังหวัด (ISO) ของฝั่ง · ประกันภัยฝั่งผู้ซื้อ = จังหวัดของผู้เอาประกัน ณ วันออกกรมธรรม์ · การจองฝั่งผู้ขาย = จังหวัดที่ตั้งของที่พักหรือจุดรับรถ */
 const sideRegion = (k, side, hasRA, at = 'src.at') => {
   if (side === 'payer') return regionOf(k, hasRA, at);
+  if(k==='transport_fee') return `CASE WHEN src.local_v7 THEN src.local_iso ELSE provincial.region_at(party.${side}_type,party.${side}_id,${at}) END`;
   return TYPES[k].regionSide === side ? TYPES[k].region : `provincial.region_at(party.${side}_type, party.${side}_id, ${at})`;
 };
 /** เขตของ CEO ที่มีสิทธิ์ (ชื่อ t) · ready = รัน mc1 แล้ว ใช้วันที่ยืนยันคำสั่งซื้อและรายชื่อสมาชิกที่ยืนยัน · ยังไม่รัน = แบบเดิม */
@@ -138,6 +143,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
     // eslint-disable-next-line no-await-in-loop
     const other = await SP.otherSharesSql(c, k); // eslint-disable-next-line no-await-in-loop
     const modes = pol ? (await c.query('SELECT DISTINCT mode FROM provincial.share_policy WHERE active AND revenue_type = $1', [k])).rows.map((r) => r.mode) : [];
+    if(mc && k==='transport_fee' && !modes.includes('legs')) modes.push('legs');
     const sides = ['payer', ...(modes.includes('two_sided') && TYPES[k].parties ? ['buyer', 'seller'] : [])];
     for (const side of sides) {
       const two = side !== 'payer';
@@ -157,7 +163,7 @@ async function compute(c, agentOrgId, period, excludeStatement = null) {
                   JOIN provincial.territory t ON t.province_code = p.province_code
                    AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
                    AND ${STATUS_AT('src.at')} <> 'suspended'`}
-                 WHERE src.ok AND src.amount > 0 AND t.agent_org_id = $1 ${mc ? "AND t.reason = 'ok'" : ''}
+                 WHERE src.ok AND src.amount > 0 ${k==='transport_fee'?'AND NOT src.local_v7':''} AND t.agent_org_id = $1 ${mc ? "AND t.reason = 'ok'" : ''}
                    ${pol ? `AND COALESCE(pol.mode, 'payer') = '${two ? 'two_sided' : 'payer'}'` : ''}
                    AND src.at < ((($2 || '-01')::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Bangkok')
                    AND NOT EXISTS (SELECT 1 FROM provincial.statement_line l

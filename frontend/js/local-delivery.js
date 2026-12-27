@@ -92,7 +92,7 @@ window.AgroLinkLocalDelivery = (() => {
       } catch (e) { errBox("err1", say(e)); }
       b.disabled = false; b.textContent = "ดูราคา";
     }
-    const detail = (k) => `${num(k.base_price)} บาท รวม ${num(k.included_km)} กม.แรก${k.distance_charge ? ` + ระยะทาง ${num(k.distance_charge)}` : ""}${k.surcharges.map((s) => ` + ${esc(s.name_th)} ${num(s.amount)}`).join("")}${k.wait_per_15 ? ` · รอฟรี ${k.wait_free_min} นาที เกินแล้ว ${num(k.wait_per_15)} บาทต่อ 15 นาที เมื่อท่านอนุมัติ` : ""}${k.rounding ? " · ปัดเป็นบาท" : ""}`;
+    const detail = (k) => `${num(k.base_price)} บาท รวม ${num(k.included_km)} กม.แรก${k.distance_charge ? ` + ระยะทาง ${num(k.distance_charge)}` : ""}${k.surcharges.map((s) => ` + ${esc(s.name_th)} ${num(s.amount)}`).join("")}${k.wait_per_15 ? ` · รอฟรี ${k.wait_free_min} นาที เกินแล้ว ${num(k.wait_per_15)} บาทต่อ 15 นาที เมื่อท่านอนุมัติ` : ""}${k.local_goods?" · ค่าทางด่วนและที่จอดรถตามจริงเมื่ออนุมัติ":""}${k.rounding ? " · ปัดเป็นบาท" : ""}`;
     function drawQuote() {
       const many = Q.drops && Q.drops.length > 1;
       if (!Q.quote_id) { f("quote").innerHTML = `<div class="ld-box"><strong>ยังไม่มีรถที่ส่งของนี้ได้</strong><div class="ld-h">${Q.classes.length ? Q.classes.map((k) => `${esc(k.name)}: ${esc(WHY[k.why] || "")}`).join("<br>") : "ยังไม่มีราคาของงานแบบนี้ในจังหวัดนี้"}</div></div>`; return; }

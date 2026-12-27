@@ -200,6 +200,8 @@ app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
 const inspectionFeedback = require('./routes/inspectionFeedback');
 app.use('/inspections', inspectionFeedback.app);
+app.use('/local-tariff/agent',require('./routes/localTariff').agent);
+app.use('/local-tariff/admin',require('./routes/localTariff').admin);
 app.use('/admin/inspections', inspectionFeedback.admin);
 const urgentSale = require('./routes/urgentSale');
 app.use('/urgent-sales', urgentSale.publicApi);
@@ -551,6 +553,8 @@ require('./lib/routePlan').start();
 require('./lib/dispatch').startJob();
 require('./lib/pickupAreas').setup(require('./db/pool').pool)
   .catch(e => console.error('[pickup-areas] setup failed:', e.message));
+require('./lib/localTariff').setup(require('./db/pool').pool)
+  .catch(e => console.error('[local-tariff] setup failed:', e.message));
 require('./lib/onDemand').startJob();
 // คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
 require('./lib/partnerApi').start();

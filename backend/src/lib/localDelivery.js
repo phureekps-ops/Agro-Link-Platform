@@ -54,9 +54,10 @@ const findRate = async (c, { province, cls, service, at }) => (await c.query(
 )).rows[0] || null;
 /** คิดเป็นสตางค์จำนวนเต็ม แล้วปัดยอดรวมเป็นบาท (จ่ายเงินสดได้) */
 function price(r, km, { help = false, drops = 1 } = {}) {
-  const extraKm = Math.max(0, Math.round(km * 100) - Math.round(Number(r.included_km) * 100)); const dist = Math.round(extraKm * r.per_km_satang / 100); const lift = help ? r.help_satang || 0 : 0; const stop = drops > 1 ? (r.stop_satang || 0) * (drops - 1) : 0; const add = lift + stop;
+  const extraKm = Math.max(0, Math.round(km * 100) - Math.round(Number(r.included_km) * 100)); const dist = Math.round(extraKm * r.per_km_satang / 100); const lift = help ? r.help_satang || 0 : 0; const stop = drops > 1 ? (r.stop_satang || 0) * (drops - 1) : 0; const night = r.night ? Math.round((r.base_satang + dist) * 0.2) : 0;
+  const add = lift + stop + night;
   const raw = r.base_satang + dist + add; const total = Math.max(100, Math.round(raw / 100) * 100);
-  return { rate_id: r.rate_id, base_price: baht(r.base_satang), included_km: Number(r.included_km), per_km: baht(r.per_km_satang), distance_charge: baht(dist), surcharges: [...(help ? [{ code: 'help_load', name_th: 'คนขับช่วยยกของ', unit: 'per_trip', rate: baht(lift), qty: 1, amount: baht(lift) }] : []), ...(drops > 1 ? [{ code: 'extra_drop', name_th: `จุดส่งเพิ่ม ${drops - 1} จุด`, unit: 'per_stop', rate: baht(r.stop_satang || 0), qty: drops - 1, amount: baht(stop) }] : [])],
+  return { rate_id: r.rate_id, base_price: baht(r.base_satang), included_km: Number(r.included_km), per_km: baht(r.per_km_satang), distance_charge: baht(dist), local_goods: !!r.local_goods, extra_stop_rate: baht(r.stop_satang||0), surcharges: [...(night ? [{code:'night',name_th:'รอบกลางคืน 20%',unit:'per_trip',rate:baht(night),qty:1,amount:baht(night)}] : []), ...(help ? [{ code: 'help_load', name_th: 'คนขับช่วยยกของ', unit: 'per_trip', rate: baht(lift), qty: 1, amount: baht(lift) }] : []), ...(drops > 1 ? [{ code: 'extra_drop', name_th: `จุดส่งเพิ่ม ${drops - 1} จุด`, unit: 'per_stop', rate: baht(r.stop_satang || 0), qty: drops - 1, amount: baht(stop) }] : [])],
     surcharge_total: baht(add), rounding: baht(total - raw), freight_price: baht(total), wait_free_min: r.wait_free_min, wait_per_15: r.wait_satang === null ? null : baht(r.wait_satang) };
 }
 function readTrip(b, s) {
@@ -117,7 +118,8 @@ async function quote(c, me, b) {
   if (x.drops.length > 1 && !(await routeReady(c))) fail(400, 'too_many_drops', { max: 1 }); const road = await roadOf(c, x, s); if (!(road.distance_km > 0)) fail(409, 'same_place'); if (road.source === 'estimate' && s.require_road) fail(409, 'road_distance_unavailable');
   const at = new Date(x.pickup_at); const classes = []; const near = await around(c, s, { origin: x.origin, cls: OD.CLASSES, service: null, km: Math.max(...s.search_steps) });
   for (const r of (await OD.rules(c)).filter((k) => k.open)) {
-    const cls = r.wheel_class; const service = serviceOf(cls, x); const rate = await findRate(c, { province: CODE_OF[x.origin.province], cls, service, at }); // eslint-disable-line no-await-in-loop
+    const cls = r.wheel_class; const service = serviceOf(cls, x); const province = CODE_OF[x.origin.province];
+    const rate = await require('./localTariff').resolve(c,await findRate(c,{province,cls,service,at}),province,x.origin.district_code,at); // eslint-disable-line no-await-in-loop
     if (!rate) continue; // eslint-disable-line no-continue
     const why = x.weight_kg > Number(rate.max_kg) ? 'too_heavy' : rate.max_long_cm && x.longest_cm > rate.max_long_cm ? 'too_long' : rate.max_cbm && x.volume_cbm > Number(rate.max_cbm) ? 'too_big' : x.help_load && rate.help_satang === null ? 'no_help' : x.drops.length > 1 && (rate.stop_satang === null || rate.stop_satang === undefined) ? 'no_multi' : null;
     const cars = near.filter((k) => k.wheel_class === cls); const eta = cars.length ? Math.max(1, Math.round(RD.estimate(cars[0], x.origin).duration_min)) : null;
@@ -136,6 +138,12 @@ async function book(c, me, b, { parseJob, insertJob, saveFiles, files }) {
   if (q.job_id) return { ...(await c.query('SELECT job_id, job_no, track_token FROM procurement.transport_job WHERE job_id = $1', [q.job_id])).rows[0], already: true };
   if (q.expires_at.getTime() <= Date.now()) fail(409, 'quote_expired');
   const { trip: x, route: road, classes } = q.data; const s = await assertOpen(c, x.origin.province); if (!Areas.valid(CODE_OF[x.origin.province],x.origin.district_code)) bad("origin.district_code"); const k = classes.find((y) => y.code === str(b.wheel_class)) || bad('wheel_class');
+  if (k.why || !k.freight_price) bad('wheel_class');
+  if (k.local_goods) {
+    const province=CODE_OF[x.origin.province],at=new Date(x.pickup_at);
+    const current=await findRate(c,{province,cls:k.code,service:k.service_type,at});
+    if(!await require('./localTariff').resolve(c,current,province,x.origin.district_code,at)) fail(409,'quote_expired');
+  }
   if (!(await OD.rules(c)).some((r) => r.wheel_class === k.code && r.open)) fail(409, 'class_not_open');
   if (b.accept_terms !== true) fail(400, 'terms_required');
   await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('local:' || $1, 0))`, [me.id]);

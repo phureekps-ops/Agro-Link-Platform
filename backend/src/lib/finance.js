@@ -84,6 +84,11 @@ async function extras(c, jobIds) {
 async function proposeExtra(c, id, me, b) {
   const { j, role } = await jobOf(c, id, me); if (role !== 'carrier') fail(403, 'carrier_only'); if (!['picked_up', 'in_transit', 'delivered', 'completed'].includes(j.status)) fail(409, 'job_not_active');
   if (j.completed_at && Date.now() - new Date(j.completed_at).getTime() > (await settings(c)).claim_days * 864e5) fail(409, 'extra_window_closed'); const code = str(b.code); if (!EXTRA[code]) bad('code');
+  if(j.source_type==='local' && j.quote?.local_goods && ['waiting','extra_stop'].includes(code)){
+    const price=code==='waiting'?j.quote.wait_per_15:j.quote.extra_stop_rate;
+    if(!(Number(price)>0)||Number(b.rate)!==Number(price))bad('rate');
+    if(!Number.isInteger(Number(b.qty||1)))bad('qty');
+  }
   const files = WP.readFiles(b.files, { pdf: true }); if (!files.length) fail(400, 'evidence_required'); const detail = text(b.detail, 'detail', code === 'other' ? 3 : 0, 500);
   const e = (await c.query('INSERT INTO logistics.work_extra (job_id, carrier_org_id, code, detail, qty, rate, proposed_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING extra_id, amount::float8 AS amount, status', [j.job_id, me.id, code, detail, money(b.qty === undefined || b.qty === '' ? 1 : b.qty, 'qty', { max: 9999 }), money(b.rate, 'rate', { max: 1e6 }), me.actor])).rows[0];
   await WP.saveFiles(c, 'extra', e.extra_id, files, me.actor); await NT.add(c, REQ(j), W(j), `${j.job_no}: ผู้ขนส่งขอ${EXTRA[code]} ${baht(e.amount)} บาท`, `${detail || ''}\nตรวจหลักฐานแล้วอนุมัติหรือไม่อนุมัติในหน้าการเงินขนส่ง`.trim()); return e;

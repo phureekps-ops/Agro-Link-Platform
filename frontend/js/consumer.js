@@ -127,7 +127,7 @@ async function start(){
  el('home').hidden=true;el('delivery').hidden=false;el('return').href=home;
  if(tool==='jobs')el('hint').hidden=true;
  for(const name of ['transport-file','local-delivery']){
-  await new Promise((ok,no)=>{const s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='js/'+name+'.js?v=areas1';document.body.append(s)});
+  await new Promise((ok,no)=>{const s=document.createElement('script');s.onload=ok;s.onerror=no;s.src='js/'+name+'.js?v=tariff1';document.body.append(s)});
  }
  const toast=(message,bad)=>{const t=el('toast');t.textContent=message;t.className='toast show'+(bad?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.className='toast',4000)};
  AgroLinkLocalDelivery.mount(el('transport'),{api:transportApi,toast,trackPage:'transport-track.html',account,

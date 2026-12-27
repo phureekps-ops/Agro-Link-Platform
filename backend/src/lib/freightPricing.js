@@ -69,6 +69,10 @@ async function jobTypes(c, jobId) {
 }
 /** ค่าธรรมเนียมของงานเรียกรถ (ช่วง 9): อัตราตามประเภทงาน · ฐาน trip ตัดค่าบริการตามใบเสนอราคาออก (เฉพาะงานที่จ่ายตามราคาระบบ/สัญญา — ราคาที่เสนอมาเป็นราคารวม) */
 async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null) {
+  if (j.source_type === 'local' && j.quote?.local_goods === true) {
+    const base=r2(Math.max(0,Number(amount)));
+    return {...feeFor({rule_id:null,fee_percent:10,min_fee:null,max_fee:null},base),fee_base:base,fee_basis:'freight',job_type:'local'};
+  }
   const total = Number(amount); const rule = total > 0 ? await findFeeRule(c, { jobType: j.source_type === 'local' ? ['local', 'direct'] : await jobTypes(c, j.job_id), carrierOrgId, truckTier }) : null; const extra = rule && rule.fee_basis === 'trip' && total === Number(j.system_price) ? Number((j.quote && j.quote.surcharge_total) || 0) : 0;
   const base = r2(Math.max(0, total - extra)); return { ...feeFor(rule, base), fee_base: base, fee_basis: rule ? rule.fee_basis : 'freight', job_type: rule ? rule.job_type : null };
 }
