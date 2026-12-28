@@ -20,6 +20,7 @@ const PORTALS = {
   farmer: { name_th: 'เกษตรกร', desc_th: 'ข้อมูลแปลง คะแนนสินเชื่อ สัญญา และคำขอสินเชื่อ', icon: '🌾', url: 'dashboard.html', storage_key: 'agrolink_farmer_session' },
   coop: { name_th: 'สหกรณ์การเกษตร', desc_th: 'บริการสมาชิกสหกรณ์แบบครบวงจร', icon: '🤝', url: 'coop/dashboard.html', storage_key: 'agrolink_coop_session' },
   dairy: { name_th: 'สหกรณ์โคนม', desc_th: 'รับน้ำนม คุณภาพและราคา ฝูงโค ส่งโรงงาน รอบจ่ายสมาชิก', icon: '🐄', url: 'coop/dairy.html', storage_key: 'agrolink_coop_session' },
+  feedmill: { name_th: 'โรงงานอาหารสัตว์', desc_th: 'แผนวัตถุดิบ จัดซื้อ ตรวจรับ และขนส่ง', icon: '🌽', url: 'ricetrade/feed-mill.html', storage_key: 'agrolink_ricetrade_session' },
   mill: { name_th: 'โรงสีข้าว', desc_th: 'รับซื้อข้าวเปลือก สีข้าว จัดการสต๊อก และขายข้าวสาร', icon: '🏭', url: 'ricetrade/mill.html', storage_key: 'agrolink_ricetrade_session' },
   buyer: { name_th: 'ผู้รับซื้อพืชผลและผู้ส่งออก', desc_th: 'รับซื้อผลผลิต ประกาศราคา ประมูล', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
   lender: { name_th: 'ผู้ปล่อยกู้', desc_th: 'พิจารณาและติดตามสินเชื่อ', icon: '🏦', url: 'lender/dashboard.html', storage_key: 'agrolink_lender_session' },
@@ -100,6 +101,19 @@ async function orgPortals(c, orgId) {
       if (!out[k] || (ready && out[k] !== 'ready')) out[k] = ready ? 'ready' : 'pending';
     });
   });
+  // A feed mill is a buyer with an active feed mill receiving point. No extra permissions.
+  if (out.buyer === 'ready') {
+    try {
+      const feed = await c.query(
+        `SELECT EXISTS (SELECT 1 FROM procurement.receiving_point p
+          JOIN procurement.buyer_factory f ON f.point_id = p.point_id
+          WHERE p.org_id = $1 AND p.active AND f.factory_type = 'feed_mill') AS has_feed_mill`, [orgId],
+      );
+      if (feed.rows[0]?.has_feed_mill) out.feedmill = 'ready';
+    } catch (err) {
+      if (err.code !== '42P01') throw err;
+    }
+  }
   // dairy partner portal: any org a dairy cooperative has linked as a partner, or with a processor profile
   try {
     const dp = await c.query(

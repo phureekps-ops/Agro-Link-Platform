@@ -1887,15 +1887,19 @@ async function init() {
   loadBuyCampaignsMine();
   loadPriceQuotes();
   loadContracts();
-  document.getElementById('millHome').onclick = event => {
-    event.preventDefault();
-    const raw = localStorage.getItem('agrolink_buyer_session');
-    const existing = localStorage.getItem('agrolink_ricetrade_session');
-    if (!raw || AgroLinkBuyerAPI.getSession()?.access_token !== session.access_token) { location.reload(); return; }
-    if (existing && existing !== raw && !confirm('ใช้บัญชีผู้รับซื้อปัจจุบันในพอร์ทัลโรงสีแทนบัญชีเดิมหรือไม่')) return;
-    localStorage.setItem('agrolink_ricetrade_session', raw);
-    location.assign('../ricetrade/mill.html');
-  };
+  for (const id of ['millHome', 'buyerFeedHome']) {
+    const link = document.getElementById(id);
+    if (!link) continue;
+    link.onclick = event => {
+      event.preventDefault();
+      const raw = localStorage.getItem('agrolink_buyer_session');
+      const existing = localStorage.getItem('agrolink_ricetrade_session');
+      if (!raw || AgroLinkBuyerAPI.getSession()?.access_token !== session.access_token) { location.reload(); return; }
+      if (existing && existing !== raw && !confirm('เปลี่ยนบัญชีในระบบจัดซื้อเป็นบัญชีผู้รับซื้อปัจจุบันหรือไม่')) return;
+      localStorage.setItem('agrolink_ricetrade_session', raw);
+      location.assign(link.href);
+    };
+  }
   const requested = new URLSearchParams(location.search).get("millPage");
   if (requested) {
     const button = Array.from(document.querySelectorAll(".buyer-nav-item[data-page]")).find(b => !b.hidden && b.dataset.page === requested);

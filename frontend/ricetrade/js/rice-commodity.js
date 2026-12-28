@@ -28,6 +28,13 @@ let COMMODITIES = [];
 const comById = (id) => COMMODITIES.find((c) => c.commodity_id === id);
 const unitOptions = (c, sel) => (c ? c.units.map((u) => `<option value="${esc(u.unit_code)}"${u.unit_code === sel ? " selected" : ""}>${esc(u.name_th)}${u.unit_code === "ton" ? "" : ` (= ${num(u.tons_per_unit, 6)} ตัน)`}</option>`).join("") : "");
 const commodityOptions = (withAll) => (withAll ? '<option value="">— ทุกสินค้า —</option>' : "") + COMMODITIES.map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${DOMAIN_SUFFIX[c.domain] || ""}</option>`).join("");
+// Use only active feed commodities from the server, never labels supplied in a link.
+function feedChoice(page) {
+  const q = new URLSearchParams(location.search);
+  if (q.get('feedPage') !== page) return null;
+  const items = COMMODITIES.filter(c => c.domain === 'feed');
+  return q.has('material') ? items.find(c => c.commodity_id === q.get('material')) || null : items[0] || null;
+}
 async function loadCommodities() {
   if (COMMODITIES.length) return;
   COMMODITIES = await API.get("/ricetrade/commodities");
@@ -84,6 +91,11 @@ async function initForecast() {
   const nextMonth = new Date(Date.now() + 7 * 3600e3); nextMonth.setUTCDate(1); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
   document.getElementById("fcYear").innerHTML = [y, y + 1].map((v) => `<option value="${v}"${v === nextMonth.getUTCFullYear() ? " selected" : ""}>${v + 543}</option>`).join("");
   document.getElementById("fcCommodity").innerHTML = commodityOptions(false);
+  const material = feedChoice('forecast');
+  if (material) {
+    document.getElementById('fcCommodity').value = material.commodity_id;
+    document.getElementById('fcMonth').value = nextMonth.toISOString().slice(0,7);
+  }
   document.getElementById("fcMonth").min = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
   fcCommodityChanged();
   await loadForecasts();
@@ -174,6 +186,8 @@ document.getElementById("fcList").addEventListener("click", async (e) => {
 async function initSources() {
   await loadCommodities();
   document.getElementById("srcCommodity").innerHTML = commodityOptions(true);
+  const material = feedChoice('sources');
+  if (material) document.getElementById('srcCommodity').value = material.commodity_id;
   await searchSources();
 }
 async function searchSources() {

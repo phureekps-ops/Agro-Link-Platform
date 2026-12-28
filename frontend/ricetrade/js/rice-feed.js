@@ -120,6 +120,17 @@ async function initReqFeed() {
     sel.innerHTML = [...rice, ...rest].map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${c.domain === "rice" ? "" : (DOMAIN_SUFFIX[c.domain] || "")}</option>`).join("");
     sel.addEventListener("change", reqCommodityChanged);
   }
+  const material = feedChoice('exporter');
+  if (material) {
+    sel.value = material.commodity_id;
+    document.getElementById('rqBuyerType').value = 'domestic';
+    const desc = document.getElementById('rqProduct');
+    desc.placeholder = 'ระบุชื่อวัตถุดิบ เกรด และเงื่อนไขการรับสินค้า';
+  } else if (new URLSearchParams(location.search).get('feedPage') === 'exporter') {
+    sel.selectedIndex = -1;
+    sel.required = true;
+    toast('กรุณาเลือกวัตถุดิบที่เปิดใช้งานอีกครั้ง', true);
+  }
   reqCommodityChanged();
 }
 function reqFeedBody() {

@@ -1,0 +1,140 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const api = AgroLinkRiceAPI;
+  const key = 'agrolink_ricetrade_session';
+  const read = k => {
+    try { return JSON.parse(localStorage.getItem(k) || 'null')?.access_token; }
+    catch { return null; }
+  };
+  const token = read(key);
+  const current = () => {
+    if (token && token === read(key)) return true;
+    location.reload();
+    return false;
+  };
+  const groups = [
+    ['โรงงานและแผนจัดซื้อ', ['points','โรงงาน กำลังผลิต และจุดรับสินค้า'], ['forecast','แผนความต้องการรายเดือน'], ['prices','ราคาตลาดย้อนหลัง']],
+    ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter','เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
+    ['สัญญาและใบสั่งซื้อ', ['frameworks','สัญญาระยะยาวและสั่งเป็นงวด'], ['masterpo','ใบสั่งซื้อหลัก']],
+    ['ตรวจรับและคุณภาพ', ['inspection','งานตรวจคุณภาพโดยผู้ตรวจภายนอก'], ['exporter','ติดตามการส่งมอบและตรวจรับตามรอบ']],
+    ['ขนส่งและคิวรถ', ['shipping','จัดการคำสั่งขนส่ง'], ['dock','จองคิวรถเข้าโรงงานและลงสินค้า']],
+    ['การเงินและรายงาน', ['billing','ใบแจ้งหนี้และชำระเงิน'], ['settlement','สรุปยอดชำระ'], ['reports','รายงานการจัดซื้อและตัวชี้วัด']]
+  ];
+  const node = (tag,content) => {
+    const el = document.createElement(tag);
+    el.textContent = content;
+    return el;
+  };
+  function link(page,title) {
+    const el = node('a',title);
+    const q = new URLSearchParams({feedPage:page});
+    if ($('material').value) q.set('material',$('material').value);
+    el.href = 'dashboard.html?' + q;
+    el.onclick = () => current();
+    return el;
+  }
+  function showTools(enabled) {
+    $('work').replaceChildren();
+    groups.forEach(([title,...items],index) => {
+      const card = node('article','');
+      card.append(node('small','0'+(index+1)),node('h2',title));
+      for (const [page,label] of items) card.append(enabled ? link(page,label) : node('p',label));
+      $('work').append(card);
+    });
+  }
+  let plan = null;
+  let month = '';
+  let millCount = null;
+  let rounds = null;
+  const fmt = value => Number(value).toLocaleString('th-TH',{maximumFractionDigits:2});
+  const states = {open:'เปิดรับราคา', pending_approval:'รออนุมัติ', pending_exporter:'รอโรงงานตอบรับ', allocating:'รอยืนยันการจัดสรร', awaiting_mills:'รอผู้ขายยืนยัน',completed:'ออกเอกสารแล้ว',cancelled:'ยกเลิก'};
+  function display() {
+    const id = $('material').value;
+    const quick = $('quick');
+    quick.replaceChildren();
+    if (id) {
+      quick.append(link('exporter','เปิดรับซื้อ'),link('sources','ค้นหาผู้ขาย'),link('prices','ดูราคา'),link('forecast','วางแผน'));
+      const forecasts = plan?.filter(f=>f.commodity_id===id && f.forecast_month===month && ['approved','published'].includes(f.status));
+      $('plan').textContent = !forecasts ? 'โหลดแผนจัดซื้อไม่ได้' : 'แผนที่อนุมัติหรือเผยแพร่แล้ว เดือน '+month+' · '+
+        (forecasts.length ? fmt(forecasts.reduce((sum,f)=>sum+Number(f.est_tons),0))+' ตัน' : 'ยังไม่มีแผน');
+    } else {
+      $('plan').textContent = 'ไม่พบรายการวัตถุดิบที่เปิดใช้งาน กรุณาอัปเดตอีกครั้ง';
+    }
+    const box = $('rounds');
+    const rows = rounds?.filter(r=>r.my_role==='exporter' && r.commodity_domain==='feed' && (!id || r.commodity_id===id));
+    box.replaceChildren();
+    if (!rows) box.textContent='โหลดรอบจัดซื้อไม่ได้';
+    else if (!rows.length) box.textContent='ยังไม่พบรอบจัดซื้อวัตถุดิบนี้ในรายการล่าสุด';
+    else for (const r of rows.slice(0,5)) {
+      const row = node('div','');
+      row.append(node('b',r.round_no+' · '+r.product_description),node('span',(r.is_scheduled?'รอเปิดรับราคา':states[r.status]||r.status)+' · '+fmt(r.quantity)+' '+(r.quantity_unit==='ton'?'ตัน':r.quantity_unit)+' · '+r.offer_count+' ข้อเสนอ'));
+      box.append(row);
+    }
+    box.append(link('exporter','ไปที่รอบจัดซื้อทั้งหมด →'));
+    showTools(true);
+  }
+  async function dashboard() {
+    const now = new Date(Date.now()+7*3600000);
+    now.setUTCDate(1);
+    now.setUTCMonth(now.getUTCMonth()+1);
+    month = now.toISOString().slice(0,7);
+    const paths = ['commodities','factories','forecasts?year='+month.slice(0,4),'rounds/mine'];
+    const [catalog,plants,forecasts,orders] = await Promise.all(paths.map(p=>api.get('/ricetrade/'+p).catch(()=>null)));
+    if (!current()) return;
+    const select = $('material');
+    const old = select.value;
+    select.replaceChildren();
+    const materials = (catalog||[]).filter(c=>c.domain==='feed');
+    for (const item of materials) select.add(new Option(item.name_th,item.commodity_id));
+    if (materials.some(c=>c.commodity_id===old)) select.value=old;
+    plan=forecasts;
+    rounds=orders;
+    millCount=plants?.filter(f=>f.active && f.factory_type==='feed_mill').length;
+    $('status').textContent=millCount==null ? 'โหลดข้อมูลจุดรับสินค้าไม่ได้' : millCount ? 'จุดรับสินค้าประเภทโรงงานอาหารสัตว์ที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้า แล้วบันทึกประเภทโรงงานอาหารสัตว์เพื่อให้แสดงทางเข้าอัตโนมัติเมื่อเข้าสู่ระบบครั้งต่อไป';
+    $('status').append(' ',link('points','จัดการโรงงานและจุดรับสินค้า →'));
+    $('workspace').hidden=false;
+    $('examples').hidden=true;
+    display();
+  }
+  async function load() {
+    if (!current()) return;
+    $('request').hidden=true;
+    $('workspace').hidden=true;
+    $('examples').hidden=false;
+    $('reload').disabled=true;
+    $('status').textContent='กำลังตรวจสิทธิ์ขององค์กร…';
+    showTools(false);
+    try {
+      const org = await api.get('/organization/roles');
+      if (!current()) return;
+      $('entry').hidden=true;
+      $('org').textContent=org.org_name;
+      const role=org.roles.find(r=>r.role_type==='Buyer');
+      const verified=org.entity_kyb_status==='Verified';
+      if (verified && role?.status==='Verified') { await dashboard(); return; }
+      $('request').hidden=!(verified && org.requestable_roles.some(r=>r.role_type==='Buyer'));
+      $('status').textContent=!verified?'รอผลตรวจสอบองค์กร':role?.status==='Rejected'?'บทบาทผู้รับซื้อไม่ผ่านการอนุมัติ โปรดติดต่อทีมงาน':role?'อยู่ระหว่างตรวจสอบบทบาทผู้รับซื้อ':'ขอเพิ่มบทบาทผู้รับซื้อในบัญชีนี้เพื่อเริ่มจัดซื้อ';
+    } catch {
+      $('entry').hidden=false;
+      $('status').textContent='ตรวจสอบบัญชีไม่ได้ กรุณาเข้าสู่ระบบด้วยบัญชีองค์กรอีกครั้ง';
+    } finally { $('reload').disabled=false; }
+  }
+  $('request').onclick=async()=>{
+    if (!current() || !confirm('ส่งคำขอบทบาทผู้รับซื้อให้ '+$('org').textContent+' หรือไม่')) return;
+    $('request').disabled=true;
+    try { await api.post('/organization/roles',{role_type:'Buyer'}); await load(); }
+    catch { $('status').textContent='ส่งคำขอไม่สำเร็จ โปรดตรวจสถานะก่อนลองใหม่'; }
+    finally { $('request').disabled=false; }
+  };
+  $('exit').onclick=()=>{
+    for (const k of [key,'agrolink_buyer_session']) if (read(k)===token) localStorage.removeItem(k);
+    location.replace('feed-mill.html');
+  };
+  $('reload').onclick=$('refresh').onclick=load;
+  $('material').onchange=display;
+  window.addEventListener('storage',e=>{ if (!e.key || e.key===key) location.reload(); });
+  window.addEventListener('pageshow',e=>{ if(e.persisted) location.reload(); });
+  showTools(false);
+  if (token) { $('exit').hidden=$('reload').hidden=false; load(); }
+})();

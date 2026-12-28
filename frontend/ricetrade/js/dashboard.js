@@ -175,6 +175,19 @@ async function loadMe() {
   if (ME.roles.nego) reloads.push(loadNegotiations(), loadMasterPos(), loadSettlements());
   if (ME.roles.inspect) reloads.push(initInspectionForm(), loadInspections());
   if (ME.roles.owner) reloads.push(loadTeam());
+  const feedPage = new URLSearchParams(location.search).get('feedPage');
+  const feedHome = document.getElementById('feedHome');
+  if (feedHome && ME.roles.exporter && !ME.staff) {
+    feedHome.hidden = false;
+    if (feedPage && ['points','exporter','prices','forecast','sources','frameworks','inspection','shipping','dock','negotiation','masterpo','settlement','billing','reports'].includes(feedPage)) {
+      const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === feedPage && !b.hidden);
+      if (target) {
+        document.title = 'โรงงานอาหารสัตว์ | AgroLink';
+        document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = 'โรงงานอาหารสัตว์'; });
+        target.click();
+      }
+    }
+  }
   const requested = new URLSearchParams(location.search).get("millPage");
   if (requested && ME.roles.mill && !ME.staff) {
     const button = Array.from(document.querySelectorAll("#rtNav [data-page]")).find(b => !b.hidden && b.dataset.page === requested);
