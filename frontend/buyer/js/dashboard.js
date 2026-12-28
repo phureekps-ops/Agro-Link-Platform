@@ -1887,7 +1887,7 @@ async function init() {
   loadBuyCampaignsMine();
   loadPriceQuotes();
   loadContracts();
-  for (const id of ['millHome', 'buyerFeedHome']) {
+  for (const id of ['millHome', 'buyerFeedHome', 'buyerExporterHome']) {
     const link = document.getElementById(id);
     if (!link) continue;
     link.onclick = event => {

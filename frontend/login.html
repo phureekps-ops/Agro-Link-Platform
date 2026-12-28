@@ -271,6 +271,15 @@
         location.replace('/nextgen77/academy/');
         return;
       }
+      if (new URLSearchParams(location.search).get('next') === 'exporter') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรผู้ซื้อ'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        const incoming = new URLSearchParams(location.search);
+        const resume = new URLSearchParams({resume:'1'});
+        for (const key of ['product','task']) if(incoming.has(key)) resume.set(key,incoming.get(key));
+        location.replace('/ricetrade/index.html?' + resume);
+        return;
+      }
       if (new URLSearchParams(location.search).get('next') === 'feed-mill') {
         if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานอาหารสัตว์'); return; }
         localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));

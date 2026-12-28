@@ -121,7 +121,18 @@ async function initReqFeed() {
     sel.addEventListener("change", reqCommodityChanged);
   }
   const material = feedChoice('exporter');
-  if (material) {
+  const crop = ExportPortal.material('exporter', COMMODITIES);
+  if (crop) {
+    sel.value = crop.commodity_id;
+    document.getElementById('rqBuyerType').value = 'export';
+    if (crop.domain === 'rice') document.getElementById('rqForm').value = ExportPortal.product;
+    const desc = document.getElementById('rqProduct');
+    desc.placeholder = ExportPortal.products.get(ExportPortal.product).label + ' · ระบุชนิด เกรด และเงื่อนไขส่งมอบ';
+  } else if (ExportPortal.page === 'exporter' && ExportPortal.product) {
+    sel.selectedIndex = -1;
+    sel.required = true;
+    toast('สินค้าที่เลือกยังไม่เปิดใช้งาน กรุณาเลือกสินค้าใหม่', true);
+  } else if (material) {
     sel.value = material.commodity_id;
     document.getElementById('rqBuyerType').value = 'domestic';
     const desc = document.getElementById('rqProduct');

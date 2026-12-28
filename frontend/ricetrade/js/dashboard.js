@@ -175,6 +175,27 @@ async function loadMe() {
   if (ME.roles.nego) reloads.push(loadNegotiations(), loadMasterPos(), loadSettlements());
   if (ME.roles.inspect) reloads.push(initInspectionForm(), loadInspections());
   if (ME.roles.owner) reloads.push(loadTeam());
+  const exportHome = document.getElementById('exportHome');
+  if (exportHome && ME.roles.exporter && !ME.staff) {
+    exportHome.hidden = false;
+    if (ExportPortal.active) {
+      const {product, page, task} = ExportPortal;
+      if (product) exportHome.href = 'index.html?product=' + product;
+      const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === page && !b.hidden);
+      if (target) target.click();
+      const hint = document.getElementById('exportTaskInfo');
+      const messages = {
+        offers:'เปรียบเทียบราคา · เลือกรอบ แล้วเปิดรายละเอียดเพื่อดูข้อเสนอที่เปิดเผยได้ตามสถานะรอบ',
+        receive:'ยืนยันการรับสินค้า · เปิดรายละเอียดรอบและตรวจสอบรายการส่งมอบก่อนยืนยัน',
+        track:'ติดตามการส่งมอบ · เปิดรายละเอียดรอบเพื่อดูสถานะการขนส่งและยอดรับมอบ',
+      };
+      if (hint && messages[task]) {
+        hint.textContent = messages[task];
+        hint.hidden = false;
+        hint.scrollIntoView({block:'center'});
+      }
+    }
+  }
   const feedPage = new URLSearchParams(location.search).get('feedPage');
   const feedHome = document.getElementById('feedHome');
   if (feedHome && ME.roles.exporter && !ME.staff) {
@@ -540,7 +561,22 @@ async function loadExporter() {
   const el = document.getElementById("exporterRounds");
   loadStockStatus("stockBuy", "buyer"); // F3: สินค้าตามสถานะ (rice-qc.js)
   try {
-    const list = (await API.get("/ricetrade/rounds/mine")).filter((r) => r.my_role === "exporter");
+    let list = (await API.get("/ricetrade/rounds/mine")).filter((r) => r.my_role === "exporter");
+    if (ExportPortal.page === 'exporter' && ExportPortal.product && ['offers','receive','track'].includes(ExportPortal.task)) {
+      const {code,label} = ExportPortal.products.get(ExportPortal.product);
+      const matches = list.filter(r => code === 'RICE'
+        ? (!r.commodity_code || r.commodity_code === 'RICE') && r.product_form === ExportPortal.product
+        : r.commodity_code === code);
+      const hint = document.getElementById('exportTaskInfo');
+      if (hint && !hint.querySelector('button')) {
+        hint.append(document.createTextNode(' · '+label+' '));
+        const all = document.createElement('button');
+        all.type = 'button'; all.className = 'btn btn-ghost'; all.textContent = 'ดูทุกสินค้า';
+        all.onclick = () => { const q = new URLSearchParams(location.search); q.delete('product'); location.search=q.toString(); };
+        hint.append(all);
+      }
+      list = matches;
+    }
     el.innerHTML = list.length ? list.map((r) => roundCard(r, "exporter")).join("") : '<div class="empty-state">ยังไม่มีความต้องการซื้อ — เปิดได้จากแบบฟอร์มด้านบน หรือให้หยงเปิดรอบให้</div>';
     await Promise.all(list.filter((r) => opened.has(r.round_id)).map((r) => renderDetail(r.round_id)));
   } catch (err) { el.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }

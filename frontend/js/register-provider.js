@@ -131,6 +131,7 @@ const providerRegionSelect = document.getElementById("providerRegionSelect");
 const providerDistrictSelect = document.getElementById("providerDistrictSelect");
 const orgTypeSelect = document.getElementById("orgTypeSelect");
 const consumerParams=new URLSearchParams(location.search);
+const exporterFlow = consumerParams.get('factory') === 'exporter' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const feedMillFlow = consumerParams.get('factory') === 'feed_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const consumerFlow=consumerParams.get("consumer")==="1" && consumerParams.get("type")==="Buyer" && consumerParams.get("shop")!=="1";
 const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
@@ -299,7 +300,7 @@ registerForm.addEventListener("submit", async (e) => {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
-      Buyer: feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
+      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
@@ -418,6 +419,12 @@ copyClaimBtn.addEventListener("click", async () => {
   }
 })();
 
+if (exporterFlow) {
+  document.title = 'สมัครผู้ส่งออกข้าวและพืชไร่ | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครผู้ส่งออกข้าวและพืชไร่';
+  document.querySelector('.login-sub').textContent = 'สมัครบัญชีองค์กรผู้ซื้อเพื่อเปิดรับซื้อข้าวและพืชไร่จากโรงสี สหกรณ์ และผู้รวบรวม';
+  orgTypeSelect.disabled = true;
+}
 if (feedMillFlow) {
   document.title = 'สมัครโรงงานอาหารสัตว์ | AgroLink';
   document.querySelector('h1').textContent = 'สมัครโรงงานอาหารสัตว์';

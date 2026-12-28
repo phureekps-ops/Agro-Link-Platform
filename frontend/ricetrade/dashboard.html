@@ -83,6 +83,7 @@
           <span class="name" id="orgName">กำลังโหลด…</span>
           <a href="/inspection.html#jobs" class="logout-btn">รีวิวงานตรวจ</a>
           <a href="../manage-roles.html" class="logout-btn" id="manageRolesLink" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
+          <a class="logout-btn" id="exportHome" href="index.html" hidden style="text-decoration:none">🌾 ผู้ส่งออก</a>
           <a class="logout-btn" id="feedHome" href="feed-mill.html" hidden style="text-decoration:none">🌽 โรงงานอาหารสัตว์</a>
           <a class="logout-btn" id="millHome" href="../ricetrade/mill.html" style="text-decoration:none">🏭 โรงสีข้าว</a>
           <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
@@ -198,6 +199,7 @@
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ความต้องการที่ท่านเปิดเอง และรอบที่หยงเปิดให้ (ต้องตอบรับและเลือกจุดรับข้าวก่อน) · กด "รายละเอียด / ดำเนินการ" เพื่อดูข้อเสนอ ผลจัดสรร และการส่งมอบ
           </p>
+          <div id="exportTaskInfo" class="panel" hidden></div>
           <div id="exporterRounds" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
@@ -662,17 +664,18 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="js/api.js?v=feed1"></script>
+  <script src="js/export-config.js"></script>
+  <script src="js/api.js?v=export1"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/rice-ops.js"></script>
   <script src="js/rice-finance.js"></script>
   <script src="js/rice-coopfee.js"></script>
-  <script src="js/rice-commodity.js?v=feed1"></script>
-  <script src="js/rice-feed.js?v=feed1"></script>
+  <script src="js/rice-commodity.js?v=export1"></script>
+  <script src="js/rice-feed.js?v=export1"></script>
   <script src="js/rice-qc.js"></script>
   <script src="js/rice-compliance.js"></script>
   <script src="js/rice-fa.js"></script>
-  <script src="js/rice-prices.js?v=feed1"></script>
+  <script src="js/rice-prices.js?v=export1"></script>
   <script src="../js/fleet-ui.js"></script>
   <script src="../js/transport-file.js"></script>
   <script src="js/rice-transport.js"></script>
@@ -684,7 +687,7 @@
   <script src="js/rice-roles.js"></script>
   <script src="../js/procurement-reports-ui.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
-  <script src="js/dashboard.js?v=feed1"></script>
+  <script src="js/dashboard.js?v=export1"></script>
 <script src="../js/side-nav.js"></script>
 </body>
 </html>

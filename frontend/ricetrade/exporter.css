@@ -1,0 +1,24 @@
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 3% 24px;max-width:1290px;background:#f6f7f2;color:#0c371d;font:16px/1.45 "Noto Sans Thai",Tahoma,sans-serif}
+nav,nav a,.actions,.products,article div,article a,button,footer{display:flex;align-items:center;gap:10px}
+nav,article div,article a,footer{justify-content:space-between}
+nav{padding:10px 4px;font-weight:700}a,button{color:inherit;text-decoration:none;cursor:pointer}button{font:inherit;border:none}a:focus-visible,button:focus-visible{outline:3px solid #ce9326;outline-offset:2px}
+.logo{font:800 34px/1.25 Arial,sans-serif;letter-spacing:-1.4px;gap:3px}.logo svg{color:#557f17;fill:#557f17}
+header{overflow:hidden;position:relative;background:linear-gradient(110deg,#063614 4%,#165628 61%,#708512);color:white;border-radius:22px;padding:clamp(24px,3vw,40px)}
+.field{position:absolute;right:0;bottom:-2px;color:#f7d45c;width:40%;max-height:101%;pointer-events:none}header>div{position:relative}header strong{color:#ffda62;letter-spacing:.07em;font-size:clamp(14px,1.45vw,20px)}
+h1,h2,p{margin:0}h1{font-size:clamp(31px,4.6vw,62px);line-height:1.32;font-weight:800;margin:7px 0}p{font-size:clamp(16px,2vw,25px)}
+.actions{margin-top:18px;gap:16px;flex-wrap:wrap}.actions a,.actions button,#request{border-radius:10px;background:white;color:#0b341c;font-weight:700;padding:10px 24px;text-align:center;font-size:clamp(16px,1.55vw,21px)}
+.actions a:first-child,#request{background:#ffda44}.actions a:hover,.actions button:hover{background:#fff0a7}
+.products,article,#info{background:white;border:1px solid #bdcdbf;border-radius:17px;box-shadow:0 2px 5px #193d2410}
+.products{margin:17px 0;padding:13px 18px;gap:15px}.products h2{border-right:1px solid #afc4b1;padding:0 22px 0 6px;font-size:clamp(21px,2.3vw,32px)}
+.products button{flex:1;justify-content:center;background:#e3f3dc;padding:12px 4px;border-radius:12px;font-weight:700;font-size:clamp(16px,1.55vw,21px)}
+.products button:hover{background:#d2ebca}.products button[aria-pressed=true]{background:#165628;color:white}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+article{padding:16px 21px 8px}article div{align-items:flex-start;color:#175423;font-size:19px;height:29px}
+article h2{font-size:clamp(21px,2vw,28px);padding-bottom:11px;line-height:1.42}article a{border-top:1px solid #d1dbd2;padding:7px 2px;font-size:clamp(16px,1.45vw,20px);font-weight:500}
+article a span{font:26px/1 Arial}article a:hover{color:#166334;background:#f0f8ed}footer,#info{padding:14px 8px;font-size:14px;color:#445f49}footer a{text-decoration:underline}#info{padding:14px 20px;margin-top:14px}#request{font-size:16px;margin:5px}
+[hidden]{display:none!important}
+@media(max-width:930px){.products{gap:8px;padding:10px}.products h2{padding:0 9px 0 0}.products button{gap:5px}.products svg{width:24px}.grid{grid-template-columns:1fr 1fr}.field{width:35%}}
+@media(max-width:740px){.products{display:grid;grid-template-columns:1fr 1fr}.products h2{border:none;grid-column:1/-1}.field{opacity:.23;width:58%}.actions{gap:8px}.actions a,.actions button{padding:10px 15px}footer{flex-wrap:wrap}}
+@media(max-width:550px){.logo{font-size:24px}.logo svg{width:29px;height:34px}nav{font-size:14px}header{padding:22px 17px;border-radius:16px}.grid{grid-template-columns:1fr;gap:10px}article{padding:14px 17px 7px}article a{padding:9px 0}.products button{padding:8px 0}.products{margin:12px 0}h1{font-size:clamp(24px,7.3vw,36px)}}
+#info a{display:inline-block;margin:4px 6px;padding:7px 14px;border-radius:9px;background:#14562e;color:white;font-weight:600}#info a:hover{background:#247946}#info [hidden]{display:none}

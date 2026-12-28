@@ -91,7 +91,7 @@ async function initForecast() {
   const nextMonth = new Date(Date.now() + 7 * 3600e3); nextMonth.setUTCDate(1); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
   document.getElementById("fcYear").innerHTML = [y, y + 1].map((v) => `<option value="${v}"${v === nextMonth.getUTCFullYear() ? " selected" : ""}>${v + 543}</option>`).join("");
   document.getElementById("fcCommodity").innerHTML = commodityOptions(false);
-  const material = feedChoice('forecast');
+  const material = feedChoice('forecast') || ExportPortal.material('forecast', COMMODITIES);
   if (material) {
     document.getElementById('fcCommodity').value = material.commodity_id;
     document.getElementById('fcMonth').value = nextMonth.toISOString().slice(0,7);
@@ -186,7 +186,7 @@ document.getElementById("fcList").addEventListener("click", async (e) => {
 async function initSources() {
   await loadCommodities();
   document.getElementById("srcCommodity").innerHTML = commodityOptions(true);
-  const material = feedChoice('sources');
+  const material = feedChoice('sources') || ExportPortal.material('sources', COMMODITIES);
   if (material) document.getElementById('srcCommodity').value = material.commodity_id;
   await searchSources();
 }
