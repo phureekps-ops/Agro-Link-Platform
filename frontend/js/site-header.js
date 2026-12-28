@@ -107,7 +107,8 @@
           fertilizer: 'assets/video/AgroLink_Fertilizer.mp4',
           queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4',
           aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
-          urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4'
+          urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
+          inspection: '/assets/video/AgroLink_Inspection_TH.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
@@ -122,6 +123,19 @@
             film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
             film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
             var player = film.querySelector('video');
+            if (t[0] === 'inspection') {
+              var subtitles = document.createElement('track');
+              subtitles.kind = 'captions';
+              subtitles.label = 'ไทย';
+              subtitles.srclang = 'th';
+              subtitles.src = '/assets/video/AgroLink_Inspection_TH.vtt';
+              player.appendChild(subtitles);
+              var requestLink = document.createElement('a');
+              requestLink.href = '/inspection.html';
+              requestLink.style.cssText = 'display:block;padding:12px 16px;color:#d6f59e;text-align:center;font-weight:600';
+              caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
+              film.appendChild(requestLink);
+            }
             var closeFilm = film.querySelector('button');
             caption(closeFilm,'pv_film_close','ปิด ×','Close ×');
             document.body.appendChild(film);
