@@ -630,7 +630,13 @@ require('./db/pool').withServiceRole(async (client) => {
   if (!rows[0].catalog) return;
   await client.query(
     `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
-     VALUES ('CASSAVA-PULP', 'กากมันสำปะหลัง', 'Cassava pulp', 'feed', 'by_product', 'ton'),
+     VALUES ('PRODUCE-VEG','ผักสด','Fresh vegetables','other','other','kg'),
+            ('PRODUCE-FRUIT','ผลไม้สด','Fresh fruit','other','other','kg'),
+            ('PRODUCE-CANNED','ผักผลไม้กระป๋อง','Canned produce','other','other','kg'),
+            ('PRODUCE-FROZEN','ผักผลไม้แช่แข็ง','Frozen produce','other','other','kg'),
+            ('PRODUCE-PICKLED','ผักผลไม้หมักดอง','Fermented and pickled produce','other','other','kg'),
+            ('PRODUCE-DRIED','ผักผลไม้อบแห้ง','Dried produce','other','other','kg'),
+            ('CASSAVA-PULP', 'กากมันสำปะหลัง', 'Cassava pulp', 'feed', 'by_product', 'ton'),
             ('CASSAVA-STARCH', 'แป้งมันสำปะหลัง', 'Tapioca starch', 'other', 'other', 'ton'),
             ('CASSAVA-FRESH', 'มันสำปะหลังสด', 'Fresh cassava roots', 'other', 'other', 'ton'),
             ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton'),

@@ -22,7 +22,7 @@ const TECH = { pending: ["รอประเมินเทคนิค", "statu
 const isRiceRound = (r) => !r.commodity_domain || r.commodity_domain === "rice";
 /** ประเภทผู้ขายที่ติ๊กไว้ก่อนตามกลุ่มสินค้า (ผู้ซื้อแก้ได้) — ตรงกับค่าเริ่มต้นฝั่ง backend */
 const defaultSupTypes = (com) => (!com || com.domain === "rice" ? ["Mill", "Cooperative"]
-  : (com.domain === "fertilizer" ? ["InputSupplier", "Cooperative"] : ["FeedSupplier", "Cooperative"]));
+  : (com.domain === "fertilizer" || com.code?.startsWith("PRODUCE-") ? ["InputSupplier", "Cooperative"] : ["FeedSupplier", "Cooperative"]));
 const DOMAIN_ICON = { feed: "🌽", fertilizer: "🌱", other: "📦" };
 const pf = (k, n) => document.querySelector(`[data-pf="${n}"][data-k="${CSS.escape(k)}"]`);
 
@@ -104,7 +104,11 @@ function reqCommodityChanged() {
   const fresh = com?.code === 'CASSAVA-FRESH';
   grade.placeholder = fresh ? 'ระบุเปอร์เซ็นต์แป้งที่ต้องการ' : 'เช่น โปรตีน 46%';
   const desc = document.getElementById('rqProduct');
-  if (fresh) {
+  if (['PRODUCE-VEG','PRODUCE-FRUIT'].includes(com?.code)) {
+    grade.placeholder='เช่น เกรด ขนาด และระดับความสุก';
+    desc.placeholder=com.code==='PRODUCE-VEG'?'เช่น ข้าวโพดหวานสด ระบุพันธุ์และวันเก็บเกี่ยว':'เช่น สับปะรดปัตตาเวีย ระบุขนาดและความหวาน';
+    if (desc.value==='มันสำปะหลังสด') desc.value='';
+  } else if (fresh) {
     if (!desc.value) desc.value = com.name_th;
     desc.placeholder = 'ระบุเปอร์เซ็นต์แป้ง สิ่งเจือปน และเงื่อนไขรับเข้าโรงงาน';
   } else if (desc.value === 'มันสำปะหลังสด') {
@@ -114,7 +118,7 @@ function reqCommodityChanged() {
   const rice = !com || com.domain === "rice";
   document.querySelectorAll("#reqForm [data-rice-only]").forEach((x) => { x.hidden = !rice; });
   document.querySelectorAll("#reqForm [data-feed-only]").forEach((x) => { x.hidden = rice; });
-  document.getElementById("rqUnit").innerHTML = unitOptions(com, "ton");
+  document.getElementById("rqUnit").innerHTML = unitOptions(com, com?.code?.startsWith("PRODUCE-")?"kg":"ton");
   document.getElementById("rqQtyLabel").textContent = rice ? "ปริมาณ (ตัน)" : "ปริมาณ";
   document.getElementById("rqProc").innerHTML = procFields("rq", rice ? null : com);
   const inv = document.querySelector('[data-pf-invite="rq"]');
@@ -155,15 +159,16 @@ async function initReqFeed() {
     sel.value = material.commodity_id;
     document.getElementById('rqBuyerType').value = 'domestic';
     const desc = document.getElementById('rqProduct');
+    if (['PRODUCE-VEG','PRODUCE-FRUIT'].includes(material.code)) sel.disabled=true;
     if (material.code === 'CASSAVA-FRESH') {
       sel.disabled = true;
       if (!desc.value) desc.value = material.name_th;
     }
     desc.placeholder = 'ระบุชื่อวัตถุดิบ เกรด และเงื่อนไขการรับสินค้า';
-  } else if (new URLSearchParams(location.search).get('factory') === 'starch') {
+  } else if (['produce','starch'].includes(new URLSearchParams(location.search).get('factory'))) {
     sel.selectedIndex = -1;
     document.querySelectorAll('#reqForm [type="submit"]').forEach(b => b.disabled = true);
-    toast('มันสำปะหลังสดยังไม่พร้อมรับซื้อ กรุณากลับไปอัปเดตข้อมูลโรงงาน', true);
+    toast('วัตถุดิบที่เลือกยังไม่พร้อมรับซื้อ กรุณากลับไปอัปเดตข้อมูลโรงงาน', true);
   } else if (new URLSearchParams(location.search).get('feedPage') === 'exporter') {
     sel.selectedIndex = -1;
     sel.required = true;

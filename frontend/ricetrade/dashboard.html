@@ -167,7 +167,7 @@
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="Cooperative" checked style="width:auto;" /> สหกรณ์</label>
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="RiceCollector" style="width:auto;" /> ผู้รวบรวม/ลานรับซื้อ</label>
                   <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="FeedSupplier" style="width:auto;" /> ผู้ขายวัตถุดิบอาหารสัตว์</label>
-                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="InputSupplier" style="width:auto;" /> ผู้จำหน่ายสินค้า/ปัจจัยการผลิต (ปุ๋ย)</label>
+                  <label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-sup="InputSupplier" style="width:auto;" /> ผู้จำหน่ายสินค้าและปัจจัยการผลิต (รวมผักผลไม้และปุ๋ย)</label>
                 </div></div>
               <div class="field"><label for="rqKind">รูปแบบสัญญา</label><select id="rqKind"><option value="spot">ซื้อครั้งเดียว</option><option value="standing">สัญญาต่อเนื่อง (แบ่งงวดส่ง)</option></select></div>
               <div class="field"><label for="rqMethod">วิธีจัดสรร</label><select id="rqMethod"><option value="score">คะแนนจับคู่ (แนะนำ)</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
@@ -401,7 +401,7 @@
           <div class="section-title">📜 สัญญาระยะยาว (Framework Agreement) — สั่งซื้อเป็นงวด</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ตกลงราคาและเงื่อนไขกับผู้ขายล่วงหน้า แล้วสั่งเป็นงวดตามต้องการ (ไม่เกินเพดาน · แจ้งล่วงหน้าตามสัญญา) · ทุกงวดผู้ขายยืนยันก่อนออกใบสั่งซื้อ ·
-            ส่งมอบ ตรวจรับ ใบแจ้งหนี้ ใช้ระบบเดิม · ปรับราคาได้เมื่ออีกฝ่ายยอมรับ (ไม่ย้อนหลังกับงวดที่สั่งแล้ว) · ใช้ได้ทั้งข้าว พืชไร่ วัตถุดิบอาหารสัตว์ และปุ๋ย
+            ส่งมอบ ตรวจรับ ใบแจ้งหนี้ ใช้ระบบเดิม · ปรับราคาได้เมื่ออีกฝ่ายยอมรับ (ไม่ย้อนหลังกับงวดที่สั่งแล้ว) · ใช้ได้ทั้งข้าว พืชไร่ ผักผลไม้ สินค้าแปรรูป วัตถุดิบอาหารสัตว์ และปุ๋ย
           </p>
           <div id="faList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
           <div id="faFormBox" hidden>
@@ -462,7 +462,7 @@
         <div data-page-content="supply" style="display:none;">
           <div class="section-title">🌽 สินค้าพร้อมขาย / กำลังผลิต</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ประกาศสินค้าที่มีพร้อมขายและที่คาดว่าจะมี ให้ผู้ซื้อที่ผ่านการยืนยันค้นหาได้ (ข้าว พืชไร่ วัตถุดิบอาหารสัตว์ และปุ๋ย) · ใช้หน่วยไหนก็ได้ ระบบแปลงเป็นตันให้เปรียบเทียบ ·
+            ประกาศสินค้าที่มีพร้อมขายและที่คาดว่าจะมี ให้ผู้ซื้อที่ผ่านการยืนยันค้นหาได้ (ข้าว พืชไร่ ผักผลไม้ สินค้าแปรรูป วัตถุดิบอาหารสัตว์ และปุ๋ย) · ใช้หน่วยไหนก็ได้ ระบบแปลงเป็นตันให้เปรียบเทียบ ·
             พักหรือปิดประกาศได้ทุกเมื่อ
           </p>
           <div class="panel" id="profilePanel">
@@ -665,13 +665,13 @@
   </div>
   <div class="toast" id="toast"></div>
   <script src="js/export-config.js?v=beans2"></script>
-  <script src="js/api.js?v=starch2"></script>
+  <script src="js/api.js?v=produce1"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/rice-ops.js"></script>
   <script src="js/rice-finance.js"></script>
   <script src="js/rice-coopfee.js"></script>
-  <script src="js/rice-commodity.js?v=starch2"></script>
-  <script src="js/rice-feed.js?v=starch2"></script>
+  <script src="js/rice-commodity.js?v=produce1"></script>
+  <script src="js/rice-feed.js?v=produce1"></script>
   <script src="js/rice-qc.js"></script>
   <script src="js/rice-compliance.js"></script>
   <script src="js/rice-fa.js"></script>
@@ -687,7 +687,7 @@
   <script src="js/rice-roles.js"></script>
   <script src="../js/procurement-reports-ui.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
-  <script src="js/dashboard.js?v=starch2"></script>
+  <script src="js/dashboard.js?v=produce1"></script>
 <script src="../js/side-nav.js"></script>
 </body>
 </html>

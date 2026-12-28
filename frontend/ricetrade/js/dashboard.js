@@ -200,7 +200,11 @@ async function loadMe() {
   const feedHome = document.getElementById('feedHome');
   if (feedHome && ME.roles.exporter && !ME.staff) {
     const starch = new URLSearchParams(location.search).get('factory') === 'starch';
-    if (starch) {
+    const produce = new URLSearchParams(location.search).get('factory') === 'produce';
+    if (produce) {
+      feedHome.href='produce-plant.html';
+      feedHome.textContent='🍍 โรงงานแปรรูปผักผลไม้';
+    } else if (starch) {
       feedHome.href = 'starch-mill.html';
       feedHome.textContent = '🌿 โรงงานแป้งมัน';
     }
@@ -208,19 +212,20 @@ async function loadMe() {
     if (feedPage && ['points','exporter','prices','forecast','sources','frameworks','inspection','shipping','dock','negotiation','masterpo','settlement','billing','reports'].includes(feedPage)) {
       const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === feedPage && !b.hidden);
       if (target) {
-        const millLabel = starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
+        const millLabel = produce ? 'โรงงานแปรรูปผักผลไม้' : starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
         document.title = millLabel + ' | AgroLink';
         document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = millLabel; });
         target.click();
       }
     }
   }
-  if (starchSaleCode && ME.roles.supplier && !ME.staff) {
-    feedHome.href = 'starch-mill.html';
-    feedHome.textContent = '🌿 โรงงานแป้งมัน';
+  if ((starchSaleCode || produceSaleCode) && ME.roles.supplier && !ME.staff) {
+    const label = produceSaleCode ? 'โรงงานแปรรูปผักผลไม้' : 'โรงงานแป้งมัน';
+    feedHome.href = produceSaleCode ? 'produce-plant.html' : 'starch-mill.html';
+    feedHome.textContent = (produceSaleCode?'🍍 ':'🌿 ')+label;
     feedHome.hidden = false;
-    document.title = 'ขายสินค้าจากโรงงานแป้งมัน | AgroLink';
-    document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = 'โรงงานแป้งมัน'; });
+    document.title = 'ขายสินค้าจาก'+label+' | AgroLink';
+    document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = label; });
     document.querySelector('#rtNav [data-page="supply"]:not([hidden])')?.click();
   }
   const requested = new URLSearchParams(location.search).get("millPage");
@@ -735,6 +740,10 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
   if (new URLSearchParams(location.search).get('factory') === 'starch' &&
       comById(v('rqCommodity'))?.code !== 'CASSAVA-FRESH') {
     return toast('กรุณาเลือกมันสำปะหลังสดก่อนเปิดรับซื้อ', true);
+  }
+  if (new URLSearchParams(location.search).get('factory') === 'produce' &&
+      !['PRODUCE-VEG','PRODUCE-FRUIT'].includes(comById(v('rqCommodity'))?.code)) {
+    return toast('กรุณาเลือกผักสดหรือผลไม้สดจากพอร์ทัลโรงงานก่อนเปิดรับซื้อ', true);
   }
   const sched = [];
   for (let i = 0; i < 6; i += 1) {

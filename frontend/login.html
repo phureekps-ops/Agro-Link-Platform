@@ -133,6 +133,7 @@
       </a>
       <a href="ricetrade/feed-mill.html" class="portal-card"><span class="icon">🌽</span><span><span class="label">โรงงานอาหารสัตว์</span><span class="desc">วางแผนวัตถุดิบ เปิดรับซื้อ เปรียบเทียบข้อเสนอ และนัดรถลงสินค้า</span></span></a>
       <a href="ricetrade/starch-mill.html" class="portal-card"><span class="icon">🌿</span><span><span class="label">โรงงานแป้งมัน</span><span class="desc">รับซื้อมันสำปะหลังสด ขายแป้งมันและกากมัน</span></span></a>
+      <a href="ricetrade/produce-plant.html" class="portal-card"><span class="icon">🍍</span><span><span class="label">โรงงานแปรรูปผักผลไม้</span><span class="desc">รับซื้อผักและผลไม้สด ขายสินค้ากระป๋อง แช่แข็ง หมักดอง และอบแห้ง</span></span></a>
       <a href="ricetrade/mill.html" class="portal-card"><span class="icon">🏭</span><span><span class="label">โรงสีข้าว</span><span class="desc">รับซื้อข้าวเปลือก ตรวจคุณภาพ จัดการสต๊อก และขายข้าวสาร ปลายข้าวและรำ</span></span></a>
       <a href="ricetrade/index.html" class="portal-card">
         <span class="icon">🌾</span>
@@ -291,6 +292,12 @@
         if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานแป้งมัน'); return; }
         localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
         location.replace('/ricetrade/starch-mill.html');
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'produce-plant') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานแปรรูปผักผลไม้'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/produce-plant.html');
         return;
       }
       if (new URLSearchParams(location.search).get('next') === 'mill') {

@@ -134,6 +134,7 @@ const consumerParams=new URLSearchParams(location.search);
 const exporterFlow = consumerParams.get('factory') === 'exporter' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const feedMillFlow = consumerParams.get('factory') === 'feed_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const starchMillFlow = consumerParams.get('factory') === 'starch_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const producePlantFlow = consumerParams.get('factory') === 'produce_plant' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const consumerFlow=consumerParams.get("consumer")==="1" && consumerParams.get("type")==="Buyer" && consumerParams.get("shop")!=="1";
 const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
 const shopGroup = document.getElementById("shopGroup");
@@ -301,7 +302,7 @@ registerForm.addEventListener("submit", async (e) => {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
-      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : starchMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/starch-mill.html" } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
+      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : producePlantFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/produce-plant.html" } : starchMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/starch-mill.html" } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
@@ -436,6 +437,12 @@ if (starchMillFlow) {
   document.title = 'สมัครโรงงานแป้งมัน | AgroLink';
   document.querySelector('h1').textContent = 'สมัครโรงงานแป้งมัน';
   document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับซื้อมันสำปะหลังสดและเลือกประเภทโรงงานแปรรูป';
+  orgTypeSelect.disabled = true;
+}
+if (producePlantFlow) {
+  document.title = 'สมัครโรงงานแปรรูปผักผลไม้ | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครโรงงานแปรรูปผักผลไม้';
+  document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับซื้อผักผลไม้สดและเลือกประเภทโรงงานแปรรูป';
   orgTypeSelect.disabled = true;
 }
 if(consumerFlow){

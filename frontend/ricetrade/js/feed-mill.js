@@ -7,13 +7,17 @@
     try { return JSON.parse(localStorage.getItem(k) || 'null')?.access_token; }
     catch { return null; }
   };
-  const token = read(key);
+  const token = read(key) || (location.pathname?.endsWith('/produce-plant.html') ? api.getSession()?.access_token : null);
   const current = () => {
     if (token && token === read(key)) return true;
     location.reload();
     return false;
   };
   const starch = location.pathname?.endsWith('/starch-mill.html');
+  const produce = location.pathname?.endsWith('/produce-plant.html');
+  const processor = starch || produce;
+  const salesLinks = produce ? ['sellCanned','sellFrozen','sellPickled','sellDried'] : ['sellStarch','sellPulp'];
+  const salesRole = produce ? 'InputSupplier' : 'FeedSupplier';
   const groups = [
     ['โรงงานและแผนจัดซื้อ', ['points','โรงงาน กำลังผลิต และจุดรับสินค้า'], ['forecast','แผนความต้องการรายเดือน'], ['prices','ราคาตลาดย้อนหลัง']],
     ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter',starch?'เปิดรับซื้อมันสำปะหลังสดและเปรียบเทียบข้อเสนอ':'เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
@@ -30,7 +34,7 @@
   function link(page,title) {
     const el = node('a',title);
     const q = new URLSearchParams({feedPage:page});
-    if (starch) q.set('factory','starch');
+    if (processor) q.set('factory',produce?'produce':'starch');
     if ($('material').value) q.set('material',$('material').value);
     el.href = 'dashboard.html?' + q;
     el.onclick = () => current();
@@ -64,7 +68,7 @@
       $('plan').textContent = 'ไม่พบรายการวัตถุดิบที่เปิดใช้งาน กรุณาอัปเดตอีกครั้ง';
     }
     const box = $('rounds');
-    const rows = rounds?.filter(r=>r.my_role==='exporter' && (starch ? !!id && r.commodity_id===id : r.commodity_domain==='feed' && (!id || r.commodity_id===id)));
+    const rows = rounds?.filter(r=>r.my_role==='exporter' && (processor ? !!id && r.commodity_id===id : r.commodity_domain==='feed' && (!id || r.commodity_id===id)));
     box.replaceChildren();
     if (!rows) box.textContent='โหลดรอบจัดซื้อไม่ได้';
     else if (!rows.length) box.textContent='ยังไม่พบรอบจัดซื้อวัตถุดิบนี้ในรายการล่าสุด';
@@ -74,7 +78,7 @@
       box.append(row);
     }
     box.append(link('exporter','ไปที่รอบจัดซื้อทั้งหมด →'));
-    showTools(!starch || !!id);
+    showTools(!processor || !!id);
   }
   async function dashboard() {
     const now = new Date(Date.now()+7*3600000);
@@ -87,14 +91,14 @@
     const select = $('material');
     const old = select.value;
     select.replaceChildren();
-    const materials = (catalog||[]).filter(c=>starch ? c.code==='CASSAVA-FRESH' : c.domain==='feed');
+    const materials = (catalog||[]).filter(c=>produce ? ['PRODUCE-VEG','PRODUCE-FRUIT'].includes(c.code) : starch ? c.code==='CASSAVA-FRESH' : c.domain==='feed');
     for (const item of materials) select.add(new Option(item.name_th,item.commodity_id));
     if (materials.some(c=>c.commodity_id===old)) select.value=old;
     plan=forecasts;
     rounds=orders;
-    millCount=plants?.filter(f=>f.active && f.factory_type===(starch?'processing_plant':'feed_mill')).length;
+    millCount=plants?.filter(f=>f.active && f.factory_type===(processor?'processing_plant':'feed_mill')).length;
     $('status').textContent=millCount==null ? 'โหลดข้อมูลจุดรับสินค้าไม่ได้' : millCount ? 'จุดรับสินค้าประเภทโรงงานอาหารสัตว์ที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้า แล้วบันทึกประเภทโรงงานอาหารสัตว์เพื่อให้แสดงทางเข้าอัตโนมัติเมื่อเข้าสู่ระบบครั้งต่อไป';
-    if (starch && millCount!=null) $('status').textContent=millCount ? 'จุดรับสินค้าประเภทโรงงานแปรรูปที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานแปรรูป';
+    if (processor && millCount!=null) $('status').textContent=millCount ? 'จุดรับสินค้าประเภทโรงงานแปรรูปที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานแปรรูป';
     $('status').append(' ',link('points','จัดการโรงงานและจุดรับสินค้า →'));
     if(starch) window.FreshPrices?.enable(current);
     $('workspace').hidden=false;
@@ -102,36 +106,36 @@
     display();
   }
   function resetSales() {
-    $('sellStarch').hidden=$('sellPulp').hidden=$('askSales').hidden=true;
+    for (const id of [...salesLinks,'askSales']) $(id).hidden=true;
     $('salesStatus').textContent='เข้าสู่ระบบเพื่อตรวจสอบสิทธิ์ผู้ขาย';
   }
   async function sales(org, verified) {
-    const state = org.roles.find(r=>r.role_type==='FeedSupplier')?.status;
+    const state = org.roles.find(r=>r.role_type===salesRole)?.status;
     const me = verified ? await api.get('/ricetrade/me').catch(()=>null) : null;
     if (!current()) return;
     if (verified && me?.roles?.supplier && !me.staff) {
-      for (const id of ['sellStarch','sellPulp']) {
+      for (const id of salesLinks) {
         $(id).hidden=false;
         $(id).onclick=current;
       }
       $('salesStatus').textContent='เลือกสินค้าเพื่อประกาศขาย หรือจัดการประกาศเดิมของโรงงาน';
       return;
     }
-    $('askSales').hidden=!(verified && !state && org.requestable_roles.some(r=>r.role_type==='FeedSupplier'));
+    $('askSales').hidden=!(verified && !state && org.requestable_roles.some(r=>r.role_type===salesRole));
     $('salesStatus').textContent=!verified ? 'รอผลตรวจสอบองค์กรก่อนเปิดขาย' :
       state==='Rejected' ? 'คำขอผู้ขายไม่ผ่านการอนุมัติ โปรดติดต่อทีมงาน' :
       state==='Verified' ? 'ตรวจสอบสิทธิ์ผู้ขายไม่ได้ กรุณาลองอีกครั้ง' :
       state ? 'กำลังตรวจสอบคำขอผู้ขาย' : 'ขอเพิ่มบทบาทผู้ขายในบัญชีเดิม เมื่ออนุมัติแล้วจึงลงประกาศได้';
   }
-  if (starch) $('askSales').onclick=async()=>{
-    if (!current() || !confirm('ส่งคำขอบทบาทผู้ขายวัตถุดิบอาหารสัตว์ให้ '+$('org').textContent+' หรือไม่')) return;
+  if (processor) $('askSales').onclick=async()=>{
+    if (!current() || !confirm((produce?'ส่งคำขอบทบาทผู้จำหน่ายสินค้าให้ ':'ส่งคำขอบทบาทผู้ขายวัตถุดิบอาหารสัตว์ให้ ')+$('org').textContent+' หรือไม่')) return;
     $('askSales').disabled=true;
-    try { await api.post('/organization/roles',{role_type:'FeedSupplier'}); await load(); }
+    try { await api.post('/organization/roles',{role_type:salesRole}); await load(); }
     catch { $('salesStatus').textContent='ส่งคำขอไม่สำเร็จ กรุณาตรวจสอบสถานะอีกครั้ง'; }
     finally { $('askSales').disabled=false; }
   };
   async function load() {
-    if (starch) { resetSales(); window.FreshPrices?.reset(); }
+    if (processor) { resetSales(); window.FreshPrices?.reset(); }
     if (!current()) return;
     $('request').hidden=true;
     $('workspace').hidden=true;
@@ -146,7 +150,7 @@
       $('org').textContent=org.org_name;
       const role=org.roles.find(r=>r.role_type==='Buyer');
       const verified=org.entity_kyb_status==='Verified';
-      if (starch) { await sales(org, verified); if (!current()) return; }
+      if (processor) { await sales(org, verified); if (!current()) return; }
       if (verified && role?.status==='Verified') { await dashboard(); return; }
       $('request').hidden=!(verified && org.requestable_roles.some(r=>r.role_type==='Buyer'));
       $('status').textContent=!verified?'รอผลตรวจสอบองค์กร':role?.status==='Rejected'?'บทบาทผู้รับซื้อไม่ผ่านการอนุมัติ โปรดติดต่อทีมงาน':role?'อยู่ระหว่างตรวจสอบบทบาทผู้รับซื้อ':'ขอเพิ่มบทบาทผู้รับซื้อในบัญชีนี้เพื่อเริ่มจัดซื้อ';
@@ -164,7 +168,7 @@
   };
   $('exit').onclick=()=>{
     for (const k of [key,'agrolink_buyer_session']) if (read(k)===token) localStorage.removeItem(k);
-    location.replace(starch?'starch-mill.html':'feed-mill.html');
+    location.replace(produce?'produce-plant.html':starch?'starch-mill.html':'feed-mill.html');
   };
   $('reload').onclick=$('refresh').onclick=load;
   $('material').onchange=display;
