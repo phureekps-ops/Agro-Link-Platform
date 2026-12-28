@@ -215,6 +215,14 @@ async function loadMe() {
       }
     }
   }
+  if (starchSaleCode && ME.roles.supplier && !ME.staff) {
+    feedHome.href = 'starch-mill.html';
+    feedHome.textContent = '🌿 โรงงานแป้งมัน';
+    feedHome.hidden = false;
+    document.title = 'ขายสินค้าจากโรงงานแป้งมัน | AgroLink';
+    document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = 'โรงงานแป้งมัน'; });
+    document.querySelector('#rtNav [data-page="supply"]:not([hidden])')?.click();
+  }
   const requested = new URLSearchParams(location.search).get("millPage");
   if (requested && ME.roles.mill && !ME.staff) {
     const button = Array.from(document.querySelectorAll("#rtNav [data-page]")).find(b => !b.hidden && b.dataset.page === requested);

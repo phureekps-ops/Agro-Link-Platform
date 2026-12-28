@@ -212,11 +212,28 @@ document.getElementById("srcSearch").addEventListener("click", searchSources);
 // ---------------------------------------------------------------- ผู้ขาย: ประเภทผู้ขาย + สินค้าพร้อมขาย
 let LISTINGS = [];
 function supCommodityChanged(unitSel) {
+  const item = comById(document.getElementById('supCommodity').value);
+  document.getElementById('supGrade').placeholder = item?.code==='CASSAVA-PULP' ? 'กากมันสดหรือแห้ง และความชื้น' :
+    item?.code==='CASSAVA-STARCH' ? 'เกรดแป้งและความชื้น' : '';
   document.getElementById("supUnit").innerHTML = unitOptions(comById(document.getElementById("supCommodity").value), unitSel || "ton");
+}
+const starchSaleCode = new Map([['pulp','CASSAVA-PULP'],['starch','CASSAVA-STARCH']]).get(new URLSearchParams(location.search).get('starchSale'));
+function presetStarchSale() {
+  if (!starchSaleCode) return;
+  const product = COMMODITIES.find(c=>c.code===starchSaleCode);
+  const select = document.getElementById('supCommodity');
+  select.required=true;
+  if (!product) {
+    select.selectedIndex=-1;
+    toast('ยังไม่พบสินค้าที่เลือกในรายการ กรุณาตรวจสอบก่อนลงประกาศ',true);
+    return;
+  }
+  select.value=product.commodity_id;
 }
 async function initSupply() {
   await loadCommodities();
   document.getElementById("supCommodity").innerHTML = commodityOptions(false);
+  presetStarchSale();
   supCommodityChanged();
   const prof = await API.get("/ricetrade/supplier-profile").catch(() => ({ subtypes: [] }));
   document.getElementById("profileTypes").innerHTML = Object.entries(SUBTYPE_TH).map(([k, l]) => `<label style="display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" data-subtype="${k}" style="width:auto;"${prof.subtypes.includes(k) ? " checked" : ""}> ${l}</label>`).join("");
@@ -245,6 +262,7 @@ function supReset() {
   document.getElementById("supId").value = "";
   document.getElementById("supSubmit").textContent = "ประกาศสินค้า";
   document.getElementById("supCancel").hidden = true;
+  presetStarchSale();
   supCommodityChanged();
 }
 document.getElementById("supCommodity").addEventListener("change", () => supCommodityChanged());

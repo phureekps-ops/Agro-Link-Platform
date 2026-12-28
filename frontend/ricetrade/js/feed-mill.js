@@ -100,7 +100,37 @@
     $('examples').hidden=true;
     display();
   }
+  function resetSales() {
+    $('sellStarch').hidden=$('sellPulp').hidden=$('askSales').hidden=true;
+    $('salesStatus').textContent='เข้าสู่ระบบเพื่อตรวจสอบสิทธิ์ผู้ขาย';
+  }
+  async function sales(org, verified) {
+    const state = org.roles.find(r=>r.role_type==='FeedSupplier')?.status;
+    const me = verified ? await api.get('/ricetrade/me').catch(()=>null) : null;
+    if (!current()) return;
+    if (verified && me?.roles?.supplier && !me.staff) {
+      for (const id of ['sellStarch','sellPulp']) {
+        $(id).hidden=false;
+        $(id).onclick=current;
+      }
+      $('salesStatus').textContent='เลือกสินค้าเพื่อประกาศขาย หรือจัดการประกาศเดิมของโรงงาน';
+      return;
+    }
+    $('askSales').hidden=!(verified && !state && org.requestable_roles.some(r=>r.role_type==='FeedSupplier'));
+    $('salesStatus').textContent=!verified ? 'รอผลตรวจสอบองค์กรก่อนเปิดขาย' :
+      state==='Rejected' ? 'คำขอผู้ขายไม่ผ่านการอนุมัติ โปรดติดต่อทีมงาน' :
+      state==='Verified' ? 'ตรวจสอบสิทธิ์ผู้ขายไม่ได้ กรุณาลองอีกครั้ง' :
+      state ? 'กำลังตรวจสอบคำขอผู้ขาย' : 'ขอเพิ่มบทบาทผู้ขายในบัญชีเดิม เมื่ออนุมัติแล้วจึงลงประกาศได้';
+  }
+  if (starch) $('askSales').onclick=async()=>{
+    if (!current() || !confirm('ส่งคำขอบทบาทผู้ขายวัตถุดิบอาหารสัตว์ให้ '+$('org').textContent+' หรือไม่')) return;
+    $('askSales').disabled=true;
+    try { await api.post('/organization/roles',{role_type:'FeedSupplier'}); await load(); }
+    catch { $('salesStatus').textContent='ส่งคำขอไม่สำเร็จ กรุณาตรวจสอบสถานะอีกครั้ง'; }
+    finally { $('askSales').disabled=false; }
+  };
   async function load() {
+    if (starch) resetSales();
     if (!current()) return;
     $('request').hidden=true;
     $('workspace').hidden=true;
@@ -115,6 +145,7 @@
       $('org').textContent=org.org_name;
       const role=org.roles.find(r=>r.role_type==='Buyer');
       const verified=org.entity_kyb_status==='Verified';
+      if (starch) { await sales(org, verified); if (!current()) return; }
       if (verified && role?.status==='Verified') { await dashboard(); return; }
       $('request').hidden=!(verified && org.requestable_roles.some(r=>r.role_type==='Buyer'));
       $('status').textContent=!verified?'รอผลตรวจสอบองค์กร':role?.status==='Rejected'?'บทบาทผู้รับซื้อไม่ผ่านการอนุมัติ โปรดติดต่อทีมงาน':role?'อยู่ระหว่างตรวจสอบบทบาทผู้รับซื้อ':'ขอเพิ่มบทบาทผู้รับซื้อในบัญชีนี้เพื่อเริ่มจัดซื้อ';

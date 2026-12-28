@@ -626,7 +626,9 @@ require('./db/pool').withServiceRole(async (client) => {
   if (!rows[0].catalog) return;
   await client.query(
     `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
-     VALUES ('CASSAVA-FRESH', 'มันสำปะหลังสด', 'Fresh cassava roots', 'other', 'other', 'ton'),
+     VALUES ('CASSAVA-PULP', 'กากมันสำปะหลัง', 'Cassava pulp', 'feed', 'by_product', 'ton'),
+            ('CASSAVA-STARCH', 'แป้งมันสำปะหลัง', 'Tapioca starch', 'other', 'other', 'ton'),
+            ('CASSAVA-FRESH', 'มันสำปะหลังสด', 'Fresh cassava roots', 'other', 'other', 'ton'),
             ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton'),
             ('EXPORT-MUNG', 'ถั่วเขียว', 'Mung beans', 'other', 'grain', 'ton'),
             ('EXPORT-RED-BEAN', 'ถั่วแดง', 'Red beans', 'other', 'grain', 'ton')
