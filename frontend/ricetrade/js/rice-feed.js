@@ -127,8 +127,14 @@ async function initReqFeed() {
     document.getElementById('rqBuyerType').value = 'export';
     if (crop.domain === 'rice') document.getElementById('rqForm').value = ExportPortal.product;
     const desc = document.getElementById('rqProduct');
+    if (['EXPORT-MUNG','EXPORT-RED-BEAN'].includes(crop.code) && !desc.value) {
+      desc.value = crop.name_th;
+      sel.addEventListener('change', () => {
+        if (desc.value === crop.name_th && sel.value !== crop.commodity_id) desc.value = '';
+      }, { once: true });
+    }
     desc.placeholder = crop.code === 'EXPORT-BEANS'
-      ? 'ระบุชนิดถั่ว เช่น ถั่วเขียว ถั่วเหลือง ถั่วแดง พร้อมเกรดและเงื่อนไขส่งมอบ'
+      ? 'ระบุชนิดถั่ว เช่น ถั่วเขียว ถั่วแดง พร้อมเกรดและเงื่อนไขส่งมอบ'
       : ExportPortal.products.get(ExportPortal.product).label + ' · ระบุชนิด เกรด และเงื่อนไขส่งมอบ';
   } else if (ExportPortal.page === 'exporter' && ExportPortal.product) {
     sel.selectedIndex = -1;

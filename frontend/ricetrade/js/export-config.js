@@ -1,6 +1,7 @@
 const ExportPortal = (() => {
   const products = new Map([
     ['milled',{label:'ข้าวสาร',code:'RICE'}], ['beans',{label:'ถั่วชนิดต่าง ๆ',code:'EXPORT-BEANS'}],
+    ['mung',{label:'ถั่วเขียว',code:'EXPORT-MUNG'}], ['redbean',{label:'ถั่วแดง',code:'EXPORT-RED-BEAN'}],
     ['corn',{label:'ข้าวโพดเลี้ยงสัตว์',code:'FEED-CORN'}], ['cassava',{label:'มันสำปะหลังเส้น',code:'FEED-TAPIOCA'}]
   ]);
   const pages = new Map([

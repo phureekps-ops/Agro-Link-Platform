@@ -29,18 +29,25 @@
   const tasks = document.querySelectorAll('[data-task]');
   const buttons = document.querySelectorAll('[data-product]');
   function draw() {
-    for (const b of buttons) b.setAttribute('aria-pressed',String(b.dataset.product===selected));
+    const beans = ['beans','mung','redbean'].includes(selected);
+    $('beanTypes').hidden = !beans;
+    for (const b of buttons) {
+      const parent = b.dataset.product === 'beans';
+      if (parent) b.setAttribute('aria-expanded',String(beans));
+      b.setAttribute('aria-pressed',String(parent ? beans : b.dataset.product===selected));
+    }
     for (const a of tasks) a.href=url(a.dataset.task);
     $('enter').href=url(ready?'overview':'');
-    order.hidden=prices.hidden=!selected;
-    $('info').hidden=!selected && !$('status').textContent;
+    order.hidden=prices.hidden=!selected || selected==='beans';
+    $('info').hidden=(!selected || selected==='beans') && !$('status').textContent;
     const label=ExportPortal.products.get(selected)?.label;
     order.textContent=label?'เปิดรับซื้อ'+label:'เปิดรับซื้อ';
     $('signup').href='../register-provider.html?type=Buyer&factory=exporter'+(selected?'&product='+selected:'');
   }
   function update(message) { $('status').textContent=message; draw(); }
   for (const b of buttons) b.onclick=()=>{
-    selected=selected===b.dataset.product?'':b.dataset.product;
+    if (b.dataset.product==='beans') selected=$('beanTypes').hidden?'beans':'';
+    else selected=selected===b.dataset.product?(['mung','redbean'].includes(selected)?'beans':''):b.dataset.product;
     const q=new URLSearchParams();
     if(selected) q.set('product',selected);
     history.replaceState(null,'','index.html'+(selected?'?'+q:''));

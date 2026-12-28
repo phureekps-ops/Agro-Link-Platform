@@ -626,7 +626,9 @@ require('./db/pool').withServiceRole(async (client) => {
   if (!rows[0].catalog) return;
   await client.query(
     `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
-     VALUES ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton')
+     VALUES ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton'),
+            ('EXPORT-MUNG', 'ถั่วเขียว', 'Mung beans', 'other', 'grain', 'ton'),
+            ('EXPORT-RED-BEAN', 'ถั่วแดง', 'Red beans', 'other', 'grain', 'ton')
      ON CONFLICT (code) DO NOTHING`,
   );
 }).catch(e => console.error('[export-beans] catalog setup failed:', e.message));

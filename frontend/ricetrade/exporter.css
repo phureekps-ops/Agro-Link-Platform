@@ -22,3 +22,10 @@ article a span{font:26px/1 Arial}article a:hover{color:#166334;background:#f0f8e
 @media(max-width:740px){.products{display:grid;grid-template-columns:1fr 1fr}.products h2{border:none;grid-column:1/-1}.field{opacity:.23;width:58%}.actions{gap:8px}.actions a,.actions button{padding:10px 15px}footer{flex-wrap:wrap}}
 @media(max-width:550px){.logo{font-size:24px}.logo svg{width:29px;height:34px}nav{font-size:14px}header{padding:22px 17px;border-radius:16px}.grid{grid-template-columns:1fr;gap:10px}article{padding:14px 17px 7px}article a{padding:9px 0}.products button{padding:8px 0}.products{margin:12px 0}h1{font-size:clamp(24px,7.3vw,36px)}}
 #info a{display:inline-block;margin:4px 6px;padding:7px 14px;border-radius:9px;background:#14562e;color:white;font-weight:600}#info a:hover{background:#247946}#info [hidden]{display:none}
+#beanTypes{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:white;border:1px solid #bdcdbf;border-radius:16px;margin:-4px 0 16px;padding:14px 20px}
+#beanTypes[hidden]{display:none}
+#beanTypes button{font-weight:700;border-radius:10px;padding:9px 20px;background:#e5f4db}
+#beanTypes button:last-child{background:#ffe8de;color:#873c29}
+#beanTypes button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}
+#beanTypes button[aria-pressed=true]:before{content:"✓"}
+@media(max-width:550px){#beanTypes strong{width:100%}#beanTypes button{flex:1;justify-content:center}}
