@@ -78,7 +78,7 @@ const backHomeLink = document.getElementById("backHomeLink");
 
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์การเกษตร",
-  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
+  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อพืชผลและผู้ส่งออก", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",

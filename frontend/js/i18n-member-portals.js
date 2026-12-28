@@ -56,8 +56,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Orders, contracts, bookings and deliveries pass between the partners’ portals automatically. Anything else is shared only with the data owner’s consent."
   },
   "member-portals_15": {
-    "th": "19 พอร์ทัล 6 กลุ่ม",
-    "en": "19 portals in 6 groups"
+    "th": "29 ทางเข้าพอร์ทัล 7 กลุ่ม",
+    "en": "29 portal links in 7 groups"
   },
   "member-portals_16": {
     "th": "พอร์ทัลของสมาชิกแต่ละกลุ่ม",
@@ -156,7 +156,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Buyers connected to real produce from across the country"
   },
   "member-portals_40": {
-    "th": "ผู้รับซื้อผลผลิตการเกษตร",
+    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
     "en": "Produce buyers"
   },
   "member-portals_41": {

@@ -48,7 +48,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Agricultural Produce Buyers"
   },
   "marketplace-partners_12": {
-    "th": "กลุ่มโรงงานและผู้รับซื้อผลผลิตการเกษตรทางการเกษตรโดยตรงจากแปลง เชื่อมต่อผ่านบทบาท \"ผู้รับซื้อผลผลิตการเกษตร\" (Buyer) บนระบบ AgroLink",
+    "th": "กลุ่มโรงงานและผู้รับซื้อผลผลิตทางการเกษตรโดยตรงจากแปลง เชื่อมต่อผ่านบทบาท \"ผู้รับซื้อพืชผลและผู้ส่งออก\" (Buyer) บนระบบ AgroLink",
     "en": "Factories and buyers purchasing agricultural produce and biomass directly from the plot, connected through the \"Produce & Biomass Buyer\" role on the AgroLink system"
   },
   "marketplace-partners_13": {

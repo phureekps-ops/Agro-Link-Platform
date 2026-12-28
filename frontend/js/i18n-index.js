@@ -786,7 +786,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Shared data"
   },
   "hp_net_6": {
-    "th": "ผู้ซื้อและผู้ส่งออก",
+    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
     "en": "Buyers & exporters"
   },
   "hp_net_7": {
@@ -858,7 +858,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Plan raw materials and trace back to the plot"
   },
   "hp_eco_7": {
-    "th": "ผู้ซื้อและผู้ส่งออก",
+    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
     "en": "Buyers & exporters"
   },
   "hp_eco_7d": {

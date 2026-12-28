@@ -201,7 +201,7 @@ async function render(){
   if(tab==='#profiles'){
    const d=await api('/profiles');
    html='<h2>ผู้ตรวจสอบและคะแนนจากงานจริง</h2><div class="cards">'+(d.map(p=>`<article><h3>${esc(p.label)}</h3><p>${esc(p.specialty)}</p>${score(p)}</article>`).join('')||'<div class="panel">ยังไม่มีผู้ตรวจที่ขึ้นทะเบียนแสดงโปรไฟล์</div>')+'</div>';
-  }else if(!token())html=ops()?'<a href="/admin/index.html">เข้าสู่ระบบส่วนกลาง</a>':'<div class="panel"><a href="/login.html">เข้าสู่ระบบ</a> หรือ <a href="/signup.html">สมัครสมาชิก</a> เพื่อเปิดใบงานและรีวิว</div>';
+  }else if(!token())html=ops()?'<a href="/admin/index.html">เข้าสู่ระบบส่วนกลาง</a>':'<div class="panel"><a href="/login.html'+(tab==='#jobs'?'?next=inspection':'')+'">เข้าสู่ระบบ</a> หรือ <a href="/signup.html">สมัครสมาชิก</a> เพื่อเปิดใบงานและรีวิว</div>';
   else if(tab==='#fees')html=finance(await api('/fees'));
   else if(tab==='#bundle')html=requestSet();
   else if(tab==='#request')html='<h2>ขอตรวจสินค้าที่ตลาดค้าส่ง</h2><div class="panel"><p>ค่าตรวจ 100 บาทต่อรายการ ระบบค้นหาผู้ตรวจที่พร้อมในพื้นที่ หากไม่พบส่วนกลางจะช่วยจัดให้ · '+(enabled?'ชำระหลังส่งรายงาน':'ยังไม่เปิดรับชำระเงินจริง')+'</p>'+form('request','<label>ผู้เรียกตรวจ<select name="role"><option value="buyer">ผู้ซื้อ</option><option value="seller">ผู้ขาย</option><option value="stall">เจ้าของแผงรับฝากขาย</option></select></label>'+input('item','สินค้า เลขล็อต และปริมาณ',160)+input('place','ชื่อตลาด จังหวัด อาคาร และแผงค้า',180),'ส่งคำขอตรวจ')+'</div>';

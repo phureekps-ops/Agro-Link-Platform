@@ -20,7 +20,7 @@ const PORTALS = {
   farmer: { name_th: 'เกษตรกร', desc_th: 'ข้อมูลแปลง คะแนนสินเชื่อ สัญญา และคำขอสินเชื่อ', icon: '🌾', url: 'dashboard.html', storage_key: 'agrolink_farmer_session' },
   coop: { name_th: 'สหกรณ์การเกษตร', desc_th: 'บริการสมาชิกสหกรณ์แบบครบวงจร', icon: '🤝', url: 'coop/dashboard.html', storage_key: 'agrolink_coop_session' },
   dairy: { name_th: 'สหกรณ์โคนม', desc_th: 'รับน้ำนม คุณภาพและราคา ฝูงโค ส่งโรงงาน รอบจ่ายสมาชิก', icon: '🐄', url: 'coop/dairy.html', storage_key: 'agrolink_coop_session' },
-  buyer: { name_th: 'ผู้รับซื้อผลผลิตการเกษตร', desc_th: 'รับซื้อผลผลิต ประกาศราคา ประมูล', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
+  buyer: { name_th: 'ผู้รับซื้อพืชผลและผู้ส่งออก', desc_th: 'รับซื้อผลผลิต ประกาศราคา ประมูล', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
   lender: { name_th: 'ผู้ปล่อยกู้', desc_th: 'พิจารณาและติดตามสินเชื่อ', icon: '🏦', url: 'lender/dashboard.html', storage_key: 'agrolink_lender_session' },
   villagefund: { name_th: 'กองทุนหมู่บ้าน', desc_th: 'บริหารเงินกู้กองทุนหมู่บ้าน', icon: '💰', url: 'villagefund/dashboard.html', storage_key: 'agrolink_villagefund_session' },
   machinery: { name_th: 'เครื่องจักรกล', desc_th: 'รถไถ โดรน รถเกี่ยว และรถบรรทุก', icon: '🚜', url: 'machinery/dashboard.html', storage_key: 'agrolink_machinery_session' },
