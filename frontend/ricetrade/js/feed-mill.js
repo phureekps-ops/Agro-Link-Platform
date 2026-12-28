@@ -96,6 +96,7 @@
     $('status').textContent=millCount==null ? 'โหลดข้อมูลจุดรับสินค้าไม่ได้' : millCount ? 'จุดรับสินค้าประเภทโรงงานอาหารสัตว์ที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้า แล้วบันทึกประเภทโรงงานอาหารสัตว์เพื่อให้แสดงทางเข้าอัตโนมัติเมื่อเข้าสู่ระบบครั้งต่อไป';
     if (starch && millCount!=null) $('status').textContent=millCount ? 'จุดรับสินค้าประเภทโรงงานแปรรูปที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานแปรรูป';
     $('status').append(' ',link('points','จัดการโรงงานและจุดรับสินค้า →'));
+    if(starch) window.FreshPrices?.enable(current);
     $('workspace').hidden=false;
     $('examples').hidden=true;
     display();
@@ -130,7 +131,7 @@
     finally { $('askSales').disabled=false; }
   };
   async function load() {
-    if (starch) resetSales();
+    if (starch) { resetSales(); window.FreshPrices?.reset(); }
     if (!current()) return;
     $('request').hidden=true;
     $('workspace').hidden=true;

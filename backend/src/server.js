@@ -433,7 +433,11 @@ app.use('/procurement', groupBuyShipmentRouter);
 app.use('/procurement', groupBuyQualityRouter);
 app.use('/procurement', groupBuyDisputeRouter);
 // Rice Procurement SDS R4: บัญชีพนักงาน (rice.warehouse / rice.viewer) — ตรวจบทบาท+เส้นทาง แล้วทำงานในนามองค์กร
+const freshPrices = require('./routes/freshPrices');
+freshPrices.setup().catch(e=>console.error('[fresh-prices]',e.message));
+app.get('/public/cassava-prices', freshPrices.board);
 app.use('/ricetrade', require('./lib/riceStaff').gate());
+app.use('/ricetrade/cassava-prices', freshPrices.router);
 app.use('/ricetrade', ricetradeRouter);
 // ระบบรวบรวมข้าว ระยะ 3: สินเชื่อเพื่อรับซื้อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง · การชำระเงิน (grant_rice_procurement_phase3.sql)
 app.use('/ricetrade', require('./routes/ricefinance'));
