@@ -620,6 +620,17 @@ urgentSale.setup(require('./db/pool').pool)
 require('./lib/ceoWebsite').setup(require('./db/pool').pool)
   .catch(e => console.error('[ceo-website] setup failed:', e.message));
 
+// Keep whole beans separate from soybean meal. Preserve any existing catalog settings.
+require('./db/pool').withServiceRole(async (client) => {
+  const { rows } = await client.query("SELECT to_regclass('procurement.commodity') AS catalog");
+  if (!rows[0].catalog) return;
+  await client.query(
+    `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
+     VALUES ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton')
+     ON CONFLICT (code) DO NOTHING`,
+  );
+}).catch(e => console.error('[export-beans] catalog setup failed:', e.message));
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`[server] AgroLink Farmer Portal API listening on port ${PORT}`);

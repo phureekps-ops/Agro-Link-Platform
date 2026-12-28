@@ -127,7 +127,9 @@ async function initReqFeed() {
     document.getElementById('rqBuyerType').value = 'export';
     if (crop.domain === 'rice') document.getElementById('rqForm').value = ExportPortal.product;
     const desc = document.getElementById('rqProduct');
-    desc.placeholder = ExportPortal.products.get(ExportPortal.product).label + ' · ระบุชนิด เกรด และเงื่อนไขส่งมอบ';
+    desc.placeholder = crop.code === 'EXPORT-BEANS'
+      ? 'ระบุชนิดถั่ว เช่น ถั่วเขียว ถั่วเหลือง ถั่วแดง พร้อมเกรดและเงื่อนไขส่งมอบ'
+      : ExportPortal.products.get(ExportPortal.product).label + ' · ระบุชนิด เกรด และเงื่อนไขส่งมอบ';
   } else if (ExportPortal.page === 'exporter' && ExportPortal.product) {
     sel.selectedIndex = -1;
     sel.required = true;
