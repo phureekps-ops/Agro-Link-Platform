@@ -68,7 +68,8 @@
         ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business'],
         ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
         ['urgentSale','ประกาศขายด่วน','Urgent sale announcements'],
-        ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews']
+        ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews'],
+        ['nextgenThailand','รู้จักเครือข่าย NextGen Thailand','Meet the NextGen Thailand network']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -108,7 +109,8 @@
           queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4',
           aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
           urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
-          inspection: '/assets/video/AgroLink_Inspection_TH.mp4'
+          inspection: '/assets/video/AgroLink_Inspection_TH.mp4',
+          nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
@@ -123,17 +125,19 @@
             film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
             film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
             var player = film.querySelector('video');
-            if (t[0] === 'inspection') {
+            var isNextGen = t[0] === 'nextgenThailand';
+            if (t[0] === 'inspection' || isNextGen) {
               var subtitles = document.createElement('track');
               subtitles.kind = 'captions';
               subtitles.label = 'ไทย';
               subtitles.srclang = 'th';
-              subtitles.src = '/assets/video/AgroLink_Inspection_TH.vtt';
+              subtitles.src = videoPath.replace('.mp4', '.vtt');
               player.appendChild(subtitles);
               var requestLink = document.createElement('a');
-              requestLink.href = '/inspection.html';
+              requestLink.href = isNextGen ? '/nextgen77/' : '/inspection.html';
               requestLink.style.cssText = 'display:block;padding:12px 16px;color:#d6f59e;text-align:center;font-weight:600';
-              caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
+              if (isNextGen) caption(requestLink,'pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →');
+              else caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
               film.appendChild(requestLink);
             }
             var closeFilm = film.querySelector('button');
