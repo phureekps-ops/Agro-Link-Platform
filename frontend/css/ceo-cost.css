@@ -1,0 +1,19 @@
+.acost{font:15px/1.65 'Noto Sans Thai',Tahoma,sans-serif;color:#173d38;max-width:1180px;margin:16px auto;overflow-wrap:anywhere}
+.acost *{box-sizing:border-box}.acost article,.acost details,.acost .hero{border:1px solid #d8e6df;background:white;padding:18px;border-radius:16px;margin:14px 0}
+.acost .hero{background:#0c473e;color:white;border:none;padding:24px}
+.acost h1,.acost h2,.acost h3{margin:0 0 9px;color:inherit;line-height:1.45}.acost h1{font-size:25px}.acost h2{font-size:19px}
+.acost .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.acost .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.acost .stat{padding:13px;background:#e9f5ef;border-radius:12px;color:#19483e}
+.acost strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.acost summary{font-weight:700;cursor:pointer;color:#106352}
+.acost input,.acost select,.acost textarea,.acost button{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #b9cfc5;color:#153e34;background:white;width:100%;min-width:0}
+.acost button{background:#0c6652;width:auto;cursor:pointer;color:white;border:0;margin:4px 4px 4px 0}
+.acost button:hover{background:#074637}.acost .hero button{background:#d3ef9a;color:#103b30}
+.acost button:disabled{opacity:.55;cursor:wait}.acost [type=checkbox]{width:auto}.acost label{display:block;margin:5px 0}
+.acost .scroll{overflow:auto}.acost table{border-collapse:collapse;width:100%;font-size:14px}
+.acost td,.acost th{padding:9px;text-align:left;border-bottom:1px solid #dae7df;white-space:nowrap}.acost th{background:#eef5f1}
+.acost .warn{background:#fff3cf;color:#774200;padding:10px;border-radius:10px;margin:8px 0}
+.acost .notice:not(:empty){position:sticky;top:8px;z-index:4;background:#fff3cf;color:#683606;padding:12px;border:1px solid #ddaf4b}
+.acost .muted{color:#4f6d64;font-size:14px}
+@media print{.acost button,.acost form,.acost details,.wo-side,.acost .notice{display:none!important}.acost .hero{color:#14382f}.acost .scroll{overflow:visible}.acost td,.acost th{white-space:normal}.acost article{break-inside:avoid}}

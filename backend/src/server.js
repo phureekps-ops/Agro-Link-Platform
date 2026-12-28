@@ -336,6 +336,8 @@ app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
 app.use('/order-delivery', require('./routes/orderDelivery'));
 // Provincial Portal ระยะ 1 — ตัวแทนจังหวัด · ส่วนกลาง · หน้าเว็บจังหวัด (grant_provincial_agent_p1.sql)
+const ceoCost = require('./routes/ceoCost');
+app.use('/agent/cost', ceoCost.ceo);
 app.use('/agent', require('./routes/provincialAgent'));
 app.use('/agent', require('./routes/provincialPipeline')); // ระยะ 3: ทีม + Pipeline (grant_provincial_agent_p3.sql)
 // ระยะ 4: ขอเปลี่ยนจังหวัดของสมาชิก + ประวัติ (grant_provincial_agent_p5.sql)
@@ -607,6 +609,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 require('./lib/workosGroups').setup(require('./db/pool').pool).catch(e=>console.error('[workos-groups]',e.message));
+ceoCost.setup(require('./db/pool').pool).catch(e=>console.error('[cost simulation]',e.message));
 feedback.setup(require('./db/pool').pool).catch(e=>console.error('[feedback]',e.message));
 inspectionFeedback.setup(require('./db/pool').pool)
   .catch(e => console.error('[inspections] setup failed:', e.message));

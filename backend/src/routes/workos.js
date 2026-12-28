@@ -244,6 +244,7 @@ async function requireWorkos(req, res, next) {
   } catch (e) { return next(e); }
 }
 router.use((req, res, next) => (req.path.startsWith('/auth/') ? next() : requireWorkos(req, res, next)));
+router.use('/cost',require('./ceoCost').hq);
 router.use('/feedback',require('./feedback').central);
 const needAdmin = (req, _res, next) => (req.wu.is_admin ? next() : next(Object.assign(new Error('admin_required'), { status: 403, expose: { error: 'admin_required' } })));
 

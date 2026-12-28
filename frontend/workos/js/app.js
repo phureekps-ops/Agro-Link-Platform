@@ -1722,6 +1722,7 @@
       c.see_all && ["pmo", "PMO Control"],
       (c.see_all || u.role === "director") && ["dept", "Departments"],
       (u.is_admin || ['ceo','pmo'].includes(u.role)) && ['feedback','เสียงสมาชิกและ CEO จังหวัด'],
+      (u.is_admin || ['ceo','pmo','finance'].includes(u.role)) && ['cost','ต้นทุนจังหวัดและภาษี'],
       ["me", "My Workspace"],
       ["work", "Projects & Tasks"],
       ["kpi", "KPI & OKR"],
@@ -1766,6 +1767,10 @@
       else if (page === "project" && parts[1]) { await viewWork("projects"); history.replaceState(null, "", "#work/projects"); openProject(parts[1], () => viewWork("projects")); }
       else if (page === "expense" && parts[1]) { await viewFinance("expenses"); openExpense(parts[1], () => viewFinance("expenses")); }
       else if (page === "deal" && parts[1]) { await viewPipeline(); history.replaceState(null, "", "#pipeline"); openDeal(parts[1], viewPipeline); }
+      else if (page==='cost' && (u.is_admin || ['ceo','pmo','finance'].includes(u.role))) {
+        const panel=document.createElement('div');view.replaceChildren(panel);
+        await window.AgroCost(panel,true,WO);
+      }
       else if (page==='feedback' && (u.is_admin || ['ceo','pmo'].includes(u.role))) {
         const panel=document.createElement('div');view.replaceChildren(panel);
         await window.AgroFeedback(panel,'hq',WO);
