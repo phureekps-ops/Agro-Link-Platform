@@ -45,7 +45,7 @@ const INTEREST_CODES = new Set(INTERESTS.map((x) => x.code));
 const PORTAL = {
   farmer: { storage_key: 'agrolink_farmer_session', url: 'dashboard.html' }, Cooperative: { storage_key: 'agrolink_coop_session', url: 'coop/dashboard.html' },
   AgriCommunityEnterprise: { storage_key: 'agrolink_communityenterprise_session', url: 'communityenterprise/dashboard.html' }, Buyer: { storage_key: 'agrolink_buyer_session', url: 'buyer/dashboard.html' },
-  InputSupplier: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/dashboard.html' }, Mill: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/dashboard.html' },
+  InputSupplier: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/dashboard.html' }, Mill: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/mill.html' },
   Logistics: { storage_key: 'agrolink_logistics_session', url: 'logistics/dashboard.html' }, MachineryService: { storage_key: 'agrolink_machinery_session', url: 'machinery/dashboard.html' },
   Lender: { storage_key: 'agrolink_lender_session', url: 'lender/dashboard.html' }, InsuranceCompany: { storage_key: 'agrolink_insurance_session', url: 'insurance/dashboard.html' },
   DryingYardService: { storage_key: 'agrolink_dryingyard_session', url: 'dryingyard/dashboard.html' }, BookingProvider: { storage_key: 'agrolink_booking_session', url: 'booking/dashboard.html' },

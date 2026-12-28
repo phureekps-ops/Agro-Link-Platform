@@ -304,7 +304,7 @@ registerForm.addEventListener("submit", async (e) => {
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
       // ตลาดข้าวสารส่งออก (หยงดิจิทัล, backend/src/routes/ricetrade.js) — หยงและโรงสีใช้พอร์ทัลเดียวกัน
       RiceBroker: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
-      Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
+      Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/mill.html" },
       RiceCollector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       FeedSupplier: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       QualityInspector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },

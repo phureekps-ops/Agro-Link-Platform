@@ -85,6 +85,9 @@ const AgroLinkRiceAPI = (() => {
   }
 
   function logout() {
+    const other = 'agrolink_buyer_session';
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (raw && raw === localStorage.getItem(other)) localStorage.removeItem(other);
     clearSession();
     window.location.href = "index.html";
   }
@@ -115,7 +118,7 @@ const AgroLinkRiceAPI = (() => {
 
     if (res.status === 401) {
       clearSession();
-      window.location.href = "index.html?reason=session_expired";
+      window.location.href = location.pathname.endsWith("/mill.html") ? "../login.html?next=mill" : "index.html?reason=session_expired";
       throw new Error("session_expired");
     }
     if (res.status === 403) {

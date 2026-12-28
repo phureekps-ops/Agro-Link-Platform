@@ -131,6 +131,7 @@
         <span class="icon">🚜</span>
         <span><span class="label">เครื่องจักรกล</span><span class="desc">รถไถ โดรน/ฉีดพ่นสารเคมี รถเกี่ยวข้าว และรถบรรทุก</span></span>
       </a>
+      <a href="ricetrade/mill.html" class="portal-card"><span class="icon">🏭</span><span><span class="label">โรงสีข้าว</span><span class="desc">รับซื้อข้าวเปลือก ตรวจคุณภาพ จัดการสต๊อก และขายข้าวสาร ปลายข้าวและรำ</span></span></a>
       <a href="ricetrade/index.html" class="portal-card">
         <span class="icon">🌾</span>
         <span><span class="label">ผู้ส่งออกข้าวสารและโรงงานอาหารสัตว์</span><span class="desc">เปิดรับซื้อข้าวสารและวัตถุดิบอาหารสัตว์ เปรียบเทียบข้อเสนอจากหลายแหล่ง และติดตามการส่งมอบ</span></span>
@@ -267,6 +268,12 @@
       if (new URLSearchParams(location.search).get('next') === 'academy') {
         sessionStorage.setItem('ng77_login', JSON.stringify(session));
         location.replace('/nextgen77/academy/');
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'mill') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงสี'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/mill.html');
         return;
       }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });

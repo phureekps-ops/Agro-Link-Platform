@@ -175,6 +175,15 @@ async function loadMe() {
   if (ME.roles.nego) reloads.push(loadNegotiations(), loadMasterPos(), loadSettlements());
   if (ME.roles.inspect) reloads.push(initInspectionForm(), loadInspections());
   if (ME.roles.owner) reloads.push(loadTeam());
+  const requested = new URLSearchParams(location.search).get("millPage");
+  if (requested && ME.roles.mill && !ME.staff) {
+    const button = Array.from(document.querySelectorAll("#rtNav [data-page]")).find(b => !b.hidden && b.dataset.page === requested);
+    if (button && requested === 'exporter') {
+      document.getElementById('rqForm').value = 'paddy';
+      document.getElementById('rqBuyerType').value = 'domestic';
+    }
+    if (button) button.click();
+  }
   await Promise.all(reloads);
 }
 

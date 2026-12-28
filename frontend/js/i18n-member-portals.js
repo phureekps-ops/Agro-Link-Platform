@@ -56,8 +56,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Orders, contracts, bookings and deliveries pass between the partners’ portals automatically. Anything else is shared only with the data owner’s consent."
   },
   "member-portals_15": {
-    "th": "29 ทางเข้าพอร์ทัล 7 กลุ่ม",
-    "en": "29 portal links in 7 groups"
+    "th": "30 ทางเข้าพอร์ทัล 7 กลุ่ม",
+    "en": "30 portal links in 7 groups"
   },
   "member-portals_16": {
     "th": "พอร์ทัลของสมาชิกแต่ละกลุ่ม",

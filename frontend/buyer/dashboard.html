@@ -104,6 +104,7 @@
           <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
           <a href="shrimp-auction.html" class="logout-btn" style="text-decoration:none;">🦐 Auction Place (ประมูลกุ้งสด)</a>
           <a href="../ricetrade/dashboard.html" class="logout-btn" style="text-decoration:none;">🌾 ผู้ส่งออกข้าวสารและโรงงานอาหารสัตว์</a>
+          <a class="logout-btn" id="millHome" href="../ricetrade/mill.html" style="text-decoration:none">🏭 โรงสีข้าว</a>
           <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
         </div>
       </header>
@@ -439,11 +440,19 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/api.js"></script>
+  <script>
+    // A mill shortcut must not open a different buyer account in another tab.
+    if (new URLSearchParams(location.search).has('millPage') &&
+        (!localStorage.getItem('agrolink_ricetrade_session') ||
+         localStorage.getItem('agrolink_ricetrade_session') !== localStorage.getItem('agrolink_buyer_session'))) {
+      location.replace('../ricetrade/mill.html');
+    }
+  </script>
+  <script src="js/api.js?v=mill1"></script>
   <script src="../js/offline-payment.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_buyer_session"></script>
   <script src="../js/order-delivery.js"></script>
-  <script src="js/dashboard.js"></script>
+  <script src="js/dashboard.js?v=mill1"></script>
   <script src="../js/transport-file.js"></script>
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>
