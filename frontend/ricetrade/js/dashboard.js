@@ -199,12 +199,18 @@ async function loadMe() {
   const feedPage = new URLSearchParams(location.search).get('feedPage');
   const feedHome = document.getElementById('feedHome');
   if (feedHome && ME.roles.exporter && !ME.staff) {
+    const starch = new URLSearchParams(location.search).get('factory') === 'starch';
+    if (starch) {
+      feedHome.href = 'starch-mill.html';
+      feedHome.textContent = '🌿 โรงงานแป้งมัน';
+    }
     feedHome.hidden = false;
     if (feedPage && ['points','exporter','prices','forecast','sources','frameworks','inspection','shipping','dock','negotiation','masterpo','settlement','billing','reports'].includes(feedPage)) {
       const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === feedPage && !b.hidden);
       if (target) {
-        document.title = 'โรงงานอาหารสัตว์ | AgroLink';
-        document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = 'โรงงานอาหารสัตว์'; });
+        const millLabel = starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
+        document.title = millLabel + ' | AgroLink';
+        document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = millLabel; });
         target.click();
       }
     }
@@ -718,6 +724,10 @@ async function initReqForm() {
 document.getElementById("reqForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const v = (id) => document.getElementById(id).value.trim();
+  if (new URLSearchParams(location.search).get('factory') === 'starch' &&
+      comById(v('rqCommodity'))?.code !== 'CASSAVA-FRESH') {
+    return toast('กรุณาเลือกมันสำปะหลังสดก่อนเปิดรับซื้อ', true);
+  }
   const sched = [];
   for (let i = 0; i < 6; i += 1) {
     const d = document.querySelector(`[data-sc="d"][data-i="${i}"]`).value;

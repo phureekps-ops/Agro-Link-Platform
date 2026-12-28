@@ -99,7 +99,18 @@ function readProcFields(k) {
 
 // ---------------------------------------------------------------- ฟอร์มเปิดความต้องการซื้อ (ผู้ซื้อ)
 function reqCommodityChanged() {
+  const grade = document.getElementById("rqGrade");
   const com = comById(document.getElementById("rqCommodity").value);
+  const fresh = com?.code === 'CASSAVA-FRESH';
+  grade.placeholder = fresh ? 'ระบุเปอร์เซ็นต์แป้งที่ต้องการ' : 'เช่น โปรตีน 46%';
+  const desc = document.getElementById('rqProduct');
+  if (fresh) {
+    if (!desc.value) desc.value = com.name_th;
+    desc.placeholder = 'ระบุเปอร์เซ็นต์แป้ง สิ่งเจือปน และเงื่อนไขรับเข้าโรงงาน';
+  } else if (desc.value === 'มันสำปะหลังสด') {
+    desc.value = '';
+    desc.placeholder = 'ระบุสินค้าและเงื่อนไขส่งมอบ';
+  }
   const rice = !com || com.domain === "rice";
   document.querySelectorAll("#reqForm [data-rice-only]").forEach((x) => { x.hidden = !rice; });
   document.querySelectorAll("#reqForm [data-feed-only]").forEach((x) => { x.hidden = rice; });
@@ -144,7 +155,15 @@ async function initReqFeed() {
     sel.value = material.commodity_id;
     document.getElementById('rqBuyerType').value = 'domestic';
     const desc = document.getElementById('rqProduct');
+    if (material.code === 'CASSAVA-FRESH') {
+      sel.disabled = true;
+      if (!desc.value) desc.value = material.name_th;
+    }
     desc.placeholder = 'ระบุชื่อวัตถุดิบ เกรด และเงื่อนไขการรับสินค้า';
+  } else if (new URLSearchParams(location.search).get('factory') === 'starch') {
+    sel.selectedIndex = -1;
+    document.querySelectorAll('#reqForm [type="submit"]').forEach(b => b.disabled = true);
+    toast('มันสำปะหลังสดยังไม่พร้อมรับซื้อ กรุณากลับไปอัปเดตข้อมูลโรงงาน', true);
   } else if (new URLSearchParams(location.search).get('feedPage') === 'exporter') {
     sel.selectedIndex = -1;
     sel.required = true;

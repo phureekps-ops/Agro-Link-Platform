@@ -13,9 +13,10 @@
     location.reload();
     return false;
   };
+  const starch = location.pathname?.endsWith('/starch-mill.html');
   const groups = [
     ['โรงงานและแผนจัดซื้อ', ['points','โรงงาน กำลังผลิต และจุดรับสินค้า'], ['forecast','แผนความต้องการรายเดือน'], ['prices','ราคาตลาดย้อนหลัง']],
-    ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter','เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
+    ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter',starch?'เปิดรับซื้อมันสำปะหลังสดและเปรียบเทียบข้อเสนอ':'เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
     ['สัญญาและใบสั่งซื้อ', ['frameworks','สัญญาระยะยาวและสั่งเป็นงวด'], ['masterpo','ใบสั่งซื้อหลัก']],
     ['ตรวจรับและคุณภาพ', ['inspection','งานตรวจคุณภาพโดยผู้ตรวจภายนอก'], ['exporter','ติดตามการส่งมอบและตรวจรับตามรอบ']],
     ['ขนส่งและคิวรถ', ['shipping','จัดการคำสั่งขนส่ง'], ['dock','จองคิวรถเข้าโรงงานและลงสินค้า']],
@@ -29,6 +30,7 @@
   function link(page,title) {
     const el = node('a',title);
     const q = new URLSearchParams({feedPage:page});
+    if (starch) q.set('factory','starch');
     if ($('material').value) q.set('material',$('material').value);
     el.href = 'dashboard.html?' + q;
     el.onclick = () => current();
@@ -62,7 +64,7 @@
       $('plan').textContent = 'ไม่พบรายการวัตถุดิบที่เปิดใช้งาน กรุณาอัปเดตอีกครั้ง';
     }
     const box = $('rounds');
-    const rows = rounds?.filter(r=>r.my_role==='exporter' && r.commodity_domain==='feed' && (!id || r.commodity_id===id));
+    const rows = rounds?.filter(r=>r.my_role==='exporter' && (starch ? !!id && r.commodity_id===id : r.commodity_domain==='feed' && (!id || r.commodity_id===id)));
     box.replaceChildren();
     if (!rows) box.textContent='โหลดรอบจัดซื้อไม่ได้';
     else if (!rows.length) box.textContent='ยังไม่พบรอบจัดซื้อวัตถุดิบนี้ในรายการล่าสุด';
@@ -72,7 +74,7 @@
       box.append(row);
     }
     box.append(link('exporter','ไปที่รอบจัดซื้อทั้งหมด →'));
-    showTools(true);
+    showTools(!starch || !!id);
   }
   async function dashboard() {
     const now = new Date(Date.now()+7*3600000);
@@ -85,13 +87,14 @@
     const select = $('material');
     const old = select.value;
     select.replaceChildren();
-    const materials = (catalog||[]).filter(c=>c.domain==='feed');
+    const materials = (catalog||[]).filter(c=>starch ? c.code==='CASSAVA-FRESH' : c.domain==='feed');
     for (const item of materials) select.add(new Option(item.name_th,item.commodity_id));
     if (materials.some(c=>c.commodity_id===old)) select.value=old;
     plan=forecasts;
     rounds=orders;
-    millCount=plants?.filter(f=>f.active && f.factory_type==='feed_mill').length;
+    millCount=plants?.filter(f=>f.active && f.factory_type===(starch?'processing_plant':'feed_mill')).length;
     $('status').textContent=millCount==null ? 'โหลดข้อมูลจุดรับสินค้าไม่ได้' : millCount ? 'จุดรับสินค้าประเภทโรงงานอาหารสัตว์ที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้า แล้วบันทึกประเภทโรงงานอาหารสัตว์เพื่อให้แสดงทางเข้าอัตโนมัติเมื่อเข้าสู่ระบบครั้งต่อไป';
+    if (starch && millCount!=null) $('status').textContent=millCount ? 'จุดรับสินค้าประเภทโรงงานแปรรูปที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานแปรรูป';
     $('status').append(' ',link('points','จัดการโรงงานและจุดรับสินค้า →'));
     $('workspace').hidden=false;
     $('examples').hidden=true;
@@ -129,7 +132,7 @@
   };
   $('exit').onclick=()=>{
     for (const k of [key,'agrolink_buyer_session']) if (read(k)===token) localStorage.removeItem(k);
-    location.replace('feed-mill.html');
+    location.replace(starch?'starch-mill.html':'feed-mill.html');
   };
   $('reload').onclick=$('refresh').onclick=load;
   $('material').onchange=display;

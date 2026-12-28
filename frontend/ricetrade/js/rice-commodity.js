@@ -31,8 +31,8 @@ const commodityOptions = (withAll) => (withAll ? '<option value="">— ทุก
 // Use only active feed commodities from the server, never labels supplied in a link.
 function feedChoice(page) {
   const q = new URLSearchParams(location.search);
-  if (q.get('feedPage') !== page) return null;
-  const items = COMMODITIES.filter(c => c.domain === 'feed');
+  if (q.get('feedPage') !== page && !(q.has('feedPage') && q.get('factory') === 'starch')) return null;
+  const items = COMMODITIES.filter(c => q.get('factory') === 'starch' ? c.code === 'CASSAVA-FRESH' : c.domain === 'feed');
   return q.has('material') ? items.find(c => c.commodity_id === q.get('material')) || null : items[0] || null;
 }
 async function loadCommodities() {
@@ -55,7 +55,7 @@ async function loadFactories() {
           <span>${p.factory_type ? `<span class="rt-chip">${esc(FACTORY_TH[p.factory_type])}</span>` : '<span class="badge status-pending">ยังไม่กรอกข้อมูลโรงงาน</span>'}</span></div>
         ${p.factory_type ? `<div class="detail-line muted">กำลังผลิต ${p.production_capacity_tpm ? tons(p.production_capacity_tpm) : "-"}/เดือน · ผลิตจริง ${p.monthly_production_t ? tons(p.monthly_production_t) : "-"}/เดือน · ความจุคลัง ${p.storage_capacity_t ? tons(p.storage_capacity_t) : "-"} · รับเข้า ${p.unload_tons_per_day ? tons(p.unload_tons_per_day) : "-"}/วัน${p.procurement_contact ? ` · จัดซื้อ: ${esc(p.procurement_contact)}` : ""}</div>` : ""}
         <div class="form-grid">
-          <div class="field"><label>ประเภทโรงงาน</label><select data-fa="type" data-k="${k}">${Object.entries(FACTORY_TH).map(([v, l]) => `<option value="${v}"${p.factory_type === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+          <div class="field"><label>ประเภทโรงงาน</label><select data-fa="type" data-k="${k}">${Object.entries(FACTORY_TH).map(([v, l]) => `<option value="${v}"${(p.factory_type || (new URLSearchParams(location.search).get("factory")==="starch" ? "processing_plant" : "")) === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
           <div class="field"><label>กำลังการผลิต (ตัน/เดือน)</label><input type="number" min="1" step="0.01" value="${p.production_capacity_tpm == null ? "" : Number(p.production_capacity_tpm)}" data-fa="cap" data-k="${k}"></div>
           <div class="field"><label>ผลิตจริง (ตัน/เดือน)</label><input type="number" min="0" step="0.01" value="${p.monthly_production_t == null ? "" : Number(p.monthly_production_t)}" data-fa="prod" data-k="${k}"></div>
           <div class="field"><label>ความจุคลังวัตถุดิบ (ตัน)</label><input type="number" min="1" step="0.01" value="${p.storage_capacity_t == null ? "" : Number(p.storage_capacity_t)}" data-fa="storage" data-k="${k}"></div>
