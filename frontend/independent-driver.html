@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ผู้ให้บริการขนส่งอิสระ | AgroLink</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#153e33;background:#f5f7f2;font:16px/1.6 system-ui,"Noto Sans Thai",sans-serif}a{color:#116447;text-underline-offset:4px}header{background:white}nav,main{width:min(1080px,92%);margin:auto}nav,.actions,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{justify-content:space-between;padding:15px 0}.logo{font-size:23px;letter-spacing:-1px;font-weight:850;text-decoration:none}.hero{position:relative;overflow:hidden;background:linear-gradient(106deg,#093b2f 25%,#146349);padding:36px;border-radius:22px;color:white;margin:24px 0 16px}.hero p{max-width:60%;color:#e2f4e9}.hero small{font-weight:bold;color:#f8d579;letter-spacing:1.8px}.hero svg{position:absolute;width:36%;right:2%;bottom:5%}h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(25px,3.5vw,38px);line-height:1.3;margin-top:9px}h2{font-size:21px}h3{font-size:17px}p,small{color:#516b61}.box,.tile{padding:22px;border-radius:17px;background:white;border:1px solid #dce6dd;margin-bottom:16px;overflow-wrap:anywhere}.btn,button{display:inline-block;font:inherit;font-weight:650;background:#126445;color:white;border:0;border-radius:10px;padding:10px 16px;text-decoration:none;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.light{background:#edf4ec;color:#15563f}.row{justify-content:space-between}.actions{margin-top:16px}.pill{display:inline-block;font-size:14px;padding:5px 12px;border-radius:20px;background:#e5f5e9;color:#196342}.hold{background:#fff1d7;color:#885600}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 24px}.tile{margin:0;display:block;text-decoration:none}.tile b{display:block;margin-bottom:6px}a.tile:hover,button:hover,.btn:hover{box-shadow:0 3px 15px #123f3024}a.tile b:after{content:'↗';float:right}summary{cursor:pointer;font-weight:bold}details{padding:12px 0;border-bottom:1px solid #e1e9e1}details p{margin-top:10px}footer{margin:16px 0 42px}#error{color:#ab3725} [hidden]{display:none!important}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.hero,.box,.tile{padding:18px}.hero{margin-top:14px}.hero p{max-width:100%}.hero svg{display:block;position:static;width:65%;max-width:235px;margin:auto}.actions>*{text-align:center;flex-grow:1}nav{font-size:14px}.row{gap:4px}}
+</style>
+</head>
+<body>
+<header><nav><a class="logo" href="/">AgroLink</a><a href="member-portals.html">พอร์ทัลสมาชิก</a></nav></header>
+<main>
+<section class="hero">
+<small>AGROLINK &nbsp; / &nbsp; LOGISTICS</small>
+<h1>ผู้ให้บริการขนส่งอิสระ</h1>
+<p>รับส่งสินค้าด้วยรถของคุณ เลือกพื้นที่รับงาน เข้าร่วมคิวรถ หรือหาสินค้าขนกลับระหว่างทาง</p>
+<svg viewBox="0 0 380 190" aria-hidden="true">
+<circle cx="257" cy="90" r="83" fill="#ffc95d"/>
+<path fill="#398463" d="M0 155Q85 60 188 128Q281 55 380 127V170H0Z"/>
+<path stroke="#99cdb1" stroke-dasharray="6 5" stroke-width="3" fill="none" d="M39 44Q82 2 147 28T296 52"/>
+<path fill="#ffce65" d="M39 62C-28 -8 106 -8 39 62"/><circle cx="39" cy="29" r="8" fill="#104836"/>
+<g stroke="#123f32" stroke-width="4" stroke-linejoin="round">
+<path fill="#f4f8eb" d="M41 112H208V66H266L301 107L337 116V153H41Z"/>
+<path fill="#396861" d="M220 77H259L282 106H220Z"/>
+<path fill="#ffbc46" d="M316 119H337V130H316Z"/>
+<path fill="none" stroke="#def4df" d="M50 110V49H197V110M50 70H197M50 91H197M100 49V110M150 49V110"/>
+<path stroke="#51a67c" d="M51 127H191M211 113V148M221 117H239"/>
+<g fill="#153e33"><circle cx="100" cy="151" r="24"/><circle cx="280" cy="151" r="24"/></g>
+<g fill="#d7e8dd"><circle cx="100" cy="151" r="12"/><circle cx="280" cy="151" r="12"/></g></g>
+<path stroke="#cde9ca" stroke-width="3" stroke-linecap="round" d="M16 176H363"/>
+</svg></section>
+<section class="box" aria-live="polite"><div id="account">กำลังตรวจสอบสถานะ…</div><div class="actions" id="actions"></div><div role="alert" id="error"></div></section>
+<div id="tasks"></div>
+<section class="box"><h2>รถและเอกสารที่ต้องใช้</h2>
+<p>เลือกประเภทรถเพื่อดูเงื่อนไข รถคอกและรถห้องเย็นให้เลือกตามจำนวนล้อ แล้วระบุรูปแบบตัวถังในใบสมัคร</p>
+<div id="classes"></div>
+</section>
+<footer><small>สำหรับรับส่งสินค้าเท่านั้น • ตรวจสอบวงเงิน เงื่อนไข และสถานะประกันสินค้าของแต่ละเที่ยวก่อนออกเดินทาง</small></footer>
+</main>
+<script src="js/api.js"></script><script src="js/independent-driver.js"></script>
+</body></html>

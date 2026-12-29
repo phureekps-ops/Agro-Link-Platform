@@ -28,7 +28,7 @@ const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkth
 
 router.get('/options', wrap((req) => withServiceRole(async (c) => {
   const s = await OD.setting(c);
-  return { join_open: s.join_open, radius_options: s.radius_options, classes: (await OD.rules(c)).map((r) => ({ code: r.wheel_class, name: OD.CLASS_TH[r.wheel_class], open: r.open, required_docs: r.required_docs })), docs: OD.DOC_TH, services: OD.SERVICES, provinces: await OD.provinces(c), queue: await OD.queueBy(c, req.query.queue) };
+  return { join_open: s.join_open, booking_open: s.booking_open, radius_options: s.radius_options, classes: (await OD.rules(c)).map((r) => ({ code: r.wheel_class, name: OD.CLASS_TH[r.wheel_class], open: r.open, required_docs: r.required_docs })), docs: OD.DOC_TH, services: OD.SERVICES, provinces: await OD.provinces(c), queue: await OD.queueBy(c, req.query.queue) };
 })));
 
 router.post('/register', wrap((req) => withServiceRole((c) => txn(c, async () => {
@@ -59,6 +59,65 @@ const mine = async (c, me) => {
   return { application: { ...a, queue_id: undefined, block: ready } };
 };
 router.use('/me', requireAuth);
+// Owner dashboard reuses UT1 applications and UT2 driver presence. It grants no dispatch privileges.
+const personal = (req,fn) => {
+  if (req.demoToken || req.actingStaff || req.apiCall || req.subject.subjectType !== 'organization' || !req.subject.subjectId) fail(403,'owner_only');
+  return own(req,fn);
+};
+async function identity(c,id) {
+  const row=(await c.query(`SELECT o.org_name,o.org_type,o.kyb_status,
+    EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id=o.org_id AND r.role_type='Logistics' AND r.status='Verified') AS logistics,
+    EXISTS (SELECT 1 FROM membership.member_account ma JOIN membership.member m USING(member_id)
+      WHERE ma.subject_type='organization' AND ma.subject_id=o.org_id AND ma.ended_at IS NULL
+      AND ma.relation='self' AND m.member_type='individual' AND m.status='active') AS individual
+    FROM identity.organization o WHERE o.org_id=$1`,[id])).rows[0];
+  if(!row)fail(403,'owner_only');
+  return row;
+}
+router.get('/me/independent',wrap(req=>personal(req,async(c,id)=>{
+  const o=await identity(c,id);
+  const a=(await mine(c,id)).application;
+  const s=await OD.setting(c);
+  const verified=o.kyb_status==='Verified' && o.logistics;
+  const solo=a?.person_type==='individual';
+  const result={name:o.org_name,individual:o.individual||solo,verified,join_open:s.join_open,booking_open:s.booking_open,
+    eligible:o.individual && !a && (o.kyb_status==='Verified'||(o.org_type==='Logistics' && o.kyb_status==='Pending')),
+    application: a ? {personal:solo,status:a.status,block:a.block} : null};
+  if(!verified||!solo||a.status!=='approved')return result;
+  const p=await OD.presenceView(c,id,a.driver_id);
+  const vehicle=p?.vehicles?.find(v=>v.vehicle_id===a.vehicle_id);
+  result.driver_id=a.driver_id;
+  result.plate=vehicle?.license_plate||a.data?.vehicle?.license_plate;
+  result.vehicle_class=OD.CLASS_TH[a.data?.vehicle?.wheel_class];
+  result.online=Boolean(p?.now?.online && p.now.fresh);
+  result.radius=p?.now?.radius_km;
+  result.province_enabled=!!p;
+  result.districts=vehicle?.pickup_districts||[];
+  result.rating=(await c.query(`SELECT count(*)::int AS total,round(avg(stars),1) AS stars FROM procurement.transport_trip_rating
+    WHERE carrier_org_id=$1 AND created_at>=now()-interval '180 days'`,[id])).rows[0];
+  return result;
+})));
+router.post('/me/independent',wrap(req=>personal(req,(c,id)=>txn(c,async()=>{
+  if(req.body?.confirm!==true)fail(400,'consent_required');
+  if(!(await OD.setting(c)).join_open)fail(409,'join_closed');
+  const o=await identity(c,id);
+  if(!o.individual || !(o.kyb_status==='Verified'||(o.org_type==='Logistics' && o.kyb_status==='Pending')))fail(403,'personal_account_required');
+  const draft=OD.clean({step:2,driver:{}});
+  const ins=await c.query("INSERT INTO logistics.join_application(org_id,person_type,data) VALUES($1,'individual',$2) ON CONFLICT DO NOTHING RETURNING org_id",[id,JSON.stringify(draft)]);
+  if(!ins.rowCount)fail(409,'application_exists');
+  await logAccess(c,'write','logistics.join_application',id);
+  return {ok:true};
+}))));
+router.post('/me/independent/current-link',wrap(req=>personal(req,async(c,id)=>{
+  // Reuse only this driver's current link. Never return a saved token.
+  const token=req.body?.token;
+  if(typeof token!=='string'||!token||token.length>256)return {valid:false};
+  const result=await c.query(`SELECT 1 FROM logistics.join_application a JOIN logistics.driver_link l
+    ON a.driver_id=l.driver_id AND a.org_id=l.org_id WHERE a.org_id=$1 AND a.person_type='individual' AND a.status='approved'
+    AND l.token_hash=$2 AND l.expires_at>now() AND l.revoked_at IS NULL`,[id,require('./driverWork').hash(token)]);
+  return {valid:result.rowCount===1};
+})));
+
 router.get('/me', wrap((req) => own(req, mine)));
 router.put('/me', wrap((req) => own(req, (c, me) => txn(c, async () => {
   const data = JSON.stringify(OD.clean((req.body || {}).data)); if (data.length > 15000) fail(413, 'too_large');
