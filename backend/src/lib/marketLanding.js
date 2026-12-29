@@ -172,4 +172,6 @@ const act = {
 const dropGrade = async (c, lineId) => { if (isUuid(lineId) && await ready(c)) await c.query('DELETE FROM market.landing_grade WHERE tail_line_id = $1', [lineId]); };
 const fileOf = async (c, org, id, file) => { await find(c, org, id); return T.fileOf(c, id, file, ['open', 'recount']); };
 
-module.exports = { ready, open, prep, choose, announce, changed, grades, forSeller, sites, team, list, find, view, saveSite, act, readGrades, dropGrade, fileOf };
+/** ขอบเขตที่ทีมนี้เห็น ใช้ร่วมกับ lib/ceoBusiness.js ($1 = องค์กร CEO) */
+const scopeSql = { FROM, SEEN, mineAt, only };
+module.exports = { scopeSql, ready, open, prep, choose, announce, changed, grades, forSeller, sites, team, list, find, view, saveSite, act, readGrades, dropGrade, fileOf };

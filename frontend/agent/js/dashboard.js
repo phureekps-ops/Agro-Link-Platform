@@ -74,9 +74,10 @@ async function init() {
     return null;
   }
   document.getElementById("orgName").textContent = me.me && me.me.kind === "staff" ? `${me.me.name} · ${me.me.role_th} · ${me.org.org_name}` : me.org.org_name;
+  if (!me.business || !me.territories.length) document.querySelector('[data-sg="biz"]').remove(); // ส่วนกลางเปิดเมนูบริหารธุรกิจทีละองค์กร
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
-  if (!can("view")) { tab = can("revenue") ? "revenue" : "landing"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ฝ่ายบัญชีและผู้ประสานงานตลาด
+  if (!can("view")) { tab = can("revenue") ? "revenue" : me.business ? "biz" : "landing"; bzTab(tab); } // ฝ่ายบัญชีและผู้ประสานงานตลาด
   await loadContracts();
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
@@ -95,23 +96,25 @@ async function init() {
   const live = me.territories.find((t) => ["pilot", "active"].includes(t.status));
   province = (live || me.territories[0]).province_code;
   sel.value = province;
-  sel.addEventListener("change", () => { province = sel.value; fqInvite = null; invKind = ""; plOpen = null; plNew = false; kpiPeriod = ""; render(); });
+  sel.addEventListener("change", () => { province = sel.value; bzReset(); fqInvite = null; invKind = ""; plOpen = null; plNew = false; kpiPeriod = ""; render(); });
   document.getElementById("provinceBar").style.display = "";
   document.getElementById("tabs").style.display = "";
   document.getElementById("tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]");
     if (!b) return;
-    tab = b.dataset.tab; fqInvite = null;
+    tab = b.dataset.tab; fqInvite = null; bzAsk = null; if (ldReturn) ldBack(); if (tab.startsWith("biz")) Object.assign(bzF, { date: "", status: "", state: "", queue: "", cursor: "" });
     document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x === b));
     render();
   });
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
-  if (/^#landing=/.test(window.location.hash) && can("dock")) { tab = "landing"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากการแจ้งเตือน
+  if (new URLSearchParams(window.location.search).get("tab") === "biz" && me.business) bzTab("biz"); // ลิงก์จากผลคำขอสิทธิ์
+  if (/^#landing=/.test(window.location.hash) && can("dock")) bzTab("landing"); // ลิงก์จากการแจ้งเตือน
   if (can("view")) followupBadge(); else document.getElementById("provinceBar").style.display = "none";
   return render();
 }
 
 async function render() {
+  if (tab.startsWith("biz") && !can("view")) { content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>'; return business(); }
   if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
     try { await ({ team, revenue, advisors, landing }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
@@ -122,6 +125,7 @@ async function render() {
   document.getElementById("territoryBadge").innerHTML = `<span class="badge ${badge}">${esc(t.status_th)}</span> <span class="detail-line muted" style="display:inline;">ตั้งแต่ ${day(t.starts_on)}${t.ends_on ? ` ถึง ${day(t.ends_on)}` : ""}${t.contract_no ? ` · สัญญา ${esc(t.contract_no)}` : ""}</span>`;
   if (t.status === "suspended") { content.innerHTML = `<div class="empty-state">${ERR.territory_suspended}</div>`; return; }
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
+  if (tab.startsWith("biz")) return business();
   try {
     await ({ transport: transportReport, market: async () => { content.innerHTML = AgroLinkMarketBoard.html(await AgroLinkAgentAPI.get(`/agent/market-board?province=${province}`)); }, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }

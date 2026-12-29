@@ -10,6 +10,7 @@ const AC = require('../lib/provincialAccess');
 const RF = require('../lib/referral');
 const PK = require('../lib/provincialKpi');
 const PT = require('../lib/provincialTransport');
+const BIZ = require('../lib/ceoBusiness');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -46,7 +47,7 @@ router.get('/me', route((req) => db(req, async (c) => {
   const ts = await PV.territories(c, org.org_id);
   const { me } = org;
   return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })),
-    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms } };
+    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms }, business: await BIZ.enabled(c, org.org_id) };
 })));
 
 router.get('/overview', route((req) => db(req, async (c) => {

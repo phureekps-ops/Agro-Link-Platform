@@ -342,6 +342,9 @@ app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);
 const provincialContract = require('./routes/provincialContract'); // สัญญาแต่งตั้งตัวแทนจังหวัด (grant_provincial_contract_ct1.sql)
 app.use('/agent', provincialContract.agent);
+const ceoBusiness = require('./routes/ceoBusiness'); // บริหารธุรกิจจังหวัดในพอร์ทัล CEO (grant_ceo_business_cb1.sql)
+app.use('/agent', ceoBusiness.agent);
+app.use('/admin/provincial/business', ceoBusiness.admin);
 app.use('/agent', require('./routes/marketLanding')); // ศูนย์ลงสินค้า เช่น ตลาดไท (grant_market_landing_ld1.sql)
 app.use('/admin', provincialContract.admin);
 const ceoRecruit = require('./routes/ceoRecruit'); // คัดเลือก CEO จังหวัด (grant_ceo_recruitment_rc1.sql)
