@@ -112,7 +112,7 @@
           urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
           inspection: '/assets/video/AgroLink_Inspection_TH.mp4',
           nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4',
-          riceJourney: '/assets/video/AgroLink_Rice_Procurement_TH.mp4'
+          riceJourney: '/assets/video/AgroLink_Rice_Procurement_TH.mp4?v=ai1'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
