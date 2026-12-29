@@ -63,7 +63,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
     orgs[type] = { id, tok: jwt.sign({ subjectType: 'organization', subjectId: id }, JWT_SECRET) };
     // ก่อนอนุมัติ: ประเภทอาหารสดเห็นพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิตแบบรออนุมัติ
     const before = await call(orgs[type].tok, 'GET', '/auth/my-portals');
-    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [['insurance', 'pending']] : [['inputsupplier', 'pending']]);
+    assert.deepEqual(before.portals.map((p) => [p.key, p.status]), type === 'InsuranceCompany' ? [['insurance', 'pending']] : [['merchant', 'pending']]);
     await call(ADMIN, 'POST', `/admin/organizations/${id}/kyb-status`, { kyb_status: 'Verified' });
   }
   await call(null, 'POST', '/auth/org-register', { org_name: `ประเภทผิด ${tag}`, tax_id: taxId(), org_type: 'Bank', region_code: 'TH-51', district_code: 'TH-51-01' }, 400);
@@ -73,7 +73,7 @@ test('ตัวแทนจังหวัด ระยะ 4 ส่วนที�
     const roles = (await db.query('SELECT role_type, status FROM identity.organization_role WHERE org_id = $1 ORDER BY role_type', [orgs[type].id])).rows;
     assert.deepEqual(roles.map((r) => [r.role_type, r.status]).sort(), [['InputSupplier', 'Verified'], [type, 'Verified']].sort());
     const my = await call(orgs[type].tok, 'GET', '/auth/my-portals');
-    assert.deepEqual([my.portals.map((p) => [p.key, p.status]), my.org_type, my.no_portal_type], [[['inputsupplier', 'ready']], type, false]);
+    assert.deepEqual([my.portals.map((p) => [p.key, p.status]), my.org_type, my.no_portal_type], [[['merchant', 'ready'], ['inputsupplier', 'ready']], type, false]);
     await call(orgs[type].tok, 'GET', '/inputsupplier/dashboard');
     await call(orgs[type].tok, 'GET', '/buyer/dashboard', undefined, 403);
     const lbl = (await call(orgs[type].tok, 'GET', '/organization/roles')).roles || null;

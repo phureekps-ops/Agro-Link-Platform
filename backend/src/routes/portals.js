@@ -36,7 +36,8 @@ const PORTALS = {
   independent: { name_th: 'ผู้ให้บริการขนส่งอิสระ', desc_th: 'สมัครและติดตามงานรับส่งสินค้าด้วยรถของคุณ', icon: '🛵', url: 'independent-driver.html', storage_key: 'agrolink_logistics_session' },
   logistics: { name_th: 'ผู้ให้บริการขนส่งทางบก', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
   dryingyard: { name_th: 'ลานตาก/โกดังและไซโล', desc_th: 'บริการลานตากและเก็บผลผลิต', icon: '🌞', url: 'dryingyard/dashboard.html', storage_key: 'agrolink_dryingyard_session' },
-  inputsupplier: { name_th: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย ปัจจัยการผลิต และสินค้าเกษตร/อาหารสด (อาหารทะเล เนื้อสัตว์ ผักผลไม้)', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
+  merchant: { name_th: 'ร้านค้าส่งและค้าปลีก', desc_th: 'ขายสินค้าและอาหารสด จัดการสต๊อก และซื้อสินค้าเข้าร้าน', icon: '🏪', url: 'inputsupplier/merchant.html', storage_key: 'agrolink_inputsupplier_session' },
+  inputsupplier: { name_th: 'ผู้จำหน่ายปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย ยา ประกาศราคา และประมูลขายให้สหกรณ์', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
   marketvenue: { name_th: 'ตลาดค้าส่งพืชผัก', desc_th: 'พื้นที่ซื้อขายและกระจายสินค้า', icon: '🏪', url: 'marketvenue/dashboard.html', storage_key: 'agrolink_marketvenue_session' },
   fertilizermixing: { name_th: 'ผสมปุ๋ยสั่งตัด', desc_th: 'บริการผสมปุ๋ยตามค่าวิเคราะห์ดิน', icon: '🧪', url: 'fertilizermixing/dashboard.html', storage_key: 'agrolink_fertilizermixing_session' },
   farmeraidfund: { name_th: 'กองทุนสงเคราะห์เกษตรกร', desc_th: 'สินเชื่อ เครื่องจักรกล ปัจจัยการผลิต รับซื้อผลผลิต', icon: '🤲', url: 'farmeraidfund/dashboard.html', storage_key: 'agrolink_farmeraidfund_session' },
@@ -48,7 +49,8 @@ const PORTALS = {
   agent: { name_th: 'CEO จังหวัด AgroLink', desc_th: 'บริหารเครือข่ายธุรกิจในจังหวัด ลิงก์ชวนสมัคร และหน้าเว็บจังหวัด', icon: '🗺️', url: 'agent/dashboard.html', storage_key: 'agrolink_agent_session' },
   gov: { name_th: 'เจ้าหน้าที่ภาครัฐ', desc_th: 'ติดตามข้อมูลระดับพื้นที่และนโยบาย', icon: '🏛️', url: 'gov/dashboard.html', storage_key: 'agrolink_gov_session' },
   insurance: { name_th: 'บริษัทประกันภัย', desc_th: 'แบบประกัน ใบสมัคร กรมธรรม์ และเคลม จากเกษตรกรและสหกรณ์', icon: '🛡️', url: 'insurance/dashboard.html', storage_key: 'agrolink_insurance_session' },
-  booking: { name_th: 'ผู้ให้บริการที่พักและรถเช่า', desc_th: 'ห้องว่าง ราคารายคืน การจอง เช็กอินและเช็กเอาต์', icon: '🏨', url: 'booking/dashboard.html', storage_key: 'agrolink_booking_session' },
+  rental: { name_th: 'ผู้ให้บริการรถเช่า', desc_th: 'รถว่าง ราคา การจอง ส่งมอบรถ และเงินประกัน', icon: '🚗', url: 'rental/dashboard.html', storage_key: 'agrolink_booking_session' },
+  booking: { name_th: 'ผู้ให้บริการที่พัก', desc_th: 'ห้องว่าง ราคารายคืน การจอง เช็กอินและเช็กเอาต์', icon: '🏨', url: 'booking/dashboard.html', storage_key: 'agrolink_booking_session' },
   oae: { name_th: 'สำนักงานเศรษฐกิจการเกษตร (สศก.)', desc_th: 'ข้อมูลเศรษฐกิจการเกษตรและราคาสินค้า', icon: '📊', url: 'oae/dashboard.html', storage_key: 'agrolink_oae_session' },
 };
 
@@ -63,7 +65,7 @@ const ROLE_PORTALS = {
   MachineryService: ['machinery'], TractorService: ['machinery'], DroneService: ['machinery'], HarvesterService: ['machinery'], TruckService: ['machinery'],
   DryingYardService: ['dryingyard'],
   Logistics: ['logistics'],
-  InputSupplier: ['inputsupplier'],
+  InputSupplier: ['inputsupplier', 'merchant'], // สองพอร์ทัล บทบาทเดียวกัน
   MarketVenue: ['marketvenue'],
   FertilizerMixingService: ['fertilizermixing'],
   FarmerAidFund: ['farmeraidfund'],
@@ -73,9 +75,9 @@ const ROLE_PORTALS = {
   SavingsCooperative: ['savingscoop'],
   CreditUnion: ['savingscoop'],
   ProvincialAgent: ['agent'],
-  // ผู้จำหน่ายอาหารสด — อาหารทะเล เนื้อสัตว์ (ไก่ หมู) ผักผลไม้: พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (ได้บทบาท InputSupplier พร้อม KYB · grant_food_supplier_portal.sql)
-  SeafoodSupplier: ['inputsupplier'], MeatSupplier: ['inputsupplier'], ProduceSupplier: ['inputsupplier'],
-  BookingProvider: ['booking'], // พอร์ทัลที่พัก (grant_market_stay_mk8.sql)
+  // ผู้จำหน่ายอาหารสด — อาหารทะเล เนื้อสัตว์ (ไก่ หมู) ผักผลไม้: พอร์ทัลร้านค้า (ได้บทบาท InputSupplier พร้อม KYB · grant_food_supplier_portal.sql)
+  SeafoodSupplier: ['merchant'], MeatSupplier: ['merchant'], ProduceSupplier: ['merchant'],
+  BookingProvider: ['booking', 'rental'], // ที่พัก (mk8) และรถเช่า (mk9) — แสดงเฉพาะที่ใช้ ดู bookingPortals
   InsuranceCompany: ['insurance'], // พอร์ทัลบริษัทประกันภัย (grant_insurance_i1.sql)
 };
 /** ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ — หน้าเข้าสู่ระบบแสดงข้อความที่ถูกต้องแทน "รออนุมัติ" */
@@ -147,6 +149,14 @@ async function orgPortals(c, orgId) {
   return { org, portals: out };
 }
 
+/** ที่พักและรถเช่าใช้บทบาทเดียวกัน: แสดงเฉพาะบริการที่เลือกตอนสมัครหรือเปิดไว้แล้ว · ยังไม่มีเลย = แสดงทั้งคู่ */
+async function bookingPortals(c, orgId, modes, portals) {
+  if (!portals.booking && !portals.rental) return;
+  const want = new Set(modes.filter((m) => ['booking', 'rental'].includes(m)));
+  if ((await c.query("SELECT to_regclass('market.branch') IS NOT NULL AS ok")).rows[0].ok) (await c.query("SELECT DISTINCT kind FROM market.branch WHERE org_id = $1 AND kind IN ('stay', 'rental')", [orgId])).rows.forEach((x) => want.add(x.kind === 'stay' ? 'booking' : 'rental'));
+  if (want.size) ['booking', 'rental'].filter((k) => !want.has(k)).forEach((k) => { delete portals[k]; }); // eslint-disable-line no-param-reassign
+}
+
 const router = express.Router();
 router.use(requireAuth);
 
@@ -171,8 +181,10 @@ router.get('/', async (req, res, next) => {
       }
       if (subjectType === 'organization') {
         const { org, portals: base } = await orgPortals(c, subjectId);
-        // รถไฟ เรือ อากาศที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (M21–M25) · ขนส่งอิสระเข้าดูสถานะและยื่นเอกสารได้ระหว่างรอตรวจ · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
-        const portals = { ...Object.fromEntries((org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : []).map((m) => [m, m === 'independent' || org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
+        // พอร์ทัลของประเภทที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (memberCatalog mode) · ขนส่งอิสระเข้าดูสถานะและยื่นเอกสารได้ระหว่างรอตรวจ · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
+        const modes = org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : [];
+        const portals = { ...Object.fromEntries(modes.map((m) => [m, m === 'independent' || org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
+        await bookingPortals(c, subjectId, modes, portals);
         if (org && (await c.query("SELECT to_regclass('logistics.join_application') AS installed")).rows[0].installed &&
             (await c.query("SELECT 1 FROM logistics.join_application WHERE org_id=$1 AND person_type='individual'",[subjectId])).rowCount) {
           portals.independent = 'ready'; // access to application status only; dispatch has its own approval

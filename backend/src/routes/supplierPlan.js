@@ -5,7 +5,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const SP = require('../lib/supplierPlan');
 
 /**
- * แพ็กเกจพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต ฟรี / Pro / Max (db/grant_supplier_plans.sql)
+ * แพ็กเกจพอร์ทัลผู้จำหน่ายปัจจัยการผลิต ฟรี / Pro / Max (db/grant_supplier_plans.sql)
  * supplier · mount ที่ /supplier-plan (บัญชีองค์กร หรือเจ้าหน้าที่ขององค์กร — ยื่น/ยกเลิกคำขอได้เฉพาะบัญชีองค์กร)
  *   GET  /supplier-plan                      applies (องค์กรนี้อยู่ใต้แพ็กเกจหรือไม่) · แพ็กเกจที่มีผล · สิทธิ์รายเมนู · โควตาสินค้า · ราคา · คำขอ
  *   POST /supplier-plan/requests             { tier: pro|max, months, paid_on?, bank_ref?, note? }

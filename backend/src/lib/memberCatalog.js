@@ -1,5 +1,5 @@
 /**
- * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 (SDS ข้อ 4 และ 9) + M19 ผู้ให้บริการที่พักและรถเช่า (ตลาดหลายหมวด ช่วง 8) + M20 ลานรับซื้อพืชผล และ M21–M24 รถไฟ เรือ อากาศ ชิปปิ้ง และ M25 ขนส่งอิสระ (grant_member_carrier_types_by2.sql)
+ * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 (SDS ข้อ 4 และ 9) + M19 ผู้ให้บริการที่พัก (ตลาดหลายหมวด ช่วง 8) + M20 ลานรับซื้อพืชผล และ M21–M24 รถไฟ เรือ อากาศ ชิปปิ้ง M25 ขนส่งอิสระ M26 รถเช่า และ M27 ปัจจัยการผลิต (grant_member_carrier_types_by2.sql)
  *   org      = ประเภทบัญชีองค์กรที่เปิดให้ (พอร์ทัลเดิม) · 'farmer' = บัญชีเกษตรกร · null = ยังไม่มีพอร์ทัล ทีมงานติดต่อกลับ
  *   who      = ผู้ที่เลือกได้: individual บุคคลธรรมดา · organization นิติบุคคล/สหกรณ์
  *   pick     = ฟอร์มสมัครองค์กรเดิมส่งรหัสนี้มาได้ (POST /auth/org-register business_code) และใช้เป็นชื่อบทบาทแทน "ผู้ให้บริการขนส่งทางบก"
@@ -13,7 +13,8 @@ const BUSINESS = [
   { code: 'M03', th: 'วิสาหกิจชุมชน', org: 'AgriCommunityEnterprise', who: ORG, solo: true },
   { code: 'M04', th: 'ผู้ซื้อสินค้า', org: 'Buyer', who: BOTH },
   { code: 'M20', th: 'ลานรับซื้อพืชผล', org: 'Buyer', who: BOTH }, // ซื้อและขาย: ขอสิทธิ์ขายในพอร์ทัล (buyer/js/sell.js)
-  { code: 'M05', th: 'ผู้ขายสินค้าเกษตร อาหารสด หรือปัจจัยการผลิต', org: 'InputSupplier', who: BOTH },
+  { code: 'M05', th: 'ร้านค้าส่ง / ค้าปลีก สินค้าเกษตรและอาหารสด', org: 'InputSupplier', who: BOTH, pick: true, mode: 'merchant', portal: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/merchant.html' } },
+  { code: 'M27', th: 'ผู้จำหน่ายปัจจัยการผลิต', org: 'InputSupplier', who: BOTH, pick: true, mode: 'inputsupplier' }, // เมล็ดพันธุ์ ปุ๋ย ยา — พอร์ทัลแยกจากร้านค้า ใช้บทบาทเดียวกัน
   { code: 'M06', th: 'โรงสีข้าว', org: 'Mill', who: BOTH },
   { code: 'M07', th: 'โรงงานอุตสาหกรรมอาหาร', org: 'Buyer', who: ORG },
   { code: 'M08', th: 'ผู้ส่งออก', org: 'Buyer', who: BOTH },
@@ -31,15 +32,16 @@ const BUSINESS = [
   { code: 'M15', th: 'บริษัทประกันภัย', org: 'InsuranceCompany', who: ORG, solo: true },
   { code: 'M16', th: 'ศูนย์รวบรวมน้ำนมดิบ', org: null, who: BOTH },
   { code: 'M17', th: 'ผู้ให้บริการคลังสินค้าและห้องเย็น', org: 'DryingYardService', who: BOTH },
-  { code: 'M19', th: 'ผู้ให้บริการที่พักและรถเช่า', org: 'BookingProvider', who: BOTH },
+  { code: 'M19', th: 'ผู้ให้บริการที่พัก', org: 'BookingProvider', who: BOTH, pick: true, mode: 'booking' },
+  { code: 'M26', th: 'ผู้ให้บริการรถเช่า', org: 'BookingProvider', who: BOTH, pick: true, mode: 'rental', portal: { storage_key: 'agrolink_booking_session', url: 'rental/dashboard.html' } },
   { code: 'M18', th: 'ผู้ให้บริการอื่น ๆ', org: null, who: BOTH, note: true },
 ];
 const BY_CODE = new Map(BUSINESS.map((b) => [b.code, b]));
 /** บริการที่สนใจ · m = ประเภทสมาชิกที่ระบบแนะนำไว้ก่อน */
 const INTERESTS = [
-  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09', 'M20'] },
+  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09', 'M20', 'M27'] },
   { code: 'RICE_PROCUREMENT', th: 'รวบรวมและจัดซื้อข้าว', m: ['M02', 'M06', 'M08', 'M20'] },
-  { code: 'FERTILIZER', th: 'ซื้อปุ๋ยและปัจจัยการผลิตร่วมกัน', m: ['M01', 'M02', 'M03'] },
+  { code: 'FERTILIZER', th: 'ซื้อปุ๋ยและปัจจัยการผลิตร่วมกัน', m: ['M01', 'M02', 'M03', 'M27'] },
   { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25'] },
   { code: 'MACHINERY', th: 'เครื่องจักรกลและโดรน', m: ['M01', 'M12', 'M13'] },
   { code: 'CREDIT', th: 'สินเชื่อ', m: ['M01', 'M06', 'M14'] },
@@ -102,9 +104,9 @@ async function picked(c, orgId) {
   const has = new Set((await c.query(`SELECT b.code FROM membership.member_business b JOIN membership.member_account a USING (member_id) WHERE a.subject_type = 'organization' AND a.subject_id = $1 AND a.relation = 'self' AND a.ended_at IS NULL AND b.removed_at IS NULL`, [orgId])).rows.map((r) => r.code));
   return BUSINESS.filter((b) => b.pick && has.has(b.code));
 }
-/** พอร์ทัลรถไฟ เรือ อากาศ ชิปปิ้ง ขนส่งอิสระที่สมาชิกเลือกไว้ → ['rail', …] */
+/** พอร์ทัลของประเภทที่สมาชิกเลือกไว้ → ['rail', …] */
 const carrierModes = async (c, orgId) => (await picked(c, orgId)).filter((b) => b.mode).map((b) => b.mode);
 /** ชื่อบทบาท Logistics ตามประเภทที่เลือก (null = ขนส่งทางบก) */
-const carrierLabel = async (c, orgId) => (await picked(c, orgId)).map((b) => b.th).join(' / ') || null;
+const carrierLabel = async (c, orgId) => (await picked(c, orgId)).filter((b) => b.org === 'Logistics').map((b) => b.th).join(' / ') || null;
 
 module.exports = { allowed, tag, carrierModes, carrierLabel, recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };

@@ -93,7 +93,7 @@ const ORG_TYPE_LABEL = {
   CreditUnion: "สหกรณ์เครดิตยูเนี่ยน",
   ProvincialAgent: "CEO จังหวัด AgroLink",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้",
-  InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พักและรถเช่า",
+  InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พัก",
 };
 
 // The role_types that share the machinery portal's rate card/routes —
@@ -321,6 +321,14 @@ registerForm.addEventListener("submit", async (e) => {
     // 'Logistics' was added the same day, once frontend/logistics/ (see
     // backend/src/routes/logistics.js) closed the "one remaining
     // self-registerable org_type with no portal" gap.
+    // ประเภทที่ใช้บทบาทร่วมกันแต่ทำงานคนละพอร์ทัล (ตัวเลือกที่มี data-portal · lib/memberCatalog.js)
+    const at = (sessionKey, dashboardUrl) => ({ sessionKey, dashboardUrl });
+    const PORTAL_OF = {
+      rail: at("agrolink_carrier_session", "rail.html"), ocean: at("agrolink_carrier_session", "ocean.html"), air: at("agrolink_carrier_session", "air.html"),
+      shipping: at("agrolink_shipping_session", "shipping.html"), independent: at("agrolink_logistics_session", "independent-driver.html"),
+      merchant: at("agrolink_inputsupplier_session", "inputsupplier/merchant.html"), inputsupplier: at("agrolink_inputsupplier_session", "inputsupplier/dashboard.html"),
+      booking: at("agrolink_booking_session", "booking/dashboard.html"), rental: at("agrolink_booking_session", "rental/dashboard.html"),
+    };
     const PORTAL_BY_ORG_TYPE = {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
@@ -353,13 +361,13 @@ registerForm.addEventListener("submit", async (e) => {
       CreditUnion: { sessionKey: "agrolink_savingscoop_session", dashboardUrl: "savingscoop/dashboard.html" },
       // พันธมิตรจังหวัด (grant_provincial_agent_p1.sql) — ทีมงานอนุมัติ KYB แล้วมอบเขตจังหวัด
       ProvincialAgent: { sessionKey: "agrolink_agent_session", dashboardUrl: "agent/dashboard.html" },
-      // ผู้จำหน่ายอาหารสด — อนุมัติ KYB แล้วได้บทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต ใช้พอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต (grant_food_supplier_portal.sql)
-      SeafoodSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
-      MeatSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
-      ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
+      // ผู้จำหน่ายอาหารสด — อนุมัติ KYB แล้วได้บทบาทผู้จำหน่ายสินค้า/ปัจจัยการผลิต ใช้พอร์ทัลผู้จำหน่ายปัจจัยการผลิต (grant_food_supplier_portal.sql)
+      SeafoodSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/merchant.html" },
+      MeatSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/merchant.html" },
+      ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/merchant.html" },
       BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
-    const portal = carrier ? { sessionKey: { shipping: "agrolink_shipping_session", independent: "agrolink_logistics_session" }[carrier.portal] || "agrolink_carrier_session", dashboardUrl: carrier.portal === "independent" ? "independent-driver.html" : carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
+    const portal = carrier ? PORTAL_OF[carrier.portal] : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }
       : null);
 
@@ -438,7 +446,7 @@ copyClaimBtn.addEventListener("click", async () => {
 (() => {
   let t = new URLSearchParams(window.location.search).get("type");
   if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
-  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air | shipping | independent
+  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air | shipping | independent | merchant | inputsupplier | booking | rental
   if (mode) { mode.selected = true; orgTypeSelect.dispatchEvent(new Event("change")); return; }
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;

@@ -1,4 +1,4 @@
-// แพ็กเกจพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต — ทีมงาน (backend /admin/supplier-plans · grant_supplier_plans.sql)
+// แพ็กเกจพอร์ทัลผู้จำหน่ายปัจจัยการผลิต — ทีมงาน (backend /admin/supplier-plans · grant_supplier_plans.sql)
 // ราคา/โควตาสินค้า/ช่วงทดลอง/วิธีชำระ · จัดเมนูเข้าแพ็กเกจ · คำขออัปเกรด (อนุมัติ/ไม่อนุมัติ) · ค้นผู้จำหน่ายและตั้งแพ็กเกจตรง
 // โหลดหลัง js/dashboard.js (ใช้ AgroLinkAdminAPI, escapeHtml, toast)
 (function supplierPlans() {
@@ -36,9 +36,9 @@
           <div class="field"><label>โควตาสินค้า Max</label><input type="number" id="spaLimMax" min="0" value="${s.product_limit.max ?? ""}"></div>
           <div class="field"><label>ทดลองใช้สำหรับผู้จำหน่ายใหม่</label><div style="display:flex; gap:6px;"><select id="spaTrialTier">${["pro", "max"].map((t) => `<option value="${t}"${t === s.trial_tier ? " selected" : ""}>${TIER_TH[t]}</option>`).join("")}</select>
             <input type="number" id="spaTrialDays" min="0" max="365" value="${s.trial_days}" style="width:90px;"> <span class="muted" style="align-self:center;">วัน (0 = ไม่มี)</span></div></div>
-          <div class="field" style="grid-column:1/-1;"><label>วิธีชำระ (แสดงในพอร์ทัลผู้จำหน่าย)</label><input id="spaNote" maxlength="1000" value="${escapeHtml(s.payment_note || "")}" placeholder="เช่น โอนเข้าบัญชี บจ. … ธ.… เลขที่ … แล้วแจ้งเลขอ้างอิง"></div>
+          <div class="field" style="grid-column:1/-1;"><label>วิธีชำระ (แสดงในพอร์ทัลผู้จำหน่ายปัจจัยการผลิต)</label><input id="spaNote" maxlength="1000" value="${escapeHtml(s.payment_note || "")}" placeholder="เช่น โอนเข้าบัญชี บจ. … ธ.… เลขที่ … แล้วแจ้งเลขอ้างอิง"></div>
         </div>
-        <table class="data-table" style="width:100%; margin-top:8px;"><thead><tr><th>เมนูในพอร์ทัลผู้จำหน่าย</th><th>แพ็กเกจ</th><th>ค่าเริ่มต้น</th></tr></thead><tbody>
+        <table class="data-table" style="width:100%; margin-top:8px;"><thead><tr><th>เมนูในพอร์ทัลผู้จำหน่ายปัจจัยการผลิต</th><th>แพ็กเกจ</th><th>ค่าเริ่มต้น</th></tr></thead><tbody>
           ${s.features.map((f) => `<tr><td>${escapeHtml(f.label)}</td><td><select data-ft="${f.key}">${["free", "pro", "max"].map((t) => `<option value="${t}"${t === f.tier ? " selected" : ""}>${TIER_TH[t]}</option>`).join("")}</select></td>
             <td class="muted">${TIER_TH[f.default_tier]}</td></tr>`).join("")}</tbody></table>
         <div class="action-row"><button type="button" class="btn btn-approve btn-sm" id="spaSave">บันทึก</button>

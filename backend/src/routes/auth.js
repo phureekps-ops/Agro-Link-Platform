@@ -365,7 +365,7 @@ router.post('/org-register', async (req, res, next) => {
     referral_code: referralCode,
     business_code: businessCode,
   } = req.body || {};
-  // รถไฟ เรือ อากาศ ชิปปิ้ง ขนส่งอิสระ: ประเภทองค์กร Logistics + ประเภทสมาชิก M21–M25 (lib/memberCatalog.js)
+  // ประเภทที่ใช้บทบาทร่วมกันแต่คนละพอร์ทัล (รถไฟ เรือ อากาศ ชิปปิ้ง ขนส่งอิสระ ที่พัก รถเช่า ร้านค้า ปัจจัยการผลิต) — pick (lib/memberCatalog.js)
   const carrier = businessCode ? C.BY_CODE.get(String(businessCode)) : null;
   if (businessCode && (!carrier || !carrier.pick || orgType !== carrier.org)) return res.status(400).json({ error: 'invalid_business_code' });
   // อีเมลรับแจ้งเตือน (ไม่บังคับ) เช่น แจ้งเปิดตลาดประมูล — grant_market_open_schedule.sql

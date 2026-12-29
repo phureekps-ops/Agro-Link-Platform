@@ -4,7 +4,7 @@ const { txn }=require('./logisticsCommon');
 const aliases={M01:'farmer',M02:'cooperative',M04:'buyer',M10:'logistics',M14:'financial',M15:'insurer',M18:'other'};
 const labels=Object.fromEntries(BUSINESS.map(b=>[aliases[b.code]||b.code,b.th]));
 Object.assign(labels,{
- M05:'ผู้จำหน่ายปัจจัยการผลิต สินค้าเกษตร และอาหารสด',M07:'โรงงานแปรรูปและอุตสาหกรรมอาหาร',M17:'ผู้ให้บริการลานตาก คลังสินค้า ไซโล และห้องเย็น',
+ M05:'ร้านค้าและผู้จำหน่ายสินค้าเกษตร อาหารสด',M07:'โรงงานแปรรูปและอุตสาหกรรมอาหาร',M17:'ผู้ให้บริการลานตาก คลังสินค้า ไซโล และห้องเย็น',
  logistics:'ผู้ให้บริการโลจิสติกส์และขนส่ง',consumer:'สมาชิกทั่วไป',farmer_group:'กลุ่มเกษตรกร',merchant:'ร้านค้าส่งและค้าปลีก',stall:'แผงค้าในตลาด',
  MarketVenue:'ผู้บริหารตลาดค้าส่ง',SeafoodSupplier:'ผู้จำหน่ายอาหารทะเล',MeatSupplier:'ผู้จำหน่ายเนื้อสัตว์',
  ProduceSupplier:'ผู้จำหน่ายผักและผลไม้',FeedSupplier:'ผู้ขายวัตถุดิบอาหารสัตว์',
@@ -31,6 +31,7 @@ function classify(row){
  }
  if(set.has('M20')&&!(row.businesses||[]).includes('M04'))set.delete('buyer'); // ลานรับซื้อใช้บทบาท Buyer แต่นับเป็นกลุ่มของตัวเอง
  if(['M21','M22','M23','M24','M25'].some(k=>set.has(k))&&!(row.businesses||[]).some(b=>b==='M10'||b==='M11'))set.delete('logistics'); // รถไฟ เรือ อากาศ ใช้บทบาท Logistics แต่นับแยก
+ for(const [own,base] of [['M27','M05'],['M26','M19']])if(set.has(own)&&!(row.businesses||[]).includes(base))set.delete(base); // บทบาทเดียวกันแต่คนละพอร์ทัล
  if(row.member_type==='individual'&&set.delete('buyer'))set.add('consumer');
  if(!set.size)set.add('unclassified');
  return [...set];

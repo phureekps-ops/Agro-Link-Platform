@@ -53,9 +53,9 @@ async function refresh(){
   el('home').hidden=false;assistant();
  }catch(e){
   if(id!==epoch)return;
-  if(['kyb_not_verified','role_not_verified'].includes(e.message))notice('ร้านต้องผ่านการตรวจสอบบัญชีและสิทธิ์ผู้ขายก่อนใช้งาน กรุณาตรวจสถานะที่พอร์ทัลผู้จำหน่าย');
+  if(['kyb_not_verified','role_not_verified'].includes(e.message))notice('ร้านต้องผ่านการตรวจสอบบัญชีและสิทธิ์ผู้ขายก่อนใช้งาน กรุณาตรวจสถานะที่พอร์ทัลผู้จำหน่ายปัจจัยการผลิต');
   else if(e.message==='staff_permission_denied')location.replace('market.html');
-  else notice('เปิดข้อมูลร้านไม่ได้ โปรดโหลดอีกครั้ง หรือตรวจสอบบัญชีที่พอร์ทัลผู้จำหน่าย');
+  else notice('เปิดข้อมูลร้านไม่ได้ โปรดโหลดอีกครั้ง หรือตรวจสอบบัญชีที่พอร์ทัลผู้จำหน่ายปัจจัยการผลิต');
  }finally{if(id===epoch)el('loading').hidden=true;}
 }
 month.onchange=()=>{if(!month.value||!month.validity.valid)month.value=summary?.month||new Date(Date.now()+7*3600000).toISOString().slice(0,7);put('saved','');refresh()};

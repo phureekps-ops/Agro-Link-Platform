@@ -221,7 +221,7 @@ app.use('/farmer/plan', farmerPlanRouters.farmer);
 app.use('/admin', farmerPlanRouters.admin);
 app.use('/farmer', farmerPlan.gate('/farmer'));
 app.use('/insure', farmerPlan.gate('/insure'));
-// แพ็กเกจพอร์ทัลผู้จำหน่ายสินค้า/ปัจจัยการผลิต ฟรี/Pro/Max (grant_supplier_plans.sql) — ล็อกก่อน router ของ /inputsupplier และ /procurement
+// แพ็กเกจพอร์ทัลผู้จำหน่ายปัจจัยการผลิต ฟรี/Pro/Max (grant_supplier_plans.sql) — ล็อกก่อน router ของ /inputsupplier และ /procurement
 const supplierPlan = require('./lib/supplierPlan');
 const supplierPlanRouters = require('./routes/supplierPlan');
 app.use('/supplier-plan', supplierPlanRouters.supplier);

@@ -15,11 +15,11 @@ const GROUPS = [
   { key: 'farmer', th: 'เกษตรกร', codes: ['M01'], orgs: [] },
   { key: 'coop', th: 'สหกรณ์และวิสาหกิจชุมชน', codes: ['M02', 'M03'], orgs: ['Cooperative', 'AgriCommunityEnterprise'] },
   { key: 'buyer', th: 'ผู้ซื้อ ลานรับซื้อ โรงสี และผู้ส่งออก', codes: ['M04', 'M06', 'M07', 'M08', 'M20'], orgs: ['Buyer', 'Mill', 'RiceBroker', 'RiceCollector'] },
-  { key: 'seller', th: 'ผู้ขายสินค้า', codes: ['M05', 'M09'], orgs: ['InputSupplier', 'FeedSupplier', 'FertilizerMixingService', 'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier'] },
+  { key: 'seller', th: 'ผู้ขายสินค้า', codes: ['M05', 'M09', 'M27'], orgs: ['InputSupplier', 'FeedSupplier', 'FertilizerMixingService', 'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier'] },
   { key: 'transport', th: 'ขนส่ง', codes: ['M10', 'M11', 'M21', 'M22', 'M23', 'M24', 'M25'], orgs: ['Logistics', 'TruckService'] },
   { key: 'machinery', th: 'เครื่องจักรกลและโดรน', codes: ['M12', 'M13'], orgs: ['MachineryService', 'TractorService', 'DroneService', 'HarvesterService'] },
   { key: 'finance', th: 'การเงินและประกันภัย', codes: ['M14', 'M15'], orgs: ['Bank', 'Lender', 'SavingsCooperative', 'CreditUnion', 'VillageFund', 'FarmerAidFund', 'InsuranceCompany'] },
-  { key: 'other', th: 'อื่น ๆ', codes: ['M16', 'M17', 'M18', 'M19'], orgs: ['BookingProvider'] },
+  { key: 'other', th: 'อื่น ๆ', codes: ['M16', 'M17', 'M18', 'M19', 'M26'], orgs: ['BookingProvider'] },
 ];
 const SOURCES = { referral: 'ลิงก์แนะนำ / QR', staff: 'เจ้าหน้าที่ช่วยสมัคร', provincial_web: 'เว็บไซต์จังหวัด', main_web: 'เว็บไซต์หลัก', web: 'ฟอร์มสมัครเดิม', legacy: 'มีบัญชีก่อนเปิดระบบสมาชิก' };
 const MONTHS = 6;

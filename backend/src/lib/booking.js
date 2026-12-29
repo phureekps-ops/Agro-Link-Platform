@@ -23,7 +23,7 @@ const X = (b) => (b.kind === 'rental' ? C : Y); const rental = (b) => b.kind ===
 const baht = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 const thDay = (d) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Bangkok' });
 const say = (c, b, action, actor, detail = {}) => M.log(c, { org: b.org_id, branch: b.branch_id, subject: 'booking', id: b.booking_id, action, detail: { name: b.booking_no, ...detail }, actor });
-const notify = (c, b, to, title, body) => WN.add(c, to === 'seller' ? { org: b.org_id } : { [b.buyer_type === 'farmer' ? 'farmer' : 'org']: b.buyer_id }, { kind: 'market_booking', id: b.booking_id }, title, body, to === 'seller' ? `/booking/dashboard.html#booking=${b.booking_id}` : `/${rental(b) ? 'rent' : 'stay'}.html#booking=${b.booking_id}`);
+const notify = (c, b, to, title, body) => WN.add(c, to === 'seller' ? { org: b.org_id } : { [b.buyer_type === 'farmer' ? 'farmer' : 'org']: b.buyer_id }, { kind: 'market_booking', id: b.booking_id }, title, body, to === 'seller' ? `/${rental(b) ? 'rental' : 'booking'}/dashboard.html#booking=${b.booking_id}` : `/${rental(b) ? 'rent' : 'stay'}.html#booking=${b.booking_id}`);
 const thTime = (t) => new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 /** ช่วงเวลาสั้น ๆ ในข้อความแจ้ง · x = การจองหรือข้อเสนอเปลี่ยน */
 const span = (x) => (x.start_at ? `${thTime(x.start_at)}–${thTime(x.end_at)}` : `${thDay(x.from)}–${thDay(x.to)}`);

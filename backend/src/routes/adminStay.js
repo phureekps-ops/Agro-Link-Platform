@@ -44,7 +44,7 @@ const MOVE = {
 };
 for (const [act, fn] of Object.entries(MOVE)) router.post(`/places/:id/${act}`, save(async (c, req, b) => {
   const p = isUuid(req.params.id) ? (await c.query(`SELECT p.*, to_char(p.license_until, 'YYYY-MM-DD') AS license_until, b.name, b.kind AS place_kind FROM market.stay_place p JOIN market.branch b USING (branch_id) WHERE p.branch_id = $1 FOR UPDATE OF p`, [req.params.id])).rows[0] : null; if (!p) fail(404, 'place_not_found'); const title = await fn(c, p, b, by(req));
-  await M.log(c, { org: p.org_id, branch: p.branch_id, subject: 'place', id: p.branch_id, action: `team_${act}`, detail: { name: p.name, reason: str(b.note) || null }, actor: `team:${by(req)}` }); await WN.add(c, { org: p.org_id }, { kind: 'market_place', id: p.branch_id }, title, `${p.name}${str(b.note) ? ` — ${str(b.note)}` : ''}`, `/booking/dashboard.html#${p.place_kind === 'rental' ? 'pickups' : 'places'}`); return list(c, req);
+  await M.log(c, { org: p.org_id, branch: p.branch_id, subject: 'place', id: p.branch_id, action: `team_${act}`, detail: { name: p.name, reason: str(b.note) || null }, actor: `team:${by(req)}` }); await WN.add(c, { org: p.org_id }, { kind: 'market_place', id: p.branch_id }, title, `${p.name}${str(b.note) ? ` — ${str(b.note)}` : ''}`, p.place_kind === 'rental' ? '/rental/dashboard.html#pickups' : '/booking/dashboard.html#places'); return list(c, req);
 }));
 
 const LATE = `b.status = 'completed' AND m.balance < -0.004 AND b.finished_at < now() - make_interval(days => (SELECT deposit_days FROM market.setting WHERE id = 1))`;

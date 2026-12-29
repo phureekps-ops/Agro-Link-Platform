@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — เข้าสู่ระบบผู้จำหน่ายสินค้า/ปัจจัยการผลิต</title>
+<title>AgroLink — เข้าสู่ระบบผู้จำหน่ายปัจจัยการผลิต</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -14,7 +14,8 @@
       <span class="leaf">🌱</span>
       <h1>AgroLink Platform</h1>
     </div>
-    <p class="login-sub">พอร์ทัลร้านค้าและผู้จำหน่ายทุกกลุ่มสินค้า ใช้บัญชีร้านเดียวกันซื้อสินค้าเข้าร้าน จัดการสต๊อก และขายส่งหรือขายปลีก</p>
+    <p class="login-sub" id="supSub">พอร์ทัลผู้จำหน่ายปัจจัยการผลิต — ลงสินค้าและราคา รับคำสั่งซื้อจากเกษตรกร และเข้าร่วมประมูลขายให้สหกรณ์</p>
+    <script>if (Number(sessionStorage.getItem("merchantLoginUntil")) > Date.now()) document.getElementById("supSub").textContent = "พอร์ทัลร้านค้าส่งและค้าปลีก — ซื้อสินค้าเข้าร้าน จัดการสต๊อก และขายสินค้า ใช้บัญชีผู้จำหน่ายเดิม";</script>
 
     <a href="merchant.html" class="btn btn-ghost" style="display:block;text-align:center;margin-bottom:12px">พอร์ทัลร้านค้าส่งและค้าปลีก</a>
     <div id="errorBox" class="error-box"></div>
@@ -48,6 +49,7 @@
     <a href="../admin/index.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">ไปที่พอร์ทัลผู้ดูแลระบบ</a>
 
     <div class="divider">ยังไม่มีบัญชีองค์กร?</div>
+    <a href="../register-provider.html?type=inputsupplier" class="btn btn-ghost" style="display:block;text-align:center;margin-bottom:8px">สมัครผู้จำหน่ายปัจจัยการผลิต</a>
     <a href="../register-provider.html?type=InputSupplier&amp;shop=1" class="btn btn-ghost" style="display:block;text-align:center;margin-bottom:8px">สมัครร้านค้าและแผงค้าส่ง/ค้าปลีก</a>
     <a href="../register-provider.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">สมัครเป็นผู้ให้บริการ</a>
   </div>

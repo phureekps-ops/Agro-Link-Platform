@@ -62,7 +62,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
 
   let A1; const nid = id13('3');
   await t.test('สมัครด้วย OTP → เลขสมาชิก ยังไม่มีบัญชี · ความยินยอมและช่องทางถูกบันทึก', async () => {
-    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 25); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 27); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
     A1 = await signup(); assert.match(A1.member_code, /^AGL-/); assert.equal(A1.session.subject_type, 'member'); assert.equal(A1.member_id, undefined);
     const m = await me(A1.session.access_token); assert.equal(m.accounts.length, 0); assert.equal(m.member.verification, 'contact'); assert.deepEqual(m.businesses.map((b) => [b.code, b.status]), [['M01', 'not_activated'], ['M05', 'not_activated']]); assert.deepEqual(m.interests, ['MARKETPLACE']); assert.deepEqual(m.activation, { id: 'national', trade_name: true, full_name: false, cooperative: false, district: false });
     assert.deepEqual(m.consents.filter((c) => c.granted).map((c) => c.purpose), ['terms', 'privacy', 'partner_contact']); assert.ok(m.consents.every((c) => c.answered_at));
@@ -122,6 +122,13 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
     const so = await call(null, 'POST', '/auth/org-register', { ...f, tax_id: id13('3'), business_code: 'M25' }, 201); assert.deepEqual([await portals(so.access_token), await label(so.access_token)], [['independent:ready', 'logistics:pending'], 'ผู้ให้บริการขนส่งอิสระ']); const si = await signup({ name: `ขับรถเอง ${tag}`, businesses: ['M25'] }); const sa = await call(si.session.access_token, 'POST', '/membership/activate', { id_number: id13('5'), trade_name: `ขับรถเอง ${tag}` }); assert.deepEqual([sa.opened[0].url, sa.businesses.map((b) => b.code)], ['independent-driver.html', ['M25']]);
     const plain = await call(null, 'POST', '/auth/org-register', { ...f, tax_id: id13('0'), business_code: undefined }, 201); assert.deepEqual(await portals(plain.access_token), ['logistics:pending']); assert.equal(await label(plain.access_token), 'ผู้ให้บริการขนส่งทางบก');
     const g = (await require('../src/lib/workosGroups').summary(db)).counts; assert.ok(g.M21.total >= 1 && g.M22.total >= 1); // eslint-disable-line global-require
+  });
+
+  await t.test('ที่พัก รถเช่า ร้านค้า และปัจจัยการผลิต: บทบาทเดียวกันแต่คนละพอร์ทัล', async () => {
+    const f = { org_name: `แยกพอร์ทัล ${tag}`, region_code: 'TH-44', district_code: 'TH-44-01' }; const keys = async (org_type, business_code) => { const r = await call(null, 'POST', '/auth/org-register', { ...f, tax_id: id13('0'), org_type, business_code }, 201); return (await call(r.access_token, 'GET', '/auth/my-portals')).portals.map((p) => p.key).join(); };
+    assert.equal(await keys('BookingProvider', 'M26'), 'rental'); assert.equal(await keys('BookingProvider', 'M19'), 'booking'); assert.equal(await keys('BookingProvider'), 'booking,rental');
+    assert.equal(await keys('InputSupplier', 'M05'), 'merchant,inputsupplier'); assert.equal(await keys('InputSupplier', 'M27'), 'inputsupplier,merchant'); assert.equal(await keys('SeafoodSupplier'), 'merchant');
+    const s = await signup({ name: `รถเช่า ${tag}`, businesses: ['M26'] }); const a = await call(s.session.access_token, 'POST', '/membership/activate', { id_number: id13('7'), trade_name: `รถเช่า ${tag}` }); assert.deepEqual([a.opened[0].url, a.businesses.map((b) => b.code)], ['rental/dashboard.html', ['M26']]);
   });
 
   await t.test('เบอร์ที่มีบัญชีแล้ว: เสนอเข้าบัญชีเดิม ไม่ออกเลขใหม่ · นิติบุคคลใช้เบอร์ผู้ดูแลได้', async () => {
