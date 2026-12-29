@@ -403,6 +403,7 @@ async function accept(c, { offerId, me, driverId = null, actor, award, assign })
       if (r.errors.length || (await FB.conflicts(c, { me, driverId: driver.driver_id, start: plan.start, end: plan.end })).some((k) => !(k.source_kind === 'route_reservation' && k.source_id === o.reservation_id))) driver = null;
     }
   }
+  if (isLocal(j) && j.quote?.delivery_window && !driver) throw httpErr(409,'driver_required');
   await c.query(`UPDATE logistics.dispatch_offer SET status = 'accepted', responded_at = now(), responded_by = $2 WHERE offer_id = $1`, [o.offer_id, actor]);
   await log(c, j.job_id, 'offer_accepted', { offerId: o.offer_id, tier: o.tier, actor });
   if (j.backup) await require('./backup').handover(c, { j, me, plate: vehicle.license_plate, actor }); // eslint-disable-line global-require

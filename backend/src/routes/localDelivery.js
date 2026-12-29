@@ -33,7 +33,7 @@ router.use(requireAuth);
 router.get('/options', wrap((req) => { TJ.requesterOf(req); return db(req, async (c) => {
   if (!(await LD.ready(c))) return { open: false, provinces: [], all: [], kinds: LD.KIND_TH };
   const s = await OD.setting(c); const cls = (await OD.rules(c)).filter((r) => r.open).map((r) => ({ code: r.wheel_class, name: OD.CLASS_TH[r.wheel_class] })); const provinces = (await OD.provinces(c)).map((k) => TH_PROVINCE_NAME[k]);
-  return { pickup_districts: require("../lib/pickupAreas").options(await OD.provinces(c)), open: s.booking_open && provinces.length > 0 && cls.length > 0, provinces, all: Object.values(TH_PROVINCE_NAME), kinds: LD.KIND_TH, classes: cls, schedule_max_days: s.schedule_max_days, search_minutes: s.search_minutes, max_drops: s.max_drops || 1, along: s.along_open === true };
+  return { pickup_districts: require("../lib/pickupAreas").options(await OD.provinces(c)), open: s.booking_open && provinces.length > 0 && cls.length > 0, provinces, all: Object.values(TH_PROVINCE_NAME), kinds: LD.KIND_TH, classes: cls, schedule_max_days: s.schedule_max_days, search_minutes: s.search_minutes, max_drops: s.max_drops || 1, along: s.along_open === true && s.along_max_jobs >= 2, max_shared:s.along_max_jobs, urgent_percent:20 };
 }); }));
 router.post('/quote', wrap((req) => { const me = TJ.requesterOf(req); return db(req, (c) => txn(c, () => LD.quote(c, me, req.body || {}))); }));
 router.post('/jobs', wrap((req) => { const me = TJ.requesterOf(req); const files = WP.readFiles((req.body || {}).files); return db(req, (c) => txn(c, async () => {
