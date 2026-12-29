@@ -128,6 +128,10 @@ const RULE_LATERAL = (typeParam, agentParam, dateExpr) => `LEFT JOIN LATERAL (
  * excludeStatement = ใบร่างที่กำลังคำนวณใหม่ (บรรทัดของใบนี้ไม่นับว่า "เข้าใบแล้ว")
  */
 async function compute(c, agentOrgId, period, excludeStatement = null) {
+  // คำสั่งรวมหลายประเภทรายได้: PostgreSQL ใช้เวลาเตรียม JIT นานกว่าทำงานจริงหลายสิบเท่า จึงปิดเฉพาะช่วงนี้
+  await c.query('SET jit = off'); try { return await computeAll(c, agentOrgId, period, excludeStatement); } finally { await c.query('RESET jit').catch(() => {}); }
+}
+async function computeAll(c, agentOrgId, period, excludeStatement) {
   if (!PERIOD_RE.test(period)) throw PV.httpErr(400, 'invalid_input', { field: 'period' });
   const types = await available(c);
   const hasRA = await RG.hasRegionAt(c); // ระยะ 4: จังหวัดของผู้จ่าย ณ เวลาที่ AgroLink ได้รับเงิน

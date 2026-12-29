@@ -6,6 +6,7 @@ const { txn } = require('../lib/logisticsCommon');
 const AC = require('../lib/provincialAccess');
 const B = require('../lib/ceoBusiness');
 const D = require('../lib/ceoDispatch');
+const E = require('../lib/ceoEarnings');
 
 /**
  * บริหารธุรกิจจังหวัดในพอร์ทัล CEO (grant_ceo_business_cb1.sql · lib/ceoBusiness.js) · mount ที่ /agent
@@ -19,6 +20,8 @@ const D = require('../lib/ceoDispatch');
  *   POST /agent/business/queue-links { site_id, queue_id, reason } · POST .../:id/end   ผูกคิวกับจุด (dock_manage)
  *   GET  /agent/business/dispatch-options?sale_id&date&from&to                           คิว ราคา และรถว่างของออเดอร์ที่พร้อม (dock)
  *   POST /agent/business/dispatches { link_id, sale_id, vehicle_class, date, from, to, freight, version, note, request_key } หรือส่ง Idempotency-Key · POST .../:id/withdraw (dock)
+ * ช่วง 3 (lib/ceoEarnings.js · ไม่มีตารางใหม่)
+ *   GET  /agent/business/earnings?from&to&site_id&queue_id&type&status&cursor · GET /agent/business/earnings.csv (ตัวกรองเดียวกัน)   ส่วนแบ่งแยกตามตลาด คิว ประเภท (revenue)
  *   เจ้าของคิว · mount ที่ /queue-owner/site-links : GET / · POST /:id/decision { ok, note } · POST /:id/end { note }
  * ส่วนกลาง · mount ที่ /admin/provincial/business
  *   GET / · PUT /orgs/:org { enabled } · POST /requests/:id/decision { ok, note } · POST /links/:id/decision { ok, note } · POST /links/:id/end { note }
@@ -33,6 +36,13 @@ agent.get('/business/trucks', read((c, org, q) => { if (!B.has(org, 'view', 'doc
 agent.post('/business/access-requests', write((c, org, req) => B.ask(c, org, req.body || {}), 201)); agent.post('/business/access-requests/:id/cancel', write((c, org, req) => B.cancel(c, org, req.params.id)));
 agent.post('/business/queue-links', write((c, org, req) => D.linkAsk(c, org, req.body || {}), 201, 'dock_manage', 'provincial.biz_queue_link'));
 agent.post('/business/queue-links/:id/end', write(async (c, org, req) => { await D.linkEnd(c, { agent: org.org_id }, req.params.id, req.body || {}, org.me.label); return { ok: true }; }, 200, 'dock_manage', 'provincial.biz_queue_link'));
+agent.get('/business/earnings', read(async (c, org, q) => { const r = await E.report(c, org, q); await logAccess(c, 'read', 'provincial.revenue', org.org_id); return r; }, 'revenue'));
+agent.get('/business/earnings.csv', async (req, res, next) => {
+  try {
+    const r = await AC.db(req, async (c) => { const org = await AC.agent(c, req, 'revenue'); await B.need(c, org); const x = await E.csv(c, org, req.query); await logAccess(c, 'read', 'provincial.revenue_export', org.org_id); return x; });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', `attachment; filename="${r.name}"`); res.setHeader('Cache-Control', 'no-store'); return res.send(r.text);
+  } catch (e) { return e && e.body && Number.isInteger(e.status) ? res.status(e.status).json(e.body) : next(e); }
+});
 agent.get('/business/dispatch-options', read(D.options));
 agent.post('/business/dispatches', write((c, org, req) => D.send(c, org, req.body || {}, req.get('Idempotency-Key')), 201, 'dock', 'provincial.biz_truck_offer'));
 agent.post('/business/dispatches/:id/withdraw', write((c, org, req) => D.withdraw(c, org, req.params.id), 200, 'dock', 'provincial.biz_truck_offer'));
