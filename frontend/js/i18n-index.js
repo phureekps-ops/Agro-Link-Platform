@@ -786,8 +786,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Shared data"
   },
   "hp_net_6": {
-    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
-    "en": "Buyers & exporters"
+    "th": "ลานรับซื้อพืชผล",
+    "en": "Crop trading yards"
   },
   "hp_net_7": {
     "th": "ดาวเทียมและ GIS",
@@ -858,8 +858,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Plan raw materials and trace back to the plot"
   },
   "hp_eco_7": {
-    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
-    "en": "Buyers & exporters"
+    "th": "ลานรับซื้อพืชผล",
+    "en": "Crop trading yards"
   },
   "hp_eco_7d": {
     "th": "จัดหาผลผลิตตามสเปกและตรวจรับคุณภาพ",

@@ -24,7 +24,7 @@ const PORTALS = {
   starchmill: { name_th: 'โรงงานแป้งมัน', desc_th: 'รับซื้อมันสำปะหลังสด ขายแป้งมันและกากมัน', icon: '🌿', url: 'ricetrade/starch-mill.html', storage_key: 'agrolink_ricetrade_session' },
   produceplant: { name_th: 'โรงงานแปรรูปผักผลไม้', desc_th: 'รับซื้อผักและผลไม้สด ขายสินค้ากระป๋อง แช่แข็ง หมักดอง และอบแห้ง', icon: '🍍', url: 'ricetrade/produce-plant.html', storage_key: 'agrolink_ricetrade_session' },
   mill: { name_th: 'โรงสีข้าว', desc_th: 'รับซื้อข้าวเปลือก สีข้าว จัดการสต๊อก และขายข้าวสาร', icon: '🏭', url: 'ricetrade/mill.html', storage_key: 'agrolink_ricetrade_session' },
-  buyer: { name_th: 'ผู้รับซื้อพืชผลและผู้ส่งออก', desc_th: 'รับซื้อผลผลิต ประกาศราคา ประมูล', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
+  buyer: { name_th: 'ลานรับซื้อพืชผล', desc_th: 'รับซื้อผลผลิตจากเกษตรกร และขายต่อให้โรงงาน โรงสี ผู้ส่งออก', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
   lender: { name_th: 'ผู้ปล่อยกู้', desc_th: 'พิจารณาและติดตามสินเชื่อ', icon: '🏦', url: 'lender/dashboard.html', storage_key: 'agrolink_lender_session' },
   villagefund: { name_th: 'กองทุนหมู่บ้าน', desc_th: 'บริหารเงินกู้กองทุนหมู่บ้าน', icon: '💰', url: 'villagefund/dashboard.html', storage_key: 'agrolink_villagefund_session' },
   machinery: { name_th: 'เครื่องจักรกล', desc_th: 'รถไถ โดรน รถเกี่ยว และรถบรรทุก', icon: '🚜', url: 'machinery/dashboard.html', storage_key: 'agrolink_machinery_session' },

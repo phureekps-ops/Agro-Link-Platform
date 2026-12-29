@@ -156,12 +156,12 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Buyers connected to real produce from across the country"
   },
   "member-portals_40": {
-    "th": "ผู้รับซื้อพืชผลและผู้ส่งออก",
-    "en": "Produce buyers"
+    "th": "ลานรับซื้อพืชผล",
+    "en": "Crop trading yard"
   },
   "member-portals_41": {
-    "th": "ประกาศราคารับซื้อ ทำสัญญา ประมูล และรับมอบสินค้า",
-    "en": "Posted buying prices, contracts, auctions and deliveries"
+    "th": "รับซื้อผลผลิตจากเกษตรกร และขายต่อให้โรงงาน โรงสี ผู้ส่งออก",
+    "en": "Buy produce from farmers and resell to factories, mills and exporters"
   },
   "member-portals_42": {
     "th": "ตลาดค้าส่งพืชผัก",

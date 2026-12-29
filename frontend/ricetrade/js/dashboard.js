@@ -237,6 +237,15 @@ async function loadMe() {
     }
     if (button) button.click();
   }
+  const yardPage = new URLSearchParams(location.search).get("yardPage"); // มาจากหน้า "ขายผลผลิต" ของลานรับซื้อ (buyer/js/sell.js)
+  if (yardPage && ME.roles.supplier && !ME.staff) {
+    if (feedHome) { feedHome.href = "../buyer/dashboard.html?page=sell"; feedHome.textContent = "← กลับลานรับซื้อ"; feedHome.hidden = false; }
+    document.title = "ขายผลผลิต · ลานรับซื้อพืชผล | AgroLink";
+    document.querySelectorAll(".rt-brand-sub,.brand span").forEach((el) => { el.textContent = "ลานรับซื้อพืชผล · ขายผลผลิต"; });
+    const target = Array.from(document.querySelectorAll("#rtNav [data-page]")).find((b) => !b.hidden && b.dataset.page === yardPage);
+    if (target) target.click();
+    if (yardPage === "lots") document.getElementById("ltForm").value = "paddy"; // ลานซื้อข้าวเปลือกเป็นหลัก
+  }
   await Promise.all(reloads);
 }
 

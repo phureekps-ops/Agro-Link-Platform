@@ -78,7 +78,7 @@ const backHomeLink = document.getElementById("backHomeLink");
 
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์การเกษตร",
-  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อพืชผลและผู้ส่งออก", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
+  Lender: "ผู้ปล่อยกู้", Buyer: "ลานรับซื้อพืชผล", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",
@@ -421,6 +421,11 @@ copyClaimBtn.addEventListener("click", async () => {
   }
 })();
 
+// ผู้ส่งออกและโรงงานใช้บทบาท Buyer เดียวกับลานรับซื้อ — แสดงชื่อให้ตรงกับที่กำลังสมัคร
+{
+  const own = exporterFlow ? 'ผู้ส่งออกข้าวและพืชไร่' : feedMillFlow ? 'โรงงานอาหารสัตว์' : starchMillFlow ? 'โรงงานแป้งมัน' : producePlantFlow ? 'โรงงานแปรรูปผักผลไม้' : '';
+  if (own) { ORG_TYPE_LABEL.Buyer = own; const o = [...orgTypeSelect.options].find((x) => x.value === 'Buyer'); if (o) o.textContent = own; }
+}
 if (exporterFlow) {
   document.title = 'สมัครผู้ส่งออกข้าวและพืชไร่ | AgroLink';
   document.querySelector('h1').textContent = 'สมัครผู้ส่งออกข้าวและพืชไร่';

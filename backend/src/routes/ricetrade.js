@@ -311,6 +311,7 @@ router.get('/me', wrap(async (req, res) => {
 }));
 
 // Monthly commercial totals for verified mill owners. Never accept an org id from the client.
+/** ยอดซื้อ ขาย และสต็อกรายเดือนของผู้ขาย — โรงสี (ricetrade/mill.html) และลานรับซื้อ (buyer/js/sell.js) */
 router.get('/mill-summary', wrap(async (req, res) => {
   if (req.actingStaff) fail(403, 'organization_subject_required');
   const id = req.subject.subjectId;
@@ -318,7 +319,7 @@ router.get('/mill-summary', wrap(async (req, res) => {
   if (typeof month !== 'string' || !/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) fail(400, 'invalid_month');
   const out = await db(req, async (client) => {
     const me = await loadMe(client, id);
-    need(me, 'mill');
+    need(me, 'supplier');
     const period = [id, month + '-01'];
     const stock = (await client.query(
       `SELECT product_form, SUM(on_hand) AS tons FROM procurement.rice_lot
@@ -342,7 +343,8 @@ router.get('/mill-summary', wrap(async (req, res) => {
             AND settled_at < (($2::date + interval '1 month') AT TIME ZONE 'Asia/Bangkok')`, period,
       )).rows[0].amount;
     }
-    return { month, stock, sales: totals.sales, purchases: me.roles.exporter ? totals.purchases : null, settled };
+    const listed = (await client.query(`SELECT count(*)::int AS items, COALESCE(SUM(available_tons), 0) AS tons FROM procurement.supply_listing WHERE org_id = $1 AND status = 'active'`, [id])).rows[0];
+    return { month, stock, listed, sales: totals.sales, purchases: me.roles.exporter ? totals.purchases : null, settled };
   });
   res.json(out);
 }));
