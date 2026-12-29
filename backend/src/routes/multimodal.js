@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const MM = require('../lib/multimodal');
+const MW = require('../lib/multimodalWork');
 const { txn } = require('../lib/logisticsCommon');
 
 /**
@@ -13,6 +14,9 @@ const { txn } = require('../lib/logisticsCommon');
  *              GET /shipments/:id/compare?currency= · POST /quotes/:id/accept { revision } · POST /shipments/:id/documents { kind, access, filename, content_type, file_base64 } · GET /shipments/:id/documents/:doc · POST …/remove
  *   Forwarder: GET|PUT /forwarder · POST /forwarder/files · /forwarder/files/:doc/remove · GET /forwarder/files/:doc · POST /forwarder/submit
  *              GET /rfqs · /rfqs/:id · POST /rfqs/:id/quotes · /rfqs/:id/decline { reason } · /quotes/:id/withdraw { reason }
+ *   ช่วง 2 (db/grant_multimodal_work_mm2.sql · lib/multimodalWork.js) ผู้ว่าจ้างและ Forwarder ที่ถูกเลือก: GET /shipments/:id/work
+ *              POST /shipments/:id/bookings (Idempotency-Key) · /rebook · /legs แผนแรก · /changes { kind: route|price|cancel } · /customs · /received · /files · /containers · /changes/:id/decision { action }
+ *              POST /legs/:id/status · /legs/:id/time · /legs/:id/assign (Idempotency-Key) เรียกรถจากระบบเดิม · /containers/:id/move · /containers/:id/due
  * ส่วนกลาง (หน้าที่ขนส่ง) — mount ที่ /admin/multimodal
  *   GET / · PUT /setting · POST /lanes · PUT /lanes/:id · GET /accounts?q= · POST /access · POST /rates · GET /forwarders/:org · POST /forwarders/:org/decision · GET /forwarders/:org/files/:doc
  */
@@ -36,6 +40,12 @@ const org = (fn) => (c, me, req, res) => { if (me.type !== 'organization') { con
 get('/forwarder', org((c, me) => MM.forwarder(c, me))); member.put('/forwarder', send(db(org((c, me, req) => MM.saveForwarder(c, me, req.body || {})), { write: true }))); post('/forwarder/submit', org((c, me) => MM.submitForwarder(c, me))); post('/forwarder/files', org((c, me, req) => MM.addForwarderFile(c, me, req.body || {})), 201); post('/forwarder/files/:doc/remove', org((c, me, req) => MM.dropForwarderFile(c, me, req.params.doc)));
 member.get('/forwarder/files/:doc', file(db(org((c, me, req) => MM.readForwarderFile(c, me.id, req.params.doc)))));
 get('/rfqs', org(async (c, me) => ({ rfqs: await MM.inbox(c, me) }))); get('/rfqs/:id', org((c, me, req) => MM.rfqView(c, me, req.params.id))); post('/rfqs/:id/quotes', org(async (c, me, req, res) => made(res, await MM.offer(c, me, req.params.id, key(req), req.body || {})))); post('/rfqs/:id/decline', org((c, me, req) => MM.declineRfq(c, me, req.params.id, req.body || {}))); post('/quotes/:id/withdraw', org((c, me, req) => MM.withdraw(c, me, req.params.id, req.body || {})));
+
+// ช่วง 2
+member.get('/shipments/:id/work', send(db((c, me, req) => MW.open(c, me, req.params.id), { write: true })));
+post('/shipments/:id/bookings', async (c, me, req, res) => made(res, await MW.confirm(c, me, req.params.id, key(req), req.body || {}))); post('/legs/:id/assign', async (c, me, req, res) => made(res, await MW.callTruck(c, me, req.params.id, key(req), req.body || {}, req)));
+for (const [p, fn] of [['rebook', MW.rebook], ['legs', MW.plan], ['changes', MW.propose], ['customs', MW.customs], ['received', MW.received], ['files', MW.addFile], ['containers', MW.saveContainer]]) post(`/shipments/:id/${p}`, (c, me, req) => fn(c, me, req.params.id, req.body || {}));
+for (const [p, fn] of [['/legs/:id/status', MW.step], ['/legs/:id/time', MW.retime], ['/changes/:id/decision', MW.decide], ['/containers/:id/move', MW.moveContainer], ['/containers/:id/due', MW.setDue]]) post(p, (c, me, req) => fn(c, me, req.params.id, req.body || {}));
 
 const admin = express.Router(); admin.use(requireAuth, requirePlatform);
 const hq = (fn, write) => (req) => withSessionContext('platform', null, async (c) => { await MM.need(c); const run = async () => { const r = await fn(c, req, req.body || {}, `admin:${(req.admin && req.admin.adminId) || 'platform'}`); await logAccess(c, write ? 'write' : 'read', 'multimodal.admin', null); return r; }; return write ? txn(c, run) : run(); });

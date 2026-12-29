@@ -595,6 +595,7 @@ require('./lib/booking').start();
 require('./lib/memberFollowup').start();
 require('./lib/referral').start();
 require('./lib/ceoRecruit').start();
+require('./lib/multimodalWork').start(); // ขนส่งหลายรูปแบบ: สถานะรถเดิมและวันครบกำหนดตู้
 require('./lib/ceoAppointment').start();
 require('./routes/adminCommand').start();
 // WorkOS Phase 3: เติมผล KPI อัตโนมัติจากแพลตฟอร์มทุก 6 ชม. + CEO Weekly Brief ทางอีเมลเช้าวันจันทร์ (grant_workos_phase3.sql)

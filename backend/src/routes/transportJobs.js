@@ -1159,4 +1159,5 @@ module.exports.requesterOf = requester;
 module.exports.stopStatus = stopStatus;
 module.exports.driverApi = { stopStatus, driverView, events, applyStatus, savePosition, JOB_COLS, JOB_FROM, ACTIVE_DRIVER, TOKEN_RE };
 module.exports.apiView = { full, base };
+module.exports.rigApi = { readRig, coldOk };
 module.exports.carrierApi = { carrier, sameWorld, award, assignVehicle };
