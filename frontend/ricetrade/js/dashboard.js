@@ -95,7 +95,7 @@ const badge = (map, s) => { const [l, c] = map[s] || [s, "status-pending"]; retu
 const table = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const RICE_TYPE = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
 const FORM_TH = { milled: "ข้าวสาร", paddy: "ข้าวเปลือก" };
-const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ผู้รวบรวม", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" };
+const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ลานรับซื้อพืชผล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" };
 const DSTATE = { recorded: ["รอผู้ซื้อยืนยัน", "status-pending"], confirmed: ["ผู้ซื้อรับแล้ว", "status-approved"], disputed: ["โต้แย้ง", "status-declined"], rejected: ["ปฏิเสธคุณภาพ", "status-declined"] };
 const commText = (r) => (r.commission_type === "percent" ? `${num(r.commission_value)}% ของมูลค่า` : `${money(r.commission_value)} บาท/ตัน`);
 
@@ -151,14 +151,14 @@ async function loadMe() {
   const WH = isWarehouse(); // R4: ผู้ดูแลคลังเห็นเฉพาะงานคลัง
   document.querySelectorAll("#rtNav [data-role]").forEach((b) => { b.hidden = !ME.roles[b.dataset.role] || (WH && !WH_PAGES.includes(b.dataset.page)); });
   if (ME.staff) { const ml = document.getElementById("manageRolesLink"); if (ml) ml.style.display = "none"; }
-  const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ผู้รวบรวม/ลานรับซื้อ", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้", inspector: "ผู้ตรวจคุณภาพภายนอก" };
+  const R = { broker: "หยง", exporter: "ผู้ซื้อ (ส่งออก/ในประเทศ)", mill: "โรงสี", cooperative: "สหกรณ์ (ผู้ขาย)", collector: "ลานรับซื้อพืชผล (ขาย)", carrier: "ผู้ขนส่งสมาชิก", lender: "ผู้ให้กู้", inspector: "ผู้ตรวจคุณภาพภายนอก" };
   const held = Object.keys(R).filter((k) => ME.roles[k]);
   const m = ME.membership;
   document.getElementById("overviewSection").innerHTML = `
     <div class="detail-line">บทบาทในตลาดนี้: ${held.length ? held.map((k) => `<span class="rt-chip">${R[k]}</span>`).join("") : "<strong>ยังไม่มีบทบาทที่ใช้ได้</strong>"}</div>
     ${!ME.kyb_verified ? '<div class="detail-line" style="color:#b42318;">องค์กรของท่านยังไม่ผ่านการตรวจสอบ (KYB) — รอทีมงาน AgroLink อนุมัติ</div>' : ""}
     ${ME.roles.broker ? `<div class="detail-line">สมาชิกภาพหยง: ${m && m.active ? `<span class="badge status-approved">ใช้งานได้</span> ถึง ${dOnly(m.paid_until)} · ค่าสมาชิก ${money(m.monthly_fee)} บาท/เดือน` : '<span class="badge status-pending">ยังไม่ใช้งาน/หมดอายุ</span> — ติดต่อทีม AgroLink เพื่อชำระค่าสมาชิก (เปิดรอบได้เมื่อสมาชิกภาพใช้งานได้)'}</div>` : ""}
-    <div class="detail-line muted" style="margin-top:8px;">ต้องการบทบาทเพิ่มขอได้ที่ "จัดการบทบาทธุรกิจ" · ผู้ซื้อ (ส่งออกหรือในประเทศ) ใช้บทบาทผู้รับซื้อผลผลิต · ผู้ขายใช้บทบาทโรงสี / สหกรณ์ / ผู้รวบรวมข้าว · ผู้ขนส่งใช้บทบาทโลจิสติกส์ที่ผ่านการยืนยัน · ผู้ให้กู้ใช้บทบาทสถาบันการเงิน (Lender)</div>
+    <div class="detail-line muted" style="margin-top:8px;">ต้องการบทบาทเพิ่มขอได้ที่ "จัดการบทบาทธุรกิจ" · ผู้ซื้อ (ส่งออกหรือในประเทศ) ใช้บทบาทผู้รับซื้อผลผลิต · ผู้ขายใช้บทบาทโรงสี / สหกรณ์ / ลานรับซื้อพืชผล · ผู้ขนส่งใช้บทบาทโลจิสติกส์ที่ผ่านการยืนยัน · ผู้ให้กู้ใช้บทบาทสถาบันการเงิน (Lender)</div>
     ${ME.staff ? `<div class="detail-line">เข้าระบบในฐานะพนักงาน: <strong>${esc(ME.staff.name || "")}</strong> · บทบาท <span class="rt-chip">${esc(STAFF_ROLE_TH[ME.staff.role_code] || ME.staff.role_code)}</span>${ME.staff.role_code === "rice.viewer" ? " — ดูได้ทุกหน้า แก้ไขไม่ได้" : " — สต็อก จุดรวบรวม ผลตรวจ และการส่งมอบ"}</div>` : ""}
     <div id="roleSummary"></div>`;
   if (WH) { await Promise.all([loadCenters().then(loadLots), loadAllocations(), loadInspections()]); return; }

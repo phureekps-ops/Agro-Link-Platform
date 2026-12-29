@@ -33,5 +33,8 @@ test('ลานรับซื้อพืชผล: ซื้อและขา
   await db.query(`INSERT INTO procurement.supply_listing (org_id, commodity_id, unit_code, available_qty, available_tons, warehouse_location, province) VALUES ($1, $2, 'ton', 30, 30, '99 ถนนสายหลัก', 'มหาสารคาม')`, [Y.id, corn.commodity_id]);
   const d = await call(Y.tok, 'GET', `/ricetrade/mill-summary?month=${month}`); assert.deepEqual([Number(d.stock.find((s) => s.product_form === 'paddy').tons), d.listed.items, Number(d.listed.tons), Number(d.sales), Number(d.settled)], [12.5, 1, 30, 0, 0]);
   await call(Y.tok, 'GET', '/ricetrade/market'); await call(Y.tok, 'GET', '/buyer/dashboard'); await call(X.tok, 'GET', `/ricetrade/mill-summary?month=${month}`, undefined, 403);
+  // ประเภทเดิม "ผู้รวบรวมข้าว" สมัครใหม่ไม่ได้ แต่บัญชีที่มีอยู่ยังขายได้
+  const reg = await fetch(`http://127.0.0.1:${port}/auth/org-register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ org_type: 'RiceCollector', org_name: `ทดสอบ ${tag}`, tax_id: '0105500000000', region_code: 'TH-44' }) }); assert.deepEqual([reg.status, (await reg.json()).error], [400, 'invalid_org_type']);
+  await db.query(`UPDATE identity.organization SET org_type = 'RiceCollector' WHERE org_id = $1`, [X.id]); await db.query(`UPDATE identity.organization_role SET role_type = 'RiceCollector' WHERE org_id = $1`, [X.id]); await call(X.tok, 'POST', '/ricetrade/lots', LOT, 201);
   const p = (await call(Y.tok, 'GET', '/auth/my-portals')).portals; assert.ok(JSON.stringify(p).includes('ลานรับซื้อพืชผล'));
 });

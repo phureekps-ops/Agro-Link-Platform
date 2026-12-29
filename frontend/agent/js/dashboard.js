@@ -428,7 +428,7 @@ async function kpi() {
 // ---------------------------------------------------------------- Pipeline ผู้มุ่งหวัง (ระยะ 3)
 const PL_OPEN = ["lead", "meeting", "proposal", "agreement", "activation"];
 const ORG_TYPES = { Cooperative: "สหกรณ์การเกษตร", AgriCommunityEnterprise: "วิสาหกิจชุมชนด้านการเกษตร", InputSupplier: "ร้านปัจจัยการผลิตและปุ๋ย", Mill: "โรงสี",
-  RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อ", RiceBroker: "หยง/นายหน้าข้าวสาร", Buyer: "ผู้รับซื้อ โรงงาน ร้านอาหาร", MarketVenue: "ตลาดค้าส่ง/ตลาดสด",
+  RiceCollector: "ลานรับซื้อพืชผล", RiceBroker: "หยง/นายหน้าข้าวสาร", Buyer: "ผู้รับซื้อ โรงงาน ร้านอาหาร", MarketVenue: "ตลาดค้าส่ง/ตลาดสด",
   MachineryService: "เครื่องจักรกลการเกษตร", Logistics: "ขนส่งและรถห้องเย็น", Bank: "ธนาคาร", Lender: "ผู้ปล่อยกู้", DryingYardService: "ลานตาก/โกดัง/ไซโล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์",
   SeafoodSupplier: "ผู้จำหน่ายอาหารทะเล/สัตว์น้ำ", MeatSupplier: "ผู้จำหน่ายเนื้อสัตว์ (ไก่/หมู)", ProduceSupplier: "ผู้จำหน่ายผักผลไม้", InsuranceCompany: "บริษัทประกันภัย", BookingProvider: "ผู้ให้บริการที่พักและรถเช่า" };
 const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "");

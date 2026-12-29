@@ -239,7 +239,7 @@ const REPORTS = {
           FROM ids JOIN identity.organization m ON m.org_id = ids.mill_org_id LEFT JOIN ofs ON ofs.mill_org_id = ids.mill_org_id
           LEFT JOIN ag ON ag.mill_org_id = ids.mill_org_id LEFT JOIN dg ON dg.mill_org_id = ids.mill_org_id
          ORDER BY ag.contracted_qty DESC NULLS LAST, m.org_name LIMIT ${MAX_ROWS + 1}`, x.params)).rows;
-      const TYPE_TH = { Mill: 'โรงสี', Cooperative: 'สหกรณ์', RiceCollector: 'ผู้รวบรวม', FeedSupplier: 'ผู้ขายวัตถุดิบ', InputSupplier: 'ผู้จำหน่ายปัจจัย' };
+      const TYPE_TH = { Mill: 'โรงสี', Cooperative: 'สหกรณ์', RiceCollector: 'ลานรับซื้อพืชผล', FeedSupplier: 'ผู้ขายวัตถุดิบ', InputSupplier: 'ผู้จำหน่ายปัจจัย' };
       return rows.map((r) => ({
         ...r, supplier_type: TYPE_TH[r.org_type] || r.org_type,
         acceptance_rate: r.decided ? r2((r.confirmed / r.decided) * 100) : null, avg_deduction: r.avg_deduction === null ? null : r2(n(r.avg_deduction)),

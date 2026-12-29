@@ -8,7 +8,7 @@ Object.assign(labels,{
  logistics:'ผู้ให้บริการโลจิสติกส์และขนส่ง',consumer:'สมาชิกทั่วไป',farmer_group:'กลุ่มเกษตรกร',merchant:'ร้านค้าส่งและค้าปลีก',stall:'แผงค้าในตลาด',
  MarketVenue:'ผู้บริหารตลาดค้าส่ง',SeafoodSupplier:'ผู้จำหน่ายอาหารทะเล',MeatSupplier:'ผู้จำหน่ายเนื้อสัตว์',
  ProduceSupplier:'ผู้จำหน่ายผักและผลไม้',FeedSupplier:'ผู้ขายวัตถุดิบอาหารสัตว์',
- RiceBroker:'หยงหรือนายหน้าข้าวสาร',RiceCollector:'ผู้รวบรวมข้าวและลานรับซื้อ',QualityInspector:'ผู้ตรวจสอบคุณภาพสินค้า',
+ RiceBroker:'หยงหรือนายหน้าข้าวสาร',RiceCollector:'ลานรับซื้อพืชผล',QualityInspector:'ผู้ตรวจสอบคุณภาพสินค้า',
  FertilizerMixingService:'ผู้ให้บริการผสมปุ๋ย',TractorService:'ผู้ให้บริการรถไถ',HarvesterService:'ผู้ให้บริการรถเกี่ยว',
  TruckService:'ผู้ให้บริการรถบรรทุก',motorcycle:'มอเตอร์ไซค์รับ–ส่งของ',car:'รถยนต์รับ–ส่งของ',
  Bank:'ธนาคาร',VillageFund:'กองทุนหมู่บ้าน',FarmerAidFund:'กองทุนสงเคราะห์เกษตรกร',

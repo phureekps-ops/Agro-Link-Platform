@@ -82,7 +82,6 @@ const ORG_TYPE_LABEL = {
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",
-  RiceCollector: "ผู้รวบรวมข้าว/ลานรับซื้อข้าว",
   FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์",
   QualityInspector: "ผู้ตรวจคุณภาพภายนอก (บริษัทตรวจสอบ/ห้องปฏิบัติการ)",
   Logistics: "โลจิสติกส์/ขนส่งทั่วไป",
@@ -309,7 +308,6 @@ registerForm.addEventListener("submit", async (e) => {
       // ตลาดข้าวสารส่งออก (หยงดิจิทัล, backend/src/routes/ricetrade.js) — หยงและโรงสีใช้พอร์ทัลเดียวกัน
       RiceBroker: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/mill.html" },
-      RiceCollector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       FeedSupplier: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       QualityInspector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       // Split out of the shared machinery portal into its own dedicated
@@ -414,7 +412,8 @@ copyClaimBtn.addEventListener("click", async () => {
 
 // ?type=Cooperative (ลิงก์จากหน้าเข้าสู่ระบบสหกรณ์) — เลือกประเภทให้ล่วงหน้า
 (() => {
-  const t = new URLSearchParams(window.location.search).get("type");
+  let t = new URLSearchParams(window.location.search).get("type");
+  if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;
     orgTypeSelect.dispatchEvent(new Event("change"));
