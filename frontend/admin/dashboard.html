@@ -151,6 +151,7 @@
             <button type="button" class="admin-nav-item" data-page="transport-routes">🛣️ เส้นทางประจำ</button>
             <button type="button" class="admin-nav-item" data-page="hubs">🏬 ศูนย์รับส่งสินค้า &amp; รวมเที่ยว</button>
             <button type="button" class="admin-nav-item" data-page="borders">🛃 ด่านและงานข้ามแดน</button>
+            <button type="button" class="admin-nav-item" data-page="multimodal">🌏 ขนส่งหลายรูปแบบ (ราง เรือ อากาศ)</button>
             <button type="button" class="admin-nav-item" data-page="equipment-returns">↩️ คืนตู้และหาง</button>
             <button type="button" class="admin-nav-item" data-page="transport-finance">💰 การเงินขนส่ง & รายงาน</button>
             <button type="button" class="admin-nav-item" data-page="truck-tiers">🚛 รถประจำ &amp; รถทั่วไป (ค่าสมาชิก · ค่าบริหาร)</button>
@@ -1299,6 +1300,12 @@
     <div id="onDemandAdmin"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
+      <div class="admin-page" data-page-content="multimodal" style="display:none;">
+    <div class="section-title">🌏 ขนส่งหลายรูปแบบ</div>
+    <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">เปิดเส้นทาง ตรวจ Forwarder กำหนดผู้ที่ขอราคาได้ และใส่อัตราแลกเปลี่ยนที่ใช้เทียบราคา · ผู้ว่าจ้างจ่าย Forwarder โดยตรง AgroLink ไม่ถือเงิน</p>
+    <div id="multimodalAdmin"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
       <div class="admin-page" data-page-content="truck-tiers" style="display:none;">
     <div class="section-title">🚛 รถประจำ &amp; รถทั่วไป</div>
     <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">กำหนดค่าสมาชิกรถ ค่าบริหารเที่ยว เวลาที่รถประจำเสนอราคาก่อน และส่วนแบ่งให้เจ้าของคิว</p>
@@ -1727,6 +1734,7 @@
   <script src="js/dispatch-center.js"></script>
   <script src="js/transport-pricing.js?v=sf1"></script>
   <script src="js/truck-tiers.js?v=sf1"></script>
+  <script src="js/multimodal.js?v=mm1"></script>
   <script src="js/on-demand.js?v=sf1"></script>
   <script src="js/provincial-agents.js"></script>
   <script src="js/ceo-business.js"></script>

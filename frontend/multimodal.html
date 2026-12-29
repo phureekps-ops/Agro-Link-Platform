@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — ขนส่งหลายรูปแบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/market.css" />
+<style>
+.mm-h { font-size:20px; color:var(--green-900); margin:0 0 4px; } .mm-sub { font-size:14px; color:var(--gray-700); margin:0 0 14px; }
+.mk-form .mk-check { margin-bottom:14px; } .mk-form .field > .form-grid { margin-bottom:0; }
+.mm-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; justify-content:space-between; margin-bottom:14px; } .mm-bar .btn, .mk-acts .btn { width:auto; }
+.mm-item { border-top:1px solid #e2e8e4; padding:14px 0 4px; } .mm-item:first-child { border-top:0; padding-top:0; }
+.mm-cmp { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; align-items:start; } .mm-cmp > .panel { margin:0; } .mm-cmp h3 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+.mm-line { display:flex; justify-content:space-between; gap:12px; font-size:14px; padding:5px 0; border-top:1px solid #eef0ee; } .mm-line span:last-child { text-align:right; white-space:nowrap; } .mm-line small { display:block; color:var(--gray-700); white-space:normal; }
+.mm-warn { background:#fffaeb; border-radius:9px; padding:9px 12px; font-size:13.5px; margin:10px 0; } .mm-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; font-size:14px; margin:10px 0; } .mm-facts dt { color:var(--gray-700); } .mm-facts dd { margin:0; overflow-wrap:anywhere; }
+.mm-ch { display:grid; grid-template-columns:minmax(150px,1.5fr) minmax(130px,1fr) minmax(0,3fr); gap:8px 12px; align-items:center; border-top:1px solid #e2e8e4; padding:10px 0; font-size:14px; } .mm-ch .in { display:grid; grid-template-columns:82px 70px minmax(90px,1fr) minmax(110px,1fr); gap:6px; } .mm-ch .in[hidden], .mm-ch [hidden] { display:none; }
+.mm-ch select, .mm-ch input { width:100%; padding:9px 8px; border:1px solid var(--gray-300); border-radius:8px; font:inherit; font-size:14px; background:#fff; min-width:0; }
+.mm-ch .miss { border-color:var(--red-600); } .mm-files { display:grid; gap:8px; } .mm-file { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px; align-items:center; font-size:14px; border-top:1px solid #eef0ee; padding-top:8px; }
+@media (max-width:760px) { .mm-ch { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .wide { grid-column:1/-1; } .mm-ch .in { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .in input, .mm-ch .in select, .mm-ch select { font-size:16px; } }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🌏</span><span>ขนส่งหลายรูปแบบ</span></div>
+    <div class="who"><span class="name" id="mmWho"></span><a href="member-portals.html" class="logout-btn" id="mmBack" style="text-decoration:none;">กลับพอร์ทัล</a></div>
+  </header>
+  <div class="container"><nav class="mk-tabs" id="mmTabs" aria-label="เมนูขนส่งหลายรูปแบบ"></nav><main id="mmMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/api.js"></script>
+  <script src="js/multimodal.js?v=mm1"></script>
+</body>
+</html>

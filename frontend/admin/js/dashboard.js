@@ -51,6 +51,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "partner-api": "คู่ค้าเชื่อมระบบ (API)",
   borders: "ด่านและงานข้ามแดน",
   "equipment-returns": "คืนตู้และหาง",
+  multimodal: "ขนส่งหลายรูปแบบ",
   "transport-routes": "เส้นทางประจำ",
   "dispatch-center": "ศูนย์ควบคุมการจ่ายงานขนส่ง",
   "truck-tiers": "รถประจำ &amp; รถทั่วไป",

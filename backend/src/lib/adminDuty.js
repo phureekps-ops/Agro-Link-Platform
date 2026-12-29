@@ -52,6 +52,7 @@ const RULES = [
   // ขนส่ง
   ...R(['/admin/transport-join', '/admin/on-demand/vehicles', '/admin/on-demand/jobs'], ['transport'], { personal: true }), ...R(['/admin/on-demand'], ['transport']),
   ...R(['/admin/truck-tiers/settings'], ['finance'], { read: ['transport', 'finance'] }), ...R(['/admin/truck-tiers'], ['transport', 'finance']),
+  ...R(['/admin/multimodal'], ['transport'], { personal: true }),
   ...R(['/admin/transport-pricing', '/admin/freight-pricing-rules', '/admin/freight-surcharges'], ['transport', 'finance']),
   ...R(['/admin/dispatch', '/admin/transport-demo', '/admin/work-control', '/admin/truck-queues', '/admin/transport-routes', '/admin/transport-network', '/admin/transport-carriers', '/admin/hubs', '/admin/borders', '/admin/returns', '/admin/partner-api', '/admin/carrier-scorecards'], ['transport']),
   // ตลาดและจัดซื้อ
