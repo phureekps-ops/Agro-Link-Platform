@@ -69,7 +69,8 @@
         ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
         ['urgentSale','ประกาศขายด่วน','Urgent sale announcements'],
         ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews'],
-        ['nextgenThailand','รู้จักเครือข่าย NextGen Thailand','Meet the NextGen Thailand network']
+        ['nextgenThailand','รู้จักเครือข่าย NextGen Thailand','Meet the NextGen Thailand network'],
+        ['riceJourney','AgroLink ทำจบครบวงจร — ระบบรวบรวมข้าว','AgroLink rice procurement — from planting to export']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -110,7 +111,8 @@
           aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
           urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
           inspection: '/assets/video/AgroLink_Inspection_TH.mp4',
-          nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4'
+          nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4',
+          riceJourney: '/assets/video/AgroLink_Rice_Procurement_TH.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
@@ -126,7 +128,8 @@
             film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
             var player = film.querySelector('video');
             var isNextGen = t[0] === 'nextgenThailand';
-            if (t[0] === 'inspection' || isNextGen) {
+            var isRiceJourney = t[0] === 'riceJourney';
+            if (t[0] === 'inspection' || isNextGen || isRiceJourney) {
               var subtitles = document.createElement('track');
               subtitles.kind = 'captions';
               subtitles.label = 'ไทย';
@@ -134,9 +137,10 @@
               subtitles.src = videoPath.replace('.mp4', '.vtt');
               player.appendChild(subtitles);
               var requestLink = document.createElement('a');
-              requestLink.href = isNextGen ? '/nextgen77/' : '/inspection.html';
+              requestLink.href = isRiceJourney ? '/ricetrade/index.html?product=milled' : isNextGen ? '/nextgen77/' : '/inspection.html';
               requestLink.style.cssText = 'display:block;padding:12px 16px;color:#d6f59e;text-align:center;font-weight:600';
-              if (isNextGen) caption(requestLink,'pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →');
+              if (isRiceJourney) caption(requestLink,'pv_rice_journey_link','เปิดพอร์ทัลผู้ส่งออกข้าวและพืชไร่ →','Open the rice and field crop exporter portal →');
+              else if (isNextGen) caption(requestLink,'pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →');
               else caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
               film.appendChild(requestLink);
             }
