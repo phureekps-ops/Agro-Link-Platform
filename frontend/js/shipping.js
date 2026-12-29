@@ -35,7 +35,8 @@
   }
   function board(rows) {
     const groups = ['ทั้งหมด','รอเสนอราคา','เสนอแล้ว','ลูกค้าเลือกแล้ว','ประวัติ'];
-    const group = r => r.quote === 'chosen' ? 3 :
+    const ended = {CLOSED:'ปิดงานแล้ว',CANCELLED:'ยกเลิกงานแล้ว'};
+    const group = r => r.quote === 'chosen' ? (ended[r.job] ? 4 : 3) :
       r.asking && !r.declined_at && (!r.quote || r.quote === 'withdrawn') ? 1 :
       r.quote === 'active' ? 2 : 4;
     const grid = el('div', '', 'grid'), box = el('section'), head = el('div','','line');
@@ -52,14 +53,14 @@
       for (const r of rows) {
         const k = group(r);
         if ((selected && k !== selected) || ![r.no,r.origin,r.destination,r.lane].join(' ').toLowerCase().includes(q)) continue;
-        const dest = k === 3 ? 'work/' + encodeURIComponent(r.shipment_id) : 'rfq/' + encodeURIComponent(r.rfq_id);
+        const dest = r.quote === 'chosen' ? 'work/' + encodeURIComponent(r.shipment_id) : 'rfq/' + encodeURIComponent(r.rfq_id);
         const a = link('',dest,'row'), info = el('div',r.origin + ' → ' + r.destination);
         const deadline = new Date(r.expires_at).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'});
         info.append(el('small',[r.no,r.lane,r.asking ? 'ปิดรับ '+deadline : 'ปิดรับแล้ว'].filter(Boolean).join(' · ')));
         let tag = groups[k];
         if (k === 2 && r.valid_until && new Date(r.valid_until) < new Date()) tag = 'ราคาหมดอายุ';
         if (k === 3) tag = 'จัดการงานและตู้สินค้า';
-        if (k === 4) tag = r.declined_at ? 'ปฏิเสธแล้ว' : r.quote === 'lost' ? 'ไม่ได้รับเลือก' : 'ดูรายละเอียด';
+        if (k === 4) tag = ended[r.job] || (r.declined_at ? 'ปฏิเสธแล้ว' : r.quote === 'lost' ? 'ไม่ได้รับเลือก' : 'ดูรายละเอียด');
         a.append(info,el('span',tag+' →'));
         list.append(a);
       }
