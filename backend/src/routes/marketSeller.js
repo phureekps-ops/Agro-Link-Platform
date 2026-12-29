@@ -19,6 +19,7 @@ const U = require('../lib/marketUnit');
 const J = require('../lib/marketJob');
 const F = require('../lib/marketFuel');
 const MP = require('../lib/marketPrice');
+const FI = require('../lib/foodInfo');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -27,6 +28,7 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *   GET  /me                              ร้าน สาขา หมวดที่ใช้ได้ สิทธิ์ และราคาที่รออนุมัติ
  *   POST /branches · PUT /branches/:id    สาขา · GET/POST /team · PUT /team/:id · POST /team/:id/deactivate
  *   GET/POST /products · GET/PUT /products/:id · POST /products/:id/status|photo|prices · PUT /products/:id/branches
+ *   PUT  /products/:id/food { ingredients, contains, may_contain, none, storage }   ส่วนประกอบและสารก่อภูมิแพ้ (lib/foodInfo.js)
  *   GET  /lots · POST /lots/receive · POST /lots/:id/adjust|damage|hold|release · GET /lots/:id/moves
  *   GET  /prices/pending · POST /prices/:id/approve|reject|cancel · POST /price-check
  *   GET  /import/template.xlsx · POST /import { category_code, file_base64, dry_run } · GET /log · GET /buyers?q=
@@ -286,7 +288,7 @@ async function detail(c, me, x, id) {
   const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
   const { org_id: _o, created_by: _c, ...out } = p;
   return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), volume_m3: p.volume_m3 === null ? null : Number(p.volume_m3), length_m: p.length_m === null ? null : Number(p.length_m), weigh_tol: Number(p.weigh_tol), temp_min_c: p.temp_min_c === null ? null : Number(p.temp_min_c), temp_max_c: p.temp_max_c === null ? null : Number(p.temp_max_c), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
-    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank };
+    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank, food: await FI.seller(c, p.product_id) };
 }
 router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
 router.post('/products', write(async (c, me, x, req, b) => {
@@ -305,6 +307,9 @@ router.put('/products/:id', write(async (c, me, x, req, b) => {
     [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, p.lo, p.hi, p.m3, p.len, p.basis, p.tol, p.model, p.service, p.warranty, p.fuel_type, p.net_kg]).catch(dupSku);
   await M.log(c, { org: me, subject: 'product', id: old.product_id, action: 'updated', detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, old.product_id);
 }));
+router.put('/products/:id/food', write(async (c, me, x, req, b) => {
+  const p = await productOf(c, me, x, req.params.id, { lock: true, edit: true }); if (p.status === 'archived') fail(409, 'product_archived'); await FI.save(c, me, p, b, x.actor); return detail(c, me, x, p.product_id);
+}));
 router.post('/products/:id/photo', write(async (c, me, x, req, b) => {
   const p = await productOf(c, me, x, req.params.id, { lock: true, edit: true });
   let url; try { url = await media.acceptImage(c, b.photo, { ownerOrgId: me, source: 'market.product', req }); } catch (e) { if (e.expose) fail(400, e.expose.error); throw e; }
@@ -315,7 +320,7 @@ router.post('/products/:id/status', write(async (c, me, x, req, b) => {
   needOwner(req); const p = await productOf(c, me, x, req.params.id, { lock: true }); const to = str(b.status);
   if (!({ draft: ['active', 'archived'], active: ['paused', 'archived'], paused: ['active', 'archived'], archived: ['paused'] })[p.status].includes(to)) fail(409, 'status_not_allowed', { status: p.status });
   if (to === 'active') {
-    const miss = await M.missingDocs(c, me, p.required_docs); if (miss.length) fail(422, 'docs_missing', { docs: miss, doc_names: miss.map((d) => M.DOC_TH[d]) });
+    const miss = await M.missingDocs(c, me, p.required_docs); if (miss.length) fail(422, 'docs_missing', { docs: miss, doc_names: miss.map((d) => M.DOC_TH[d]) }); await FI.beforeSell(c, p.product_id);
     const now = await schemaNow(c, p.category_code); const { errors } = M.checkSpec(now.fields, p.spec); if (errors.length) fail(422, 'form_changed', { errors, revision: now.revision });
     if (!(await c.query('SELECT 1 FROM market.product_branch WHERE product_id = $1 AND selling', [p.product_id])).rowCount) fail(422, 'no_branch');
     await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_quota:' || $1::text))`, [me]); await SP.assertProductQuota(c, me, 1);

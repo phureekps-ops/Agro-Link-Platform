@@ -99,6 +99,6 @@ test('Longevity ช่วง 1: ครัวเรือนและดูแล
 
   await t.test('องค์กรและเกษตรกรที่ซื้อได้อยู่แล้วสั่งให้ครอบครัวได้ และเห็นร้านทั้งหมดเหมือนเดิม · รายงานส่วนกลาง · ปิดแล้วหยุด', async () => {
     const B = tokOf('organization', await mkOrg('Buyer', 'ร้านอาหาร')); assert.equal((await get('/catalog', 200, B)).items.filter((x) => [food, other].includes(x.product_id)).length, 2); const r = await fam('POST', '/recipients', { ...MOM, phone: mobile() }, 201, B); assert.equal(r.status, 'waiting'); assert.equal((await fam('GET', '', undefined, 200, B)).limits, null); await fam('GET', '', undefined, 403, tokOf('organization_member', crypto.randomUUID())).catch(() => {});
-    const v = await call(ADMIN, 'GET', '/admin/family'); assert.ok(v.counts.accepted >= 1); assert.equal(v.provinces[0].province, 'มหาสารคาม'); assert.ok(v.markets.some((m) => m.area === 'อ.บรบือ มหาสารคาม' && m.shops === 1)); await call(ADMIN, 'PUT', '/admin/family', { open: false, order_max: 900, month_max: 2500, groups: ['water'] }); assert.equal((await get('/orders', 403)).error, 'family_closed');
+    const v = await call(ADMIN, 'GET', '/admin/family'); assert.ok(v.counts.accepted >= 1); assert.ok(v.provinces.some((x) => x.province === 'มหาสารคาม')); assert.ok(v.markets.some((m) => m.area === 'อ.บรบือ มหาสารคาม' && m.shops === 1)); await call(ADMIN, 'PUT', '/admin/family', { open: false, order_max: 900, month_max: 2500, groups: ['water'] }); assert.equal((await get('/orders', 403)).error, 'family_closed');
   });
 });

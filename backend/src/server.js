@@ -594,6 +594,7 @@ require('./lib/marketRound').start();
 require('./lib/marketTail').start();
 require('./lib/marketPlan').start();
 require('./lib/family').start();
+require('./lib/marketTruck').start();
 require('./lib/marketRfq').start();
 require('./lib/marketSourcing').start();
 require('./lib/ceoDispatch').start();

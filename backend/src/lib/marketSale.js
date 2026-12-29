@@ -35,6 +35,7 @@ const jobs = () => require('./marketJob'); // eslint-disable-line global-require
 const deals = () => require('./marketDeal'); // eslint-disable-line global-require
 const fuels = () => require('./marketFuel'); // eslint-disable-line global-require
 const family = () => require('./family'); // eslint-disable-line global-require
+const trucks = () => require('./marketTruck'); // eslint-disable-line global-require
 const buyerActor = (b) => `buyer:${b.type}:${b.id}`;
 
 // ------------------------------------------------------------------ ใบเสนอราคา
@@ -66,6 +67,7 @@ async function quote(c, buyer, b, { plan = null } = {}) {
     if (why.length) problems.push({ ...l, name: r.name, unit: r.unit, available: r.available, min_qty: r.min_qty, step_qty: r.step_qty, max_qty: r.max_qty, why }); else { rows.push({ ...r, ...l, unit: r.unit, fuel_type: r.fuel_type, price: cut }); orgs.set(l.branch_id, r); }
     /* eslint-enable no-await-in-loop */
   }
+  if (recipient) for (const w of (await family().dietCheck(c, recipient.recipient_id, rows.map((r) => r.product_id))).filter((x) => x.state === 'no')) problems.push({ ...lines.find((l) => l.product_id === w.product_id), name: w.name, why: ['diet'], tags: w.hits }); // มีของที่ผู้รับแพ้หรือไม่กิน
   if (problems.length) fail(409, 'lines_unavailable', { problems });
   const modes = {}; for (const id of orgs.keys()) { const m = str(b.modes && b.modes[id]) || 'pickup'; if (!OD.MODES.includes(m) || (home && m === 'buyer_arranges') || (recipient && m !== 'seller_delivers')) bad('modes'); if (m !== 'pickup' && rows.some((r) => r.fuel_type && r.branch_id === id)) fail(409, 'fuel_pickup_only', { branch_id: id }); modes[id] = m; }
   const slots = {}; if (!t) for (const id of orgs.keys()) { const v = b.slots && b.slots[id]; if (v && str(v.slot_id)) { const x = await plans().slotFor(c, id, v, { plan: Boolean(plan) }); slots[id] = { slot_id: x.slot_id, date: x.date }; } } // eslint-disable-line no-await-in-loop
@@ -100,7 +102,7 @@ async function quoteView(c, buyer, id) {
     }
     g.lines.push({ product_id: l.product_id, name: l.name, unit: l.unit, photo_url: l.photo_url, qty: l.qty, unit_price: l.unit_price, amount: l.amount, install: l.service ? { fee: l.service.fee, amount: cents(l.service.fee * l.qty), incl: l.service.incl } : null }); if (l.service) g.install = cents(g.install + l.service.fee * l.qty); if (l.price_until && (!g.fuel_until || l.price_until < g.fuel_until)) g.fuel_until = l.price_until; g.goods = Math.round((g.goods + l.amount) * 100) / 100; if (l.tank_name) { const k = Math.round(l.qty * l.tank_per_unit); g.tanks += k; g.tank_deposit = Math.round((g.tank_deposit + k * l.tank_rate) * 100) / 100; }
   }
-  return { quote_id: q.quote_id, expires_at: q.expires_at, expired: !q.used_at && q.expires_at <= new Date(), used: Boolean(q.used_at), tail: t && { ...t, place: { name: t.place.name, address: t.place.address, province: t.place.province } }, deliver_to: q.deliver_to, groups, goods: Math.round(groups.reduce((a, g) => a + g.goods, 0) * 100) / 100, shipping: Math.round(groups.reduce((a, g) => a + (g.ship ? g.ship.total : 0), 0) * 100) / 100, install: cents(groups.reduce((a, g) => a + g.install, 0)), confirm_hours: st.confirm_hours, ...(q.recipient_id || buyer.type === 'member' ? await family().check(c, buyer, q.recipient_id, cents(groups.reduce((a, g) => a + g.goods + (g.ship ? g.ship.total : 0), 0))) : {}) };
+  return { quote_id: q.quote_id, expires_at: q.expires_at, expired: !q.used_at && q.expires_at <= new Date(), used: Boolean(q.used_at), tail: t && { ...t, place: { name: t.place.name, address: t.place.address, province: t.place.province } }, deliver_to: q.deliver_to, groups, goods: Math.round(groups.reduce((a, g) => a + g.goods, 0) * 100) / 100, shipping: Math.round(groups.reduce((a, g) => a + (g.ship ? g.ship.total : 0), 0) * 100) / 100, install: cents(groups.reduce((a, g) => a + g.install, 0)), confirm_hours: st.confirm_hours, ...(q.recipient_id || buyer.type === 'member' ? await family().check(c, buyer, q.recipient_id, cents(groups.reduce((a, g) => a + g.goods + (g.ship ? g.ship.total : 0), 0))) : {}), ...(q.recipient_id ? { diet: await family().dietCheck(c, q.recipient_id, lines.map((l) => l.product_id)) } : {}) };
 }
 /** ค่ารถโดยประมาณ (รถกระบะ) — ร้านเป็นผู้แจ้งค่าส่งจริง */
 async function freight(c, from, to) {
@@ -145,7 +147,7 @@ async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
   const shut = lines.find((l) => l.why.includes('no_permit')); if (shut) fuels().deny(shut); const stop = lines.filter((l) => l.why.some((w) => w !== 'out_of_stock' && w !== 'no_price' && !(t && w === 'not_sold_here') && !(rfq && w === 'not_sold_here'))); if (stop.length) fail(409, 'lines_unavailable', { problems: stop.map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, name: l.name, why: ['unavailable'] })) });
   if ((await c.query(`SELECT count(*)::int AS n FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND status IN ('placed', 'priced')`, [buyer.type, buyer.id])).rows[0].n >= 30) fail(409, 'too_many_waiting', { limit: 30 });
   const note = text(b.note, 'note', 0, 300); const actor = buyerActor(buyer); const need = []; const made = [];
-  const recipient = q.recipient_id || buyer.type === 'member' ? await family().gate(c, buyer, q.recipient_id, cents(lines.reduce((a, l) => a + Number(l.amount), 0) + Object.values(q.ship || {}).reduce((a, x) => a + Number((x && x.total) || 0), 0) + (plan ? Number(plan.shipping_fee || 0) : 0)), { budgetOk: b.budget_ok === true }) : null;
+  const recipient = q.recipient_id || buyer.type === 'member' ? await family().gate(c, buyer, q.recipient_id, cents(lines.reduce((a, l) => a + Number(l.amount), 0) + Object.values(q.ship || {}).reduce((a, x) => a + Number((x && x.total) || 0), 0) + (plan ? Number(plan.shipping_fee || 0) : 0)), { budgetOk: b.budget_ok === true }) : null; if (recipient) await family().dietGate(c, recipient.recipient_id, lines.map((l) => l.product_id), plan ? plan.diet_ok : b.diet_ok);
   for (const br of [...new Set(lines.map((l) => l.branch_id))]) {
     /* eslint-disable no-await-in-loop */
     const mine = lines.filter((l) => l.branch_id === br); const mode = q.modes[br]; const fuel = mine.some((l) => l.fuel_type); const until = mine.reduce((a, l) => (l.price_until && (!a || l.price_until < a) ? l.price_until : a), null); const v = q.slots && q.slots[br] ? await plans().slotFor(c, br, q.slots[br], { lock: true, plan: Boolean(plan) }) : null;
@@ -245,10 +247,10 @@ async function gate(c, s) {
   if ((await c.query(`SELECT 1 FROM market.sale_change WHERE sale_id = $1 AND status IN ('open', 'escalated')`, [s.sale_id])).rowCount) fail(409, 'change_open', { sale_no: s.sale_no });
 }
 const roundOf = async (c, s) => (await c.query(`SELECT r.round_id, r.round_no, r.name, r.window_from, l.load_id, l.seq, COALESCE(l.status, 'plan') AS status, g.ready_at FROM market.ship_sale g JOIN market.ship_round r USING (round_id) LEFT JOIN market.ship_load l ON l.load_id = g.load_id WHERE g.sale_id = $1 AND g.active`, [s.sale_id])).rows[0] || null;
-async function send(c, s, b, actor) {
+async function send(c, s, b, actor, { truck = false } = {}) {
   const rid = requestId(b); if (rid) { const d = (await c.query('SELECT delivery_id FROM market.delivery WHERE sale_id = $1 AND request_id = $2', [s.sale_id, rid])).rows[0]; if (d) return d.delivery_id; }
   const proof = s.fuel ? await fuels().proofOf(c, s, b) : null; if (proof && proof.done) return proof.done; // หลักฐานเดิมส่งซ้ำ ไม่เพิ่มยอด
-  await gate(c, s); const rd = await roundOf(c, s); if (rd) fail(409, 'in_round', { round_no: rd.round_no });
+  await gate(c, s); const rd = await roundOf(c, s); if (rd) fail(409, 'in_round', { round_no: rd.round_no }); if (!truck) await trucks().free(c, s, { market: false }); // ของขึ้นรถที่เรียกไว้แล้ว บันทึกส่งเองซ้ำไม่ได้
   const all = await linesOf(c, s); const want = (Array.isArray(b.lines) ? b.lines : []).map((x) => ({ line: all.find((l) => l.line_id === str(x && x.line_id)) || bad('lines'), qty: num(x.qty, 'qty', { above: true }) })); if (!want.length || new Set(want.map((w) => w.line.line_id)).size !== want.length) bad('lines');
   // คิดตามน้ำหนัก: จำนวนที่ส่งมาจากใบชั่งต้นทาง ส่วนที่เกินยอดสั่งไปอยู่ที่ใบชั่ง
   const heavy = new Map((await loads().linesOf(c, s)).filter((l) => l.weigh_basis).map((l) => [l.line_id, l])); const papers = Array.isArray(b.weigh) ? b.weigh.map((x) => ({ ...x, point: 'origin' })) : [];

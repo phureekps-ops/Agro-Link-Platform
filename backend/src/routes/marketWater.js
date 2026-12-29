@@ -8,6 +8,7 @@ const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const P = require('../lib/marketPlan');
 const TK = require('../lib/marketTank');
+const TR = require('../lib/marketTruck');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -15,6 +16,7 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *   ช่วงเวลา  GET /slots · POST /slots { branch_id, time_from, time_to, days, cutoff_hours, capacity } · PUT /slots/:id · POST /days-off { branch_id, date, reason | open: true }
  *   ส่งประจำ  GET /plans · /plans/:id · POST /plans/:id/accept { shipping_fee } | pause | resume | end { reason }
  *   งานส่ง    GET /runs?date=&branch= · POST /runs/send { sale_ids, vehicle, driver, driver_phone } · /orders/:id/reslot { slot_id, date, reason }
+ *   รถคันเดียวหลายบ้าน (lib/marketTruck.js)  GET /runs/truck?branch= · POST /runs/truck/quote { sale_ids, kg, district_code, kind, pickup_at, cold, help_load } · POST /runs/truck/book { quote_id, wheel_class, sale_ids, kg, payment_method, accept_terms }
  *   ถัง      GET /tanks · /tanks/:id · POST /tanks/:id/back { qty, bad, note, request_id } · /tanks/:id/claims { kind: lost } · /tanks/claims/:k/answer { ok_qty, answer }
  *   เจ้าของร้าน: GET/POST /tank-types · PUT /tank-types/:id · PUT /products/:id/tank · POST /tanks/open (ยอดยกมา) · /tanks/:id/refund | got · /tanks/pays/:p/confirm|reject · /orders/:id/tank-got
  *   admin (/admin/market/tanks): GET / · GET /:id · POST /claims/:k/decide { ok_qty, answer } · POST /events/:e/reverse { reason }
@@ -45,6 +47,9 @@ plan('end', (c, p, b, a) => P.end(c, p, 'seller', b, a));
 const branchArg = (v) => { const b = str(v) || null; if (b && !isUuid(b)) bad('branch'); return b; };
 router.get('/runs', read((c, me, x, req) => P.runs(c, me, x, { date: str(req.query.date) || S.today(), branch: branchArg(req.query.branch) })));
 router.post('/runs/send', write(async (c, me, x, req, b) => ({ sent: await P.sendMany(c, me, x, b) })));
+router.get('/runs/truck', read(async (c, me, x, req) => TR.options(c, await branchOf(c, me, x, req.query.branch))));
+router.post('/runs/truck/quote', write((c, me, x, req, b) => TR.quote(c, me, x, b)));
+router.post('/runs/truck/book', write((c, me, x, req, b) => TR.book(c, me, x, b), 201));
 const saleOf = async (c, me, x, id) => (isUuid(id) ? (await c.query('SELECT * FROM market.sale WHERE sale_id = $1 AND seller_org_id = $2 AND ($3::uuid[] IS NULL OR branch_id = ANY($3::uuid[])) FOR UPDATE', [id, me, x.branches])).rows[0] : null) || fail(404, 'order_not_found');
 const saleView = async (c, s, x) => { const v = await S.view(c, s, 'seller'); if (x.branches) { delete v.fee; v.lines.forEach((l) => { delete l.fee_percent; }); } return v; };
 router.post('/orders/:id/reslot', write(async (c, me, x, req, b) => { const s = await saleOf(c, me, x, req.params.id); await P.reslot(c, s, b, x.actor); return saleView(c, s, x); }));

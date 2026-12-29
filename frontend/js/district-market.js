@@ -13,7 +13,7 @@ const back={buyer:['สมาชิกทั่วไป','consumer.html?as='+ro
 $('back').textContent=back[0];$('back').href=back[1];
 const status={new:'ยังไม่ได้ตั้งตลาด',recruiting:'กำลังรับสมัคร',live:'เปิดตลาดแล้ว',paused:'พักตลาด',pending:'รอ CEO ตรวจสอบ',approved:'เข้าร่วมแล้ว',declined:'ไม่อนุมัติ / พักสิทธิ์',withdrawn:'ถอนตัวแล้ว'};
 const vehicle={motorcycle:'มอเตอร์ไซค์',car:'รถเก๋ง',suv:'SUV',pickup:'รถกระบะ','6w':'6 ล้อ','10w':'10 ล้อ',trailer:'รถพ่วง'};
-const categories={fresh_vegetable:'ผักสด',fresh_fruit:'ผลไม้',fresh_seafood:'อาหารทะเล',fresh_chicken:'ไก่สด',fresh_pork:'เนื้อหมู'};
+const categories={fresh_vegetable:'ผักสด',fresh_fruit:'ผลไม้',fresh_seafood:'อาหารทะเล',fresh_chicken:'ไก่สด',fresh_pork:'เนื้อหมู',fresh_fish:'ปลาน้ำจืด',food_egg:'ไข่',food_rice:'ข้าวและธัญพืช',food_dairy:'นมและผลิตภัณฑ์นม',food_ready:'อาหารปรุงสำเร็จ'};
 const p=$('province'),d=$('district'),root=$('content');
 let territories=[],offset=0,q='',category='',epoch=0;
 function node(parent,tag,text='',cls=''){
@@ -157,18 +157,46 @@ function manage(data){
     }
   }
 }
+// ภาพรวมการซื้อของครัวเรือนในเขต (GET /district-market/homes) ยอดรวมเท่านั้น
+let homes=null;
+async function homeSummary(){
+  const t=territory();
+  if(!t)return null;
+  if(homes?.t!==t)homes={t,data:await request(api+'/homes?province='+encodeURIComponent(t))};
+  return homes.data;
+}
+function summary(h){
+  if(!h?.ready)return;
+  const n=x=>Number(x).toLocaleString('th-TH',{maximumFractionDigits:0});
+  const box=div(root);node(box,'h2','ครัวเรือนที่สั่งอาหารในเขตของคุณ · '+p.selectedOptions[0].text);
+  if(!h.open)note(box,'AgroLink ยังไม่เปิดให้ครัวเรือนสั่งด้วยเบอร์โทร ตัวเลขจะเริ่มนับเมื่อเปิดแล้ว');
+  const a=h.now,b=h.before;
+  const grid=div(box,'grid');
+  for(const [t,v,o] of [['คำสั่งซื้อเดือนนี้',n(a.orders)+' ใบ',n(b.orders)+' ใบ'],['ครัวเรือนที่สั่ง',n(a.homes)+' ราย',n(b.homes)+' ราย'],['จ่ายเงินแล้ว',n(a.paid_homes)+' ราย',n(b.paid_homes)+' ราย'],['ยอดซื้อรวมค่าส่ง',n(a.total)+' บาท',n(b.total)+' บาท'],
+    ['ค่าส่งเฉลี่ยต่อใบ',a.orders?n(a.ship/a.orders)+' บาท':'—',b.orders?n(b.ship/b.orders)+' บาท':'—'],['ส่งช้ากว่าที่นัด',n(a.late)+' ใบ',n(b.late)+' ใบ']]){
+    const c=node(grid,'article');node(c,'span',t);const big=node(c,'b',v);big.style.cssText='display:block;font-size:22px;';node(c,'span','เดือนก่อน '+o,'note');
+  }
+  note(box,[b.homes?'ซื้อซ้ำจากเดือนก่อน '+n(a.again)+' จาก '+n(b.homes)+' ราย':'',n(h.plans.live)+' รอบส่งประจำที่ใช้อยู่'+(h.plans.stuck?' มีรอบที่สร้างคำสั่งซื้อไม่ได้ '+n(h.plans.stuck)+' แผน':''),a.dropped?'ยกเลิกหรือร้านไม่รับ '+n(a.dropped)+' ใบ':''].filter(Boolean).join(' · '));
+  for(const s of h.shops){const r=div(box,'row');node(r,'b',s.name);note(r,n(s.orders)+' ใบ · '+n(s.homes)+' ครัวเรือน · '+n(s.total)+' บาท'+(s.late?' · ส่งช้า '+n(s.late)+' ใบ':''));}
+  note(box,(h.alone?'':'จังหวัดนี้มี CEO หลายราย นับเฉพาะคำสั่งซื้อที่ผูกกับเขตของคุณ · ')+'แสดงยอดรวมเท่านั้น ไม่มีข้อมูลรายคน');
+}
 async function load(){
   const t=++epoch;
   root.replaceChildren();$('message').textContent='';menu();
-  if(!d.value){note(div(root),'เลือกจังหวัดและอำเภอเพื่อดูข้อมูลตลาด');return}
+  if(!d.value){
+    note(div(root),'เลือกจังหวัดและอำเภอเพื่อดูข้อมูลตลาด');
+    if(mode==='ceo')try{const h=await homeSummary();if(t===epoch)summary(h)}catch(e){if(t===epoch)error(e)}
+    return;
+  }
   history.replaceState(null,'',url(mode,params.get('network')));
   $('message').textContent='กำลังโหลด…';
   try{
     const query=new URLSearchParams({district:d.value,q,category,offset});
     if(mode==='ceo'){
       const data=await request(api+'/manage?district='+d.value+'&province='+encodeURIComponent(territory()));
+      const h=await homeSummary().catch(()=>null);
       if(t!==epoch)return;
-      manage(data);
+      manage(data);summary(h);
     }else{
       const [data,mine]=await Promise.all([request(api+'?'+query,null,false),mode!=='buyer'&&token?request(api+'/mine?district='+d.value+'&kind='+mode):null]);
       if(t!==epoch)return;

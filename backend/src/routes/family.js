@@ -11,13 +11,15 @@ const { db } = require('./marketBuyer');
 /**
  * ดูแลคนที่บ้าน (AgroLink Longevity ช่วง 1 · lib/family.js)
  *   ผู้ซื้อ · mount ที่ /family   GET / · POST /recipients · PUT|DELETE /recipients/:id · POST /recipients/:id/ask ส่งรหัสให้ผู้รับ · POST /recipients/:id/code { code } · GET /recipients/:id/orders
- *   ผู้รับ · ไม่ต้องเข้าสู่ระบบ     GET /family/link/:token · POST /family/link/:token { answer: accept | decline | stop }
+ *                              POST /recipients/:id/diet { tags, agree } อาหารที่แพ้หรือไม่กิน (เพิ่ม = ส่งรหัสให้ผู้รับก่อน) · POST /recipients/:id/diet/code { tags, code }
+ *   ผู้รับ · ไม่ต้องเข้าสู่ระบบ     GET /family/link/:token · POST /family/link/:token { answer: accept | decline | stop } · POST /family/link/:token/diet { tags, agree }
  *   ส่วนกลาง · mount ที่ /admin/family   GET / · PUT / { open, order_max, month_max, groups, sms_recipient }
  */
 const router = express.Router();
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.get('/link/:token', wrap((req) => withServiceRole((c) => F.publicView(c, req.params.token))));
 router.post('/link/:token', wrap((req) => withServiceRole((c) => txn(c, () => F.publicAnswer(c, req.params.token, String((req.body || {}).answer || ''))))));
+router.post('/link/:token/diet', wrap((req) => withServiceRole((c) => txn(c, () => F.publicDiet(c, req.params.token, req.body || {})))));
 
 router.use(requireAuth);
 /** ใช้ตัวตรวจผู้ซื้อเดียวกับตลาด (เกษตรกร องค์กรที่ยืนยันแล้ว หรือสมาชิกที่ยืนยันเบอร์) */
@@ -28,13 +30,17 @@ router.get('/recipients/:id/orders', wrap((req) => as(req, (c, me) => F.history(
 router.post('/recipients', write((c, me, id, b) => F.add(c, me, b), 201));
 router.put('/recipients/:id', write(F.edit));
 router.delete('/recipients/:id', write((c, me, id) => F.remove(c, me, id)));
-router.post('/recipients/:id/ask', wrap(async (req) => {
-  const { after, ...out } = await as(req, (c, me) => F.askConsent(c, me, req.params.id), true);
+/** บันทึกในธุรกรรมก่อน แล้วจึงส่ง SMS */
+const withSms = (fn) => wrap(async (req) => {
+  const { after, ...out } = await as(req, (c, me) => fn(c, me, req.params.id, req.body || {}), true); if (!after) return out;
   try { await sms.send(after.phone, after.body); } catch (e) {
     console.error('[family-sms]', e.message); await withServiceRole((c) => c.query('UPDATE family.sms SET failed = $2, sent_at = NULL WHERE sms_id = $1', [after.sms_id, String(e.message).slice(0, 200)])); fail(502, 'sms_send_failed');
   }
   return out;
-}));
+});
+router.post('/recipients/:id/ask', withSms((c, me, id) => F.askConsent(c, me, id)));
+router.post('/recipients/:id/diet', withSms(F.setDiet));
+router.post('/recipients/:id/diet/code', wrap(async (req) => { const r = await as(req, async (c, me) => { const x = await F.useDietCode(c, me, req.params.id, req.body || {}); await logAccess(c, 'write', 'family.diet', null); return x; }, true); if (r.wrong) fail(400, 'wrong_code', { left: r.left }); return r; }));
 router.post('/recipients/:id/code', wrap(async (req) => { const r = await as(req, (c, me) => F.useCode(c, me, req.params.id, (req.body || {}).code), true); if (r.wrong) fail(400, 'wrong_code', { left: r.left }); return r; }));
 
 const admin = express.Router();

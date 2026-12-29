@@ -82,7 +82,7 @@ async function addSales(c, me, x, id, b) {
   if (r.owner_org_id !== me && !(await c.query(`SELECT 1 FROM market.ship_group_member WHERE group_id = $1 AND org_id = $2 AND status = 'active'`, [r.group_id, me])).rowCount) fail(403, 'not_in_group');
   for (const sid of ids.sort()) {
     /* eslint-disable no-await-in-loop */
-    const s = await mySale(c, me, x, sid); await S.gate(c, s); if (s.mode !== 'seller_delivers') fail(409, 'wrong_mode', { mode: s.mode }); if (await S.roundOf(c, s)) fail(409, 'in_round', { sale_no: s.sale_no }); if (!(await S.linesOf(c, s)).some((l) => l.left > 0)) fail(409, 'nothing_left');
+    const s = await mySale(c, me, x, sid); await S.gate(c, s); if (s.mode !== 'seller_delivers') fail(409, 'wrong_mode', { mode: s.mode }); if (await S.roundOf(c, s)) fail(409, 'in_round', { sale_no: s.sale_no }); await require('./marketTruck').free(c, s, { market: false }); if (!(await S.linesOf(c, s)).some((l) => l.left > 0)) fail(409, 'nothing_left');
     if ((await c.query(`SELECT 1 FROM procurement.transport_job WHERE source_type = 'market' AND source_ref LIKE $1 || ':%' AND status IN ('open', 'assigned')`, [sid])).rowCount) fail(409, 'transport_job_exists', { sale_no: s.sale_no });
     await c.query(`INSERT INTO market.ship_sale (round_id, sale_id, org_id, added_by) VALUES ($1, $2, $3, $4) ON CONFLICT (round_id, sale_id) DO UPDATE SET active = true, load_id = NULL, ready_at = NULL, ready_by = NULL, boxes = NULL, kg = NULL, packed = NULL, added_by = EXCLUDED.added_by, added_at = now()`, [id, sid, me, x.actor]); await S.say(c, s, 'round_in', x.actor, { reason: r.name });
     /* eslint-enable no-await-in-loop */
@@ -222,8 +222,8 @@ async function sync(c, jobId) {
   const l = (await c.query('SELECT to_regclass($1) IS NOT NULL AS ok', ['market.ship_load'])).rows[0].ok ? (await c.query('SELECT * FROM market.ship_load WHERE job_id = $1 FOR UPDATE', [jobId])).rows[0] : null; if (!l) return;
   await c.query('SAVEPOINT ship'); try { await syncLoad(c, l, (await c.query('SELECT * FROM procurement.transport_job WHERE job_id = $1', [jobId])).rows[0]); await c.query('RELEASE SAVEPOINT ship'); } catch (e) { await c.query('ROLLBACK TO SAVEPOINT ship'); console.error('[market-round] sync failed', l.load_id, e.message); await c.query('UPDATE market.ship_load SET sync_error = $2, updated_at = now() WHERE load_id = $1', [l.load_id, String((e.body && e.body.error) || e.message).slice(0, 300)]); }
 }
-/** hook ของ routes/transportJobs.js — เฉพาะงานที่มาจากรอบส่ง */
-const hook = async (c, j) => { if (j && j.source_type === 'market' && String(j.source_ref).startsWith('load:')) await sync(c, j.job_id); };
+/** hook ของ routes/transportJobs.js — งานที่มาจากรอบส่ง และรถคันเดียวส่งหลายบ้าน (lib/marketTruck.js) */
+const hook = async (c, j) => { if (j && j.source_type === 'market' && String(j.source_ref).startsWith('load:')) await sync(c, j.job_id); else if (j && j.source_type === 'local') await require('./marketTruck').hook(c, j); }; // eslint-disable-line global-require
 const RISK_SQL = `CASE WHEN l.sync_error IS NOT NULL THEN 'sync' WHEN l.status = 'plan' AND l.slot_from < now() + make_interval(hours => t.risk_hours) AND EXISTS (SELECT 1 FROM market.ship_sale g WHERE g.load_id = l.load_id AND g.active) THEN 'no_truck' WHEN l.status <> 'called' THEN NULL
    WHEN j.status IN ('open', 'assigned') AND now() > l.slot_from + make_interval(mins => t.late_minutes) AND NOT EXISTS (SELECT 1 FROM logistics.work_stop w WHERE w.job_id = j.job_id AND w.seq = 1 AND w.status <> 'pending') THEN 'late' WHEN l.slot_from > now() + make_interval(hours => t.risk_hours) THEN NULL
    WHEN j.status = 'open' THEN 'no_carrier' WHEN j.status = 'assigned' AND (j.carrier_vehicle_id IS NULL OR j.driver_id IS NULL) THEN 'no_driver' WHEN j.status = 'assigned' AND j.driver_opened_at IS NULL THEN 'driver_silent' END`;

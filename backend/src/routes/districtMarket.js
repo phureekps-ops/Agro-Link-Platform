@@ -109,6 +109,11 @@ router.post('/leave',own(async(c,id,req)=>{
   await logAccess(c,'write','provincial.district_participant',key);
   return {ok:true};
 }));
+// ภาพรวมการซื้อของครัวเรือนในเขต (lib/family.js) มีแต่ยอดรวม ไม่มีข้อมูลรายคน
+router.get('/homes',requireOrganizationOrStaff,AC.route(req=>AC.db(req,async c=>{
+  const {t}=await AC.scope(c,req);
+  return require('../lib/family').ceo(c,t);
+})));
 router.use('/manage',requireOrganizationOrStaff);
 const manage=fn=>AC.route(req=>AC.db(req,c=>txn(c,async()=>{
   const {t,org}=await AC.scope(c,req,'dock_manage');

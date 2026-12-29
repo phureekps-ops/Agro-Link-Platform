@@ -20,6 +20,7 @@
   (function () {
     const KEYS = ["buyer", "coop", "farmer", "inputsupplier", "ricetrade", "communityenterprise", "marketvenue", "machinery", "villagefund", "savingscoop", "fertilizermixing", "dryingyard", "lender", "logistics"];
     const el = document.getElementById("app"); let s = null;
+    const want = new URLSearchParams(location.search).get("as"); if (KEYS.includes(want)) KEYS.unshift(want);   // เปิดจากพอร์ทัลไหน ใช้บัญชีนั้นก่อน
     for (const k of KEYS) { try { const x = JSON.parse(localStorage.getItem(`agrolink_${k}_session`) || "null"); if (x && x.access_token && ["farmer", "organization"].includes(x.subject_type || (k === "farmer" ? "farmer" : "organization"))) { s = x; break; } } catch (e) { /* ข้าม */ } }
     const login = '<div class="panel"><strong>เข้าสู่ระบบก่อนเรียกรถ</strong><p>ใช้บัญชีสมาชิก AgroLink ประเภทใดก็ได้</p><a class="btn btn-primary" href="login.html" style="text-decoration:none; text-align:center; display:block;">เข้าสู่ระบบ</a></div>';
     if (!s) { el.innerHTML = login; return; }

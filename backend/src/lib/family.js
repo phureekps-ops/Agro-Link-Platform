@@ -4,12 +4,14 @@
  *   ผู้รับ (family.recipient)  เจ้าของ = บัญชีผู้ซื้อ · สั่งได้เมื่อผู้รับยินยอมเอง: บอกรหัสจาก SMS กับผู้สั่ง หรือกดในลิงก์ · ผู้รับหยุดเองได้ทุกเมื่อจากลิงก์เดิม
  *   งบต่อเดือน  นับคำสั่งซื้อของเดือนนี้ที่ไม่ถูกยกเลิก รวมค่าส่ง · เกินงบ = ผู้ซื้อต้องยืนยันเอง (budget_ok) รอบประจำรอเหมือนราคาเกินเพดาน
  *   ส่วนแบ่งฝั่งผู้ซื้อ = จังหวัดของผู้รับ (market.sale.buyer_region · buyer_territory_id อ่านโดย lib/provincialShare.js)
- * ระบบไม่เก็บข้อมูลโรคหรืออาหารที่แพ้ในช่วงนี้ · AgroLink ไม่ถือเงิน ผู้ซื้อจ่ายตรงให้ร้านทีละคำสั่งซื้อ
+ * อาหารที่แพ้หรือไม่กิน (family.diet · db/grant_longevity_food_lv2.sql)  เก็บเมื่อผู้รับยินยอมด้วยรหัสอีกชุดหรือกดเองในลิงก์ · ใช้เตือนผู้สั่งเท่านั้น ร้านและ CEO ไม่เห็น · ไม่เก็บชื่อโรค
+ * AgroLink ไม่ถือเงิน ผู้ซื้อจ่ายตรงให้ร้านทีละคำสั่งซื้อ
  */
 const crypto = require('crypto');
 const A = require('./authn');
 const Areas = require('./pickupAreas');
 const M = require('./marketCore');
+const FI = require('./foodInfo');
 const RD = require('./roadDistance');
 const WN = require('./workNotify');
 const sms = require('./sms');
@@ -24,8 +26,9 @@ const baht = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2
 const keyOf = (phone) => A.hmacHex('family-phone', phone);
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
-let there = false; let net = false;
+let there = false; let net = false; let dietThere = false;
 async function ready(c) { if (!there) there = (await c.query(`SELECT to_regclass('family.recipient') IS NOT NULL AS ok`)).rows[0].ok; return there; }
+async function dietReady(c) { if (!dietThere) dietThere = (await c.query(`SELECT to_regclass('family.diet') IS NOT NULL AS ok`)).rows[0].ok; return dietThere; }
 async function setting(c) { return (await ready(c)) ? (await c.query('SELECT open, order_max::float8 AS order_max, month_max::float8 AS month_max, groups, sms_recipient FROM family.setting WHERE id = 1')).rows[0] : null; }
 /** ใช้หน้าดูแลคนที่บ้านได้ไหม */
 async function need(c) { const s = await setting(c); if (!s) fail(503, 'not_ready'); if (!s.open) fail(403, 'family_closed'); return s; }
@@ -58,9 +61,9 @@ const spent = (c, id) => spentOf(c, 's.recipient_id = $1', [id]);
 const districtName = (r) => { const n = (Areas.districts[r.province_code] || {})[r.district_code] || ''; return n && r.province_code !== 'TH-10' && !/^(อ\.|อำเภอ)/.test(n) ? `อ.${n}` : n; };
 const placeName = (r) => `${districtName(r)} ${TH_PROVINCE_NAME[r.province_code] || ''}`.trim();
 async function card(c, r) {
-  const used = await spent(c, r.recipient_id);
+  const used = await spent(c, r.recipient_id); const food = await dietRow(c, r.recipient_id);
   return { recipient_id: r.recipient_id, name: r.name, relation: r.relation, phone: r.phone.replace(/^\+66/, '0'), address: r.address, province_code: r.province_code, district_code: r.district_code, area: placeName(r), lat: r.lat, lng: r.lng, note: r.note, leave_ok: r.leave_ok, status: r.status, answered_at: r.answered_at,
-    month_budget: r.month_budget === null ? null : Number(r.month_budget), used, left: r.month_budget === null ? null : r2(Number(r.month_budget) - used), code_sent: r.status === 'waiting' && Boolean(r.code_until && r.code_until > new Date()) };
+    month_budget: r.month_budget === null ? null : Number(r.month_budget), used, left: r.month_budget === null ? null : r2(Number(r.month_budget) - used), code_sent: r.status === 'waiting' && Boolean(r.code_until && r.code_until > new Date()), diet: food && { tags: food.tags, names: FI.names(food.tags), agreed_at: food.agreed_at }, self: r.answered_how === 'self' };
 }
 function readRecipient(b) {
   const phone = A.normalizePhone(b.phone); if (!phone || !/^\+66[2-9]\d{7,8}$/.test(phone)) bad('phone'); const pv = str(b.province_code); const d = str(b.district_code); if (!TH_PROVINCE_NAME[pv]) bad('province_code'); if (!Areas.valid(pv, d)) bad('district_code'); const pt = RD.cleanPoint(b); if (!pt) bad('lat');
@@ -68,7 +71,7 @@ function readRecipient(b) {
 }
 async function list(c, buyer) {
   const s = await need(c); const rows = (await c.query(`SELECT ${COLS} FROM family.recipient WHERE owner_type = $1 AND owner_id = $2 AND status <> 'removed' ORDER BY created_at`, [buyer.type, buyer.id])).rows; const out = []; for (const r of rows) out.push(await card(c, r)); // eslint-disable-line no-await-in-loop
-  return { buyer: { type: buyer.type, name: buyer.name }, sms_ready: sms.configured(), limits: buyer.type === 'member' ? { order_max: s.order_max, month_max: s.month_max, used: await memberSpent(c, buyer) } : null, recipients: out, max: MAX };
+  return { buyer: { type: buyer.type, name: buyer.name }, sms_ready: sms.configured(), limits: buyer.type === 'member' ? { order_max: s.order_max, month_max: s.month_max, used: await memberSpent(c, buyer) } : null, recipients: out, max: MAX, diet_tags: (await dietReady(c)) ? FI.TAGS : null };
 }
 async function add(c, buyer, b) {
   await need(c); const v = readRecipient(b); await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`family:${buyer.id}`]);
@@ -83,6 +86,7 @@ async function edit(c, buyer, id, b) {
   const r = await own(c, buyer, id, 'FOR UPDATE'); const v = readRecipient(b); const again = v.phone !== r.phone; const plans = (await c.query(`SELECT 1 FROM market.plan WHERE recipient_id = $1 AND status IN ('asked', 'priced', 'active') LIMIT 1`, [r.recipient_id])).rowCount;
   if (plans && v.province_code !== r.province_code) fail(409, 'recipient_has_plan'); const k = Object.keys(v);
   const n = (await c.query(`UPDATE family.recipient SET ${k.map((x, i) => `${x} = $${i + 2}`).join(', ')}, updated_at = now() ${again ? `, status = 'waiting', code_hash = NULL, code_until = NULL, answered_at = NULL, answered_how = NULL, token = '${crypto.randomBytes(12).toString('hex')}'` : ''} WHERE recipient_id = $1 RETURNING *`, [r.recipient_id, ...k.map((x) => v[x])])).rows[0];
+  if (again) await dropDiet(c, r.recipient_id);
   if (plans) await c.query(`UPDATE market.plan SET deliver_to = $2, updated_at = now() WHERE recipient_id = $1 AND status IN ('asked', 'priced', 'active')`, [r.recipient_id, JSON.stringify(place(n))]);
   await log(c, r.recipient_id, 'edited', actorOf(buyer), { phone_changed: again }); return card(c, n);
 }
@@ -90,12 +94,16 @@ async function remove(c, buyer, id) {
   const r = await own(c, buyer, id, 'FOR UPDATE'); if ((await c.query(`SELECT 1 FROM market.plan WHERE recipient_id = $1 AND status IN ('asked', 'priced', 'active') UNION ALL SELECT 1 FROM market.sale WHERE recipient_id = $1 AND status IN ('placed', 'priced', 'confirmed') LIMIT 1`, [r.recipient_id])).rowCount) fail(409, 'recipient_in_use');
   // ลบข้อมูลส่วนตัว เหลือเพียงเลขอ้างอิงของคำสั่งซื้อเก่า
   await c.query(`UPDATE family.recipient SET status = 'removed', name = 'ลบแล้ว', relation = '-', phone = '+66200000000', address = 'ลบแล้ว', note = NULL, lat = 0, lng = 0, code_hash = NULL, code_until = NULL, updated_at = now() WHERE recipient_id = $1`, [r.recipient_id]);
-  await c.query('UPDATE family.sms SET body = NULL, phone = NULL WHERE recipient_id = $1', [r.recipient_id]); await log(c, r.recipient_id, 'removed', actorOf(buyer)); return { ok: true };
+  await dropDiet(c, r.recipient_id); await c.query('UPDATE family.sms SET body = NULL, phone = NULL WHERE recipient_id = $1', [r.recipient_id]); await log(c, r.recipient_id, 'removed', actorOf(buyer)); return { ok: true };
+}
+/** SMS ขอความยินยอมทุกชนิดนับรวมกัน: ต่อเบอร์และต่อผู้สั่งในหนึ่งวัน */
+async function smsQuota(c, buyer, phone) {
+  const n = (await c.query(`SELECT count(*) FILTER (WHERE phone_key = $1)::int AS phone, count(*) FILTER (WHERE recipient_id IN (SELECT recipient_id FROM family.recipient WHERE owner_type = $2 AND owner_id = $3))::int AS mine FROM family.sms WHERE kind = 'consent' AND created_at > now() - interval '1 day'`, [keyOf(phone), buyer.type, buyer.id])).rows[0]; if (n.phone >= DAY_MAX || n.mine >= DAY_MAX * 3) fail(429, 'too_many_sms');
 }
 /** ส่งรหัสให้ผู้รับ · ข้อความมีลิงก์สำหรับอ่านรายละเอียด ไม่ยินยอม หรือหยุดรับ */
 async function askConsent(c, buyer, id) {
   await need(c); if (!sms.configured()) fail(503, 'sms_off'); const r = await own(c, buyer, id, 'FOR UPDATE'); if (r.status === 'accepted') fail(409, 'already_accepted'); if (['declined', 'stopped'].includes(r.status)) fail(409, 'recipient_said_no');
-  const n = (await c.query(`SELECT count(*) FILTER (WHERE phone_key = $1)::int AS phone, count(*) FILTER (WHERE recipient_id IN (SELECT recipient_id FROM family.recipient WHERE owner_type = $2 AND owner_id = $3))::int AS mine FROM family.sms WHERE kind = 'consent' AND created_at > now() - interval '1 day'`, [keyOf(r.phone), buyer.type, buyer.id])).rows[0]; if (n.phone >= DAY_MAX || n.mine >= DAY_MAX * 3) fail(429, 'too_many_sms');
+  await smsQuota(c, buyer, r.phone);
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); await c.query(`UPDATE family.recipient SET code_hash = $2, code_until = now() + make_interval(mins => ${CODE_MIN}), code_tries = 0, updated_at = now() WHERE recipient_id = $1`, [r.recipient_id, A.hmacHex('family', `${r.recipient_id}:${code}`)]);
   const row = (await c.query(`INSERT INTO family.sms (recipient_id, kind, phone, phone_key, sent_at) VALUES ($1, 'consent', $2, $3, now()) RETURNING sms_id`, [r.recipient_id, r.phone, keyOf(r.phone)])).rows[0]; await log(c, r.recipient_id, 'code_sent', actorOf(buyer));
   return { after: { phone: r.phone, sms_id: row.sms_id, body: `คุณ${buyer.name} จะสั่งอาหารส่งถึงบ้านคุณผ่าน AgroLink ไม่เก็บเงินจากคุณ ถ้ายินดีรับ บอกรหัส ${code} กับคุณ${buyer.name} รายละเอียดหรือไม่รับ ${site()}/f.html?t=${r.token}` }, recipient: { ...(await card(c, r)), code_sent: true }, minutes: CODE_MIN };
@@ -107,7 +115,43 @@ async function useCode(c, buyer, id, code) {
   return card(c, await answered(c, r, 'accepted', 'code', actorOf(buyer)));
 }
 async function answered(c, r, status, how, actor) {
-  const n = (await c.query(`UPDATE family.recipient SET status = $2, answered_at = now(), answered_how = $3, code_hash = NULL, code_until = NULL, updated_at = now() WHERE recipient_id = $1 RETURNING *`, [r.recipient_id, status, how])).rows[0]; await log(c, r.recipient_id, status, actor, { how }); return n;
+  const n = (await c.query(`UPDATE family.recipient SET status = $2, answered_at = now(), answered_how = $3, code_hash = NULL, code_until = NULL, updated_at = now() WHERE recipient_id = $1 RETURNING *`, [r.recipient_id, status, how])).rows[0]; await log(c, r.recipient_id, status, actor, { how }); if (status !== 'accepted') await dropDiet(c, r.recipient_id); return n;
+}
+
+// ---------------------------------------------------------------- อาหารที่ผู้รับแพ้หรือไม่กิน
+const dietRow = async (c, id) => ((await dietReady(c)) ? (await c.query('SELECT tags, agreed_at FROM family.diet WHERE recipient_id = $1', [id])).rows[0] || null : null);
+async function dropDiet(c, id) { if (!(await dietReady(c))) return; await c.query('DELETE FROM family.diet WHERE recipient_id = $1', [id]); await c.query('UPDATE family.recipient SET diet_hash = NULL, diet_until = NULL WHERE recipient_id = $1', [id]); }
+/** บันทึกรายการที่ผู้รับยินยอมแล้ว · ประวัติเก็บแค่ว่ามีการเปลี่ยน ไม่เก็บว่าแพ้อะไร */
+async function keepDiet(c, id, tags, how, actor) {
+  if (!tags.length) await dropDiet(c, id); else { await c.query('INSERT INTO family.diet (recipient_id, tags, agreed_how) VALUES ($1, $2, $3) ON CONFLICT (recipient_id) DO UPDATE SET tags = EXCLUDED.tags, agreed_how = EXCLUDED.agreed_how, agreed_at = now()', [id, tags, how]); await c.query('UPDATE family.recipient SET diet_hash = NULL, diet_until = NULL, diet_tries = 0 WHERE recipient_id = $1', [id]); }
+  await log(c, id, tags.length ? 'diet_set' : 'diet_cleared', actor, { how });
+}
+const dietKey = (id, tags, code) => A.hmacHex('family-diet', `${id}:${tags.join(',')}:${code}`);
+const dietOwn = async (c, buyer, id) => { await need(c); if (!(await dietReady(c))) fail(503, 'not_ready'); const r = await own(c, buyer, id, 'FOR UPDATE'); if (r.status !== 'accepted') fail(409, 'recipient_not_ready', { status: r.status, name: r.name }); return r; };
+/** ผู้สั่งขอบันทึก: เอาออกได้ทันที · เพิ่มต้องให้ผู้รับบอกรหัส (รายการยังไม่ถูกเก็บจนกว่ารหัสถูก) · ผู้รับคือตัวเอง = ติ๊กยินยอมเอง */
+async function setDiet(c, buyer, id, b) {
+  const r = await dietOwn(c, buyer, id); const tags = FI.readTags(b.tags, 'tags'); const old = await dietRow(c, r.recipient_id);
+  if (tags.every((k) => old && old.tags.includes(k))) { await keepDiet(c, r.recipient_id, tags, r.answered_how === 'self' ? 'self' : 'code', actorOf(buyer)); return { recipient: await card(c, r) }; }
+  if (r.answered_how === 'self') { if (b.agree !== true) fail(400, 'consent_required'); await keepDiet(c, r.recipient_id, tags, 'self', actorOf(buyer)); return { recipient: await card(c, r) }; }
+  if (!sms.configured()) fail(503, 'sms_off'); await smsQuota(c, buyer, r.phone); const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  await c.query(`UPDATE family.recipient SET diet_hash = $2, diet_until = now() + make_interval(mins => ${CODE_MIN}), diet_tries = 0, updated_at = now() WHERE recipient_id = $1`, [r.recipient_id, dietKey(r.recipient_id, tags, code)]);
+  const row = (await c.query(`INSERT INTO family.sms (recipient_id, kind, phone, phone_key, sent_at) VALUES ($1, 'consent', $2, $3, now()) RETURNING sms_id`, [r.recipient_id, r.phone, keyOf(r.phone)])).rows[0]; await log(c, r.recipient_id, 'diet_code_sent', actorOf(buyer));
+  return { after: { phone: r.phone, sms_id: row.sms_id, body: `คุณ${buyer.name} ขอบันทึกว่าคุณแพ้หรือไม่กิน: ${FI.names(tags).join(', ')} เพื่อเตือนตอนสั่งอาหารให้คุณ ถ้ายินยอม บอกรหัส ${code} กับคุณ${buyer.name} ดูหรือลบได้ที่ ${site()}/f.html?t=${r.token}` }, waiting: true, minutes: CODE_MIN };
+}
+async function useDietCode(c, buyer, id, b) {
+  const r = await dietOwn(c, buyer, id); const tags = FI.readTags(b.tags, 'tags'); if (!r.diet_hash || r.diet_until <= new Date()) fail(409, 'code_expired'); if (r.diet_tries >= TRIES) fail(409, 'code_locked');
+  if (!A.safeEqualHex(r.diet_hash, dietKey(r.recipient_id, tags, str(b.code)))) { await c.query('UPDATE family.recipient SET diet_tries = diet_tries + 1 WHERE recipient_id = $1', [r.recipient_id]); return { wrong: true, left: TRIES - r.diet_tries - 1 }; }
+  await keepDiet(c, r.recipient_id, tags, 'code', actorOf(buyer)); return card(c, r);
+}
+/** ผู้รับเลือกเองในลิงก์ */
+async function publicDiet(c, t, b) { if (!(await dietReady(c))) fail(503, 'not_ready'); const r = await byToken(c, t, 'FOR UPDATE'); if (r.status !== 'accepted') fail(409, 'wrong_status', { status: r.status }); const tags = FI.readTags(b.tags, 'tags'); if (tags.length && b.agree !== true) fail(400, 'consent_required'); await keepDiet(c, r.recipient_id, tags, 'link', 'recipient'); return publicView(c, t); }
+/** สินค้าที่ไม่เหมาะกับผู้รับ · no = มีของที่แพ้หรือไม่กิน · ask = ผู้ซื้อต้องยืนยัน */
+const tagsOf = async (c, id) => { const d = id ? await dietRow(c, id) : null; return d ? d.tags : []; };
+const dietOf = async (c, buyer, id) => (isUuid(id) ? tagsOf(c, (await own(c, buyer, id)).recipient_id) : []);
+const dietCheck = async (c, id, products) => FI.check(c, products, await tagsOf(c, id));
+/** ก่อนสั่งจริงและก่อนตั้งรอบประจำ · okd = รหัสคำเตือนที่ผู้ซื้อยืนยันแล้ว */
+async function dietGate(c, id, products, okd = []) {
+  const w = await dietCheck(c, id, products); const no = w.filter((x) => x.state === 'no'); if (no.length) fail(409, 'diet_blocked', { items: no }); const seen = Array.isArray(okd) ? okd.map(str) : []; const ask = w.filter((x) => !seen.includes(x.key)); if (ask.length) fail(409, 'diet_confirm', { items: ask }); return w.map((x) => x.key);
 }
 /** ประวัติของผู้รับหนึ่งคน: ยอดรายเดือนย้อนหลังหกเดือน และคำสั่งซื้อล่าสุด */
 async function history(c, buyer, id) {
@@ -119,7 +163,7 @@ async function history(c, buyer, id) {
 const byToken = async (c, t, lock = '') => (/^[0-9a-f]{24}$/.test(str(t)) && await ready(c) ? (await c.query(`SELECT * FROM family.recipient WHERE token = $1 AND status <> 'removed' ${lock}`, [str(t)])).rows[0] : null) || fail(404, 'link_not_found');
 async function publicView(c, t) {
   const r = await byToken(c, t); const next = (await c.query(`SELECT s.sale_no, o.org_name AS shop, to_char(s.deliver_date, 'YYYY-MM-DD') AS date, s.slot_from, s.slot_to, (SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM market.sale_line l WHERE l.sale_id = s.sale_id) AS items FROM market.sale s JOIN identity.organization o ON o.org_id = s.seller_org_id WHERE s.recipient_id = $1 AND s.status = 'confirmed' ORDER BY s.deliver_date NULLS LAST, s.created_at LIMIT 5`, [r.recipient_id])).rows;
-  return { status: r.status, from: r.owner_name, name: r.name, address: r.address, area: placeName(r), phone: A.maskPhone(r.phone), leave_ok: r.leave_ok, next: r.status === 'accepted' ? next : [] };
+  return { status: r.status, from: r.owner_name, name: r.name, address: r.address, area: placeName(r), phone: A.maskPhone(r.phone), leave_ok: r.leave_ok, next: r.status === 'accepted' ? next : [], diet_tags: r.status === 'accepted' && (await dietReady(c)) ? FI.TAGS : null, diet: r.status === 'accepted' ? await tagsOf(c, r.recipient_id) : [] };
 }
 async function publicAnswer(c, t, act) {
   const r = await byToken(c, t, 'FOR UPDATE'); const to = { accept: 'accepted', decline: 'declined', stop: 'stopped' }[act]; if (!to) bad('answer');
@@ -186,7 +230,23 @@ async function save(c, b, by) {
   if (v.open) { if (v.order_max === null) bad('order_max'); if (v.month_max === null || v.month_max < v.order_max) bad('month_max'); if (!groups.length) bad('groups'); if (!sms.configured()) fail(409, 'sms_off'); }
   await c.query('UPDATE family.setting SET open = $1, order_max = $2, month_max = $3, sms_recipient = $4, groups = $5, updated_by = $6, updated_at = now() WHERE id = 1', [v.open, v.order_max, v.month_max, v.sms_recipient, groups, by]); await log(c, null, 'setting', `team:${by}`, { ...v, groups }); return overview(c);
 }
+/**
+ * หน้าสรุปของ CEO จังหวัด: ยอดรวมของคำสั่งซื้อครัวเรือนในเขต เดือนนี้เทียบเดือนก่อน
+ * ไม่มีชื่อ ที่อยู่ เบอร์ หรืออาหารที่แพ้ของใคร · จังหวัดที่มีหลาย CEO นับเฉพาะคำสั่งซื้อที่บันทึกเขตของ CEO นี้ไว้
+ */
+async function ceo(c, t) {
+  if (!(await ready(c))) return { ready: false }; const s = await setting(c); const pv = t.iso_code;
+  const alone = (await c.query(`SELECT count(*)::int AS n FROM provincial.territory x JOIN registry.province z USING (province_code) WHERE z.iso_code = $1 AND x.status IN ('pilot', 'active')`, [pv])).rows[0].n <= 1;
+  const HOME = `SELECT s.sale_id, s.buyer_id, s.seller_org_id, s.status, s.slot_to, s.created_at, date_trunc('month', s.created_at AT TIME ZONE 'Asia/Bangkok') = date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') AS now_on FROM market.sale s JOIN market.branch b USING (branch_id) WHERE (s.recipient_id IS NOT NULL OR s.buyer_type = 'member') AND s.created_at >= ${MONTH} - interval '1 month' AND COALESCE(s.buyer_region, provincial.region_at('member', s.buyer_id, s.created_at)) = $1 AND CASE WHEN COALESCE(s.buyer_territory_id, CASE WHEN s.recipient_id IS NULL THEN provincial.assigned_at('member', s.buyer_id, $4, s.created_at) END) IS NULL THEN $3 ELSE COALESCE(s.buyer_territory_id, CASE WHEN s.recipient_id IS NULL THEN provincial.assigned_at('member', s.buyer_id, $4, s.created_at) END) = $2 END`; const args = [pv, t.territory_id, alone, t.province_code];
+  const M2 = `SELECT h.*, m.total, m.paid, COALESCE((SELECT sum(x.amount) FROM market.sale_charge x WHERE x.sale_id = h.sale_id AND x.kind = 'shipping' AND NOT x.waived), 0) AS ship, h.status NOT IN ('rejected', 'cancelled', 'expired') AS live, (SELECT min(d.arrived_at) FROM market.delivery d WHERE d.sale_id = h.sale_id AND d.arrived_at IS NOT NULL) AS came FROM h JOIN market.v_sale_money m USING (sale_id)`;
+  const row = (await c.query(`WITH h AS (${HOME}), x AS (${M2}) SELECT now_on, count(*) FILTER (WHERE live)::int AS orders, count(DISTINCT buyer_id) FILTER (WHERE live)::int AS homes, count(DISTINCT buyer_id) FILTER (WHERE live AND paid > 0)::int AS paid_homes, COALESCE(sum(total) FILTER (WHERE live), 0)::float8 AS total, COALESCE(sum(ship) FILTER (WHERE live), 0)::float8 AS ship, count(*) FILTER (WHERE NOT live)::int AS dropped, count(*) FILTER (WHERE live AND came IS NOT NULL)::int AS arrived, count(*) FILTER (WHERE live AND slot_to IS NOT NULL AND (came > slot_to OR (came IS NULL AND slot_to < now() AND status = 'confirmed')))::int AS late,
+      count(DISTINCT buyer_id) FILTER (WHERE live AND now_on AND EXISTS (SELECT 1 FROM x z WHERE z.buyer_id = x.buyer_id AND NOT z.now_on AND z.live))::int AS again FROM x GROUP BY 1`, args)).rows; const zero = { orders: 0, homes: 0, paid_homes: 0, total: 0, ship: 0, dropped: 0, arrived: 0, late: 0, again: 0 }; const of = (k) => { const { now_on: _n, ...r } = row.find((z) => z.now_on === k) || {}; return { ...zero, ...r }; };
+  const shops = (await c.query(`WITH h AS (${HOME}), x AS (${M2}) SELECT o.org_name AS name, count(*)::int AS orders, count(DISTINCT x.buyer_id)::int AS homes, sum(x.total)::float8 AS total, count(*) FILTER (WHERE x.slot_to IS NOT NULL AND (x.came > x.slot_to OR (x.came IS NULL AND x.slot_to < now() AND x.status = 'confirmed')))::int AS late FROM x JOIN identity.organization o ON o.org_id = x.seller_org_id WHERE x.live AND x.now_on GROUP BY o.org_id, o.org_name ORDER BY 4 DESC LIMIT 50`, args)).rows;
+  const plans = (await c.query(`SELECT count(*)::int AS live, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM market.plan_round r WHERE r.plan_id = p.plan_id AND r.status = 'waiting'))::int AS stuck FROM market.plan p JOIN family.recipient f USING (recipient_id) WHERE p.status = 'active' AND f.province_code = $1 AND ($2 OR EXISTS (SELECT 1 FROM market.sale s WHERE s.plan_id = p.plan_id AND s.buyer_territory_id = $3))`, [pv, alone, t.territory_id])).rows[0];
+  const net2 = (await netReady(c)) ? (await c.query(`SELECT n.district, n.state, count(x.id) FILTER (WHERE x.kind = 'shop' AND x.state = 'approved')::int AS shops, count(x.id) FILTER (WHERE x.kind = 'driver' AND x.state = 'approved')::int AS drivers FROM provincial.district_market n LEFT JOIN provincial.district_participant x ON x.market_id = n.id WHERE n.territory_id = $1 GROUP BY 1, 2 ORDER BY 1`, [t.territory_id])).rows.map((n) => ({ ...n, area: placeName({ province_code: pv, district_code: n.district }) })) : [];
+  return { ready: true, open: Boolean(s && s.open), alone, now: of(true), before: of(false), shops, plans, markets: net2 };
+}
 /** สมาชิกเปิดบริการอื่นแล้ว ยังต้องเข้ามาดูคำสั่งซื้อของครัวเรือนได้ */
 const used = async (c, memberId) => (await ready(c)) && (await c.query(`SELECT 1 FROM market.sale WHERE buyer_type = 'member' AND buyer_id = $1 UNION ALL SELECT 1 FROM family.recipient WHERE owner_type = 'member' AND owner_id = $1 AND status <> 'removed' LIMIT 1`, [memberId])).rowCount > 0;
 
-module.exports = { history, ready, setting, need, memberBuyer, shown, mayBuy, list, add, edit, remove, askConsent, useCode, publicView, publicAnswer, place, recipientFor, recipientName, check, gate, mark, onSent, flush, start, overview, save, used, baht };
+module.exports = { ceo, setDiet, useDietCode, publicDiet, dietOf, dietCheck, dietGate, NET, netReady, history, ready, setting, need, memberBuyer, shown, mayBuy, list, add, edit, remove, askConsent, useCode, publicView, publicAnswer, place, recipientFor, recipientName, check, gate, mark, onSent, flush, start, overview, save, used, baht };

@@ -11,6 +11,7 @@
   main { max-width:620px; margin:auto; padding:24px 18px 60px; } .logo { font-weight:800; font-size:24px; color:#155438; }
   h1 { font-size:27px; line-height:1.4; margin:18px 0 8px; } .card { background:#fff; border:1px solid #dfe7df; border-radius:16px; padding:18px 20px; margin:16px 0; overflow-wrap:anywhere; } .card b { display:block; }
   button { font:inherit; font-weight:700; width:100%; min-height:60px; border-radius:14px; border:2px solid #156045; background:#fff; color:#156045; margin-top:12px; cursor:pointer; } button.main { background:#156045; color:#fff; } button:disabled { opacity:.6; }
+  label.t { display:flex; gap:10px; align-items:center; padding:7px 0; } label.t input { width:26px; height:26px; flex:none; }
   .soft { color:#4d6358; font-size:18px; } .ok { color:#156045; font-weight:700; } .err { color:#a02c20; font-weight:700; }
 </style>
 </head>
@@ -24,13 +25,24 @@
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var call = async function (body) { var r = await fetch(API_BASE + "/family/link/" + encodeURIComponent(t), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }); if (!r.ok) throw r.status; return r.json(); };
   var day = function (d) { return new Date(d + "T00:00:00Z").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long" }); }; var hm = function (x) { return new Date(x).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }); };
+  var last = null; var open = false;
+  function diet(d) {
+    if (!d.diet_tags) return ""; var names = d.diet_tags.filter(function (x) { return d.diet.indexOf(x[0]) >= 0; }).map(function (x) { return esc(x[1]); }).join(", ");
+    if (!open) return '<div class="card"><b>อาหารที่คุณแพ้หรือไม่กิน</b>' + (names || "ยังไม่ได้บอก") + '<button type="button" data-d="open">' + (names ? "แก้หรือลบ" : "บอกว่าแพ้หรือไม่กินอะไร") + "</button></div>";
+    return '<div class="card"><b>อาหารที่คุณแพ้หรือไม่กิน</b>' + d.diet_tags.map(function (x) { return '<label class="t"><input type="checkbox" name="dt" value="' + x[0] + '"' + (d.diet.indexOf(x[0]) >= 0 ? " checked" : "") + "> " + esc(x[1]) + "</label>"; }).join("") + '<p class="soft">กดบันทึก = ยินยอมให้ AgroLink เก็บรายการนี้ เพื่อเตือนคุณ' + esc(d.from) + "ตอนสั่งอาหาร ร้านไม่เห็นข้อมูลนี้ และคุณลบได้ทุกเมื่อ</p>" + '<button type="button" class="main" data-d="save">บันทึก</button>' + (d.diet.length ? '<button type="button" data-d="clear">ลบทั้งหมด</button>' : "") + '<button type="button" data-d="close">ไม่แก้</button></div>';
+  }
   function draw(d) {
+    last = d;
     var who = "คุณ" + esc(d.from); var place = '<div class="card"><b>ส่งให้</b>' + esc(d.name) + "<br>" + esc(d.address) + " " + esc(d.area) + "<br>เบอร์ " + esc(d.phone) + "<br>" + (d.leave_ok ? "ถ้าไม่อยู่บ้าน คนส่งวางของไว้ได้" : "คนส่งจะโทรหาคุณ ถ้าไม่อยู่จะไม่วางของทิ้งไว้") + "</div>";
     var b = function (a, text, main) { return '<button type="button" data-a="' + a + '"' + (main ? ' class="main"' : "") + ">" + text + "</button>"; };
     if (d.status === "waiting") v.innerHTML = "<h1>" + who + " อยากสั่งอาหารส่งถึงบ้านคุณ</h1><p>คุณไม่ต้องจ่ายเงิน และไม่ต้องสมัครอะไร ถ้ายินดีรับ ร้านและคนส่งจะเห็นชื่อ ที่อยู่ และเบอร์ของคุณเพื่อนำของไปส่ง</p>" + place + b("accept", "ยินดีรับ", true) + b("decline", "ไม่ขอรับ") + '<p class="soft">ถ้าไม่รู้จัก' + who + " ให้กดไม่ขอรับ และอย่าบอกรหัสใน SMS กับใคร</p>";
-    else if (d.status === "accepted") v.innerHTML = "<h1>" + who + " สั่งอาหารให้คุณ</h1><p class=\"ok\">คุณยินดีรับอาหารแล้ว</p>" + (d.next.length ? '<div class="card"><b>ของที่กำลังจะมา</b>' + d.next.map(function (o) { return "<div style=\"margin-top:8px;\">" + (o.date ? "วัน" + day(o.date) + (o.slot_from ? " " + hm(o.slot_from) + "–" + hm(o.slot_to) + " น." : "") + "<br>" : "") + esc(o.items) + '<br><span class="soft">จาก' + esc(o.shop) + "</span></div>"; }).join("") + "</div>" : "") + place + b("stop", "หยุดรับอาหาร") + '<p class="soft">กดหยุดแล้วจะไม่มีคำสั่งซื้อใหม่ ของที่ร้านรับไว้แล้วอาจยังมาส่ง</p>';
+    else if (d.status === "accepted") v.innerHTML = "<h1>" + who + " สั่งอาหารให้คุณ</h1><p class=\"ok\">คุณยินดีรับอาหารแล้ว</p>" + (d.next.length ? '<div class="card"><b>ของที่กำลังจะมา</b>' + d.next.map(function (o) { return "<div style=\"margin-top:8px;\">" + (o.date ? "วัน" + day(o.date) + (o.slot_from ? " " + hm(o.slot_from) + "–" + hm(o.slot_to) + " น." : "") + "<br>" : "") + esc(o.items) + '<br><span class="soft">จาก' + esc(o.shop) + "</span></div>"; }).join("") + "</div>" : "") + place + diet(d) + b("stop", "หยุดรับอาหาร") + '<p class="soft">กดหยุดแล้วจะไม่มีคำสั่งซื้อใหม่ ของที่ร้านรับไว้แล้วอาจยังมาส่ง</p>';
     else v.innerHTML = "<h1>" + (d.status === "stopped" ? "หยุดรับอาหารแล้ว" : "คุณไม่ขอรับอาหาร") + "</h1><p>เราแจ้ง" + who + " ให้แล้ว ถ้าเปลี่ยนใจ กดปุ่มด้านล่างได้ทุกเมื่อ</p>" + b("accept", "ยินดีรับอาหาร", true);
   }
+  v.addEventListener("click", async function (e) {
+    var x = e.target.closest("[data-d]"); if (!x) return; var k = x.dataset.d; if (k === "open" || k === "close") { open = k === "open"; draw(last); return; } var tags = k === "clear" ? [] : [].slice.call(v.querySelectorAll('[name="dt"]:checked')).map(function (i) { return i.value; });
+    x.disabled = true; try { var r = await fetch(API_BASE + "/family/link/" + encodeURIComponent(t) + "/diet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tags: tags, agree: true }) }); if (!r.ok) throw r.status; open = false; draw(await r.json()); } catch (err) { x.disabled = false; x.insertAdjacentHTML("afterend", '<p class="err">บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง</p>'); }
+  });
   v.addEventListener("click", async function (e) { var x = e.target.closest("[data-a]"); if (!x) return; if (x.dataset.a === "stop" && !confirm("หยุดรับอาหารจริงไหม")) return; v.querySelectorAll("button").forEach(function (z) { z.disabled = true; }); try { draw(await call({ answer: x.dataset.a })); scrollTo(0, 0); } catch (err) { v.insertAdjacentHTML("beforeend", '<p class="err">ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง</p>'); v.querySelectorAll("button").forEach(function (z) { z.disabled = false; }); } });
   call().then(draw).catch(function (s) { v.innerHTML = s === 404 ? "<h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1><p>ให้คนที่สั่งอาหารส่งรหัสให้คุณใหม่</p>" : '<h1>เปิดหน้านี้ไม่ได้</h1><p>ตรวจอินเทอร์เน็ตแล้วลองใหม่</p>'; });
 }());
