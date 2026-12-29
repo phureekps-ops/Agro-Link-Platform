@@ -36,8 +36,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "\n        Previously, when a Cooperative planned the delivery of produce, fertilizer, or biomass to a buyer, the\n        AgroLink system let the Cooperative record carrier information (vehicle registration, driver name) as its\n        own internal data -- sufficient for tracking delivery status (pending / in transit / delivered),\n        recording proof of delivery, and reporting issues along the way. But the transport company that actually\n        owned the vehicle still had no account of its own through which to view assigned jobs directly.\n      "
   },
   "logistics-portal_9": {
-    "th": "\n        พอร์ทัลผู้ให้บริการขนส่งเปิดให้บริษัทขนส่ง (ประเภทองค์กร \"โลจิสติกส์/ขนส่งทั่วไป\") สมัครและเข้าสู่ระบบด้วยบัญชีของตัวเอง\n        ผูกกับงานที่สหกรณ์มอบหมายให้ (บันทึกออกเดินทาง หลักฐานส่งมอบ รายงานข้อยกเว้น — เหมือนเดิมทุกขั้นตอน) พร้อมเพิ่ม\n        ความสามารถใหม่ 4 อย่างที่เดิมยังไม่มี: ทะเบียนรถของตัวเอง พื้นที่ให้บริการที่ประกาศเอง กระดานงานขนส่งที่เปิดรับเสนอราคา\n        แข่งขันจากสหกรณ์/ผู้ซื้อรายอื่นทั่วเครือข่าย และกระดานประกาศรถเที่ยวเปล่าเพื่อลดเที่ยววิ่งเปล่ากลับ\n        — งานที่สหกรณ์มอบหมายโดยตรงยังทำงานเหมือนเดิมทุกประการ ความสามารถใหม่เป็นส่วนเสริม ไม่ใช่การแทนที่\n      ",
-    "en": "\n        The Logistics Provider Portal lets transport companies (organization type \"Logistics/General Transport\")\n        register and log in with their own account, linked to jobs assigned by a Cooperative (recording\n        departure, proof of delivery, exception reporting -- every step works as before), while adding 4 new\n        capabilities that did not previously exist: their own vehicle registry, self-declared service areas, a\n        transport job board open to competitive bidding from other cooperatives/buyers across the network, and an\n        empty-return board to reduce empty return trips. -- Jobs assigned directly by a Cooperative continue to\n        work exactly as before; the new capabilities are an addition, not a replacement.\n      "
+    "th": "\n        พอร์ทัลผู้ให้บริการขนส่งเปิดให้บริษัทขนส่ง (ประเภทองค์กร \"ผู้ให้บริการขนส่งทางบก\") สมัครและเข้าสู่ระบบด้วยบัญชีของตัวเอง\n        ผูกกับงานที่สหกรณ์มอบหมายให้ (บันทึกออกเดินทาง หลักฐานส่งมอบ รายงานข้อยกเว้น — เหมือนเดิมทุกขั้นตอน) พร้อมเพิ่ม\n        ความสามารถใหม่ 4 อย่างที่เดิมยังไม่มี: ทะเบียนรถของตัวเอง พื้นที่ให้บริการที่ประกาศเอง กระดานงานขนส่งที่เปิดรับเสนอราคา\n        แข่งขันจากสหกรณ์/ผู้ซื้อรายอื่นทั่วเครือข่าย และกระดานประกาศรถเที่ยวเปล่าเพื่อลดเที่ยววิ่งเปล่ากลับ\n        — งานที่สหกรณ์มอบหมายโดยตรงยังทำงานเหมือนเดิมทุกประการ ความสามารถใหม่เป็นส่วนเสริม ไม่ใช่การแทนที่\n      ",
+    "en": "\n        The Logistics Provider Portal lets transport companies (organization type \"Land Transport Provider\")\n        register and log in with their own account, linked to jobs assigned by a Cooperative (recording\n        departure, proof of delivery, exception reporting -- every step works as before), while adding 4 new\n        capabilities that did not previously exist: their own vehicle registry, self-declared service areas, a\n        transport job board open to competitive bidding from other cooperatives/buyers across the network, and an\n        empty-return board to reduce empty return trips. -- Jobs assigned directly by a Cooperative continue to\n        work exactly as before; the new capabilities are an addition, not a replacement.\n      "
   },
   "logistics-portal_10": {
     "th": " ความสามารถของพอร์ทัล",
@@ -116,8 +116,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Register and Prepare Basic Information"
   },
   "logistics-portal_29": {
-    "th": "\n            สมัครเป็นผู้ให้บริการขนส่ง (ประเภทองค์กร \"โลจิสติกส์/ขนส่งทั่วไป\") ผ่าน",
-    "en": "\n            Register as a logistics provider (organization type \"Logistics/General Transport\") through the"
+    "th": "\n            สมัครเป็นผู้ให้บริการขนส่ง (ประเภทองค์กร \"ผู้ให้บริการขนส่งทางบก\") ผ่าน",
+    "en": "\n            Register as a logistics provider (organization type \"Land Transport Provider\") through the"
   },
   "logistics-portal_30": {
     "th": "หน้าสมัครผู้ให้บริการ",

@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
+const { carrierLabel } = require('../lib/memberCatalog');
 
 const router = express.Router();
 
@@ -92,7 +93,7 @@ const ORG_REQUESTABLE_ROLE_TYPES = [
 // correct Thai label with a raw enum string for those existing orgs.
 const ROLE_LABEL_TH = {
   InputSupplier: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต',
-  Lender: 'ผู้ปล่อยกู้', Logistics: 'โลจิสติกส์/ขนส่งทั่วไป', Buyer: 'ลานรับซื้อพืชผล / ผู้รับซื้อผลผลิต',
+  Lender: 'ผู้ปล่อยกู้', Logistics: 'ผู้ให้บริการขนส่งทางบก', Buyer: 'ลานรับซื้อพืชผล / ผู้รับซื้อผลผลิต',
   VillageFund: 'กองทุนหมู่บ้าน',
   MachineryService: 'ผู้ให้บริการเครื่องจักรกล (รถไถ/โดรน/รถเกี่ยว/รถบรรทุก)',
   TractorService: 'บริการรถไถ', DroneService: 'บริการโดรน/ฉีดพ่นสารเคมี',
@@ -138,13 +139,14 @@ router.get('/roles', async (req, res, next) => {
 
       const heldTypes = new Set(roles.rows.map((r) => r.role_type));
       const requestable = ORG_REQUESTABLE_ROLE_TYPES.filter((t) => !heldTypes.has(t));
+      const carrier = heldTypes.has('Logistics') ? await carrierLabel(client, subjectId) : null; // รถไฟ เรือ อากาศ ใช้บทบาท Logistics เดียวกัน
 
       return {
         org_name: org.rows[0].org_name,
         primary_org_type: org.rows[0].org_type,
         entity_kyb_status: org.rows[0].kyb_status,
         notify_email: org.rows[0].notify_email,
-        roles: roles.rows.map((r) => ({ ...r, label_th: ROLE_LABEL_TH[r.role_type] || r.role_type })),
+        roles: roles.rows.map((r) => ({ ...r, label_th: (r.role_type === 'Logistics' && carrier) || ROLE_LABEL_TH[r.role_type] || r.role_type })),
         requestable_roles: requestable.map((t) => ({ role_type: t, label_th: ROLE_LABEL_TH[t] || t })),
       };
     });
