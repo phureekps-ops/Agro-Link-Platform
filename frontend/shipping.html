@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ชิปปิ้ง/บริการนำเข้าส่งออก | AgroLink</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f4;color:#133933;font:16px/1.6 'Noto Sans Thai',sans-serif}header{background:white;border-bottom:1px solid #dde6df}main,nav{width:min(1120px,92%);margin:auto}nav,.line,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}nav{padding:15px 0}a,button{cursor:pointer;text-decoration:none;color:#126453;font-weight:600}button,input{font:inherit;border:1px solid #cfddd4;border-radius:10px;background:white;padding:9px 15px}a:hover,button:hover{color:#18734e;text-decoration:underline}nav a:first-child{font:bold 25px Arial;color:#07513b;margin-right:auto}.hero{background:linear-gradient(112deg,#08372f,#115952 66%,#26746c);position:relative;isolation:isolate;overflow:hidden;border-radius:22px;padding:40px;color:white;margin:26px 0}.hero svg{position:absolute;right:0;bottom:0;width:42%;z-index:-1}.hero p{max-width:56%;margin:6px 0 20px;color:#e0f7ee}.hero small{color:#ffdc88;font-weight:700;letter-spacing:2px}h1{font-size:clamp(24px,3vw,37px);margin:8px 0}h2{font-size:21px;margin:0}h3{font-size:18px;margin:5px 0}p{margin:4px 0 14px}.primary{display:inline-block;padding:11px 19px;color:#123b30;background:#ffdc88;border-radius:10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:16px 0 24px}.card,section{padding:22px;background:white;border-radius:16px;border:1px solid #dce6df;overflow-wrap:anywhere}section{margin-bottom:20px}.card{border-top:4px solid #38836a}.card:nth-child(2){border-top-color:#dfab49}.card:nth-child(3){border-top-color:#408698}.card b,small{font-size:14px;color:#45665c}.card p,.note{color:#51665e;font-size:15px;margin-bottom:0}.card strong{display:block;font-size:32px}.filters{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}.filters button[aria-pressed=true]{background:#125948;color:white}.row{border-top:1px solid #deeae3;padding:16px 0;gap:6px}.row span{background:#ecf5f0;color:#145343;font-size:14px;padding:6px 12px;border-radius:10px}.row small{display:block;font-weight:400}input{max-width:100%;min-width:0}.actions{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.hero a:not(.primary){color:white}footer{font-size:14px;padding:0 0 40px;color:#51665e}
+@media(max-width:800px){.grid{grid-template-columns:1fr;gap:10px}.hero{padding:23px 21px 125px}.hero p{max-width:none}.hero svg{width:265px}.card,section{padding:16px}nav{font-size:14px}.actions{gap:10px}.hero{margin:16px 0}input{width:100%}.filters button{padding:7px 10px}}
+</style>
+</head>
+<body>
+<header><nav><a href="index.html">AgroLink</a><a href="member-portals.html">พอร์ทัลสมาชิก</a><a id="account" href="login.html?next=shipping">เข้าสู่ระบบ</a></nav></header>
+<main>
+<div class="hero">
+<small>AGROLINK &nbsp; / &nbsp; FREIGHT FORWARDING</small>
+<h1>ชิปปิ้ง/บริการนำเข้าส่งออก</h1>
+<p>จัดการงานขนส่งระหว่างประเทศ ตั้งแต่เสนอราคาและยืนยันระวาง จนถึงส่งมอบสินค้าและคืนตู้</p>
+<div class="actions" id="actions"><a class="primary" href="login.html?next=shipping">เข้าสู่ระบบด้วยบัญชีองค์กร</a><a href="register-provider.html">สมัครผู้ให้บริการ →</a></div>
+<svg viewBox="0 0 500 235" aria-hidden="true">
+<circle cx="378" cy="89" r="70" fill="#ffda85"/>
+<g fill="none" stroke="#72b6a3" stroke-width="6"><path d="M120 191V52H350L120 16V52L191 190M96 52H310M280 52V90M214 52V190"/></g>
+<path fill="#142f34" d="M40 160H420L475 143L431 203H78Z"/>
+<path fill="#eaf5e9" d="M70 158V95H132V158M60 95V82H142V95M86 82V58H95V82"/>
+<path stroke="#285558" stroke-dasharray="12 6" stroke-width="8" d="M69 89H134M80 111H126"/>
+<path stroke="#f4b45b" stroke-width="28" stroke-dasharray="60 4" d="M151 143H408M184 111H245"/>
+<path stroke="#79c9b6" stroke-width="28" stroke-dasharray="60 4" d="M249 111H374M215 143H277"/>
+<path stroke="#e17f52" stroke-width="28" d="M250 78H310M343 143H404"/>
+<path fill="#33867e" d="M0 207Q75 182 210 202T500 185V235H0"/>
+<path fill="#73c8b0" d="M0 219Q140 193 308 217T500 209V235H0"/>
+</svg></div>
+<div id="status" role="status"></div>
+<div id="workspace">
+<div class="grid">
+<article class="card"><b>01 &nbsp; / &nbsp; ขึ้นทะเบียน</b><h3>แจ้งเส้นทางที่ให้บริการ</h3><p>ใช้บัญชีองค์กรที่ผ่านการตรวจสอบ ระบุเส้นทาง รูปแบบขนส่ง และแนบเอกสารให้ส่วนกลางพิจารณา</p></article>
+<article class="card"><b>02 &nbsp; / &nbsp; เสนอราคา</b><h3>รับคำขอจากลูกค้า</h3><p>ตรวจจุดรับและส่ง วันพร้อมส่ง และรายละเอียดสินค้า ก่อนแจ้งค่าใช้จ่าย สกุลเงิน และอายุใบเสนอราคา</p></article>
+<article class="card"><b>03 &nbsp; / &nbsp; จัดส่ง</b><h3>ดูแลงานที่ลูกค้าเลือก</h3><p>บันทึกการจองระวาง ติดตามพิธีการศุลกากร จัดรถรับส่ง และบันทึกวันคืนตู้</p></article>
+</div>
+<section><h2>ต้องการนำเข้าหรือส่งออกสินค้า?</h2><p>ผู้ว่าจ้างที่เปิดใช้บริการแล้วสามารถขอราคาและเปรียบเทียบข้อเสนอจากผู้ให้บริการได้</p><a href="multimodal.html">ไปที่งานขนส่งหลายรูปแบบ →</a></section>
+</div>
+<footer>การรับงานขึ้นอยู่กับสิทธิ์ขององค์กรและเส้นทางที่เปิดให้บริการ การบันทึกสถานะในระบบไม่ได้ส่งใบขนไปยังกรมศุลกากรโดยอัตโนมัติ</footer>
+</main>
+<script src="js/api.js"></script><script src="js/shipping.js"></script>
+</body></html>
