@@ -33,6 +33,7 @@ const PORTALS = {
   ocean: { name_th: 'สายการเดินเรือ', desc_th: 'ตารางเดินเรือ ค่าระวาง และการจอง', icon: '🚢', url: 'ocean.html', storage_key: 'agrolink_carrier_session' },
   air: { name_th: 'สายการบิน', desc_th: 'ตารางเที่ยวบินขนส่งสินค้า ค่าระวาง และการจอง', icon: '✈️', url: 'air.html', storage_key: 'agrolink_carrier_session' },
   shipping: { name_th: 'ชิปปิ้ง/บริการนำเข้าส่งออก', desc_th: 'รับคำขอราคา เสนอค่าขนส่ง จองระวาง และติดตามตู้สินค้า', icon: '🚢', url: 'shipping.html', storage_key: 'agrolink_shipping_session' },
+  independent: { name_th: 'ผู้ให้บริการขนส่งอิสระ', desc_th: 'สมัครและติดตามงานรับส่งสินค้าด้วยรถของคุณ', icon: '🛵', url: 'independent-driver.html', storage_key: 'agrolink_logistics_session' },
   logistics: { name_th: 'ผู้ให้บริการขนส่งทางบก', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
   dryingyard: { name_th: 'ลานตาก/โกดังและไซโล', desc_th: 'บริการลานตากและเก็บผลผลิต', icon: '🌞', url: 'dryingyard/dashboard.html', storage_key: 'agrolink_dryingyard_session' },
   inputsupplier: { name_th: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย ปัจจัยการผลิต และสินค้าเกษตร/อาหารสด (อาหารทะเล เนื้อสัตว์ ผักผลไม้)', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
@@ -172,6 +173,10 @@ router.get('/', async (req, res, next) => {
         const { org, portals: base } = await orgPortals(c, subjectId);
         // รถไฟ เรือ อากาศที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (M21–M23) · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
         const portals = { ...Object.fromEntries((org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : []).map((m) => [m, org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
+        if (org && (await c.query("SELECT to_regclass('logistics.join_application') AS installed")).rows[0].installed &&
+            (await c.query("SELECT 1 FROM logistics.join_application WHERE org_id=$1 AND person_type='individual'",[subjectId])).rowCount) {
+          portals.independent = 'ready'; // access to application status only; dispatch has its own approval
+        }
         // Owner accounts only. Forwarder approval is checked separately by multimodal.
         if (org && org.kyb_status === 'Verified') {
           if ((await c.query("SELECT to_regclass('multimodal.carrier_profile') AS installed")).rows[0].installed) {

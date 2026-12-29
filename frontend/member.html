@@ -148,7 +148,8 @@
     if (!data.businesses) return "";
     var a = data.activation; var wait = data.businesses.filter(function (b) { return b.status === "not_activated"; }).map(function (b) { return esc(businessName(b)); }).join(", ");
     var f = function (id, label, extra) { return '<div class="field" style="margin-top:8px;"><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" ' + (extra || "") + "></div>"; };
-    return '<div class="sec-h" id="open">ธุรกิจและบริการของฉัน</div>' + (data.businesses.length ? '<ul class="mb-list" id="bizList">' + data.businesses.map(function (b) {
+    return '<div class="sec-h" id="open">ธุรกิจและบริการของฉัน</div>' + (data.member.member_type === 'individual' ? '<div class="mb-box"><b>ผู้ให้บริการขนส่งอิสระ</b><p>รับส่งสินค้าด้วยรถของตัวเอง' + (acc.type === 'organization' ? '' : ' · เลือกธุรกิจขนส่งทางบก บันทึกและเปิดบริการ จากนั้นใช้บัญชีขนส่งยื่นเอกสารรถ') + '</p><div class="mb-row"><button type="button" class="btn btn-ghost" id="myDriver">' + (acc.type === 'organization' ? 'เข้าสู่พอร์ทัลขนส่งอิสระ' : 'เลือกธุรกิจขนส่งทางบก') + '</button><a href="independent-driver.html">ดูเงื่อนไขรับงาน</a></div></div>' : '') +
+      (data.businesses.length ? '<ul class="mb-list" id="bizList">' + data.businesses.map(function (b) {
       return "<li><span><b>" + esc(businessName(b)) + "</b><small>" + (b.code === "M01" && b.status === "review" ? "ใช้ได้แล้ว รอทีมงานตรวจสอบตัวตน" : BST[b.status]) + (b.note ? " · " + esc(b.note) : "") + "</small></span>" + (canOpen(b.portal) ? '<span><button type="button" class="btn btn-ghost btn-sm" data-portal="' + b.code + '">เปิดพอร์ทัล</button></span>' : "") + "</li>";
     }).join("") + "</ul>" : "") +
       (a ? '<div class="mb-box" id="actBox"><b>เปิดบริการ: ' + wait + "</b>" +
@@ -221,6 +222,20 @@
     if (b.dataset.portal) return openPortal(data.businesses.filter(function (x) { return x.code === b.dataset.portal; })[0].portal);
     if (b.dataset.service) return openPortal(data.recommended.filter(function (x) { return x.code === b.dataset.service; })[0].portal);
     if (b.dataset.need) return run(b, async function () { train = await api("PUT", "/trainings/need", { need: b.dataset.need === train.need ? null : b.dataset.need }); $("trainBox").innerHTML = trainBox(); });
+    if (b.id === 'myDriver') return run(b, async function () {
+      if (acc.type === 'organization') {
+        var saved = localStorage.getItem(acc.key);
+        if (!saved || JSON.parse(saved).access_token !== acc.token) return location.assign('login.html?next=independent');
+        var old = localStorage.getItem('agrolink_logistics_session');
+        if (old && old !== saved && !confirm('เปลี่ยนบัญชีขนส่งในเครื่องนี้เป็นบัญชีที่เลือกอยู่หรือไม่')) return;
+        localStorage.setItem('agrolink_logistics_session',saved);
+        return location.assign('independent-driver.html');
+      }
+      if (!$('bizForm').innerHTML) await editBusinesses();
+      var box = $('bizForm').querySelector('[data-biz="M10"]');
+      if (box && !box.disabled) { box.checked = true; box.scrollIntoView({block:'center'}); }
+      else location.assign('login.html?next=independent');
+    });
     if (b.id === "bizEdit") return run(b, editBusinesses);
     if (b.id === "bizSave") return run(b, async function () {
       var get = function (attr) { return [].map.call(view.querySelectorAll("[" + attr + "]:checked"), function (x) { return x.getAttribute(attr); }); };

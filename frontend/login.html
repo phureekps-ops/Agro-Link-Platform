@@ -143,6 +143,7 @@
 <a href="ocean.html" class="portal-card"><span class="icon">🚢</span><span><span class="label">สายการเดินเรือ</span><span class="desc">ตารางเดินเรือ ค่าระวาง และการจอง</span></span></a>
 <a href="air.html" class="portal-card"><span class="icon">✈️</span><span><span class="label">สายการบิน</span><span class="desc">ตารางเที่ยวบินขนส่งสินค้า ค่าระวาง และการจอง</span></span></a>
       <a href="shipping.html" class="portal-card"><span class="icon">🚢</span><span><span class="label">ชิปปิ้ง/บริการนำเข้าส่งออก</span><span class="desc">รับคำขอราคา เสนอค่าขนส่ง จองระวาง และติดตามตู้สินค้า</span></span></a>
+      <a href="independent-driver.html" class="portal-card"><span class="icon">🛵</span><span><span class="label">ผู้ให้บริการขนส่งอิสระ</span><span class="desc">รับส่งสินค้าด้วยมอเตอร์ไซค์ รถส่วนบุคคล รถคอก หรือรถบรรทุก</span></span></a>
       <a href="logistics/index.html" class="portal-card">
         <span class="icon">🚚</span>
         <span><span class="label">ผู้ให้บริการขนส่งทางบก</span><span class="desc">รถบรรทุก/รถพ่วงขนส่งผลผลิต ปุ๋ย และชีวมวลระหว่างเครือข่าย</span></span>
@@ -271,6 +272,14 @@
       var mine = await r2.json().catch(function () { return {}; });
       if (!r2.ok) { showError("เข้าสู่ระบบแล้ว แต่ดึงรายการพอร์ทัลไม่สำเร็จ — ใช้ \"เลือกพอร์ทัลเอง\" ด้านล่าง"); return; }
       var carrier = new URLSearchParams(location.search).get('next');
+      if (carrier === 'independent') {
+        var role = {organization:'logistics',member:'member',farmer:'farmer'}[mine.subject_type];
+        if (!role) { showError('กรุณาใช้บัญชีสมาชิกเจ้าของรถ'); return; }
+        var key = 'agrolink_'+role+'_session';
+        localStorage.setItem(key,JSON.stringify(session));
+        location.replace(role === 'logistics' ? 'independent-driver.html' : 'member.html?k='+key+'&independent=1#open');
+        return;
+      }
       if (['rail','ocean','air'].includes(carrier)) {
         if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรสำหรับการจองระวาง'); return; }
         localStorage.setItem('agrolink_carrier_session', JSON.stringify(session));
