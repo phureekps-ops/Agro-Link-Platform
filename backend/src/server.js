@@ -315,6 +315,7 @@ app.use('/admin', require('./routes/transportBackup').admin);
 app.use('/api/v1/logistics', require('./routes/partnerApi')); // คู่ค้าเชื่อมระบบ (LG10)
 app.use('/api/v1/multimodal', require('./routes/multimodal').member); // ขนส่งหลายรูปแบบ (grant_multimodal_quote_mm1.sql)
 app.use('/admin/multimodal', require('./routes/multimodal').admin);
+app.use('/admin/multimodal-fees', require('./routes/multimodal').fees);
 app.use('/partner-api', require('./routes/partnerPortal'));
 app.use('/admin/partner-api', require('./routes/partnerPortal').admin);
 app.use('/driver-work', require('./routes/driverWork')); // หน้าคนขับเดียวทุกงาน (LG5)

@@ -4,6 +4,8 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const MM = require('../lib/multimodal');
 const MW = require('../lib/multimodalWork');
+const TK = require('../lib/multimodalTrack');
+const ST = require('../lib/multimodalSettle');
 const { txn } = require('../lib/logisticsCommon');
 
 /**
@@ -17,6 +19,8 @@ const { txn } = require('../lib/logisticsCommon');
  *   ช่วง 2 (db/grant_multimodal_work_mm2.sql · lib/multimodalWork.js) ผู้ว่าจ้างและ Forwarder ที่ถูกเลือก: GET /shipments/:id/work
  *              POST /shipments/:id/bookings (Idempotency-Key) · /rebook · /legs แผนแรก · /changes { kind: route|price|cancel } · /customs · /received · /files · /containers · /changes/:id/decision { action }
  *              POST /legs/:id/status · /legs/:id/time · /legs/:id/assign (Idempotency-Key) เรียกรถจากระบบเดิม · /containers/:id/move · /containers/:id/due
+ *   ช่วง 3 (db/grant_multimodal_close_mm3.sql · lib/multimodalTrack.js lib/multimodalSettle.js): GET|POST /shipments/:id/tracking · POST /shipments/:id/temps · /payments · /claims (Idempotency-Key) · /close
+ *              POST /payments/:id/decision · /claims/:id/answer · /tracking/csv { source, csv, commit } · GET /fees · POST /fees/:id/report · ระบบของ Forwarder ส่งเหตุการณ์ที่ POST /api/v1/logistics/multimodal/tracking
  * ส่วนกลาง (หน้าที่ขนส่ง) — mount ที่ /admin/multimodal
  *   GET / · PUT /setting · POST /lanes · PUT /lanes/:id · GET /accounts?q= · POST /access · POST /rates · GET /forwarders/:org · POST /forwarders/:org/decision · GET /forwarders/:org/files/:doc
  */
@@ -47,9 +51,19 @@ post('/shipments/:id/bookings', async (c, me, req, res) => made(res, await MW.co
 for (const [p, fn] of [['rebook', MW.rebook], ['legs', MW.plan], ['changes', MW.propose], ['customs', MW.customs], ['received', MW.received], ['files', MW.addFile], ['containers', MW.saveContainer]]) post(`/shipments/:id/${p}`, (c, me, req) => fn(c, me, req.params.id, req.body || {}));
 for (const [p, fn] of [['/legs/:id/status', MW.step], ['/legs/:id/time', MW.retime], ['/changes/:id/decision', MW.decide], ['/containers/:id/move', MW.moveContainer], ['/containers/:id/due', MW.setDue]]) post(p, (c, me, req) => fn(c, me, req.params.id, req.body || {}));
 
+// ช่วง 3
+for (const [p, fn] of [['tracking', TK.add], ['temps', TK.temps], ['close', ST.close]]) post(`/shipments/:id/${p}`, (c, me, req) => fn(c, me, req.params.id, req.body || {}));
+get('/shipments/:id/tracking', async (c, me, req) => { const w = await MW.work(c, me, req.params.id); if (!w.plus) await TK.need(c); return { shipment_no: w.shipment_no, status: w.status, eta: w.plus.eta, last_update: w.plus.last_update, timeline: w.plus.timeline, temps: w.plus.temps, watches: w.plus.watches }; }, { write: true });
+for (const [p, fn] of [['payments', ST.pay], ['claims', ST.claim]]) post(`/shipments/:id/${p}`, async (c, me, req, res) => made(res, await fn(c, me, req.params.id, key(req), req.body || {})));
+post('/payments/:id/decision', (c, me, req) => ST.decidePay(c, me, req.params.id, req.body || {})); post('/claims/:id/answer', (c, me, req) => ST.answerClaim(c, me, req.params.id, req.body || {}));
+post('/tracking/csv', org((c, me, req) => TK.csvEvents(c, me, req.body || {}))); get('/fees', org((c, me) => ST.myFees(c, me))); post('/fees/:id/report', org((c, me, req) => ST.reportFee(c, me, req.params.id, req.body || {})));
+
 const admin = express.Router(); admin.use(requireAuth, requirePlatform);
 const hq = (fn, write) => (req) => withSessionContext('platform', null, async (c) => { await MM.need(c); const run = async () => { const r = await fn(c, req, req.body || {}, `admin:${(req.admin && req.admin.adminId) || 'platform'}`); await logAccess(c, write ? 'write' : 'read', 'multimodal.admin', null); return r; }; return write ? txn(c, run) : run(); });
 admin.get('/', send(hq((c) => MM.overview(c)))); admin.put('/setting', send(hq((c, req, b, who) => MM.saveSetting(c, b, who), true))); admin.post('/lanes', send(hq((c, req, b, who) => MM.saveLane(c, null, b, who), true), 201)); admin.put('/lanes/:id', send(hq((c, req, b, who) => MM.saveLane(c, req.params.id, b, who), true)));
 admin.get('/accounts', send(hq(async (c, req) => ({ accounts: await MM.findAccount(c, req.query.q) })))); admin.post('/access', send(hq((c, req, b, who) => MM.setAccess(c, b, who), true))); admin.post('/rates', send(hq((c, req, b, who) => MM.addRate(c, b, who), true), 201));
 admin.get('/forwarders/:org', send(hq((c, req) => MM.adminForwarder(c, req.params.org)))); admin.post('/forwarders/:org/decision', send(hq((c, req, b, who) => MM.decide(c, req.params.org, b, who), true))); admin.get('/forwarders/:org/files/:doc', file(hq((c, req) => MM.readForwarderFile(c, req.params.org, req.params.doc))));
-module.exports = { member, admin };
+admin.post('/claims/:id/decision', send(hq((c, req, b, who) => ST.rule(c, req.params.id, b, who).then((claims) => ({ claims })), true))); admin.get('/claims/:id/files/:doc', file(hq((c, req) => ST.claimFile(c, req.params.id, req.params.doc))));
+// ค่าบริการ (หน้าที่การเงิน) — mount ที่ /admin/multimodal-fees
+const fees = express.Router(); fees.use(requireAuth, requirePlatform); fees.get('/', send(hq((c) => ST.feeAdmin(c)))); fees.post('/rates', send(hq((c, req, b, who) => ST.setRate(c, b, who), true), 201)); fees.post('/:id/:act', send(hq((c, req, b, who) => ST.decideFee(c, req.params.id, req.params.act, b, who), true)));
+module.exports = { member, admin, fees };

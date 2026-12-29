@@ -23,6 +23,7 @@ const { UUID_RE, fail, str, txn } = require('../lib/logisticsCommon');
  *   ทั่วไป       GET /me · GET /partners/services · GET /vehicles · GET /drivers
  *   ผู้เรียกรถ   POST /quotes · GET /quotes/:id · POST /shipments · POST /shipments/:id/award | cancel | confirm-received
  *   ผู้ขนส่ง     GET /offers · GET /shipments/available · POST /shipments/:id/accept | decline | bid | assign | status | tracking | pod | incidents · POST /tracking (หลายงาน)
+ *   Forwarder    POST /multimodal/tracking (เหตุการณ์และอุณหภูมิของงานขนส่งหลายรูปแบบ)
  *   ทั้งสองฝ่าย  GET /shipments · GET /shipments/:id · GET /settlements · POST /webhooks/register · GET /webhooks · DELETE /webhooks/:id · GET /events
  */
 const router = express.Router();
@@ -36,7 +37,7 @@ const MSG = {
   offer_not_found: 'ไม่พบข้อเสนองาน', offer_expired: 'ข้อเสนอหมดเวลาแล้ว', offer_closed: 'ข้อเสนอนี้ปิดแล้ว', job_taken: 'งานนี้มีผู้รับแล้ว', job_reserved: 'งานนี้ยังเสนอให้ผู้ขนส่งที่มีสิทธิ์ก่อน', bidding_job: 'งานนี้เปิดให้เสนอราคา ใช้ /bid', regular_first: 'ช่วงนี้รถประจำของพื้นที่เสนอราคาก่อน รอถึงเวลา until', not_bidding_job: 'งานนี้เป็นราคาระบบ ใช้ /accept', time_conflict: 'รถหรือคนขับติดงานอื่นในช่วงเวลานี้', vehicle_not_found: 'ไม่พบรถในทะเบียนของท่าน', driver_not_found: 'ไม่พบคนขับในทะเบียนของท่าน', vehicle_not_eligible: 'รถคันนี้ไม่ผ่านเงื่อนไขของงาน',
   ambiguous_vehicle: 'ทะเบียนนี้มีหลายคัน ระบุ carrier_vehicle_id', ambiguous_driver: 'เบอร์นี้มีคนขับหลายคน ระบุ driver_id', invalid_status: 'สถานะไม่ถูกต้อง หรือยังไม่ได้ตั้งในตารางเทียบสถานะ', status_not_reportable: 'สถานะนี้คู่ค้าส่งเองไม่ได้', invalid_transition: 'เปลี่ยนสถานะข้ามขั้นไม่ได้', driver_not_assigned: 'ต้องกำหนดรถและคนขับก่อน', job_not_assignable: 'จัดรถไม่ได้ในสถานะนี้', change_reason_required: 'เปลี่ยนรถต้องบอกเหตุผล (reason)', driver_license_expired: 'ใบขับขี่หมดอายุ', event_too_old: 'รายการเก่าเกิน 48 ชั่วโมง', not_released: 'ด่านยังไม่ปล่อยสินค้า',
   delivery_proof_required: 'ต้องส่งหลักฐานส่งมอบก่อน (/pod)', photo_or_signature_required: 'ต้องแนบรูปหรือลายเซ็นอย่างน้อย 1 ไฟล์', invalid_file: 'ไฟล์ต้องเป็น data URL ของ JPEG PNG หรือ WebP', file_too_large: 'ไฟล์ละไม่เกิน 1.5 MB', stop_required: 'งานหลายจุด ต้องระบุ stop_id', stop_not_found: 'ไม่พบจุดนี้ในงาน', not_a_job: 'คำสั่งนี้ใช้กับงานเรียกรถเท่านั้น',
-  transport_membership_required: 'ต้องเป็นสมาชิกผู้ขนส่งก่อนรับงาน', not_transport_member: 'องค์กรนี้ไม่ใช่ผู้ขนส่ง', transport_fee_overdue: 'มีค่าธรรมเนียมค้างเกินกำหนด รับงานใหม่ไม่ได้', cannot_cancel: 'ยกเลิกไม่ได้หลังรับสินค้า', invalid_webhook_url: 'URL ต้องเป็น https ของโดเมนสาธารณะ พอร์ต 443 หรือ 8443', webhook_exists: 'มี webhook ปลายทางนี้แล้ว', webhook_not_found: 'ไม่พบ webhook', invalid_events: 'มีชื่อเหตุการณ์ที่ไม่รู้จัก', no_pricing_rule: 'ยังไม่มีตารางราคาสำหรับรถและระยะทางนี้', invalid_vehicle_class: 'ประเภทรถไม่ถูกต้อง', internal_error: 'ระบบขัดข้อง ลองส่งใหม่ด้วย Idempotency-Key เดิม',
+  transport_membership_required: 'ต้องเป็นสมาชิกผู้ขนส่งก่อนรับงาน', not_transport_member: 'องค์กรนี้ไม่ใช่ผู้ขนส่ง', transport_fee_overdue: 'มีค่าธรรมเนียมค้างเกินกำหนด รับงานใหม่ไม่ได้', cannot_cancel: 'ยกเลิกไม่ได้หลังรับสินค้า', invalid_webhook_url: 'URL ต้องเป็น https ของโดเมนสาธารณะ พอร์ต 443 หรือ 8443', webhook_exists: 'มี webhook ปลายทางนี้แล้ว', webhook_not_found: 'ไม่พบ webhook', invalid_events: 'มีชื่อเหตุการณ์ที่ไม่รู้จัก', no_pricing_rule: 'ยังไม่มีตารางราคาสำหรับรถและระยะทางนี้', invalid_vehicle_class: 'ประเภทรถไม่ถูกต้อง', multimodal_close_not_ready: 'ระบบติดตามขนส่งหลายรูปแบบยังไม่เปิด', multimodal_work_not_ready: 'ระบบติดตามขนส่งหลายรูปแบบยังไม่เปิด', internal_error: 'ระบบขัดข้อง ลองส่งใหม่ด้วย Idempotency-Key เดิม',
 };
 const GENERIC = { 400: 'ข้อมูลไม่ถูกต้อง', 401: 'ยืนยันตัวตนไม่ผ่าน', 403: 'ไม่มีสิทธิ์', 404: 'ไม่พบข้อมูล', 409: 'ทำรายการไม่ได้ในสถานะปัจจุบัน', 422: 'ยังไม่ผ่านเงื่อนไขของงาน', 429: 'เรียกถี่เกินกำหนด' };
 function sendError(req, res, err) {
@@ -280,6 +281,9 @@ on('post', '/tracking', 'jobs.update', (req, k) => act(req, async (c) => {
   for (const i of l) { const id = str(i && i.shipment_id) || map.get(str(i && i.external_ref)); try { if (!UUID_RE.test(str(id))) fail(404, 'shipment_not_found'); results.push({ ok: true, ...(await track(c, k, id, i)) }); } catch (e) { if (!e.body) throw e; results.push({ ok: false, shipment_id: id || null, external_ref: (i && i.external_ref) || null, code: e.body.error }); } } // eslint-disable-line no-await-in-loop
   return { accepted: results.filter((r) => r.ok).length, rejected: results.filter((r) => !r.ok).length, results };
 }), { idem: null });
+
+// ขนส่งหลายรูปแบบ: Forwarder ส่งเหตุการณ์ของเรือ ราง หรืออากาศ · รหัสเดิมรับครั้งเดียว มาผิดลำดับสถานะไม่ถอยหลัง
+on('post', '/multimodal/tracking', 'jobs.update', (req, k) => act(req, (c) => txn(c, () => require('../lib/multimodalTrack').apiEvents(c, k.act_org_id, req.body.events, `api:${k.key_id}`))), { idem: null }); // eslint-disable-line global-require
 
 // ---------------------------------------------------------------- เงิน และเหตุการณ์
 on('get', '/settlements', 'settlements.read', async (req) => {

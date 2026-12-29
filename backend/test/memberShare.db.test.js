@@ -100,7 +100,7 @@ test('ส่วนแบ่งสองฝั่ง', { skip: SKIP }, async (t) 
   await t.test('ค่าเริ่มต้น: ทุกบริการฝั่งเดียว เพดาน 100% ผลเท่าแบบเดิม', async () => {
     const p = await call(ADMIN, 'GET', '/admin/provincial/share-policies');
     assert.equal(p.ready, true);
-    assert.ok(p.services.length >= 6 && p.services.every((s) => s.current && s.current.mode === 'payer' && s.current.cap_percent === 100 && s.current.version_no === 1));
+    assert.ok(p.services.length >= 6 && p.services.filter((s) => s.revenue_type !== 'multimodal_fee').every((s) => s.current && s.current.mode === 'payer' && s.current.cap_percent === 100 && s.current.version_no === 1));
     assert.equal(p.services.find((s) => s.revenue_type === 'carrier_membership').two_sided_ok, false);
     await rate('seller_fee', 40, A); await rate('seller_fee', 40, B);
     f1 = await sellerFee(BUY, 10000);

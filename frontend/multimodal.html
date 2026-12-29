@@ -21,6 +21,7 @@
 .mm-ch .miss { border-color:var(--red-600); } .mm-files { display:grid; gap:8px; } .mm-file { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px; align-items:center; font-size:14px; border-top:1px solid #eef0ee; padding-top:8px; }
 .mm-trucks [data-t="form"], .mm-trucks > [role="tablist"]:first-child { display:none !important; } .mm-truck .btn { background:#fff; } .mm-leg { border-left:3px solid var(--gray-300); padding:2px 0 18px 16px; margin-left:6px; position:relative; } .mm-leg::before { content:""; position:absolute; left:-9px; top:4px; width:15px; height:15px; border-radius:50%; background:#fff; border:3px solid var(--gray-300); box-sizing:border-box; } .mm-leg.done { border-color:var(--green-600); } .mm-leg.done::before { background:var(--green-600); border-color:var(--green-600); } .mm-leg.now::before { border-color:var(--green-600); } .mm-leg.bad::before { border-color:var(--red-600); background:var(--red-600); } .mm-leg:last-of-type { padding-bottom:4px; } .mm-leg h4 { margin:0; font-size:15.5px; }
 .mm-sec { border-top:1px solid #dbe6de; margin-top:12px; padding-top:12px; } .mm-truck { background:var(--gray-100); border-radius:9px; padding:9px 12px; margin-top:8px; font-size:14px; } .mm-work .btn { width:auto; } .mm-work details > summary { cursor:pointer; font-weight:600; color:var(--green-900); } .mm-box { border-top:1px solid #e2e8e4; padding:12px 0; } .mm-box:first-of-type { border-top:0; padding-top:0; }
+.mm-ev { border-left:3px solid #cfe0d5; padding:0 0 12px 12px; } .mm-ev:last-of-type { padding-bottom:2px; } .mm-ev.bad { border-color:var(--red-600); } .mm-ev b { font-weight:600; }
 @media (max-width:760px) { .mm-ch { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .wide { grid-column:1/-1; } .mm-ch .in { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .in input, .mm-ch .in select, .mm-ch select { font-size:16px; } }
 </style>
 </head>
@@ -39,7 +40,8 @@
   <script src="js/border-ui.js"></script>
   <script src="js/finance-ui.js"></script>
   <script src="js/transport-request.js?v=return1"></script>
-  <script src="js/multimodal-work.js?v=mm2"></script>
-  <script src="js/multimodal.js?v=mm2"></script>
+  <script src="js/multimodal-track.js?v=mm3"></script>
+  <script src="js/multimodal-work.js?v=mm3"></script>
+  <script src="js/multimodal.js?v=mm3"></script>
 </body>
 </html>

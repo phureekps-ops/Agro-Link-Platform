@@ -79,6 +79,11 @@ const TYPES = {
     sql: `SELECT f.charge_id AS source_id, f.charge_no AS source_no, f.seller_org_id AS payer, f.fee_amount AS amount, COALESCE(f.decided_at, f.created_at) AS at, f.status = 'paid' AS ok, k.region_code AS region_iso, k.created_at AS ord, 'organization' AS own_type, f.seller_org_id AS own_id
             FROM market.fee_charge f JOIN market.booking k USING (booking_id)`,
     parties: `SELECT f.charge_id, k.buyer_type, k.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.booking k USING (booking_id)` },
+  // ขนส่งหลายรูปแบบ (grant_multimodal_close_mm3.sql) — ผู้จ่าย = Forwarder · ฝั่งซื้อ = ผู้ว่าจ้าง · ฝั่งขาย = Forwarder · นับ ณ วันที่ยืนยันระวาง
+  multimodal_fee: { th: 'ค่าบริการขนส่งหลายรูปแบบ', table: 'multimodal.fee_charge',
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, forwarder_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT min(b.created_at) FROM multimodal.booking b WHERE b.shipment_id = z.shipment_id), created_at) AS ord
+            FROM multimodal.fee_charge z`,
+    parties: `SELECT f.charge_id, s.requester_type, s.requester_id, 'organization', f.forwarder_org_id FROM multimodal.fee_charge f JOIN multimodal.shipment s USING (shipment_id)` },
 };
 /** จังหวัด (ISO) ของรายการ: ประเภทที่ระบุ region ใช้ค่านั้น · อื่น ๆ = จังหวัดของผู้จ่าย ณ เวลาที่ได้รับเงิน */
 const regionOf = (k, hasRA, at = 'src.at') => TYPES[k].region || RG.regionSql(hasRA, 'organization', 'src.payer', at, 'o.region_code');

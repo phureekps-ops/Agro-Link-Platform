@@ -38,6 +38,7 @@ async function linesOf(c, orgId, f) {
 async function sources(c, lines) {
   const ids = (t) => [...new Set(lines.filter((l) => l.type === t && l.id).map((l) => l.id))]; const out = new Map(); const market = ids('market_fee'); const freight = ids('transport_fee');
   if (market.length) for (const r of (await c.query(`SELECT f.charge_id AS id, f.base_amount::float8 AS value, s.sale_no AS doc, d.site_id FROM market.fee_charge f JOIN market.sale s USING (sale_id) LEFT JOIN market.landing d ON d.tail_id = s.tail_id AND d.status = 'accepted' WHERE f.charge_id = ANY($1::uuid[])`, [market])).rows) out.set(r.id, { doc: r.doc, trade: r.value, sites: r.site_id ? [r.site_id] : [] });
+  const sea = ids('multimodal_fee'); if (sea.length) for (const r of (await c.query('SELECT f.charge_id AS id, f.base_amount::float8 AS value, s.shipment_no AS doc FROM multimodal.fee_charge f JOIN multimodal.shipment s USING (shipment_id) WHERE f.charge_id = ANY($1::uuid[])', [sea])).rows) out.set(r.id, { doc: r.doc, freight: r.value, sites: [] });
   if (freight.length) {
     const rows = (await c.query(`SELECT f.charge_id AS id, COALESCE(j.agreed_price, f.base_amount)::float8 AS value, j.job_no AS doc,
         COALESCE((SELECT m.queue_id FROM logistics.dispatch_offer o JOIN logistics.truck_queue_member m ON m.member_id = o.queue_member_id WHERE o.job_id = j.job_id AND o.status = 'accepted' AND o.org_id = f.carrier_org_id ORDER BY o.responded_at DESC LIMIT 1),
