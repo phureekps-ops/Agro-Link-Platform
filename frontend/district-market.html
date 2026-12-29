@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตลาดสดออนไลน์ประจำอำเภอ | AgroLink</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#183e32;background:#f6f7f0;font:16px/1.6 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dde6da}main,nav{width:min(1100px,93%);margin:auto}nav,.line,.buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav,.line{justify-content:space-between}nav{padding:14px 0}a{color:#14654c;text-underline-offset:4px}.logo{font-weight:850;font-size:23px;text-decoration:none;letter-spacing:-1px}.intro{position:relative;background:#104533;color:white;border-radius:22px;padding:30px 32px;margin-top:22px;overflow:hidden}.intro:before{content:"";position:absolute;top:0;left:0;right:0;height:8px;background:repeating-linear-gradient(90deg,#f6be54 0 42px,#fff0ce 42px 84px)}h1,h2,h3,p{margin:0 0 8px}h1{font-size:clamp(25px,4vw,36px);line-height:1.35}h2{font-size:21px}h3{font-size:18px}.intro p{color:#d6ecde}.intro svg{position:absolute;top:18px;right:4%;width:190px}.intro .buttons{position:relative;margin-top:18px}label{flex:1;min-width:145px;font-size:14px;font-weight:600}input,select,button,.btn{border:1px solid #cbdacd;border-radius:10px;padding:10px 14px;font:inherit;background:white;color:#173d30;min-height:44px}input,select{width:100%;margin-top:4px;font-size:16px}input{min-width:0;flex:1}button,.btn{font-weight:650;cursor:pointer;text-decoration:none}.primary,button:hover,.btn:hover,[aria-current=page]{background:#126348;color:white;border-color:#126348}button:disabled{opacity:.55;cursor:wait}.flag{display:inline-block;color:#7a4f0d;background:#fff2cd;padding:4px 12px;border-radius:30px;font-size:14px}.good{color:#136040;background:#e4f5df}.panel,article{background:white;padding:22px;border-radius:16px;border:1px solid #dfe8da;overflow-wrap:anywhere;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}article{margin:0;display:flex;flex-direction:column;border-top:4px solid #e7b446}article h3{margin-top:10px}article .btn{margin-top:auto;text-align:center}small,.note{color:#52685e}.note{font-size:15px}.price{font-size:20px;color:#116045;font-weight:bold}.buttons{margin:12px 0 0}#roles{margin:16px 0}.row{padding:14px 0;border-top:1px solid #e2eae0}#message{color:#8c3a19}footer{margin:26px 0 54px} [hidden]{display:none!important}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.intro svg{display:none}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.intro,.panel,article{padding:17px}.intro{padding-top:25px}.intro label{flex-basis:100%}#roles>*{flex:auto;text-align:center;padding:8px;font-size:14px}nav{font-size:14px}#search select{width:100%}#search input{min-width:135px}.buttons{gap:7px}}
+</style></head>
+<body>
+<header><nav><a class="logo" href="/">AgroLink</a><a id="back" href="consumer.html">สมาชิกทั่วไป</a></nav></header>
+<main>
+<section class="intro">
+<svg viewBox="0 0 210 120" aria-hidden="true"><path fill="#80ad52" d="M77 65Q9 60 10 7Q66 4 77 65M109 66Q114 9 174 4Q179 54 109 66"/><path fill="#e4ede0" d="M99 75Q95 23 204 34Q187 88 99 75"/><circle cx="61" cy="60" r="27" fill="#ed784d"/><circle cx="119" cy="62" r="31" fill="#ffca54"/><path fill="#96c85d" d="M121 34Q84 39 91 11Q120 11 121 34"/><path fill="#cb944a" d="M18 63H188L167 111H39Z"/><path stroke="#efbb76" stroke-width="8" d="M15 65H193M26 84H179M37 105H173"/><path stroke="#815c2a" stroke-width="4" d="M58 62L67 110M144 62L135 110"/></svg>
+<h1>ตลาดสดออนไลน์ประจำอำเภอ</h1>
+<p id="lead">เลือกซื้อของสดจากร้านและแผงค้าในพื้นที่ของคุณ</p>
+<div class="buttons"><label>จังหวัด<select id="province" disabled></select></label><label>อำเภอ / เขต<select id="district" disabled></select></label></div>
+</section>
+<div class="buttons" id="roles"></div>
+<div id="message" role="status"></div>
+<div id="content"></div>
+<footer><small>AgroLink • เครือข่าย NextGen Thailand</small></footer>
+</main>
+<script src="js/api.js"></script><script src="js/provinces.js"></script><script src="js/districts.js"></script><script src="js/district-market.js"></script>
+</body></html>

@@ -1,0 +1,152 @@
+// District networks curate existing shops and independent drivers. No extra inventory or dispatch privileges.
+const express=require('express');
+const {withServiceRole,withSessionContext,logAccess}=require('../db/pool');
+const {requireAuth,requireOrganizationOrStaff}=require('../middleware/auth');
+const {wrap,txn,fail,UUID_RE}=require('../lib/logisticsCommon');
+const AC=require('../lib/provincialAccess');
+const Areas=require('../lib/pickupAreas');
+const M=require('../lib/marketCore');
+const router=express.Router();
+async function setup(pool){
+  const c=await pool.connect();
+  try{
+    await txn(c,async()=>{
+      await c.query("SET LOCAL lock_timeout='5s'");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('provincial.district_market'))");
+      await c.query(require('fs').readFileSync(require('path').join(__dirname,'../../db/district_market.sql'),'utf8'));
+    });
+  }finally{c.release()}
+}
+function area(d,iso){
+  if(typeof d!=='string'||!Areas.valid(iso||d.slice(0,5),d))fail(400,'invalid_district');
+  return d;
+}
+function uuid(id){
+  if(typeof id!=='string'||!UUID_RE.test(id))fail(400,'invalid_id');
+  return id;
+}
+const network=`provincial.district_market n
+ JOIN provincial.territory t ON t.territory_id=n.territory_id AND t.agent_org_id=n.owner_id AND t.status IN ('pilot','active')
+ JOIN registry.province z ON z.province_code=t.province_code AND z.iso_code=left(n.district,5)
+ JOIN identity.organization ce ON ce.org_id=n.owner_id AND ce.kyb_status='Verified'
+ JOIN identity.organization_role cr ON cr.org_id=ce.org_id AND cr.role_type='ProvincialAgent' AND cr.status='Verified'`;
+const shops=`market.branch b JOIN provincial.wholesale_stall s USING(branch_id)
+ JOIN identity.organization o ON o.org_id=b.org_id AND o.kyb_status='Verified'
+ JOIN identity.organization_role vr ON vr.org_id=o.org_id AND vr.role_type='InputSupplier' AND vr.status='Verified'`;
+const shopOk=`b.status='active' AND b.kind='shop' AND s.listed AND s.trade_mode IN ('ค้าปลีก','ค้าส่งและค้าปลีก') AND b.province_code=left(s.district_code,5)`;
+const drivers=`logistics.join_application a JOIN logistics.carrier_vehicle v ON v.org_id=a.org_id AND v.carrier_vehicle_id=a.vehicle_id AND v.status='active'
+ JOIN identity.organization o ON o.org_id=a.org_id AND o.kyb_status='Verified'
+ JOIN identity.organization_role vr ON vr.org_id=o.org_id AND vr.role_type='Logistics' AND vr.status='Verified'`;
+const driverOk=`a.person_type='individual' AND a.status='approved'`;
+const catalog=`SELECT DISTINCT b.branch_id,b.name AS branch,s.market_name,s.stall_no,p.product_id,p.name,p.unit,k.name_th AS category,
+  p.category_code,pb.min_qty::float8 AS minimum,price.unit_price::float8 AS price
+ FROM ${shops}
+ JOIN market.product_branch pb ON pb.branch_id=b.branch_id JOIN market.product p ON p.product_id=pb.product_id AND p.org_id=b.org_id
+ JOIN market.category k ON k.category_code=p.category_code
+ JOIN LATERAL (SELECT pt.unit_price FROM market.price_set ps JOIN market.price_tier pt USING(price_set_id)
+   WHERE ps.product_id=p.product_id AND (ps.branch_id=b.branch_id OR ps.branch_id IS NULL) AND ps.status='active'
+    AND ps.audience='general' AND ps.valid @> now() AND pt.min_qty<=pb.min_qty
+   ORDER BY (ps.branch_id IS NULL),pt.unit_price,pt.min_qty DESC LIMIT 1) price ON true
+ WHERE ${shopOk} AND s.district_code=$1 AND k.group_code='fresh'
+ AND EXISTS(SELECT 1 FROM ${network} JOIN provincial.district_participant x ON x.market_id=n.id
+   WHERE n.state='live' AND n.district=$1 AND x.kind='shop' AND x.state='approved' AND x.resource=b.branch_id AND x.org_id=b.org_id)
+ AND cardinality(${M.BLOCK_SQL})=0 AND market.available(p.product_id,b.branch_id)>=pb.min_qty
+ AND ($2='' OR strpos(lower(concat_ws(' ',p.name,b.name,s.market_name)),lower($2))>0)
+ AND ($3='' OR p.category_code=$3)
+ ORDER BY p.name,b.name,b.branch_id,p.product_id LIMIT 25 OFFSET $4`;
+router.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
+router.get('/',wrap(req=>withServiceRole(async c=>{
+  const d=area(req.query.district);
+  const q=String(req.query.q||'').trim().slice(0,80);
+  const category=String(req.query.category||'').slice(0,60);
+  const offset=Math.max(0,Math.min(100000,parseInt(req.query.offset,10)||0));
+  const markets=(await c.query(`SELECT n.id,n.state,ce.org_name AS name FROM ${network}
+    WHERE n.district=$1 AND n.state<>'paused' ORDER BY ce.org_name`,[d])).rows;
+  const items=markets.some(m=>m.state==='live')?(await c.query(catalog,[d,q,category,offset])).rows:[];
+  const delivery=(await c.query(`SELECT r.wheel_class FROM logistics.hire_rule r,logistics.on_demand_setting g
+    WHERE g.id AND g.booking_open AND r.open AND r.wheel_class IN ('car','motorcycle')
+    AND EXISTS(SELECT 1 FROM logistics.on_demand_province WHERE province_code=$1 AND enabled)`,[d.slice(0,5)])).rows.map(x=>x.wheel_class);
+  return {markets,delivery,items:items.slice(0,24),more:items.length>24};
+})));
+router.use(requireAuth,(req,res,next)=>{
+  if(req.demoToken||req.apiCall||req.actingStaff)return res.status(403).json({error:'owner_only'});
+  return next();
+});
+const own=fn=>wrap(req=>{
+  const {subjectId:id,subjectType:type}=req.subject;
+  if(type!=='organization'||!id)fail(403,'owner_only');
+  return withSessionContext(type,id,c=>txn(c,()=>fn(c,id,req)));
+});
+async function assets(c,id,d,kind){
+  if(kind==='shop')return (await c.query(`SELECT b.branch_id AS id,b.name FROM ${shops} WHERE ${shopOk} AND b.org_id=$1 AND s.district_code=$2`,[id,d])).rows;
+  if(kind==='driver')return (await c.query(`SELECT v.carrier_vehicle_id AS id,v.license_plate AS name FROM ${drivers}
+    WHERE ${driverOk} AND a.org_id=$1 AND (o.region_code=left($2,5) OR EXISTS(SELECT 1 FROM logistics.driver_presence dp
+     WHERE dp.org_id=a.org_id AND dp.carrier_vehicle_id=v.carrier_vehicle_id AND $2=ANY(dp.pickup_districts)))`,[id,d])).rows;
+  fail(400,'invalid_role');
+}
+router.get('/mine',own(async(c,id,req)=>{
+  const d=area(req.query.district),kind=req.query.kind;
+  const options=await assets(c,id,d,kind);
+  const entries=(await c.query(`SELECT x.id,x.resource,x.state,x.market_id,ce.org_name AS name FROM ${network}
+    JOIN provincial.district_participant x ON x.market_id=n.id WHERE x.org_id=$1 AND x.kind=$2 AND n.district=$3`,[id,kind,d])).rows;
+  return {options,entries};
+}));
+router.post('/join',own(async(c,id,req)=>{
+  const {market,resource,kind,consent}=req.body||{};
+  if(consent!==true)fail(400,'consent_required');
+  const n=(await c.query(`SELECT n.district FROM ${network} WHERE n.id=$1 AND n.state<>'paused' FOR SHARE OF n,t`,[uuid(market)])).rows[0];
+  if(!n||!(await assets(c,id,n.district,kind)).some(a=>a.id===resource))fail(403,'not_eligible');
+  const result=await c.query(`INSERT INTO provincial.district_participant AS x(market_id,org_id,kind,resource,state) VALUES($1,$2,$3,$4,'pending')
+    ON CONFLICT(market_id,org_id,kind,resource) DO UPDATE SET state='pending',updated_at=now() WHERE x.state IN ('withdrawn','declined') RETURNING id`,[market,id,kind,resource]);
+  if(!result.rowCount)fail(409,'already_joined');
+  await logAccess(c,'write','provincial.district_participant',result.rows[0].id);
+  return {ok:true};
+}));
+router.post('/leave',own(async(c,id,req)=>{
+  const key=uuid(req.body?.id);
+  const r=await c.query("UPDATE provincial.district_participant SET state='withdrawn',updated_at=now() WHERE id=$1 AND org_id=$2",[key,id]);
+  if(!r.rowCount)fail(404,'not_found');
+  await logAccess(c,'write','provincial.district_participant',key);
+  return {ok:true};
+}));
+router.use('/manage',requireOrganizationOrStaff);
+const manage=fn=>AC.route(req=>AC.db(req,c=>txn(c,async()=>{
+  const {t,org}=await AC.scope(c,req,'dock_manage');
+  if(org.me.kind!=='owner')AC.fail(403,'owner_only');
+  const d=area(req.query.district||req.body?.district,t.iso_code);
+  const keys=[t.territory_id,org.org_id,d];
+  if(!(await c.query("SELECT 1 FROM provincial.territory WHERE territory_id=$1 AND agent_org_id=$2 AND status IN ('pilot','active') FOR SHARE",keys.slice(0,2))).rowCount)AC.fail(403,'not_eligible');
+  return fn(c,keys,req);
+})));
+router.get('/manage',manage(async(c,keys)=>{
+  const n=(await c.query('SELECT id,state FROM provincial.district_market WHERE territory_id=$1 AND owner_id=$2 AND district=$3',keys)).rows[0];
+  if(!n)return {state:'new',entries:[]};
+  const entries=(await c.query(`SELECT x.id,x.kind,x.state,o.org_name AS name,b.name AS branch,s.market_name,s.stall_no,v.wheel_class,
+    CASE WHEN x.kind='driver' THEN EXISTS(SELECT 1 FROM logistics.driver_presence dp WHERE dp.org_id=x.org_id AND dp.carrier_vehicle_id=x.resource
+    AND $2=ANY(dp.pickup_districts) AND dp.online AND dp.located_at>now()-make_interval(mins=>(SELECT stale_minutes FROM logistics.on_demand_setting WHERE id)) AND logistics.hire_block(dp.carrier_vehicle_id,dp.driver_id) IS NULL) END AS online
+    FROM provincial.district_participant x JOIN identity.organization o ON o.org_id=x.org_id
+    LEFT JOIN market.branch b ON x.kind='shop' AND b.branch_id=x.resource AND b.org_id=x.org_id
+    LEFT JOIN provincial.wholesale_stall s ON s.branch_id=b.branch_id AND s.district_code=$2 AND s.listed
+    LEFT JOIN logistics.carrier_vehicle v ON x.kind='driver' AND v.carrier_vehicle_id=x.resource AND v.org_id=x.org_id
+    WHERE x.market_id=$1 AND x.state<>'withdrawn' ORDER BY x.updated_at DESC`,[n.id,keys[2]])).rows;
+  return {...n,entries};
+}));
+router.post('/manage',manage(async(c,keys,req)=>{
+  const {state,id}=req.body||{};
+  if(id!==undefined){
+    if(!['approved','declined'].includes(state))AC.fail(400,'invalid_state');
+    const x=(await c.query(`SELECT x.* FROM provincial.district_participant x JOIN provincial.district_market n ON n.id=x.market_id
+      WHERE n.territory_id=$1 AND n.owner_id=$2 AND n.district=$3 AND x.id=$4 AND x.state<>'withdrawn' FOR UPDATE OF x`,[...keys,uuid(id)])).rows[0];
+    if(!x)AC.fail(404,'not_found');
+    if(state==='approved' && !(await assets(c,x.org_id,keys[2],x.kind)).some(r=>r.id===x.resource))AC.fail(409,'not_eligible');
+    await c.query('UPDATE provincial.district_participant SET state=$2,updated_at=now() WHERE id=$1',[id,state]);
+    await logAccess(c,'write','provincial.district_participant',id);
+  }else{
+    if(!['recruiting','live','paused'].includes(state))AC.fail(400,'invalid_state');
+    const r=await c.query(`INSERT INTO provincial.district_market(territory_id,owner_id,district,state) VALUES($1,$2,$3,$4)
+      ON CONFLICT(territory_id,owner_id,district) DO UPDATE SET state=excluded.state,updated_at=now() RETURNING id`,[...keys,state]);
+    await logAccess(c,'write','provincial.district_market',r.rows[0].id);
+  }
+  return {ok:true};
+}));
+module.exports={router,setup};

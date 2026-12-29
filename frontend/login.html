@@ -94,6 +94,7 @@
     <div id="allPortals">
     <div class="portal-section-label">สมาชิกทั่วไปและเกษตรกร</div>
     <div class="portal-grid">
+      <a href="district-market.html" class="portal-card"><span class="icon">🧺</span><span><span class="label">ตลาดสดออนไลน์ประจำอำเภอ</span><span class="desc">เลือกอำเภอ ซื้อของสด หรือเข้าร่วมเครือข่าย</span></span></a>
       <a href="consumer.html" class="portal-card featured"><span class="icon">🛵</span><span><span class="label">สมาชิกทั่วไป</span><span class="desc">ซื้อสินค้าปลีก เรียกรถยนต์หรือมอเตอร์ไซค์รับ–ส่งของ</span></span></a>
       <a href="farmer-login.html" class="portal-card featured">
         <span class="icon">🌾</span>
@@ -337,6 +338,25 @@
         return;
       }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });
+      if(carrier==='district'){
+        const input=new URLSearchParams(location.search);
+        const mode=['shop','driver'].includes(input.get('mode'))?input.get('mode'):'buyer';
+        const district=input.get('district')||'';
+        const network=input.get('network')||'';
+        const out=new URLSearchParams({mode});
+        if(/^TH-\d{2}-\d{2}$/.test(district))out.set('district',district);
+        if(/^[a-f0-9-]{36}$/i.test(network))out.set('network',network);
+        if(mode==='buyer'){
+          const target=['buyer','farmer'].find(k=>ready.some(p=>p.storage_key==='agrolink_'+k+'_session'));
+          if(!target){showError('กรุณาเข้าสู่ระบบด้วยบัญชีผู้ซื้อหรือเกษตรกร');return;}
+          out.set('as',target);
+        }else{
+          const key=mode==='shop'?'agrolink_inputsupplier_session':'agrolink_logistics_session';
+          if(mine.subject_type!=='organization'||!ready.some(p=>p.storage_key===key)){showError('กรุณาใช้บัญชีเจ้าของร้านหรือผู้ขนส่งที่ผ่านการอนุมัติแล้ว');return;}
+        }
+        location.replace('/district-market.html?'+out);
+        return;
+      }
       if(new URLSearchParams(location.search).get('next')==='consumer'){
         const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session');
         if(target){location.replace('/consumer.html?as='+target.storage_key.split('_')[1]);return;}
