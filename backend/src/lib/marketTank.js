@@ -18,7 +18,7 @@ const baht = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2
 const TH = { return: 'แจ้งว่าคืนถังแล้ว', over: 'คืนถังเกินยอดค้าง', opening: 'ยอดถังยกมา', lost: 'ถังหาย' };
 
 const siteOf = (s) => (s.mode === 'pickup' ? { key: `branch:${s.branch_id}`, name: 'รับเองที่ร้าน' } : { key: `${Number(s.deliver_to.lat).toFixed(4)},${Number(s.deliver_to.lng).toFixed(4)}`, name: str(s.deliver_to.name || s.deliver_to.address).slice(0, 150) });
-const tell = (c, a, to, title, body) => WN.add(c, to === 'seller' ? { org: a.org_id } : { [a.buyer_type === 'farmer' ? 'farmer' : 'org']: a.buyer_id }, { kind: 'market_tank', id: a.account_id }, title, body, to === 'seller' ? `/inputsupplier/market.html#tank=${a.account_id}` : '/market.html#tanks');
+const tell = (c, a, to, title, body) => WN.add(c, to === 'seller' ? { org: a.org_id } : WN.who(a.buyer_type, a.buyer_id), { kind: 'market_tank', id: a.account_id }, title, body, to === 'seller' ? `/inputsupplier/market.html#tank=${a.account_id}` : '/market.html#tanks');
 const note = (c, a, action, actor, detail = {}) => M.log(c, { org: a.org_id, subject: 'tank', id: a.account_id, action, detail: { name: a.buyer_name, ...detail }, actor });
 const lockAcc = async (c, id) => (await c.query('SELECT * FROM market.tank_account WHERE account_id = $1 FOR UPDATE', [id])).rows[0];
 async function account(c, { org, buyer, site, type }) {

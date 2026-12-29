@@ -33,7 +33,7 @@ const HOUR = 3600e3; const DAY = 24 * HOUR;
 const dayOf = (d) => new Date(+new Date(d) + 7 * HOUR).toISOString().slice(0, 10);
 const at8 = (day) => new Date(`${day}T08:00:00+07:00`);
 const link = (id) => `/market.html#list=${id}`;
-const whoOf = (l) => ({ [l.buyer_type === 'farmer' ? 'farmer' : 'org']: l.buyer_id });
+const whoOf = (l) => (WN.who(l.buyer_type, l.buyer_id));
 const setting = async (c) => (await c.query(`SELECT sourcing_open, plan_max_sites, quote_minutes, (to_jsonb(s)->>'freight_hold_minutes')::int AS freight_hold_minutes, (to_jsonb(s)->>'sourcing_pilot')::boolean AS sourcing_pilot FROM market.setting s WHERE id = 1`)).rows[0];
 const ready = async (c) => (await c.query(`SELECT to_regclass('market.buy_list') IS NOT NULL AS ok`)).rows[0].ok;
 /** สำหรับเมนูของผู้ซื้อ (ยังไม่รัน SQL = ไม่แสดง) */

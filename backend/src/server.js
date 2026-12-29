@@ -246,6 +246,8 @@ app.use('/admin/market/rfqs', require('./routes/marketRfq').admin); // ขอร
 app.use('/admin/market/tanks', require('./routes/marketWater').admin); // ถังและมัดจำที่ส่งให้ทีมงานตัดสิน (grant_market_water_mk5.sql)
 app.use('/admin/market/tails', require('./routes/marketTails').admin); // เปิดท้ายตู้ (grant_market_tail_mk4.sql)
 app.use('/admin/market/orders', require('./routes/adminMarketOrders').orders); app.use('/admin/market-fees', require('./routes/adminMarketOrders').fees);
+app.use('/family', require('./routes/family').router); // ดูแลคนที่บ้าน (grant_longevity_family_lv1.sql)
+app.use('/admin/family', require('./routes/family').admin);
 app.use('/admin/market', require('./routes/adminMarket')); // หมวดสินค้าและสวิตช์เปิดปิด
 app.use('/farmer/ldd', lddRouters.farmer);
 app.use('/admin/ldd', lddRouters.admin);
@@ -591,6 +593,7 @@ require('./lib/marketSale').start();
 require('./lib/marketRound').start();
 require('./lib/marketTail').start();
 require('./lib/marketPlan').start();
+require('./lib/family').start();
 require('./lib/marketRfq').start();
 require('./lib/marketSourcing').start();
 require('./lib/ceoDispatch').start();

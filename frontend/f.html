@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<title>AgroLink — อาหารส่งถึงบ้านคุณ</title>
+<style>
+  * { box-sizing:border-box; } body { margin:0; background:#f5f7f3; color:#17392d; font:20px/1.65 "Noto Sans Thai",Tahoma,sans-serif; }
+  main { max-width:620px; margin:auto; padding:24px 18px 60px; } .logo { font-weight:800; font-size:24px; color:#155438; }
+  h1 { font-size:27px; line-height:1.4; margin:18px 0 8px; } .card { background:#fff; border:1px solid #dfe7df; border-radius:16px; padding:18px 20px; margin:16px 0; overflow-wrap:anywhere; } .card b { display:block; }
+  button { font:inherit; font-weight:700; width:100%; min-height:60px; border-radius:14px; border:2px solid #156045; background:#fff; color:#156045; margin-top:12px; cursor:pointer; } button.main { background:#156045; color:#fff; } button:disabled { opacity:.6; }
+  .soft { color:#4d6358; font-size:18px; } .ok { color:#156045; font-weight:700; } .err { color:#a02c20; font-weight:700; }
+</style>
+</head>
+<body>
+<main><div class="logo">AgroLink</div><div id="v" aria-live="polite"><p>กำลังโหลด…</p></div></main>
+<script src="js/api.js"></script>
+<script>
+/* หน้าของผู้รับอาหาร เปิดจากลิงก์ใน SMS ไม่ต้องเข้าสู่ระบบ (backend GET/POST /family/link/:token) */
+(function () {
+  var v = document.getElementById("v"); var t = new URLSearchParams(location.search).get("t") || "";
+  var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var call = async function (body) { var r = await fetch(API_BASE + "/family/link/" + encodeURIComponent(t), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }); if (!r.ok) throw r.status; return r.json(); };
+  var day = function (d) { return new Date(d + "T00:00:00Z").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long" }); }; var hm = function (x) { return new Date(x).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }); };
+  function draw(d) {
+    var who = "คุณ" + esc(d.from); var place = '<div class="card"><b>ส่งให้</b>' + esc(d.name) + "<br>" + esc(d.address) + " " + esc(d.area) + "<br>เบอร์ " + esc(d.phone) + "<br>" + (d.leave_ok ? "ถ้าไม่อยู่บ้าน คนส่งวางของไว้ได้" : "คนส่งจะโทรหาคุณ ถ้าไม่อยู่จะไม่วางของทิ้งไว้") + "</div>";
+    var b = function (a, text, main) { return '<button type="button" data-a="' + a + '"' + (main ? ' class="main"' : "") + ">" + text + "</button>"; };
+    if (d.status === "waiting") v.innerHTML = "<h1>" + who + " อยากสั่งอาหารส่งถึงบ้านคุณ</h1><p>คุณไม่ต้องจ่ายเงิน และไม่ต้องสมัครอะไร ถ้ายินดีรับ ร้านและคนส่งจะเห็นชื่อ ที่อยู่ และเบอร์ของคุณเพื่อนำของไปส่ง</p>" + place + b("accept", "ยินดีรับ", true) + b("decline", "ไม่ขอรับ") + '<p class="soft">ถ้าไม่รู้จัก' + who + " ให้กดไม่ขอรับ และอย่าบอกรหัสใน SMS กับใคร</p>";
+    else if (d.status === "accepted") v.innerHTML = "<h1>" + who + " สั่งอาหารให้คุณ</h1><p class=\"ok\">คุณยินดีรับอาหารแล้ว</p>" + (d.next.length ? '<div class="card"><b>ของที่กำลังจะมา</b>' + d.next.map(function (o) { return "<div style=\"margin-top:8px;\">" + (o.date ? "วัน" + day(o.date) + (o.slot_from ? " " + hm(o.slot_from) + "–" + hm(o.slot_to) + " น." : "") + "<br>" : "") + esc(o.items) + '<br><span class="soft">จาก' + esc(o.shop) + "</span></div>"; }).join("") + "</div>" : "") + place + b("stop", "หยุดรับอาหาร") + '<p class="soft">กดหยุดแล้วจะไม่มีคำสั่งซื้อใหม่ ของที่ร้านรับไว้แล้วอาจยังมาส่ง</p>';
+    else v.innerHTML = "<h1>" + (d.status === "stopped" ? "หยุดรับอาหารแล้ว" : "คุณไม่ขอรับอาหาร") + "</h1><p>เราแจ้ง" + who + " ให้แล้ว ถ้าเปลี่ยนใจ กดปุ่มด้านล่างได้ทุกเมื่อ</p>" + b("accept", "ยินดีรับอาหาร", true);
+  }
+  v.addEventListener("click", async function (e) { var x = e.target.closest("[data-a]"); if (!x) return; if (x.dataset.a === "stop" && !confirm("หยุดรับอาหารจริงไหม")) return; v.querySelectorAll("button").forEach(function (z) { z.disabled = true; }); try { draw(await call({ answer: x.dataset.a })); scrollTo(0, 0); } catch (err) { v.insertAdjacentHTML("beforeend", '<p class="err">ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง</p>'); v.querySelectorAll("button").forEach(function (z) { z.disabled = false; }); } });
+  call().then(draw).catch(function (s) { v.innerHTML = s === 404 ? "<h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1><p>ให้คนที่สั่งอาหารส่งรหัสให้คุณใหม่</p>" : '<h1>เปิดหน้านี้ไม่ได้</h1><p>ตรวจอินเทอร์เน็ตแล้วลองใหม่</p>'; });
+}());
+</script>
+</body>
+</html>

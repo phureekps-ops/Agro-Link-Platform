@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgroLink — ดูแลคนที่บ้าน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/market.css" />
+<style>
+  .fm-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .fm-top h3 { margin:0; font-size:19px; }
+  .fm-bar { height:8px; border-radius:99px; background:#e3ebe4; overflow:hidden; margin:6px 0 2px; max-width:420px; }
+  .fm-bar i { display:block; height:100%; background:#2e7d4f; }
+  .fm-bar.over i { background:#b3432f; }
+  .fm-code { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-top:10px; }
+  .fm-code input { width:150px; font-size:20px; letter-spacing:4px; text-align:center; }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span>🏡</span><span>ดูแลคนที่บ้าน</span></div>
+    <div class="who"><span class="name" id="fmWho"></span><a href="consumer.html" class="logout-btn" id="fmBack" style="text-decoration:none;">สมาชิกทั่วไป</a></div>
+  </header>
+  <div class="container"><main id="fmMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/provinces.js"></script>
+  <script src="js/districts.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/order-delivery.js"></script>
+  <script src="js/market-order.js"></script>
+  <script src="js/family.js?v=1"></script>
+</body>
+</html>

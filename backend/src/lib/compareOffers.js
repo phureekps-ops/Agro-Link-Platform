@@ -1,4 +1,5 @@
 const M = require('./marketCore');
+const FM = require('./family');
 const { text, str, bad } = M;
 const { TH_PROVINCE_NAME } = require('./thProvinces');
 
@@ -29,7 +30,7 @@ module.exports = async function compareOffers(c,buyer,req) {
       AND ($5::text IS NULL OR b.province_code=$5 OR $5=ANY(b.service_provinces))
       AND $3::numeric>=pb.min_qty AND (pb.max_qty IS NULL OR $3::numeric<=pb.max_qty)
       AND mod($3::numeric-pb.min_qty,nullif(pb.step_qty,0))=0
-      AND market.available(p.product_id,b.branch_id)>=$3::numeric AND cardinality(${M.BLOCK_SQL})=0
+      AND market.available(p.product_id,b.branch_id)>=$3::numeric AND cardinality(${M.BLOCK_SQL})=0 AND ${await FM.shown(c,buyer)}
     ) SELECT * FROM ranked WHERE rank=1 ORDER BY unit_price,product_id,branch_id LIMIT 3`,[buyer.type==='organization'?buyer.id:null,q,qty,unit,province,groups])).rows;
   return { items:rows.map(r=>({...r,province:TH_PROVINCE_NAME[r.province_code]})) };
 };

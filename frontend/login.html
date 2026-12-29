@@ -347,7 +347,7 @@
         if(/^TH-\d{2}-\d{2}$/.test(district))out.set('district',district);
         if(/^[a-f0-9-]{36}$/i.test(network))out.set('network',network);
         if(mode==='buyer'){
-          const target=['buyer','farmer'].find(k=>ready.some(p=>p.storage_key==='agrolink_'+k+'_session'));
+          const target=['buyer','farmer'].find(k=>ready.some(p=>p.storage_key==='agrolink_'+k+'_session'))||(ready.some(p=>p.key==='household')?'member':null);
           if(!target){showError('กรุณาเข้าสู่ระบบด้วยบัญชีผู้ซื้อหรือเกษตรกร');return;}
           out.set('as',target);
         }else{
@@ -358,7 +358,7 @@
         return;
       }
       if(new URLSearchParams(location.search).get('next')==='consumer'){
-        const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session');
+        const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session')||ready.find(p=>p.key==='household');
         if(target){location.replace('/consumer.html?as='+target.storage_key.split('_')[1]);return;}
       }
       if (new URLSearchParams(location.search).get('next') === 'inspection' && ready.length && ['member','farmer','organization'].includes(mine.subject_type)) { location.replace('/inspection.html#jobs'); return; }

@@ -59,7 +59,7 @@
   try { if (ref) sessionStorage.setItem("agrolink_ref", ref); else ref = sessionStorage.getItem("agrolink_ref") || ""; } catch (e) { /* ไม่จำรหัสก็สมัครได้ */ }
   var assist = q.get("assist") === "1"; var agentToken = null;
   if (assist) { try { agentToken = JSON.parse(localStorage.getItem("agrolink_agent_session")).access_token; } catch (e) { agentToken = null; } }
-  var opt; var region = ""; var otp = null; var lockOrg = false;
+  var home = false; var opt; var region = ""; var otp = null; var lockOrg = false;
   var provName = function (c) { var p = PROVS.filter(function (x) { return x[0] === c; })[0]; return p ? p[1] : ""; };
   var FIELD = { name: "ชื่อ", contact_name: "ชื่อผู้ติดต่อ", email: "อีเมล", region_code: "จังหวัด", district_code: "อำเภอ", businesses: "ประเภทธุรกิจ (เลือกอย่างน้อย 1)", business_note: "รายละเอียดบริการอื่น ๆ", referral_code: "รหัสผู้แนะนำ", interests: "บริการที่สนใจ" };
   var ERR = { signup_expired: "ยืนยันเบอร์ไว้นานเกินไป กรุณาขอรหัส OTP ใหม่", signup_used: "เบอร์นี้เพิ่งสมัครไปแล้ว เข้าสู่ระบบได้เลย", phone_has_account: "เบอร์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยบัญชีเดิม",
@@ -173,6 +173,7 @@
       var body = { signup_token: otp.signup_token, member_type: type(), name: $("name").value.trim(), contact_name: $("contact").value.trim(), email: $("email").value.trim(), region_code: $("prov").value, district_code: $("dist").value, market: $("mk").value,
         businesses: chosen("data-biz"), business_note: $("note").value.trim(), interests: chosen("data-int"), referral_code: $("ref").value.trim(), page_province: slug ? opt.slugs[slug] : undefined, consents: c, assisted: assist || undefined };
       $("go").disabled = true;
+      home = body.member_type === "individual" && body.businesses.indexOf("M04") >= 0;
       try { done(await X.api("POST", "/membership/register", body, assist ? agentToken : undefined)); } catch (err) { $("go").disabled = false; if (((err && err.body) || {}).error === "signup_expired") stepPhone(); showErr(errText(err)); }
     });
     $("name").focus();
@@ -188,7 +189,7 @@
     view.innerHTML = '<div class="ok-line" role="status" style="text-align:center;">สมัครสมาชิกสำเร็จ</div><div style="text-align:center;">เลขสมาชิกของ <b>' + esc(r.name) + '</b></div><div class="su-code" id="code">' + esc(r.member_code) + "</div>" +
       '<p class="tip">' + (office ? "ดูแลโดย " + esc(office) : "ดูแลโดยสำนักงานใหญ่ AgroLink") + " · เข้าสู่ระบบครั้งต่อไปด้วยเบอร์ " + esc(otp.phone_masked) + "</p>" +
       (assist ? '<p class="tip">ให้สมาชิกจดเลขนี้ไว้ แล้วเข้าสู่ระบบด้วยเบอร์ของตนเพื่อเปิดบริการ</p><button type="button" class="btn btn-primary full" id="again">สมัครคนต่อไป</button>'
-        : (advisor ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/advisor.html">ไปตอบรับคำเชิญที่ปรึกษาต่อ</a>' : "") + (training ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/training.html">ไปลงทะเบียนอบรมต่อ</a>' : "") + '<a class="btn ' + (training || advisor ? "btn-ghost" : "btn-primary") + ' full" href="/member.html?k=agrolink_member_session#open">เปิดบริการที่เลือกไว้</a><p style="font-size:13px; color:#5b6b63; text-align:center;">ใช้เลขบัตรประชาชนหรือเลขประจำตัวผู้เสียภาษี ทำภายหลังก็ได้</p>');
+        : (advisor ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/advisor.html">ไปตอบรับคำเชิญที่ปรึกษาต่อ</a>' : "") + (training ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/training.html">ไปลงทะเบียนอบรมต่อ</a>' : "") + (opt.household && home ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/consumer.html?as=member">เริ่มซื้ออาหาร</a>' : "") + '<a class="btn ' + (training || advisor || (opt.household && home) ? "btn-ghost" : "btn-primary") + ' full" href="/member.html?k=agrolink_member_session#open">เปิดบริการที่เลือกไว้</a><p style="font-size:13px; color:#5b6b63; text-align:center;">ใช้เลขบัตรประชาชนหรือเลขประจำตัวผู้เสียภาษี ทำภายหลังก็ได้</p>');
     view.scrollIntoView(); if ($("again")) $("again").addEventListener("click", function () { otp = null; lockOrg = false; $("sub").hidden = false; stepPhone(); });
   }
 

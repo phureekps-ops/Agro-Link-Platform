@@ -93,7 +93,7 @@ async function trace(c, lotId) {
 }
 
 // ------------------------------------------------------------------ เรียกคืน
-const buyerOf = (x) => ({ [x.buyer_type === 'farmer' ? 'farmer' : 'org']: x.buyer_id });
+const buyerOf = (x) => (WN.who(x.buyer_type, x.buyer_id));
 async function addItems(c, k, { quiet = false } = {}) {
   const lots = (await c.query('SELECT lot_id::text AS id FROM market.recall_lot WHERE recall_id = $1', [k.recall_id])).rows.map((r) => r.id); const by = new Map();
   for (const x of await sentTo(c, lots)) { const o = by.get(x.line_id); if (o) o.qty = Math.round((o.qty + x.qty) * 1000) / 1000; else by.set(x.line_id, { ...x }); } const told = new Set();

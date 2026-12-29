@@ -16,7 +16,7 @@ const ready = async (c) => { if (!on) on = (await c.query(`SELECT to_regclass('m
 const DEAL = `SELECT d.*, d.qty::float8 AS qty, d.list_price::float8 AS list_price, d.price::float8 AS price, (d.status IN ('seller', 'buyer', 'agreed') AND d.expires_at <= now()) AS late, p.name AS product, p.unit, b.name AS branch_name, o.org_name AS seller, t.tail_no
   FROM market.deal d JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = d.branch_id JOIN identity.organization o ON o.org_id = d.seller_org_id LEFT JOIN market.tail t ON t.tail_id = d.tail_id`;
 const step = (c, id, side, action, price, note, actor) => c.query('INSERT INTO market.deal_step (deal_id, side, action, price, note, actor) VALUES ($1, $2, $3, $4, $5, $6)', [id, side, action, price, note, actor]);
-const buyerTo = (d) => ({ [d.buyer_type === 'farmer' ? 'farmer' : 'org']: d.buyer_id });
+const buyerTo = (d) => (WN.who(d.buyer_type, d.buyer_id));
 const tellSeller = (c, d, title, body) => WN.add(c, { org: d.seller_org_id }, { kind: 'market_deal', id: d.deal_id }, title, body, '/inputsupplier/market.html#deals');
 const tellBuyer = (c, d, title, body) => WN.add(c, buyerTo(d), { kind: 'market_deal', id: d.deal_id }, title, body, '/market.html#lists');
 const what = (d) => `${d.product} ${d.qty.toLocaleString('th-TH')} ${d.unit} หน่วยละ ${baht(d.price)} บาท`;

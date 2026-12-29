@@ -41,7 +41,7 @@ function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'malformed_token' });
     }
     // สมาชิกที่ยังไม่เปิดบริการ (ไม่มีบัญชีเกษตรกร/องค์กร): ใช้ได้เฉพาะหน้าสมาชิกและช่องทางเข้าสู่ระบบของตน
-    if (payload.subjectType === 'member' && !/^\/(membership|auth\/(my-portals|identities))(\/|\?|$)/.test(req.originalUrl)) {
+    if (payload.subjectType === 'member' && !/^\/(membership|market|family|storage|auth\/(my-portals|identities))(\/|\?|$)/.test(req.originalUrl)) {
       return res.status(403).json({ error: 'service_not_activated' });
     }
     // ระบบจัดซื้อ R4 (lib/riceStaff.js): พนักงานที่ gate ตรวจบทบาทและเส้นทางแล้ว ทำงานในนามองค์กรต้นสังกัด

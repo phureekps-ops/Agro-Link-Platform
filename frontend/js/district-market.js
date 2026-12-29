@@ -5,7 +5,8 @@ const params=new URLSearchParams(location.search);
 const modes={buyer:'ซื้อของสด',shop:'ร้านค้า',driver:'ผู้ขนส่ง',ceo:'CEO จังหวัด'};
 const mode=Object.hasOwn(modes,params.get('mode'))?params.get('mode'):'buyer';
 const tokenFor=k=>{try{return JSON.parse(localStorage.getItem('agrolink_'+k+'_session'))?.access_token}catch{return null}};
-const role=['farmer','buyer'].includes(params.get('as'))?params.get('as'):tokenFor('buyer')?'buyer':tokenFor('farmer')?'farmer':'buyer';
+const role=['farmer','buyer','member'].includes(params.get('as'))?params.get('as'):['buyer','farmer','member'].find(tokenFor)||'buyer';
+const dest=/^[0-9a-f-]{36}$/i.test(params.get('for')||'')?params.get('for'):''; // สั่งให้คนในครอบครัว (family.html)
 const account={buyer:role,shop:'inputsupplier',driver:'logistics',ceo:'agent'}[mode];
 const token=tokenFor(account);
 const back={buyer:['สมาชิกทั่วไป','consumer.html?as='+role],shop:['จัดการร้านค้า','inputsupplier/market.html#stalls'],driver:['ขนส่งอิสระ','independent-driver.html'],ceo:['พอร์ทัล CEO','agent/dashboard.html']}[mode];
@@ -33,7 +34,7 @@ function button(parent,text,fn,main=false){
   return b;
 }
 function badge(parent,state){node(parent,'span',status[state]||state,'flag '+(['approved','live'].includes(state)?'good':''))}
-const url=(m,id='')=>'district-market.html?'+new URLSearchParams({mode:m,as:role,district:d.value,...(id?{network:id}:{})});
+const url=(m,id='')=>'district-market.html?'+new URLSearchParams({mode:m,as:role,district:d.value,...(id?{network:id}:{}),...(dest?{for:dest}:{})});
 const territory=()=>territories.find(t=>t.iso_code===p.value)?.province_code;
 async function request(path,body,auth=true){
   if(auth&&(!token||tokenFor(account)!==token))throw {status:401};
@@ -78,7 +79,7 @@ function buyer(data){
     node(tile,'p',[item.branch,item.market_name,item.stall_no?'แผง '+item.stall_no:''].filter(Boolean).join(' · '));
     node(tile,'div',item.price.toLocaleString('th-TH',{maximumFractionDigits:2})+' บาท / '+item.unit,'price');
     note(tile,'ขั้นต่ำ '+item.minimum+' '+item.unit+' · ยังไม่รวมค่าส่ง');
-    const order='market.html?from=consumer&as='+role+'#p='+item.product_id+'/'+item.branch_id;
+    const order='market.html?from=consumer&as='+role+(dest?'&for='+dest:'')+'#p='+item.product_id+'/'+item.branch_id;
     link(tile,token?'เลือกจำนวนและสั่งซื้อ':'เข้าสู่ระบบเพื่อสั่งซื้อ',token?order:'login.html?next=district&district='+d.value,true);
   }
   if(!data.items.length)note(top,q||category?'ไม่พบสินค้าที่ตรงกับการค้นหา':'ยังไม่มีของสดพร้อมขายในอำเภอนี้');
@@ -88,7 +89,8 @@ function buyer(data){
   const transport=div(root);
   node(transport,'h3','รับของที่ร้าน หรือเรียกรถแยก');
   note(transport,'ตรวจวิธีส่งในคำสั่งซื้อก่อน หากเลือกไปรับเองและให้รถไปรับแทน ให้ตกลงกับร้านและรอให้จัดของเสร็จ แล้วระบุจุดรับ ชื่อแผง และปลายทางในใบเรียกรถ');
-  if(!data.delivery.length)note(transport,'ยังไม่เปิดเรียกรถในพื้นที่นี้');
+  if(role==='member')note(transport,'หรือเลือกให้ร้านส่งตอนสั่งซื้อ ร้านแจ้งค่าส่งให้ยืนยันก่อน');
+  else if(!data.delivery.length)note(transport,'ยังไม่เปิดเรียกรถในพื้นที่นี้');
   else for(const v of data.delivery)link(transport,'เรียก'+vehicle[v],token?'consumer.html?as='+role+'&tool='+v:'login.html?next=consumer');
 }
 function participant(data,mine){

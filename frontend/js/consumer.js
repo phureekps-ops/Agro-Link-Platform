@@ -7,7 +7,8 @@ const params=new URLSearchParams(location.search);
 function session(role){
  try{return JSON.parse(localStorage.getItem('agrolink_'+role+'_session'))}catch{return null}
 }
-const roles=['buyer','farmer'];
+const roles=['buyer','farmer','member'];
+const isMember=()=>role==='member'; // ยืนยันแค่เบอร์โทร ใช้ได้เฉพาะซื้อของเข้าบ้าน (backend lib/family.js)
 const role=roles.includes(params.get('as'))?params.get('as'):roles.find(r=>session(r)?.access_token)||'buyer';
 const account='agrolink_'+role+'_session', supplier=session(role)?.access_token;
 const api={getSession:()=>session(role)};
@@ -15,6 +16,7 @@ const home='consumer.html?as='+role;
 const target=name=>name+'.html?from=consumer&as='+role;
 const truck='M2 5h12v12H2zM14 9h4l4 5v3h-8M5 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0';
 const tools=[
+ ['ดูแลคนที่บ้าน','สั่งอาหารส่งให้พ่อแม่หรือคนในครอบครัว','family.html?as='+role,'M3 11l9-8 9 8v10H3zM12 18s-4-2.4-4-5a2 2 0 0 1 4-1 2 2 0 0 1 4 1c0 2.6-4 5-4 5'],
  ['มอเตอร์ไซค์รับ–ส่งของ','เอกสาร อาหาร หรือของชิ้นเล็ก',home+'&tool=motorcycle','M2 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0M15 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0M6 16l5-7h5l3 7M13 5h2l2 6M4 9h7'],
  ['รถยนต์รับ–ส่งของ','รับจากร้านหรือบ้าน ส่งถึงผู้รับ',home+'&tool=car',truck],
  ['ส่งพัสดุ','ดูค่าจัดส่งและเลือกรถตามขนาด',home+'&tool=parcel','M3 7l9-4 9 4v11l-9 4-9-4zM3 7l9 4 9-4M12 11v11M7 5l9 4'],
@@ -30,7 +32,7 @@ const tools=[
 ];
 let ready=false;
 function menu(){
-el('menu').innerHTML=tools.map(([name,note,url,path])=>`<a class="tile" href="${ready?url:"login.html?next=consumer"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><b>${name}</b><small>${note}</small></span>›</a>`).join('');
+el('menu').innerHTML=tools.filter(t=>!isMember()||/^(family|district-market|market)\.html|^#|^\/feedback/.test(t[2])).map(([name,note,url,path])=>`<a class="tile" href="${ready?url:"login.html?next=consumer"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><b>${name}</b><small>${note}</small></span>›</a>`).join('');
 }
 function notice(m){put('notice',m)}
 function assistant(){
@@ -100,7 +102,7 @@ async function start(){
  const other=roles.find(r=>r!==role&&session(r)?.access_token);
  if(other){
   el('switch').hidden=false;el('switch').href='consumer.html?as='+other;
-  put('switch',other==='buyer'?'ใช้บัญชีผู้ซื้อ':'ใช้บัญชีเกษตรกร');
+  put('switch',{buyer:'ใช้บัญชีผู้ซื้อ',farmer:'ใช้บัญชีเกษตรกร',member:'ใช้บัญชีสมาชิกทั่วไป'}[other]);
  }
  if(!supplier){el('guest').hidden=false;put('state','ลงชื่อเข้าใช้เพื่อเลือกบริการ');return}
  el('exit').hidden=false;
@@ -118,15 +120,15 @@ async function start(){
   put('welcome',data.buyer.name||'สมาชิกทั่วไป');
   put('state','คำสั่งซื้อ '+data.orders+' รายการ · รอดำเนินการ '+data.todo+' รายการ');
  }catch(e){
-  put('state',e.status===403?'กรุณาตรวจสอบสิทธิ์และสถานะการอนุมัติบัญชี':'เปิดบัญชีไม่ได้ กรุณาเข้าสู่ระบบอีกครั้ง');
+  put('state',e.body?.error==='family_closed'?'ยังไม่เปิดให้ซื้อด้วยบัญชีที่ยืนยันแค่เบอร์โทร':e.status===403?'กรุณาตรวจสอบสิทธิ์และสถานะการอนุมัติบัญชี':'เปิดบัญชีไม่ได้ กรุณาเข้าสู่ระบบอีกครั้ง');
   el('guest').hidden=false;return;
  }
  ready=true;menu();
- for(const [title,url] of [['คำสั่งซื้อ',target('market')+'#orders'],['งานส่งของ',home+'&tool=jobs'],['ที่พัก',target('stay')+'#bookings'],['รถเช่า',target('rent')+'#bookings']]){
+ for(const [title,url] of [['คำสั่งซื้อ',target('market')+'#orders'],['งานส่งของ',home+'&tool=jobs'],['ที่พัก',target('stay')+'#bookings'],['รถเช่า',target('rent')+'#bookings']].filter(x=>!isMember()||x[1].startsWith('market.html'))){
   const a=document.createElement('a');a.className='action';a.href=url;a.textContent=title;el('links').append(a);
  }
  const tool=params.get('tool');
- if(!['car','motorcycle','parcel','jobs'].includes(tool)){assistant();return}
+ if(isMember()||!['car','motorcycle','parcel','jobs'].includes(tool)){assistant();return}
  el('home').hidden=true;el('delivery').hidden=false;el('return').href=home;
  if(tool==='jobs')el('hint').hidden=true;
  for(const name of ['transport-file','local-delivery']){

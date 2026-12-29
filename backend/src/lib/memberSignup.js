@@ -197,7 +197,7 @@ async function activate(c, s, b) {
     // เบอร์/LINE เดียวกันใช้เข้าสู่ระบบบัญชีใหม่ · สมาชิกมีบัญชีจริงแล้ว ไม่ต้องใช้ session แบบ 'member' อีก
     for (const x of created) for (const i of ids) await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [x.type, x.id, i.kind, i.value]); // eslint-disable-line no-await-in-loop
     if (ids.length) for (const x of created) await c.query(`INSERT INTO authn.legacy_claim (subject_type, subject_id, retired_at) VALUES ($1, $2, now()) ON CONFLICT (subject_type, subject_id) DO UPDATE SET retired_at = now()`, [x.type, x.id]); // eslint-disable-line no-await-in-loop
-    await c.query(`UPDATE authn.login_identity SET revoked_at = now() WHERE subject_type = 'member' AND subject_id = $1 AND revoked_at IS NULL`, [m.member_id]);
+    if (!(await require('./family').used(c, m.member_id))) await c.query(`UPDATE authn.login_identity SET revoked_at = now() WHERE subject_type = 'member' AND subject_id = $1 AND revoked_at IS NULL`, [m.member_id]);
   }
   await M.log(c, m.member_id, 'activated', { businesses: list }, M.actorOf(s));
   const portalOf = (org) => (list.map((x) => C.BY_CODE.get(x)).find((x) => x.org === org) || {}).portal || C.PORTAL[org];

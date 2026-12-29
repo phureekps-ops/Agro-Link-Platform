@@ -21,7 +21,7 @@ const PARTS = [['base', 'ค่าขนส่ง'], ['stops', 'รับหล�
 const LINK = '/logistics/dashboard.html?page=freight-asks';
 let on = false;
 const ready = async (c) => { if (!on) on = (await c.query(`SELECT to_regclass('market.freight_ask') IS NOT NULL AS ok`)).rows[0].ok; return on; };
-const buyerTo = (a) => ({ [a.buyer_type === 'farmer' ? 'farmer' : 'org']: a.buyer_id });
+const buyerTo = (a) => (WN.who(a.buyer_type, a.buyer_id));
 const tellBuyer = (c, a, title, body) => WN.add(c, buyerTo(a), { kind: 'freight_ask', id: a.ask_id }, title, body, `/market.html#list=${a.list_id}`);
 const linkOf = async (c, org) => ((await c.query(`SELECT 1 FROM identity.organization_role WHERE org_id = $1 AND role_type = 'Logistics' AND status = 'Verified'`, [org])).rowCount ? LINK : '/coop/dashboard.html');
 const tellOrg = async (c, a, org, title, body) => { if (org) await WN.add(c, { org }, { kind: 'freight_ask', id: a.ask_id }, title, body, await linkOf(c, org)); };

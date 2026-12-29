@@ -20,7 +20,7 @@ const { fail, bad, str, num, text, isUuid } = M; const { r3, cents } = L;
 const HOUR = 3600e3; const VAT = 1.07; const isOrg = (b) => b.type === 'organization';
 const when = (v, field, { min = 0, max }) => { const d = new Date(str(v)); if (!str(v) || Number.isNaN(+d) || d - Date.now() < min || d - Date.now() > max) bad(field); return d; };
 const note = (c, q, action, actor, detail = {}) => M.log(c, { subject: 'rfq', id: q.rfq_id, action, detail: { name: q.rfq_no, ...detail }, actor });
-const toBuyer = (c, q, title, body) => WN.add(c, { [q.buyer_type === 'farmer' ? 'farmer' : 'org']: q.buyer_id }, { kind: 'market_rfq', id: q.rfq_id }, title, `${q.rfq_no} ${body}`.slice(0, 500), `/market.html#rfq=${q.rfq_id}`);
+const toBuyer = (c, q, title, body) => WN.add(c, WN.who(q.buyer_type, q.buyer_id), { kind: 'market_rfq', id: q.rfq_id }, title, `${q.rfq_no} ${body}`.slice(0, 500), `/market.html#rfq=${q.rfq_id}`);
 const toSeller = (c, q, org, title, body) => WN.add(c, { org }, { kind: 'market_rfq', id: q.rfq_id }, title, `${q.rfq_no} ${body}`.slice(0, 500), `/inputsupplier/market.html#rfq=${q.rfq_id}`);
 const thTime = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** ถึงเวลาแล้วถือว่าปิดทันที แม้งานเบื้องหลังยังไม่ทำงาน */

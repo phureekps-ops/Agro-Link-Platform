@@ -6,9 +6,12 @@ const mail = require('./workosNotify');
 const line = require('./dairyNotify');
 
 const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkthai.com').replace(/\/+$/, '');
-/** to = { org, farmer } */
+/** ผู้รับแจ้งเตือนจากชนิดบัญชี · member = สมาชิกทั่วไปที่ยังไม่เปิดบริการ (lib/family.js) */
+const who = (type, id) => ({ [{ farmer: 'farmer', member: 'member' }[type] || 'org']: id });
+/** to = { org, farmer, member } */
 async function add(c, to, w, title, body, path = null) {
-  if (!to || (!to.org && !to.farmer)) return;
+  if (!to || (!to.org && !to.farmer && !to.member)) return;
+  if (to.member) { await c.query('INSERT INTO logistics.work_notice (member_id, work_kind, work_id, title, body, path) VALUES ($1, $2, $3, $4, $5, $6)', [to.member, w.kind, w.id, title, body, path && path.replace(/^\/market\.html(?=#|$)/, '/market.html?from=consumer&as=member')]); return; }
   await c.query('INSERT INTO logistics.work_notice (org_id, farmer_id, work_kind, work_id, title, body, path) VALUES ($1, $2, $3, $4, $5, $6, $7)', [to.org || null, to.org ? null : to.farmer, w.kind, w.id, title, body, path]);
 }
 async function flush(c) {
@@ -21,13 +24,14 @@ async function flush(c) {
   )).rows.filter((n) => !n.stale && !n.demo);
   let sent = 0;
   for (const n of rows) {
+    if (n.member_id) n.email = (await c.query('SELECT email FROM membership.member WHERE member_id = $1', [n.member_id])).rows[0].email; // eslint-disable-line no-await-in-loop
     const text = [n.title, n.body, n.path ? site() + n.path : ''].filter(Boolean).join('\n'); const jobs = [];
     if (useLine) {
       // eslint-disable-next-line no-await-in-loop
       const ids = (await c.query(
-        `SELECT DISTINCT i.value FROM authn.login_identity i WHERE i.kind = 'line' AND i.revoked_at IS NULL AND ((i.subject_type = 'organization' AND i.subject_id = $1) OR (i.subject_type = 'farmer' AND i.subject_id = $2)
+        `SELECT DISTINCT i.value FROM authn.login_identity i WHERE i.kind = 'line' AND i.revoked_at IS NULL AND ((i.subject_type = 'organization' AND i.subject_id = $1) OR (i.subject_type = 'farmer' AND i.subject_id = $2) OR (i.subject_type = 'member' AND i.subject_id = $4)
             OR (i.subject_type = 'organization_member' AND i.subject_id IN (SELECT m.member_id FROM identity.organization_member m JOIN identity.subject_role s ON s.subject_type = 'organization_member' AND s.subject_id = m.member_id AND s.role_code = ANY($3::text[])
-                WHERE m.org_id = $1 AND m.status = 'Active')))`, [n.org_id, n.farmer_id, n.work_kind === 'freight_ask' ? ['logistics.dispatcher', 'logistics.queue'] : ['logistics.dispatcher']],
+                WHERE m.org_id = $1 AND m.status = 'Active')))`, [n.org_id, n.farmer_id, n.work_kind === 'freight_ask' ? ['logistics.dispatcher', 'logistics.queue'] : ['logistics.dispatcher'], n.member_id || null],
       )).rows;
       ids.forEach((i) => jobs.push(line.pushText(i.value, text).then((r) => { if (!r.ok) throw new Error(r.error); })));
     }
@@ -37,4 +41,4 @@ async function flush(c) {
   }
   return sent;
 }
-module.exports = { add, flush };
+module.exports = { add, who, flush };

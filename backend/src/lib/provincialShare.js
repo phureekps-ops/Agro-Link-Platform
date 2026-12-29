@@ -71,8 +71,9 @@ const TYPES = {
                 FROM procurement.procurement_fee_charge f LEFT JOIN procurement.settlement_statement t ON t.settlement_id = f.settlement_id` },
   // ตลาดหลายหมวด (grant_market_order_mk2.sql) — ผู้จ่าย = ร้านค้า · คืนสินค้าแล้วใบเดิมเป็น reversed ส่วนแบ่งกลับรายการเอง
   market_fee: { th: 'ค่าธรรมเนียมตลาดหลายหมวด', table: 'market.fee_charge',
-    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT COALESCE(s.confirmed_at, s.created_at) FROM market.sale s WHERE s.sale_id = z.sale_id), created_at) AS ord
-            FROM market.fee_charge z WHERE sale_id IS NOT NULL`,
+    sql: `SELECT charge_id AS source_id, charge_no AS source_no, seller_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, COALESCE((SELECT COALESCE(s.confirmed_at, s.created_at) FROM market.sale s WHERE s.sale_id = z.sale_id), created_at) AS ord,
+            (SELECT to_jsonb(s)->>'buyer_region' FROM market.sale s WHERE s.sale_id = z.sale_id) AS buyer_region, (SELECT (to_jsonb(s)->>'buyer_territory_id')::uuid FROM market.sale s WHERE s.sale_id = z.sale_id) AS buyer_territory
+            FROM market.fee_charge z WHERE sale_id IS NOT NULL`, // จังหวัดและเขตของผู้รับ เมื่อสั่งให้คนในครอบครัว (lib/family.js) · อ่านผ่าน jsonb เพราะอาจยังไม่รัน lv1
     parties: `SELECT f.charge_id, s.buyer_type, s.buyer_id, 'organization', f.seller_org_id FROM market.fee_charge f JOIN market.sale s USING (sale_id)` },
   // การจองที่พักและรถเช่า (grant_market_stay_mk8.sql) — นับตามจังหวัดที่ตั้งของที่พักหรือจุดรับรถ ณ วันจอง ไม่ใช่จังหวัดผู้จองหรือที่อยู่บริษัท
   booking_fee: { th: 'ค่าธรรมเนียมการจองที่พักและรถเช่า', table: 'market.booking', region: 'src.region_iso', regionSide: 'seller',
@@ -91,10 +92,11 @@ const regionOf = (k, hasRA, at = 'src.at') => TYPES[k].region || RG.regionSql(ha
 const sideRegion = (k, side, hasRA, at = 'src.at') => {
   if (side === 'payer') return regionOf(k, hasRA, at);
   if(k==='transport_fee') return `CASE WHEN src.local_v7 THEN src.local_iso ELSE provincial.region_at(party.${side}_type,party.${side}_id,${at}) END`;
+  if (k === 'market_fee' && side === 'buyer') return `COALESCE(src.buyer_region, provincial.region_at(party.buyer_type, party.buyer_id, ${at}))`;
   return TYPES[k].regionSide === side ? TYPES[k].region : `provincial.region_at(party.${side}_type, party.${side}_id, ${at})`;
 };
 /** เขตของ CEO ที่มีสิทธิ์ (ชื่อ t) · ready = รัน mc1 แล้ว ใช้วันที่ยืนยันคำสั่งซื้อและรายชื่อสมาชิกที่ยืนยัน · ยังไม่รัน = แบบเดิม */
-const who = (k, side) => (side !== 'payer' ? [`party.${side}_type`, `party.${side}_id`] : TYPES[k].region ? ['src.own_type', 'src.own_id'] : ["'organization'", 'src.payer']);
+const who = (k, side) => (k === 'market_fee' && side === 'buyer' ? ["CASE WHEN src.buyer_territory IS NULL THEN party.buyer_type ELSE 'territory' END", 'COALESCE(src.buyer_territory, party.buyer_id)'] : side !== 'payer' ? [`party.${side}_type`, `party.${side}_id`] : TYPES[k].region ? ['src.own_type', 'src.own_id'] : ["'organization'", 'src.payer']);
 const ceoJoin = (k, side, hasRA) => `CROSS JOIN LATERAL provincial.ceo_on(${who(k, side).join(', ')}, ${sideRegion(k, side, hasRA, 'src.ord')}, src.ord) t JOIN registry.province p ON p.province_code = t.province_code`;
 const TYPE_KEYS = Object.keys(TYPES);
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;

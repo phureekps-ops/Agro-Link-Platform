@@ -61,7 +61,8 @@ const member = express.Router();
 member.get('/signup-options', route(() => withServiceRole(async (c) => {
   const open = (await c.query(`SELECT to_regclass('membership.registration') IS NOT NULL AS ok`)).rows[0].ok;
   const ok = open ? await C.allowed(c) : () => true; // M20 ขึ้นไปแสดงเมื่อรัน grant_member_carrier_types_by2.sql แล้ว
-  return { open: open && A.methods().phone_otp, businesses: C.BUSINESS.filter((b) => ok(b.code)).map(({ code, th, who, org, note }) => ({ code, th, who, note: note || false, contact: org === null })), interests: C.INTERESTS, offices: await S.offices(c), markets: await CEO.markets(c), shared: await CEO.sharedIsos(c),
+  const home = await require('../lib/family').setting(c); // eslint-disable-line global-require
+  return { household: Boolean(home && home.open), open: open && A.methods().phone_otp, businesses: C.BUSINESS.filter((b) => ok(b.code)).map(({ code, th, who, org, note }) => ({ code, th, who, note: note || false, contact: org === null })), interests: C.INTERESTS, offices: await S.offices(c), markets: await CEO.markets(c), shared: await CEO.sharedIsos(c),
     slugs: Object.fromEntries((await c.query('SELECT slug, iso_code FROM registry.province WHERE slug IS NOT NULL')).rows.map((r) => [r.slug, r.iso_code])),
     consents: open ? (await c.query('SELECT purpose, optional, title_th, detail_th, url FROM membership.consent_purpose ORDER BY sort')).rows : [] };
 })));

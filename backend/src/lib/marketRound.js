@@ -22,7 +22,7 @@ const link = (id) => `/inputsupplier/market.html#round=${id}`;
 /** เจ้าของรอบที่ต้องแจ้ง: ร้านที่เปิดรอบ หรือผู้ซื้อที่นัดรถเก็บของเอง (lib/marketSourcing.js) */
 async function tellOwner(c, r, title, body) {
   if (r.owner_org_id) { await WN.add(c, { org: r.owner_org_id }, { kind: 'market_round', id: r.round_id }, title, body, link(r.round_id)); return; }
-  const l = (await c.query('SELECT list_id, buyer_type, buyer_id FROM market.buy_list WHERE list_id = $1', [r.buy_list_id])).rows[0]; if (l) await WN.add(c, { [l.buyer_type === 'farmer' ? 'farmer' : 'org']: l.buyer_id }, { kind: 'market_round', id: r.round_id }, title, body, `/market.html#list=${l.list_id}`);
+  const l = (await c.query('SELECT list_id, buyer_type, buyer_id FROM market.buy_list WHERE list_id = $1', [r.buy_list_id])).rows[0]; if (l) await WN.add(c, WN.who(l.buyer_type, l.buyer_id), { kind: 'market_round', id: r.round_id }, title, body, `/market.html#list=${l.list_id}`);
 }
 const bkk = (d) => new Date(new Date(d).getTime() + 7 * 3600e3).toISOString();
 const moment = (v, f) => { const t = str(v); const m = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)$/.exec(t); if (!m || !M.isDate(m[1])) bad(f); return new Date(`${m[1]}T${m[2]}:${m[3]}:00+07:00`); };
