@@ -139,6 +139,9 @@
         <span class="icon">🌾</span>
         <span><span class="label">ผู้ส่งออกข้าวและพืชไร่</span><span class="desc">เปิดรับซื้อข้าวและพืชไร่ เปรียบเทียบข้อเสนอจากหลายแหล่ง และติดตามการส่งมอบ</span></span>
       </a>
+<a href="rail.html" class="portal-card"><span class="icon">🚆</span><span><span class="label">ผู้ให้บริการรถไฟ</span><span class="desc">ตารางเดินรถ ค่าระวาง และการจอง</span></span></a>
+<a href="ocean.html" class="portal-card"><span class="icon">🚢</span><span><span class="label">สายการเดินเรือ</span><span class="desc">ตารางเดินเรือ ค่าระวาง และการจอง</span></span></a>
+<a href="air.html" class="portal-card"><span class="icon">✈️</span><span><span class="label">สายการบิน</span><span class="desc">ตารางเที่ยวบินขนส่งสินค้า ค่าระวาง และการจอง</span></span></a>
       <a href="shipping.html" class="portal-card"><span class="icon">🚢</span><span><span class="label">ชิปปิ้ง/บริการนำเข้าส่งออก</span><span class="desc">รับคำขอราคา เสนอค่าขนส่ง จองระวาง และติดตามตู้สินค้า</span></span></a>
       <a href="logistics/index.html" class="portal-card">
         <span class="icon">🚚</span>
@@ -267,6 +270,13 @@
       var r2 = await fetch(API_BASE + "/auth/my-portals", { headers: { Authorization: "Bearer " + session.access_token } });
       var mine = await r2.json().catch(function () { return {}; });
       if (!r2.ok) { showError("เข้าสู่ระบบแล้ว แต่ดึงรายการพอร์ทัลไม่สำเร็จ — ใช้ \"เลือกพอร์ทัลเอง\" ด้านล่าง"); return; }
+      var carrier = new URLSearchParams(location.search).get('next');
+      if (['rail','ocean','air'].includes(carrier)) {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรสำหรับการจองระวาง'); return; }
+        localStorage.setItem('agrolink_carrier_session', JSON.stringify(session));
+        location.replace('/'+carrier+'.html');
+        return;
+      }
       if (new URLSearchParams(location.search).get('next') === 'shipping') {
         if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรสำหรับงานชิปปิ้ง'); return; }
         localStorage.setItem('agrolink_shipping_session', JSON.stringify(session));
