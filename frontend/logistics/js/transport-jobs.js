@@ -143,6 +143,10 @@
       fleet = { vehicles, drivers, equipment: eq.equipment }; MINE = data.mine;
       const active = data.mine.filter((j) => ["assigned", "picked_up", "in_transit"].includes(j.status));
       const past = data.mine.filter((j) => !["assigned", "picked_up", "in_transit"].includes(j.status));
+      // อัตราตามบริการที่แอดมินตั้ง: รวมบริการที่อัตราเท่ากันไว้ด้วยกัน
+      const groups = new Map(); (data.service_fees || []).forEach((f) => groups.set(f.fee_percent, [...(groups.get(f.fee_percent) || []), f.name_th]));
+      const rateBox = document.getElementById("tnFeeRates"); if (rateBox && groups.size) rateBox.innerHTML = [...groups].sort((a, z) => a[0] - z[0]).map(([p, names]) => `<strong>${money(p)}%</strong> ${names.map(escapeHtml).join(" ")}`).join(" · ");
+      const back = (data.service_fees || []).find((f) => f.key === "return_trip"); document.querySelectorAll("[data-fee-return]").forEach((x) => { x.textContent = back ? ` ${money(back.fee_percent)}%` : ""; });
       const badge = document.getElementById("tnJobsBadge");
       if (badge) { badge.textContent = data.open.length; badge.style.display = data.open.length ? "" : "none"; }
       el.innerHTML = `

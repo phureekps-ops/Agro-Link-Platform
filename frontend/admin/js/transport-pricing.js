@@ -19,6 +19,7 @@
     no_pricing_rule: "ยังไม่มีราคาของรถประเภทนี้ในช่วงระยะทางนี้",
     invalid_coordinates: "พิกัดไม่ถูกต้อง (ละติจูด 4–22 · ลองจิจูด 96–107)",
     unknown_surcharge: "ไม่พบค่าบริการที่เลือก",
+    service_fee_not_ready: "ยังแก้ไม่ได้ ต้องรันไฟล์ SQL ของรุ่นนี้ก่อน",
   };
   const FIELD = { vehicle_class: "ประเภทรถ", min_km: "ต้นช่วง", max_km: "ปลายช่วง", base_price: "ราคาตั้งต้น", price_per_km: "ราคาต่อ กม.",
     code: "รหัส", name_th: "ชื่อ", unit: "หน่วย", amount: "ราคา", fee_percent: "อัตรา %", min_fee: "ขั้นต่ำ", max_fee: "สูงสุด",
@@ -32,6 +33,7 @@
   const money = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }));
   const errText = (e) => {
     const b = (e && e.body) || {};
+    if (String(b.field || "").startsWith("rates.")) return "อัตราต้องเป็นตัวเลข 0–20";
     const base = ERR[b.error] || ERR[e && e.message] || (e && e.message) || "ไม่สำเร็จ";
     return b.field ? `${base}: ${FIELD[b.field] || b.field}` : base;
   };
@@ -55,10 +57,25 @@
   const tbl = (head, rows) => `<div style="overflow-x:auto;"><table class="data-table" style="width:100%; border-collapse:collapse; font-size:13px;">
       <thead><tr>${head.map((h) => `<th style="text-align:left; padding:6px 8px; border-bottom:1px solid #e5e7eb;">${h}</th>`).join("")}</tr></thead>
       <tbody>${rows || `<tr><td colspan="${head.length}" style="padding:8px; color:#6b7280;">ยังไม่มีข้อมูล</td></tr>`}</tbody></table></div>`;
+  /** อัตราตามบริการ: แก้ได้ที่นี่ · งานที่ได้ผู้ขนส่งแล้วใช้อัตราที่ล็อกไว้ */
+  function serviceBox() {
+    const s = data.service_fees; const f = (r) => `<div class="field"><label for="tpSf_${r.key}">${escapeHtml(r.name_th)} (%)</label><input id="tpSf_${r.key}" type="number" step="0.01" min="0" max="20" required data-sf="${r.key}" value="${r.fee_percent}"${s.ready ? "" : " disabled"}></div>`;
+    const past = s.history.filter((r) => !r.active); const when = (t) => new Date(t).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+    return `<div class="panel" id="tpService"><div class="detail-line"><strong>อัตราตามบริการ</strong> คิดเป็น % ของค่าขนส่งที่ตกลง ไม่รวมเบี้ยประกันสินค้า</div>
+        ${s.ready ? "" : '<div class="detail-line" style="color:#9a5b00;">ยังแก้ไม่ได้ ต้องรันไฟล์ grant_transport_service_fee_sf1.sql ก่อน ระหว่างนี้ใช้อัตราที่แสดง</div>'}
+        <div class="form-grid" style="margin-top:8px;">${s.rates.map(f).join("")}
+          <div class="field"><label for="tpSfNote">เหตุผลที่แก้ (ไม่บังคับ)</label><input id="tpSfNote" maxlength="500"${s.ready ? "" : " disabled"}></div></div>
+        <div class="detail-line muted">เที่ยวกลับใช้ก่อนอัตราตามรถ · รถคอกได้อัตรานี้เมื่อขนสินค้าเกษตรและจัดรถคอกจริง · ใช้กับงานที่ได้ผู้ขนส่งหลังบันทึก งานเดิมไม่เปลี่ยน</div>
+        ${s.ready ? '<div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-save-sf>บันทึกอัตราตามบริการ</button></div>' : ""}
+        ${past.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer; font-size:13px;">อัตราที่เคยใช้ (${past.length})</summary>${past.map((r) => `<div class="detail-line">${escapeHtml(r.name_th)} ${money(r.fee_percent)}% · ${when(r.created_at)} ถึง ${when(r.closed_at)}</div>`).join("")}</details>` : ""}</div>`;
+  }
+  const inTable = (r) => ["procurement", "group_buy"].includes(r.job_type); const isBase = (r) => r.job_type === "all" && !r.carrier_org_id && (r.truck_tier || "all") === "all";
+  /** แถวนี้มีผลกับงานเรียกรถหรือไม่ */
+  const useOf = (r) => (inTable(r) ? "ใช้กับงานประเภทนี้" : isBase(r) ? "งานซื้อรวม" : r.before_service ? '<span class="badge status-approved">ใช้ก่อนอัตราตามบริการ</span>' : '<span class="badge status-pending">ยังไม่ใช้กับงานเรียกรถ</span>');
   const td = (v) => `<td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; vertical-align:top;">${v}</td>`;
 
   function feeForm(r) {
-    const x = r || { job_type: "direct", carrier_org_id: "", carrier_name: "", fee_percent: "", min_fee: "", max_fee: "", note: "", fee_basis: "freight", truck_tier: "all" };
+    const x = r || { job_type: "direct", carrier_org_id: "", carrier_name: "", fee_percent: "", min_fee: "", max_fee: "", note: "", fee_basis: "freight", truck_tier: "all", before_service: true };
     return `<div class="panel" data-form="fee" style="margin:8px 0;">
       <div class="detail-line"><strong>${r ? "แก้อัตราค่าธรรมเนียม (ระบบปิดแถวเดิมและเก็บประวัติ)" : "เพิ่มอัตราค่าธรรมเนียม"}</strong></div>
       <div class="form-grid">
@@ -73,6 +90,7 @@
         <div class="field"><label>สูงสุดต่องาน (บาท · ว่าง = ไม่มี)</label><input type="number" step="0.01" min="0" data-f="max_fee" value="${x.max_fee ?? ""}"></div>
         <div class="field"><label>วันเริ่มใช้ (ว่าง = วันนี้)</label><input type="date" data-f="effective_from"></div>
         <div class="field full"><label>หมายเหตุ</label><input data-f="note" maxlength="500" value="${escapeHtml(x.note || "")}"></div>
+        ${data.service_fees.ready && !(r && isBase(r)) ? `<div class="field full"><label style="display:flex; gap:8px; align-items:flex-start; font-weight:400;"><input type="checkbox" data-f-first ${x.before_service ? "checked" : ""} style="width:auto; margin:3px 0 0;"> ใช้ก่อนอัตราตามบริการในงานเรียกรถ (ไม่ติ๊ก = เก็บไว้เฉย ๆ ยังไม่มีผลกับงานเรียกรถ)</label><div class="hint">อัตรานี้จะแทนทุกบริการของกลุ่มที่เลือก รวมเที่ยวกลับและรถคอก · ต้องระบุผู้ขนส่ง ประเภทงาน หรือแบบรถอย่างน้อยหนึ่งอย่าง</div></div>` : ""}
       </div>
       <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-save="fee">บันทึก</button>
         <button type="button" class="btn btn-ghost btn-sm" data-cancel>ยกเลิก</button></div></div>`;
@@ -111,7 +129,7 @@
   function render() {
     const osrm = opts.road_distance === "osrm";
     const feeRows = data.fee_rules.map((r) => `<tr>${td(escapeHtml(JOB[r.job_type] || r.job_type) + status(r))}${td(r.carrier_name ? escapeHtml(r.carrier_name) : "ทุกราย")}${td(TIER[r.truck_tier] || "ทุกคัน")}
-      ${td(`${money(r.fee_percent)}%${r.fee_basis === "trip" ? " ของค่าเที่ยว" : ""}`)}${td(money(r.min_fee))}${td(money(r.max_fee))}${td(escapeHtml(r.effective_from || ""))}${td(escapeHtml(r.note || ""))}${td(actions("fee", r))}</tr>`).join("");
+      ${td(`${money(r.fee_percent)}%${r.fee_basis === "trip" ? " ของค่าเที่ยว" : ""}`)}${td(money(r.min_fee))}${td(money(r.max_fee))}${td(r.active ? useOf(r) : "–")}${td(escapeHtml(r.effective_from || ""))}${td(escapeHtml(r.note || ""))}${td(actions("fee", r))}</tr>`).join("");
     const bandRows = data.pricing_rules.map((r) => `<tr>${td(escapeHtml(r.vehicle_name || r.vehicle_class) + status(r))}
       ${td(`${money(r.min_km)} – ${r.max_km === null ? "ไม่จำกัด" : money(r.max_km)} กม.`)}${td(money(r.base_price))}${td(r.price_per_km ? `+${money(r.price_per_km)}/กม.` : "–")}
       ${td(escapeHtml(r.effective_from || ""))}${td(escapeHtml(r.note || ""))}${td(actions("band", r))}</tr>`).join("");
@@ -124,11 +142,11 @@
     : '<span class="badge status-pending">ยังไม่ได้ตั้ง OSRM_URL — ใช้ระยะเส้นตรง × 1.3 (ค่าประมาณ)</span>'}
         · <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" id="tpHistory" ${history ? "checked" : ""}> แสดงประวัติ (แถวที่ปิดแล้ว)</label></div>
       <div class="section-title" style="font-size:16px;">💰 อัตราค่าธรรมเนียมขนส่ง (ผู้ขนส่งชำระให้ AgroLink)</div>
-      <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;"><strong>งานเรียกรถและส่งของใหม่ใช้อัตราตามบริการก่อนตารางนี้</strong><br>
-      รถคอกขนสินค้าเกษตร รถบรรทุกตั้งแต่ 6 ล้อ และเที่ยวกลับ 5% · กระบะทั่วไป 8% · เก๋ง SUV และมอเตอร์ไซค์ 10% ของค่าขนส่ง ไม่รวมเบี้ยประกันสินค้า<br>
-      สำหรับงานอื่นที่ใช้ตารางนี้ เลือกอัตราที่เฉพาะที่สุดก่อน: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป → ทุกงาน ·
-        งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
-      ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "ใช้กับ", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
+      ${serviceBox()}
+      <div class="detail-line" style="margin-top:12px;"><strong>อัตราเฉพาะและอัตราของงานอื่น</strong></div>
+      <p style="font-size:13px; color:var(--gray-500); margin:2px 0 8px;">งานเรียกรถใช้อัตราเฉพาะที่ติ๊ก "ใช้ก่อนอัตราตามบริการ" ก่อน ถ้าไม่มีจึงใช้อัตราตามบริการด้านบน · ถ้าตรงหลายแถว ใช้แถวที่เฉพาะที่สุด: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป ·
+        งานซื้อรวมใช้ตารางนี้เสมอ · งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
+      ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "ใช้กับ", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "การใช้งาน", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
       ${editing && editing.kind === "fee" ? feeForm(editing.row) : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-add="fee">➕ เพิ่มอัตรา</button></div>`}
       <div class="panel" id="tpFeeCfg" style="margin-top:10px;">
         <div class="detail-line"><strong>การชำระค่าธรรมเนียมของผู้ขนส่ง</strong> — QR พร้อมเพย์ในใบแจ้งยอดรายเดือน · ค้างเกินกำหนด + วันผ่อนผัน → ระงับรับงานใหม่ ·
@@ -166,6 +184,16 @@
     if (firstPriced) el.querySelector('[data-c="vehicle"]').value = firstPriced.code;
   }
 
+  /** ผลทดลองคำนวณ: อัตราที่ใช้จริงตอนนี้ + กรณีอื่นของรถประเภทเดียวกัน */
+  function calcFees(q) {
+    const S = Object.fromEntries(data.service_fees.rates.map((r) => [r.key, r])); const net = (f) => `ค่าธรรมเนียม ${money(f)} · สุทธิ ${money(Math.round((q.freight_price - f) * 100) / 100)}`;
+    const line = (label, f) => `<tr>${td(label)}${td(net(f))}</tr>`; const fee = (p) => Math.round(Math.round(q.freight_price * 100) * p / 100) / 100;
+    const special = !q.fee.service; const out = [line(`${special ? "อัตราเฉพาะที่ตั้งไว้" : escapeHtml(S[q.fee.service].name_th)} ${money(q.fee.fee_percent)}%`, q.fee.fee_amount)];
+    if (q.fee_regular) out.push(line(`ถ้าเป็นรถประจำ ${money(q.fee_regular.fee_percent)}%`, q.fee_regular.fee_amount));
+    if (!special) [q.vehicle_class === "pickup" ? "farm_cage" : "", "return_trip"].filter(Boolean).forEach((k) => out.push(line(`ถ้าเป็น${escapeHtml(S[k].name_th)} ${money(S[k].fee_percent)}%`, fee(S[k].fee_percent))));
+    return out;
+  }
+
   const val = (form, f) => { const i = form.querySelector(`[data-f="${f}"]`); return i ? i.value.trim() : ""; };
   const findRow = (kind, id) => (kind === "fee" ? data.fee_rules.find((r) => r.rule_id === id)
     : kind === "band" ? data.pricing_rules.find((r) => r.rule_id === id) : data.surcharges.find((r) => r.surcharge_id === id));
@@ -175,7 +203,8 @@
     let body;
     if (kind === "fee") {
       body = { job_type: val(form, "job_type"), fee_basis: val(form, "fee_basis"), truck_tier: val(form, "truck_tier"), carrier_org_id: val(form, "carrier_org_id") || null, fee_percent: val(form, "fee_percent"),
-        min_fee: val(form, "min_fee"), max_fee: val(form, "max_fee"), effective_from: val(form, "effective_from"), note: val(form, "note") };
+        min_fee: val(form, "min_fee"), max_fee: val(form, "max_fee"), effective_from: val(form, "effective_from"), note: val(form, "note"), before_service: Boolean(form.querySelector("[data-f-first]")?.checked) };
+      if (body.before_service && isBase({ ...body, carrier_org_id: body.carrier_org_id })) { toast("เลือกผู้ขนส่ง ประเภทงาน หรือแบบรถก่อน ถ้าต้องการเปลี่ยนทุกงานให้แก้อัตราตามบริการด้านบน", true); return; }
     } else if (kind === "band") {
       body = { vehicle_class: val(form, "vehicle_class"), min_km: val(form, "min_km") || 0, max_km: val(form, "max_km"), base_price: val(form, "base_price") || 0,
         price_per_km: val(form, "price_per_km") || 0, effective_from: val(form, "effective_from"), note: val(form, "note") };
@@ -237,6 +266,16 @@
       } catch (err) { toast(errText(err), true); }
       return;
     }
+    const sf = t.closest("[data-save-sf]");
+    if (sf) {
+      const rates = {}; let ok = true;
+      el.querySelectorAll("[data-sf]").forEach((i) => { if (!i.reportValidity()) ok = false; rates[i.dataset.sf] = i.value; }); if (!ok) return;
+      const diff = data.service_fees.rates.filter((r) => Number(rates[r.key]) !== r.fee_percent); if (!diff.length) { toast("ยังไม่ได้เปลี่ยนอัตรา", true); return; }
+      if (!confirm(`เปลี่ยนอัตราค่าธรรมเนียม\n${diff.map((r) => `${r.name_th}: ${money(r.fee_percent)}% เป็น ${money(rates[r.key])}%`).join("\n")}\nใช้กับงานที่ได้ผู้ขนส่งหลังจากนี้`)) return;
+      sf.disabled = true;
+      try { data.service_fees = await AgroLinkAdminAPI.put("/admin/transport-service-fees", { rates, note: el.querySelector("#tpSfNote").value.trim() }); toast("บันทึกอัตราตามบริการแล้ว"); render(); } catch (err) { toast(errText(err), true); sf.disabled = false; }
+      return;
+    }
     const sv = t.closest("[data-save]");
     if (sv) { await save(sv.dataset.save, sv.closest("[data-form]")); return; }
     if (t.closest("[data-calc]")) {
@@ -258,14 +297,7 @@
     q.distance_charge ? `<tr>${td(`ส่วนเกินต้นช่วง ${money(q.rule.price_per_km)}/กม.`)}${td(money(q.distance_charge))}</tr>` : "",
     ...q.surcharges.map((s) => `<tr>${td(`${escapeHtml(s.name_th)} × ${money(s.qty)}`)}${td(money(s.amount))}</tr>`),
     `<tr>${td("<strong>ค่าขนส่ง (ผู้ว่าจ้างจ่ายผู้ขนส่ง)</strong>")}${td(`<strong>${money(q.freight_price)}</strong>`)}</tr>`,
-    `<tr>${td(`ทดลองตามตารางเดิม ${money(q.fee.fee_percent)}%${q.fee.min_fee !== null && q.fee.min_fee !== undefined ? ` (ขั้นต่ำ ${money(q.fee.min_fee)})` : ""}${q.fee.max_fee !== null && q.fee.max_fee !== undefined ? ` (สูงสุด ${money(q.fee.max_fee)})` : ""}`)}${td(money(q.fee.fee_amount))}</tr>`,
-    q.fee_regular ? `<tr>${td(`ถ้าเป็นรถประจำ ${money(q.fee_regular.fee_percent)}%`)}${td(money(q.fee_regular.fee_amount))}</tr>` : "",
-    `<tr>${td("สุทธิตามตารางเดิม")}${td(money(q.provider_net))}</tr>`,
-    ...(q.vehicle_class?.startsWith("pickup") ? [8,5] : [5]).map(rate=>{
-      const cents=Math.round(q.freight_price*100);
-      const fee=Math.round(cents*rate/100);
-      return `<tr>${td(rate===8?"เรียกรถกระบะทั่วไป 8%":"รถคอกเกษตร รถใหญ่ หรือเที่ยวกลับ 5%")}${td("ค่าธรรมเนียม "+money(fee/100)+" · สุทธิ "+money((cents-fee)/100))}</tr>`;
-    }),
+    ...calcFees(q),
   ].join(""))}`;
       } catch (err) { out.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
     }

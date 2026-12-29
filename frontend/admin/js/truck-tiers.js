@@ -14,7 +14,7 @@
   const inp = (k, val, ph = "", max = "") => `<input type="number" min="0" step="0.01"${max ? ` max="${max}"` : ""} data-tt="${k}" value="${v(val)}" placeholder="${esc(ph)}">`;
 
   function render() {
-    const f = D.fee; const RATE = [["regular_entry_fee", "รถประจำ แรกเข้า", "เท่ารถทั่วไป"], ["regular_monthly_fee", "รถประจำ ต่อเดือน", "เท่ารถทั่วไป"], ["regular_yearly_fee", "รถประจำ ต่อปี", "เท่ารถทั่วไป"], ["entry_fee", "รถทั่วไป แรกเข้า", ""], ["monthly_fee", "รถทั่วไป ต่อเดือน", ""], ["yearly_fee", "รถทั่วไป ต่อปี", ""]];
+    const f = D.fee; const lead = D.special.filter((r) => r.before_service); const RATE = [["regular_entry_fee", "รถประจำ แรกเข้า", "เท่ารถทั่วไป"], ["regular_monthly_fee", "รถประจำ ต่อเดือน", "เท่ารถทั่วไป"], ["regular_yearly_fee", "รถประจำ ต่อปี", "เท่ารถทั่วไป"], ["entry_fee", "รถทั่วไป แรกเข้า", ""], ["monthly_fee", "รถทั่วไป ต่อเดือน", ""], ["yearly_fee", "รถทั่วไป ต่อปี", ""]];
     const rows = D.rates.map((r) => `<fieldset style="border:0; border-top:1px solid #e5e7eb; margin:0; padding:10px 0 4px;"><legend style="font-weight:700; float:left; width:100%; margin-bottom:4px;">${WHEEL[r.wheel_class]}</legend>
       <div style="clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:4px 12px;">${RATE.map(([k, l, ph]) => `<div class="field" style="margin-bottom:6px;"><label for="tt-${r.wheel_class}-${k}">${l}</label>${inp(`${r.wheel_class}.${k}`, r[k], ph).replace("<input", `<input id="tt-${r.wheel_class}-${k}"`)}</div>`).join("")}</div></fieldset>`).join("");
     el.innerHTML = `
@@ -28,11 +28,12 @@
         <div class="detail-line">${D.membership.required ? '<span class="badge status-approved">เปิดเก็บค่าสมาชิกแล้ว</span>' : '<span class="badge status-pending">ยังไม่เก็บค่าสมาชิก</span>'} ${D.membership.entry_required ? `<span class="badge status-approved">เก็บค่าแรกเข้า รถที่เพิ่มตั้งแต่ ${esc(D.membership.entry_from || "")}</span>` : '<span class="badge status-pending">ยังไม่เก็บค่าแรกเข้า</span>'} เปิดหรือปิดได้ที่ <button type="button" class="btn btn-ghost btn-sm" data-tt-go="seller-fees">💳 ค่าธรรมเนียม &amp; ค่าสมาชิก</button></div>
         <div class="section-title" style="font-size:16px; margin-top:16px;">🚚 ค่าบริหารเที่ยว (% ของค่าขนส่ง ผู้ขนส่งชำระให้ AgroLink)</div>
         <div class="form-grid">
-          <div class="field"><label for="ttFr">รถประจำ (%)</label>${inp("fee.regular", f.regular, `อัตรากลาง ${v(f.common)}%`, 20).replace("<input", '<input id="ttFr"')}</div>
-          <div class="field"><label for="ttFg">รถทั่วไป (%)</label>${inp("fee.general", f.general, `อัตรากลาง ${v(f.common)}%`, 20).replace("<input", '<input id="ttFg"')}</div>
+          <div class="field"><label for="ttFr">รถประจำ (%)</label>${inp("fee.regular", f.regular, "อัตราตามบริการ", 20).replace("<input", '<input id="ttFr"')}</div>
+          <div class="field"><label for="ttFg">รถทั่วไป (%)</label>${inp("fee.general", f.general, "อัตราตามบริการ", 20).replace("<input", '<input id="ttFg"')}</div>
         </div>
-        <p style="font-size:13px; color:var(--gray-500); margin:0 0 8px;">ว่าง = ใช้อัตรากลาง ${f.common === null ? "" : pct(f.common)} · งานที่ได้ผู้ขนส่งแล้วใช้อัตราเดิม · คิดตามรถที่วิ่งจริง</p>
-        ${D.special.length ? `<div class="detail-line" style="color:#9a5b00;">⚠️ มีอัตราเฉพาะ ${D.special.length} รายการที่ใช้ก่อนอัตราข้างบน: ${D.special.slice(0, 4).map((r) => `${esc(r.carrier_name || JOB[r.job_type] || r.job_type)} ${pct(r.fee_percent)}`).join(" · ")}${D.special.length > 4 ? " …" : ""} <button type="button" class="btn btn-ghost btn-sm" data-tt-go="transport-pricing">ดูและแก้</button></div>` : ""}
+        ${f.service_ready ? `<label style="display:flex; gap:8px; align-items:flex-start; font-weight:400; margin:0 0 6px;"><input type="checkbox" data-tt-first ${f.first ? "checked" : ""} style="width:auto; margin:3px 0 0;"> ใช้อัตรา 2 ช่องนี้แทนอัตราตามบริการในงานเรียกรถทุกประเภท</label>` : ""}
+        <p style="font-size:13px; color:var(--gray-500); margin:0 0 8px;">${f.first ? "" : "<strong>ตอนนี้งานเรียกรถคิดตามบริการ</strong> 2 ช่องนี้ยังไม่มีผล · "}อัตราตามบริการ: ${f.service.map((r) => `${esc(r.name_th)} ${pct(r.fee_percent)}`).join(" · ")} <button type="button" class="btn btn-ghost btn-sm" data-tt-go="transport-pricing">แก้อัตราตามบริการ</button><br>ช่องว่าง = ใช้อัตราตามบริการ · งานที่ได้ผู้ขนส่งแล้วใช้อัตราเดิม · คิดตามรถที่วิ่งจริง</p>
+        ${lead.length ? `<div class="detail-line" style="color:#9a5b00;">⚠️ มีอัตราเฉพาะ ${lead.length} รายการที่ใช้ก่อนอัตราข้างบน: ${lead.slice(0, 4).map((r) => `${esc(r.carrier_name || JOB[r.job_type] || r.job_type)} ${pct(r.fee_percent)}`).join(" · ")}${lead.length > 4 ? " …" : ""} <button type="button" class="btn btn-ghost btn-sm" data-tt-go="transport-pricing">ดูและแก้</button></div>` : ""}
         <div class="section-title" style="font-size:16px; margin-top:16px;">⏱ งานเสนอราคา</div>
         <div class="form-grid"><div class="field"><label for="ttMin">ให้รถประจำเสนอราคาก่อน (นาที · 0 = เปิดพร้อมกัน)</label><input id="ttMin" type="number" min="0" max="1440" step="1" data-tt="bid_regular_minutes" value="${D.bid_regular_minutes}"></div></div>
         <p style="font-size:13px; color:var(--gray-500); margin:0 0 8px;">ถ้าไม่มีรถประจำที่รับงานนั้นได้ ระบบเปิดให้ทุกรายทันที · ผู้เรียกรถกดเปิดให้ทุกรายก่อนเวลาได้ · งานราคาระบบเสนอรถประจำก่อนอยู่แล้ว</p>
@@ -68,7 +69,7 @@
     D.rates.forEach((r) => { rates[r.wheel_class] = Object.fromEntries(["monthly_fee", "yearly_fee", "regular_monthly_fee", "regular_yearly_fee", "entry_fee", "regular_entry_fee"].map((k) => [k, g(`${r.wheel_class}.${k}`)])); ["monthly_fee", "yearly_fee", "entry_fee"].forEach((k) => { if (rates[r.wheel_class][k] === "") rates[r.wheel_class][k] = 0; }); });
     const b = e.submitter; if (b) b.disabled = true;
     try {
-      D = await API.put("/admin/truck-tiers/settings", { bid_regular_minutes: g("bid_regular_minutes"), fee: { regular: g("fee.regular"), general: g("fee.general") }, rates, share: { member: g("share.member") || 0, fee: g("share.fee") || 0 } });
+      D = await API.put("/admin/truck-tiers/settings", { bid_regular_minutes: g("bid_regular_minutes"), fee: { regular: g("fee.regular"), general: g("fee.general") }, ...(el.querySelector("[data-tt-first]") ? { fee_first: el.querySelector("[data-tt-first]").checked } : {}), rates, share: { member: g("share.member") || 0, fee: g("share.fee") || 0 } });
       toast("บันทึกแล้ว — ใช้กับงานใหม่และการแจ้งโอนครั้งต่อไป"); render(); if (typeof loadCarrierMembershipAdmin === "function") loadCarrierMembershipAdmin();
     } catch (err) { toast(errText(err), true); if (b) b.disabled = false; }
   });

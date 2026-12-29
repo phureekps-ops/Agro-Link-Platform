@@ -74,7 +74,7 @@ test('รถประจำ/รถทั่วไป: เสนอราคา�
   await call(ADMIN, 'POST', `/admin/truck-queues/queues/${queue}/approve`, {});
   for (const [o, v] of [[A, aReg], [B, bReg]]) { const m = (await call(o.tok, 'POST', `/logistics/queues/${queue}/apply`, { vehicle_ids: [v] }, 201)).results[0]; await call(OWN.tok, 'POST', `/queue-owner/members/${m.member_id}/decision`, { action: 'approve' }); }
   // อัตราเฉพาะผู้ขนส่งของไฟล์นี้ (ไฟล์ทดสอบรันขนานกัน ไม่เปลี่ยนอัตรากลาง)
-  const F = '/admin/transport-fee-rules'; const rule = (o, tier, pct) => call(ADMIN, 'POST', F, { job_type: 'all', carrier_org_id: o.id, truck_tier: tier, fee_percent: pct }, 201);
+  const F = '/admin/transport-fee-rules'; const rule = (o, tier, pct) => call(ADMIN, 'POST', F, { job_type: 'all', carrier_org_id: o.id, truck_tier: tier, fee_percent: pct, before_service: true }, 201);
   for (const o of [A, B, X]) { await rule(o, 'regular', 5); await rule(o, 'general', 10); }
   let dayNo = 5;
   const book = (extra = {}, from = FROM) => { dayNo += 1; return call(S.tok, 'POST', `${T}/jobs`, { cargo_type: 'other', cargo_desc: 'ผลไม้ทดสอบ', weight_tons: 4, vehicle_class: '6w', pickup_date: day(dayNo), pickup_time_from: '08:00', payer: 'requester', payment_method: 'transfer', pricing_mode: 'bidding', bid_hours: 24,
@@ -129,11 +129,12 @@ test('รถประจำ/รถทั่วไป: เสนอราคา�
   await t.test('หน้าแอดมิน: ตั้งค่าบริหารสองแบบ · ว่าง = ใช้อัตรากลาง · อัตรากลางเปลี่ยนเป็นอัตราเฉพาะไม่ได้ · สิทธิ์', async () => {
     const U = '/admin/truck-tiers'; await call(A.tok, 'GET', U, undefined, 403);
     const s = await call(ADMIN, 'GET', U); assert.equal(s.bid_regular_minutes, 15); assert.ok(s.counts.regular >= 2); assert.ok(s.special.some((r) => r.carrier_name.includes(tag)));
-    const common = s.fee.common; // ตั้งเท่าอัตรากลาง = ไม่กระทบไฟล์ทดสอบอื่น
-    const on = await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: common, general: common }, bid_regular_minutes: 15, share: { member: 0 } }); assert.deepEqual(on.fee, { common, regular: common, general: common });
+    const common = s.fee.common; const three = (x) => [x.fee.common, x.fee.regular, x.fee.general, x.fee.first]; // ตั้งเท่าอัตรากลาง = ไม่กระทบไฟล์ทดสอบอื่น
+    const on = await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: common, general: common }, bid_regular_minutes: 15, share: { member: 0 } }); assert.deepEqual(three(on), [common, common, common, false], 'ไม่ติ๊ก = ยังไม่แทนอัตราตามบริการ');
+    const lead = await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: common, general: common }, fee_first: true }); assert.equal(lead.fee.first, true); assert.equal((await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: common, general: common } })).fee.first, true, 'ไม่ส่ง = คงเดิม');
     assert.equal((await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: 21 } }, 400)).field, 'fee_regular');
     assert.equal((await call(ADMIN, 'PUT', `${U}/settings`, { bid_regular_minutes: 1.5 }, 400)).field, 'bid_regular_minutes');
-    const off = await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: '', general: '' } }); assert.deepEqual(off.fee, { common, regular: null, general: null });
+    const off = await call(ADMIN, 'PUT', `${U}/settings`, { fee: { regular: '', general: '' } }); assert.deepEqual(three(off), [common, null, null, false]);
     const def = (await call(ADMIN, 'GET', '/admin/transport-pricing')).fee_rules.find((r) => r.job_type === 'all' && !r.carrier_org_id && r.truck_tier === 'all');
     assert.equal((await call(ADMIN, 'PUT', `${F}/${def.rule_id}`, { job_type: 'all', truck_tier: 'regular', fee_percent: 5 }, 409)).error, 'default_fee_rule_required');
     const D = require('../src/lib/adminDuty'); // eslint-disable-line global-require

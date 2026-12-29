@@ -33,6 +33,7 @@ router.get('/pricing-options', async (req, res, next) => {
         vehicle_classes: FP.VEHICLE_CLASSES.map((code) => ({ code, name_th: FP.VEHICLE_TH[code], priced: priced.has(code) })),
         surcharges,
         road_distance: RD.enabled() ? 'osrm' : 'estimate',
+        service_fees: Object.entries(await FP.serviceFees(c)).map(([key, fee_percent]) => ({ key, name_th: FP.SERVICE_TH[key], fee_percent })),   // ค่าธรรมเนียมผู้ขนส่งตามบริการ (แอดมินตั้ง)
       };
     });
     res.json(out);

@@ -224,7 +224,8 @@ WITH f(seq, file) AS (VALUES
 (210,'grant_ceo_recruitment_rc1.sql'),
 (211,'grant_ceo_appointment_rc2.sql'),
 (212,'grant_ceo_business_cb1.sql'),
-(213,'grant_ceo_dispatch_cb2.sql')
+(213,'grant_ceo_dispatch_cb2.sql'),
+(214,'grant_transport_service_fee_sf1.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -11232,7 +11233,22 @@ WITH f(seq, file) AS (VALUES
 (213,'k','provincial.biz_truck_offer biz_truck_offer_payer_side_check','ee5aa206792b28409800c4b60758010d'),
 (213,'k','provincial.biz_truck_offer biz_truck_offer_payer_type_check','60e1a6784bd227621a20b8d2e79858c2'),
 (213,'k','provincial.biz_truck_offer biz_truck_offer_request_key_check','f03f29d3789ef2efa74716559e068a2f'),
-(213,'k','provincial.biz_truck_offer biz_truck_offer_status_check','0bfbca5e8be9ddecc170d6ff129059f1')
+(213,'k','provincial.biz_truck_offer biz_truck_offer_status_check','0bfbca5e8be9ddecc170d6ff129059f1'),
+(214,'C','procurement.transport_fee_rule','before_service'),
+(214,'C','procurement.transport_service_fee','active,closed_at,closed_by,created_at,created_by,fee_id,fee_percent,note,service_key'),
+(214,'I','procurement.transport_service_fee_one_active',''),
+(214,'I','procurement.transport_service_fee_pkey',''),
+(214,'K','procurement.transport_fee_rule transport_fee_rule_before_service_check',''),
+(214,'K','procurement.transport_service_fee transport_service_fee_check',''),
+(214,'K','procurement.transport_service_fee transport_service_fee_fee_percent_check',''),
+(214,'K','procurement.transport_service_fee transport_service_fee_note_check',''),
+(214,'K','procurement.transport_service_fee transport_service_fee_service_key_check',''),
+(214,'T','procurement.transport_service_fee',''),
+(214,'k','procurement.transport_fee_rule transport_fee_rule_before_service_check','21aa941974dfe59bdb598d38ca189629'),
+(214,'k','procurement.transport_service_fee transport_service_fee_check','c458c238239eafb29d88eea1a5937a43'),
+(214,'k','procurement.transport_service_fee transport_service_fee_fee_percent_check','1fe4b6e55c6588afa5ae17ac8090ba21'),
+(214,'k','procurement.transport_service_fee transport_service_fee_note_check','4c2181875027377d5b04c9fcf8dc4a88'),
+(214,'k','procurement.transport_service_fee transport_service_fee_service_key_check','1038d53cfa6c8f015305c09025894280')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

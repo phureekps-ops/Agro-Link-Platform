@@ -114,7 +114,7 @@ test('ระยะทางถนน OSRM + ราคาค่าขนส่ง
   await call(A, ADMIN, 'POST', '/admin/freight-surcharges', { code: `test_load`, name_th: 'ขึ้นลงทดสอบ', unit: 'per_ton', amount: 100 }, 201);
   const dup = await call(A, ADMIN, 'POST', '/admin/freight-surcharges', { code: `test_cold`, name_th: 'ซ้ำ', unit: 'per_trip', amount: 1 }, 409);
   assert.equal(dup.error, 'surcharge_code_taken');
-  const fDirect = await call(A, ADMIN, 'POST', '/admin/transport-fee-rules', { job_type: 'direct', fee_percent: 3, min_fee: 50, max_fee: 1000 }, 201);
+  const fDirect = await call(A, ADMIN, 'POST', '/admin/transport-fee-rules', { job_type: 'direct', fee_percent: 3, min_fee: 50, max_fee: 1000, before_service: true }, 201);
   const fDup = await call(A, ADMIN, 'POST', '/admin/transport-fee-rules', { job_type: 'direct', fee_percent: 4 }, 409);
   assert.equal(fDup.error, 'fee_rule_exists');
   await call(A, ADMIN, 'POST', '/admin/transport-fee-rules', { job_type: 'direct', fee_percent: 25 }, 400);

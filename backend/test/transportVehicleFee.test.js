@@ -19,7 +19,7 @@ test('farm cargo requires a cage body for the discounted pickup rate', async () 
   const c = {query: async()=>({rows:[{t:'regular'}]})};
   const result = await FP.feeBoth(c,pickup,5000,'carrier');
   assert.equal(result.fee.fee_amount,400);
-  assert.equal(result.alternatives.cage.fee_amount,250);
+  assert.equal(result.cage.fee_amount,250);
   assert.equal(FP.transportFee({...pickup,cargo_type:'building'},5000,'cage').fee_percent,8);
   assert.equal(FP.transportFee({...pickup,source_type:'local',cargo_type:'rice_produce'},5000,'cage').fee_percent,5);
   assert.equal(FP.transportFee({...pickup,cargo_type:'seafood'},5000,'open').fee_percent,8);

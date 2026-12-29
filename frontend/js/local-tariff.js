@@ -27,6 +27,7 @@ function show(){
  if(!data)return;
  const v=val('vehicle'),d=val('district'),[base,km,kg,wait,stop,help]=data.defaults[v];
  put('baseInfo',`อัตรากลาง 3 กม. แรก ${base} บาท ต่อไป ${km} บาท/กม. · ไม่เกิน ${kg} กก. · รอฟรี 15 นาที จากนั้น ${wait} บาท/15 นาที · จุดเพิ่ม ${stop} บาท · ช่วยยก ${help} บาท`);
+ const f=data.service_fees;if(f)put('feeRate',` ${f[v]}%${v==='pickup'&&f.farm_cage!==f.pickup?` (รถคอกขนสินค้าเกษตร ${f.farm_cage}%)`:''}`);
  const b=data.bounds[v]||data.limits;
  for(const k in limits)el(k).value=b[k];
  put('bounds',`เริ่มต้น ${b.minBase}–${b.maxBase} บาท · ต่อ กม. ${b.minKm}–${b.maxKm} บาท`);

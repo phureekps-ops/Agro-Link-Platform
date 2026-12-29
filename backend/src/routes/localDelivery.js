@@ -6,6 +6,7 @@ const LD = require('../lib/localDelivery');
 const OD = require('../lib/onDemand');
 const DP = require('../lib/dispatch');
 const RD = require('../lib/roadDistance');
+const FP = require('../lib/freightPricing');
 const WP = require('../lib/workProof');
 const TJ = require('./transportJobs');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
@@ -69,8 +70,9 @@ admin.use(['/on-demand/rates', '/on-demand/booking', '/on-demand/jobs'], require
 const RATE = `rate_id, province_code, wheel_class, service_type, to_char(time_from, 'HH24:MI') AS time_from, to_char(time_to, 'HH24:MI') AS time_to, base_satang / 100.0::float8 AS base, included_km::float8 AS included_km, per_km_satang / 100.0::float8 AS per_km, help_satang / 100.0::float8 AS help, wait_free_min, wait_satang / 100.0::float8 AS wait, (to_jsonb(local_rate)->>'stop_satang')::float8 / 100 AS stop,
   max_kg::float8 AS max_kg, max_cbm::float8 AS max_cbm, max_long_cm, to_char(effective_from, 'YYYY-MM-DD') AS effective_from, active, created_at, closed_at`;
 const rates = async (c) => ({ rates: (await c.query(`SELECT ${RATE} FROM logistics.local_rate WHERE active ORDER BY array_position($1::text[], wheel_class), province_code NULLS FIRST, service_type NULLS FIRST, time_from NULLS FIRST, effective_from`, [OD.CLASSES])).rows,
-  history: (await c.query(`SELECT ${RATE} FROM logistics.local_rate WHERE NOT active ORDER BY closed_at DESC LIMIT 30`)).rows, settings: await OD.setting(c), road: RD.enabled(), classes: OD.CLASS_TH, services: OD.SERVICES, provinces: await OD.provinces(c),
-  fee: (await c.query(`SELECT job_type, fee_percent::float8 AS fee_percent, truck_tier FROM procurement.transport_fee_rule WHERE active AND carrier_org_id IS NULL AND job_type IN ('all', 'direct', 'local') AND effective_from <= ${OD.TODAY} AND (effective_to IS NULL OR effective_to >= ${OD.TODAY}) ORDER BY array_position(ARRAY['local', 'direct', 'all'], job_type), truck_tier`)).rows });
+  history: (await c.query(`SELECT ${RATE} FROM logistics.local_rate WHERE NOT active ORDER BY closed_at DESC NULLS LAST LIMIT 30`)).rows, settings: await OD.setting(c), road: RD.enabled(), classes: OD.CLASS_TH, services: OD.SERVICES, provinces: await OD.provinces(c),
+  service_fees: await FP.serviceFees(c),
+  fee: (await FP.hasServiceFees(c)) ? (await c.query(`SELECT job_type, fee_percent::float8 AS fee_percent, truck_tier FROM procurement.transport_fee_rule WHERE active AND before_service AND carrier_org_id IS NULL AND job_type IN ('all', 'direct', 'local') AND effective_from <= ${OD.TODAY} AND (effective_to IS NULL OR effective_to >= ${OD.TODAY}) ORDER BY array_position(ARRAY['local', 'direct', 'all'], job_type), truck_tier`)).rows : [] });
 admin.get('/on-demand/rates', wrap((req) => adb(req, rates)));
 admin.post('/on-demand/rates', wrap((req) => adb(req, (c) => txn(c, async () => {
   const b = req.body || {}; const num = (k, lo, hi, need) => { const v = str(b[k]); if (v === '') { if (need) bad(k); return null; } const x = Number(v); if (!(x >= lo && x <= hi)) bad(k); return x; }; const st = (k, lo, hi, need) => { const x = num(k, lo, hi, need); return x === null ? null : Math.round(x * 100); };

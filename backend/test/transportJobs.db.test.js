@@ -80,8 +80,8 @@ test('เรียกรถขนส่ง: ราคาระบบ/เสน�
   await db.query(`UPDATE procurement.freight_pricing_rule SET active = false WHERE active AND vehicle_class = 'pickup_reefer'`);
   await db.query(`INSERT INTO procurement.freight_pricing_rule (vehicle_class, min_km, base_price, created_by) VALUES ('pickup_reefer', 0, 1234, 'test')`);
   await db.query(`UPDATE procurement.transport_fee_rule SET active = false WHERE active AND (job_type = 'direct' OR carrier_org_id IS NOT NULL)`);
-  const general = Number((await db.query(`SELECT fee_percent FROM procurement.transport_fee_rule WHERE active AND job_type = 'all' AND carrier_org_id IS NULL LIMIT 1`)).rows[0].fee_percent);
-  await db.query(`INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, created_by) VALUES ('all', $1, 2, 'test')`, [L1.id]);
+  const general = Number((await db.query(`SELECT fee_percent FROM procurement.transport_service_fee WHERE active AND service_key = 'pickup'`)).rows[0].fee_percent);   // อัตราตามบริการของกระบะ
+  await db.query(`INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, before_service, created_by) VALUES ('all', $1, 2, true, 'test')`, [L1.id]);
 
   const job = {
     cargo_type: 'seafood', cargo_desc: 'กุ้งสดแช่น้ำแข็ง 40 ลัง', quantity: 40, quantity_unit: 'ลัง', weight_tons: 1.2, temp_min_c: 0, temp_max_c: 4,

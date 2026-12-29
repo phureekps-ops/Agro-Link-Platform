@@ -382,8 +382,7 @@ async function insertJob(c, me, p, source = null) {
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
   const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
-  const estimate = FP.transportFee({vehicle_class:vc,cargo_type:cargoType,returnTrip:Boolean(p.cover),
-    source_type:p.local?'local':'direct'}, q.freight_price);
+  const estimate = await FP.feeOfJob(c, { vehicle_class: vc, cargo_type: cargoType, returnTrip: Boolean(p.cover), source_type: p.local ? 'local' : 'direct', system_price: q.freight_price, quote: q }, q.freight_price, null, 'general');
   if (estimate) Object.assign(q,{fee:estimate,fee_regular:null,provider_net:Math.round((q.freight_price-estimate.fee_amount)*100)/100});
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
@@ -750,7 +749,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
       ...base(j), multi: MS.board(VO.get(j.job_id)), rig: RG.board(RO.get(j.job_id)), border: BD.board(GO.get(j.job_id)),
       requester_name: j.requester_org_name || firstName(j.requester_farmer_name),
       can_bid: mayBid, truck_tier: both.tier, fee_other: both.same ? null : both[both.tier === 'regular' ? 'general' : 'regular'],   // อัตราของรถอีกแบบ เมื่อต่างกัน
-      fee_cage: both.alternatives?.cage || null, fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
+      fee_cage: both.cage, fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
       my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null, backup: j.backup || null,
     });
   }
@@ -767,7 +766,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
        FROM logistics.work_leg l JOIN procurement.transport_job j ON j.job_id = l.work_id LEFT JOIN logistics.backup_request b ON b.backup_id = l.backup_id LEFT JOIN logistics.work_incident i ON i.incident_id = b.incident_id
       WHERE l.work_kind = 'transport_job' AND l.carrier_org_id = $1 AND l.end_reason = 'backup' AND j.carrier_org_id IS DISTINCT FROM $1 ORDER BY l.work_id, l.seq DESC LIMIT 100`, [me],
   )).rows.map((h) => ({ ...h, code_th: BK.CODE_TH[h.code] || null }));
-  return { handed_over: handed, member: memberOk, fee_blocked: fees.blocked, overdue_amount: Number(fees.overdue), open: openOut, mine: mineOut };
+  return { handed_over: handed, member: memberOk, fee_blocked: fees.blocked, overdue_amount: Number(fees.overdue), service_fees: Object.entries(await FP.serviceFees(c)).map(([key, fee_percent]) => ({ key, name_th: FP.SERVICE_TH[key], fee_percent })), open: openOut, mine: mineOut };
 })));
 
 async function carrierJob(c, req, id, me) {
@@ -947,10 +946,9 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
   // ค่าบริหารตามรถที่วิ่งจริง: ใช้อัตราที่ล็อกไว้ตอนได้งาน · รับสินค้าแล้วไม่เปลี่ยน
   const fx = (await c.query(
     `UPDATE procurement.transport_job t SET truck_tier = z.tier, fee_rule_id = (z.q->>'rule_id')::uuid, fee_percent = (z.q->>'fee_percent')::numeric, fee_amount = (z.q->>'fee_amount')::numeric, fee_base_amount = (z.q->>'fee_base')::numeric
-       FROM (SELECT job_id, x.tier, CASE WHEN $3::text='cage' AND fee_quotes ? 'cage' THEN fee_quotes->'cage'
-         ELSE fee_quotes->x.tier END AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
+       FROM (SELECT job_id, x.tier, CASE WHEN $3::text = 'cage' THEN COALESCE(fee_quotes->('cage_' || x.tier), fee_quotes->'cage', fee_quotes->x.tier) ELSE fee_quotes->x.tier END AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
       WHERE t.job_id = z.job_id AND t.status = 'assigned' AND z.q IS NOT NULL AND (t.truck_tier IS DISTINCT FROM z.tier
-        OR (t.fee_quotes ? 'cage' AND t.fee_percent IS DISTINCT FROM (z.q->>'fee_percent')::numeric))
+        OR (t.fee_quotes ?| ARRAY['cage', 'cage_regular', 'cage_general'] AND t.fee_percent IS DISTINCT FROM (z.q->>'fee_percent')::numeric))
         RETURNING z.tier, z.was::float8 AS was, t.fee_percent::float8 AS now`, [j.job_id, vid, v.body_type || null],
   )).rows[0];
   if (fx && fx.was !== fx.now) await c.query(`INSERT INTO logistics.dispatch_log (job_id, action, detail, actor) VALUES ($1, 'fee_by_truck', $2, 'system')`, [j.job_id, JSON.stringify({ plate: v.license_plate, truck_tier: fx.tier, from: fx.was, to: fx.now })]);

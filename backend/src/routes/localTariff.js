@@ -4,6 +4,7 @@ const {withSessionContext}=require('../db/pool');
 const {txn,fail,wrap,needUuid}=require('../lib/logisticsCommon');
 const PA=require('../lib/provincialAccess');
 const T=require('../lib/localTariff');
+const FP=require('../lib/freightPricing');
 const agent=express.Router(),admin=express.Router();
 agent.use(requireAuth);
 admin.use(requireAuth,requirePlatform);
@@ -41,7 +42,8 @@ async function summary(c,p){
  const vehicles=(await c.query(`SELECT count(*)::int AS n FROM logistics.driver_presence WHERE online AND EXISTS
  (SELECT 1 FROM unnest(pickup_districts) zone WHERE left(zone,5)=$1)`,[p])).rows[0].n;
  const enabled=(await c.query(`SELECT 1 FROM logistics.on_demand_province WHERE province_code=$1 AND enabled AND EXISTS(SELECT 1 FROM logistics.on_demand_setting WHERE booking_open)`,[p])).rowCount>0;
- return {requests,bounds,limits:T.limits,defaults:T.defaults,stats,vehicles,enabled};
+ const f=await FP.serviceFees(c);const fees={motorcycle:f.small_vehicle,car:f.small_vehicle,suv:f.small_vehicle,pickup:f.pickup,farm_cage:f.farm_cage};
+ return {service_fees:fees,requests,bounds,limits:T.limits,defaults:T.defaults,stats,vehicles,enabled};
 }
 agent.get('/',run(false,summary));admin.get('/',run(true,summary));
 async function validate(c,v,cfg){

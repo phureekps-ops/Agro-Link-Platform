@@ -3,12 +3,13 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const FN = require('../lib/finance');
+const FP = require('../lib/freightPricing');
 const { fail, str, needUuid, wrap, txn } = require('../lib/logisticsCommon');
 
 /**
  * รถประจำ / รถทั่วไป (db/grant_truck_tier_tq1.sql) · mount ที่ /admin
  *   GET /admin/truck-tiers                    อัตราที่ใช้อยู่ทั้งหมด + จำนวนรถแต่ละแบบ + อัตราเฉพาะที่มาก่อน
- *   PUT /admin/truck-tiers/settings           { bid_regular_minutes, fee: { regular, general } (ว่าง = ใช้อัตรากลาง), rates: { pickup|6w|10w|trailer: { monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee, entry_fee?, regular_entry_fee? } },
+ *   PUT /admin/truck-tiers/settings           { bid_regular_minutes, fee: { regular, general } (ว่าง = ใช้อัตราตามบริการ/อัตรากลาง), fee_first (true = ใช้ก่อนอัตราตามบริการ), rates: { pickup|6w|10w|trailer: { monthly_fee, yearly_fee, regular_monthly_fee, regular_yearly_fee, entry_fee?, regular_entry_fee? } },
  *                                               share: { fee, member } (ร้อยละให้เจ้าของคิว) }   ส่งเฉพาะส่วนที่แก้ได้
  *   GET /admin/truck-tiers/vehicles?q=&tier=  รายชื่อรถ + เหตุผลที่เป็นรถประจำ
  *   PUT /admin/truck-tiers/vehicles/:id       { tier: auto|regular|general, reason }
@@ -28,13 +29,14 @@ const num = (v, field, max, { empty = false } = {}) => {
 };
 
 async function read(c) {
-  const rows = (await c.query(`SELECT truck_tier, fee_percent::float8 AS p FROM procurement.transport_fee_rule WHERE ${COMMON} AND effective_from <= ${TODAY} ORDER BY created_at DESC`)).rows;
+  const ready = await FP.hasServiceFees(c); const first = ready ? 'before_service' : 'false AS before_service';
+  const rows = (await c.query(`SELECT ${first}, truck_tier, fee_percent::float8 AS p FROM procurement.transport_fee_rule WHERE ${COMMON} AND effective_from <= ${TODAY} ORDER BY created_at DESC`)).rows;
   const of = (t) => { const r = rows.find((x) => x.truck_tier === t); return r ? r.p : null; };
   const m = (await c.query(`SELECT required, grace_days, entry_required, to_char(entry_from, 'YYYY-MM-DD') AS entry_from FROM procurement.carrier_membership_config WHERE id`)).rows[0];
   const share = (await c.query(`SELECT kind, percent::float8 AS p FROM logistics.share_rule WHERE active AND target_id IS NULL AND kind IN ('queue', 'member')`)).rows; const sh = (k) => (share.find((x) => x.kind === k) || { p: 0 }).p;
   return {
     bid_regular_minutes: (await c.query('SELECT bid_regular_minutes AS m FROM logistics.transport_settings')).rows[0].m,
-    fee: { common: of('all'), regular: of('regular'), general: of('general') },
+    fee: { common: of('all'), regular: of('regular'), general: of('general'), first: rows.some((x) => x.before_service), service_ready: ready, service: Object.entries(await FP.serviceFees(c)).map(([k, p]) => ({ name_th: FP.SERVICE_TH[k], fee_percent: p })) },
     rates: (await c.query(`SELECT wheel_class, monthly_fee::float8 AS monthly_fee, yearly_fee::float8 AS yearly_fee, regular_monthly_fee::float8 AS regular_monthly_fee, regular_yearly_fee::float8 AS regular_yearly_fee, entry_fee::float8 AS entry_fee, regular_entry_fee::float8 AS regular_entry_fee
                              FROM procurement.carrier_membership_rate ORDER BY array_position(ARRAY['motorcycle','car','suv','pickup','6w','10w','trailer'], wheel_class)`)).rows,
     membership: m, share: { fee: sh('queue'), member: sh('member') },
@@ -42,16 +44,17 @@ async function read(c) {
                               FROM (SELECT logistics.truck_tier(v.carrier_vehicle_id) AS t, EXISTS (SELECT 1 FROM logistics.truck_tier_set z WHERE z.carrier_vehicle_id = v.carrier_vehicle_id) AS s
                                       FROM logistics.carrier_vehicle v WHERE v.status = 'active' AND NOT procurement.is_demo_org(v.org_id)) x`)).rows[0],
     // อัตราเฉพาะที่ใช้ก่อนอัตราในหน้านี้ (ผู้ขนส่งรายนั้น หรือประเภทงานนั้น)
-    special: (await c.query(`SELECT x.job_type, x.truck_tier, x.fee_percent::float8 AS fee_percent, o.org_name AS carrier_name FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
+    special: (await c.query(`SELECT ${ready ? 'x.before_service' : 'false AS before_service'}, x.job_type, x.truck_tier, x.fee_percent::float8 AS fee_percent, o.org_name AS carrier_name FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
                               WHERE x.active AND NOT (x.carrier_org_id IS NULL AND x.job_type = 'all') ORDER BY o.org_name NULLS FIRST, x.job_type LIMIT 50`)).rows,
   };
 }
 admin.get('/truck-tiers', wrap((req) => db(req, read)));
 
 /** ค่าบริหารของรถแบบหนึ่ง: เปลี่ยน = ปิดแถวเดิมแล้วเพิ่มแถวใหม่ (เก็บประวัติ) · null = กลับไปใช้อัตรากลาง */
-async function setFee(c, tier, pct, by) {
+async function setFee(c, tier, pct, by, first) {
   const old = (await c.query(`SELECT * FROM procurement.transport_fee_rule WHERE ${COMMON} AND truck_tier = $1 ORDER BY created_at DESC FOR UPDATE`, [tier])).rows;
-  if (old.length === 1 && pct !== null && Number(old[0].fee_percent) === pct) return;
+  const lead = first === undefined ? Boolean(old[0] && old[0].before_service) : first;
+  if (old.length === 1 && pct !== null && Number(old[0].fee_percent) === pct && Boolean(old[0].before_service) === lead) return;
   if (!old.length && pct === null) return;
   const from = old[0] || (await c.query(`SELECT * FROM procurement.transport_fee_rule WHERE ${COMMON} AND truck_tier = 'all' ORDER BY created_at DESC LIMIT 1`)).rows[0] || {};
   let id = null;
@@ -59,6 +62,7 @@ async function setFee(c, tier, pct, by) {
     id = (await c.query(`INSERT INTO procurement.transport_fee_rule (job_type, fee_percent, min_fee, max_fee, fee_basis, truck_tier, note, created_by) VALUES ('all', $1, $2, $3, $4, $5, $6, $7) RETURNING rule_id`,
       [pct, from.min_fee ?? null, from.max_fee ?? null, from.fee_basis || 'freight', tier, tier === 'regular' ? 'รถประจำ' : 'รถทั่วไป', by])).rows[0].rule_id;
   }
+  if (id && lead) await c.query('UPDATE procurement.transport_fee_rule SET before_service = true WHERE rule_id = $1', [id]);
   if (old.length) await c.query(`UPDATE procurement.transport_fee_rule SET active = false, effective_to = GREATEST(effective_from, ${TODAY}), replaced_by = $2, updated_at = now() WHERE rule_id = ANY($1::uuid[])`, [old.map((r) => r.rule_id), id]);
 }
 admin.put('/truck-tiers/settings', wrap((req) => db(req, (c) => txn(c, async () => {
@@ -68,7 +72,8 @@ admin.put('/truck-tiers/settings', wrap((req) => db(req, (c) => txn(c, async () 
     const m = num(b.bid_regular_minutes, 'bid_regular_minutes', 1440); if (!Number.isInteger(m)) fail(400, 'invalid_input', { field: 'bid_regular_minutes' });
     await c.query('UPDATE logistics.transport_settings SET bid_regular_minutes = $1, updated_by = $2, updated_at = now()', [m, by]);
   }
-  if (b.fee !== undefined) for (const t of ['regular', 'general']) if ((b.fee || {})[t] !== undefined) await setFee(c, t, num(b.fee[t], `fee_${t}`, 20, { empty: true }), by); // eslint-disable-line no-await-in-loop
+  const first = b.fee_first === undefined ? undefined : b.fee_first === true; if (first && !(await FP.hasServiceFees(c))) fail(503, 'service_fee_not_ready');
+  if (b.fee !== undefined) for (const t of ['regular', 'general']) if ((b.fee || {})[t] !== undefined) await setFee(c, t, num(b.fee[t], `fee_${t}`, 20, { empty: true }), by, first); // eslint-disable-line no-await-in-loop
   if (b.rates !== undefined) {
     for (const [k, r] of Object.entries(b.rates || {})) {
       if (!CLASSES.includes(k)) fail(400, 'invalid_wheel_class', { valid: CLASSES });

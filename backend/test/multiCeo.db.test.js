@@ -97,8 +97,11 @@ test('หลาย CEO ต่อจังหวัด', { skip: SKIP }, async (t
     const [ka, kb] = [await call(A.tok, 'GET', `/agent/kpi?province=${PTE}`), await call(B.tok, 'GET', `/agent/kpi?province=${PTE}`)]; assert.equal(ka.actual.new_orgs, a.length); assert.equal(kb.actual.new_orgs, b.length);
     await call(ADMIN, 'PUT', `${P}/ceo-targets`, { territory_id: TA.territory_id, period: M0, targets: { new_orgs: 10 } }); assert.equal((await call(A.tok, 'GET', `/agent/kpi?province=${PTE}`)).target.new_orgs, 10); assert.equal((await call(B.tok, 'GET', `/agent/kpi?province=${PTE}`)).target.new_orgs, undefined);
     const k = (await call(ADMIN, 'GET', `${P}/kpi`)).rows; assert.equal(k.length, 77); assert.equal(k.find((r) => r.province_code === PTE).ceos.length, 2);
-    // หน้าเว็บจังหวัด: รายแรกแก้ได้ รายที่สองดูได้อย่างเดียว
-    await call(A.tok, 'PUT', '/agent/page', { province: PTE, headline: 'ปทุมธานี' }); assert.equal((await call(B.tok, 'PUT', '/agent/page', { province: PTE, headline: 'x' }, 409)).error, 'page_editor_other'); assert.equal((await call(B.tok, 'GET', `/agent/page?province=${PTE}`)).editor, A.name);
+    // หน้าเว็บแยกราย CEO: แก้ได้เฉพาะของตน · รหัสหน้าไม่ตรง (เช่นเปิดค้างไว้ของอีกราย) บันทึกไม่ได้ · ไม่ทับกัน
+    const pages = async () => Promise.all([A, B].map((c) => call(c.tok, 'GET', `/agent/page?province=${PTE}`))); const [pa, pb] = await pages(); assert.ok(pa.site_code && pb.site_code && pa.site_code !== pb.site_code);
+    const save = (c, code, headline, st) => call(c.tok, 'PUT', '/agent/page', { province: PTE, site_code: code, headline }, st); await save(A, pa.site_code, 'ปทุมธานี ก'); await save(B, pb.site_code, 'ปทุมธานี ข');
+    for (const code of [undefined, pa.site_code]) assert.equal((await save(B, code, 'x', 409)).error, 'page_owner_changed'); // eslint-disable-line no-await-in-loop
+    assert.deepEqual((await pages()).map((x) => x.page.draft.headline), ['ปทุมธานี ก', 'ปทุมธานี ข']);
     const pub = await call(ADMIN, 'GET', '/public/provinces/pathum-thani'); assert.equal(pub.agent, null); assert.equal(pub.invite_code, null); assert.equal(pub.ceos.length, 2); assert.equal((await call(ADMIN, 'GET', '/public/provinces')).provinces.length, 77);
   });
 

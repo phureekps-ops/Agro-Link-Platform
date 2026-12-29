@@ -14,7 +14,7 @@ article{border-top:1px solid #dee7e0;padding:14px 0}#msg{color:#9c3d14;position:
 <div role="status" id="msg"></div>
 <main hidden id="main">
 <section><div class="grid"><label>จังหวัดที่รับของ<select id="province"></select></label><label>ประเภทรถ<select id="vehicle"></select></label></div>
-<div id="baseInfo"></div><small>กลางคืน 22.00–05.00 น. เพิ่ม 20% เฉพาะค่าเริ่มต้นและระยะทาง · ค่าธรรมเนียมผู้ขนส่ง 10% ของราคาเที่ยวที่ตกลง</small></section>
+<div id="baseInfo"></div><small>กลางคืน 22.00–05.00 น. เพิ่ม 20% เฉพาะค่าเริ่มต้นและระยะทาง · ค่าธรรมเนียมผู้ขนส่ง<span id="feeRate"></span> คิดจากราคาเที่ยวที่ตกลง</small></section>
 <section id="edit" hidden><h2>เสนอราคาหรือเวลาให้บริการ</h2>
 <form id="proposal"><div class="grid"><label>พื้นที่<select id="district"></select></label>
 <label>สถานะ<select id="enabled"><option value="yes">เปิดตามเวลา</option><option value="no">ปิดรับงาน</option></select></label>
@@ -26,4 +26,4 @@ article{border-top:1px solid #dee7e0;padding:14px 0}#msg{color:#9c3d14;position:
 <form id="limits"><div class="grid" id="ranges"></div><button>บันทึกกรอบสำหรับการอนุมัติครั้งถัดไป</button></form></section>
 <section><h2>คำขอและอัตราที่อนุมัติในจังหวัด</h2><div id="list"></div></section>
 </main>
-<script src="js/api.js"></script><script src="js/provinces.js"></script><script src="js/districts.js"></script><script src="js/local-tariff.js"></script></html>
+<script src="js/api.js"></script><script src="js/provinces.js"></script><script src="js/districts.js"></script><script src="js/local-tariff.js?v=sf1"></script></html>

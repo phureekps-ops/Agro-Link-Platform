@@ -77,7 +77,7 @@ test('ค่าธรรมเนียมงานเรียกรถ: เก
   await db.query(`UPDATE procurement.freight_pricing_rule SET active = false WHERE active AND vehicle_class = 'pickup_reefer'`);
   await db.query(`INSERT INTO procurement.freight_pricing_rule (vehicle_class, min_km, base_price, created_by) VALUES ('pickup_reefer', 0, 2000, 'test')`);
   await db.query(`UPDATE procurement.transport_fee_rule SET active = false WHERE active AND (job_type = 'direct' OR carrier_org_id IS NOT NULL)`);
-  await db.query(`INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, created_by) VALUES ('all', $1, 4, 'test')`, [L.id]);
+  await db.query(`INSERT INTO procurement.transport_fee_rule (job_type, carrier_org_id, fee_percent, before_service, created_by) VALUES ('all', $1, 4, true, 'test')`, [L.id]);
 
   // ---- ทีมงานตั้งพร้อมเพย์ + ผ่อนผัน 7 วัน + ระงับงานใหม่
   assert.equal((await call(ADMIN, 'PUT', '/admin/transport-fee-config', { promptpay_id: '12345', overdue_grace_days: 7 }, 400)).field, 'promptpay_id');
