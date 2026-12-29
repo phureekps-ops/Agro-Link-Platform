@@ -193,6 +193,25 @@ orgTypeSelect.addEventListener("change", () => {
   n.innerHTML = `เจ้าของรถรายบุคคล ใช้ <a href="driver-join.html${window.location.search}">ใบสมัครแบบทีละขั้น</a> แนบเอกสารรถและใบขับขี่ได้ในคราวเดียว`;
   orgTypeSelect.insertAdjacentElement("afterend", n);
 });
+// ขนส่งอิสระ (M25): เปิดรับใบสมัครรถรายบุคคลแล้ว = ไปใบสมัครที่แนบเอกสารรถได้ในคราวเดียว · ยังไม่เปิด = สมัครบัญชีด้วยฟอร์มนี้ก่อน
+let soloOpen = null;
+orgTypeSelect.addEventListener("change", async () => {
+  const solo = () => (orgTypeSelect.selectedOptions[0] || {}).dataset?.portal === "independent";
+  const nameL = document.querySelector('[for="orgNameInput"]'); const taxL = document.querySelector('[for="taxIdInput"]');
+  const draw = () => {
+    const old = document.getElementById("soloNote"); if (old) old.remove();
+    if (!consumerFlow) { nameL.textContent = solo() ? "ชื่อและนามสกุล" : "ชื่อองค์กร/ธุรกิจ"; taxL.textContent = solo() ? "เลขประจำตัวประชาชน 13 หลัก" : "เลขประจำตัวผู้เสียภาษี"; }
+    const away = solo() && soloOpen === true; // กรอกในใบสมัครขนส่งอิสระแทน ฟอร์มนี้จึงเหลือแค่ปุ่มไปต่อ
+    [registerBtn, ...["orgNameInput", "taxIdInput", "notifyEmailInput"].map((id) => document.getElementById(id).closest(".field"))].forEach((x) => { x.style.display = away ? "none" : ""; }); if (away) providerLocationFields.style.display = "none";
+    document.getElementById("orgNameInput").placeholder = solo() ? "เช่น สมชาย ใจดี" : "เช่น สหกรณ์การเกษตรตัวอย่าง จำกัด";
+    if (!solo()) return;
+    const n = document.createElement("div"); n.id = "soloNote"; n.className = "hint"; n.style.margin = "10px 0 0";
+    n.innerHTML = soloOpen ? `<p style="margin:0 0 10px;">กรอกข้อมูลผู้ขับ รถ และแนบเอกสารในใบสมัครเดียว</p><a class="btn btn-primary" style="display:block; text-align:center; text-decoration:none; color:#fff;" href="driver-join.html${window.location.search}">ไปใบสมัครขนส่งอิสระ</a>` : "สมัครบัญชีไว้ก่อน เมื่อส่วนกลางอนุมัติแล้ว เพิ่มข้อมูลรถและคนขับได้ในพอร์ทัลผู้ให้บริการขนส่งทางบก";
+    orgTypeSelect.insertAdjacentElement("afterend", n);
+  };
+  draw();
+  if (solo() && soloOpen === null) { soloOpen = await fetch(`${API_BASE}/transport-join/options`).then((r) => (r.ok ? r.json() : {})).then((o) => o.join_open === true).catch(() => false); draw(); }
+});
 // สหกรณ์การเกษตร: เลขทะเบียนสหกรณ์ (บังคับ) + จำนวนสมาชิก
 orgTypeSelect.addEventListener("change", () => {
   const isCoop = orgTypeSelect.value === "Cooperative";
@@ -222,6 +241,7 @@ registerForm.addEventListener("submit", async (e) => {
   // รถไฟ เรือ อากาศ: องค์กรประเภท Logistics ที่ทำงานในพอร์ทัลของตน
   const picked = orgTypeSelect.selectedOptions[0];
   const carrier = picked && picked.dataset.code ? { code: picked.dataset.code, portal: picked.dataset.portal, label: picked.textContent } : null;
+  if (carrier && carrier.portal === "independent" && soloOpen) { location.assign("driver-join.html" + location.search); return; }
   if(consumerFlow && (orgType!=='Buyer'|| !/^[1-8][0-9]{12}$/.test(taxId) ||
     (11-[...taxId.slice(0,12)].reduce((n,d,i)=>n+Number(d)*(13-i),0)%11)%10!==Number(taxId[12]))){
     showError('กรุณาตรวจเลขประจำตัวประชาชน 13 หลัก');return;
@@ -339,7 +359,7 @@ registerForm.addEventListener("submit", async (e) => {
       ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
-    const portal = carrier ? { sessionKey: carrier.portal === "shipping" ? "agrolink_shipping_session" : "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
+    const portal = carrier && carrier.portal !== "independent" ? { sessionKey: carrier.portal === "shipping" ? "agrolink_shipping_session" : "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }
       : null);
 
@@ -418,7 +438,7 @@ copyClaimBtn.addEventListener("click", async () => {
 (() => {
   let t = new URLSearchParams(window.location.search).get("type");
   if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
-  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air | shipping
+  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air | shipping | independent
   if (mode) { mode.selected = true; orgTypeSelect.dispatchEvent(new Event("change")); return; }
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;

@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { withServiceRole, withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const accounts = require('../lib/accountCreate');
+const C = require('../lib/memberCatalog');
 const nationalId = require('../lib/nationalId');
 const A = require('../lib/authn');
 const OD = require('../lib/onDemand');
@@ -45,6 +46,7 @@ router.post('/register', wrap((req) => withServiceRole((c) => txn(c, async () =>
   try {
     made = await accounts.createOrganization(c, { orgName: name, taxId: keys[0], orgType: 'Logistics', regionCode: str(b.region_code), districtCode: str(b.district_code), notifyEmail: email, referralCode: b.referral_code });
   } catch (e) { const dup = accounts.duplicateOf(e); if (dup) fail(409, dup); if (e.httpStatus) fail(e.httpStatus, e.message); throw e; }
+  if (type === 'individual') await C.tag(c, made.id, 'M25'); // ผู้ให้บริการขนส่งอิสระ
   const q = await OD.queueBy(c, b.queue);
   await c.query('INSERT INTO logistics.join_application (org_id, person_type, queue_id, data) VALUES ($1, $2, $3, $4)', [made.id, type, q ? q.queue_id : null, JSON.stringify(OD.clean({ driver: type === 'individual' ? { full_name: name } : {} }))]);
   const token = jwt.sign({ subjectType: 'organization', subjectId: made.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '8h' });
