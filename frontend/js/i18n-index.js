@@ -669,8 +669,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Buyers / Mills / Factories"
   },
   "hn_pc4": {
-    "th": "ผู้ให้บริการขนส่ง",
-    "en": "Logistics Providers"
+    "th": "ผู้ให้บริการขนส่งทางบก",
+    "en": "Land Transport Providers"
   },
   "hn_pc5": {
     "th": "พันธมิตรเทคโนโลยี",

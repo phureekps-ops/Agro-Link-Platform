@@ -516,7 +516,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": " Cooperatives without trucks can find carriers through "
   },
   "smc_130": {
-    "th": "พอร์ทัลผู้ให้บริการขนส่ง",
+    "th": "พอร์ทัลผู้ให้บริการขนส่งทางบก",
     "en": "the logistics portal"
   },
   "smc_131": {
@@ -784,7 +784,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Plan truck rounds that drop boxes and collect fresh mushrooms on the same trip, or find carriers via "
   },
   "smc_197": {
-    "th": "พอร์ทัลผู้ให้บริการขนส่ง",
+    "th": "พอร์ทัลผู้ให้บริการขนส่งทางบก",
     "en": "the logistics portal"
   },
   "smc_198": {

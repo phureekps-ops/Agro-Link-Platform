@@ -339,7 +339,7 @@ registerForm.addEventListener("submit", async (e) => {
       ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
-    const portal = carrier ? { sessionKey: "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
+    const portal = carrier ? { sessionKey: carrier.portal === "shipping" ? "agrolink_shipping_session" : "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }
       : null);
 
@@ -418,7 +418,7 @@ copyClaimBtn.addEventListener("click", async () => {
 (() => {
   let t = new URLSearchParams(window.location.search).get("type");
   if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
-  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air
+  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air | shipping
   if (mode) { mode.selected = true; orgTypeSelect.dispatchEvent(new Event("change")); return; }
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;

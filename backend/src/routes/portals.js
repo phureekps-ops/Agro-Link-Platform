@@ -33,7 +33,7 @@ const PORTALS = {
   ocean: { name_th: 'สายการเดินเรือ', desc_th: 'ตารางเดินเรือ ค่าระวาง และการจอง', icon: '🚢', url: 'ocean.html', storage_key: 'agrolink_carrier_session' },
   air: { name_th: 'สายการบิน', desc_th: 'ตารางเที่ยวบินขนส่งสินค้า ค่าระวาง และการจอง', icon: '✈️', url: 'air.html', storage_key: 'agrolink_carrier_session' },
   shipping: { name_th: 'ชิปปิ้ง/บริการนำเข้าส่งออก', desc_th: 'รับคำขอราคา เสนอค่าขนส่ง จองระวาง และติดตามตู้สินค้า', icon: '🚢', url: 'shipping.html', storage_key: 'agrolink_shipping_session' },
-  logistics: { name_th: 'ผู้ให้บริการขนส่ง', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
+  logistics: { name_th: 'ผู้ให้บริการขนส่งทางบก', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
   dryingyard: { name_th: 'ลานตาก/โกดังและไซโล', desc_th: 'บริการลานตากและเก็บผลผลิต', icon: '🌞', url: 'dryingyard/dashboard.html', storage_key: 'agrolink_dryingyard_session' },
   inputsupplier: { name_th: 'ผู้จำหน่ายสินค้า/ปัจจัยการผลิต', desc_th: 'เมล็ดพันธุ์ ปุ๋ย ปัจจัยการผลิต และสินค้าเกษตร/อาหารสด (อาหารทะเล เนื้อสัตว์ ผักผลไม้)', icon: '🌱', url: 'inputsupplier/dashboard.html', storage_key: 'agrolink_inputsupplier_session' },
   marketvenue: { name_th: 'ตลาดค้าส่งพืชผัก', desc_th: 'พื้นที่ซื้อขายและกระจายสินค้า', icon: '🏪', url: 'marketvenue/dashboard.html', storage_key: 'agrolink_marketvenue_session' },

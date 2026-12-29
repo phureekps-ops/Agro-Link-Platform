@@ -220,7 +220,7 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Logistics, and turning farm residues into income"
   },
   "member-portals_56": {
-    "th": "ผู้ให้บริการขนส่ง",
+    "th": "ผู้ให้บริการขนส่งทางบก",
     "en": "Logistics providers"
   },
   "member-portals_57": {

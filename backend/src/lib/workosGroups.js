@@ -30,7 +30,7 @@ function classify(row){
   if(Object.hasOwn(labels,k))set.add(k);
  }
  if(set.has('M20')&&!(row.businesses||[]).includes('M04'))set.delete('buyer'); // ลานรับซื้อใช้บทบาท Buyer แต่นับเป็นกลุ่มของตัวเอง
- if(['M21','M22','M23'].some(k=>set.has(k))&&!(row.businesses||[]).some(b=>b==='M10'||b==='M11'))set.delete('logistics'); // รถไฟ เรือ อากาศ ใช้บทบาท Logistics แต่นับแยก
+ if(['M21','M22','M23','M24'].some(k=>set.has(k))&&!(row.businesses||[]).some(b=>b==='M10'||b==='M11'))set.delete('logistics'); // รถไฟ เรือ อากาศ ใช้บทบาท Logistics แต่นับแยก
  if(row.member_type==='individual'&&set.delete('buyer'))set.add('consumer');
  if(!set.size)set.add('unclassified');
  return [...set];

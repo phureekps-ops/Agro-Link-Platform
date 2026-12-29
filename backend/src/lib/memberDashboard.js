@@ -16,7 +16,7 @@ const GROUPS = [
   { key: 'coop', th: 'สหกรณ์และวิสาหกิจชุมชน', codes: ['M02', 'M03'], orgs: ['Cooperative', 'AgriCommunityEnterprise'] },
   { key: 'buyer', th: 'ผู้ซื้อ ลานรับซื้อ โรงสี และผู้ส่งออก', codes: ['M04', 'M06', 'M07', 'M08', 'M20'], orgs: ['Buyer', 'Mill', 'RiceBroker', 'RiceCollector'] },
   { key: 'seller', th: 'ผู้ขายสินค้า', codes: ['M05', 'M09'], orgs: ['InputSupplier', 'FeedSupplier', 'FertilizerMixingService', 'SeafoodSupplier', 'MeatSupplier', 'ProduceSupplier'] },
-  { key: 'transport', th: 'ขนส่ง', codes: ['M10', 'M11', 'M21', 'M22', 'M23'], orgs: ['Logistics', 'TruckService'] },
+  { key: 'transport', th: 'ขนส่ง', codes: ['M10', 'M11', 'M21', 'M22', 'M23', 'M24'], orgs: ['Logistics', 'TruckService'] },
   { key: 'machinery', th: 'เครื่องจักรกลและโดรน', codes: ['M12', 'M13'], orgs: ['MachineryService', 'TractorService', 'DroneService', 'HarvesterService'] },
   { key: 'finance', th: 'การเงินและประกันภัย', codes: ['M14', 'M15'], orgs: ['Bank', 'Lender', 'SavingsCooperative', 'CreditUnion', 'VillageFund', 'FarmerAidFund', 'InsuranceCompany'] },
   { key: 'other', th: 'อื่น ๆ', codes: ['M16', 'M17', 'M18', 'M19'], orgs: ['BookingProvider'] },
