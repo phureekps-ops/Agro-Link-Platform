@@ -1,7 +1,8 @@
 /**
- * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 (SDS ข้อ 4 และ 9) + M19 ผู้ให้บริการที่พักและรถเช่า (ตลาดหลายหมวด ช่วง 8) + M20 ลานรับซื้อพืชผล (grant_member_buying_yard_by1.sql)
+ * ระบบสมาชิกระดับประเทศ ช่วง 2 — ประเภทสมาชิก M01–M18 (SDS ข้อ 4 และ 9) + M19 ผู้ให้บริการที่พักและรถเช่า (ตลาดหลายหมวด ช่วง 8) + M20 ลานรับซื้อพืชผล และ M21–M23 รถไฟ เรือ อากาศ (grant_member_carrier_types_by2.sql)
  *   org      = ประเภทบัญชีองค์กรที่เปิดให้ (พอร์ทัลเดิม) · 'farmer' = บัญชีเกษตรกร · null = ยังไม่มีพอร์ทัล ทีมงานติดต่อกลับ
  *   who      = ผู้ที่เลือกได้: individual บุคคลธรรมดา · organization นิติบุคคล/สหกรณ์
+ *   portal   = พอร์ทัลของประเภทนี้เมื่อไม่ใช่พอร์ทัลหลักของ org (M21–M23 ใช้บทบาท Logistics แต่ทำงานในพอร์ทัลของตน routes/carrierPortals.js)
  *   solo     = เป็นได้เฉพาะประเภทหลักของบัญชีองค์กร ขอเพิ่มภายหลังไม่ได้ (ต้องให้ทีมงานช่วย)
  */
 const BOTH = ['individual', 'organization']; const ORG = ['organization'];
@@ -18,6 +19,9 @@ const BUSINESS = [
   { code: 'M09', th: 'ผู้นำเข้า', org: 'InputSupplier', who: BOTH },
   { code: 'M10', th: 'ผู้ให้บริการขนส่ง', org: 'Logistics', who: BOTH },
   { code: 'M11', th: 'เจ้าของคิวรถขนส่ง', org: 'Logistics', who: BOTH },
+  { code: 'M21', th: 'ผู้ให้บริการรถไฟ', org: 'Logistics', who: ORG, mode: 'rail', portal: { storage_key: 'agrolink_carrier_session', url: 'rail.html' } },
+  { code: 'M22', th: 'สายการเดินเรือ', org: 'Logistics', who: ORG, mode: 'ocean', portal: { storage_key: 'agrolink_carrier_session', url: 'ocean.html' } },
+  { code: 'M23', th: 'สายการบิน', org: 'Logistics', who: ORG, mode: 'air', portal: { storage_key: 'agrolink_carrier_session', url: 'air.html' } },
   { code: 'M12', th: 'ผู้ให้บริการเครื่องจักรกลการเกษตร', org: 'MachineryService', who: BOTH },
   { code: 'M13', th: 'ผู้ให้บริการโดรน', org: 'MachineryService', who: BOTH },
   { code: 'M14', th: 'สถาบันการเงิน', org: 'Lender', who: ORG },
@@ -33,7 +37,7 @@ const INTERESTS = [
   { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09', 'M20'] },
   { code: 'RICE_PROCUREMENT', th: 'รวบรวมและจัดซื้อข้าว', m: ['M02', 'M06', 'M08', 'M20'] },
   { code: 'FERTILIZER', th: 'ซื้อปุ๋ยและปัจจัยการผลิตร่วมกัน', m: ['M01', 'M02', 'M03'] },
-  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17', 'M20'] },
+  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17', 'M20', 'M21', 'M22', 'M23'] },
   { code: 'MACHINERY', th: 'เครื่องจักรกลและโดรน', m: ['M01', 'M12', 'M13'] },
   { code: 'CREDIT', th: 'สินเชื่อ', m: ['M01', 'M06', 'M14'] },
   { code: 'INSURANCE', th: 'ประกันภัย', m: ['M01', 'M15'] },
@@ -82,4 +86,16 @@ function recommend(list, chosen = []) {
   }).filter(Boolean).sort((a, b) => Number(b.chosen) - Number(a.chosen) || RANK.indexOf(a.status) - RANK.indexOf(b.status));
 }
 
-module.exports = { recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };
+/** รหัสที่ฐานข้อมูลรับได้แล้ว (M20 ขึ้นไปต้องรัน by1/by2 ก่อน) — ยังไม่รัน = ไม่แสดงในหน้าสมัคร */
+async function allowed(c) {
+  const r = (await c.query(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = to_regclass('membership.member_business') AND conname = 'member_business_code_check'`)).rows[0];
+  const m = r && /'(\^M[^']+\$)'/.exec(r.d); const re = m ? new RegExp(m[1]) : null; return (code) => Boolean(re && re.test(code));
+}
+/** พอร์ทัลรถไฟ เรือ อากาศที่สมาชิกเลือกไว้ → ['rail', …] */
+async function carrierModes(c, orgId) {
+  if (!(await c.query(`SELECT to_regclass('membership.member_business') IS NOT NULL AS ok`)).rows[0].ok) return [];
+  const has = new Set((await c.query(`SELECT b.code FROM membership.member_business b JOIN membership.member_account a USING (member_id) WHERE a.subject_type = 'organization' AND a.subject_id = $1 AND a.relation = 'self' AND a.ended_at IS NULL AND b.removed_at IS NULL`, [orgId])).rows.map((r) => r.code));
+  return BUSINESS.filter((b) => b.mode && has.has(b.code)).map((b) => b.mode);
+}
+
+module.exports = { allowed, carrierModes, recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };

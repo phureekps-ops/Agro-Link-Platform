@@ -137,7 +137,7 @@ async function businesses(c, m) {
     else if (b.org === 'farmer') status = !acc.farmer ? 'not_activated' : acc.farmer.status === 'active' ? 'active' : acc.farmer.status === 'pending_kyc' ? 'review' : 'rejected';
     else if (acc.roles.has(b.org)) status = ROLE_STATUS[acc.roles.get(b.org)] || 'review';
     else if (acc.org && b.solo) status = 'contact';
-    return { code: r.code, th: b.th, note: r.note || null, status, portal: ['active', 'review'].includes(status) && C.PORTAL[b.org] ? { ...C.PORTAL[b.org], subject_type: b.org === 'farmer' ? 'farmer' : 'organization' } : null };
+    return { code: r.code, th: b.th, note: r.note || null, status, portal: ['active', 'review'].includes(status) && C.PORTAL[b.org] ? { ...(b.portal || C.PORTAL[b.org]), subject_type: b.org === 'farmer' ? 'farmer' : 'organization' } : null };
   });
 }
 /** ข้อมูลที่ต้องขอเมื่อเปิดบริการ (null = ไม่มีอะไรรอเปิด) */
@@ -200,7 +200,8 @@ async function activate(c, s, b) {
     await c.query(`UPDATE authn.login_identity SET revoked_at = now() WHERE subject_type = 'member' AND subject_id = $1 AND revoked_at IS NULL`, [m.member_id]);
   }
   await M.log(c, m.member_id, 'activated', { businesses: list }, M.actorOf(s));
-  return created.map((x) => ({ ...C.PORTAL[x.org], session: A.issueSession(x.type, x.id, { amr: s.amr, displayName: x.type === 'farmer' ? m.display_name : null }), claim: A.methods().binding_required ? undefined : x.claim }));
+  const portalOf = (org) => (list.map((x) => C.BY_CODE.get(x)).find((x) => x.org === org) || {}).portal || C.PORTAL[org];
+  return created.map((x) => ({ ...portalOf(x.org), session: A.issueSession(x.type, x.id, { amr: s.amr, displayName: x.type === 'farmer' ? m.display_name : null }), claim: A.methods().binding_required ? undefined : x.claim }));
 }
 
 module.exports = { activationNeeds, personOn, assistant, inviteBy, offices, register, businesses, updateBusinesses, activate };

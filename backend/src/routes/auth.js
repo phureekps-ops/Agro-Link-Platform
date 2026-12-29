@@ -7,6 +7,7 @@ const { requireAuth } = require('../middleware/auth');
 const membership = require('../lib/membershipClaim');
 const A = require('../lib/authn');
 const accounts = require('../lib/accountCreate');
+const C = require('../lib/memberCatalog');
 const adminAuth = require('../lib/adminAuth');
 
 const router = express.Router();
@@ -362,7 +363,11 @@ router.post('/org-register', async (req, res, next) => {
     member_count_reported: memberCountRaw,
     notify_email: notifyEmailRaw,
     referral_code: referralCode,
+    business_code: businessCode,
   } = req.body || {};
+  // รถไฟ สายการเดินเรือ สายการบิน: ประเภทองค์กร Logistics + ประเภทสมาชิก M21–M23 (lib/memberCatalog.js)
+  const carrier = businessCode ? C.BY_CODE.get(String(businessCode)) : null;
+  if (businessCode && (!carrier || !carrier.mode || orgType !== carrier.org)) return res.status(400).json({ error: 'invalid_business_code' });
   // อีเมลรับแจ้งเตือน (ไม่บังคับ) เช่น แจ้งเปิดตลาดประมูล — grant_market_open_schedule.sql
   const notifyEmail = String(notifyEmailRaw || '').trim().toLowerCase() || null;
   if (notifyEmail && (notifyEmail.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(notifyEmail))) {
@@ -400,6 +405,7 @@ router.post('/org-register', async (req, res, next) => {
       await client.query('BEGIN');
       try {
         const created = await accounts.createOrganization(client, { orgName, taxId, orgType, regionCode, districtCode, notifyEmail, cooperative: { regNo: coopRegNo, memberCount }, referralCode });
+        if (carrier && (await C.allowed(client))(carrier.code)) await client.query(`INSERT INTO membership.member_business (member_id, code) SELECT member_id, $2 FROM membership.member_account WHERE subject_type = 'organization' AND subject_id = $1 AND relation = 'self' AND ended_at IS NULL ON CONFLICT (member_id, code) DO NOTHING`, [created.id, carrier.code]);
         await client.query('COMMIT');
         return created;
       } catch (txErr) {

@@ -229,7 +229,8 @@ WITH f(seq, file) AS (VALUES
 (215,'grant_multimodal_quote_mm1.sql'),
 (216,'grant_multimodal_work_mm2.sql'),
 (217,'grant_multimodal_close_mm3.sql'),
-(218,'grant_member_buying_yard_by1.sql')
+(218,'grant_member_buying_yard_by1.sql'),
+(219,'grant_member_carrier_types_by2.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -11686,7 +11687,7 @@ WITH f(seq, file) AS (VALUES
 (217,'k','multimodal.watch watch_kind_check','eff836f22a34276af12d3cba41873963'),
 (217,'k','provincial.share_rule share_rule_revenue_type_check','46d4a78f75aa9aac9f1e71c4bfe2835f'),
 (217,'k','provincial.statement_line statement_line_revenue_type_check','f9a550724b97fab1df88fdc3ac8870e8'),
-(218,'k','membership.member_business member_business_code_check','e053238e7d323ed06f16fac0477fd246')
+(219,'k','membership.member_business member_business_code_check','04724f9e4bcb9bdda282715c8d6fcd93')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

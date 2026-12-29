@@ -17,7 +17,7 @@ const login='login.html?next='+(inbox?'shipping':mode);
 function token(){try{return JSON.parse(localStorage.getItem(key))?.access_token;}catch{return null;}}
 const auth=token();
 if(!auth){ if(inbox){$('entry').querySelector('a').href=login;$('entry').querySelector('a').textContent='เข้าสู่ระบบชิปปิ้ง';}return;}
-const errors={agent:'ชิปปิ้งยังไม่เปิดรับงานในเส้นทางนี้ กรุณาโหลดรายการใหม่',kyb:'กรุณาใช้บัญชีองค์กรที่ผ่านการตรวจสอบแล้ว',owner:'กรุณาใช้บัญชีเจ้าขององค์กร',dates:'ตรวจวันเวลาออกและถึงปลายทางอีกครั้ง',approval:'ต้องได้รับอนุมัติสำหรับพอร์ทัลนี้ก่อน',invalid:'กรุณาตรวจข้อมูล จำนวน และราคา',duplicate:'มีรายการนี้อยู่แล้ว โปรดตรวจสอบรายการเดิม',changed:'สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่',closed:'เที่ยวนี้ปิดรับจองแล้ว',full:'พื้นที่ว่างไม่เพียงพอ กรุณาตรวจจำนวนอีกครั้ง'};
+const errors={agent:'ชิปปิ้งยังไม่เปิดรับงานในเส้นทางนี้ กรุณาโหลดรายการใหม่',kyb:'องค์กรยังไม่ผ่านการตรวจสอบ เมื่อส่วนกลางอนุมัติแล้วจึงจองระวางหรือสมัครเป็นผู้ให้บริการได้',owner:'กรุณาใช้บัญชีเจ้าขององค์กร',dates:'ตรวจวันเวลาออกและถึงปลายทางอีกครั้ง',approval:'ต้องได้รับอนุมัติสำหรับพอร์ทัลนี้ก่อน',invalid:'กรุณาตรวจข้อมูล จำนวน และราคา',duplicate:'มีรายการนี้อยู่แล้ว โปรดตรวจสอบรายการเดิม',changed:'สถานะเปลี่ยนแล้ว กรุณาโหลดใหม่',closed:'เที่ยวนี้ปิดรับจองแล้ว',full:'พื้นที่ว่างไม่เพียงพอ กรุณาตรวจจำนวนอีกครั้ง'};
 async function api(path='',body){
  if(auth!==token()){location.reload();throw Error('บัญชีเปลี่ยนแปลง');}
  const res=await fetch(API_BASE+'/api/v1/carriers/'+mode+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+auth,...body?{'Content-Type':'application/json'}:{}},body:body?JSON.stringify(body):undefined});

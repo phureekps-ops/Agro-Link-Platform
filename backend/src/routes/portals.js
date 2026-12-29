@@ -15,6 +15,7 @@ const express = require('express');
 
 const { withSessionContext, withServiceRole } = require('../db/pool');
 const { requireAuth, STAFF_ROLE_TO_BUSINESS_ROLES } = require('../middleware/auth');
+const { carrierModes } = require('../lib/memberCatalog');
 
 const PORTALS = {
   farmer: { name_th: 'เกษตรกร', desc_th: 'ข้อมูลแปลง คะแนนสินเชื่อ สัญญา และคำขอสินเชื่อ', icon: '🌾', url: 'dashboard.html', storage_key: 'agrolink_farmer_session' },
@@ -168,7 +169,9 @@ router.get('/', async (req, res, next) => {
         return { display_name: g.full_name, portals: g.department_code === 'OAE' ? { oae: 'ready' } : { gov: 'ready' } };
       }
       if (subjectType === 'organization') {
-        const { org, portals } = await orgPortals(c, subjectId);
+        const { org, portals: base } = await orgPortals(c, subjectId);
+        // รถไฟ เรือ อากาศที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (M21–M23) · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
+        const portals = { ...Object.fromEntries((org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : []).map((m) => [m, org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
         // Owner accounts only. Forwarder approval is checked separately by multimodal.
         if (org && org.kyb_status === 'Verified') {
           if ((await c.query("SELECT to_regclass('multimodal.carrier_profile') AS installed")).rows[0].installed) {

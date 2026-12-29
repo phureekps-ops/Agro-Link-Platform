@@ -188,7 +188,7 @@ function updateProviderLocationVisibility() {
 orgTypeSelect.addEventListener("change", updateProviderLocationVisibility);
 // ขนส่ง: มีใบสมัครแบบทีละขั้นสำหรับเจ้าของรถรายบุคคล (driver-join.html)
 orgTypeSelect.addEventListener("change", () => {
-  let n = document.getElementById("driverJoinNote"); if (orgTypeSelect.value !== "Logistics") { if (n) n.remove(); return; } if (n) return;
+  let n = document.getElementById("driverJoinNote"); if (orgTypeSelect.value !== "Logistics" || orgTypeSelect.selectedOptions[0].dataset.code) { if (n) n.remove(); return; } if (n) return;
   n = document.createElement("div"); n.id = "driverJoinNote"; n.className = "hint"; n.style.margin = "8px 0 0";
   n.innerHTML = `เจ้าของรถรายบุคคล ใช้ <a href="driver-join.html${window.location.search}">ใบสมัครแบบทีละขั้น</a> แนบเอกสารรถและใบขับขี่ได้ในคราวเดียว`;
   orgTypeSelect.insertAdjacentElement("afterend", n);
@@ -219,6 +219,9 @@ registerForm.addEventListener("submit", async (e) => {
   const orgName = document.getElementById("orgNameInput").value.trim();
   const taxId = document.getElementById("taxIdInput").value.trim();
   const orgType = document.getElementById("orgTypeSelect").value;
+  // รถไฟ เรือ อากาศ: องค์กรประเภท Logistics ที่ทำงานในพอร์ทัลของตน
+  const picked = orgTypeSelect.selectedOptions[0];
+  const carrier = picked && picked.dataset.code ? { code: picked.dataset.code, portal: picked.dataset.portal, label: picked.textContent } : null;
   if(consumerFlow && (orgType!=='Buyer'|| !/^[1-8][0-9]{12}$/.test(taxId) ||
     (11-[...taxId.slice(0,12)].reduce((n,d,i)=>n+Number(d)*(13-i),0)%11)%10!==Number(taxId[12]))){
     showError('กรุณาตรวจเลขประจำตัวประชาชน 13 หลัก');return;
@@ -261,6 +264,7 @@ registerForm.addEventListener("submit", async (e) => {
         org_name: orgName,
         tax_id: taxId,
         org_type: orgType,
+        business_code: carrier ? carrier.code : undefined,
         region_code: regionCode || undefined,
         district_code: districtCode || undefined,
         cooperative_registration_no: coopRegNo || undefined,
@@ -335,7 +339,7 @@ registerForm.addEventListener("submit", async (e) => {
       ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
-    const portal = PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
+    const portal = carrier ? { sessionKey: "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }
       : null);
 
@@ -351,8 +355,8 @@ registerForm.addEventListener("submit", async (e) => {
     loginCommunityEnterpriseLink.style.display = "none";
 
     successDetail.textContent = portal
-      ? `"${orgName}" (${ORG_TYPE_LABEL[orgType] || orgType}) อยู่ระหว่างการตรวจสอบ (KYB) — เมื่อเจ้าหน้าที่อนุมัติแล้ว ท่านจะเห็นข้อมูลเต็มรูปแบบในแดชบอร์ด`
-      : `"${orgName}" (${ORG_TYPE_LABEL[orgType] || orgType}) อยู่ระหว่างการตรวจสอบ (KYB) ` +
+      ? `"${orgName}" (${carrier ? carrier.label : ORG_TYPE_LABEL[orgType] || orgType}) อยู่ระหว่างการตรวจสอบ (KYB) — เมื่อเจ้าหน้าที่อนุมัติแล้ว ท่านจะเห็นข้อมูลเต็มรูปแบบในแดชบอร์ด`
+      : `"${orgName}" (${carrier ? carrier.label : ORG_TYPE_LABEL[orgType] || orgType}) อยู่ระหว่างการตรวจสอบ (KYB) ` +
         "เจ้าหน้าที่ผู้ดูแลระบบจะตรวจสอบและติดต่อกลับเมื่ออนุมัติแล้ว";
 
     claimValueEl.textContent = body.external_subject_claim || "(ไม่พบรหัส — กรุณาติดต่อผู้ดูแลระบบ)";
@@ -414,6 +418,8 @@ copyClaimBtn.addEventListener("click", async () => {
 (() => {
   let t = new URLSearchParams(window.location.search).get("type");
   if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
+  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === t); // ?type=rail | ocean | air
+  if (mode) { mode.selected = true; orgTypeSelect.dispatchEvent(new Event("change")); return; }
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;
     orgTypeSelect.dispatchEvent(new Event("change"));
