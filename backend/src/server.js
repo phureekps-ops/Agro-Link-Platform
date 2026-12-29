@@ -313,6 +313,10 @@ app.use('/admin', require('./routes/dispatchAdmin').admin);
 app.use('/admin', require('./routes/adminTruckTier').admin); // รถประจำ/รถทั่วไป: ค่าสมาชิก ค่าบริหาร เสนอราคาก่อน
 app.use('/admin', require('./routes/transportBackup').admin);
 app.use('/api/v1/logistics', require('./routes/partnerApi')); // คู่ค้าเชื่อมระบบ (LG10)
+const carriers = require('./routes/carrierPortals');
+app.use('/api/v1/carriers', carriers.member);
+app.use('/admin/multimodal/carriers', carriers.admin);
+carriers.install().catch(err => console.error('[carrier-portals] installation failed', err.message));
 app.use('/api/v1/multimodal', require('./routes/multimodal').member); // ขนส่งหลายรูปแบบ (grant_multimodal_quote_mm1.sql)
 app.use('/admin/multimodal', require('./routes/multimodal').admin);
 app.use('/admin/multimodal-fees', require('./routes/multimodal').fees);

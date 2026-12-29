@@ -28,6 +28,9 @@ const PORTALS = {
   lender: { name_th: 'ผู้ปล่อยกู้', desc_th: 'พิจารณาและติดตามสินเชื่อ', icon: '🏦', url: 'lender/dashboard.html', storage_key: 'agrolink_lender_session' },
   villagefund: { name_th: 'กองทุนหมู่บ้าน', desc_th: 'บริหารเงินกู้กองทุนหมู่บ้าน', icon: '💰', url: 'villagefund/dashboard.html', storage_key: 'agrolink_villagefund_session' },
   machinery: { name_th: 'เครื่องจักรกล', desc_th: 'รถไถ โดรน รถเกี่ยว และรถบรรทุก', icon: '🚜', url: 'machinery/dashboard.html', storage_key: 'agrolink_machinery_session' },
+  rail: { name_th: 'ผู้ให้บริการรถไฟ', desc_th: 'ตารางเดินรถ ค่าระวาง และการจอง', icon: '🚆', url: 'rail.html', storage_key: 'agrolink_carrier_session' },
+  ocean: { name_th: 'สายการเดินเรือ', desc_th: 'ตารางเดินเรือ ค่าระวาง และการจอง', icon: '🚢', url: 'ocean.html', storage_key: 'agrolink_carrier_session' },
+  air: { name_th: 'สายการบิน', desc_th: 'ตารางเที่ยวบินขนส่งสินค้า ค่าระวาง และการจอง', icon: '✈️', url: 'air.html', storage_key: 'agrolink_carrier_session' },
   shipping: { name_th: 'ชิปปิ้ง/บริการนำเข้าส่งออก', desc_th: 'รับคำขอราคา เสนอค่าขนส่ง จองระวาง และติดตามตู้สินค้า', icon: '🚢', url: 'shipping.html', storage_key: 'agrolink_shipping_session' },
   logistics: { name_th: 'ผู้ให้บริการขนส่ง', desc_th: 'ขนส่งผลผลิต ปุ๋ย และชีวมวล', icon: '🚚', url: 'logistics/dashboard.html', storage_key: 'agrolink_logistics_session' },
   dryingyard: { name_th: 'ลานตาก/โกดังและไซโล', desc_th: 'บริการลานตากและเก็บผลผลิต', icon: '🌞', url: 'dryingyard/dashboard.html', storage_key: 'agrolink_dryingyard_session' },
@@ -168,6 +171,10 @@ router.get('/', async (req, res, next) => {
         const { org, portals } = await orgPortals(c, subjectId);
         // Owner accounts only. Forwarder approval is checked separately by multimodal.
         if (org && org.kyb_status === 'Verified') {
+          if ((await c.query("SELECT to_regclass('multimodal.carrier_profile') AS installed")).rows[0].installed) {
+            const profiles = await c.query('SELECT mode FROM multimodal.carrier_profile WHERE org_id=$1',[subjectId]);
+            for (const {mode} of profiles.rows) if (['rail','ocean','air'].includes(mode)) portals[mode]='ready';
+          }
           if (portals.logistics === 'ready') portals.shipping = 'ready';
           else if (await require('../lib/multimodal').ready(c)) {
             const fw = await c.query('SELECT 1 FROM multimodal.forwarder WHERE org_id = $1', [subjectId]);
