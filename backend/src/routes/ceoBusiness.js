@@ -1,10 +1,11 @@
 const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
-const { requireAuth, requireOrganizationOrStaff, requirePlatform } = require('../middleware/auth');
+const { requireAuth, requireOrganization, requireOrganizationOrStaff, requirePlatform } = require('../middleware/auth');
 const { txn } = require('../lib/logisticsCommon');
 const AC = require('../lib/provincialAccess');
 const B = require('../lib/ceoBusiness');
+const D = require('../lib/ceoDispatch');
 
 /**
  * บริหารธุรกิจจังหวัดในพอร์ทัล CEO (grant_ceo_business_cb1.sql · lib/ceoBusiness.js) · mount ที่ /agent
@@ -14,19 +15,34 @@ const B = require('../lib/ceoBusiness');
  *   GET  /agent/business/checks?province&site_id&state=done           ผลตรวจรับและนับซ้ำ (dock)
  *   GET  /agent/business/trucks?queue_id               รถในคิวขององค์กรตน
  *   POST /agent/business/access-requests { capability: sell|queue, site_id?, reason } · POST .../:id/cancel   (dock_manage) ไม่เปิดสิทธิ์เอง
+ * ช่วง 2 (grant_ceo_dispatch_cb2.sql · lib/ceoDispatch.js)
+ *   POST /agent/business/queue-links { site_id, queue_id, reason } · POST .../:id/end   ผูกคิวกับจุด (dock_manage)
+ *   GET  /agent/business/dispatch-options?sale_id&date&from&to                           คิว ราคา และรถว่างของออเดอร์ที่พร้อม (dock)
+ *   POST /agent/business/dispatches { link_id, sale_id, vehicle_class, date, from, to, freight, version, note, request_key } หรือส่ง Idempotency-Key · POST .../:id/withdraw (dock)
+ *   เจ้าของคิว · mount ที่ /queue-owner/site-links : GET / · POST /:id/decision { ok, note } · POST /:id/end { note }
  * ส่วนกลาง · mount ที่ /admin/provincial/business
- *   GET / · PUT /orgs/:org { enabled } · POST /requests/:id/decision { ok, note }
+ *   GET / · PUT /orgs/:org { enabled } · POST /requests/:id/decision { ok, note } · POST /links/:id/decision { ok, note } · POST /links/:id/end { note }
  */
 const agent = express.Router(); agent.use('/business', requireAuth, requireOrganizationOrStaff);
 const read = (fn, perm = 'dock') => AC.route((req) => AC.db(req, async (c) => { const org = await AC.agent(c, req, perm); await B.need(c, org); return fn(c, org, req.query, req); }));
-const write = (fn, code = 200) => AC.route((req) => AC.db(req, (c) => txn(c, async () => { const org = await AC.agent(c, req, 'dock_manage'); await B.need(c, org); const r = await fn(c, org, req); await logAccess(c, 'write', 'provincial.biz_request', org.org_id); return r; })), code);
+const write = (fn, code = 200, perm = 'dock_manage', what = 'provincial.biz_request') => AC.route((req) => AC.db(req, (c) => txn(c, async () => { const org = await AC.agent(c, req, perm); await B.need(c, org); const r = await fn(c, org, req); await logAccess(c, 'write', what, org.org_id); return r; })), code);
 agent.get('/business/context', AC.route((req) => AC.db(req, async (c) => B.context(c, await AC.agent(c, req, null), req.query))));
 agent.get('/business/today', read(B.today)); agent.get('/business/checks', read(B.checks));
 agent.get('/business/orders', read(async (c, org, q) => { const r = await B.orders(c, org, q); await logAccess(c, 'read', 'market.landing', org.org_id); return r; }));
 agent.get('/business/trucks', read((c, org, q) => { if (!B.has(org, 'view', 'dock')) AC.fail(403, 'agent_permission_denied'); return B.trucks(c, org, q); }, null));
 agent.post('/business/access-requests', write((c, org, req) => B.ask(c, org, req.body || {}), 201)); agent.post('/business/access-requests/:id/cancel', write((c, org, req) => B.cancel(c, org, req.params.id)));
+agent.post('/business/queue-links', write((c, org, req) => D.linkAsk(c, org, req.body || {}), 201, 'dock_manage', 'provincial.biz_queue_link'));
+agent.post('/business/queue-links/:id/end', write(async (c, org, req) => { await D.linkEnd(c, { agent: org.org_id }, req.params.id, req.body || {}, org.me.label); return { ok: true }; }, 200, 'dock_manage', 'provincial.biz_queue_link'));
+agent.get('/business/dispatch-options', read(D.options));
+agent.post('/business/dispatches', write((c, org, req) => D.send(c, org, req.body || {}, req.get('Idempotency-Key')), 201, 'dock', 'provincial.biz_truck_offer'));
+agent.post('/business/dispatches/:id/withdraw', write((c, org, req) => D.withdraw(c, org, req.params.id), 200, 'dock', 'provincial.biz_truck_offer'));
+
+// เจ้าของคิว: พนักงานดูได้ ตอบได้เฉพาะบัญชีเจ้าขององค์กร (lib/logisticsStaff.js)
+const owner = express.Router(); owner.use(requireAuth, requireOrganization); const odb = (fn, w) => AC.route((req) => { if (w && req.actingStaff) AC.fail(403, 'staff_permission_denied'); const me = req.subject.subjectId; return withSessionContext('organization', me, async (c) => { const run = async () => { if (fn) await fn(c, me, req); return { links: await D.forOwner(c, me) }; }; return w ? txn(c, async () => { const r = await run(); await logAccess(c, 'write', 'provincial.biz_queue_link', me); return r; }) : run(); }); });
+owner.get('/', odb(null)); owner.post('/:id/decision', odb((c, me, req) => D.linkDecide(c, { org: me }, req.params.id, req.body || {}, `org:${me}`), true)); owner.post('/:id/end', odb((c, me, req) => D.linkEnd(c, { org: me }, req.params.id, req.body || {}, `org:${me}`), true));
 
 const admin = express.Router(); admin.use(requireAuth, requirePlatform); const by = (req) => `admin:${req.subject.adminId || 'platform'}`;
 const adb = (fn, w) => AC.route((req) => withSessionContext('platform', req.subject.subjectId, (c) => (w ? txn(c, async () => { const r = await fn(c, req); await logAccess(c, 'write', 'provincial.biz_org', null); return r; }) : fn(c, req))));
 admin.get('/', adb((c) => B.admin(c))); admin.put('/orgs/:org', adb((c, req) => B.setOrg(c, req.params.org, req.body || {}, by(req)), true)); admin.post('/requests/:id/decision', adb((c, req) => B.decide(c, req.params.id, req.body || {}, by(req)), true));
-module.exports = { agent, admin };
+for (const [k, f] of [['decision', D.linkDecide], ['end', D.linkEnd]]) admin.post(`/links/:id/${k}`, adb(async (c, req) => { await f(c, { hq: true }, req.params.id, req.body || {}, by(req)); return B.admin(c); }, true));
+module.exports = { agent, admin, owner };

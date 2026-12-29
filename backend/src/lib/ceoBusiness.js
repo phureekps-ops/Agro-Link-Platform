@@ -1,5 +1,5 @@
 /**
- * บริหารธุรกิจจังหวัดในพอร์ทัล CEO ช่วง 1 (grant_ceo_business_cb1.sql · CEO Business Portal SDS v1.0)
+ * บริหารธุรกิจจังหวัดในพอร์ทัล CEO (ช่วง 1 grant_ceo_business_cb1.sql · ผูกคิวและจัดรถ ช่วง 2 lib/ceoDispatch.js · CEO Business Portal SDS v1.0)
  *   รวมงานจากของเดิม: จุดลงสินค้าและรถ (lib/marketLanding.js) คำสั่งซื้อของตู้ (market.sale) และคิวรถ (logistics.truck_queue) — ไม่เก็บออเดอร์ สต๊อก หรือเงินซ้ำ
  *   ขอบเขตเดียวกับหน้าลงสินค้า: เฉพาะจุดของ CEO รายนี้ และผู้ประสานงานเห็นเฉพาะตลาดของตน · ไม่ส่งราคา ยอดเงิน และเบอร์คนขับในคิว
  *   ยอดขาดคิดรายสินค้า = ยอดที่จอง − ของที่นับแล้วและกันไว้ให้คำสั่งซื้อนั้น (market.sale_alloc) ต่ำสุดศูนย์ · ผู้ซื้อยืนยันยอดใหม่แล้วใช้ยอดที่ยืนยันแทนยอดจอง
@@ -8,6 +8,7 @@ const M = require('./marketCore');
 const L = require('./marketLanding');
 const PV = require('./provincial');
 const WN = require('./workNotify');
+const D = require('./ceoDispatch');
 
 const { fail, bad, str, text, isUuid } = M; const r3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
 const { FROM, SEEN, mineAt, only } = L.scopeSql;
@@ -36,10 +37,10 @@ function check(o) {
 }
 const stateOf = (o, b) => {
   if (o.status === 'completed' || o.lines.every((l) => l.left <= 0)) return 'handed'; if (b.includes('landing_not_accepted') || b.includes('not_opened')) return 'coming'; if (b.includes('paused') || b.includes('change_open')) return 'hold';
-  if (b.includes('short')) return 'short'; if (b.includes('checking')) return 'checking'; if (b.length) return 'confirm'; if (o.truck || o.in_round) return 'truck'; if (o.mode !== 'pickup') return 'dispatch'; return o.paid ? 'pickup' : 'pay';
+  if (b.includes('short')) return 'short'; if (b.includes('checking')) return 'checking'; if (b.length) return 'confirm'; if (o.truck || o.in_round) return 'truck'; if (o.mode !== 'pickup') return o.offer && o.offer.status === 'sent' ? 'asked' : 'dispatch'; return o.paid ? 'pickup' : 'pay';
 };
-const STATES = ['short', 'confirm', 'dispatch', 'pickup', 'pay', 'truck', 'hold', 'checking', 'coming', 'handed'];
-async function all(c, org, a, date = null) {
+const STATES = ['short', 'confirm', 'dispatch', 'asked', 'pickup', 'pay', 'truck', 'hold', 'checking', 'coming', 'handed'];
+async function all(c, org, a, date = null, saleId = null) {
   const rows = (await c.query(`SELECT x.sale_id, x.sale_no, x.status, x.buyer_name, x.mode, x.ask, x.ask_until, x.count_ok_at IS NOT NULL AS counted, x.created_at, x.version, x.slot_from, x.slot_to, x.deliver_to->>'province' AS to_province, x.pay_when = 'after' OR w.balance <= 0 AS paid,
       t.tail_id, t.title, t.container_no AS truck_no, t.status AS tail_status, t.eta, t.arrived_at, t.opened_at IS NOT NULL AS opened, t.paused_at IS NOT NULL AS paused, l.status AS landing_status, l.spot, s.site_id, s.name AS site, m.full_name AS member, o.org_name AS seller, (SELECT b.contact_phone FROM market.branch b WHERE b.branch_id = t.branch_id) AS seller_phone,
       EXISTS (SELECT 1 FROM market.ship_sale g WHERE g.sale_id = x.sale_id AND g.active) AS in_round, EXISTS (SELECT 1 FROM market.sale_change h WHERE h.sale_id = x.sale_id AND h.status IN ('open', 'escalated')) AS changing,
@@ -48,16 +49,16 @@ async function all(c, org, a, date = null) {
           'held', COALESCE((SELECT sum(q.qty) FROM market.sale_alloc q WHERE q.line_id = n.line_id), 0), 'checking', EXISTS (SELECT 1 FROM market.sale_alloc q JOIN market.lot z USING (lot_id) WHERE q.line_id = n.line_id AND q.qty > 0 AND z.status <> 'ok')) ORDER BY n.name) FROM market.sale_line n WHERE n.sale_id = x.sale_id) AS lines
      FROM ${FROM} JOIN market.sale x ON x.tail_id = t.tail_id AND x.status IN ('placed', 'priced', 'confirmed', 'completed') JOIN market.v_sale_money w ON w.sale_id = x.sale_id
     WHERE ${SEEN} AND ${mineAt('$2')} AND ($3::text IS NULL OR s.province_code = $3) AND ($4::uuid IS NULL OR s.site_id = $4) AND t.status IN ('open', 'arrived', 'selling', 'closed') AND (t.status <> 'closed' OR t.closed_at > now() - interval '30 days')
-      AND ($5::date IS NULL OR (COALESCE(t.arrived_at, t.eta) AT TIME ZONE 'Asia/Bangkok')::date = $5) ORDER BY COALESCE(t.arrived_at, t.eta), x.created_at, x.sale_id LIMIT 2000`, [org.org_id, only(org), a.province, a.site, date])).rows;
-  const ids = rows.map((r) => r.sale_id); const jobs = new Map();
+      AND ($5::date IS NULL OR (COALESCE(t.arrived_at, t.eta) AT TIME ZONE 'Asia/Bangkok')::date = $5) AND ($6::uuid IS NULL OR x.sale_id = $6) ORDER BY COALESCE(t.arrived_at, t.eta), x.created_at, x.sale_id LIMIT 2000`, [org.org_id, only(org), a.province, a.site, date, saleId])).rows;
+  const ids = rows.map((r) => r.sale_id); const jobs = new Map(); const offers = await D.latest(c, ids, org.org_id); const linked = new Set((await D.links(c, org, a)).filter((k) => k.usable).map((k) => k.site_id));
   if (ids.length) for (const j of (await c.query(`SELECT x.id AS sale_id, j.job_no, j.status FROM unnest($1::uuid[]) x(id) JOIN LATERAL (SELECT j.job_no, j.status, j.created_at FROM procurement.transport_job j WHERE j.status <> 'cancelled' AND ((j.source_type = 'market' AND j.source_ref LIKE x.id::text || ':%') OR j.job_id IN (SELECT d.job_id FROM market.ship_sale g JOIN market.ship_load d USING (load_id) WHERE g.sale_id = x.id AND g.active)) ORDER BY j.created_at DESC LIMIT 1) j ON true`, [ids])).rows) jobs.set(j.sale_id, { job_no: j.job_no, status: j.status });
   return rows.map((r) => {
     const lines = (r.lines || []).map((n) => { const v = (k) => Number(n[k] || 0); const net = r3(v('qty') - v('dropped')); const want = r.counted ? net : r3(v('qty') - v('agreed')); const got = r.opened ? r3(v('held') + v('moving') + v('accepted')) : null;
       return { line_id: n.line_id, name: n.name, unit: n.unit, booked: want, ready: got, short: got === null ? 0 : Math.max(0, r3(want - got)), left: r3(net - v('moving') - v('accepted')), sent: r3(v('moving') + v('accepted')), checking: r.opened && n.checking, kg: n.kg === null ? null : Number(n.kg) }; });
-    const o = { ...r, lines, truck: jobs.get(r.sale_id) || null }; const blockers = check(o); const state = stateOf(o, blockers);
+    const o = { ...r, lines, truck: jobs.get(r.sale_id) || null, offer: offers.get(r.sale_id) || null }; const blockers = check(o); const state = stateOf(o, blockers);
     const hand = o.landing_status === 'accepted' && o.tail_status === 'selling' && !blockers.length && !o.in_round && o.paid && lines.some((l) => l.left > 0); if (!o.paid && state !== 'coming' && state !== 'handed') blockers.push('not_paid');
     const kg = lines.every((l) => l.kg !== null) ? r3(lines.reduce((s, l) => s + l.booked * l.kg, 0)) : null;
-    return { ...o, lines: lines.map(({ kg: _k, ...l }) => l), kg, short_qty: r3(lines.reduce((s, l) => s + l.short, 0)), state, blockers, allowed_actions: [...(hand ? ['hand'] : []), 'open'] };
+    return { ...o, lines: lines.map(({ kg: _k, ...l }) => l), kg, short_qty: r3(lines.reduce((s, l) => s + l.short, 0)), state, blockers, allowed_actions: [...(hand ? ['hand'] : []), ...(state === 'dispatch' && linked.has(o.site_id) ? ['dispatch'] : []), 'open'] };
   });
 }
 async function orders(c, org, q) {
@@ -73,11 +74,11 @@ async function today(c, org, q) {
   const cars = (await L.list(c, org, 'now')).filter((t) => at.has(t.site_id) && (!a.site || t.site_id === a.site)); const due = cars.filter((t) => t.landing_status === 'asked' || t.status !== 'open' || day(t.driver_eta || t.eta) <= date); const sale = (await all(c, org, a)).filter((o) => due.some((t) => t.tail_id === o.tail_id)); const n = (f) => sale.filter(f).length;
   const jobs = due.map((t) => {
     const own = sale.filter((o) => o.tail_id === t.tail_id); const k = (s) => own.filter((o) => o.state === s).length; const hand = own.filter((o) => o.allowed_actions.includes('hand')).length; const lack = own.filter((o) => o.state === 'short');
-    const next = t.landing_status === 'asked' ? 'accept' : t.paused ? 'paused' : t.status === 'open' ? (t.late ? 'late' : 'wait') : t.status === 'arrived' ? 'open' : lack.length ? 'short' : hand ? 'hand' : k('confirm') ? 'confirm' : k('dispatch') ? 'dispatch' : k('pay') ? 'pay' : k('truck') ? 'truck' : 'watch';
-    return { tail_id: t.tail_id, landing_no: t.landing_no, title: t.title, truck_no: t.truck_no, at: t.arrived_at || t.driver_eta || t.eta, arrived: Boolean(t.arrived_at), site_id: t.site_id, site: t.site, spot: t.spot, member: t.member, seller: t.seller, orders: own.length, next, count: { short: lack.length, hand, confirm: k('confirm'), dispatch: k('dispatch'), pay: k('pay') }, short: lack.flatMap((o) => o.lines.filter((l) => l.short > 0).map((l) => ({ name: l.name, qty: l.short, unit: l.unit }))) };
+    const next = t.landing_status === 'asked' ? 'accept' : t.paused ? 'paused' : t.status === 'open' ? (t.late ? 'late' : 'wait') : t.status === 'arrived' ? 'open' : lack.length ? 'short' : hand ? 'hand' : k('confirm') ? 'confirm' : k('dispatch') ? 'dispatch' : k('asked') ? 'asked' : k('pay') ? 'pay' : k('truck') ? 'truck' : 'watch';
+    return { tail_id: t.tail_id, landing_no: t.landing_no, title: t.title, truck_no: t.truck_no, at: t.arrived_at || t.driver_eta || t.eta, arrived: Boolean(t.arrived_at), site_id: t.site_id, site: t.site, spot: t.spot, member: t.member, seller: t.seller, orders: own.length, next, count: { short: lack.length, hand, confirm: k('confirm'), dispatch: k('dispatch'), asked: k('asked'), pay: k('pay') }, short: lack.flatMap((o) => o.lines.filter((l) => l.short > 0).map((l) => ({ name: l.name, qty: l.short, unit: l.unit }))) };
   });
-  const RANK = ['accept', 'paused', 'open', 'late', 'short', 'hand', 'dispatch', 'confirm', 'pay', 'wait', 'truck', 'watch'];
-  return { now: new Date(), date, counts: { accept: due.filter((t) => t.landing_status === 'asked').length, coming: due.filter((t) => t.landing_status === 'accepted' && t.status === 'open').length, open: due.filter((t) => t.status === 'arrived').length, short: n((o) => o.state === 'short'), confirm: n((o) => o.state === 'confirm'), dispatch: n((o) => o.state === 'dispatch'), pickup: n((o) => o.state === 'pickup') },
+  const RANK = ['accept', 'paused', 'open', 'late', 'short', 'hand', 'dispatch', 'confirm', 'asked', 'pay', 'wait', 'truck', 'watch'];
+  return { now: new Date(), date, counts: { accept: due.filter((t) => t.landing_status === 'asked').length, coming: due.filter((t) => t.landing_status === 'accepted' && t.status === 'open').length, open: due.filter((t) => t.status === 'arrived').length, short: n((o) => o.state === 'short'), confirm: n((o) => o.state === 'confirm'), dispatch: n((o) => o.state === 'dispatch'), asked: n((o) => o.state === 'asked'), pickup: n((o) => o.state === 'pickup') },
     jobs: jobs.sort((x, y) => RANK.indexOf(x.next) - RANK.indexOf(y.next) || new Date(x.at) - new Date(y.at)), later: cars.length - due.length };
 }
 
@@ -110,11 +111,11 @@ const role = async (c, id, types) => (await c.query(`SELECT 1 FROM identity.orga
 const R_COLS = `r.request_id, r.request_no, r.capability, r.site_id, s.name AS site, r.reason, r.status, r.note, r.created_at, r.reviewed_at`; const R_FROM = 'provincial.biz_request r LEFT JOIN market.landing_site s USING (site_id)';
 async function requests(c, org) { return (await c.query(`SELECT ${R_COLS} FROM ${R_FROM} WHERE r.org_id = $1 ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 20`, [org.org_id])).rows; }
 async function context(c, org, q) {
-  if (!(await enabled(c, org.org_id))) return { enabled: false }; const a = await area(c, org, q); const owner = org.me.kind === 'owner'; const [sell, own] = [await role(c, org.org_id, ['InputSupplier']), await role(c, org.org_id, ['Logistics', 'Cooperative'])]; const asks = has(org, 'dock_manage') ? await requests(c, org) : []; const list = has(org, 'view', 'dock') ? await queues(c, org, a) : [];
+  if (!(await enabled(c, org.org_id))) return { enabled: false }; const a = await area(c, org, q); const owner = org.me.kind === 'owner'; const [sell, own] = [await role(c, org.org_id, ['InputSupplier']), await role(c, org.org_id, ['Logistics', 'Cooperative'])]; const asks = has(org, 'dock_manage') ? await requests(c, org) : []; const list = has(org, 'view', 'dock') ? await queues(c, org, a) : []; const on = await D.ready(c); const links = on && has(org, 'dock') ? await D.links(c, org, a) : [];
   const invited = (await c.query('SELECT 1 FROM provincial.referral WHERE agent_org_id = $1 LIMIT 1', [org.org_id])).rowCount > 0;
-  return { enabled: true, now: new Date(), org_name: org.org_name, sites: a.sites.map((s) => ({ site_id: s.site_id, name: s.name, province_code: s.province_code, status: s.status, spots: s.spots, members: s.members.length })), queues: list, requests: asks,
-    can: { orders: has(org, 'dock'), qc: has(org, 'dock'), site: has(org, 'dock_manage'), ask: has(org, 'dock_manage'), revenue: has(org, 'revenue'), invite: has(org, 'invite'), sell, queue: own && owner, queue_role: own },
-    steps: { site: a.sites.some((s) => s.status === 'open'), team: a.sites.some((s) => s.members.length), invite: invited, queue: list.some((x) => x.status === 'active') } };
+  return { enabled: true, now: new Date(), org_name: org.org_name, sites: a.sites.map((s) => ({ site_id: s.site_id, name: s.name, province_code: s.province_code, status: s.status, spots: s.spots, members: s.members.length })), queues: list, links, requests: asks,
+    can: { orders: has(org, 'dock'), qc: has(org, 'dock'), site: has(org, 'dock_manage'), ask: has(org, 'dock_manage'), revenue: has(org, 'revenue'), invite: has(org, 'invite'), link: on && has(org, 'dock_manage'), sell, queue: own && owner, queue_role: own },
+    steps: { site: a.sites.some((s) => s.status === 'open'), team: a.sites.some((s) => s.members.length), invite: invited, queue: list.some((x) => x.status === 'active'), ...(on ? { link: links.some((k) => k.usable) } : {}) } };
 }
 async function ask(c, org, b) {
   const cap = str(b.capability); if (!['sell', 'queue'].includes(cap)) bad('capability'); const why = text(b.reason, 'reason', 3, 500); const a = await area(c, org, { site_id: b.site_id }); if (cap === 'sell' && await role(c, org.org_id, ['InputSupplier'])) fail(409, 'already_allowed');
@@ -129,7 +130,7 @@ async function admin(c) {
   return { ready: true, orgs: (await c.query(`SELECT o.org_id, o.org_name, COALESCE(b.enabled, false) AS enabled, b.updated_at, array_agg(DISTINCT t.province_code) AS provinces, (SELECT count(*)::int FROM market.landing_site s JOIN provincial.territory y ON y.province_code = s.province_code AND y.agent_org_id = o.org_id AND y.status IN ('pilot', 'active') AND (y.shared_from IS NULL OR y.territory_id = s.territory_id) WHERE s.status = 'open') AS sites
        FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id LEFT JOIN provincial.biz_org b ON b.org_id = o.org_id WHERE t.status IN ('pilot', 'active') OR b.enabled GROUP BY o.org_id, b.org_id ORDER BY COALESCE(b.enabled, false) DESC, o.org_name`)).rows,
     names: Object.fromEntries((await c.query('SELECT province_code, province_name_th FROM registry.province')).rows.map((p) => [p.province_code, p.province_name_th])),
-    requests: (await c.query(`SELECT ${R_COLS}, o.org_name, r.reviewed_by FROM ${R_FROM} JOIN identity.organization o USING (org_id) WHERE r.status = 'pending' OR r.reviewed_at > now() - interval '30 days' ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100`)).rows };
+    links: await D.forAdmin(c), requests: (await c.query(`SELECT ${R_COLS}, o.org_name, r.reviewed_by FROM ${R_FROM} JOIN identity.organization o USING (org_id) WHERE r.status = 'pending' OR r.reviewed_at > now() - interval '30 days' ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100`)).rows };
 }
 async function setOrg(c, id, b, actor) {
   if (!(await ready(c))) fail(503, 'business_not_ready'); if (typeof b.enabled !== 'boolean') bad('enabled'); if (!isUuid(id) || !(await role(c, id, ['ProvincialAgent']))) fail(404, 'org_not_found');
@@ -140,4 +141,4 @@ async function decide(c, id, b, actor) {
   await c.query(`UPDATE provincial.biz_request SET status = $2, note = $3, reviewed_by = $4, reviewed_at = now() WHERE request_id = $1`, [id, b.ok ? 'approved' : 'rejected', note, actor]);
   await WN.add(c, { org: r.org_id }, { kind: 'ceo_business', id: r.request_id }, b.ok ? 'ทีมงานอนุมัติคำขอแล้ว' : 'ทีมงานไม่อนุมัติคำขอ', `${r.request_no} ${r.capability === 'sell' ? 'ขายสินค้าเอง' : 'ให้ส่วนกลางจัดคิวรถ'} — ${note}`.slice(0, 500), '/agent/dashboard.html?tab=biz'); return admin(c);
 }
-module.exports = { ready, enabled, need, has, STATES, orders, today, checks, trucks, context, ask, cancel, admin, setOrg, decide, stateOf, check };
+module.exports = { ready, enabled, need, has, area, all, STATES, orders, today, checks, trucks, context, ask, cancel, admin, setOrg, decide, stateOf, check };

@@ -18,6 +18,7 @@ const PP = require('../lib/promptpay');
 const Y = require('../lib/stay');
 const CR = require('../lib/rental');
 const TJ = require('./transportJobs');
+const CD = require('../lib/ceoDispatch');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
@@ -112,6 +113,10 @@ act('/tank-pay', async (c, s, req, b, a) => { await TK.pay(c, await TK.accountsO
 act('/leave-group', (c, s, req, b, a) => CT.leave(c, s, a));
 act('/tail-answer', (c, s, req, b, a) => T.answer(c, s, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'buyer', TJ.requesterOf(req), b));
+// เที่ยวรถที่ทีมจุดลงสินค้าเสนอ (lib/ceoDispatch.js)
+act('/truck-offer/:o/accept', (c, s, req, b) => CD.accept(c, s, 'buyer', TJ.requesterOf(req), req.params.o, b));
+act('/truck-offer/:o/decline', (c, s, req, b, a) => CD.decline(c, s, 'buyer', req.params.o, b, a));
+act('/truck-offer/:o/open', (c, s, req, b, a) => CD.openAll(c, s, 'buyer', req.params.o, a));
 // แบ่งเที่ยว ใบชั่ง ของขาด ค่าใช้จ่ายเพิ่ม (lib/marketLoad.js)
 router.post('/orders/:id/trips/suggest', read(async (c, me, req) => L.suggest(c, await saleOf(c, me, req.params.id), req.body || {})));
 act('/trips', (c, s, req, b, a) => L.plan(c, s, 'buyer', b, a));

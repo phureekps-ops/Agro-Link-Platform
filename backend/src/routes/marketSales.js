@@ -9,6 +9,7 @@ const S = require('../lib/marketSale');
 const L = require('../lib/marketLoad');
 const { needOwner, db, read, write } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
+const CD = require('../lib/ceoDispatch');
 
 /**
  * คำสั่งซื้อฝั่งร้านค้า ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market-seller ต่อจาก routes/marketSeller.js (ผ่าน marketStaff.gate แล้ว)
@@ -52,6 +53,10 @@ act('/deliveries/:d/takeback', (c, s, req, b, a) => S.receive(c, s, req.params.d
 act('/changes', async (c, s, req, b, a, f) => { const id = await S.change(c, s, 'seller', b, a); await S.attach(c, s, 'change', id, b.file_ids, f); });
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'seller', req.params.h, v, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'seller', TJ.requesterOf(req), b));
+// เที่ยวรถที่ทีมจุดลงสินค้าเสนอ (lib/ceoDispatch.js)
+act('/truck-offer/:o/accept', (c, s, req, b) => CD.accept(c, s, 'seller', TJ.requesterOf(req), req.params.o, b));
+act('/truck-offer/:o/decline', (c, s, req, b, a) => CD.decline(c, s, 'seller', req.params.o, b, a));
+act('/truck-offer/:o/open', (c, s, req, b, a) => CD.openAll(c, s, 'seller', req.params.o, a));
 // แบ่งเที่ยว ใบชั่ง ค่าใช้จ่ายเพิ่ม (lib/marketLoad.js)
 router.post('/orders/:id/trips/suggest', read(async (c, me, x, req) => L.suggest(c, await saleOf(c, me, x, req.params.id), req.body || {})));
 act('/trips', (c, s, req, b, a) => L.plan(c, s, 'seller', b, a));

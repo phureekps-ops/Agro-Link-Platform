@@ -315,7 +315,7 @@ async function stepQueue(c, j, run, plan) {
   const tried = new Set((await c.query('SELECT resource_key FROM logistics.dispatch_offer WHERE job_id = $1 AND offered_at >= $2', [j.job_id, run.started_at])).rows.map((r) => r.resource_key));
   const all = plan.start.getTime() > Date.now() ? await evaluate(c, j, 'queue', plan, profile) : []; const x = all.find((y) => !y.block && !tried.has(y.key));
   if (!x) {
-    if (!run.queue_empty_at) { await log(c, j.job_id, 'queue_empty', { tier: 'queue', detail: { trucks: all.length, reasons: count(all.filter((y) => y.block)) } }); await require('./freightAsk').queueEmpty(c, j); } // eslint-disable-line global-require
+    if (!run.queue_empty_at) { await log(c, j.job_id, 'queue_empty', { tier: 'queue', detail: { trucks: all.length, reasons: count(all.filter((y) => y.block)) } }); await require('./freightAsk').queueEmpty(c, j); await require('./ceoDispatch').queueEmpty(c, j); } // eslint-disable-line global-require
     await c.query('UPDATE logistics.dispatch_run SET queue_empty_at = COALESCE(queue_empty_at, now()), updated_at = now() WHERE job_id = $1', [j.job_id]); return run;
   }
   await c.query(`UPDATE logistics.dispatch_run SET tier = 'queue', round = LEAST(round + 1, 1000), queue_empty_at = NULL, updated_at = now() WHERE job_id = $1`, [j.job_id]);

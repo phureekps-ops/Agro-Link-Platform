@@ -228,4 +228,4 @@ async function tick(c) {
   for (const a of (await c.query(`${ASK} WHERE a.status IN ('open', 'chosen') AND NOT EXISTS (SELECT 1 FROM market.buy_plan p WHERE p.plan_id = a.plan_id AND p.used_at IS NULL AND p.expires_at > now()) LIMIT 200 FOR UPDATE SKIP LOCKED`)).rows) { await shut(c, a, 'too_late', 'หมดเวลา ผู้ซื้อไม่ได้เลือกข้อเสนอ', 'expired'); n += 1; } // eslint-disable-line no-await-in-loop
   return n;
 }
-module.exports = { ready, PARTS, open, mine, counter, choose, unchoose, shut, closeFor, settle, atBook, deal, agreed, drop, queueEmpty, openToAll, offer, withdraw, moveAnswer, inbox, ready4, todo, tariffs, saveTariff, forPlans, tick };
+module.exports = { ready, trucks, PARTS, open, mine, counter, choose, unchoose, shut, closeFor, settle, atBook, deal, agreed, drop, queueEmpty, openToAll, offer, withdraw, moveAnswer, inbox, ready4, todo, tariffs, saveTariff, forPlans, tick };
