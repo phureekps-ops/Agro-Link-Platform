@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>โรงงานแปรรูปผักผลไม้ | AgroLink</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f0;color:#19372f;font:16px/1.6 "Noto Sans Thai",Tahoma,sans-serif}
+main,nav{width:min(1100px,94%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{padding:16px 0}nav strong{font-size:23px;letter-spacing:-1px}
+a,button{color:#135e43;font:inherit;font-weight:600;cursor:pointer}a{text-decoration:none}button,input{border:1px solid #c7d7ca;border-radius:10px;padding:9px 14px;background:white;font:inherit;max-width:100%}
+a:hover,button:hover{background:#e0eee3;color:#123b30}header,section,article{padding:clamp(16px,3vw,28px);border-radius:18px;background:white;border:1px solid #e0e6dc;margin-bottom:16px}
+header{background:linear-gradient(110deg,#103e32,#206344);color:white}header small{color:#f2d482;letter-spacing:1px}h1,h2,p{margin:0 0 8px}h1{font-size:clamp(28px,5vw,42px)}h2{font-size:20px}
+.actions,.stats,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
+.actions{margin-top:20px;display:flex;flex-wrap:wrap}.actions a{background:#f4d16d;color:#153528;border-radius:10px;padding:10px 18px}.actions a+a{background:white}.actions[hidden]{display:none}
+small,.note{color:#536a5e;font-size:14px}.stats{margin:16px 0}.stats div{padding:15px;border-radius:12px;background:#eef5ee}.stats b,output{display:block;font-size:23px;font-variant-numeric:tabular-nums}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}article a{display:flex;justify-content:space-between;gap:6px;padding:12px 0;border-top:1px solid #e3e9de}article a:after{content:"→"}details{border-top:1px solid #dfe5dd;margin-top:15px;padding-top:15px}summary{cursor:pointer;font-weight:bold}label{display:block}input{display:block;width:100%}.role{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #edf0e9}button:disabled{opacity:.6}#message{color:#913c17}main{padding-bottom:40px}[hidden]{display:none!important}
+
+select{display:block;width:100%;font:inherit;border:1px solid #95ada2;color:#153e30;background:white;border-radius:10px;padding:10px}
+.actions a:focus-visible,article a:focus-visible{outline:3px solid #d48e1d}
+#quick a{background:#146247;color:white}
+#quick a:first-child{background:#f4d16d;color:#14372d}
+#quick a:hover{background:#dae9df;color:#14372d}
+#workspace{margin-bottom:16px}
+#workspace section{margin-bottom:0}
+#rounds div{padding:10px 0;border-top:1px solid #dae5de}
+#rounds b{display:block}
+header{background:linear-gradient(115deg,#12382e,#155c44 68%,#627937)}
+article{margin:0}article small{font-weight:bold;letter-spacing:2px}
+#sales a{background:#146247;color:white;border-radius:10px;padding:9px 16px;display:inline-block}#sales a:hover{background:#12382e}
+
+header{background:linear-gradient(115deg,#103a2e,#166143 65%,#657733)}
+header p{max-width:690px}#sales .stats>div{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#sales .stats>div:nth-child(1){background:#fff4d7}#sales .stats>div:nth-child(2){background:#e5f3fb}
+#sales .stats>div:nth-child(3){background:#f1f5dc}#sales .stats>div:nth-child(4){background:#fff0e4}
+#sales strong{font-size:19px}#sales a{margin-top:auto}
+#sales .stats span{font-size:26px}#sales p{font-size:15px}
+</style></head><body>
+<nav><strong>AgroLink</strong><a href="../login.html?all=1">เลือกพอร์ทัล</a><button hidden id="exit">ออกจากระบบ</button></nav>
+<main>
+<header><small>AGROLINK　/　FRUIT &amp; VEGETABLE PROCESSING</small>
+<h1>โรงงานแปรรูปผักผลไม้</h1>
+<p>รับซื้อผักและผลไม้สดจากสหกรณ์และผู้จำหน่าย วางแผนส่งวัตถุดิบเข้าโรงงาน และเสนอขายสินค้าแปรรูปจากสายการผลิต</p>
+<strong id="org"></strong>
+<div id="entry" class="actions"><a href="../login.html?next=produce-plant">เข้าสู่ระบบโรงงาน</a><a href="../register-provider.html?type=Buyer&amp;factory=produce_plant">สมัครโรงงานแปรรูปผักผลไม้</a></div></header>
+<section id="account"><h2>รับซื้อผักและผลไม้สด</h2>
+<p id="status" role="status">ใช้บัญชีองค์กรผู้ซื้อเดิมได้ เมื่อได้รับอนุมัติ ให้เพิ่มจุดรับสินค้าประเภทโรงงานแปรรูป หากชื่อองค์กรหรือจุดรับสินค้ามีคำว่า “ผัก” หรือ “ผลไม้” พอร์ทัลจะแสดงในบัญชีโดยอัตโนมัติ</p>
+<button id="request" hidden>ขอเพิ่มบทบาทผู้รับซื้อ</button>
+<button id="reload" hidden>ตรวจสถานะอีกครั้ง</button>
+<div id="examples" class="stats"><div><strong>🥬 ผักสด</strong><p>เช่น ข้าวโพดหวาน ถั่วฝักยาว แตงกวา</p></div><div><strong>🥭 ผลไม้สด</strong><p>เช่น สับปะรด มะม่วง ทุเรียน ลำไย</p></div></div></section>
+<div id="workspace" class="grid" hidden>
+<section><h2>จัดซื้อวัตถุดิบ</h2>
+<label>สินค้าที่รับซื้อ<select id="material"></select></label>
+<div id="quick" class="actions"></div>
+<p class="note" id="plan" role="status"></p>
+</section>
+<section><div class="row"><h2>รอบจัดซื้อวัตถุดิบ</h2><button id="refresh">อัปเดต</button></div>
+<div id="rounds" role="status"></div>
+<small>แสดงสูงสุด 5 รอบจาก 200 รอบล่าสุดขององค์กร</small>
+</section></div>
+
+<section id="sales"><h2>ขายผักผลไม้แปรรูป</h2>
+<p>ระบุชื่อสินค้า เกรด ขนาดบรรจุ ปริมาณพร้อมขาย ราคา และสถานที่รับสินค้า</p>
+<div class="stats">
+<div><span aria-hidden="true">🥫</span><strong>กระป๋อง</strong><p>สับปะรดกระป๋อง ข้าวโพดหวานกระป๋อง</p><a hidden id="sellCanned" href="dashboard.html?produceSale=canned">ขายสินค้ากระป๋อง →</a></div>
+<div><span aria-hidden="true">❄️</span><strong>แช่แข็ง</strong><p>ทุเรียนแช่แข็ง ผักรวมแช่แข็ง</p><a hidden id="sellFrozen" href="dashboard.html?produceSale=frozen">ขายสินค้าแช่แข็ง →</a></div>
+<div><span aria-hidden="true">🥒</span><strong>หมักดอง</strong><p>แตงกวาดอง ผักกาดดอง มะม่วงดอง</p><a hidden id="sellPickled" href="dashboard.html?produceSale=pickled">ขายสินค้าหมักดอง →</a></div>
+<div><span aria-hidden="true">🥭</span><strong>อบแห้ง</strong><p>มะม่วงอบแห้ง ลำไยอบแห้ง</p><a hidden id="sellDried" href="dashboard.html?produceSale=dried">ขายสินค้าอบแห้ง →</a></div>
+</div>
+<p id="salesStatus" role="status">เข้าสู่ระบบด้วยบัญชีองค์กรเพื่อประกาศขาย หรือขอเพิ่มบทบาทผู้จำหน่ายสินค้าในบัญชีเดิม</p>
+<button id="askSales" hidden>ขอเพิ่มบทบาทผู้จำหน่ายสินค้า</button>
+</section><h2>งานจัดซื้อและจัดส่ง</h2>
+<div id="work" class="grid"></div></main>
+<script src="js/api.js?v=produce1"></script><script src="js/feed-mill.js?v=produce1"></script></body></html>

@@ -67,8 +67,28 @@ async function jobTypes(c, jobId) {
   const x = (await c.query(`SELECT EXISTS (SELECT 1 FROM logistics.work_rig WHERE job_id = $1) AS heavy, EXISTS (SELECT 1 FROM logistics.work_border WHERE job_id = $1) AS cross_border, (SELECT count(*) FROM logistics.work_stop WHERE job_id = $1) > 2 AS multi_stop`, [jobId])).rows[0];
   return [...['heavy', 'cross_border', 'multi_stop'].filter((k) => x[k]), 'direct'];
 }
-/** ค่าธรรมเนียมของงานเรียกรถ (ช่วง 9): อัตราตามประเภทงาน · ฐาน trip ตัดค่าบริการตามใบเสนอราคาออก (เฉพาะงานที่จ่ายตามราคาระบบ/สัญญา — ราคาที่เสนอมาเป็นราคารวม) */
-async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null) {
+// Transport Network tariff. Only server-side route matching sets returnTrip.
+// The agreed freight excludes separately issued insurance premiums.
+const farmCargo = new Set(['chicken','pork','seafood','vegetable_fruit','rice_produce','fertilizer_input']);
+function transportFee(j, amount, bodyType = null) {
+  const vc = j.vehicle_class;
+  const returning = j.returnTrip === true || Boolean(j.quote?.insuredReturn);
+  const cage = vc === 'pickup' && farmCargo.has(j.cargo_type);
+  let rate;
+  if (returning || ['6w','6w_reefer','10w','10w_reefer','trailer'].includes(vc)) rate = 5;
+  else if (['pickup','pickup_reefer'].includes(vc)) rate = cage && bodyType === 'cage' ? 5 : 8;
+  else if (['car','suv','motorcycle'].includes(vc)) rate = 10;
+  else return null;
+  const base = r2(Math.max(0,Number(amount)));
+  if (!Number.isFinite(base)) throw httpErr(400,'invalid_freight_amount');
+  const cents = Math.round(base*100);
+  return {rule_id:null,fee_percent:rate,min_fee:null,max_fee:null,fee_amount:Math.round(cents*rate/100)/100,
+    fee_base:base,fee_basis:'freight',job_type:j.source_type==='local'?'local':'direct',
+    tariff:'vehicle-v1',return_trip:returning};
+}
+async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null, bodyType = null) {
+  const applied = transportFee(j,amount,bodyType);
+  if (applied) return applied;
   const total = Number(amount); const rule = total > 0 ? await findFeeRule(c, { jobType: j.source_type === 'local' ? ['local', 'direct'] : await jobTypes(c, j.job_id), carrierOrgId, truckTier }) : null; const extra = rule && rule.fee_basis === 'trip' && total === Number(j.system_price) ? Number((j.quote && j.quote.surcharge_total) || 0) : 0;
   const base = r2(Math.max(0, total - extra)); return { ...feeFor(rule, base), fee_base: base, fee_basis: rule ? rule.fee_basis : 'freight', job_type: rule ? rule.job_type : null };
 }
@@ -76,7 +96,10 @@ async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null) {
 async function feeBoth(c, j, amount, carrierOrgId) {
   const regular = await feeOfJob(c, j, amount, carrierOrgId, 'regular'); const general = await feeOfJob(c, j, amount, carrierOrgId, 'general');
   const tier = (await c.query('SELECT logistics.org_truck_tier($1) AS t', [carrierOrgId])).rows[0].t;
-  return { regular, general, tier, fee: { regular, general }[tier], same: regular.fee_amount === general.fee_amount && regular.fee_percent === general.fee_percent };
+  // Snapshot both body options at award. Later vehicle changes use only these stored amounts.
+  const cage = transportFee(j,amount,'cage');
+  const alternatives = cage && cage.fee_percent !== general.fee_percent ? {cage} : {};
+  return { regular, general, alternatives, tier, fee: { regular, general }[tier], same: regular.fee_amount === general.fee_amount && regular.fee_percent === general.fee_percent };
 }
 
 /** คำนวณราคาค่าขนส่ง { vehicle_class, distance_km, surcharges: [{ code, qty }], tons?, job_type?, carrier_org_id? } */
@@ -132,5 +155,5 @@ async function quote(c, input) {
 }
 
 module.exports = {
-  VEHICLE_CLASSES, VEHICLE_TH, JOB_TYPES, UNITS, httpErr, findRule, findFeeRule, feeFor, resolveFee, quote, jobTypes, feeOfJob, feeBoth, FEE_BASES,
+  transportFee, VEHICLE_CLASSES, VEHICLE_TH, JOB_TYPES, UNITS, httpErr, findRule, findFeeRule, feeFor, resolveFee, quote, jobTypes, feeOfJob, feeBoth, FEE_BASES,
 };

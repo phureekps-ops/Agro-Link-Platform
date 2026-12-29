@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const RD = require('./roadDistance');
 const OD = require('./onDemand');
+const Areas = require('./pickupAreas');
 const FB = require('./fleetBooking');
 const FP = require('./freightPricing');
 const NT = require('./workNotify');
@@ -53,14 +54,17 @@ const findRate = async (c, { province, cls, service, at }) => (await c.query(
 )).rows[0] || null;
 /** คิดเป็นสตางค์จำนวนเต็ม แล้วปัดยอดรวมเป็นบาท (จ่ายเงินสดได้) */
 function price(r, km, { help = false, drops = 1 } = {}) {
-  const extraKm = Math.max(0, Math.round(km * 100) - Math.round(Number(r.included_km) * 100)); const dist = Math.round(extraKm * r.per_km_satang / 100); const lift = help ? r.help_satang || 0 : 0; const stop = drops > 1 ? (r.stop_satang || 0) * (drops - 1) : 0; const add = lift + stop;
+  const extraKm = Math.max(0, Math.round(km * 100) - Math.round(Number(r.included_km) * 100)); const dist = Math.round(extraKm * r.per_km_satang / 100); const lift = help ? r.help_satang || 0 : 0; const stop = drops > 1 ? (r.stop_satang || 0) * (drops - 1) : 0; const night = r.night ? Math.round((r.base_satang + dist) * 0.2) : 0;
+  const add = lift + stop + night;
   const raw = r.base_satang + dist + add; const total = Math.max(100, Math.round(raw / 100) * 100);
-  return { rate_id: r.rate_id, base_price: baht(r.base_satang), included_km: Number(r.included_km), per_km: baht(r.per_km_satang), distance_charge: baht(dist), surcharges: [...(help ? [{ code: 'help_load', name_th: 'คนขับช่วยยกของ', unit: 'per_trip', rate: baht(lift), qty: 1, amount: baht(lift) }] : []), ...(drops > 1 ? [{ code: 'extra_drop', name_th: `จุดส่งเพิ่ม ${drops - 1} จุด`, unit: 'per_stop', rate: baht(r.stop_satang || 0), qty: drops - 1, amount: baht(stop) }] : [])],
+  return { rate_id: r.rate_id, base_price: baht(r.base_satang), included_km: Number(r.included_km), per_km: baht(r.per_km_satang), distance_charge: baht(dist), local_goods: !!r.local_goods, extra_stop_rate: baht(r.stop_satang||0), surcharges: [...(night ? [{code:'night',name_th:'รอบกลางคืน 20%',unit:'per_trip',rate:baht(night),qty:1,amount:baht(night)}] : []), ...(help ? [{ code: 'help_load', name_th: 'คนขับช่วยยกของ', unit: 'per_trip', rate: baht(lift), qty: 1, amount: baht(lift) }] : []), ...(drops > 1 ? [{ code: 'extra_drop', name_th: `จุดส่งเพิ่ม ${drops - 1} จุด`, unit: 'per_stop', rate: baht(r.stop_satang || 0), qty: drops - 1, amount: baht(stop) }] : [])],
     surcharge_total: baht(add), rounding: baht(total - raw), freight_price: baht(total), wait_free_min: r.wait_free_min, wait_per_15: r.wait_satang === null ? null : baht(r.wait_satang) };
 }
 function readTrip(b, s) {
   const place = (p, k) => { const pt = RD.cleanPoint(p); if (!pt) bad(`${k}.lat`); const province = str(p.province); if (!CODE_OF[province]) bad(`${k}.province`); return { ...pt, province }; };
   const origin = place(b.origin || {}, 'origin');
+  if (!Areas.valid(CODE_OF[origin.province], b.origin.district_code)) bad('origin.district_code');
+  origin.district_code = b.origin.district_code;
   const num = (k, lo, hi, need) => { const v = str(b[k]); if (v === '') { if (need) bad(k); return null; } const x = Number(v); if (!(x >= lo && x <= hi)) bad(k); return x; };
   // ส่งหลายจุด: destinations [{ lat, lng, province, weight_kg, pieces? }] · จุดเดียวใช้ destination ตามเดิม
   const many = Array.isArray(b.destinations) && b.destinations.length > 1 ? b.destinations : null; if (many && many.length > (s.max_drops || 1)) fail(400, 'too_many_drops', { max: s.max_drops || 1 });
@@ -87,10 +91,10 @@ async function around(c, s, { origin: o, cls, service, longest_cm = null, cold =
   const routed = s.along_open ? `AND NOT EXISTS (SELECT 1 FROM logistics.driver_route r WHERE r.carrier_vehicle_id = p.carrier_vehicle_id AND r.active)` : '';
   return (await c.query(
     `WITH p AS MATERIALIZED (SELECT p.*, v.wheel_class FROM logistics.driver_presence p JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = p.carrier_vehicle_id JOIN logistics.hire_check h ON h.carrier_vehicle_id = p.carrier_vehicle_id
-        WHERE p.online AND p.located_at > now() - make_interval(mins => $1::int) AND p.lat BETWEEN $2 AND $3 AND p.lng BETWEEN $4 AND $5 AND v.wheel_class = ANY($6::text[]) AND ($7::text IS NULL OR $7 = ANY (h.services))
+        WHERE p.online AND $10::text = ANY(p.pickup_districts) AND p.located_at > now() - make_interval(mins => $1::int) AND p.lat BETWEEN $2 AND $3 AND p.lng BETWEEN $4 AND $5 AND v.wheel_class = ANY($6::text[]) AND ($7::text IS NULL OR $7 = ANY (h.services))
           AND (NOT $8 OR v.is_refrigerated) AND ($9::int IS NULL OR v.cargo_length_m IS NULL OR v.cargo_length_m * 100 >= $9) ${routed})
      SELECT carrier_vehicle_id AS vehicle_id, driver_id, org_id, lat, lng, radius_km, wheel_class FROM p WHERE logistics.hire_block(carrier_vehicle_id, driver_id) IS NULL LIMIT 300`,
-    [s.stale_minutes, o.lat - dLat, o.lat + dLat, o.lng - dLng, o.lng + dLng, cls, service, cold, longest_cm],
+    [s.stale_minutes, o.lat - dLat, o.lat + dLat, o.lng - dLng, o.lng + dLng, cls, service, cold, longest_cm, o.district_code],
   )).rows.map((x) => ({ ...x, km: kmAir(x, o) })).filter((x) => x.km <= Math.min(km, x.radius_km)).sort((a, b) => a.km - b.km);
 }
 /** ระยะรวมของเที่ยว · หลายจุดจัดลำดับให้สั้นที่สุดก่อน (แก้ x.drops) */
@@ -114,7 +118,8 @@ async function quote(c, me, b) {
   if (x.drops.length > 1 && !(await routeReady(c))) fail(400, 'too_many_drops', { max: 1 }); const road = await roadOf(c, x, s); if (!(road.distance_km > 0)) fail(409, 'same_place'); if (road.source === 'estimate' && s.require_road) fail(409, 'road_distance_unavailable');
   const at = new Date(x.pickup_at); const classes = []; const near = await around(c, s, { origin: x.origin, cls: OD.CLASSES, service: null, km: Math.max(...s.search_steps) });
   for (const r of (await OD.rules(c)).filter((k) => k.open)) {
-    const cls = r.wheel_class; const service = serviceOf(cls, x); const rate = await findRate(c, { province: CODE_OF[x.origin.province], cls, service, at }); // eslint-disable-line no-await-in-loop
+    const cls = r.wheel_class; const service = serviceOf(cls, x); const province = CODE_OF[x.origin.province];
+    const rate = await require('./localTariff').resolve(c,await findRate(c,{province,cls,service,at}),province,x.origin.district_code,at); // eslint-disable-line no-await-in-loop
     if (!rate) continue; // eslint-disable-line no-continue
     const why = x.weight_kg > Number(rate.max_kg) ? 'too_heavy' : rate.max_long_cm && x.longest_cm > rate.max_long_cm ? 'too_long' : rate.max_cbm && x.volume_cbm > Number(rate.max_cbm) ? 'too_big' : x.help_load && rate.help_satang === null ? 'no_help' : x.drops.length > 1 && (rate.stop_satang === null || rate.stop_satang === undefined) ? 'no_multi' : null;
     const cars = near.filter((k) => k.wheel_class === cls); const eta = cars.length ? Math.max(1, Math.round(RD.estimate(cars[0], x.origin).duration_min)) : null;
@@ -132,7 +137,13 @@ async function book(c, me, b, { parseJob, insertJob, saveFiles, files }) {
   const q = (await c.query('SELECT * FROM logistics.local_quote WHERE quote_id = $1 AND requester_type = $2 AND requester_id = $3 FOR UPDATE', [b.quote_id, me.type, me.id])).rows[0] || fail(404, 'quote_not_found');
   if (q.job_id) return { ...(await c.query('SELECT job_id, job_no, track_token FROM procurement.transport_job WHERE job_id = $1', [q.job_id])).rows[0], already: true };
   if (q.expires_at.getTime() <= Date.now()) fail(409, 'quote_expired');
-  const { trip: x, route: road, classes } = q.data; const s = await assertOpen(c, x.origin.province); const k = classes.find((y) => y.code === str(b.wheel_class)) || bad('wheel_class');
+  const { trip: x, route: road, classes } = q.data; const s = await assertOpen(c, x.origin.province); if (!Areas.valid(CODE_OF[x.origin.province],x.origin.district_code)) bad("origin.district_code"); const k = classes.find((y) => y.code === str(b.wheel_class)) || bad('wheel_class');
+  if (k.why || !k.freight_price) bad('wheel_class');
+  if (k.local_goods) {
+    const province=CODE_OF[x.origin.province],at=new Date(x.pickup_at);
+    const current=await findRate(c,{province,cls:k.code,service:k.service_type,at});
+    if(!await require('./localTariff').resolve(c,current,province,x.origin.district_code,at)) fail(409,'quote_expired');
+  }
   if (!(await OD.rules(c)).some((r) => r.wheel_class === k.code && r.open)) fail(409, 'class_not_open');
   if (b.accept_terms !== true) fail(400, 'terms_required');
   await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('local:' || $1, 0))`, [me.id]);
@@ -144,7 +155,7 @@ async function book(c, me, b, { parseJob, insertJob, saveFiles, files }) {
   const p = parseJob(body(last)); if (x.drops.length > 1) p.drops = x.drops.map((d) => { try { return parseJob(body(d)).d; } catch (e) { if (e.body && /^destination\./.test(e.body.field || '')) e.body.field = e.body.field.replace('destination.', `destinations.${d.at}.`); throw e; } });
   const until = x.kind === 'now' ? new Date(Date.now() + s.search_minutes * 60e3) : at;
   const r = await insertJob(c, me, { ...p, weight: Math.max(0.001, x.weight_kg / 1000), vc: k.code, road, multi: x.drops.length > 1 ? multiPlan(x, b, p, at, s) : undefined, local: {
-    quote: { ...k, vehicle_class: k.code, vehicle_name: k.name, distance_km: road.distance_km, handling_minutes: s.handling_minutes },
+    quote: { ...k, pickup_district: x.origin.district_code, vehicle_class: k.code, vehicle_name: k.name, distance_km: road.distance_km, handling_minutes: s.handling_minutes },
     row: { kind: x.kind, service_type: k.service_type, cargo_kind: x.cargo_kind, weight_kg: x.weight_kg, pieces: x.pieces, longest_cm: x.longest_cm, help_load: x.help_load, drops: x.drops.length, share_ok: x.share_ok, rate_id: k.rate_id, pickup_at: at, search_at: x.kind === 'now' ? new Date() : new Date(at.getTime() - s.schedule_lead_minutes * 60e3), search_until: until } } }, { type: 'local', ref: null });
   await c.query('UPDATE logistics.local_quote SET job_id = $2 WHERE quote_id = $1', [q.quote_id, r.job_id]); if (files.length) await saveFiles(c, 'local_job', r.job_id, files, me.actor);
   return r;
@@ -180,7 +191,7 @@ const openRun = (c, j, plan) => c.query(
   [j.job_id, plan.start.toISOString(), plan.end.toISOString(), j.backup ? j.backup.backup_id : null]);
 /** รถที่เสนอได้ เรียงแล้ว · why = เหตุผลที่เสนอไม่ได้ */
 async function candidates(c, j, l, s, run, vehicleId = null) {
-  const origin = { lat: Number(j.origin_lat), lng: Number(j.origin_lng) }; const plan = planFor(j, l, s, 30); const D = DP();
+  const origin = { district_code: j.quote.pickup_district, lat: Number(j.origin_lat), lng: Number(j.origin_lng) }; const plan = planFor(j, l, s, 30); const D = DP();
   const list = (await around(c, s, { origin, cls: [j.vehicle_class], service: l.service_type, longest_cm: l.longest_cm, cold: l.service_type === 'cold', km: Math.max(...s.search_steps) })).filter((x) => !vehicleId || x.vehicle_id === vehicleId);
   const road = await LR.fit(c, s, j, l, { vehicleId }); list.push(...road.filter((x) => !list.some((y) => y.vehicle_id === x.vehicle_id)));
   if (!list.length) return { plan, ok: [] };
@@ -223,6 +234,10 @@ const offerRow = (x, round, seconds, score) => ({ tier: 'nearby', round, seconds
 /** ก่อนตอบรับ: ต้องระบุคนขับที่ยังมีสิทธิรับจ้าง */
 async function beforeAccept(c, o, driverId, j) {
   const d = driverId || o.driver_id; if (!d) fail(400, 'driver_required');
+  if (!(await c.query(`SELECT 1 FROM logistics.driver_presence p
+      WHERE p.carrier_vehicle_id=$1 AND p.driver_id=$2 AND p.online
+        AND $3::text=ANY(p.pickup_districts) FOR SHARE`,
+    [o.carrier_vehicle_id,d,j.quote.pickup_district])).rowCount) fail(409,'vehicle_not_eligible');
   const why = (await c.query('SELECT logistics.hire_block($1, $2) AS w', [o.carrier_vehicle_id, d])).rows[0].w; if (why) fail(409, 'not_ready', { reason: why }); if (!(await routeReady(c))) return;
   const b = o.breakdown || {}; if (!b.order) { await LR.join(c, j.job_id, {}); return; }
   // เที่ยวเปลี่ยนไปหลังเสนอ (รับงานอื่นเพิ่มแล้ว หรืองานเดิมจบ): คำนวณใหม่ก่อนรับ
@@ -273,20 +288,21 @@ async function retry(c, j, b, actor) {
 /** ก่อนรับงานเห็นแค่บริเวณ (พิกัดปัด ~1 กม.) · ที่อยู่ ชื่อ เบอร์ เห็นหลังรับ */
 const rough = (lat, lng) => ({ lat: Math.round(Number(lat) * 100) / 100, lng: Math.round(Number(lng) * 100) / 100 });
 const card = (j, l) => ({ job_id: j.job_id, job_no: j.job_no, kind: l.kind, service_th: OD.SERVICES[l.service_type], cargo: `${KIND_TH[l.cargo_kind]} · ${j.cargo_desc}`, weight_kg: Number(l.weight_kg), pieces: l.pieces, longest_cm: l.longest_cm, help_load: l.help_load, drops: l.drops || 1, temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c), pickup_at: l.pickup_at,
-  trip_km: Number(j.distance_km), trip_min: Math.round(Number(j.duration_min) || 0), origin: { province: j.origin_province, ...rough(j.origin_lat, j.origin_lng) }, destination: { province: j.dest_province, ...rough(j.dest_lat, j.dest_lng) }, requirements: j.requirements, payer: j.payer, payment_method: j.payment_method,
+  trip_km: Number(j.distance_km), trip_min: Math.round(Number(j.duration_min) || 0), origin: { district: Areas.districts[CODE_OF[j.origin_province]]?.[j.quote.pickup_district], province: j.origin_province, ...rough(j.origin_lat, j.origin_lng) }, destination: { province: j.dest_province, ...rough(j.dest_lat, j.dest_lng) }, requirements: j.requirements, payer: j.payer, payment_method: j.payment_method,
   wait_free_min: j.quote.wait_free_min, wait_per_15: j.quote.wait_per_15 });
 async function money(c, j, amount, org, vehicleId) {
-  const tier = (await c.query('SELECT logistics.truck_tier($1) AS t', [vehicleId])).rows[0].t; const f = await FP.feeOfJob(c, j, amount, org, tier); return { price: amount, fee_percent: f.fee_percent, fee_amount: f.fee_amount, net: Math.round((amount - f.fee_amount) * 100) / 100 };
+  const truck = (await c.query('SELECT logistics.truck_tier($1) AS t, body_type FROM logistics.carrier_vehicle WHERE carrier_vehicle_id=$1', [vehicleId])).rows[0];
+  const f = await FP.feeOfJob(c, j, amount, org, truck?.t, truck?.body_type); return { price: amount, fee_percent: f.fee_percent, fee_amount: f.fee_amount, net: Math.round((amount - f.fee_amount) * 100) / 100 };
 }
 async function driverView(c, org, driverId) {
   if (!(await ready(c))) return null; const s = await OD.setting(c);
   const rows = (await c.query(`SELECT f.offer_id, f.expires_at, f.price AS offer_price, f.breakdown, f.carrier_vehicle_id AS offer_vehicle, row_to_json(l) AS l, j.* FROM logistics.dispatch_offer f JOIN logistics.local_job l ON l.job_id = f.job_id JOIN procurement.transport_job j ON j.job_id = f.job_id
-      WHERE f.driver_id = $1 AND f.org_id = $2 AND f.status = 'offered' AND f.tier = 'nearby' AND f.expires_at > now() ORDER BY f.expires_at`, [driverId, org])).rows;
+      WHERE EXISTS (SELECT 1 FROM logistics.driver_presence p WHERE p.carrier_vehicle_id=f.carrier_vehicle_id AND p.driver_id=f.driver_id AND p.online AND (j.quote->>'pickup_district')=ANY(p.pickup_districts)) AND f.driver_id = $1 AND f.org_id = $2 AND f.status = 'offered' AND f.tier = 'nearby' AND f.expires_at > now() ORDER BY f.expires_at`, [driverId, org])).rows;
   const offers = []; for (const r of rows) offers.push({ offer_id: r.offer_id, seconds_left: Math.max(0, Math.round((r.expires_at.getTime() - Date.now()) / 1000)), pickup_km: r.breakdown.pickup_km, eta_min: r.breakdown.eta_min, extra_km: r.breakdown.extra_km ?? null, joins: Boolean(r.breakdown.trip), ...card(r, r.l), ...(await money(c, r, Number(r.offer_price), org, r.offer_vehicle)) }); // eslint-disable-line no-await-in-loop
   const p = (await c.query('SELECT p.*, v.wheel_class, v.is_refrigerated FROM logistics.driver_presence p JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = p.carrier_vehicle_id WHERE p.driver_id = $1 AND p.online AND p.lat IS NOT NULL', [driverId])).rows[0]; const upcoming = []; const via = s.along_open && p ? await LR.active(c, driverId) : null; const me = via ? (await c.query('SELECT capacity_ton::float8 * 1000 AS capacity_kg FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [via.carrier_vehicle_id])).rows[0] : null;
   if (p && s.booking_open) {
     for (const r of (await c.query(
-      `SELECT row_to_json(l) AS l, j.* FROM logistics.local_job l JOIN procurement.transport_job j ON j.job_id = l.job_id JOIN logistics.hire_check h ON h.carrier_vehicle_id = $1 WHERE j.status = 'open' AND l.kind = 'scheduled' AND l.state IN ('waiting', 'searching') AND l.pickup_at > now() + interval '10 minutes' AND j.vehicle_class = $2 AND l.service_type = ANY (h.services)
+      `SELECT row_to_json(l) AS l, j.* FROM logistics.local_job l JOIN procurement.transport_job j ON j.job_id = l.job_id JOIN logistics.hire_check h ON h.carrier_vehicle_id = $1 WHERE EXISTS (SELECT 1 FROM logistics.driver_presence dp WHERE dp.carrier_vehicle_id=$1 AND (j.quote->>'pickup_district')=ANY(dp.pickup_districts)) AND j.status = 'open' AND l.kind = 'scheduled' AND l.state IN ('waiting', 'searching') AND l.pickup_at > now() + interval '10 minutes' AND j.vehicle_class = $2 AND l.service_type = ANY (h.services)
           AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($3) AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_offer f WHERE f.job_id = j.job_id AND f.driver_id = $4 AND f.status IN ('offered', 'declined')) ORDER BY l.pickup_at LIMIT 200`, [p.carrier_vehicle_id, p.wheel_class, org, driverId])).rows) {
       const km = kmAir(p, { lat: Number(r.origin_lat), lng: Number(r.origin_lng) }); if (upcoming.length >= 20 || (!via && km > p.radius_km)) continue; // eslint-disable-line no-continue
       const w = via ? await LR.assess(c, s, { ...via, ...me, driver_id: driverId, lat: p.lat, lng: p.lng }, r, { ...r.l, pickup_at: new Date(r.l.pickup_at) }, { quick: true }) : null; if (w && w.why) continue; // eslint-disable-line no-continue, no-await-in-loop

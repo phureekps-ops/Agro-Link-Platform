@@ -51,6 +51,7 @@ const write = (fn, code = 200) => wrap((req) => S.again(() => db(req, async (c, 
 const saleOf = async (c, me, id, lock) => (isUuid(id) ? (await c.query(`SELECT * FROM market.sale WHERE sale_id = $1 AND buyer_type = $2 AND buyer_id = $3 ${lock ? 'FOR UPDATE' : ''}`, [str(id), me.type, me.id])).rows[0] : null) || fail(404, 'order_not_found');
 
 // ------------------------------------------------------------------ เลือกสินค้า
+router.get('/consumer/compare', read(require('../lib/compareOffers')));
 router.get('/status', read(async (c, me) => {
   const cats = (await c.query(`SELECT k.category_code, k.name_th, k.group_code, array_agg(DISTINCT b.province_code) AS provinces FROM market.category k JOIN market.branch b ON b.status = 'active' AND b.kind = 'shop' AND market.is_open(k.category_code, b.branch_id) WHERE k.group_code NOT IN ('stay', 'rental') GROUP BY 1, 2, 3, k.sort_order ORDER BY k.sort_order, k.name_th`)).rows;
   const n = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE ${S.TODO.buyer})::int AS todo FROM ${S.LIST_FROM} WHERE s.buyer_type = $1 AND s.buyer_id = $2`, [me.type, me.id])).rows[0];

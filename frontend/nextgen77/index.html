@@ -23,7 +23,14 @@
 #calculator{font-size:clamp(23px,3vw,31px);margin-top:32px;scroll-margin:16px}
 @media(max-width:760px){.intro{grid-template-columns:1fr}.intro img{height:175px;min-height:0}nav b{width:auto}nav a{font-size:14px}}
 @media print{.intro,#whyOpen,.noprint{display:none!important}}
-</style><body><header><nav><b><a href="/">AgroLink</a> <em>NextGen Thailand</em></b><a href="/province.html">พอร์ทัลจังหวัด</a><a class="active" href="#calculator">คำนวณรายได้</a></nav></header><dialog id="why" aria-labelledby="whyTitle">
+.ng-reading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ng-reading a{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px;background:#f4f8f1;border:1px solid #d7e5d9;border-radius:12px}
+.ng-reading a:hover,.ng-reading a:focus-visible{background:#eaf5df;border-color:#08604e}
+.ng-reading span{font-size:14px;font-weight:700;color:#08604e}
+.ng-reading strong{font-size:18px;line-height:1.5}
+.ng-reading b{margin-top:auto;color:#08604e}
+@media(max-width:700px){.ng-reading{grid-template-columns:1fr}}
+</style><body><header><nav><b><a href="/">AgroLink</a> <em>NextGen Thailand</em></b><a href="/province.html">พอร์ทัลจังหวัด</a><a href="#reports">บทวิเคราะห์</a><a class="active" href="#calculator">คำนวณรายได้</a></nav></header><dialog id="why" aria-labelledby="whyTitle">
 <div class="top"><h2 id="whyTitle">ทำไม NextGen Thailand จึงมีความสำคัญต่อการพัฒนาธุรกิจในจังหวัด</h2><button type="button" autofocus onclick="this.closest('dialog').close()">ปิด ×</button></div>
 <div class="body"><p style="font-size:1.16em;color:#065444"><b>ยกระดับธุรกิจในจังหวัดสู่ระบบออนไลน์<br>สร้างความเข้มแข็งให้เศรษฐกิจไทย</b></p>
 <p><b>NextGen Thailand คือเครือข่ายนักธุรกิจรุ่นใหม่ที่มีศักยภาพเป็นผู้นำในการกระตุ้นเศรษฐกิจภายในจังหวัด</b> เป้าหมายของเราคือเชื่อมโยงผู้ประกอบการทั้ง 77 จังหวัดผ่าน AgroLink เพื่อสร้างโอกาสทางการค้าทั้งภายในจังหวัดและระดับประเทศ</p>
@@ -38,12 +45,13 @@
 <dt>5. ถ่านชีวภาพ (Biochar) และเศรษฐกิจชีวมวล</dt><dd>เชื่อมเกษตรกรที่มีฟางข้าว แกลบ หรือเศษวัสดุการเกษตรกับผู้รวบรวม ผู้ผลิตถ่านชีวภาพ และผู้รับซื้อชีวมวลในพื้นที่ เพื่อหาทางใช้ประโยชน์จากวัสดุเหลือใช้และสร้างโอกาสเพิ่มรายได้</dd>
 <dt>6. ระบบการเงินที่ช่วยให้เข้าถึงแหล่งทุนได้ง่ายขึ้น</dt><dd>ร่วมพัฒนาระบบที่ช่วยให้เกษตรกรและสมาชิกเลือกใช้ข้อมูลการผลิต คำสั่งซื้อ และประวัติการขายของตนประกอบการขอทุนจากสหกรณ์หรือสถาบันการเงิน โดยเปิดเผยข้อมูลตามความยินยอมของสมาชิกและให้ผู้ให้ทุนพิจารณาตามเกณฑ์ของแต่ละแห่ง</dd>
 <dt>7. เทคโนโลยีโลจิสติกส์อัจฉริยะ (Smart Logistics)</dt>
-<dd>NextGen Thailand ชวนสหกรณ์ ร้านค้า และผู้ให้บริการขนส่งร่วมพัฒนาเครือข่ายรับส่งสินค้าของจังหวัดผ่าน AgroLink ใน 4 รูปแบบ
+<dd>NextGen Thailand ชวนสหกรณ์ ร้านค้า และผู้ให้บริการขนส่งร่วมพัฒนาเครือข่ายรับส่งสินค้าของจังหวัดผ่าน AgroLink ใน 5 รูปแบบ
 <ul style="padding-inline-start:1.3em;margin:8px 0">
 <li><b>คิวรถรับส่งสินค้าในจังหวัด</b> จับคู่งานกับรถว่างตามเส้นทาง ประเภทสินค้า และเวลานัดรับ พร้อมแจ้งรถสำรองเมื่อรถประจำไม่พร้อม</li>
 <li style="margin-top:8px"><b>ขนส่งข้ามจังหวัด</b> เชื่อมรอบรถท้องถิ่นกับรถประจำเส้นทางและบริษัทขนส่งเอกชน เพื่อให้สมาชิกเลือกเที่ยวรถ เปรียบเทียบค่าขนส่ง และติดตามสินค้าได้ตั้งแต่ต้นทางถึงปลายทาง</li>
 <li style="margin-top:8px"><b>จุดรับส่งพัสดุในชุมชน</b> สนับสนุนให้สหกรณ์และร้านค้าเปิดจุดรับฝากและรับพัสดุใกล้บ้าน รวบรวมพัสดุส่งต่อให้รถตามรอบ และแจ้งผู้รับเมื่อพัสดุมาถึง</li>
 <li style="margin-top:8px"><b>ศูนย์กระจายสินค้าจากตู้คอนเทนเนอร์นำเข้าโดยตรง</b> ส่งเสริมให้จังหวัดที่เป็นศูนย์กลางการค้าจัดตั้งศูนย์กระจายสินค้าร่วมกับผู้นำเข้าและตลาดค้าส่ง โดยให้ผู้นำเข้าแจ้งรายการสินค้าล่วงหน้าผ่าน AgroLink เพื่อให้ร้านค้าสั่งซื้อและจองรถได้ก่อนตู้มาถึง เมื่อเปิดตู้ เจ้าหน้าที่ศูนย์ตรวจคุณภาพและแยกสินค้าตามคำสั่งซื้อ แล้วส่งต่อให้รถในเครือข่ายนำไปยังร้านค้าทั้งในจังหวัดและจังหวัดใกล้เคียง</li>
+<li style="margin-top:8px"><b>เชื่อมโยงสายการเดินเรือและบริษัทชิปปิ้งเพื่อรองรับสินค้าส่งออก</b> NextGen Thailand มุ่งเชื่อมผู้ส่งออกในจังหวัดกับผู้ขนส่ง บริษัทชิปปิ้ง และสายการเดินเรือผ่าน AgroLink เพื่อวางแผนรับสินค้าจากแหล่งผลิต จองระวางเรือ และประสานงานด้านเอกสารและพิธีการศุลกากร ให้รถนำตู้สินค้าเข้าท่าเรือได้ทันกำหนดของแต่ละเที่ยวเรือ</li>
 </ul></dd>
 </dl>
 <h3>ทำไมต้องเป็นคนรุ่นใหม่ในพื้นที่?</h3>
@@ -60,6 +68,20 @@
 <a class="active" href="#calculator">ลองคำนวณรายได้ ↓</a>
 <a href="/register-provider.html?type=ProvincialAgent">สมัครเป็น CEO จังหวัด</a></div>
 <img src="/assets/home/partner.webp" alt="ศูนย์บริการ AgroLink"></section>
+<section id="reports" class="noprint" aria-labelledby="reports-heading">
+<h2 id="reports-heading">บทวิเคราะห์สำหรับ CEO จังหวัด</h2>
+<div class="ng-reading">
+<a href="/nextgen77/strategic-insight-2570.html">
+<span>บทวิเคราะห์ พ.ศ. 2570</span>
+<strong>โอกาสใหม่ของเศรษฐกิจจังหวัด สู่เกษตรและอาหารมูลค่าสูง</strong>
+<small>อ่านตัวอย่างการเชื่อมธุรกิจข้ามจังหวัดและบทบาทของ CEO ในการเปิดตลาดให้ผู้ประกอบการในพื้นที่</small>
+<b>อ่านบทวิเคราะห์ →</b></a>
+<a href="/nextgen77/action-plan-2571-2575.html">
+<span>ร่างแผนปฏิบัติการด้านการเกษตรและสหกรณ์ พ.ศ. 2571–2575</span>
+<strong>7 โอกาสทางธุรกิจสำหรับเครือข่าย NextGen Thailand</strong>
+<small>สำรวจทิศทางการพัฒนาภาคเกษตรและแนวทางที่ AgroLink ช่วยขับเคลื่อนเศรษฐกิจจังหวัด</small>
+<b>อ่านรายงาน →</b></a>
+</div></section>
 <section class="noprint"><h2>Partner Academy · ห้องเรียน CEO จังหวัด</h2><p>เรียน 12 บทพร้อมกรณีศึกษาและวิดีโอ ทดลองเรียน 2 บท</p>
 <div class="row"><a class="active" href="/nextgen77/academy/">เข้าสู่ห้องเรียน Partner Academy →</a><a href="/nextgen77/academy/#exam">ทดสอบความพร้อมเป็น CEO จังหวัด →</a></div></section>
 <button id="whyOpen" type="button" aria-haspopup="dialog" aria-controls="why" onclick="document.getElementById('why').showModal()">ทำไม NextGen Thailand จึงมีความสำคัญต่อการพัฒนาธุรกิจในจังหวัด</button>
@@ -67,8 +89,8 @@
 <script>
 const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFractionDigits:2}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 </script>
-<h2 id="calculator">ประมาณรายได้ CEO จังหวัด (Rate Card จริง)</h2>
-<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ อิงอัตราค่าธรรมเนียมจริง 6 บริการหลัก และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 กับ Reward Pool 5% และ Marketing Pool 5%</p>
+<h2 id="calculator">ประมาณรายได้ CEO จังหวัด</h2>
+<p>ประเมินรายได้จาก 19 หมวดสินค้าและบริการในพื้นที่ ใช้อัตราค่าธรรมเนียมตามแผน และสูตรแบ่งค่าธรรมเนียม 35 / 35 / 20 กับ Reward Pool 5% และ Marketing Pool 5%</p>
 <p class="note">ตัวเลขและอัตราส่วนแบ่งเป็นกรอบสำหรับวางแผน ไม่รับประกันรายได้ ปรับยอดซื้อขายและรูปแบบธุรกรรมในตารางด้านล่างได้ทันที</p>
 <style>
 .split-pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:12px 0 0}
@@ -96,10 +118,10 @@ const $=s=>document.getElementById(s),fmt=n=>n.toLocaleString('th-TH',{maximumFr
 </form>
 <dialog id="estimateDialog" aria-labelledby="estimateTitle"><button type="button" class="alt" onclick="this.closest('dialog').close()">ปิด ×</button><section class="local noprint"><h2 id="estimateTitle"></h2><div id="fuelBox" hidden></div><div class="grid" id="inputs"></div><div class="row"><output id="forecast"></output><button id="use" type="button">ใช้ยอดนี้ในตาราง</button></div><small>คิดเฉพาะยอดสินค้าและบริการที่ใช้จริงหลังหักคืน ไม่รวมเงินประกันที่พักหรือรถเช่า มัดจำถัง ค่ารถ หรือค่าติดตั้ง เพื่อป้องกันการนับซ้ำ</small></section></dialog>
 <div role="status" id="feedback"></div>
-<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ค่าเริ่มต้นใส่ตัวอย่างจังหวัดนำร่อง 9 บริการ: ตาม Rate Card จริง 7 บริการ (เครื่องจักร 5%, ขนส่ง 3%, อาหารทะเล/ไก่และหมู/ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 0.5%) และค่าธรรมเนียมสำหรับวางแผน 1% อีก 2 บริการ (พืชไร่และอาหารสัตว์, ฟางและชีวมวล) กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<form onsubmit="return false" id="sales"><section><h2>ยอดซื้อขายต่อเดือนตามแผน</h2><small>ตัวอย่างยอดซื้อขาย 9 บริการ คิดค่าธรรมเนียมเครื่องจักรและโดรน 5%, ขนส่งและพัสดุ 5%, อาหารทะเล 2%, ไก่และหมูสด 2%, ผักผลไม้ 2%, ประมูลปุ๋ย 1%, ข้าวสาร 1%, พืชไร่และอาหารสัตว์ 1% และฟางและชีวมวล 1% กดล้างยอดได้หากต้องการกรอกใหม่ทั้งหมด</small><button class="alt noprint" type="button" style="margin:12px 0" onclick="for(let tr of $('rows').rows)tr.querySelector('input').value=0;$('feedback').textContent='ล้างยอดทุกหมวดแล้ว';calc()">ล้างยอดขายทุกหมวด</button><div class="scroll"><table><thead><tr><th>บริการ</th><th>ยอดตามแผน (บาท)</th><th>ค่าธรรมเนียม %</th><th>ส่วนแบ่ง CEO จังหวัด %</th><th>CEO จังหวัดได้รับ (บาท)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="split-pills" id="splitBar" aria-live="polite"></div>
 <p id="breakdown" style="margin-top:14px"></p>
-<div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง Rate Card จริง</button></div></section></form>
+<div class="row"><button type="button" onclick="if($('cf').reportValidity()&&$('sales').reportValidity())print()">พิมพ์ / บันทึก PDF</button><button class="alt" type="button" onclick="resetCalc()">คืนค่าตัวอย่าง</button></div></section></form>
 <p class="note">Reward Pool 5% ใช้เป็นรางวัลและแรงจูงใจ Marketing Pool 5% ใช้ส่งเสริมการตลาด คงเท่าเดิมทุกกรณี • กรุงเทพฯ และปริมณฑลมี CEO ได้หลายราย แต่ละรายได้ส่วนแบ่งเฉพาะสมาชิกที่ดูแล • ดีลธนาคารและประกันภัยดำเนินการภายใต้เกณฑ์ ธปท./คปภ. โดยผู้ให้บริการที่มีใบอนุญาต</p>
 <script>
 const DEAL_MODES={
@@ -111,12 +133,12 @@ const DEAL_MODES={
 const CORE_SERVICES=[
   {name:'อาหารทะเล',gmv:2000000,fee:2,core:true},
   {name:'เครื่องจักรและโดรน',gmv:600000,fee:5,core:true},
-  {name:'ผักผลไม้',gmv:1200000,fee:2,core:true},
-  {name:'ประมูลปุ๋ย',gmv:2400000,fee:1,core:true},
-  {name:'ข้าวสาร',gmv:4000000,fee:0.5,core:true},
-  {name:'ขนส่งและพัสดุ',gmv:500000,fee:3,core:true},
-  {name:'ไก่และหมูสด',gmv:1000000,fee:2,core:true},
-  {name:'พืชไร่และอาหารสัตว์',gmv:1000000,fee:1,core:false},
+  {name:'ผักผลไม้',gmv:3000000,fee:2,core:true},
+  {name:'ประมูลปุ๋ย',gmv:540000,fee:1,core:true},
+  {name:'ข้าวสาร',gmv:4000000,fee:1,core:false},
+  {name:'ขนส่งและพัสดุ',gmv:1500000,fee:5,core:false},
+  {name:'ไก่และหมูสด',gmv:5000000,fee:2,core:true},
+  {name:'พืชไร่และอาหารสัตว์',gmv:2500000,fee:1,core:false},
   {name:'ฟางและชีวมวล',gmv:500000,fee:1,core:false},
   {name:'น้ำนมดิบ',gmv:0,fee:1,core:false},
   {name:'ฝึกอบรม',gmv:0,fee:1,core:false},

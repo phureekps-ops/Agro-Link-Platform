@@ -159,19 +159,36 @@ async function recordReferral(c, subjectType, subjectId, code, regionIso) {
  * ระยะ 3 ส่วนที่ 2: ข่าว/กิจกรรม news[] สูงสุด 10 รายการ { date, title, body?, url? }
  */
 const NEWS_MAX = 10;
+
+function visiblePosts(list, now = Date.now()) {
+  const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
+  return (list || []).filter(n => (!n.until || n.until >= today)
+    && (n.kind !== 'urgent' || Boolean(n.until))
+    && (n.kind !== 'event' || (n.until || n.date) >= today));
+}
+
 function cleanNews(list) {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list) || list.length > NEWS_MAX) throw httpErr(400, 'invalid_input', { field: 'news', max: NEWS_MAX });
   return list.map((n, i) => {
     const item = { date: str(n && n.date), title: str(n && n.title), body: str(n && n.body), url: str(n && n.url) };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || Number.isNaN(Date.parse(item.date))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'date' });
+    const kind = str(n.kind) || 'news';
+    const until = str(n.until);
+    const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+    if (!validDay(item.date)) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'date' });
+    if (!['news', 'product', 'urgent', 'transport', 'event'].includes(kind)) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'kind' });
+    if (kind !== 'news') item.kind = kind;
+    if ((kind === 'urgent' && !until) || (until && (!validDay(until) || until < item.date))) {
+      throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'until' });
+    }
+    if (until) item.until = until;
     if (item.title.length < 2 || item.title.length > 120) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'title' });
     if (item.body.length > 1000) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'body' });
     if (item.url && (item.url.length > 300 || !/^https:\/\/[^\s]+$/.test(item.url))) throw httpErr(400, 'invalid_input', { field: 'news', index: i, part: 'url' });
     if (!item.body) delete item.body;
     if (!item.url) delete item.url;
     return item;
-  }).sort((a, b) => (a.date < b.date ? 1 : -1));
+  }).sort((a, b) => b.date.localeCompare(a.date));
 }
 const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const FEATURED_MAX = 12;
@@ -186,14 +203,15 @@ function cleanFeatured(list) {
  * องค์กรในจังหวัดที่ยินยอมแสดงชื่อบนหน้าเว็บจังหวัด (ระยะ 4 · grant_provincial_agent_p6.sql) — ผ่าน KYB · ไม่รวมตัวแทน
  * ids = เฉพาะรายการนี้ (คงลำดับ) · ยังไม่รัน p6 = []
  */
-async function consenting(c, iso, { ids = null, limit = 200 } = {}) {
+async function consenting(c, iso, { ids = null, limit = 200, territoryId = null } = {}) {
   if (!(await c.query(`SELECT to_regclass('provincial.listing_consent') IS NOT NULL AS ok`)).rows[0].ok) return [];
   const rows = (await c.query(
     `SELECT o.org_id, o.org_name, o.org_type, o.district_code, lc.tagline
        FROM provincial.listing_consent lc JOIN identity.organization o ON o.org_id = lc.org_id
       WHERE lc.consented AND o.region_code = $1 AND o.kyb_status = 'Verified' AND o.org_type <> 'ProvincialAgent'
         AND ($2::uuid[] IS NULL OR o.org_id = ANY($2::uuid[]))
-      ORDER BY o.org_name LIMIT $3`, [iso, ids, limit],
+      ${territoryId ? 'AND ' + require('./provincialCeo').inTerritory('organization','o.org_id','$4') : ''}
+      ORDER BY o.org_name LIMIT $3`, territoryId ? [iso, ids, limit, territoryId] : [iso, ids, limit],
   )).rows.map((r) => ({ ...r, org_type_th: ORG_TYPE_TH[r.org_type] || r.org_type }));
   if (!ids) return rows;
   const by = new Map(rows.map((r) => [r.org_id, r]));
@@ -215,6 +233,7 @@ function cleanPage(b, prev = {}) {
   if (news.length) out.news = news;
   const featured = cleanFeatured(b && b.featured);
   if (featured.length) out.featured = featured;
+  if (prev?.logo_file_id && !b?.remove_logo) out.logo_file_id = prev.logo_file_id;
   if (prev && prev.cover_file_id && !(b && b.remove_cover)) out.cover_file_id = prev.cover_file_id;
   return out;
 }
@@ -252,6 +271,6 @@ async function sendImage(c, res, fileId, cache = 'private, max-age=60') {
 module.exports = {
   saveCover, sendImage, subdomains, subdomainUrl,
   ORG_TYPE_TH, LIVE, HOLDING, STATUS_TH, PAGE_FIELDS, httpErr, str,
-  province, provinceBySlug, provinceByIso, territories, stats, newCode, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews,
+  province, provinceBySlug, provinceByIso, territories, stats, newCode, createInvite, defaultInvite, recordReferral, cleanPage, cleanNews, visiblePosts,
   NEWS_MAX, COVER_TYPES, COVER_MAX, FEATURED_MAX, cleanFeatured, consenting,
 };

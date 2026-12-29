@@ -310,6 +310,43 @@ router.get('/me', wrap(async (req, res) => {
   res.json(out);
 }));
 
+// Monthly commercial totals for verified mill owners. Never accept an org id from the client.
+router.get('/mill-summary', wrap(async (req, res) => {
+  if (req.actingStaff) fail(403, 'organization_subject_required');
+  const id = req.subject.subjectId;
+  const month = req.query.month || todayBkk().slice(0, 7);
+  if (typeof month !== 'string' || !/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) fail(400, 'invalid_month');
+  const out = await db(req, async (client) => {
+    const me = await loadMe(client, id);
+    need(me, 'mill');
+    const period = [id, month + '-01'];
+    const stock = (await client.query(
+      `SELECT product_form, SUM(on_hand) AS tons FROM procurement.rice_lot
+        WHERE supplier_org_id = $1 AND status = 'active' GROUP BY product_form`, [id],
+    )).rows;
+    const totals = (await client.query(
+      `SELECT COALESCE(SUM(i.net_amount) FILTER (WHERE i.issuer_org_id = $1), 0) AS sales,
+              COALESCE(SUM(i.net_amount) FILTER (WHERE i.payer_org_id = $1), 0) AS purchases
+         FROM procurement.rice_invoice i
+        WHERE (i.issuer_org_id = $1 OR i.payer_org_id = $1)
+          AND i.kind = 'rice' AND i.status <> 'cancelled'
+          AND i.issued_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Bangkok')
+          AND i.issued_at < (($2::date + interval '1 month') AT TIME ZONE 'Asia/Bangkok')`, period,
+    )).rows[0];
+    let settled = null;
+    if (me.roles.exporter) {
+      settled = (await client.query(
+        `SELECT COALESCE(SUM(total_amount), 0) AS amount FROM produce.delivery
+          WHERE buyer_org_id = $1 AND status = 'settled'
+            AND settled_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Bangkok')
+            AND settled_at < (($2::date + interval '1 month') AT TIME ZONE 'Asia/Bangkok')`, period,
+      )).rows[0].amount;
+    }
+    return { month, stock, sales: totals.sales, purchases: me.roles.exporter ? totals.purchases : null, settled };
+  });
+  res.json(out);
+}));
+
 router.get('/exporters', wrap(async (req, res) => {
   const q = str(req.query.q);
   const out = await db(req, async (client) => {

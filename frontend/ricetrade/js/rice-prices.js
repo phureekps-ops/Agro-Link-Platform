@@ -136,6 +136,8 @@ async function initPrices() {
   const sel = document.getElementById("pxCommodity");
   if (!sel.options.length) {
     sel.innerHTML = `<option value="">— เลือกสินค้า —</option>${COMMODITIES.map((c) => `<option value="${esc(c.commodity_id)}">${esc(c.name_th)}${DOMAIN_SUFFIX[c.domain] || ""}</option>`).join("")}`;
+    const material = feedChoice('prices') || ExportPortal.material('prices', COMMODITIES);
+    if (material) sel.value = material.commodity_id;
     sel.addEventListener("change", () => { document.getElementById("pxProvince").value = ""; document.getElementById("pxGrade").value = ""; loadPriceDetail(); });
     ["pxProvince", "pxGrade"].forEach((id) => document.getElementById(id).addEventListener("change", loadPriceDetail));
     document.getElementById("pxDays").addEventListener("change", () => { loadPriceOverview(); loadPriceDetail(); });

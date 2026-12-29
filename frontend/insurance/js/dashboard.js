@@ -62,9 +62,52 @@ async function init() {
 
 async function show() {
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-  try { await ({ overview, products, applications, policies, claims, fees })[tab](); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+  try { await ({ overview, products, applications, policies, claims, fees, cargo })[tab](); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 const stat = (label, value, sub = "") => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${esc(sub)}</div></div>`;
+
+async function cargo() {
+  const rows=await API.get("/insurance/cargo-trips");
+  if(tab!=="cargo")return;
+  const states={pending:"รอตรวจ",verified:"ยืนยันแล้ว",declined:"ไม่ผ่าน",revoked:"ถอนการยืนยันแล้ว"};
+  content.innerHTML=`<div class="section-title">ประกันสินค้ารถผ่านทาง</div>
+    <p>ตรวจกรมธรรม์จริงก่อนยืนยัน ใช้สำหรับความคุ้มครองรายเที่ยวที่ไม่จำกัดทะเบียนรถเท่านั้น การยืนยันนี้ไม่ได้ออกกรมธรรม์ใหม่</p>
+    <button type="button" class="btn btn-ghost" data-reload>อัปเดตรายการ</button>
+    ${rows.map(j=>{
+      const c=j.cover;
+      return `<form class="panel" style="margin:12px 0" data-trip="${esc(j.job_id)}">
+        <strong>${esc(j.job_no)} · ${esc(j.origin_province)} → ${esc(j.dest_province)}</strong>
+        <p>${esc(j.cargo_desc)} · ${baht(j.weight_tons)} ตัน · มูลค่า ${baht(c.value)} บาท</p>
+        <p>รับ ${esc(j.day)} เวลา ${esc(j.pickup_time_from)} – ${esc(j.pickup_time_to)} · เดินทางประมาณ ${baht(j.duration_min)} นาที · ${states[c.status]}</p>
+        ${c.incident?`<p role="alert"><strong>แจ้ง${c.incident.kind==="loss"?"สูญหาย":"เสียหาย"}</strong> · ${esc(new Date(c.incident.at).toLocaleString("th-TH"))} กรุณาตรวจสอบตามเลขอ้างอิง</p>`:""}
+        ${c.status==="pending"?`<div class="form-grid">
+          <label class="field">เลขอ้างอิงใบรับรองรายเที่ยว (ไม่ระบุข้อมูลส่วนตัว)<input name="reference" required minlength="3" maxlength="45" pattern="[A-Za-z0-9._/\\-]+"></label>
+          <label class="field">วงเงินต่อเที่ยว (บาท)<input name="limit" type="number" step="0.01" min="${Number(c.value)}" required></label>
+          <label class="field">เริ่มคุ้มครอง (เวลาไทย)<input name="from" type="datetime-local" required></label>
+          <label class="field">สิ้นสุด (เวลาไทย)<input name="until" type="datetime-local" required></label></div>
+          <p><label><input type="checkbox" name="damage" required> สินค้าเสียหาย</label> <label><input type="checkbox" name="loss" required> สินค้าสูญหาย</label>
+          <label><input type="checkbox" name="all_carriers" required> ตรวจกรมธรรม์แล้ว ครอบคลุมสินค้าตามมูลค่าและเส้นทางนี้สำหรับรถที่ได้รับมอบหมายทุกคัน</label></p>
+          <button class="btn btn-primary" value="verify">ยืนยันกรมธรรม์</button>
+          <button class="btn btn-ghost" formnovalidate value="decline">ไม่ผ่าน</button>`:
+          c.reference?`<p>อ้างอิง ${esc(c.reference)} · ${baht(c.limit)} บาท · ${esc(c.from)} ถึง ${esc(c.until)}</p>${c.status==="verified"?'<button class="btn btn-ghost" value="revoke">ถอนการยืนยัน</button>':""}`:""}
+      </form>`;
+    }).join("")||'<div class="empty-state">ไม่มีรายการ</div>'}`;
+  content.querySelector("[data-reload]").onclick=()=>show();
+  content.querySelectorAll("[data-trip]").forEach(form=>{
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const button=e.submitter;
+      if(!button||!window.confirm(button.textContent+" สำหรับ "+form.querySelector("strong").textContent+"?"))return;
+      const data=new FormData(form);
+      button.disabled=true;
+      try {
+        await API.post("/insurance/cargo-trips/"+form.dataset.trip,{action:button.value,reference:data.get("reference"),limit:Number(data.get("limit")),
+          from:data.get("from")+":00+07:00",until:data.get("until")+":00+07:00",damage:data.has("damage"),loss:data.has("loss"),all_carriers:data.has("all_carriers")});
+        toast("บันทึกแล้ว");await show();
+      }catch(err){button.disabled=false;toast("บันทึกไม่ได้ ตรวจวงเงิน ช่วงเวลาทั้งเที่ยว และสถานะล่าสุด",true);}
+    };
+  });
+}
 
 async function overview() {
   const o = await API.get("/insurance/overview");

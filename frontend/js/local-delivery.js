@@ -7,7 +7,7 @@ window.AgroLinkLocalDelivery = (() => {
   const T = { timeZone: "Asia/Bangkok" }; const hm = (v) => new Date(v).toLocaleTimeString("th-TH", { ...T, hour: "2-digit", minute: "2-digit" }); const dt = (v) => (v ? new Date(v).toLocaleString("th-TH", { ...T, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
   const local = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 16);
   const WHY = { too_heavy: "น้ำหนักเกินที่รถประเภทนี้รับ", too_long: "ของยาวเกิน", too_big: "ของใหญ่เกิน", no_help: "ไม่มีบริการช่วยยก", no_multi: "ไม่รับหลายจุดส่ง" };
-  const FIELD = { "origin.lat": "ปักหมุดจุดรับของ", "destination.lat": "ปักหมุดจุดส่งของ", "origin.province": "เลือกจังหวัดจุดรับ", "destination.province": "เลือกจังหวัดจุดส่ง", cargo_kind: "เลือกประเภทของ", weight_kg: "ใส่น้ำหนักเป็นกิโลกรัม", pieces: "จำนวนชิ้นไม่ถูกต้อง", longest_cm: "ความยาวไม่ถูกต้อง", temp_min_c: "ใส่อุณหภูมิต่ำสุดและสูงสุดให้ถูกต้อง", pickup_at: "เลือกเวลารับล่วงหน้าอย่างน้อย 30 นาที",
+  const FIELD = { "origin.district_code": "เลือกอำเภอหรือเขตที่รับของ", "origin.lat": "ปักหมุดจุดรับของ", "destination.lat": "ปักหมุดจุดส่งของ", "origin.province": "เลือกจังหวัดจุดรับ", "destination.province": "เลือกจังหวัดจุดส่ง", cargo_kind: "เลือกประเภทของ", weight_kg: "ใส่น้ำหนักเป็นกิโลกรัม", pieces: "จำนวนชิ้นไม่ถูกต้อง", longest_cm: "ความยาวไม่ถูกต้อง", temp_min_c: "ใส่อุณหภูมิต่ำสุดและสูงสุดให้ถูกต้อง", pickup_at: "เลือกเวลารับล่วงหน้าอย่างน้อย 30 นาที",
     cargo_desc: "บอกว่าส่งอะไร", "origin.address": "ใส่ที่อยู่จุดรับ", "origin.contact_name": "ใส่ชื่อผู้ส่งของ", "origin.contact_phone": "เบอร์ผู้ส่งของไม่ถูกต้อง", "destination.address": "ใส่ที่อยู่จุดส่ง", "destination.receiver_name": "ใส่ชื่อผู้รับ", "destination.receiver_phone": "เบอร์ผู้รับไม่ถูกต้อง", reason: "ใส่เหตุผลที่ยกเลิก" };
   const ERR = { booking_closed: "ตอนนี้ยังไม่เปิดให้เรียกรถในพื้นที่", province_closed: "จังหวัดของจุดรับยังไม่เปิดบริการ", road_distance_unavailable: "ตอนนี้วัดระยะทางถนนไม่ได้ จึงยังบอกราคาไม่ได้ ลองใหม่อีกครั้ง", same_place: "จุดรับกับจุดส่งเป็นที่เดียวกัน", quote_expired: "ราคานี้หมดเวลาแล้ว กดดูราคาใหม่", terms_required: "ติ๊กยอมรับเงื่อนไขก่อน", too_many_open: "มีงานที่กำลังหารถอยู่ครบ 10 งานแล้ว", still_searching: "ระบบกำลังหารถอยู่", cannot_cancel: "ยกเลิกไม่ได้แล้ว คนขับรับของไปแล้ว", job_not_open: "งานนี้มีผู้รับแล้ว", file_too_large: "รูปใหญ่เกินไป", requester_account_required: "บัญชีนี้เรียกรถไม่ได้ ใช้บัญชีสมาชิกหรือองค์กร", not_delivered: "คนขับยังไม่ได้แจ้งส่งถึง" };
   const say = (e) => { const b = (e && e.body) || {}; if (b.error === "too_many_drops") return `ส่งได้ไม่เกิน ${b.max} จุดต่อครั้ง`; const m = /^destinations\.(\d+)\.(.+)$/.exec(b.field || ""); if (m) return `จุดส่งที่ ${Number(m[1]) + 1}: ${{ lat: "ปักหมุดหรือวางพิกัด", province: "เลือกจังหวัด", weight_kg: "ใส่น้ำหนัก", pieces: "จำนวนชิ้นไม่ถูกต้อง" }[m[2]] || FIELD[`destination.${m[2]}`] || "ตรวจข้อมูล"}`; if (b.field) return FIELD[b.field] || `ตรวจช่อง ${b.field}`; return ERR[b.error] || (b.error ? "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง" : "เชื่อมต่อไม่ได้ ลองใหม่เมื่อมีสัญญาณ"); };
@@ -48,18 +48,29 @@ window.AgroLinkLocalDelivery = (() => {
     }
     function delDrop(k) { more = more.filter((x) => x !== k); delete pt[k]; if (mk[k]) { mk[k].remove(); delete mk[k]; } el.querySelector(`[data-drop="${k}"]`).remove(); syncDrops(); aim("destination"); clearQuote(); }
     function syncDrops() { more.forEach((k, i) => { f(`${k}_no`).textContent = i + 2; }); const m = more.length > 0; f("first_kg").style.display = m ? "" : "none"; f("one_kg").style.display = m ? "none" : ""; if (m && !v("destination_kg")) el.querySelector('[name="ld_destination_kg"]').value = v("weight"); const b = el.querySelector("[data-add]"); if (b) b.disabled = more.length + 1 >= O.max_drops; }
+    function districtList(){
+      const entries=O.pickup_districts?.[v('origin_prov')]||{};
+      const input=el.querySelector('[name="ld_district"]');
+      input.replaceChildren(new Option('เลือกอำเภอ/เขตที่รับของ',''));
+      for(const [code,name] of Object.entries(entries))input.add(new Option(name,code));
+    }
     function form() {
+      if(cfg.vehicle){
+        const intro=document.createElement('p');
+        intro.textContent="รถที่เลือก • "+(cfg.vehicle==="car"?"รถยนต์ (รถเก๋ง)":"มอเตอร์ไซค์")+" รับ–ส่งของ";
+        el.prepend(intro);
+      }
       if (!O.open) { f("form").innerHTML = '<div class="ld-box">ยังไม่เปิดให้เรียกรถในพื้นที่</div>'; return; }
-      place = (k, t, provs, tail = "") => `<div class="ld-pt" data-l="${k}_box"><strong>${t}</strong><div class="ld-h" data-l="${k}_txt">ยังไม่ได้ปักหมุด</div><div class="ld-row"><button type="button" class="b" data-here="${k}">ใช้ตำแหน่งตอนนี้</button><button type="button" class="b" data-pin="${k}">ปักบนแผนที่</button></div><div class="ld-two"><div><label class="t" for="ld_${k}_prov">จังหวัด</label><select id="ld_${k}_prov" name="ld_${k}_prov">${provs}</select></div>${inp(`${k}_pt`, "หรือวางพิกัดจาก Google Maps", 'inputmode="text" placeholder="7.55940, 99.61140" autocomplete="off"')}</div>${tail || (k === "destination" ? `<div class="ld-two" data-l="first_kg" style="display:none;">${kgs(k)}</div>` : "")}</div>`;
+      place = (k, t, provs, tail = "") => `<div class="ld-pt" data-l="${k}_box"><strong>${t}</strong><div class="ld-h" data-l="${k}_txt">ยังไม่ได้ปักหมุด</div><div class="ld-row"><button type="button" class="b" data-here="${k}">ใช้ตำแหน่งตอนนี้</button><button type="button" class="b" data-pin="${k}">ปักบนแผนที่</button></div><div class="ld-two"><div><label class="t" for="ld_${k}_prov">จังหวัด</label><select id="ld_${k}_prov" name="ld_${k}_prov">${provs}</select>${k==="origin"?'<label class="t" for="ld_district">อำเภอ/เขตที่รับของ</label><select id="ld_district" name="ld_district" required></select><div class="ld-h">เลือกให้ตรงกับหมุด ระบบใช้พื้นที่นี้ค้นหารถ</div>':""}</div>${inp(`${k}_pt`, "หรือวางพิกัดจาก Google Maps", 'inputmode="text" placeholder="7.55940, 99.61140" autocomplete="off"')}</div>${tail || (k === "destination" ? `<div class="ld-two" data-l="first_kg" style="display:none;">${kgs(k)}</div>` : "")}</div>`;
       f("form").innerHTML = `<div class="ld-box"><h3>รับและส่งที่ไหน</h3>${place("origin", "จุดรับของ", opt(O.provinces))}${place("destination", "จุดส่งของ", opt(O.all, O.provinces[0]))}<div data-l="more"></div>${O.max_drops > 1 ? `<div class="ld-row" style="margin:0 0 10px;"><button type="button" class="b" data-add>เพิ่มจุดส่ง</button><span class="ld-h" style="align-self:center;">สูงสุด ${O.max_drops} จุด ระบบเรียงลำดับให้สั้นที่สุด</span></div>` : ""}<div class="ld-map" data-l="map" role="application" aria-label="แผนที่ แตะเพื่อปักหมุด">กำลังโหลดแผนที่…</div><div class="ld-h" data-l="maphint">แตะแผนที่เพื่อปักจุดรับของ</div>
-        <h3>ส่งอะไร</h3><div class="ld-pick" role="radiogroup" aria-label="ประเภทของ">${Object.entries(O.kinds).map(([k, t], i) => `<label><input type="radio" name="ld_kind" value="${k}"${i === 1 ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
+        <h3>ส่งอะไร</h3><div class="ld-pick" role="radiogroup" aria-label="ประเภทของ">${Object.entries(O.kinds).map(([k, t], i) => `<label><input type="radio" name="ld_kind" value="${k}"${(cfg.cargo ? k === cfg.cargo : i === 1) ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
         <div class="ld-two" data-l="one_kg">${inp("weight", "น้ำหนักรวม (กก.)", 'type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="เช่น 5"')}${inp("pieces", "กี่ชิ้น (ไม่บังคับ)", 'type="number" min="1" inputmode="numeric"')}</div><div class="ld-two">${inp("long", "ด้านยาวสุดของชิ้นที่ยาวที่สุด ซม. (ไม่บังคับ)", 'type="number" min="1" inputmode="numeric"')}</div>
         <label class="ld-ck"><input type="checkbox" name="ld_cold"><span>ต้องคุมความเย็น</span></label><div class="ld-two" data-l="cold" style="display:none;">${inp("tmin", "ต่ำสุด (°C)", 'type="number" step="0.5" placeholder="0"')}${inp("tmax", "สูงสุด (°C)", 'type="number" step="0.5" placeholder="4"')}</div>
         <label class="ld-ck"><input type="checkbox" name="ld_help"><span>ให้คนขับช่วยยก<small>คิดเพิ่มตามอัตราของรถ แสดงในราคาก่อนยืนยัน</small></span></label>${O.along ? '<label class="ld-ck"><input type="checkbox" name="ld_alone"><span>ไม่ร่วมรถกับของคนอื่น<small>ปกติคนขับอาจรับของรายอื่นที่ไปทางเดียวกัน โดยงานของท่านช้าลงได้ไม่เกินที่ระบบกำหนด</small></span></label>' : ""}
         <h3>รับเมื่อไร</h3><div class="ld-pick" role="radiogroup" aria-label="เวลารับ"><label><input type="radio" name="ld_when" value="now" checked> เดี๋ยวนี้</label><label><input type="radio" name="ld_when" value="scheduled"> จองเวลา</label></div>
         <div data-l="when" style="display:none;">${inp("at", "วันและเวลารับ", `type="datetime-local" min="${local(Date.now() + 35 * 60e3)}" max="${local(Date.now() + O.schedule_max_days * 864e5)}" value="${local(Math.ceil((Date.now() + 3 * 3600e3) / 1800e3) * 1800e3)}"`)}</div>
         <div class="ld-err" role="alert" data-l="err1"></div><button type="button" class="go" data-quote>ดูราคา</button></div>`;
-      initMap();
+      districtList();initMap();
     }
     async function initMap() {
       const h = f("map"); try {
@@ -73,14 +84,15 @@ window.AgroLinkLocalDelivery = (() => {
     }
     function clearQuote() { if (Q) { Q = null; f("quote").innerHTML = ""; } }
     async function getQuote(b) {
+      if(!v("district")){errBox("err1", FIELD["origin.district_code"]);return;}
       const now = ck("when") !== "scheduled"; const cold = Boolean(ck("cold")); errBox("err1", ""); if (cold && (!v("tmin") || !v("tmax"))) { errBox("err1", FIELD.temp_min_c); return; } b.disabled = true; b.textContent = "กำลังคิดราคา…";
       try {
-        Q = await api.post("/local-delivery/quote", { origin: { ...(pt.origin || {}), province: v("origin_prov") }, ...(more.length ? { destinations: drops().map((k) => ({ ...(pt[k] || {}), province: v(`${k}_prov`), weight_kg: v(`${k}_kg`), pieces: v(`${k}_pcs`) })) } : { destination: { ...(pt.destination || {}), province: v("destination_prov") } }), share_ok: !ck("alone"), cargo_kind: ck("kind"), weight_kg: v("weight"), pieces: v("pieces"), longest_cm: v("long"), temp_min_c: cold ? v("tmin") : "", temp_max_c: cold ? v("tmax") : "", help_load: Boolean(ck("help")), kind: now ? "now" : "scheduled", pickup_at: now ? null : new Date(`${v("at")}:00+07:00`) });
-        car = Q.recommended || ""; pics = []; drawQuote(); f("quote").scrollIntoView({ block: "start", behavior: "smooth" });
+        Q = await api.post("/local-delivery/quote", { origin: { ...(pt.origin || {}), province: v("origin_prov"), district_code:v("district") }, ...(more.length ? { destinations: drops().map((k) => ({ ...(pt[k] || {}), province: v(`${k}_prov`), weight_kg: v(`${k}_kg`), pieces: v(`${k}_pcs`) })) } : { destination: { ...(pt.destination || {}), province: v("destination_prov") } }), share_ok: !ck("alone"), cargo_kind: ck("kind"), weight_kg: v("weight"), pieces: v("pieces"), longest_cm: v("long"), temp_min_c: cold ? v("tmin") : "", temp_max_c: cold ? v("tmax") : "", help_load: Boolean(ck("help")), kind: now ? "now" : "scheduled", pickup_at: now ? null : new Date(`${v("at")}:00+07:00`) });
+        car = cfg.vehicle && Q.quote_id ? (Q.classes.some(k=>k.code===cfg.vehicle && !k.why)?cfg.vehicle:"") : Q.recommended || ""; pics = []; drawQuote(); f("quote").scrollIntoView({ block: "start", behavior: "smooth" });
       } catch (e) { errBox("err1", say(e)); }
       b.disabled = false; b.textContent = "ดูราคา";
     }
-    const detail = (k) => `${num(k.base_price)} บาท รวม ${num(k.included_km)} กม.แรก${k.distance_charge ? ` + ระยะทาง ${num(k.distance_charge)}` : ""}${k.surcharges.map((s) => ` + ${esc(s.name_th)} ${num(s.amount)}`).join("")}${k.wait_per_15 ? ` · รอฟรี ${k.wait_free_min} นาที เกินแล้ว ${num(k.wait_per_15)} บาทต่อ 15 นาที เมื่อท่านอนุมัติ` : ""}${k.rounding ? " · ปัดเป็นบาท" : ""}`;
+    const detail = (k) => `${num(k.base_price)} บาท รวม ${num(k.included_km)} กม.แรก${k.distance_charge ? ` + ระยะทาง ${num(k.distance_charge)}` : ""}${k.surcharges.map((s) => ` + ${esc(s.name_th)} ${num(s.amount)}`).join("")}${k.wait_per_15 ? ` · รอฟรี ${k.wait_free_min} นาที เกินแล้ว ${num(k.wait_per_15)} บาทต่อ 15 นาที เมื่อท่านอนุมัติ` : ""}${k.local_goods?" · ค่าทางด่วนและที่จอดรถตามจริงเมื่ออนุมัติ":""}${k.rounding ? " · ปัดเป็นบาท" : ""}`;
     function drawQuote() {
       const many = Q.drops && Q.drops.length > 1;
       if (!Q.quote_id) { f("quote").innerHTML = `<div class="ld-box"><strong>ยังไม่มีรถที่ส่งของนี้ได้</strong><div class="ld-h">${Q.classes.length ? Q.classes.map((k) => `${esc(k.name)}: ${esc(WHY[k.why] || "")}`).join("<br>") : "ยังไม่มีราคาของงานแบบนี้ในจังหวัดนี้"}</div></div>`; return; }
@@ -95,7 +107,10 @@ window.AgroLinkLocalDelivery = (() => {
         <div class="ld-err" role="alert" data-l="err2"></div><button type="button" class="go" data-book></button></div>`;
       drawGo();
     }
-    function drawGo() { const k = Q.classes.find((x) => x.code === car); el.querySelector("[data-book]").textContent = `เรียก${k.name} ${num(k.freight_price)} บาท`; }
+    function drawGo() { const k = Q.classes.find((x) => x.code === car); const btn=el.querySelector("[data-book]");
+      btn.disabled=!k;
+      if(!k){btn.textContent="รถที่ระบุไม่พร้อม โปรดเลือกรถที่ใช้ได้";return;}
+      btn.textContent = `เรียก${k.name} ${num(k.freight_price)} บาท`; }
     async function book(b) {
       errBox("err2", ""); b.disabled = true;
       try {
@@ -135,7 +150,7 @@ window.AgroLinkLocalDelivery = (() => {
       } catch (e) { if (!jobs.length) { f("jobs").innerHTML = `<div class="ld-box">${esc(say(e))}</div>`; } arm(); return; }
       if (!el.contains(document.activeElement) || !document.activeElement.closest("[data-job]") || document.activeElement.tagName === "BUTTON") draw(); arm();
     }
-    function draw() { const at = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {}; f("head").style.display = jobs.length ? "" : "none"; f("jobs").innerHTML = jobs.map(card).join(""); if (at.more) { const b = el.querySelector(`[data-more="${at.more}"]`); if (b) b.focus(); } }
+    function draw() { const at = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {}; f("head").style.display = jobs.length ? "" : "none"; f("jobs").innerHTML = jobs.map(card).join("") || (cfg.jobsOnly?"ยังไม่มีงานรับ–ส่งของ":""); if (at.more) { const b = el.querySelector(`[data-more="${at.more}"]`); if (b) b.focus(); } }
     function arm() { clearTimeout(timer); if (!el.isConnected) return; const s = jobs.some((j) => j.status === "open" && j.trip.state === "searching"); const l = jobs.some((j) => ["assigned", "picked_up", "in_transit"].includes(j.status)); if (s || l) timer = setTimeout(() => { if (document.hidden || !el.offsetParent) arm(); else load(); }, s ? 6000 : 20000); }
     const run = async (b, fn, ok) => { b.disabled = true; try { await fn(); if (ok) toast(ok); await load(); } catch (e) { toast(say(e), true); b.disabled = false; } };
 
@@ -152,12 +167,12 @@ window.AgroLinkLocalDelivery = (() => {
     });
     const drawPics = () => { f("pics").innerHTML = pics.map((x, i) => `<span><img src="${x}" alt="รูปของ ${i + 1}" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block;"><button type="button" class="b r" data-rm="${i}" style="margin-top:4px;padding:4px 10px;">ลบ</button></span>`).join(""); };
     el.addEventListener("change", async (e) => {
-      const n = e.target.name || ""; if (n === "ld_cold") f("cold").style.display = e.target.checked ? "" : "none"; if (n === "ld_when") f("when").style.display = ck("when") === "scheduled" ? "" : "none"; if (n === "ld_car") { car = e.target.value; drawGo(); }
+      const n = e.target.name || ""; if(n==="ld_origin_prov")districtList(); if (n === "ld_cold") f("cold").style.display = e.target.checked ? "" : "none"; if (n === "ld_when") f("when").style.display = ck("when") === "scheduled" ? "" : "none"; if (n === "ld_car") { car = e.target.value; drawGo(); }
       if (e.target.id === "ld_pic") { for (const x of [...e.target.files].slice(0, 3 - pics.length)) { try { pics.push(await shrink(x)); } catch (er) { toast("เปิดรูปนี้ไม่ได้", true); } } e.target.value = ""; drawPics(); }
       if (/_pt$/.test(n)) { const [a, c] = e.target.value.split(",").map((x) => Number(x.trim())); if (a > 4 && a < 22 && c > 96 && c < 107) set(n.slice(3, -3), a, c, true); else if (e.target.value.trim()) toast("พิกัดไม่ถูกต้อง ใช้แบบ ละติจูด, ลองจิจูด", true); }
       if (e.target.closest('[data-l="form"]')) { f("err1").style.visibility = "hidden"; clearQuote(); } else if (f("err2")) f("err2").style.visibility = "hidden";   // ซ่อนโดยคงพื้นที่ ปุ่มจึงไม่ขยับหนีนิ้ว
     });
-    (async () => { try { O = await api.get("/local-delivery/options"); form(); if (O.open) aim("origin"); } catch (e) { f("form").innerHTML = `<div class="ld-box">${esc(say(e))}</div>`; return; } await load(); })();
+    (async () => { try { if(cfg.jobsOnly){await load();return;} O = await api.get("/local-delivery/options"); form(); if (O.open) aim("origin"); } catch (e) { f("form").innerHTML = `<div class="ld-box">${esc(say(e))}</div>`; return; } await load(); })();
     return { shown: () => { if (map) map.invalidateSize(); load(); } };
   }
   return { mount };

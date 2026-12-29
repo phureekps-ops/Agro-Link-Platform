@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>โรงสีข้าว | AgroLink</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f0;color:#19372f;font:16px/1.6 "Noto Sans Thai",Tahoma,sans-serif}
+main,nav{width:min(1100px,94%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{padding:16px 0}nav strong{font-size:23px;letter-spacing:-1px}
+a,button{color:#135e43;font:inherit;font-weight:600;cursor:pointer}a{text-decoration:none}button,input{border:1px solid #c7d7ca;border-radius:10px;padding:9px 14px;background:white;font:inherit;max-width:100%}
+a:hover,button:hover{background:#e0eee3;color:#123b30}header,section,article{padding:clamp(16px,3vw,28px);border-radius:18px;background:white;border:1px solid #e0e6dc;margin-bottom:16px}
+header{background:linear-gradient(110deg,#103e32,#206344);color:white}header small{color:#f2d482;letter-spacing:1px}h1,h2,p{margin:0 0 8px}h1{font-size:clamp(28px,5vw,42px)}h2{font-size:20px}
+.actions,.stats,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
+.actions{margin-top:20px;display:flex;flex-wrap:wrap}.actions a{background:#f4d16d;color:#153528;border-radius:10px;padding:10px 18px}.actions a+a{background:white}.actions[hidden]{display:none}
+small,.note{color:#536a5e;font-size:14px}.stats{margin:16px 0}.stats div{padding:15px;border-radius:12px;background:#eef5ee}.stats b,output{display:block;font-size:23px;font-variant-numeric:tabular-nums}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}article a{display:flex;justify-content:space-between;gap:6px;padding:12px 0;border-top:1px solid #e3e9de}article a:after{content:"→"}details{border-top:1px solid #dfe5dd;margin-top:15px;padding-top:15px}summary{cursor:pointer;font-weight:bold}label{display:block}input{display:block;width:100%}.role{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #edf0e9}button:disabled{opacity:.6}#message{color:#913c17}main{padding-bottom:40px}[hidden]{display:none!important}
+</style></head><body>
+<nav><strong>AgroLink</strong><a href="../login.html?all=1">เลือกพอร์ทัล</a><button hidden id="exit">ออกจากระบบ</button></nav>
+<main>
+<header><small>AGROLINK　/　RICE MILL</small><h1>โรงสีข้าว</h1>
+<p id="identity">รับซื้อข้าวเปลือกจากเกษตรกรและสหกรณ์ จัดการล็อตข้าว และขายข้าวสารให้คู่ค้า</p>
+<div class="actions" id="entry"><a href="../login.html?next=mill">เข้าสู่ระบบโรงสี</a><a href="../register-provider.html?type=Mill">สมัครโรงสีข้าว</a></div></header>
+<p role="status" id="message"></p>
+<section id="access" hidden><div class="row"><h2>สิทธิ์ขององค์กร</h2><button id="refresh">ตรวจสถานะอีกครั้ง</button></div><div id="roles"></div></section>
+<section hidden id="summary"><div class="row"><h2>ยอดซื้อและยอดขาย</h2><label>เดือนที่ต้องการดู<input type="month" id="month" min="2000-01" max="2099-12"></label></div>
+<div id="figures" role="status"></div>
+<details id="profit" hidden><summary>คำนวณกำไรขั้นต้นโดยประมาณ</summary>
+<p class="note">ใช้ยอดขายสุทธิตามใบแจ้งหนี้ของเดือนที่เลือก หักเฉพาะต้นทุนของสินค้าที่ขายไปแล้ว รวมค่าข้าว ค่าสี และค่าแปรรูปที่เกี่ยวข้อง ไม่รวมข้าวที่ยังเหลือในคลัง</p>
+<label>ต้นทุนสินค้าที่ขายในเดือนนี้ (บาท)<input id="cost" type="number" min="0" max="9999999999999" step=".01" placeholder="กรอกต้นทุนเพื่อคำนวณ"></label>
+<output id="result" for="cost"></output><small>ใช้ประเมินในหน้านี้เท่านั้น ระบบไม่บันทึกต้นทุนหรือส่งตัวเลขให้คู่ค้า</small></details></section>
+<div class="grid" id="work"></div>
+<small>ใช้บัญชีองค์กรเดียวสำหรับทุกบทบาท เมื่อได้รับอนุมัติแล้วจึงทำรายการได้</small>
+</main><script src="js/api.js?v=mill1"></script><script src="js/mill.js"></script></body></html>

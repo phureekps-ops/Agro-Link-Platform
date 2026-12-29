@@ -78,7 +78,7 @@ const backHomeLink = document.getElementById("backHomeLink");
 
 const ORG_TYPE_LABEL = {
   Cooperative: "สหกรณ์การเกษตร",
-  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อผลผลิตการเกษตร", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
+  Lender: "ผู้ปล่อยกู้", Buyer: "ผู้รับซื้อพืชผลและผู้ส่งออก", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต",
   VillageFund: "กองทุนหมู่บ้าน",
   RiceBroker: "หยง/นายหน้าข้าวสาร (รวบรวมจากโรงสีส่งผู้ส่งออก)",
   Mill: "โรงสีข้าว",
@@ -130,6 +130,19 @@ const providerLocationFields = document.getElementById("providerLocationFields")
 const providerRegionSelect = document.getElementById("providerRegionSelect");
 const providerDistrictSelect = document.getElementById("providerDistrictSelect");
 const orgTypeSelect = document.getElementById("orgTypeSelect");
+const consumerParams=new URLSearchParams(location.search);
+const exporterFlow = consumerParams.get('factory') === 'exporter' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const feedMillFlow = consumerParams.get('factory') === 'feed_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const starchMillFlow = consumerParams.get('factory') === 'starch_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const producePlantFlow = consumerParams.get('factory') === 'produce_plant' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const consumerFlow=consumerParams.get("consumer")==="1" && consumerParams.get("type")==="Buyer" && consumerParams.get("shop")!=="1";
+const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
+const shopGroup = document.getElementById("shopGroup");
+const shopTrade = document.getElementById("shopTrade");
+const shopOther = document.getElementById("shopOther");
+function shopRole(){
+  return ({"อาหารทะเล":"SeafoodSupplier","เนื้อสัตว์":"MeatSupplier","ผักและผลไม้":"ProduceSupplier"})[shopGroup.value] || "InputSupplier";
+}
 
 providerRegionSelect.innerHTML =
   `<option value="">-- เลือกจังหวัด --</option>` +
@@ -200,9 +213,17 @@ registerForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   hideError();
 
+  if(shopFlow && (!shopGroup.value || !shopTrade.value || orgTypeSelect.value!==shopRole() ||
+     (shopGroup.value==="อื่น ๆ" && shopOther.value.trim().length<2))){
+    showError("กรุณาเลือกกลุ่มสินค้าและรูปแบบการขาย หากเลือกอื่น ๆ ให้ระบุสินค้าอย่างน้อย 2 ตัวอักษร"); return;
+  }
   const orgName = document.getElementById("orgNameInput").value.trim();
   const taxId = document.getElementById("taxIdInput").value.trim();
   const orgType = document.getElementById("orgTypeSelect").value;
+  if(consumerFlow && (orgType!=='Buyer'|| !/^[1-8][0-9]{12}$/.test(taxId) ||
+    (11-[...taxId.slice(0,12)].reduce((n,d,i)=>n+Number(d)*(13-i),0)%11)%10!==Number(taxId[12]))){
+    showError('กรุณาตรวจเลขประจำตัวประชาชน 13 หลัก');return;
+  }
   const needsLocation = ORG_TYPES_REQUIRING_LOCATION.includes(orgType);
   const regionCode = needsLocation ? providerRegionSelect.value : "";
   const districtCode = needsLocation ? providerDistrictSelect.value : "";
@@ -281,13 +302,13 @@ registerForm.addEventListener("submit", async (e) => {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
-      Buyer: { sessionKey: "agrolink_buyer_session", dashboardUrl: "buyer/dashboard.html" },
+      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : producePlantFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/produce-plant.html" } : starchMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/starch-mill.html" } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
       // ตลาดข้าวสารส่งออก (หยงดิจิทัล, backend/src/routes/ricetrade.js) — หยงและโรงสีใช้พอร์ทัลเดียวกัน
       RiceBroker: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
-      Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
+      Mill: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/mill.html" },
       RiceCollector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       FeedSupplier: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
       QualityInspector: { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/dashboard.html" },
@@ -353,6 +374,14 @@ registerForm.addEventListener("submit", async (e) => {
 
     if (portal) {
       localStorage.setItem(portal.sessionKey, JSON.stringify(body));
+      if(shopFlow && body.subject_id){
+        try {
+          localStorage.setItem("shopDraft:"+body.subject_id,JSON.stringify({
+            product_group:shopGroup.value==="อื่น ๆ"?shopOther.value.trim():shopGroup.value,
+            trade_mode:shopTrade.value, province_code:regionCode, district_code:districtCode
+          }));
+        } catch { /* ร้านกรอกเองได้ในหน้าสาขา */ }
+      }
       continueBtn.style.display = "";
       backHomeLink.style.display = "none";
       continueBtn.onclick = () => { window.location.href = portal.dashboardUrl; };
@@ -391,3 +420,53 @@ copyClaimBtn.addEventListener("click", async () => {
     orgTypeSelect.dispatchEvent(new Event("change"));
   }
 })();
+
+if (exporterFlow) {
+  document.title = 'สมัครผู้ส่งออกข้าวและพืชไร่ | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครผู้ส่งออกข้าวและพืชไร่';
+  document.querySelector('.login-sub').textContent = 'สมัครบัญชีองค์กรผู้ซื้อเพื่อเปิดรับซื้อข้าวและพืชไร่จากโรงสี สหกรณ์ และผู้รวบรวม';
+  orgTypeSelect.disabled = true;
+}
+if (feedMillFlow) {
+  document.title = 'สมัครโรงงานอาหารสัตว์ | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครโรงงานอาหารสัตว์';
+  document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานอาหารสัตว์';
+  orgTypeSelect.disabled = true;
+}
+if (starchMillFlow) {
+  document.title = 'สมัครโรงงานแป้งมัน | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครโรงงานแป้งมัน';
+  document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับซื้อมันสำปะหลังสดและเลือกประเภทโรงงานแปรรูป';
+  orgTypeSelect.disabled = true;
+}
+if (producePlantFlow) {
+  document.title = 'สมัครโรงงานแปรรูปผักผลไม้ | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครโรงงานแปรรูปผักผลไม้';
+  document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับซื้อผักผลไม้สดและเลือกประเภทโรงงานแปรรูป';
+  orgTypeSelect.disabled = true;
+}
+if(consumerFlow){
+  document.title='AgroLink — สมัครสมาชิกทั่วไป';
+  document.querySelector('.login-brand h1').textContent='สมัครสมาชิกทั่วไป';
+  document.querySelector('.login-sub').textContent='เมื่อผ่านการตรวจสอบแล้ว คุณสามารถซื้อสินค้าและเรียกรถรับ–ส่งของได้';
+  orgTypeSelect.closest('.field').hidden=true;
+  ORG_TYPE_LABEL.Buyer='สมาชิกทั่วไป';
+  document.querySelector('[for="orgNameInput"]').textContent='ชื่อและนามสกุล';
+  document.getElementById('orgNameInput').placeholder='ชื่อจริงและนามสกุล';
+  document.querySelector('[for="taxIdInput"]').textContent='เลขประจำตัวประชาชน 13 หลัก';
+}
+if(shopFlow){
+  document.querySelector('.login-sub').textContent='สมัครร้านค้าและแผงค้าส่ง/ค้าปลีก ใช้บัญชีร้านเดียวกันซื้อสินค้าเข้าร้านและขายสินค้าได้เมื่อผ่านการตรวจสอบ';
+  document.getElementById('shopFields').hidden=false;
+  orgTypeSelect.closest('.field').hidden=true;
+  shopGroup.required=shopTrade.required=true;
+  for(const g of ["อาหารทะเล","ผักและผลไม้","เนื้อสัตว์","ข้าวสาร","ของชำ","อาหารสดและแปรรูป","ไข่และผลิตภัณฑ์นม","น้ำดื่ม","น้ำแข็ง","ปุ๋ยและปัจจัยการผลิต","อุปกรณ์การเกษตร","อาหารสัตว์","วัสดุก่อสร้าง","เครื่องใช้ไฟฟ้า","เชื้อเพลิง","ของใช้ในครัวเรือน","อื่น ๆ"])shopGroup.add(new Option(g,g));
+  const syncShop=()=>{
+    shopOther.hidden=shopGroup.value!=="อื่น ๆ";
+    shopOther.required=!shopOther.hidden;
+    orgTypeSelect.value=shopRole();
+    orgTypeSelect.dispatchEvent(new Event("change"));
+  };
+  shopGroup.onchange=syncShop;
+  syncShop();
+}

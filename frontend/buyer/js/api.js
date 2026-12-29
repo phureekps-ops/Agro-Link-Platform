@@ -72,6 +72,9 @@ const AgroLinkBuyerAPI = (() => {
   }
 
   function logout() {
+    const other = 'agrolink_ricetrade_session';
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (raw && raw === localStorage.getItem(other)) localStorage.removeItem(other);
     clearSession();
     window.location.href = "index.html";
   }

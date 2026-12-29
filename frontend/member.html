@@ -98,6 +98,9 @@
     return "เชื่อมกับ " + who + " โดยบุคคลเลข <b>" + esc(p.person_code) + "</b> เป็นผู้ดูแลองค์กรเลข <b>" + esc(p.organization_code) + "</b> แต่ละฝ่ายยังใช้เลขของตนเอง";
   }
 
+  function businessName(b) {
+    return b.code === 'M04' && data.member.member_type === 'individual' ? 'สมาชิกทั่วไป' : b.th;
+  }
   function draw(note) {
     var m = data.member; var self = data.accounts.filter(function (a) { return a.relation === "self"; }); var mng = data.accounts.filter(function (a) { return a.relation === "manages"; });
     var row = function (a, label) {
@@ -106,7 +109,8 @@
     };
     var opt = data.consents.filter(function (c) { return c.optional; }); var ack = data.consents.filter(function (c) { return !c.optional; }); var due = ack.filter(function (c) { return !c.granted; });
     view.innerHTML = (note ? '<div class="mb-ok" role="status">' + note + "</div>" : "") +
-      '<div class="mb-card"><small>เลขสมาชิก · ' + TYPE[m.member_type] + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
+      '<a class="btn btn-primary" href="/feedback.html?k=' + encodeURIComponent(acc.key) + '">ส่งคำแนะนำถึง CEO</a>' +
+      '<div class="mb-card"><small>เลขสมาชิก · ' + (m.member_type === 'individual' && (data.businesses || []).some(b => b.code === 'M04') ? 'สมาชิกทั่วไป' : TYPE[m.member_type]) + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
       "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + (acc.type === "member" ? "" : ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a>') + "</div>" +
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +
       (m.previous_codes.length ? "<div><small>เลขเดิมที่รวมเข้ามา: " + m.previous_codes.map(esc).join(", ") + "</small></div>" : "") + "</div>" +
@@ -142,10 +146,10 @@
   }
   function services() {
     if (!data.businesses) return "";
-    var a = data.activation; var wait = data.businesses.filter(function (b) { return b.status === "not_activated"; }).map(function (b) { return esc(b.th); }).join(", ");
+    var a = data.activation; var wait = data.businesses.filter(function (b) { return b.status === "not_activated"; }).map(function (b) { return esc(businessName(b)); }).join(", ");
     var f = function (id, label, extra) { return '<div class="field" style="margin-top:8px;"><label for="' + id + '">' + label + '</label><input type="text" id="' + id + '" ' + (extra || "") + "></div>"; };
     return '<div class="sec-h" id="open">ธุรกิจและบริการของฉัน</div>' + (data.businesses.length ? '<ul class="mb-list" id="bizList">' + data.businesses.map(function (b) {
-      return "<li><span><b>" + esc(b.th) + "</b><small>" + (b.code === "M01" && b.status === "review" ? "ใช้ได้แล้ว รอทีมงานตรวจสอบตัวตน" : BST[b.status]) + (b.note ? " · " + esc(b.note) : "") + "</small></span>" + (canOpen(b.portal) ? '<span><button type="button" class="btn btn-ghost btn-sm" data-portal="' + b.code + '">เปิดพอร์ทัล</button></span>' : "") + "</li>";
+      return "<li><span><b>" + esc(businessName(b)) + "</b><small>" + (b.code === "M01" && b.status === "review" ? "ใช้ได้แล้ว รอทีมงานตรวจสอบตัวตน" : BST[b.status]) + (b.note ? " · " + esc(b.note) : "") + "</small></span>" + (canOpen(b.portal) ? '<span><button type="button" class="btn btn-ghost btn-sm" data-portal="' + b.code + '">เปิดพอร์ทัล</button></span>' : "") + "</li>";
     }).join("") + "</ul>" : "") +
       (a ? '<div class="mb-box" id="actBox"><b>เปิดบริการ: ' + wait + "</b>" +
         (a.id === "national" ? f("actId", "เลขบัตรประชาชน 13 หลัก", 'inputmode="numeric" maxlength="17" autocomplete="off"') + '<small style="color:#5b6b63;">' + (a.trade_name ? "ใช้ยืนยันตัวตน และเป็นเลขผู้เสียภาษีของกิจการ" : "ใช้ยืนยันตัวตน ระบบเก็บเป็นค่าแฮช ไม่เก็บเลขจริง") + "</small>" : a.id === "tax" ? f("actId", "เลขประจำตัวผู้เสียภาษี 13 หลัก", 'inputmode="numeric" maxlength="17" autocomplete="off"') : '<div style="font-size:13px; color:#5b6b63;">ใช้ข้อมูลของบัญชีที่มีอยู่ ทีมงานตรวจแล้วจึงเปิดให้</div>') +
@@ -185,7 +189,7 @@
     var box = $("bizForm"); if (box.innerHTML) { box.innerHTML = ""; return; }
     if (!catalog) catalog = await X.api("GET", "/membership/signup-options");
     var have = {}; data.businesses.forEach(function (b) { have[b.code] = b; }); var line = function (attr, code, th, on, lock, sub) { return '<label class="mb-check"><input type="checkbox" ' + attr + '="' + code + '"' + (on ? " checked" : "") + (lock ? " disabled" : "") + "><span>" + esc(th) + (sub ? "<small>" + sub + "</small>" : "") + "</span></label>"; };
-    box.innerHTML = '<div class="mb-box"><b>ประเภทธุรกิจ</b>' + catalog.businesses.filter(function (b) { return b.who.indexOf(data.member.member_type) >= 0; }).map(function (b) { var h = have[b.code]; var lock = h && ["active", "review"].indexOf(h.status) >= 0; return line("data-biz", b.code, b.th, h, lock, lock ? "เปิดบริการแล้ว" : b.contact ? "ทีมงานติดต่อกลับเพื่อเปิดบริการ" : ""); }).join("") +
+    box.innerHTML = '<div class="mb-box"><b>ประเภทธุรกิจ</b>' + catalog.businesses.filter(function (b) { return b.who.indexOf(data.member.member_type) >= 0; }).map(function (b) { var h = have[b.code]; var lock = h && ["active", "review"].indexOf(h.status) >= 0; return line("data-biz", b.code, businessName(b), h, lock, lock ? "เปิดบริการแล้ว" : b.contact ? "ทีมงานติดต่อกลับเพื่อเปิดบริการ" : ""); }).join("") +
       '<div class="field" style="margin-top:8px;"><label for="bizNote">บริการอื่น ๆ (ถ้าเลือก)</label><input type="text" id="bizNote" maxlength="120" value="' + esc((have.M18 || {}).note || "") + '"></div><b>บริการที่สนใจ</b>' + catalog.interests.map(function (i) { return line("data-int", i.code, i.th, data.interests.indexOf(i.code) >= 0); }).join("") +
       '<div class="mb-row"><button type="button" class="btn btn-primary" id="bizSave">บันทึก</button></div></div>';
   }

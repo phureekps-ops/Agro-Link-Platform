@@ -55,7 +55,7 @@ const AgroLinkRiceAPI = (() => {
   function requireSessionOrRedirect() {
     const session = getSession();
     if (!session || !session.access_token) {
-      window.location.href = "index.html";
+      window.location.href = "signin.html";
       return null;
     }
     return session;
@@ -85,6 +85,9 @@ const AgroLinkRiceAPI = (() => {
   }
 
   function logout() {
+    const other = 'agrolink_buyer_session';
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (raw && raw === localStorage.getItem(other)) localStorage.removeItem(other);
     clearSession();
     window.location.href = "index.html";
   }
@@ -115,7 +118,7 @@ const AgroLinkRiceAPI = (() => {
 
     if (res.status === 401) {
       clearSession();
-      window.location.href = "index.html?reason=session_expired";
+      window.location.href = location.pathname.endsWith("/produce-plant.html") ? "../login.html?next=produce-plant" : location.pathname.endsWith("/starch-mill.html") ? "../login.html?next=starch-mill" : location.pathname.endsWith("/feed-mill.html") ? "../login.html?next=feed-mill" : location.pathname.endsWith("/mill.html") ? "../login.html?next=mill" : location.pathname.endsWith('/index.html') || location.pathname.endsWith('/ricetrade/') ? '../login.html?next=exporter' : 'signin.html?reason=session_expired';
       throw new Error("session_expired");
     }
     if (res.status === 403) {

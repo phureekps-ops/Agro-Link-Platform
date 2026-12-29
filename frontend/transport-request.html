@@ -32,15 +32,51 @@
   <script src="js/rig-ui.js"></script>
   <script src="js/border-ui.js"></script>
   <script src="js/finance-ui.js"></script>
-  <script src="js/transport-request.js"></script>
+  <script src="js/transport-request.js?v=return1"></script>
   <script>
-    AgroLinkAPI.requireSessionOrRedirect();
+
     function farmerToast(msg, bad) {
       const t = document.getElementById("toast");
       t.textContent = msg; t.classList.toggle("error", Boolean(bad)); t.classList.add("show");
       clearTimeout(farmerToast.timer); farmerToast.timer = setTimeout(() => { t.classList.remove("show"); }, 3500);
     }
-    AgroLinkTransportRequest.mount(document.getElementById("transportRequest"), { api: AgroLinkAPI, trackPage: "transport-track.html", toast: farmerToast });
+    (async () => {
+      const el=document.getElementById("transportRequest");
+      const saleId=new URLSearchParams(location.search).get("sale");
+      if(saleId===null){
+        AgroLinkAPI.requireSessionOrRedirect();
+        return AgroLinkTransportRequest.mount(el,{api:AgroLinkAPI,toast:farmerToast});
+      }
+      const back=document.querySelector(".logout-btn");
+      back.href="urgent-sale.html#mine";
+      back.textContent="กลับประกาศของฉัน";
+      const account=sessionStorage.getItem("urgentAccount:"+saleId);
+      try{
+        if(!/^agrolink_[a-z_]+_session$/.test(account))throw Error();
+        const token=JSON.parse(localStorage.getItem(account)).access_token;
+        async function request(path,method="GET",body){
+          if(!token||JSON.parse(localStorage.getItem(account)||"{}").access_token!==token)throw Error("กรุณากลับไปเลือกบัญชีอีกครั้ง");
+          const r=await fetch(API_BASE+path,{method,cache:"no-store",headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+          const data=await r.json();
+          if(!r.ok)throw Object.assign(Error(data.error),{body:data,status:r.status});
+          return data;
+        }
+        const api={getSession:()=>JSON.parse(localStorage.getItem(account)),get:path=>request(path),post:(path,b)=>request(path,"POST",b),put:(path,b)=>request(path,"PUT",b),del:path=>request(path,"DELETE")};
+        const {rows,bids}=await api.get("/urgent-sales/mine");
+        const sale=[...rows,...bids.filter(a=>a.selected)].find(a=>a.id===saleId&&a.state==="sold");
+        if(!sale?.can_book)throw Error();
+        if(sale.shipment&&!sale.shipment.manage){
+          el.textContent="อีกฝ่ายเรียกรถแล้ว เลขงาน "+sale.shipment.no+" กรุณากลับไปดูสถานะที่ประกาศของฉัน";
+          return;
+        }
+        const hint=document.createElement("p");
+        hint.textContent=sale.title+" · "+sale.qty+" "+sale.unit+(sale.shipment?" · "+sale.shipment.no:" · ตรวจประเภทสินค้า น้ำหนัก จุดรับ ปลายทาง และผู้จ่ายค่าขนส่งก่อนยืนยัน");
+        el.before(hint);
+        AgroLinkTransportRequest.mount(el,{api,sale,account,toast:farmerToast});
+      }catch{
+        el.textContent="เปิดงานไม่ได้ กรุณากลับไปที่ประกาศของฉันแล้วเลือกบัญชีเกษตรกรหรือองค์กรที่ซื้อขายรายการนี้";
+      }
+    })();
   </script>
 <script src="js/track.js"></script>
 </body>

@@ -7,7 +7,12 @@
   const GEAR = { auto: "เกียร์ออโต้", manual: "เกียร์ธรรมดา" }; const FUEL = { gasoline: "เบนซิน", diesel: "ดีเซล", hybrid: "ไฮบริด", ev: "ไฟฟ้า" }; const DOW = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
   const sess = (k) => { try { const s = JSON.parse(localStorage.getItem(k) || "null"); return s && s.access_token ? s : null; } catch (e) { return null; } };
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ใช้ต่อได้โดยไม่จำค่า */ } return null; };
-  const have = ACCOUNTS.filter(([k]) => sess(k)); const want = new URLSearchParams(window.location.search).get("as"); const last = store("agrolink_market_as"); const acc = have.find(([k]) => k === `agrolink_${want}_session`) || have.find(([k]) => k === last) || have[0];
+  const want = new URLSearchParams(window.location.search).get("as");
+  const consumer = new URLSearchParams(location.search).get("from")==="consumer";
+  const have = ACCOUNTS.filter(([k]) => sess(k) && (!consumer || (["farmer","buyer"].includes(want) && k===`agrolink_${want}_session`)));
+  if(consumer&&!have.length){location.replace("login.html?next=consumer");return;}
+  if(consumer)have[0][2]="consumer.html?as="+want;
+  const last = store("agrolink_market_as"); const acc = have.find(([k]) => k === `agrolink_${want}_session`) || have.find(([k]) => k === last) || have[0];
   let me = null; let seq = 0; let tab = "search"; const f = { province: "", from: "", to: "", cars: 1, q: "", body: "" }; const add = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
   const toast = (m, bad) => { toastEl.textContent = m; toastEl.className = `toast show${bad ? " error" : ""}`; clearTimeout(toast.t); toast.t = setTimeout(() => { toastEl.className = "toast"; }, bad ? 6000 : 3000); };
   function login(text) { tabs.innerHTML = ""; main.innerHTML = `<div class="panel mk-p"><h3>${text}</h3><p>เกษตรกรและองค์กรที่ยืนยันตัวตนแล้วจองรถเช่าได้</p><div class="mk-acts"><a class="btn btn-primary btn-sm" href="farmer-login.html">เกษตรกร</a><a class="btn btn-ghost btn-sm" href="login.html">องค์กร</a></div></div>`; }
@@ -95,7 +100,7 @@
   document.addEventListener("input", (e) => { if (e.target.id === "rtQ") { f.q = val("rtQ").trim(); again(); } });
   window.addEventListener("hashchange", () => { if (me) route(); });
   (async () => {
-    if (!acc) { login("เข้าสู่ระบบเพื่อจองรถเช่า"); return; } document.getElementById("stBack").href = acc[2]; store("agrolink_market_as", acc[0]);
+    if (!acc) { login("เข้าสู่ระบบเพื่อจองรถเช่า"); return; } document.getElementById("stBack").href = acc[2]; if(consumer)document.getElementById("stBack").textContent="สมาชิกทั่วไป"; store("agrolink_market_as", acc[0]);
     try { me = await api("GET", "/rentals/status"); document.getElementById("stWho").innerHTML = have.length > 1 ? `<select id="stAs" aria-label="จองในนาม" style="max-width:190px;">${have.map(([k, t]) => `<option value="${k}"${k === acc[0] ? " selected" : ""}>${t}${k === acc[0] ? ` — ${esc(me.buyer.name)}` : ""}</option>`).join("")}</select>` : esc(me.buyer.name); route(); } catch (e) { if (e.message !== "session") main.innerHTML = `<div class="empty-state">${esc(errText(e))}</div>`; }
   })();
 }());

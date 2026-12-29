@@ -92,12 +92,12 @@ function showRolePendingNotice(orgName, roleStatus) {
   document.getElementById("orgName").textContent = orgName || "-";
   const body = !roleStatus
     ? {
-        title: "องค์กรของท่านยังไม่มีบทบาทผู้รับซื้อผลผลิตการเกษตร",
+        title: "องค์กรของท่านยังไม่มีบทบาทผู้รับซื้อพืชผลและผู้ส่งออก",
         detail: "หากต้องการเปิดใช้งานพอร์ทัลนี้ ท่านสามารถส่งคำขอเพิ่มบทบาทได้จากหน้า \"จัดการบทบาทธุรกิจ\"",
       }
     : roleStatus === "Rejected"
-    ? { title: "คำขอบทบาทผู้รับซื้อผลผลิตการเกษตรของท่านถูกปฏิเสธ", detail: "กรุณาติดต่อเจ้าหน้าที่ผู้ดูแลระบบสำหรับข้อมูลเพิ่มเติม" }
-    : { title: "คำขอบทบาทผู้รับซื้อผลผลิตการเกษตรของท่านอยู่ระหว่างการตรวจสอบ", detail: "เจ้าหน้าที่ผู้ดูแลระบบ (Platform Ops) กำลังตรวจสอบคำขอนี้ — ลองรีเฟรชหน้านี้อีกครั้งภายหลัง" };
+    ? { title: "คำขอบทบาทผู้รับซื้อพืชผลและผู้ส่งออกของท่านถูกปฏิเสธ", detail: "กรุณาติดต่อเจ้าหน้าที่ผู้ดูแลระบบสำหรับข้อมูลเพิ่มเติม" }
+    : { title: "คำขอบทบาทผู้รับซื้อพืชผลและผู้ส่งออกของท่านอยู่ระหว่างการตรวจสอบ", detail: "เจ้าหน้าที่ผู้ดูแลระบบ (Platform Ops) กำลังตรวจสอบคำขอนี้ — ลองรีเฟรชหน้านี้อีกครั้งภายหลัง" };
 
   document.getElementById("mainContainer").innerHTML = `
     <div class="empty-state" style="padding:60px 24px;">
@@ -1887,6 +1887,24 @@ async function init() {
   loadBuyCampaignsMine();
   loadPriceQuotes();
   loadContracts();
+  for (const id of ['millHome', 'buyerFeedHome', 'buyerStarchHome', 'buyerProduceHome', 'buyerExporterHome']) {
+    const link = document.getElementById(id);
+    if (!link) continue;
+    link.onclick = event => {
+      event.preventDefault();
+      const raw = localStorage.getItem('agrolink_buyer_session');
+      const existing = localStorage.getItem('agrolink_ricetrade_session');
+      if (!raw || AgroLinkBuyerAPI.getSession()?.access_token !== session.access_token) { location.reload(); return; }
+      if (existing && existing !== raw && !confirm('เปลี่ยนบัญชีในระบบจัดซื้อเป็นบัญชีผู้รับซื้อปัจจุบันหรือไม่')) return;
+      localStorage.setItem('agrolink_ricetrade_session', raw);
+      location.assign(link.href);
+    };
+  }
+  const requested = new URLSearchParams(location.search).get("millPage");
+  if (requested) {
+    const button = Array.from(document.querySelectorAll(".buyer-nav-item[data-page]")).find(b => !b.hidden && b.dataset.page === requested);
+    if (button) button.click();
+  }
   loadCoopSuppliersIntoFilter();
   loadCoopCatalog();
   loadCoopOrderHistory();

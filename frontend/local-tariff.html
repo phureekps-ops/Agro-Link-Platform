@@ -1,0 +1,29 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ค่ารับ–ส่งของในพื้นที่ | AgroLink</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f5f7f3;font:16px/1.6 system-ui,sans-serif;color:#183f33;max-width:1024px;padding:18px}
+header,section{padding:22px;border-radius:18px;background:white;margin:15px 0;border:1px solid #dee7e0}header{background:#114633;color:white}h1,h2{margin:6px 0;font-size:1.35em}
+small{display:block}button,select,input{font:inherit;border:1px solid #bbd2c6;border-radius:9px;padding:9px;width:100%;background:white;color:inherit}
+button,a{cursor:pointer;color:#10583e;font-weight:600}button{width:auto;margin:8px 8px 0 0}button:first-of-type{background:#116548;color:white}button:disabled{opacity:.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin:14px 0}
+article{border-top:1px solid #dee7e0;padding:14px 0}#msg{color:#9c3d14;position:sticky;top:0;background:#fff8e5;z-index:1}#msg:not(:empty){padding:12px} [hidden]{display:none!important}
+</style>
+<a id="back" href="agent/dashboard.html">← กลับแดชบอร์ด</a>
+<header>AgroLink · ขนส่งในพื้นที่<h1>ค่าบริการรับ–ส่งของ</h1>
+<div id="stats"></div></header>
+<div role="status" id="msg"></div>
+<main hidden id="main">
+<section><div class="grid"><label>จังหวัดที่รับของ<select id="province"></select></label><label>ประเภทรถ<select id="vehicle"></select></label></div>
+<div id="baseInfo"></div><small>กลางคืน 22.00–05.00 น. เพิ่ม 20% เฉพาะค่าเริ่มต้นและระยะทาง · ค่าธรรมเนียมผู้ขนส่ง 10% ของราคาเที่ยวที่ตกลง</small></section>
+<section id="edit" hidden><h2>เสนอราคาหรือเวลาให้บริการ</h2>
+<form id="proposal"><div class="grid"><label>พื้นที่<select id="district"></select></label>
+<label>สถานะ<select id="enabled"><option value="yes">เปิดตามเวลา</option><option value="no">ปิดรับงาน</option></select></label>
+<label>เวลาเริ่ม<input id="start" type="time" required></label><label>เวลาสิ้นสุด<input id="end" type="time" required></label></div>
+<small>เวลาเริ่มและสิ้นสุดเท่ากันหมายถึงเปิดทั้งวัน อัตรารายอำเภอมีผลก่อนอัตราจังหวัด และใช้ได้เมื่อส่วนกลางเปิดจังหวัดและประเภทรถนั้นแล้ว</small>
+<div class="grid" id="numbers"></div><small id="bounds"></small>
+<button>ส่งให้ส่วนกลางอนุมัติ</button></form></section>
+<section id="manage" hidden><h2>กรอบราคากลางทั่วประเทศสำหรับรถประเภทนี้</h2>
+<form id="limits"><div class="grid" id="ranges"></div><button>บันทึกกรอบสำหรับการอนุมัติครั้งถัดไป</button></form></section>
+<section><h2>คำขอและอัตราที่อนุมัติในจังหวัด</h2><div id="list"></div></section>
+</main>
+<script src="js/api.js"></script><script src="js/provinces.js"></script><script src="js/districts.js"></script><script src="js/local-tariff.js"></script></html>

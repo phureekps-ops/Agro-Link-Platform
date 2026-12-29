@@ -29,6 +29,15 @@ router.get('/landing', AC.route((req) => AC.db(req, async (c) => {
   return { ready: true, sites: await L.sites(c, org), landings: await L.list(c, org, done ? 'done' : 'now'), dockers: manage ? await L.team(c, org) : [], provinces: manage ? (await lands(c, org)).map((t) => ({ province_code: t.province_code, province_name_th: t.province_name_th })) : [], can: { manage } };
 })));
 /** ภาพรวมตลาดของจังหวัดที่ดูแล: จำนวนตู้ ของตามชนิด ลาน และรถพร้อม — ไม่มีราคา ชื่อร้าน หรือชื่อผู้ซื้อ */
+router.get('/wholesale-stalls', requireAuth, requireOrganizationOrStaff, AC.route((req) => AC.db(req, async (c) => {
+  const { t } = await AC.scope(c, req, 'view');
+  const rows = (await c.query(`SELECT b.name,w.market_name,w.building,w.stall_no,w.trade_mode,w.product_group,w.district_code,
+    to_char(b.open_from,'HH24:MI') AS opens,to_char(b.open_to,'HH24:MI') AS closes
+    FROM provincial.wholesale_stall w JOIN market.branch b USING(branch_id)
+    WHERE b.province_code=$1 AND b.kind='shop' AND b.status='active' AND w.listed
+    ORDER BY w.market_name,w.building,w.stall_no,b.name`,[t.province_code])).rows;
+  return { rows };
+})));
 router.get('/market-board', requireAuth, requireOrganizationOrStaff, AC.route((req) => AC.db(req, async (c) => { const { t } = await AC.scope(c, req, 'view'); return ST.board(c, [t.province_code]); })));
 router.post('/landing/sites', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, null, b, await lands(c, org)) }), { perm: 'dock_manage', code: 201 }));
 router.put('/landing/sites/:id', write(async (c, org, req, b) => ({ sites: await L.saveSite(c, org, req.params.id, b, await lands(c, org)) }), { perm: 'dock_manage' }));

@@ -53,11 +53,75 @@ const schemaNow = async (c, code) => { const s = (await c.query(`SELECT s.*, k.n
 const needVersion = (row, v) => { if (v !== undefined && Number(v) !== row.version) fail(409, 'version_conflict', { version: row.version }); };
 
 // ------------------------------------------------------------------ ร้านและสาขา
+// One wholesale location per existing shop branch. No extra inventory or seller account.
+router.setupStalls = async (pool) => {
+  const c = await pool.connect();
+  try {
+    await txn(c, async () => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('provincial.wholesale_stall'))");
+      if (!(await c.query("SELECT to_regclass('provincial.wholesale_stall') AS present")).rows[0].present) {
+        await c.query(`CREATE TABLE provincial.wholesale_stall (
+          branch_id uuid PRIMARY KEY REFERENCES market.branch(branch_id) ON DELETE CASCADE,
+          market_name varchar(100) NOT NULL, building varchar(80) NOT NULL, stall_no varchar(50) NOT NULL,
+          street varchar(500) NOT NULL, listed boolean NOT NULL DEFAULT false
+        )`);
+        await c.query('GRANT SELECT,INSERT,UPDATE,DELETE ON provincial.wholesale_stall TO agrolink_app');
+      }
+      if (!(await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema='provincial' AND table_name='wholesale_stall' AND column_name='trade_mode'")).rowCount) {
+        await c.query("SET LOCAL lock_timeout='5s'");
+        await c.query(`ALTER TABLE provincial.wholesale_stall
+          ADD COLUMN trade_mode text NOT NULL DEFAULT 'ค้าส่ง' CHECK(trade_mode IN ('ค้าส่ง','ค้าปลีก','ค้าส่งและค้าปลีก')),
+          ADD COLUMN product_group text NOT NULL DEFAULT 'อื่น ๆ',
+          ADD COLUMN district_code varchar(12)`);
+      }
+      if (!(await c.query("SELECT to_regclass('market.merchant_cost') AS present")).rows[0].present) {
+        await c.query(`CREATE TABLE market.merchant_cost(
+          org_id uuid NOT NULL REFERENCES identity.organization(org_id), period date NOT NULL,
+          cost numeric(16,2) NOT NULL CHECK(cost>=0), revision integer NOT NULL DEFAULT 1,
+          updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(org_id,period))`);
+        await c.query('GRANT SELECT,INSERT,UPDATE ON market.merchant_cost TO agrolink_app');
+      }
+    });
+  } finally { c.release(); }
+};
+function stallDetails(body) {
+  if (!body.stall) return null;
+  const s = body.stall;
+  const isShop = s.location_kind === 'shop';
+  const market = isShop ? '' : text(s.market_name,'market_name',2,100);
+  const mode = s.trade_mode;
+  const group = text(s.product_group,'product_group',2,60);
+  const district = str(s.district_code);
+  if (!['ค้าส่ง','ค้าปลีก','ค้าส่งและค้าปลีก'].includes(mode)) bad('trade_mode');
+  if (/[<>\u0000-\u001f]/.test(group)) bad('product_group');
+  if (!/^TH-[0-9]{2}-[0-9]{2}$/.test(district) || district.slice(0,5)!==body.province_code) bad('district_code');
+  const building = isShop ? '' : str(s.building);
+  if (building.length > 80) bad('building');
+  const no = isShop ? '' : text(s.stall_no,'stall_no',1,50);
+  const street = text(body.address,'address',2,500);
+  return { market, building, no, street, mode, group, district, listed: s.listed === true,
+    address: [market, building, no && 'แผง ' + no, street].filter(Boolean).join(' · ') };
+}
+async function saveStall(c, id, s, input) {
+  if (input === undefined) {
+    if ((await c.query('SELECT 1 FROM provincial.wholesale_stall WHERE branch_id=$1',[id])).rowCount) fail(409,'version_conflict');
+    return;
+  }
+  if (!s) {
+    await c.query('DELETE FROM provincial.wholesale_stall WHERE branch_id=$1',[id]);
+    return;
+  }
+  await c.query(`INSERT INTO provincial.wholesale_stall(branch_id,market_name,building,stall_no,street,listed,trade_mode,product_group,district_code)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(branch_id) DO UPDATE SET market_name=excluded.market_name,
+    building=excluded.building,stall_no=excluded.stall_no,street=excluded.street,listed=excluded.listed,
+    trade_mode=excluded.trade_mode,product_group=excluded.product_group,district_code=excluded.district_code`,
+    [id,s.market,s.building,s.no,s.street,s.listed,s.mode,s.group,s.district]);
+}
 const BRANCH_COLS = `b.branch_id, b.branch_code, b.name, b.address, b.province_code, b.lat, b.lng, b.contact_name, b.contact_phone, b.service_provinces, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to,
   to_char(b.cutoff_time, 'HH24:MI') AS cutoff_time, b.status, b.pay_when, b.version`;
 const branchOut = (b) => ({ ...b, lat: Number(b.lat), lng: Number(b.lng), province: TH_PROVINCE_NAME[b.province_code] || b.province_code });
 const branchList = async (c, me, x) => (await c.query(
-  `SELECT ${BRANCH_COLS}, (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = b.branch_id AND pb.selling AND p.status = 'active') AS products,
+  `SELECT ${BRANCH_COLS}, (SELECT to_jsonb(w) FROM provincial.wholesale_stall w WHERE w.branch_id=b.branch_id) AS stall, (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = b.branch_id AND pb.selling AND p.status = 'active') AS products,
           (SELECT count(*)::int FROM market.branch_staff s JOIN identity.organization_member m USING (member_id) WHERE s.branch_id = b.branch_id AND m.status = 'Active') AS staff
      FROM market.branch b WHERE b.org_id = $1 AND b.kind = 'shop' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY (b.status = 'closed'), b.branch_code`, [me, x.branches])).rows.map(branchOut);
 
@@ -65,6 +129,51 @@ const USES = `SELECT EXISTS (SELECT 1 FROM market.ship_group_member WHERE org_id
   EXISTS (SELECT 1 FROM market.plan WHERE seller_org_id = $1) OR EXISTS (SELECT 1 FROM market.slot s JOIN market.branch b USING (branch_id) WHERE b.org_id = $1) OR EXISTS (SELECT 1 FROM market.tank_type WHERE org_id = $1) AS water,
   EXISTS (SELECT 1 FROM market.tech WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.unit WHERE org_id = $1) AS service, EXISTS (SELECT 1 FROM market.recall WHERE org_id = $1) OR EXISTS (SELECT 1 FROM market.lot l JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND l.status = 'hold') AS quality,
   EXISTS (SELECT 1 FROM market.fuel_permit f WHERE f.org_id = $1) AS fuel, EXISTS (SELECT 1 FROM market.rfq_bid WHERE org_id = $1) AS rfqs`;
+// Only verified owners can see totals across the entire organization.
+function merchantMonth(value) {
+  if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(str(value))) bad('month');
+  return str(value)+'-01';
+}
+router.get('/merchant', read(async (c, me, x, req) => {
+  needOwner(req);
+  const month = merchantMonth(req.query.month);
+  const result = await c.query(`WITH orders AS (
+    SELECT s.sale_id, s.seller_org_id=$1 AS selling,
+           sum(round((l.accepted_qty-l.returned_qty)*l.unit_price,2)) AS amount
+    FROM market.sale s JOIN market.sale_line l USING(sale_id)
+    WHERE (s.seller_org_id=$1 OR (s.buyer_type='organization' AND s.buyer_id=$1))
+      AND s.status='completed'
+      AND s.completed_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Bangkok')
+      AND s.completed_at < (($2::date+interval '1 month') AT TIME ZONE 'Asia/Bangkok')
+    GROUP BY s.sale_id,s.seller_org_id
+  ), totals AS (
+    SELECT coalesce(sum(amount) FILTER(WHERE selling),0) AS sold,
+           coalesce(sum(amount) FILTER(WHERE NOT selling),0) AS bought,
+           count(*) FILTER(WHERE selling)::int AS sales,
+           count(*) FILTER(WHERE NOT selling)::int AS purchases FROM orders
+  )
+  SELECT totals.*, mc.cost, sold-mc.cost AS profit, coalesce(mc.revision,0) AS revision,
+    (SELECT count(*)::int FROM market.branch WHERE org_id=$1 AND kind='shop' AND status='active') AS branches
+  FROM totals LEFT JOIN market.merchant_cost mc ON mc.org_id=$1 AND mc.period=$2::date`,[me,month]);
+  return { ...result.rows[0], name:x.orgName, month:month.slice(0,7) };
+}));
+router.put('/merchant/cost',write(async(c,me,x,req,b)=>{
+  needOwner(req);
+  const month=merchantMonth(b.month);
+  if(!/^\d{1,14}(?:\.\d{1,2})?$/.test(str(b.cost))||!Number.isInteger(b.revision)||b.revision<0)bad('cost');
+  const saved=b.revision===0
+    ?await c.query('INSERT INTO market.merchant_cost(org_id,period,cost) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[me,month,b.cost])
+    :await c.query(`UPDATE market.merchant_cost SET cost=$3,revision=revision+1,updated_at=now()
+       WHERE org_id=$1 AND period=$2 AND revision=$4`,[me,month,b.cost,b.revision]);
+  if(!saved.rowCount)fail(409,'version_conflict');
+  return {ok:true};
+}));
+// Compare the same quantity and unit. Use the catalogue's branch, eligibility and price-tier rules.
+router.get('/merchant/compare',read(async(c,me,x,req)=>{
+  needOwner(req);
+  return require('../lib/compareOffers')(c,{type:'organization',id:me},req);
+}));
+
 router.get('/me', read(async (c, me, x, req) => {
   const branches = await branchList(c, me, x);
   const cats = (await c.query(
@@ -75,7 +184,7 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
    
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
@@ -103,19 +212,21 @@ function readBranch(b) {
 }
 const dupBranch = (e) => { if (e.code === '23505') fail(409, 'branch_code_used'); throw e; };
 router.post('/branches', write(async (c, me, x, req, b) => {
-  needOwner(req); const v = readBranch(b);
+  needOwner(req); const stall = stallDetails(b); const v = readBranch(stall ? { ...b, address: stall.address } : b);
   await c.query(`SELECT pg_advisory_xact_lock(hashtext('market_branch:' || $1::text))`, [me]);
   if ((await c.query('SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1', [me])).rows[0].n >= MAX_BRANCH) fail(409, 'branch_limit', { max: MAX_BRANCH });
   const r = (await c.query(`INSERT INTO market.branch AS b (org_id, branch_code, name, address, province_code, lat, lng, contact_name, contact_phone, service_provinces, open_days, open_from, open_to, cutoff_time, status, pay_when)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING ${BRANCH_COLS}`, [me, ...v]).catch(dupBranch)).rows[0];
+  await saveStall(c, r.branch_id, stall, b.stall);
   await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: 'created', detail: { name: r.name }, actor: x.actor });
   return branchOut(r);
 }, 201));
 router.put('/branches/:id', write(async (c, me, x, req, b) => {
-  needOwner(req); const old = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); needVersion(old, b.expected_version); const v = readBranch(b);
+  needOwner(req); const old = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); needVersion(old, b.expected_version); const stall = stallDetails(b); const v = readBranch(stall ? { ...b, address: stall.address } : b);
   const r = (await c.query(`UPDATE market.branch AS b SET branch_code = $2, name = $3, address = $4, province_code = $5, lat = $6, lng = $7, contact_name = $8, contact_phone = $9, service_provinces = $10, open_days = $11, open_from = $12, open_to = $13,
      cutoff_time = $14, status = $15, pay_when = $16, version = version + 1, updated_at = now() WHERE branch_id = $1 RETURNING ${BRANCH_COLS}`, [old.branch_id, ...v]).catch(dupBranch)).rows[0];
   if (old.address !== r.address || old.province_code !== r.province_code) await F.branchMoved(c, r.branch_id);
+  await saveStall(c, r.branch_id, stall, b.stall);
   await M.log(c, { org: me, branch: r.branch_id, subject: 'branch', id: r.branch_id, action: old.status !== r.status ? `status_${r.status}` : 'updated', detail: { name: r.name }, actor: x.actor });
   return branchOut(r);
 }));

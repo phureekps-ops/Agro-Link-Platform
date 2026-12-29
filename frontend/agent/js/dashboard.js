@@ -18,7 +18,7 @@ const ERR = {
   identity_not_checked: "ตรวจเอกสารยืนยันตัวตนก่อนจ่าย", nothing_to_pay: "ไม่มียอดพร้อมจ่าย", amount_changed: "ยอดเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วตรวจอีกครั้ง", advisor_invite_fixed: "ลิงก์ของที่ปรึกษาเปิดหรือปิดตามสถานะที่ปรึกษา ไปที่เมนูที่ปรึกษาธุรกิจจังหวัด",
   playbook_not_ready: "ยังบันทึกไม่ได้ ทีมงาน AgroLink กำลังเตรียมฐานข้อมูล",
   province_not_assigned: "จังหวัดนี้ไม่อยู่ในเขตของท่าน", territory_suspended: "เขตนี้ถูกระงับชั่วคราว — ติดต่อทีมงาน AgroLink",
-  page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_editor_other: "จังหวัดนี้มี CEO หลายราย CEO รายแรกเป็นผู้แก้หน้าเว็บ", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
+  page_incomplete: "กรอกหัวข้อหน้าเว็บก่อนส่งตรวจ", page_owner_changed: "ผู้ดูแลเว็บไซต์เปลี่ยนแล้ว กรุณาเปิดหน้าใหม่", page_already_pending: "ส่งตรวจแล้ว รอส่วนกลางอนุมัติ", page_not_changed: "ยังไม่มีการแก้ไขจากฉบับที่เผยแพร่",
   default_invite_fixed: "ลิงก์ของหน้าเว็บจังหวัดปิดไม่ได้", invite_limit: "สร้างลิงก์ได้ไม่เกิน 200 ลิงก์", invalid_input: "ข้อมูลไม่ถูกต้อง",
   agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้", role_not_allowed: "บทบาทของท่านกำหนดบทบาทนี้ไม่ได้", staff_exists: "มีพนักงานเลขบัตรนี้อยู่แล้ว",
   team_limit: "จำนวนพนักงานครบตามที่กำหนด", cannot_change_self: "แก้บัญชีของตัวเองไม่ได้", staff_inactive: "พนักงานคนนี้ออกจากทีมแล้ว",
@@ -34,7 +34,7 @@ const errText = (e) => { const b = (e && e.body) || {}; return b.field ? `ตร
 const PAGE_ST = { draft: ["ร่าง (ยังไม่ส่งตรวจ)", "status-pending"], pending: ["รอส่วนกลางอนุมัติ", "status-active"], published: ["เผยแพร่แล้ว", "status-approved"], rejected: ["ส่วนกลางตีกลับ", "status-declined"] };
 const districtName = (code) => { const d = (typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : []).find((x) => x[0] === code); return d ? d[1] : ""; };
 const SITE = new URL("../", window.location.href).href;
-const provinceUrl = (slug) => (["localhost", "127.0.0.1"].includes(window.location.hostname) ? `${SITE}province.html?p=${slug}` : `${SITE}province/${slug}`);
+const provinceUrl = ({slug,shared,ceo_code}) => (["localhost", "127.0.0.1"].includes(window.location.hostname) ? `${SITE}province.html?p=${slug}` : `${SITE}province/${slug}`) + (shared && ceo_code ? (["localhost","127.0.0.1"].includes(location.hostname) ? "&" : "?")+"ceo="+encodeURIComponent(ceo_code) : "");
 const joinUrls = (code) => ({ join: `${SITE}signup.html?ref=${code}`, farmer: `${SITE}register.html?ref=${code}`, org: `${SITE}register-provider.html?ref=${code}` });
 
 let me = null;
@@ -106,8 +106,15 @@ async function init() {
     document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x === b));
     render();
   });
+  if (new URLSearchParams(window.location.search).get("tab") === "page" && can("view")) {
+    tab = "page";
+    document.querySelectorAll(".ag-tab").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
+  }
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
-  if (new URLSearchParams(window.location.search).get("tab") === "biz" && me.business) bzTab("biz"); // ลิงก์จากผลคำขอสิทธิ์
+  const requestedTab = new URLSearchParams(window.location.search).get("tab");
+  if ((requestedTab === "stalls" && can("view")) || (requestedTab === "landing" && can("dock"))) bzTab(requestedTab);
+  // ลิงก์จากการแจ้งเตือนเมนูบริหารธุรกิจ เช่น biz-orders, biz-queue: เปิดเฉพาะแท็บที่บทบาทนี้เห็น
+  if (/^biz(-[a-z]+)?$/.test(requestedTab || "") && me.business && [...document.querySelectorAll(`.ag-tab[data-tab="${requestedTab}"]`)].some((x) => x.style.display !== "none")) bzTab(requestedTab);
   if (/^#landing=/.test(window.location.hash) && can("dock")) bzTab("landing"); // ลิงก์จากการแจ้งเตือน
   if (can("view")) followupBadge(); else document.getElementById("provinceBar").style.display = "none";
   return render();
@@ -127,7 +134,7 @@ async function render() {
   content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
   if (tab.startsWith("biz")) return business();
   try {
-    await ({ transport: transportReport, market: async () => { content.innerHTML = AgroLinkMarketBoard.html(await AgroLinkAgentAPI.get(`/agent/market-board?province=${province}`)); }, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
+    await ({ stalls: wholesaleStalls, transport: transportReport, market: async () => { content.innerHTML = AgroLinkMarketBoard.html(await AgroLinkAgentAPI.get(`/agent/market-board?province=${province}`)); }, overview, playbook, followups, trainings, members, prospects, invites, page, pipeline, kpi }[tab])(t);
   } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
 }
 
@@ -146,7 +153,7 @@ async function overview(t) {
       ${card("สหกรณ์เข้าระบบแล้ว", `${num(s.coops.joined)} / ${num(s.coops.official)}`, "จากทะเบียนสหกรณ์ทางการ (ยังดำเนินกิจการ)")}
       ${card("คำสั่งซื้อส่งมอบแล้ว (30 วัน)", num(s.marketplace.orders_30d), `มูลค่า ${money(s.marketplace.value_30d)} บาท · ทั้งหมด ${num(s.marketplace.orders)} รายการ`)}
       ${card("สมัครผ่านลิงก์ของท่าน", num(d.referrals.total), `เกษตรกร ${num(d.referrals.farmers)} · องค์กร ${num(d.referrals.organizations)} · 30 วัน ${num(d.referrals.new_30d)}`)}
-      ${card("หน้าเว็บจังหวัด", `<span class="badge ${pg[1]}">${pg[0]}</span>`, `<a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">เปิดหน้าเว็บ</a>${t.subdomain_url ? ` · <a href="${esc(t.subdomain_url)}" target="_blank" rel="noopener">${esc(t.subdomain_url.replace("https://", ""))}</a>` : ""}`)}
+      ${card("หน้าเว็บจังหวัด", `<span class="badge ${pg[1]}">${pg[0]}</span>`, `<a href="${provinceUrl(t)}" target="_blank" rel="noopener">เปิดหน้าเว็บ</a>${!t.shared && t.subdomain_url ? ` · <a href="${esc(t.subdomain_url)}" target="_blank" rel="noopener">${esc(t.subdomain_url.replace("https://", ""))}</a>` : ""}`)}
     </div>
     <div class="section-title" style="font-size:16px;">องค์กรแยกตามประเภท</div>
     <div class="panel"><table class="ag-tbl"><thead><tr><th>ประเภท</th><th style="text-align:right;">ทั้งหมด</th><th style="text-align:right;">ผ่าน KYB</th><th style="text-align:right;">ใหม่ 30 วัน</th></tr></thead>
@@ -260,19 +267,33 @@ async function page(t) {
   const p = d.page;
   const v = p.draft || {};
   const st = PAGE_ST[p.status] || PAGE_ST.draft;
-  const ed = can("page") && !d.editor; // จังหวัดหลาย CEO: CEO รายแรกเป็นผู้แก้
+  const ed = can("page") && !d.editor;
+  if (d.province && d.province.province_code !== t.province_code) return;
+  const owner = {province:t.province_code || province, site_code:d.site_code};
+  const join = d.invite_code ? SITE+"signup.html?p="+encodeURIComponent(t.slug)+"&ref="+encodeURIComponent(d.invite_code) : "";
   const input = (k, area) => (area ? `<textarea data-pf="${k}" maxlength="${d.fields[k]}" rows="5">${esc(v[k] || "")}</textarea>` : `<input data-pf="${k}" maxlength="${d.fields[k]}" value="${esc(v[k] || "")}">`);
   const newsRow = (n) => `<div class="form-grid" data-news style="border-top:1px solid #eef0ee; padding-top:8px;">
-      <div class="field"><label>วันที่</label><input type="date" data-n="date" value="${esc(n.date || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))}"></div>
+      <div class="field"><label>หมวดเนื้อหา</label><select aria-label="หมวดเนื้อหา" data-n="kind">${Object.entries(ProvincialSite.categories).map(([k,title])=>`<option value="${k}" ${k===n.kind?"selected":""}>${title}</option>`).join("")}</select></div>
+      <div class="field"><label>แสดงถึงวันที่ (จำเป็นสำหรับขายด่วน)</label><input aria-label="แสดงถึงวันที่" type="date" data-n="until" value="${esc(n.until||"")}"></div>
+      <div class="field"><label>วันที่ลงรายการ / วันจัดกิจกรรม</label><input type="date" data-n="date" value="${esc(n.date || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))}"></div>
       <div class="field"><label>หัวข้อ</label><input data-n="title" maxlength="120" value="${esc(n.title || "")}"></div>
-      <div class="field full"><label>รายละเอียด (ไม่บังคับ)</label><input data-n="body" maxlength="1000" value="${esc(n.body || "")}"></div>
+      <div class="field full"><label>รายละเอียด เช่น ราคา จำนวน จุดรับ หรือเส้นทางและรอบรถ</label><textarea rows="3" data-n="body" maxlength="1000">${esc(n.body || "")}</textarea></div>
       <div class="field"><label>ลิงก์ (https://… ไม่บังคับ)</label><input data-n="url" maxlength="300" value="${esc(n.url || "")}"></div>
-      ${ed ? '<div class="field" style="align-self:end;"><button type="button" class="btn btn-ghost btn-sm" data-news-del>ลบข่าวนี้</button></div>' : ""}</div>`;
+      ${ed ? '<div class="field" style="align-self:end;"><button type="button" class="btn btn-ghost btn-sm" data-news-del>ลบรายการนี้</button></div>' : ""}</div>`;
   content.innerHTML = `
     <div class="detail-line">สถานะ: <span class="badge ${st[1]}">${st[0]}</span>${p.published_at ? ` · เผยแพร่ล่าสุด ${day(p.published_at)}` : ""}
-      · <a href="${provinceUrl(t.slug)}" target="_blank" rel="noopener">ดูหน้าเว็บจังหวัด</a></div>
+      · <a href="${provinceUrl(t)}" target="_blank" rel="noopener">ดูหน้าเว็บจังหวัด</a></div>
     ${p.status === "rejected" && p.review_note ? `<div class="detail-line" style="color:#b42318;">ส่วนกลางตีกลับ: ${esc(p.review_note)}</div>` : ""}
-    ${d.editor ? `<div class="panel">จังหวัดนี้มี CEO หลายรายและใช้หน้าเว็บร่วมกัน ${esc(d.editor)} เป็นผู้แก้ ท่านดูได้อย่างเดียว</div>` : ""}
+    ${d.site_code ? `<div class="panel"><b>${esc(me.org.org_name)} · ${esc(d.site_code)}</b>
+      <div class="ag-link">${esc(provinceUrl(t))}</div>
+      <div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="copySite">คัดลอกลิงก์เว็บไซต์</button>
+      ${join ? '<button type="button" class="btn btn-ghost btn-sm" id="showJoin">ลิงก์และ QR สมัครสมาชิก</button>' : ""}</div>
+      <div id="siteJoin"></div></div>` : ""}
+    <div class="panel"><strong>โลโก้องค์กร</strong>
+      <div id="logoBox" class="muted">${v.logo_file_id?"กำลังโหลด…":"ยังไม่มีโลโก้"}</div>
+      ${ed ? `<div class="action-row"><input type="file" id="logoFile" accept="image/jpeg,image/png,image/webp">
+      <button type="button" class="btn btn-ghost btn-sm" id="logoUp">อัปโหลดโลโก้</button>
+      ${v.logo_file_id?'<button type="button" class="btn btn-ghost btn-sm" id="logoDel">เอาโลโก้ออก</button>':""}</div>` : ""}</div>
     <div class="detail-line muted">แก้แล้วกด "บันทึกร่าง" แล้ว "ส่งตรวจ" — ส่วนกลางอนุมัติก่อนเผยแพร่ หน้าเว็บแสดงฉบับที่อนุมัติล่าสุดจนกว่าฉบับใหม่จะผ่าน</div>
     <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ภาพปก</div>
       <div id="coverBox" class="muted">${v.cover_file_id ? "กำลังโหลดภาพ…" : "ยังไม่มีภาพปก"}</div>
@@ -293,14 +314,29 @@ async function page(t) {
         <span class="ag-link">${esc(`${SITE}account-province.html`)}</span> · ถ้าองค์กรถอนความยินยอม ชื่อจะหายจากหน้าเว็บทันที</div>
       <div style="columns:2 260px; margin-top:6px;">${(d.consenting || []).map((o) => `<label style="display:block; break-inside:avoid; padding:3px 0;"><input type="checkbox" data-feat="${o.org_id}" ${(v.featured || []).includes(o.org_id) ? "checked" : ""} style="width:auto;">
         ${esc(o.org_name)} <span class="muted" style="font-size:12px;">${esc(o.org_type_th)}${o.tagline ? ` · ${esc(o.tagline)}` : ""}</span></label>`).join("") || '<span class="muted">ยังไม่มีองค์กรที่ยินยอม</span>'}</div></div>
-    <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">ข่าวและกิจกรรม (สูงสุด 10 รายการ · เรียงใหม่ → เก่า)</div>
-      <div id="newsList">${(v.news || []).map(newsRow).join("") || '<div class="muted" id="newsEmpty">ยังไม่มีข่าว</div>'}</div>
-      ${ed ? '<button type="button" class="btn btn-ghost btn-sm" id="newsAdd" style="margin-top:8px;">+ เพิ่มข่าว</button>' : ""}</div>
-    ${ed ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
+    <div class="panel"><div class="section-title" style="font-size:15px; margin-top:0;">เนื้อหาบนเว็บไซต์จังหวัด (รวมสูงสุด 10 รายการ)</div>
+      <p class="muted">เพิ่มข่าวสาร สินค้าเด่น ประกาศขายด่วน บริการขนส่ง และกิจกรรม ระบุช่องทางติดต่อที่เผยแพร่ได้ รายการจะแสดงเมื่ออนุมัติและซ่อนหลังวันสิ้นสุดตามเวลาไทย กิจกรรมที่ไม่ระบุวันสิ้นสุดจะซ่อนหลังวันจัดงาน</p>
+      <div id="newsList">${(v.news || []).map(newsRow).join("") || '<div class="muted" id="newsEmpty">ยังไม่มีรายการ</div>'}</div>
+      ${ed ? '<button type="button" class="btn btn-ghost btn-sm" id="newsAdd" style="margin-top:8px;">+ เพิ่มรายการ</button>' : ""}</div>
+    ${ed ? `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" id="pcPreview">ดูตัวอย่างร่าง</button><button type="button" class="btn btn-ghost btn-sm" id="pgSave">บันทึกร่าง</button>
       <button type="button" class="btn btn-primary btn-sm" id="pgSubmit" ${p.status === "pending" ? "disabled" : ""}>ส่งตรวจ</button></div>` : '<div class="detail-line muted">แก้หน้าเว็บได้เฉพาะเจ้าของบัญชีและผู้จัดการ</div>'}`;
-  if (v.cover_file_id) {
-    authImg(`/agent/page/cover?province=${province}`).then((u) => {
-      document.getElementById("coverBox").innerHTML = u ? `<img src="${u}" alt="ภาพปก" style="max-width:100%; max-height:260px; border-radius:10px;">` : "โหลดภาพไม่สำเร็จ";
+  document.getElementById("copySite")?.addEventListener("click",async()=>{
+    try { await navigator.clipboard.writeText(provinceUrl(t)); toast("คัดลอกแล้ว"); }
+    catch { toast("เลือกและคัดลอกลิงก์ด้านบนได้เลย"); }
+  });
+  document.getElementById("showJoin")?.addEventListener("click",async()=>{
+    const box=document.getElementById("siteJoin");
+    box.innerHTML=`<a class="ag-link" href="${esc(join)}" target="_blank" rel="noopener">${esc(join)}</a>`;
+    try {
+      const r=await AgroLinkAgentAPI.post("/agent/qr",{text:join});
+      box.insertAdjacentHTML("beforeend",`<div class="ag-qr">${r.svg}</div>`);
+    } catch(err){toast(errText(err),true);}
+  });
+  for(const asset of ["logo","cover"]) {
+    if(!v[asset+"_file_id"]) continue;
+    const box=document.getElementById(asset+"Box");
+    authImg(`/agent/page/cover?province=${owner.province}&asset=${asset}`).then(u=>{
+      box.innerHTML=u?`<img src="${u}" alt="${asset==='logo'?'โลโก้':'ภาพปก'}" style="max-width:100%; max-height:260px; border-radius:10px;">`:"โหลดภาพไม่สำเร็จ";
     });
   }
   if (!ed) { content.querySelectorAll("[data-pf], [data-n], [data-feat]").forEach((i) => { i.disabled = true; }); return; }
@@ -313,33 +349,53 @@ async function page(t) {
   content.querySelectorAll("[data-feat]").forEach((i) => i.addEventListener("change", () => {
     if (content.querySelectorAll("[data-feat]:checked").length > (d.featured_max || 12)) { i.checked = false; toast(`เลือกได้ไม่เกิน ${d.featured_max || 12} ราย`, true); }
   }));
-  const newsErr = (err) => { const b = (err && err.body) || {}; if (b.field === "featured") return "มีองค์กรที่ถอนความยินยอมแล้ว — โหลดหน้าใหม่แล้วเลือกอีกครั้ง"; return b.field === "news" ? `ตรวจข่าวรายการที่ ${(b.index || 0) + 1} (${{ date: "วันที่", title: "หัวข้อ 2–120 ตัวอักษร", body: "รายละเอียด", url: "ลิงก์ต้องขึ้นต้นด้วย https://" }[b.part] || "สูงสุด 10 รายการ"})` : errText(err); };
+  const newsErr = (err) => { const b = (err && err.body) || {}; if (b.field === "featured") return "มีองค์กรที่ถอนความยินยอมแล้ว — โหลดหน้าใหม่แล้วเลือกอีกครั้ง"; return b.field === "news" ? `ตรวจรายการที่ ${(b.index || 0) + 1} (${{ kind: "หมวดเนื้อหา", until: "ระบุวันสิ้นสุดไม่ก่อนวันที่ลงรายการ", date: "วันที่", title: "หัวข้อ 2–120 ตัวอักษร", body: "รายละเอียด", url: "ลิงก์ต้องขึ้นต้นด้วย https://" }[b.part] || "สูงสุด 10 รายการ"})` : errText(err); };
   document.getElementById("newsAdd").addEventListener("click", () => {
-    if (content.querySelectorAll("[data-news]").length >= 10) { toast("ข่าวได้สูงสุด 10 รายการ", true); return; }
+    if (content.querySelectorAll("[data-news]").length >= 10) { toast("เพิ่มได้รวมสูงสุด 10 รายการ", true); return; }
     const e = document.getElementById("newsEmpty"); if (e) e.remove();
     document.getElementById("newsList").insertAdjacentHTML("afterbegin", newsRow({}));
   });
   document.getElementById("newsList").addEventListener("click", (e) => { const b = e.target.closest("[data-news-del]"); if (b) b.closest("[data-news]").remove(); });
-  document.getElementById("coverUp").addEventListener("click", async () => {
-    const f = document.getElementById("coverFile").files[0];
+  for (const asset of ["cover","logo"]) {
+  document.getElementById(asset+"Up").addEventListener("click", async () => {
+    const f = document.getElementById(asset+"File").files[0];
     if (!f) { toast("เลือกไฟล์ภาพก่อน", true); return; }
     if (f.size > 3 * 1024 * 1024) { toast("ภาพใหญ่เกิน 3 MB", true); return; }
     try {
-      await AgroLinkAgentAPI.put("/agent/page", { province, ...read() });
-      await AgroLinkAgentAPI.post("/agent/page/cover", { province, content_type: f.type, filename: f.name, file_base64: await fileB64(f) });
-      toast("อัปโหลดภาพปกแล้ว (ร่าง)"); render();
+      await AgroLinkAgentAPI.put("/agent/page", { ...owner, ...read() });
+      await AgroLinkAgentAPI.post("/agent/page/cover", { ...owner, asset, content_type: f.type, filename: f.name, file_base64: await fileB64(f) });
+      toast("อัปโหลดภาพแล้ว (ร่าง)"); render();
     } catch (err) { toast(newsErr(err), true); }
   });
-  if (document.getElementById("coverDel")) document.getElementById("coverDel").addEventListener("click", async () => {
-    try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read(), remove_cover: true }); toast("เอาภาพปกออกจากร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
+  if (document.getElementById(asset+"Del")) document.getElementById(asset+"Del").addEventListener("click", async () => {
+    try { await AgroLinkAgentAPI.put("/agent/page", { ...owner, ...read(), ["remove_"+asset]: true }); toast("เอาภาพออกจากร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
   });
+  }
+  document.getElementById("pcPreview").onclick = () => {
+    const draft = read();
+    const dialog = document.createElement("dialog");
+    dialog.className = "pc-preview";
+    dialog.innerHTML = '<button class="btn btn-primary" type="button">ปิดตัวอย่างร่าง</button><div></div>';
+    dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    ProvincialSite.mount(dialog.querySelector("div"), {
+      province:{slug:t.slug,name_th:t.province_name_th,region_th:t.region_th},
+      site_code:d.site_code, invite_code:d.invite_code,
+      agent:{org_name:me.org.org_name,scope:t.scope_label},
+      logo:document.querySelector("#logoBox img")?.src,
+      page:draft, cover:document.querySelector("#coverBox img")?.src,
+      featured:(d.consenting||[]).filter(o=>draft.featured.includes(o.org_id))
+    }, "", true);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  };
   document.getElementById("pgSave").addEventListener("click", async () => {
-    try { await AgroLinkAgentAPI.put("/agent/page", { province, ...read() }); toast("บันทึกร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
+    try { await AgroLinkAgentAPI.put("/agent/page", { ...owner, ...read() }); toast("บันทึกร่างแล้ว"); render(); } catch (err) { toast(newsErr(err), true); }
   });
   document.getElementById("pgSubmit").addEventListener("click", async () => {
     try {
-      await AgroLinkAgentAPI.put("/agent/page", { province, ...read() });
-      await AgroLinkAgentAPI.post("/agent/page/submit", { province });
+      await AgroLinkAgentAPI.put("/agent/page", { ...owner, ...read() });
+      await AgroLinkAgentAPI.post("/agent/page/submit", owner);
       toast("ส่งตรวจแล้ว — ส่วนกลางจะอนุมัติก่อนเผยแพร่"); render();
     } catch (err) { toast(newsErr(err), true); }
   });
@@ -564,6 +620,7 @@ function groupTable(groups) {
 let revDetail = null;
 async function revenue() {
   const d = await AgroLinkAgentAPI.get("/agent/revenue");
+  const urgent=await AgroLinkAgentAPI.get("/agent/urgent-sales").catch(()=>null);
   const card = (label, value, sub) => `<div class="stat-card"><div class="label">${esc(label)}</div><div class="value" style="font-size:20px;">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
   let detail = "";
   if (revDetail) {
@@ -583,6 +640,7 @@ async function revenue() {
   }
   content.innerHTML = `
     <div class="summary-grid">
+      ${urgent?card("ขายด่วน · ส่วนแบ่งสะสมแยกจากใบแจ้งยอด",baht(urgent.seller+urgent.buyer),`ผู้ขาย ${baht(urgent.seller)} · ผู้ซื้อ ${baht(urgent.buyer)}`):""}
       ${card(`ประมาณการเดือนนี้ (${periodTh(d.preview.period)})`, baht(d.preview.share_total), "ยอดที่ยังไม่เข้าใบแจ้งยอด · อาจเปลี่ยนจนกว่าส่วนกลางจะอนุมัติ")}
       ${card("อนุมัติแล้ว รอโอน", baht(d.totals.approved_unpaid))}
       ${card("โอนแล้วทั้งหมด", baht(d.totals.paid))}

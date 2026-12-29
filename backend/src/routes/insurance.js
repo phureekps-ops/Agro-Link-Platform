@@ -394,4 +394,18 @@ router.post('/fees/:id/report', route((req) => db(req, async (c) => {
   return { status: 'reported' };
 })));
 
+// Attestation of existing cargo cover, scoped to the insurer selected by the shipper.
+router.get('/cargo-trips', route(req => db(req, async c => {
+  const org = await IN.insurer(c,req);
+  return (await c.query(`SELECT job_id,job_no,cargo_desc,origin_province,dest_province,weight_tons,
+    to_char(pickup_date,'YYYY-MM-DD') AS day,pickup_time_from,pickup_time_to,duration_min,status,
+    quote->'insuredReturn' AS cover FROM procurement.transport_job
+    WHERE quote->'insuredReturn'->>'insurer'=$1 AND status <> 'cancelled'
+    ORDER BY ((quote->'insuredReturn'->>'status')='pending') DESC,updated_at DESC LIMIT 200`,[org.org_id])).rows;
+})));
+router.post('/cargo-trips/:id', route(req => db(req, c => require('../lib/logisticsCommon').txn(c,async () => {
+  const org = await IN.insurer(c,req);
+  return require('../lib/insuredReturn').review(c,org.org_id,idOf(req,'job'),req.body||{});
+}))));
+
 module.exports = router;

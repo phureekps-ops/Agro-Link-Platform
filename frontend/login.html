@@ -83,16 +83,18 @@
     </div>
 
     <div class="divider">ยังไม่มีบัญชี?</div>
+    <a href="signup.html?consumer=1" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครสมาชิกทั่วไป</a>
     <a href="register.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครสมาชิกเกษตรกร</a>
     <a href="register-provider.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">สมัครเป็นผู้ให้บริการ</a>
 
     <div class="divider">ผู้ดูแลระบบ AgroLink</div>
     <a href="admin/index.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">⚙️ เข้าสู่ระบบผู้ดูแลระบบ</a>
 
-    <a href="login.html?all=1" class="manual-link" id="showAll">เลือกพอร์ทัลเอง (สำหรับทีมงานและผู้ทดสอบ)</a>
+    <a href="login.html?all=1" class="manual-link" id="showAll">เลือกพอร์ทัลทั้งหมด</a>
     <div id="allPortals">
-    <div class="portal-section-label">เกษตรกร</div>
+    <div class="portal-section-label">สมาชิกทั่วไปและเกษตรกร</div>
     <div class="portal-grid">
+      <a href="consumer.html" class="portal-card featured"><span class="icon">🛵</span><span><span class="label">สมาชิกทั่วไป</span><span class="desc">ซื้อสินค้าปลีก เรียกรถยนต์หรือมอเตอร์ไซค์รับ–ส่งของ</span></span></a>
       <a href="farmer-login.html" class="portal-card featured">
         <span class="icon">🌾</span>
         <span>
@@ -106,7 +108,7 @@
     <div class="portal-grid">
       <a href="buyer/index.html" class="portal-card">
         <span class="icon">📦</span>
-        <span><span class="label">ผู้รับซื้อผลผลิตการเกษตร</span><span class="desc">รับซื้อผลผลิต ประกาศราคา ประมูล</span></span>
+        <span><span class="label">ผู้รับซื้อพืชผลและผู้ส่งออก</span><span class="desc">รับซื้อผลผลิต ประกาศราคา ประมูล</span></span>
       </a>
       <a href="coop/index.html" class="portal-card">
         <span class="icon">🤝</span>
@@ -116,6 +118,7 @@
         <span class="icon">🐄</span>
         <span><span class="label">สหกรณ์โคนม</span><span class="desc">รับน้ำนม คุณภาพและราคา ฝูงโค ส่งโรงงาน รอบจ่ายสมาชิก (ใช้บัญชีสหกรณ์)</span></span>
       </a>
+      <a href="savingscoop/index.html" class="portal-card"><span class="icon">🏦</span><span><span class="label">สหกรณ์ออมทรัพย์และเครดิตยูเนี่ยน</span><span class="desc">จัดการสมาชิกและสินเชื่อสหกรณ์</span></span></a>
       <a href="lender/index.html" class="portal-card">
         <span class="icon">🏦</span>
         <span><span class="label">ผู้ปล่อยกู้</span><span class="desc">พิจารณาและติดตามสินเชื่อ</span></span>
@@ -128,9 +131,13 @@
         <span class="icon">🚜</span>
         <span><span class="label">เครื่องจักรกล</span><span class="desc">รถไถ โดรน/ฉีดพ่นสารเคมี รถเกี่ยวข้าว และรถบรรทุก</span></span>
       </a>
+      <a href="ricetrade/feed-mill.html" class="portal-card"><span class="icon">🌽</span><span><span class="label">โรงงานอาหารสัตว์</span><span class="desc">วางแผนวัตถุดิบ เปิดรับซื้อ เปรียบเทียบข้อเสนอ และนัดรถลงสินค้า</span></span></a>
+      <a href="ricetrade/starch-mill.html" class="portal-card"><span class="icon">🌿</span><span><span class="label">โรงงานแป้งมัน</span><span class="desc">รับซื้อมันสำปะหลังสด ขายแป้งมันและกากมัน</span></span></a>
+      <a href="ricetrade/produce-plant.html" class="portal-card"><span class="icon">🍍</span><span><span class="label">โรงงานแปรรูปผักผลไม้</span><span class="desc">รับซื้อผักและผลไม้สด ขายสินค้ากระป๋อง แช่แข็ง หมักดอง และอบแห้ง</span></span></a>
+      <a href="ricetrade/mill.html" class="portal-card"><span class="icon">🏭</span><span><span class="label">โรงสีข้าว</span><span class="desc">รับซื้อข้าวเปลือก ตรวจคุณภาพ จัดการสต๊อก และขายข้าวสาร ปลายข้าวและรำ</span></span></a>
       <a href="ricetrade/index.html" class="portal-card">
         <span class="icon">🌾</span>
-        <span><span class="label">ระบบรวบรวมข้าว</span><span class="desc">ผู้ซื้อส่งออก/ในประเทศเปิดความต้องการ · โรงสี สหกรณ์ ผู้รวบรวมเสนอขายจากสต็อก · จัดสรรหลายแหล่ง · ติดตามส่งมอบ</span></span>
+        <span><span class="label">ผู้ส่งออกข้าวและพืชไร่</span><span class="desc">เปิดรับซื้อข้าวและพืชไร่ เปรียบเทียบข้อเสนอจากหลายแหล่ง และติดตามการส่งมอบ</span></span>
       </a>
       <a href="logistics/index.html" class="portal-card">
         <span class="icon">🚚</span>
@@ -182,6 +189,17 @@
       </a>
     </div>
 
+    <div class="portal-section-label">ร้านค้าและบริการตรวจสินค้า</div>
+    <div class="portal-grid">
+      <a href="inputsupplier/merchant.html" class="portal-card"><span class="icon">🏪</span><span><span class="label">ร้านค้าปลีก</span><span class="desc">ซื้อสินค้าเข้าร้าน ขายปลีก และดูยอดขาย</span></span></a>
+      <a href="inputsupplier/market.html#stalls" class="portal-card"><span class="icon">🏬</span><span><span class="label">แผงค้าส่ง</span><span class="desc">จัดการแผงค้า สินค้า และคำสั่งขาย</span></span></a>
+      <a href="inspection.html#jobs" class="portal-card"><span class="icon">🔎</span><span><span class="label">ผู้ตรวจสอบคุณภาพสินค้า</span><span class="desc">ดูงานตรวจสินค้า ส่งรายงาน และดูรีวิว</span></span></a>
+    </div>
+    <div class="portal-section-label">เครือข่ายจังหวัด</div>
+    <div class="portal-grid">
+      <a href="agent/index.html" class="portal-card"><span class="icon">🌐</span><span><span class="label">CEO จังหวัด</span><span class="desc">บริหารเครือข่ายและติดตามธุรกรรมในจังหวัด</span></span></a>
+      <a href="advisor.html" class="portal-card"><span class="icon">💼</span><span><span class="label">ที่ปรึกษา CEO จังหวัด</span><span class="desc">ตอบรับคำเชิญ ดูลิงก์แนะนำและรายได้</span></span></a>
+    </div>
     <div class="portal-section-label">หน่วยงาน</div>
     <div class="portal-grid">
       <a href="gov/index.html" class="portal-card">
@@ -255,7 +273,45 @@
         location.replace('/nextgen77/academy/');
         return;
       }
+      if (new URLSearchParams(location.search).get('next') === 'exporter') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรผู้ซื้อ'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        const incoming = new URLSearchParams(location.search);
+        const resume = new URLSearchParams({resume:'1'});
+        for (const key of ['product','task']) if(incoming.has(key)) resume.set(key,incoming.get(key));
+        location.replace('/ricetrade/index.html?' + resume);
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'feed-mill') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานอาหารสัตว์'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/feed-mill.html');
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'starch-mill') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานแป้งมัน'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/starch-mill.html');
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'produce-plant') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงงานแปรรูปผักผลไม้'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/produce-plant.html');
+        return;
+      }
+      if (new URLSearchParams(location.search).get('next') === 'mill') {
+        if (mine.subject_type !== 'organization') { showError('กรุณาใช้บัญชีองค์กรของโรงสี'); return; }
+        localStorage.setItem('agrolink_ricetrade_session', JSON.stringify(session));
+        location.replace('/ricetrade/mill.html');
+        return;
+      }
       ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(session)); });
+      if(new URLSearchParams(location.search).get('next')==='consumer'){
+        const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session');
+        if(target){location.replace('/consumer.html?as='+target.storage_key.split('_')[1]);return;}
+      }
+      if (new URLSearchParams(location.search).get('next') === 'inspection' && ready.length && ['member','farmer','organization'].includes(mine.subject_type)) { location.replace('/inspection.html#jobs'); return; }
       if (new URLSearchParams(location.search).get('next') === 'advisor' && ready.length) { location.replace('/advisor.html'); return; } // กลับไปตอบรับคำเชิญที่ปรึกษา
       if (new URLSearchParams(location.search).get('next') === 'training' && ready.length) { location.replace('/training.html'); return; } // กลับไปลงทะเบียน/เช็กชื่ออบรมต่อ
       // ประเภทองค์กรที่ยังไม่มีพอร์ทัลเฉพาะ (เช่น บริษัทประกันภัย) — เก็บ session ให้หน้า "จังหวัดของบัญชี" ใช้ได้

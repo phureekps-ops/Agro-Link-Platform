@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgroLink Consumer Portal | สมาชิกทั่วไป</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+body.mp{margin:0;background:#f5f7f3;color:#17392d;font:16px/1.6 "Noto Sans Thai",Tahoma,sans-serif}
+.mp *{box-sizing:border-box}
+.mp [hidden]{display:none!important}
+.mp header{background:white;border-bottom:1px solid #dfe6de}
+.mp .bar,.mp main{width:min(1120px,92%);margin:auto}
+.mp .bar,.mp .line{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.mp .bar{padding:17px 0}
+.mp .brandlink{color:#155438;letter-spacing:-.6px;font-size:23px;font-weight:800}
+.mp .brandlink small{font-weight:500;color:#58736a;letter-spacing:0;font-size:14px}
+.mp a{text-decoration:none;color:#176044}
+.mp main{padding:26px 0 70px}
+.mp .overview{background:linear-gradient(115deg,#103c2a,#15634b);color:#fff;padding:26px;border-radius:20px}
+.mp .overview h1{color:inherit;font-size:clamp(22px,3vw,30px);margin:4px 0;overflow-wrap:anywhere}
+.mp .overview small{color:#d2e9dc}
+.mp .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 12px}
+.mp .metric{background:#ffffff12;border:1px solid #ffffff33;border-radius:13px;padding:15px;overflow-wrap:anywhere}
+.mp .metric b{display:block;font-size:clamp(21px,2.3vw,28px);color:white;line-height:1.5}
+.mp .metric:last-child b{color:#ffdf80}
+.mp .action,.mp input,.mp select{font:inherit;min-height:42px;width:auto;max-width:100%;border:1px solid #cddbd3;border-radius:9px;padding:7px 12px;background:#fff;color:#174532;margin:0}
+.mp .action{cursor:pointer;font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+.mp .primary{background:#156045;color:white;border-color:#156045}
+.mp .gold{background:#ffdd76;color:#214027;border:none}
+.mp .actions{display:flex;gap:10px;flex-wrap:wrap}
+.mp .menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mp .tile,.mp .block{background:white;border:1px solid #dfe7df;border-radius:15px;padding:18px}
+.mp .tile{display:flex;align-items:center;gap:13px;transition:border-color .18s}
+.mp .tile:hover,.mp .action:hover{border-color:#3b8968;box-shadow:0 3px 14px #15362310}
+.mp .tile span{flex:1}
+.mp .tile small,.mp .muted{display:block;color:#566c61;font-size:14px}
+.mp .tile svg{background:#e8f5ea;stroke:#136144;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;padding:10px;width:44px;height:44px;border-radius:12px}
+.mp .tile:nth-child(3n+2) svg{background:#fff4d9;stroke:#935b10}
+.mp h2{font-size:20px;margin:23px 0 11px}
+.mp .block{margin:14px 0}
+.mp #costForm,.mp #compareForm{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:12px}
+.mp #compareForm label{flex:1 1 140px}
+.mp form label input,.mp form label select{width:100%;display:block}
+.mp details summary{cursor:pointer;font-weight:600}
+.mp #notice{color:#93381d}
+.mp #offers article{border-top:1px solid #dde8de;padding:16px 0}
+@media(max-width:850px){.mp .menu{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.mp .overview{padding:17px}.mp .metrics,.mp .menu{grid-template-columns:1fr}.mp .metric{padding:10px 14px}.mp .metric b{font-size:22px}.mp .bar{gap:6px}.mp .tile{padding:14px}.mp .brandlink small{display:block}.mp input{min-width:0}}
+</style>
+</head>
+<body class="mp">
+<header><div class="bar"><a class="brandlink" href="consumer.html">AgroLink <small>Consumer Portal</small></a><div class="actions"><a class="action" href="member-portals.html">ทุกพอร์ทัล</a><a id="switch" class="action" hidden></a><button id="exit" class="action" hidden>ออกจากระบบ</button></div></div></header>
+<main>
+<section class="overview"><small>สมาชิกทั่วไป · ซื้อสินค้าและใช้บริการ</small>
+<h1 id="welcome">วันนี้ให้เราไปรับอะไรดี?</h1>
+<p>ให้มอเตอร์ไซค์หรือรถยนต์ไปรับของจากร้าน ตลาด หรือบ้าน แล้วส่งถึงผู้รับ</p>
+<small id="state" role="status"></small></section>
+<p id="notice" role="alert"></p>
+<div id="guest" class="actions" hidden><a class="action primary" href="signup.html?consumer=1">สมัครสมาชิกทั่วไป</a><a class="action" href="login.html?next=consumer">เข้าสู่ระบบ</a></div>
+<section id="delivery" hidden><a class="action" id="return">← กลับเมนู</a><h2>เรียกรถรับ–ส่งของ</h2>
+<p id="hint">ปักหมุดจุดรับและจุดส่ง ระบุชนิดและน้ำหนักของ ตรวจค่าจัดส่งและเลือกรถก่อนยืนยัน รอคนขับตอบรับจึงจะได้รถ</p><div id="transport"></div></section>
+<details class="block"><summary style="cursor:pointer;font-weight:700">ดูค่ารับ–ส่งของในจังหวัด</summary>
+<p>อัตรากลางสำหรับ 3 กม. แรก และราคาต่อกิโลเมตรถัดไป</p>
+<ul><li>มอเตอร์ไซค์ 35 บาท ต่อไป 7 บาท/กม. · สูงสุด 15 กก.</li><li>รถเก๋ง 70 บาท ต่อไป 10 บาท/กม. · สูงสุด 100 กก.</li><li>SUV / MPV 100 บาท ต่อไป 12 บาท/กม. · สูงสุด 200 กก.</li><li>ปิกอัพ 150 บาท ต่อไป 15 บาท/กม. · สูงสุด 1,000 กก.</li></ul>
+<p>รับของเวลา 22.00–05.00 น. เพิ่ม 20% ของค่าเริ่มต้นและระยะทาง รอฟรี 15 นาที จากนั้นมอเตอร์ไซค์ 15 บาท รถยนต์ 30 บาทต่อ 15 นาที จุดส่งเพิ่มคิดจุดละ 15 หรือ 30 บาทตามลำดับ ช่วยยก 50–100 บาท ค่าทางด่วนและที่จอดรถตามจริงเมื่ออนุมัติ</p>
+<small>ราคาและเวลาบริการขึ้นกับพื้นที่ ตรวจราคาตามเส้นทางก่อนยืนยัน ผู้ขนส่งเป็นผู้จ่ายค่าธรรมเนียม 10%</small></details>
+<div id="home"><h2>บริการสำหรับคุณ</h2><nav class="menu" id="menu"></nav>
+<section id="assistant" class="block" hidden>
+<div class="line"><h2>ผู้ช่วยจัดซื้อ · เปรียบเทียบ 3 ร้านราคาต่ำสุด</h2><a href="#menu">กลับเมนู</a></div>
+<p class="muted">ค้นหาตามชื่อสินค้า จำนวน หน่วย และจังหวัดที่ร้านให้บริการ เปรียบเทียบราคาสินค้าตามสิทธิ์ของคุณ ไม่รวมค่าจัดส่ง โปรดตรวจขนาดและเกรดก่อนสั่ง การรับเสียงและ AI แยกชื่อสินค้าขึ้นอยู่กับเบราว์เซอร์</p>
+<form id="compareForm"><label>ชื่อสินค้า<input id="term" required minlength="2" maxlength="80" placeholder="เช่น กุ้งขาว"></label>
+<label>จำนวน<input id="qty" type="number" min="0.001" step="0.001" value="1" required></label>
+<label>หน่วยตามร้าน<input id="unit" list="units" placeholder="เช่น กก." maxlength="30" required></label>
+<datalist id="units"><option>กก.</option><option>กิโลกรัม</option><option>ลัง</option><option>กล่อง</option><option>กระสอบ</option><option>ถุง</option><option>ชิ้น</option><option>ตัว</option><option>เครื่อง</option></datalist>
+<label>จังหวัด<select id="province"><option value="">ทุกจังหวัด</option></select></label><button class="action primary">เปรียบเทียบ</button></form>
+<div class="actions" style="margin:12px 0"><button id="voice" class="action" hidden>พูดชื่อสินค้า</button><button id="ai" class="action" hidden>AI ช่วยแยกชื่อสินค้า</button></div>
+<div id="offers" aria-live="polite"></div>
+</section>
+</div>
+<section class="block" id="history" hidden><h2>รายการของฉัน</h2><div id="links" class="actions"></div></section>
+</main><div id="toast" class="toast" role="status"></div>
+<script src="js/provinces.js"></script><script src="js/api.js"></script>
+<script src="js/consumer.js?v=feedback1"></script></body></html>

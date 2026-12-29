@@ -17,6 +17,8 @@ const RG = require('../lib/rig');
 const BD = require('../lib/border');
 const FN = require('../lib/finance');
 const LD = require('../lib/localDelivery');
+const IR = require('../lib/insuredReturn');
+const BH = require('../lib/backhaul');
 const NT = require('../lib/workNotify');
 
 /**
@@ -380,6 +382,9 @@ async function insertJob(c, me, p, source = null) {
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
   const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
+  const estimate = FP.transportFee({vehicle_class:vc,cargo_type:cargoType,returnTrip:Boolean(p.cover),
+    source_type:p.local?'local':'direct'}, q.freight_price);
+  if (estimate) Object.assign(q,{fee:estimate,fee_regular:null,provider_net:Math.round((q.freight_price-estimate.fee_amount)*100)/100});
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
     `SELECT 'TJ-' || to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYMMDD') || '-' || lpad(nextval('procurement.transport_job_seq')::text, 5, '0') AS no`,
@@ -397,7 +402,7 @@ async function insertJob(c, me, p, source = null) {
      RETURNING job_id, job_no, track_token`,
     [no, me.type, me.id, cargoType, cargoDesc, qty, unit, weight, tmin, tmax, vc, o.name, o.address, o.province, o.lat, o.lng, o.person,
       o.phone, d.name, d.address, d.province, d.lat, d.lng, d.person, d.phone, day, tf, tt, reqs || null, payer, method, mode, bidHours,
-      road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q }), q.freight_price, token,
+      road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q, ...(p.cover ? {insuredReturn:p.cover} : {}) }), q.freight_price, token,
       source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays, p.volume ?? null],
   )).rows[0];
   if (me.hook) await me.hook(c, { ...j, price: q.freight_price, estimate: road.source === 'estimate' });   // คู่ค้า API: เลขอ้างอิงและใบเสนอราคาในธุรกรรมเดียวกัน (ช่วง 10)
@@ -417,14 +422,52 @@ async function insertJob(c, me, p, source = null) {
   return { job_id: j.job_id, job_no: j.job_no, track_token: j.track_token, freight_price: q.freight_price, estimate: road.source === 'estimate' };
 }
 
+// Both parties serialize on the same sale until the transport job is committed.
+async function urgentSource(c, me, sale) {
+  if (sale === undefined) return null;
+  if (typeof sale !== 'string' || !UUID_RE.test(sale)) bad('urgent_sale_id');
+  const m = await require('../lib/nationalMember').memberOf(c, { type: me.type, id: me.id });
+  if (!m || m.status !== 'active' || m.demo) fail(403, 'urgent_not_party');
+  const a = (await c.query(`SELECT id FROM provincial.urgent_sale
+    WHERE id = $1 AND state = 'sold' AND (seller = $2 OR buyer = $2) FOR UPDATE`, [sale, m.member_id])).rows[0];
+  if (!a) fail(403, 'urgent_not_party');
+  const ref = `urgent:${a.id}`;
+  const existing = await c.query(`SELECT 1 FROM procurement.transport_job
+    WHERE source_type = 'direct' AND source_ref = $1 AND status <> 'cancelled' LIMIT 1`, [ref]);
+  if (existing.rowCount) fail(409, 'urgent_already_booked');
+  return { type: 'direct', ref };
+}
+
+router.get('/jobs/cargo-insurers', route(req => {
+  const me=requester(req);
+  return db(req,c=>IR.insurers(c,me.type==='organization'?me.id:null));
+}));
+router.post('/jobs/:id/cargo-incident',route(req=>db(req,c=>txn(c,async()=>{
+  const {j}=await myJob(c,req,req.params.id);
+  const cover=IR.read(j), kind=req.body?.kind;
+  if (!cover?.verified_at || !['picked_up','in_transit','delivered','completed'].includes(j.status) ||
+    !['damage','loss'].includes(kind) || cover.incident) fail(409,'invalid_incident');
+  cover.incident={kind,at:new Date().toISOString()};
+  await IR.save(c,j,cover);
+  return {ok:true};
+}))));
+
 router.post('/jobs', route(async (req) => {
   const me = requester(req);
-  if (!(req.body && req.body.rig)) { const p = parseJob(req.body || {}); return db(req, (c) => txn(c, async () => insertJob(c, me, { ...p, border: await BD.read(c, req.body.border) }))); }
+  const body = req.body || {};
   return db(req, (c) => txn(c, async () => {
-    const row = await readRig(c, me, req.body); let b = req.body;
+    const source = await urgentSource(c, me, body.urgent_sale_id);
+    if (body.pricing_mode === 'insured_return') {
+      const cover=await IR.declare(c,me,body);
+      const p=parseJob({...body,pricing_mode:'bidding'});
+      if (!(p.weight>0) || !p.tf || !p.tt || p.tf>=p.tt || FB.bkk(p.day,p.tt)<=new Date()) bad('pickup_time_to');
+      return insertJob(c,me,{...p,cover},source);
+    }
+    if (!body.rig) return insertJob(c, me, { ...parseJob(body), border: await BD.read(c, body.border) }, source);
+    const row = await readRig(c, me, body); let b = body;
     if (row.drop_hub_id) { const h = MS.hubPlace(await MS.hubFor(c, row.drop_hub_id, orgOf(me))); b = { ...b, destination: { ...h, receiver_name: h.contact_name, receiver_phone: h.contact_phone } }; }   // ปลดหัว: ปลายทางของเที่ยว = ลาน
     const border = await BD.read(c, b.border); noExportDrop(row, border);
-    return insertJob(c, me, coldOk({ ...parseJob(b), rig: { row, body: b.rig }, border }));
+    return insertJob(c, me, coldOk({ ...parseJob(b), rig: { row, body: b.rig }, border }), source);
   }));
 }, 201));
 /** เงื่อนไขชุดหัวลาก (ช่วง 7) */
@@ -461,6 +504,8 @@ async function mergeSet(c, req) {
   if (ids.length < 2 || ids.length > 20 || ids.some((x) => !UUID_RE.test(x))) bad('job_ids');
   const jobs = (await c.query(`SELECT j.*, to_char(j.pickup_date, 'YYYY-MM-DD') AS pickup_day, to_char(j.pickup_time_from, 'HH24:MI') AS time_from FROM procurement.transport_job j WHERE j.job_id = ANY($1::uuid[]) AND j.${me.col} = $2 ORDER BY j.job_id FOR UPDATE`, [ids, me.id])).rows;
   if (jobs.length !== ids.length) fail(404, 'job_not_found'); if (jobs.some(LD.isLocal)) fail(409, 'local_job');
+  if (jobs.some(IR.read)) fail(409,'insured_no_merge');
+  if (jobs.some((j) => j.source_type === 'direct' && str(j.source_ref).startsWith('urgent:'))) fail(409, 'urgent_no_merge');
   const taken = jobs.filter((j) => j.status !== 'open').map((j) => j.job_no); if (taken.length) fail(409, 'job_taken', { jobs: taken });
   if ((await c.query('SELECT 1 FROM logistics.work_stop WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'already_multi_stop');
   if ((await c.query('SELECT 1 FROM logistics.work_rig WHERE job_id = ANY($1::uuid[]) LIMIT 1', [ids])).rowCount) fail(409, 'rig_job_not_mergeable');
@@ -539,7 +584,7 @@ router.get('/jobs/mine', route(async (req) => {
     const merged = new Map((await c.query('SELECT j.job_id, m.job_no FROM procurement.transport_job j JOIN procurement.transport_job m ON m.job_id = j.merged_into WHERE j.job_id = ANY($1::uuid[])', [rows.map((j) => j.job_id)])).rows.map((r) => [r.job_id, r.job_no]));
     const EV = await eventsMany(c, rows.map((j) => j.job_id)); const AL = await alertsMany(c, rows.map((j) => j.job_id));
     for (const j of rows) {
-      const x = { ...full(j), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: EV.get(j.job_id) };
+      const x = { ...full(j), urgent: j.source_type === 'direct' && str(j.source_ref).startsWith('urgent:'), multi: V.get(j.job_id) || null, rig: R.get(j.job_id) || null, border: G.get(j.job_id) || null, merged_into_no: merged.get(j.job_id) || null, track_token: j.track_token, events: EV.get(j.job_id) };
       if (j.pricing_mode === 'bidding') {
         // eslint-disable-next-line no-await-in-loop
         x.bids = (await c.query(
@@ -547,6 +592,12 @@ router.get('/jobs/mine', route(async (req) => {
              FROM procurement.transport_job_bid b JOIN identity.organization o ON o.org_id = b.carrier_org_id
             WHERE b.job_id = $1 AND b.status <> 'withdrawn' ORDER BY b.price, b.is_regular DESC, b.created_at`, [j.job_id],   // ราคาเท่ากัน รถประจำอยู่ก่อน
         )).rows.map((r) => ({ ...r, price: n(r.price) }));
+      }
+      if (IR.read(j) && x.bids) {
+        x.bids=x.bids.flatMap(b=>{
+          const offer=b.status==='active' && IR.offer(b,j);
+          return offer ? [{...b,note:null,passing:IR.publicOffer(offer)}] : [];
+        }).slice(0,3);
       }
       x.accepting = isOpen(j);
       if (j.status === 'open') x.dispatch = await dispatchView(c, j.job_id); // eslint-disable-line no-await-in-loop
@@ -566,13 +617,14 @@ async function myJob(c, req, id) {
 }
 /** ล็อกค่าธรรมเนียม ณ ตอนได้งาน */
 async function award(c, j, carrierId, price, bidId, actor) {
+  if (IR.read(j) && !bidId) fail(409,'insured_bid_required');
   if (j.contract_id && !bidId && j.status === 'open' && !(await c.query('SELECT 1 FROM logistics.rate_contract WHERE contract_id = $1 AND carrier_org_id = $2', [j.contract_id, carrierId])).rowCount) fail(409, 'contract_carrier_only');
   // ล็อกอัตราของรถทั้งสองแบบ · ตอนกำหนดรถใช้แบบของคันที่วิ่งจริง (assignVehicle)
   const both = await FP.feeBoth(c, j, price, carrierId); const { fee } = both;
   await c.query(
     `UPDATE procurement.transport_job SET status = 'assigned', carrier_org_id = $2, agreed_price = $3, awarded_bid_id = $4, fee_rule_id = $5,
             fee_percent = $6, fee_amount = $7, fee_base_amount = $8, truck_tier = $9, fee_quotes = $10, assigned_at = now(), updated_at = now() WHERE job_id = $1`,
-    [j.job_id, carrierId, price, bidId, fee.rule_id, fee.fee_percent, fee.fee_amount, fee.fee_base, both.tier, JSON.stringify({ regular: both.regular, general: both.general })],
+    [j.job_id, carrierId, price, bidId, fee.rule_id, fee.fee_percent, fee.fee_amount, fee.fee_base, both.tier, JSON.stringify({ regular: both.regular, general: both.general, ...both.alternatives })],
   );
   await event(c, j.job_id, 'assigned', actor, `ค่าขนส่ง ${price} บาท`);
 }
@@ -586,7 +638,28 @@ router.post('/jobs/:id/award', route(async (req) => db(req, (c) => txn(c, async 
   const bid = (await c.query(`SELECT * FROM procurement.transport_job_bid WHERE bid_id = $1 AND job_id = $2 AND status = 'active'`, [bidId, j.job_id])).rows[0];
   if (!bid) fail(404, 'bid_not_found');
   if (!(await c.query('SELECT procurement.is_transport_provider($1) AS ok', [bid.carrier_org_id])).rows[0].ok) fail(409, 'carrier_not_eligible');
+  let passing;
+  if (IR.read(j)) {
+    const o=IR.offer(bid,j);
+    if (!o || Number(req.body.price)!==Number(bid.price) || req.body.offer_key!==o.key) fail(409,'offer_changed');
+    const delay=Math.max(0,Date.now()-o.start);
+    const plan={start:new Date(o.start+delay),end:new Date(o.end+delay)};
+    if (delay && +plan.start > o.latest) fail(409,'offer_changed');
+    await IR.check(c,j,plan.start,plan.end);
+    const v=await BH.vehicleOf(c,bid.carrier_org_id,o.vehicle);
+    if (v.status!=='active' || v.review_status==='suspended') fail(409,'vehicle_not_found');
+    passing={vehicle:v,plan};
+  }
   await award(c, j, bid.carrier_org_id, Number(bid.price), bid.bid_id, me.actor);
+  if (passing) {
+    try {
+      await assignVehicle(c,{j:{...j,status:'assigned',carrier_org_id:bid.carrier_org_id},me:bid.carrier_org_id,...passing,driver:null,body:{},actor:me.actor});
+    } catch (err) {
+      // A requester must never receive another fleet's booking details.
+      if (err.body || FB.isConflict(err)) fail(409,'offer_changed');
+      throw err;
+    }
+  }
   await c.query(`UPDATE procurement.transport_job_bid SET status = CASE WHEN bid_id = $2 THEN 'awarded' ELSE 'lost' END, updated_at = now()
                   WHERE job_id = $1 AND status = 'active'`, [j.job_id, bid.bid_id]);
   return { ok: true, status: 'assigned' };
@@ -652,7 +725,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
     `SELECT ${JOB_COLS}, (SELECT row_to_json(x) FROM (SELECT b.bid_id, b.price, b.note, b.status FROM procurement.transport_job_bid b
                            WHERE b.job_id = j.job_id AND b.carrier_org_id = $1) x) AS my_bid
        FROM ${JOB_FROM}
-      WHERE j.status = 'open' AND j.source_type <> 'local' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
+      WHERE j.status = 'open' AND NOT (j.quote ? 'insuredReturn') AND j.source_type <> 'local' AND j.pickup_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date
         AND NOT EXISTS (SELECT 1 FROM logistics.dispatch_run r WHERE r.job_id = j.job_id AND r.status = 'offering') -- ยังเสนอให้ผู้มีสิทธิ์ก่อน
         AND (j.contract_id IS NULL OR EXISTS (SELECT 1 FROM logistics.rate_contract k WHERE k.contract_id = j.contract_id AND k.carrier_org_id = $1)) -- ราคาตามสัญญา: เฉพาะคู่สัญญา
         AND procurement.is_demo_org(j.requester_org_id) = procurement.is_demo_org($1)
@@ -677,7 +750,7 @@ router.get('/carrier/jobs', route(async (req) => db(req, async (c) => {
       ...base(j), multi: MS.board(VO.get(j.job_id)), rig: RG.board(RO.get(j.job_id)), border: BD.board(GO.get(j.job_id)),
       requester_name: j.requester_org_name || firstName(j.requester_farmer_name),
       can_bid: mayBid, truck_tier: both.tier, fee_other: both.same ? null : both[both.tier === 'regular' ? 'general' : 'regular'],   // อัตราของรถอีกแบบ เมื่อต่างกัน
-      fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
+      fee_cage: both.alternatives?.cage || null, fee_estimate: fee, net_estimate: Math.round((Number(j.system_price) - fee.fee_amount) * 100) / 100,
       my_bid: j.my_bid ? { ...j.my_bid, price: n(j.my_bid.price) } : null, backup: j.backup || null,
     });
   }
@@ -718,7 +791,7 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
   await DP.tick(c);
   const rows = (await c.query(
     `SELECT ${JOB_COLS}, f.offer_id, f.tier, f.price AS offer_price, f.reason, f.status AS offer_status, f.offered_at, f.expires_at, f.responded_at, f.decline_reason, f.driver_id AS default_driver_id, f.reservation_id, bk.after_pickup AS bk_after, bk.handover AS bk_handover, bk.backup_id AS bk_id,
-            v.license_plate AS offer_plate, logistics.truck_tier(f.carrier_vehicle_id) AS offer_truck_tier, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
+            v.body_type AS offer_body, v.license_plate AS offer_plate, logistics.truck_tier(f.carrier_vehicle_id) AS offer_truck_tier, r.plan_start_at AS offer_start, r.plan_end_at AS offer_end
        FROM logistics.dispatch_offer f JOIN ${JOB_FROM.replace('procurement.transport_job j', 'procurement.transport_job j ON j.job_id = f.job_id')}
        JOIN logistics.carrier_vehicle v ON v.carrier_vehicle_id = f.carrier_vehicle_id JOIN logistics.dispatch_run r ON r.job_id = f.job_id
        LEFT JOIN logistics.backup_request bk ON bk.backup_id = f.backup_id
@@ -727,7 +800,7 @@ router.get('/carrier/offers', route(async (req) => db(req, async (c) => {
   const out = []; const V = await MS.view(c, [...new Set(rows.map((x) => x.job_id))]); const R = await RG.view(c, [...new Set(rows.map((x) => x.job_id))]); const G = await BD.view(c, [...new Set(rows.map((x) => x.job_id))]);
   for (const x of rows) {
     // eslint-disable-next-line no-await-in-loop
-    const fee = await FP.feeOfJob(c, x, Number(x.offer_price), me, x.offer_truck_tier);
+    const fee = await FP.feeOfJob(c, x, Number(x.offer_price), me, x.offer_truck_tier, x.offer_body);
     const b = base(x);
     out.push({
       offer_id: x.offer_id, tier: x.tier, tier_th: DP.TIER_TH[x.tier], reason: x.reason, status: x.offer_status, offered_at: x.offered_at, expires_at: x.expires_at, responded_at: x.responded_at, decline_reason: x.decline_reason,
@@ -793,7 +866,14 @@ router.put('/carrier/jobs/:id/bid', route(async (req) => db(req, (c) => txn(c, a
   await sameWorld(c, j, me);
   const price = Number(req.body && req.body.price);
   if (!(price > 0 && price <= 1e7)) bad('price');
-  const note = str(req.body && req.body.note);
+  let note = str(req.body && req.body.note);
+  if (IR.read(j)) {
+    if (!req.body.passing || me===j.requester_org_id || me===IR.read(j).insurer || price<0.01) fail(409,'insured_bid_required');
+    const trip=req.body.passing;
+    const match=await BH.verify(c,me,trip,j.job_id);
+    await IR.check(c,j,match.plan.start,match.plan.end);
+    note=IR.encode(match,trip,crypto.randomUUID());
+  }
   if (note.length > 300) bad('note');
   const right = (await DP.regulars(c, j.job_id, me))[0] || null;   // สิทธิ์รถประจำของพื้นที่นี้
   if (!right && inFirst(j)) fail(409, 'regular_first', { until: j.bid_regular_until });
@@ -842,6 +922,10 @@ router.post('/carrier/jobs/:id/assign', route(async (req) => db(req, (c) => FB.a
 
 /** กำหนดรถ (และคนขับ) ให้งาน + ล็อกเวลาในปฏิทิน · driver = null ได้เมื่อรับงานจากข้อเสนอ (กำหนดคนขับทีหลังก่อนรับสินค้า) */
 async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, actor }) {
+  if (IR.read(j)) {
+    if (j.carrier_vehicle_id && j.carrier_vehicle_id!==v.carrier_vehicle_id) fail(409,'insured_vehicle_locked');
+    await IR.check(c,j,plan.start,plan.end);
+  }
   const vid = v.carrier_vehicle_id; const did = d ? d.driver_id : null;
   const border = await BD.assertPermitted(c, j.job_id, { vehicle: v, driver: d, plan }); BD.assertCutoff(border, j, plan, (await FB.settings(c)).load_minutes);
   const rigged = await RG.beforeAssign(c, j, v, plan, body, { role: 'carrier', org: me, actor });
@@ -863,8 +947,11 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
   // ค่าบริหารตามรถที่วิ่งจริง: ใช้อัตราที่ล็อกไว้ตอนได้งาน · รับสินค้าแล้วไม่เปลี่ยน
   const fx = (await c.query(
     `UPDATE procurement.transport_job t SET truck_tier = z.tier, fee_rule_id = (z.q->>'rule_id')::uuid, fee_percent = (z.q->>'fee_percent')::numeric, fee_amount = (z.q->>'fee_amount')::numeric, fee_base_amount = (z.q->>'fee_base')::numeric
-       FROM (SELECT job_id, x.tier, fee_quotes->x.tier AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
-      WHERE t.job_id = z.job_id AND t.status = 'assigned' AND z.q IS NOT NULL AND t.truck_tier IS DISTINCT FROM z.tier RETURNING z.tier, z.was::float8 AS was, t.fee_percent::float8 AS now`, [j.job_id, vid],
+       FROM (SELECT job_id, x.tier, CASE WHEN $3::text='cage' AND fee_quotes ? 'cage' THEN fee_quotes->'cage'
+         ELSE fee_quotes->x.tier END AS q, fee_percent AS was FROM procurement.transport_job, (SELECT logistics.truck_tier($2) AS tier) x WHERE job_id = $1) z
+      WHERE t.job_id = z.job_id AND t.status = 'assigned' AND z.q IS NOT NULL AND (t.truck_tier IS DISTINCT FROM z.tier
+        OR (t.fee_quotes ? 'cage' AND t.fee_percent IS DISTINCT FROM (z.q->>'fee_percent')::numeric))
+        RETURNING z.tier, z.was::float8 AS was, t.fee_percent::float8 AS now`, [j.job_id, vid, v.body_type || null],
   )).rows[0];
   if (fx && fx.was !== fx.now) await c.query(`INSERT INTO logistics.dispatch_log (job_id, action, detail, actor) VALUES ($1, 'fee_by_truck', $2, 'system')`, [j.job_id, JSON.stringify({ plate: v.license_plate, truck_tier: fx.tier, from: fx.was, to: fx.now })]);
   await rigged();   // หาง/ตู้ จองในธุรกรรมเดียวกัน — ชิ้นใดชน ทั้งชุดไม่ถูกจอง
@@ -878,6 +965,11 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   const to = str(body && body.status);
   if (!STEP[to]) bad('status');
   if (j.status !== STEP[to]) fail(409, 'invalid_transition', { from: j.status, to });
+  if (IR.read(j) && ['picked_up','in_transit'].includes(to)) {
+    const now=new Date();
+    const end=new Date(Math.max(+new Date(j.plan_end_at),+now+Math.max(1,Number(j.duration_min))*60000));
+    await IR.check(c,j,now,end);
+  }
   if (!j.carrier_vehicle_id) fail(409, 'vehicle_not_assigned');
   if (!j.driver_id) fail(409, 'driver_not_assigned');
   const rig = await RG.rigOf(c, j.job_id); if (rig && rig.mode === 'drop' && to === 'delivered' && !custody) fail(409, 'custody_required');   // ลานยังไม่รับฝาก = งานยังไม่จบ

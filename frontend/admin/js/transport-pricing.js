@@ -124,7 +124,9 @@
     : '<span class="badge status-pending">ยังไม่ได้ตั้ง OSRM_URL — ใช้ระยะเส้นตรง × 1.3 (ค่าประมาณ)</span>'}
         · <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" id="tpHistory" ${history ? "checked" : ""}> แสดงประวัติ (แถวที่ปิดแล้ว)</label></div>
       <div class="section-title" style="font-size:16px;">💰 อัตราค่าธรรมเนียมขนส่ง (ผู้ขนส่งชำระให้ AgroLink)</div>
-      <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;">ใช้อัตราที่เฉพาะที่สุดก่อน: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป → ทุกงาน ·
+      <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 8px;"><strong>งานเรียกรถและส่งของใหม่ใช้อัตราตามบริการก่อนตารางนี้</strong><br>
+      รถคอกขนสินค้าเกษตร รถบรรทุกตั้งแต่ 6 ล้อ และเที่ยวกลับ 5% · กระบะทั่วไป 8% · เก๋ง SUV และมอเตอร์ไซค์ 10% ของค่าขนส่ง ไม่รวมเบี้ยประกันสินค้า<br>
+      สำหรับงานอื่นที่ใช้ตารางนี้ เลือกอัตราที่เฉพาะที่สุดก่อน: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป → ทุกงาน ·
         งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
       ${tbl(["ประเภทงาน", "ผู้ขนส่ง", "ใช้กับ", "อัตรา", "ขั้นต่ำ (บาท)", "สูงสุด (บาท)", "เริ่มใช้", "หมายเหตุ", ""], feeRows)}
       ${editing && editing.kind === "fee" ? feeForm(editing.row) : `<div class="action-row"><button type="button" class="btn btn-ghost btn-sm" data-add="fee">➕ เพิ่มอัตรา</button></div>`}
@@ -256,9 +258,14 @@
     q.distance_charge ? `<tr>${td(`ส่วนเกินต้นช่วง ${money(q.rule.price_per_km)}/กม.`)}${td(money(q.distance_charge))}</tr>` : "",
     ...q.surcharges.map((s) => `<tr>${td(`${escapeHtml(s.name_th)} × ${money(s.qty)}`)}${td(money(s.amount))}</tr>`),
     `<tr>${td("<strong>ค่าขนส่ง (ผู้ว่าจ้างจ่ายผู้ขนส่ง)</strong>")}${td(`<strong>${money(q.freight_price)}</strong>`)}</tr>`,
-    `<tr>${td(`ค่าธรรมเนียม AgroLink ${money(q.fee.fee_percent)}%${q.fee.min_fee !== null && q.fee.min_fee !== undefined ? ` (ขั้นต่ำ ${money(q.fee.min_fee)})` : ""}${q.fee.max_fee !== null && q.fee.max_fee !== undefined ? ` (สูงสุด ${money(q.fee.max_fee)})` : ""}`)}${td(money(q.fee.fee_amount))}</tr>`,
+    `<tr>${td(`ทดลองตามตารางเดิม ${money(q.fee.fee_percent)}%${q.fee.min_fee !== null && q.fee.min_fee !== undefined ? ` (ขั้นต่ำ ${money(q.fee.min_fee)})` : ""}${q.fee.max_fee !== null && q.fee.max_fee !== undefined ? ` (สูงสุด ${money(q.fee.max_fee)})` : ""}`)}${td(money(q.fee.fee_amount))}</tr>`,
     q.fee_regular ? `<tr>${td(`ถ้าเป็นรถประจำ ${money(q.fee_regular.fee_percent)}%`)}${td(money(q.fee_regular.fee_amount))}</tr>` : "",
-    `<tr>${td("ผู้ขนส่งได้รับสุทธิ")}${td(money(q.provider_net))}</tr>`,
+    `<tr>${td("สุทธิตามตารางเดิม")}${td(money(q.provider_net))}</tr>`,
+    ...(q.vehicle_class?.startsWith("pickup") ? [8,5] : [5]).map(rate=>{
+      const cents=Math.round(q.freight_price*100);
+      const fee=Math.round(cents*rate/100);
+      return `<tr>${td(rate===8?"เรียกรถกระบะทั่วไป 8%":"รถคอกเกษตร รถใหญ่ หรือเที่ยวกลับ 5%")}${td("ค่าธรรมเนียม "+money(fee/100)+" · สุทธิ "+money((cents-fee)/100))}</tr>`;
+    }),
   ].join(""))}`;
       } catch (err) { out.innerHTML = `<div class="empty-state">${escapeHtml(errText(err))}</div>`; }
     }

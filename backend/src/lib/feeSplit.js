@@ -35,7 +35,11 @@ async function missing(c, k, until = null) {
             party.buyer_type, party.buyer_id, party.seller_type, party.seller_id, b.territory_id AS buyer_territory_id, b.agent_org_id AS buyer_agent, b.province_code AS buyer_province, b.reason AS buyer_reason,
             s.territory_id AS seller_territory_id, s.agent_org_id AS seller_agent, s.province_code AS seller_province, s.reason AS seller_reason
        FROM src JOIN identity.organization o ON o.org_id = src.payer JOIN party ON party.charge_id = src.source_id
-       ${SP.policyLateral('$1', MONTH('src.at'))}
+       ${k==='transport_fee' ? `LEFT JOIN LATERAL (
+         SELECT x.* FROM provincial.share_policy x WHERE x.revenue_type=$1 AND
+          (CASE WHEN src.local_v7 THEN x.created_by='local-goods-v1'
+          ELSE x.active AND x.effective_from<=${MONTH('src.at')} END)
+         ORDER BY x.effective_from DESC LIMIT 1) pol ON true` : SP.policyLateral('$1', MONTH('src.at'))}
        CROSS JOIN LATERAL ${ceo('buyer')} b CROSS JOIN LATERAL ${ceo('seller')} s
       WHERE src.ok AND src.amount > 0 AND pol.mode = 'legs' AND ($2::text IS NULL OR src.at < ((($2 || '-01')::date + interval '1 month')::timestamp AT TIME ZONE 'Asia/Bangkok'))
         AND NOT EXISTS (SELECT 1 FROM provincial.fee_split x WHERE x.revenue_type = $1 AND x.source_id = src.source_id)
@@ -50,7 +54,7 @@ async function sync(c) {
   /* eslint-disable no-await-in-loop */
   for (const k of ks) {
     reversed += (await c.query(`UPDATE provincial.fee_split x SET status = 'reversed', reversed_at = now() FROM (${PS().TYPES[k].sql}) src WHERE x.revenue_type = $1 AND x.source_id = src.source_id AND x.status = 'active' AND NOT src.ok`, [k])).rowCount;
-    await c.query(`DELETE FROM provincial.fee_split x WHERE x.revenue_type = $1 AND x.status = 'active' AND x.policy_id IS DISTINCT FROM (SELECT z.policy_id FROM provincial.share_policy z WHERE z.active AND z.revenue_type = $1 AND z.effective_from <= ${MONTH('x.paid_at')} ORDER BY z.effective_from DESC LIMIT 1)
+    await c.query(`DELETE FROM provincial.fee_split x WHERE x.revenue_type = $1 AND x.status = 'active' AND NOT EXISTS (SELECT 1 FROM provincial.share_policy lpol WHERE lpol.policy_id=x.policy_id AND lpol.created_by='local-goods-v1') AND x.policy_id IS DISTINCT FROM (SELECT z.policy_id FROM provincial.share_policy z WHERE z.active AND z.revenue_type = $1 AND z.effective_from <= ${MONTH('x.paid_at')} ORDER BY z.effective_from DESC LIMIT 1)
         AND NOT EXISTS (SELECT 1 FROM provincial.statement_line l JOIN provincial.statement q USING (statement_id) WHERE l.revenue_type = $1 AND l.source_id = x.source_id AND l.kind = 'share' AND NOT l.voided AND q.status <> 'draft')`, [k]);
     for (const r of await missing(c, k)) {
       added += (await c.query(`INSERT INTO provincial.fee_split (revenue_type, source_id, source_no, policy_id, order_at, paid_at, fee_amount, logistics_amount, buyer_amount, seller_amount, reward_amount, marketing_amount, hq_amount, buyer_territory_id, seller_territory_id, buyer_province, seller_province, buyer_reason, seller_reason)

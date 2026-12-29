@@ -1101,6 +1101,7 @@ function install(router, h) {
     const scope = dealScope(u);
     const params = [...scope.params];
     const where = [scope.sql];
+    if(req.query.partner_type){params.push(String(req.query.partner_type));where.push(`x.partner_type=$${params.length}`);}
     if (req.query.stage) { params.push(String(req.query.stage)); where.push(`x.stage = $${params.length}`); }
     if (req.query.mine === '1') { params.push(u.user_id); where.push(`x.owner_id = $${params.length}`); }
     if (req.query.open === '1') where.push(`x.stage NOT IN ('revenue', 'lost')`);
@@ -1130,7 +1131,7 @@ function install(router, h) {
     const set = (k, v) => { if (!partial || b[k] !== undefined) f[k] = v; };
     set('name', str(b.name, 'name', { min: 2, max: 300, required: !partial }));
     set('partner_name', str(b.partner_name, 'partner_name', { min: 2, max: 200, required: !partial }));
-    set('partner_type', oneOf(b.partner_type, ['cooperative', 'farmer_group', 'buyer', 'financial', 'technology', 'government', 'insurer', 'logistics', 'other'], 'partner_type', 'other'));
+    set('partner_type', oneOf(b.partner_type, Object.keys(require('../lib/workosGroups').labels), 'partner_type', 'other'));
     set('contact_name', str(b.contact_name, 'contact_name', { max: 200 }));
     set('owner_id', uuidOrNull(b.owner_id, 'owner_id'));
     set('department_id', uuidOrNull(b.department_id, 'department_id'));

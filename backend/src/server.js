@@ -198,6 +198,15 @@ app.use('/auth/my-portals', portalsRouter.router);
 // authn.js — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + ผู้ดูแลรายบุคคลพร้อม MFA (grant_auth_login.sql)
 app.use('/auth', require('./routes/authn'));
 app.use('/auth', authRouter);
+const inspectionFeedback = require('./routes/inspectionFeedback');
+app.use('/inspections', inspectionFeedback.app);
+app.use('/local-tariff/agent',require('./routes/localTariff').agent);
+app.use('/local-tariff/admin',require('./routes/localTariff').admin);
+app.use('/admin/inspections', inspectionFeedback.admin);
+const urgentSale = require('./routes/urgentSale');
+app.use('/urgent-sales', urgentSale.publicApi);
+app.use('/admin/urgent-sales', urgentSale.admin);
+app.get('/agent/urgent-sales', require('./middleware/auth').requireAuth, urgentSale.revenue);
 app.use('/nextgen77', require('./routes/nextgen77'));
 // ldd.js — ข้อมูลดินกรมพัฒนาที่ดินสำหรับปุ๋ยสั่งตัด (grant_fertilizer_ldd.sql).
 // Mounted before '/farmer' and '/admin' for the same reason as plotai.js.
@@ -327,6 +336,8 @@ app.use('/transport-network', require('./routes/transportNetwork'));
 // ตัวเลือกการจัดส่งของคำสั่งซื้อในตลาดสินค้า (grant_transport_network_p5.sql)
 app.use('/order-delivery', require('./routes/orderDelivery'));
 // Provincial Portal ระยะ 1 — ตัวแทนจังหวัด · ส่วนกลาง · หน้าเว็บจังหวัด (grant_provincial_agent_p1.sql)
+const ceoCost = require('./routes/ceoCost');
+app.use('/agent/cost', ceoCost.ceo);
 app.use('/agent', require('./routes/provincialAgent'));
 app.use('/agent', require('./routes/provincialPipeline')); // ระยะ 3: ทีม + Pipeline (grant_provincial_agent_p3.sql)
 // ระยะ 4: ขอเปลี่ยนจังหวัดของสมาชิก + ประวัติ (grant_provincial_agent_p5.sql)
@@ -337,6 +348,8 @@ app.use('/listing-consent', regionChange.consent); // ระยะ 4 ส่ว�
 // ระบบสมาชิกระดับประเทศ ช่วง 1: เลขสมาชิกเดียว เชื่อมบัญชี ความยินยอม (grant_national_member_m1.sql)
 const membership = require('./routes/membership');
 const provincialAdvisor = require('./routes/provincialAdvisor'); // ที่ปรึกษาธุรกิจจังหวัด ที่ CEO แต่งตั้ง (grant_provincial_advisor_ad1.sql)
+const feedback=require('./routes/feedback');
+app.use('/membership/feedback',feedback.publicRouter);
 app.use('/membership/advisor', provincialAdvisor.member);
 app.use('/agent', provincialAdvisor.agent);
 app.use('/admin', provincialAdvisor.admin);
@@ -423,7 +436,11 @@ app.use('/procurement', groupBuyShipmentRouter);
 app.use('/procurement', groupBuyQualityRouter);
 app.use('/procurement', groupBuyDisputeRouter);
 // Rice Procurement SDS R4: บัญชีพนักงาน (rice.warehouse / rice.viewer) — ตรวจบทบาท+เส้นทาง แล้วทำงานในนามองค์กร
+const freshPrices = require('./routes/freshPrices');
+freshPrices.setup().catch(e=>console.error('[fresh-prices]',e.message));
+app.get('/public/cassava-prices', freshPrices.board);
 app.use('/ricetrade', require('./lib/riceStaff').gate());
+app.use('/ricetrade/cassava-prices', freshPrices.router);
 app.use('/ricetrade', ricetradeRouter);
 // ระบบรวบรวมข้าว ระยะ 3: สินเชื่อเพื่อรับซื้อ · ใบแจ้งหนี้ค่าข้าว/ค่าขนส่ง · การชำระเงิน (grant_rice_procurement_phase3.sql)
 app.use('/ricetrade', require('./routes/ricefinance'));
@@ -546,6 +563,10 @@ require('./lib/riceMasterPo').start();
 require('./lib/routePlan').start();
 // จัดสรรงานเรียกรถ: ข้อเสนอหมดเวลา → เลื่อนระดับ + แจ้งผู้ขนส่งทาง LINE/อีเมล ทุก 15 วินาที (grant_logistics_dispatch_lg4.sql)
 require('./lib/dispatch').startJob();
+require('./lib/pickupAreas').setup(require('./db/pool').pool)
+  .catch(e => console.error('[pickup-areas] setup failed:', e.message));
+require('./lib/localTariff').setup(require('./db/pool').pool)
+  .catch(e => console.error('[local-tariff] setup failed:', e.message));
 require('./lib/onDemand').startJob();
 // คู่ค้าเชื่อมระบบ: ส่ง webhook ทุก 5 วินาที + ล้างประวัติเก่า (grant_logistics_partner_lg10.sql)
 require('./lib/partnerApi').start();
@@ -596,9 +617,44 @@ if (process.env.NODE_ENV === 'production') {
   console.log(`[auth] login methods: phone_otp=${m.phone_otp} line=${m.line} legacy_claim=${m.legacy_claim_login}`);
 }
 
+require('./lib/workosGroups').setup(require('./db/pool').pool).catch(e=>console.error('[workos-groups]',e.message));
+ceoCost.setup(require('./db/pool').pool).catch(e=>console.error('[cost simulation]',e.message));
+feedback.setup(require('./db/pool').pool).catch(e=>console.error('[feedback]',e.message));
+inspectionFeedback.setup(require('./db/pool').pool)
+  .catch(e => console.error('[inspections] setup failed:', e.message));
+require('./routes/marketSeller').setupStalls(require('./db/pool').pool)
+  .catch(e => console.error('[wholesale-stalls] setup failed:', e.message));
+urgentSale.setup(require('./db/pool').pool)
+  .catch(e => console.error('[urgent-sale] setup failed:', e.message));
+require('./lib/ceoWebsite').setup(require('./db/pool').pool)
+  .catch(e => console.error('[ceo-website] setup failed:', e.message));
+
+// Keep fresh roots separate from chips, and whole beans separate from soybean meal. Preserve any existing catalog settings.
+require('./db/pool').withServiceRole(async (client) => {
+  const { rows } = await client.query("SELECT to_regclass('procurement.commodity') AS catalog");
+  if (!rows[0].catalog) return;
+  await client.query(
+    `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
+     VALUES ('PRODUCE-VEG','ผักสด','Fresh vegetables','other','other','kg'),
+            ('PRODUCE-FRUIT','ผลไม้สด','Fresh fruit','other','other','kg'),
+            ('PRODUCE-CANNED','ผักผลไม้กระป๋อง','Canned produce','other','other','kg'),
+            ('PRODUCE-FROZEN','ผักผลไม้แช่แข็ง','Frozen produce','other','other','kg'),
+            ('PRODUCE-PICKLED','ผักผลไม้หมักดอง','Fermented and pickled produce','other','other','kg'),
+            ('PRODUCE-DRIED','ผักผลไม้อบแห้ง','Dried produce','other','other','kg'),
+            ('CASSAVA-PULP', 'กากมันสำปะหลัง', 'Cassava pulp', 'feed', 'by_product', 'ton'),
+            ('CASSAVA-STARCH', 'แป้งมันสำปะหลัง', 'Tapioca starch', 'other', 'other', 'ton'),
+            ('CASSAVA-FRESH', 'มันสำปะหลังสด', 'Fresh cassava roots', 'other', 'other', 'ton'),
+            ('EXPORT-BEANS', 'ถั่วชนิดต่าง ๆ', 'Beans and pulses', 'other', 'grain', 'ton'),
+            ('EXPORT-MUNG', 'ถั่วเขียว', 'Mung beans', 'other', 'grain', 'ton'),
+            ('EXPORT-RED-BEAN', 'ถั่วแดง', 'Red beans', 'other', 'grain', 'ton')
+     ON CONFLICT (code) DO NOTHING`,
+  );
+}).catch(e => console.error('[procurement] catalog setup failed:', e.message));
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`[server] AgroLink Farmer Portal API listening on port ${PORT}`);
 });
 
 module.exports = app;
+

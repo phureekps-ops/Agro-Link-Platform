@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — พอร์ทัลผู้รับซื้อผลผลิตการเกษตร</title>
+<title>AgroLink — พอร์ทัลผู้รับซื้อพืชผลและผู้ส่งออก</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../css/style.css" />
@@ -58,7 +58,7 @@
         <span class="buyer-sidebar-logo">🌾</span>
         <div>
           <div class="buyer-sidebar-brand-name">AgroLink</div>
-          <div class="buyer-sidebar-brand-sub">พอร์ทัลผู้รับซื้อผลผลิตการเกษตร</div>
+          <div class="buyer-sidebar-brand-sub">พอร์ทัลผู้รับซื้อพืชผลและผู้ส่งออก</div>
         </div>
       </div>
       <nav class="buyer-nav">
@@ -78,6 +78,7 @@
         <div class="buyer-nav-group">
           <div class="buyer-nav-group-title">ตลาดและสหกรณ์</div>
           <button type="button" class="buyer-nav-item" data-page="coop-catalog">🛒 แค็ตตาล็อกสหกรณ์</button>
+          <a class="buyer-nav-item" href="../consumer.html?as=buyer">สมาชิกทั่วไป · รับ–ส่งของ</a>
           <a class="buyer-nav-item" data-market-link="buyer" href="../market.html" style="text-decoration:none; display:none;" hidden>🛍️ ตลาดหลายหมวด</a>
           <button type="button" class="buyer-nav-item" data-page="rfq">📢 RFP/RFQ</button>
           <button type="button" class="buyer-nav-item" data-page="auction">🏆 e-Auction</button>
@@ -87,21 +88,26 @@
           <button type="button" class="buyer-nav-item" data-page="contracts">📄 สัญญา &amp; ใบสั่งซื้อ</button>
           <button type="button" class="buyer-nav-item" data-page="carbon">🌱 ตลาดคาร์บอนเครดิต</button>
         </div>
+      <a class="feedback-entry" style="display:block;padding:12px 14px;margin:6px 8px;background:#e9f6ee;color:#11593b;border-radius:10px;font-weight:600;text-decoration:none;white-space:normal" href="/feedback.html?k=agrolink_buyer_session">ส่งคำแนะนำถึง CEO</a>
       </nav>
       <div class="buyer-sidebar-footer">
-        พอร์ทัลผู้รับซื้อผลผลิตการเกษตร — ทุกฟีเจอร์รวมอยู่ในหน้าเดียว เช่นเดียวกับพอร์ทัลอื่น
+        พอร์ทัลผู้รับซื้อพืชผลและผู้ส่งออก — ทุกฟีเจอร์รวมอยู่ในหน้าเดียว เช่นเดียวกับพอร์ทัลอื่น
       </div>
     </aside>
     <div class="buyer-main">
       <header class="app-header">
         <div class="brand buyer-breadcrumb">
-          <span>พอร์ทัลผู้รับซื้อผลผลิตการเกษตร</span><span class="buyer-breadcrumb-sep">/</span><span id="buyerBreadcrumbCurrent">ภาพรวม</span>
+          <span>พอร์ทัลผู้รับซื้อพืชผลและผู้ส่งออก</span><span class="buyer-breadcrumb-sep">/</span><span id="buyerBreadcrumbCurrent">ภาพรวม</span>
         </div>
         <div class="who">
           <span class="name" id="orgName">กำลังโหลด…</span>
           <a href="../manage-roles.html" class="logout-btn" style="text-decoration:none;">จัดการบทบาทธุรกิจ</a>
           <a href="shrimp-auction.html" class="logout-btn" style="text-decoration:none;">🦐 Auction Place (ประมูลกุ้งสด)</a>
-          <a href="../ricetrade/dashboard.html" class="logout-btn" style="text-decoration:none;">🌾 ระบบรวบรวมข้าว</a>
+          <a id="buyerExporterHome" href="../ricetrade/index.html" class="logout-btn" style="text-decoration:none;">🌾 ผู้ส่งออกข้าวและพืชไร่</a>
+          <a class="logout-btn" id="buyerFeedHome" href="../ricetrade/feed-mill.html" style="text-decoration:none">🌽 โรงงานอาหารสัตว์</a>
+          <a class="logout-btn" id="buyerStarchHome" href="../ricetrade/starch-mill.html" style="text-decoration:none">🌿 โรงงานแป้งมัน</a>
+          <a class="logout-btn" id="buyerProduceHome" href="../ricetrade/produce-plant.html" style="text-decoration:none">🍍 โรงงานแปรรูปผักผลไม้</a>
+          <a class="logout-btn" id="millHome" href="../ricetrade/mill.html" style="text-decoration:none">🏭 โรงสีข้าว</a>
           <button class="logout-btn" id="logoutBtn">ออกจากระบบ</button>
         </div>
       </header>
@@ -437,11 +443,19 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/api.js"></script>
+  <script>
+    // A mill shortcut must not open a different buyer account in another tab.
+    if (new URLSearchParams(location.search).has('millPage') &&
+        (!localStorage.getItem('agrolink_ricetrade_session') ||
+         localStorage.getItem('agrolink_ricetrade_session') !== localStorage.getItem('agrolink_buyer_session'))) {
+      location.replace('../ricetrade/mill.html');
+    }
+  </script>
+  <script src="js/api.js?v=mill1"></script>
   <script src="../js/offline-payment.js"></script>
   <script src="../js/market-terms.js" data-session="agrolink_buyer_session"></script>
   <script src="../js/order-delivery.js"></script>
-  <script src="js/dashboard.js"></script>
+  <script src="js/dashboard.js?v=produce1"></script>
   <script src="../js/transport-file.js"></script>
   <script src="../js/multi-stop.js"></script>
   <script src="../js/rig-ui.js"></script>

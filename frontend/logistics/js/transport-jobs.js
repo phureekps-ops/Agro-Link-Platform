@@ -64,7 +64,7 @@
       <div class="detail-line">รถ ${escapeHtml(j.vehicle_name)} · รับสินค้า ${when(j)} · ผู้เรียกรถ ${escapeHtml(j.requester_name || "")}</div>
       ${j.requirements ? `<div class="detail-line muted">ข้อกำหนด: ${escapeHtml(j.requirements)}</div>` : ""}
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
-        <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท${j.fee_other ? ` (${j.truck_tier === "regular" ? "ใช้รถประจำ · ถ้าใช้รถทั่วไป" : "ใช้รถทั่วไป · ถ้าใช้รถประจำ"} ${money(j.fee_other.fee_percent)}%)` : ""}
+        <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท${j.fee_cage ? ` · ถ้าใช้รถคอกขนสินค้าเกษตร คิด ${money(j.fee_cage.fee_percent)}% สุทธิ ${money(j.system_price-j.fee_cage.fee_amount)} บาท` : ""}${j.fee_other ? ` (${j.truck_tier === "regular" ? "ใช้รถประจำ · ถ้าใช้รถทั่วไป" : "ใช้รถทั่วไป · ถ้าใช้รถประจำ"} ${money(j.fee_other.fee_percent)}%)` : ""}
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสดเมื่อส่งถึง" : "โอน"})</span></div>
       ${FI.jobLine(j)}
       ${j.regular_until ? `<div class="detail-line">⏱ ${j.can_bid ? `<span class="badge status-approved">รถประจำเสนอราคาได้ก่อน</span> ถึง ${dt(j.regular_until)}` : `<span class="badge status-pending">รถประจำของพื้นที่เสนอก่อน</span> ท่านเสนอราคาได้ตั้งแต่ ${dt(j.regular_until)}`}</div>` : ""}

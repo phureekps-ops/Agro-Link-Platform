@@ -20,6 +20,18 @@
       logisticsItem.querySelector('b').textContent = translations.sh_m_smart_logistics[document.documentElement.lang === 'en' ? 'en' : 'th'];
       portals.appendChild(logisticsItem);
     }
+    if(portals && !portals.querySelector('[href="urgent-sale.html"]')){
+      portals.insertAdjacentHTML('beforeend','<li><a href="urgent-sale.html"><span class="sh-mi"><i class="fa-solid fa-bullhorn"></i></span><span><b>ประกาศขายด่วนทั่วไทย</b></span></a></li>');
+    }
+    var serviceMenu=header.querySelector('#sh-mega-services .sh-col ul');
+    if(serviceMenu&&!serviceMenu.querySelector('[href="inspection.html"]')){
+      serviceMenu.insertAdjacentHTML('beforeend','<li><a href="inspection.html"><span class="sh-mi"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><span><b>ตรวจคุณภาพสินค้าและรีวิวผู้ตรวจ</b></span></a></li>');
+    }
+    var provinceSection=document.querySelector('#provincial');
+    if(provinceSection && !document.querySelector('[data-urgent-feed]')){
+      provinceSection.insertAdjacentHTML('beforebegin','<div data-urgent-feed></div>');
+      var feed=document.createElement('script');feed.src='/js/urgent-feed.js';document.head.appendChild(feed);
+    }
     var partners = header.querySelector('#sh-mega-partners .sh-col ul');
     if (partners) {
       var layout = document.createElement('style');
@@ -54,7 +66,10 @@
         ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
         ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions'],
         ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business'],
-        ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant']
+        ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
+        ['urgentSale','ประกาศขายด่วน','Urgent sale announcements'],
+        ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews'],
+        ['nextgenThailand','รู้จักเครือข่าย NextGen Thailand','Meet the NextGen Thailand network']
       ];
       function caption(el, key, th, en) {
         var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
@@ -75,10 +90,10 @@
       var panel = document.createElement('div');
       panel.id = 'sh-province';
       panel.className = 'sh-mega';
-      panel.innerHTML = '<div class="pv-menu"><ol></ol><div class="pv-overview"></div></div>';
+      panel.innerHTML = '<div class="pv-menu"><div class="pv-overview"></div><ol></ol></div>';
       topics.forEach(function(t,i) {
         var li = document.createElement('li'), link = document.createElement('a');
-        link.href = base + '#topic-' + t[0];
+        link.href = t[0]==='inspection' ? 'inspection.html' : base + '#topic-' + t[0];
         link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b>';
         caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
         var videoPath = {
@@ -92,7 +107,10 @@
           income: 'assets/video/AgroLink_Farm_Income.mp4',
           fertilizer: 'assets/video/AgroLink_Fertilizer.mp4',
           queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4',
-          aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4'
+          aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
+          urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
+          inspection: '/assets/video/AgroLink_Inspection_TH.mp4',
+          nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4'
         }[t[0]];
         if (videoPath) {
           link.href = videoPath;
@@ -107,6 +125,21 @@
             film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
             film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
             var player = film.querySelector('video');
+            var isNextGen = t[0] === 'nextgenThailand';
+            if (t[0] === 'inspection' || isNextGen) {
+              var subtitles = document.createElement('track');
+              subtitles.kind = 'captions';
+              subtitles.label = 'ไทย';
+              subtitles.srclang = 'th';
+              subtitles.src = videoPath.replace('.mp4', '.vtt');
+              player.appendChild(subtitles);
+              var requestLink = document.createElement('a');
+              requestLink.href = isNextGen ? '/nextgen77/' : '/inspection.html';
+              requestLink.style.cssText = 'display:block;padding:12px 16px;color:#d6f59e;text-align:center;font-weight:600';
+              if (isNextGen) caption(requestLink,'pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →');
+              else caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
+              film.appendChild(requestLink);
+            }
             var closeFilm = film.querySelector('button');
             caption(closeFilm,'pv_film_close','ปิด ×','Close ×');
             document.body.appendChild(film);
@@ -164,9 +197,9 @@
         #sh-province a:hover,#sh-province a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
         #sh-province b{font-weight:600}
         #sh-province span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
-        #sh-province .pv-overview{margin-top:12px;padding-top:8px;border-top:1px solid var(--sh-border)}
+        #sh-province .pv-overview{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--sh-border)}
         #sh-province .pv-all{width:fit-content;font-size:14px;color:var(--sh-green);font-weight:600}
-        @media(max-width:1179px){#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
+        @media(max-width:1179px){#sh-province .pv-overview{flex-direction:column}#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
       `;
       header.appendChild(pvStyle);
     }
