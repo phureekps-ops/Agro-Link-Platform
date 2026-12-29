@@ -19,7 +19,7 @@ const BUSINESS = [
   { code: 'M08', th: 'ผู้ส่งออก', org: 'Buyer', who: BOTH },
   { code: 'M09', th: 'ผู้นำเข้า', org: 'InputSupplier', who: BOTH },
   { code: 'M10', th: 'ผู้ให้บริการขนส่งทางบก', org: 'Logistics', who: BOTH },
-  { code: 'M25', th: 'ผู้ให้บริการขนส่งอิสระ', org: 'Logistics', who: ['individual'], pick: true }, // เจ้าของรถรายบุคคล · ใบสมัครพร้อมเอกสารรถ driver-join.html
+  { code: 'M25', th: 'ผู้ให้บริการขนส่งอิสระ', org: 'Logistics', who: ['individual'], pick: true, mode: 'independent', portal: { storage_key: 'agrolink_logistics_session', url: 'independent-driver.html' } }, // เจ้าของรถรายบุคคล · ใบสมัครพร้อมเอกสารรถ driver-join.html
   { code: 'M11', th: 'เจ้าของคิวรถขนส่ง', org: 'Logistics', who: BOTH },
   { code: 'M21', th: 'ผู้ให้บริการรถไฟ', org: 'Logistics', who: ORG, pick: true, mode: 'rail', portal: { storage_key: 'agrolink_carrier_session', url: 'rail.html' } },
   { code: 'M22', th: 'สายการเดินเรือ', org: 'Logistics', who: ORG, pick: true, mode: 'ocean', portal: { storage_key: 'agrolink_carrier_session', url: 'ocean.html' } },
@@ -102,7 +102,7 @@ async function picked(c, orgId) {
   const has = new Set((await c.query(`SELECT b.code FROM membership.member_business b JOIN membership.member_account a USING (member_id) WHERE a.subject_type = 'organization' AND a.subject_id = $1 AND a.relation = 'self' AND a.ended_at IS NULL AND b.removed_at IS NULL`, [orgId])).rows.map((r) => r.code));
   return BUSINESS.filter((b) => b.pick && has.has(b.code));
 }
-/** พอร์ทัลรถไฟ เรือ อากาศ ชิปปิ้งที่สมาชิกเลือกไว้ → ['rail', …] */
+/** พอร์ทัลรถไฟ เรือ อากาศ ชิปปิ้ง ขนส่งอิสระที่สมาชิกเลือกไว้ → ['rail', …] */
 const carrierModes = async (c, orgId) => (await picked(c, orgId)).filter((b) => b.mode).map((b) => b.mode);
 /** ชื่อบทบาท Logistics ตามประเภทที่เลือก (null = ขนส่งทางบก) */
 const carrierLabel = async (c, orgId) => (await picked(c, orgId)).map((b) => b.th).join(' / ') || null;

@@ -97,6 +97,7 @@
       link('สมาชิกของฉัน','member.html?independent=1#open');
       link('สมัครสมาชิกทั่วไป','signup.html?consumer=1');
       if(open)link('สมัครรถใหม่สำหรับผู้ไม่มีบัญชี',join);
+      else link('สมัครบัญชีขนส่งอิสระไว้ก่อน','register-provider.html?type=independent');
       return guide();
     }
     const d=await request(endpoint),a=d.application;

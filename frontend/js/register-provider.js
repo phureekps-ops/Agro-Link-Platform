@@ -206,7 +206,7 @@ orgTypeSelect.addEventListener("change", async () => {
     document.getElementById("orgNameInput").placeholder = solo() ? "เช่น สมชาย ใจดี" : "เช่น สหกรณ์การเกษตรตัวอย่าง จำกัด";
     if (!solo()) return;
     const n = document.createElement("div"); n.id = "soloNote"; n.className = "hint"; n.style.margin = "10px 0 0";
-    n.innerHTML = soloOpen ? `<p style="margin:0 0 10px;">กรอกข้อมูลผู้ขับ รถ และแนบเอกสารในใบสมัครเดียว</p><a class="btn btn-primary" style="display:block; text-align:center; text-decoration:none; color:#fff;" href="driver-join.html${window.location.search}">ไปใบสมัครขนส่งอิสระ</a>` : "สมัครบัญชีไว้ก่อน เมื่อส่วนกลางอนุมัติแล้ว เพิ่มข้อมูลรถและคนขับได้ในพอร์ทัลผู้ให้บริการขนส่งทางบก";
+    n.innerHTML = soloOpen ? `<p style="margin:0 0 10px;">กรอกข้อมูลผู้ขับ รถ และแนบเอกสารในใบสมัครเดียว</p><a class="btn btn-primary" style="display:block; text-align:center; text-decoration:none; color:#fff;" href="driver-join.html${window.location.search}">ไปใบสมัครขนส่งอิสระ</a>` : "สมัครบัญชีไว้ก่อน เมื่อส่วนกลางอนุมัติแล้ว เพิ่มข้อมูลรถและยื่นเอกสารได้ในพอร์ทัลขนส่งอิสระ";
     orgTypeSelect.insertAdjacentElement("afterend", n);
   };
   draw();
@@ -359,7 +359,7 @@ registerForm.addEventListener("submit", async (e) => {
       ProduceSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       BookingProvider: { sessionKey: "agrolink_booking_session", dashboardUrl: "booking/dashboard.html" },
     };
-    const portal = carrier && carrier.portal !== "independent" ? { sessionKey: carrier.portal === "shipping" ? "agrolink_shipping_session" : "agrolink_carrier_session", dashboardUrl: carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
+    const portal = carrier ? { sessionKey: { shipping: "agrolink_shipping_session", independent: "agrolink_logistics_session" }[carrier.portal] || "agrolink_carrier_session", dashboardUrl: carrier.portal === "independent" ? "independent-driver.html" : carrier.portal + ".html" } : PORTAL_BY_ORG_TYPE[orgType] || (MACHINERY_ORG_TYPES.includes(orgType)
       ? { sessionKey: "agrolink_machinery_session", dashboardUrl: "machinery/dashboard.html" }
       : null);
 

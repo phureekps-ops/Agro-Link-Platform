@@ -171,8 +171,8 @@ router.get('/', async (req, res, next) => {
       }
       if (subjectType === 'organization') {
         const { org, portals: base } = await orgPortals(c, subjectId);
-        // รถไฟ เรือ อากาศที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (M21–M23) · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
-        const portals = { ...Object.fromEntries((org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : []).map((m) => [m, org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
+        // รถไฟ เรือ อากาศที่เลือกตอนสมัคร ขึ้นเป็นรายการแรก (M21–M25) · ขนส่งอิสระเข้าดูสถานะและยื่นเอกสารได้ระหว่างรอตรวจ · การอนุมัติผู้ให้บริการแยกอยู่ใน carrierPortals
+        const portals = { ...Object.fromEntries((org && org.kyb_status !== 'Rejected' ? await carrierModes(c, subjectId) : []).map((m) => [m, m === 'independent' || org.kyb_status === 'Verified' ? 'ready' : 'pending'])), ...base };
         if (org && (await c.query("SELECT to_regclass('logistics.join_application') AS installed")).rows[0].installed &&
             (await c.query("SELECT 1 FROM logistics.join_application WHERE org_id=$1 AND person_type='individual'",[subjectId])).rowCount) {
           portals.independent = 'ready'; // access to application status only; dispatch has its own approval
