@@ -62,7 +62,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
 
   let A1; const nid = id13('3');
   await t.test('สมัครด้วย OTP → เลขสมาชิก ยังไม่มีบัญชี · ความยินยอมและช่องทางถูกบันทึก', async () => {
-    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 19); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 20); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
     A1 = await signup(); assert.match(A1.member_code, /^AGL-/); assert.equal(A1.session.subject_type, 'member'); assert.equal(A1.member_id, undefined);
     const m = await me(A1.session.access_token); assert.equal(m.accounts.length, 0); assert.equal(m.member.verification, 'contact'); assert.deepEqual(m.businesses.map((b) => [b.code, b.status]), [['M01', 'not_activated'], ['M05', 'not_activated']]); assert.deepEqual(m.interests, ['MARKETPLACE']); assert.deepEqual(m.activation, { id: 'national', trade_name: true, full_name: false, cooperative: false, district: false });
     assert.deepEqual(m.consents.filter((c) => c.granted).map((c) => c.purpose), ['terms', 'privacy', 'partner_contact']); assert.ok(m.consents.every((c) => c.answered_at));
@@ -100,6 +100,13 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
     const y = await signup({ name: `มานะ ${tag}`, businesses: ['M05'] }); const n = id13('6'); await call(y.session.access_token, 'POST', '/membership/activate', { id_number: n, trade_name: `ร้านมานะ ${tag}` });
     await call(ADMIN, 'POST', '/admin/region-direct', { subject_type: 'organization', subject_id: (await one('SELECT org_id FROM identity.organization WHERE tax_id = $1', [n])).org_id, to_region: 'TH-41', to_district: null, note: 'ทดสอบ' });
     assert.deepEqual(await one('SELECT display_name, region_code FROM membership.member WHERE member_code = $1', [y.member_code]), { display_name: `มานะ ${tag}`, region_code: 'TH-41' });
+  });
+
+  await t.test('ลานรับซื้อพืชผล (M20): สมัครด้วย OTP → เปิดพอร์ทัลผู้รับซื้อ · ไม่ถูกนับเป็นสมาชิกทั่วไป', async () => {
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.businesses.find((b) => b.code === 'M20').th, 'ลานรับซื้อพืชผล');
+    const y = await signup({ name: `ลานรุ่งเรือง ${tag}`, businesses: ['M20'] }); const n = id13('6'); const a = await call(y.session.access_token, 'POST', '/membership/activate', { id_number: n, trade_name: `ลานรุ่งเรือง ${tag}` });
+    assert.deepEqual([a.opened[0].url, a.businesses.map((b) => `${b.code}:${b.status}`)], ['buyer/dashboard.html', ['M20:review']]);
+    const row = (await require('../src/lib/workosGroups').summary(db)).counts.M20; assert.ok(row.total >= 1); // eslint-disable-line global-require
   });
 
   await t.test('เบอร์ที่มีบัญชีแล้ว: เสนอเข้าบัญชีเดิม ไม่ออกเลขใหม่ · นิติบุคคลใช้เบอร์ผู้ดูแลได้', async () => {

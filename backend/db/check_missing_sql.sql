@@ -228,7 +228,8 @@ WITH f(seq, file) AS (VALUES
 (214,'grant_transport_service_fee_sf1.sql'),
 (215,'grant_multimodal_quote_mm1.sql'),
 (216,'grant_multimodal_work_mm2.sql'),
-(217,'grant_multimodal_close_mm3.sql')
+(217,'grant_multimodal_close_mm3.sql'),
+(218,'grant_member_buying_yard_by1.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -3998,7 +3999,6 @@ WITH f(seq, file) AS (VALUES
 (105,'k','workos.deal deal_name_check','fbdcf7448cf3d00f2ecce20ec902c92b'),
 (105,'k','workos.deal deal_next_step_check','15ca2e28c29233bf6c4a994430f03218'),
 (105,'k','workos.deal deal_partner_name_check','478a59edee05dc89ebc1833289bfe28a'),
-(105,'k','workos.deal deal_partner_type_check','a4b4d531d0000412c2d61212905face1'),
 (105,'k','workos.deal deal_probability_check','83b4af76a33df5c51e0d0bd99bc8a77e'),
 (105,'k','workos.deal deal_revenue_source_check','d1b9560b578476a7eacdacce5339ed41'),
 (105,'k','workos.deal deal_stage_check','4fb7b9853572cc591b72dceed39f9b70'),
@@ -9919,7 +9919,6 @@ WITH f(seq, file) AS (VALUES
 (192,'k','market.stay_place stay_place_pay_when_check','6b51a2f7200cfda9699f843782be058f'),
 (192,'k','market.stay_place stay_place_photos_check','32577e313561b66661cb298a958e95f7'),
 (192,'k','market.stay_place stay_place_status_check','473d7ea879c5be0c0b2ac39dfe21ddc8'),
-(192,'k','membership.member_business member_business_code_check','df0e74495b6381d83fdb643b379877be'),
 (193,'C','market.booking','car_type_id,late_told_at,return_branch_id,used_amount'),
 (193,'C','market.booking_case','items'),
 (193,'C','market.car','act_until,branch_id,car_id,car_type_id,color,created_at,fuel_level,insured_until,note,odometer,org_id,plate,plate_key,status,tax_until,updated_at,version'),
@@ -11686,7 +11685,8 @@ WITH f(seq, file) AS (VALUES
 (217,'k','multimodal.track_event track_event_source_kind_check','10a2887a3dbce9754723bd23a49d9c5c'),
 (217,'k','multimodal.watch watch_kind_check','eff836f22a34276af12d3cba41873963'),
 (217,'k','provincial.share_rule share_rule_revenue_type_check','46d4a78f75aa9aac9f1e71c4bfe2835f'),
-(217,'k','provincial.statement_line statement_line_revenue_type_check','f9a550724b97fab1df88fdc3ac8870e8')
+(217,'k','provincial.statement_line statement_line_revenue_type_check','f9a550724b97fab1df88fdc3ac8870e8'),
+(218,'k','membership.member_business member_business_code_check','e053238e7d323ed06f16fac0477fd246')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

@@ -63,7 +63,7 @@ async function region(c, regionCode, districtCode, required) {
   return { r, d };
 }
 function pickBusinesses(codes, memberType) {
-  if (!Array.isArray(codes) || !codes.length || codes.length > 18) fail(400, 'invalid_input', { field: 'businesses' });
+  if (!Array.isArray(codes) || !codes.length || codes.length > C.BUSINESS.length) fail(400, 'invalid_input', { field: 'businesses' });
   const out = [...new Set(codes)];
   for (const x of out) { const b = C.BY_CODE.get(x); if (!b || !b.who.includes(memberType)) fail(400, 'invalid_input', { field: 'businesses' }); }
   return out;
