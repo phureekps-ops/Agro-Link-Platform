@@ -18,7 +18,7 @@ const BUSINESS = [
   { code: 'M06', th: 'โรงสีข้าว', org: 'Mill', who: BOTH },
   { code: 'M07', th: 'โรงงานอุตสาหกรรมอาหาร', org: 'Buyer', who: ORG },
   { code: 'M08', th: 'ผู้ส่งออก', org: 'Buyer', who: BOTH },
-  { code: 'M09', th: 'ผู้นำเข้า', org: 'InputSupplier', who: BOTH },
+  { code: 'M09', th: 'ผู้นำเข้า', org: 'InputSupplier', who: BOTH, pick: true, mode: 'merchant', portal: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/merchant.html' } }, // ร้านค้าเดียวกับ M05 เลือกกิจการ "ผู้นำเข้า ขายท้ายตู้" ในพอร์ทัล
   { code: 'M10', th: 'ผู้ให้บริการขนส่งทางบก', org: 'Logistics', who: BOTH },
   { code: 'M25', th: 'ผู้ให้บริการขนส่งอิสระ', org: 'Logistics', who: ['individual'], pick: true, mode: 'independent', portal: { storage_key: 'agrolink_logistics_session', url: 'independent-driver.html' } }, // เจ้าของรถรายบุคคล · ใบสมัครพร้อมเอกสารรถ driver-join.html
   { code: 'M11', th: 'เจ้าของคิวรถขนส่ง', org: 'Logistics', who: BOTH },
@@ -106,7 +106,9 @@ async function picked(c, orgId) {
 }
 /** พอร์ทัลของประเภทที่สมาชิกเลือกไว้ → ['rail', …] */
 const carrierModes = async (c, orgId) => (await picked(c, orgId)).filter((b) => b.mode).map((b) => b.mode);
+/** สมัครเป็นผู้นำเข้า (M09) */
+const isImporter = async (c, orgId) => (await picked(c, orgId)).some((b) => b.code === 'M09');
 /** ชื่อบทบาท Logistics ตามประเภทที่เลือก (null = ขนส่งทางบก) */
 const carrierLabel = async (c, orgId) => (await picked(c, orgId)).filter((b) => b.org === 'Logistics').map((b) => b.th).join(' / ') || null;
 
-module.exports = { allowed, tag, carrierModes, carrierLabel, recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };
+module.exports = { allowed, tag, isImporter, carrierModes, carrierLabel, recommend, BUSINESS, BY_CODE, INTERESTS, INTEREST_CODES, PORTAL, orgTypes, validId13 };

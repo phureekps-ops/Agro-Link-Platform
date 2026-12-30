@@ -44,6 +44,7 @@ async function stall(){
   const d=await r.json();
   if(d.food){put('portalName','พอร์ทัลร้านค้า');put('oldPortal','แค็ตตาล็อกและแพ็กเกจร้าน');document.title='AgroLink พอร์ทัลร้านค้า';}
   if(d.plant){put('portalName','พอร์ทัลโรงเชือด');document.title='AgroLink พอร์ทัลโรงเชือด';}
+  if(d.importer){put('portalName','พอร์ทัลผู้นำเข้า');document.title='AgroLink พอร์ทัลผู้นำเข้า';}
   if(!d.show)return;
   const open=el('stall').querySelector('details')?.open;
   el('stall').innerHTML=AgroLinkStallToday.html(d);el('stall').hidden=false;el('arriveBtn').hidden=true;
@@ -51,7 +52,7 @@ async function stall(){
  }catch{/* ส่วนอื่นของหน้าใช้ได้ตามปกติ */}
 }
 setInterval(()=>{if(!document.hidden&&!el('home').hidden)stall();},60000);
-// ร้านเนื้อสัตว์บอกว่าเป็นแผงหรือโรงเชือด
+// ร้านบอกว่าเป็นแผง โรงเชือด หรือผู้นำเข้าขายท้ายตู้
 el('stall').addEventListener('click',async e=>{
  const b=e.target.closest('[data-kind]');if(!b)return;b.disabled=true;
  const r=await fetch(API_BASE+'/market-seller/profile',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+supplier},body:JSON.stringify({kind:b.dataset.kind})}).catch(()=>null);

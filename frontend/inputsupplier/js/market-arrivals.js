@@ -4,7 +4,7 @@ window.AgroLinkMarketArrivals = function marketArrivals(x) {
   const today = (n = 0) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10); const at = (d) => new Date(`${d}T12:00:00Z`);
   const role = () => (x.me().staff || {}).role_code; const canPrice = () => !role() || role() === "market.manager"; const rid = () => `ar-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   const branches = () => x.me().branches.filter((b) => b.status !== "closed"); const $ = (id) => document.getElementById(id);
-  let mode = "here"; let branch = ""; let data = null; let q = ""; let L = {}; let T = null; let key = rid(); let done = null; let msg = ""; let seq = 0; let busy = false;
+  let mode = "here"; let picked0 = false; let branch = ""; let data = null; let q = ""; let L = {}; let T = null; let key = rid(); let done = null; let msg = ""; let seq = 0; let busy = false;
   /** คำถามและตัวอย่างตามหมวด · meat = ใส่วันเชือดและโรงเชือดครั้งเดียวใช้กับเนื้อสัตว์ทุกชนิดในรอบนั้น */
   const WORD = { fresh_fruit: { cond: "ผิวสวย เนื้อแน่น สุกพร้อมขาย", size: "เบอร์ 80", city: "คุนหมิง", cityName: "เมืองหรือจังหวัดที่ปลูก", land: "ปลูกที่ประเทศ" }, fresh_vegetable: { cond: "ใบเขียวสด ไม่ช้ำ", size: "หัวละ 800 กรัม", city: "ราชบุรี", cityName: "เมืองหรือจังหวัดที่ปลูก", land: "ปลูกที่ประเทศ" },
     fresh_chicken: { cond: "เนื้อแน่น ผิวไม่ช้ำ", size: "ตัวละ 1.8–2.0 กก.", city: "ลพบุรี", cityName: "จังหวัดที่เลี้ยง" }, fresh_pork: { cond: "เนื้อแดงสด มันน้อย", size: "ชิ้นละ 1 กก.", city: "นครปฐม", cityName: "จังหวัดที่เลี้ยง" },
@@ -25,7 +25,7 @@ window.AgroLinkMarketArrivals = function marketArrivals(x) {
   async function page() {
     const all = branches(); if (!all.length) { main.innerHTML = '<div class="mk-note">เพิ่มสาขาก่อน จึงประกาศของเข้าได้ <button type="button" class="btn btn-primary btn-sm" data-tab="branches">เพิ่มสาขา</button></div>'; return; }
     if (!all.some((b) => b.branch_id === branch)) { branch = all[0].branch_id; L = {}; T = null; }
-    const my = ++seq; const r = await api("GET", `/arrivals?branch_id=${branch}`); if (my !== seq || !x.active("arrive")) return; data = r; if (!canTail()) mode = "here"; if (!T) T = blankTail(); if (!H.at && data.houses && data.houses.length) [H.at] = data.houses; if (data.plant && !H.on) H.on = today(); draw();
+    const my = ++seq; const r = await api("GET", `/arrivals?branch_id=${branch}`); if (my !== seq || !x.active("arrive")) return; data = r; if (data.importer && !picked0) mode = window.location.hash === "#arrive/here" ? "here" : "tail"; picked0 = true; if (!canTail()) mode = "here"; if (!T) T = blankTail(); if (!H.at && data.houses && data.houses.length) [H.at] = data.houses; if (data.plant && !H.on) H.on = today(); draw();
   }
   function tierNote(p) {
     const l = line(p); const t = p.price ? p.price.tiers : []; if (mode !== "here" || t.length < 2 || !(Number(l.price) > 0)) return ""; const diff = Number(l.price) - t[0].unit_price;
@@ -132,5 +132,5 @@ window.AgroLinkMarketArrivals = function marketArrivals(x) {
     else if (d.arcam) { const p = data.products.find((z) => z.product_id === d.arcam); const say = (m, bad) => { const el = main.querySelector(`[data-ar="${d.arcam}"] [data-camsay]`); if (el) { el.textContent = m; el.className = bad ? "bad" : ""; } else if (m) toast(m, bad); }; window.AgroLinkMarketMedia.pick({ base: x.base, token: x.token, product: d.arcam, clips: data.clips_ok, say, added: (m) => { if (m.kind === "photo") { p.photos += 1; if (!p.photo_url) p.photo_url = m.url; } else p.clips += 1; const r = main.querySelector(`[data-ar="${d.arcam}"]`); if (r) { r.outerHTML = row(p); } } }); }
     else if (d.armap !== undefined) { const m = window.AgroLinkOrderDelivery.pinMap($("arMap"), $("arPl")); m.open(); t.disabled = true; } else if (d.arsave !== undefined) save(); else if (d.aragain !== undefined) { done = null; x.run(null, page); window.scrollTo(0, 0); }
   });
-  return { page, reset: () => { done = null; msg = ""; if (T) readTail(); } };
+  return { page, reset: () => { done = null; picked0 = false; msg = ""; if (T) readTail(); } };
 };

@@ -44,7 +44,7 @@ test('โรงเชือด ขายด่วน ขายหน้าโร
 
   const flash = (b, e = 201, tok = A) => s(tok, 'POST', '/flash', { branch_id: b1, product_id: foam, price: 1450, qty: 30, hours: 6, ...b }, e);
   await t.test('เจ้าของเลือกว่าเป็นโรงเชือด: หน้าแรกเปลี่ยน ชื่อโรงเชือดเติมให้ตอนแจ้งผลผลิต · พนักงานเปลี่ยนไม่ได้', async () => {
-    let d = await s(A, 'GET', '/today'); assert.deepEqual([d.ask_kind, d.plant], [true, false]); assert.equal((await s(A, 'PUT', '/profile', { kind: 'x' }, 400)).field, 'kind'); await s(A, 'PUT', '/profile', { kind: 'plant' }); d = await s(A, 'GET', '/today'); assert.deepEqual([d.ask_kind, d.plant], [false, true]); const a = await s(A, 'GET', `/arrivals?branch_id=${b1}`); assert.equal(a.plant, true); assert.match(a.houses[0], /^โรงเชือดไก่/); await s(S, 'PUT', '/profile', { kind: 'stall' }); assert.equal((await s(S, 'GET', '/today')).ask_kind, false);
+    let d = await s(A, 'GET', '/today'); assert.deepEqual([d.ask_kind, d.plant], [['stall', 'plant'], false]); assert.equal((await s(A, 'PUT', '/profile', { kind: 'x' }, 400)).field, 'kind'); await s(A, 'PUT', '/profile', { kind: 'plant' }); d = await s(A, 'GET', '/today'); assert.deepEqual([d.ask_kind, d.plant], [false, true]); const a = await s(A, 'GET', `/arrivals?branch_id=${b1}`); assert.equal(a.plant, true); assert.match(a.houses[0], /^โรงเชือดไก่/); await s(S, 'PUT', '/profile', { kind: 'stall' }); assert.equal((await s(S, 'GET', '/today')).ask_kind, false);
   });
 
   await t.test('เปิดขายด่วน: ราคาต้องต่ำกว่าปกติ ไม่เกินของที่มี · แผงไก่เห็นและได้แจ้งเตือน แผงผักและร้านอาหารไม่เห็น', async () => {
