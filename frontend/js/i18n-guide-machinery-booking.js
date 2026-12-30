@@ -248,36 +248,36 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "You can book a service yourself straight away from your phone or computer — no intermediary needed. Follow these steps:"
   },
   "guide-machinery-booking_63": {
-    "th": "เข้าสู่ระบบเกษตรกร แล้วกดปุ่ม \"เช่า/จองบริการเครื่องจักรกล\" ที่หน้าหลัก",
-    "en": "Sign in as a farmer and tap \"Book machinery services\" on your home page"
+    "th": "เข้าสู่ระบบเกษตรกร แล้วกดเมนู \"เครื่องจักรและขนส่ง\" เลือก \"เรียกรถไถและเครื่องจักร\"",
+    "en": "Sign in as a farmer, open the \"Machinery and transport\" menu and choose \"Call a tractor or machine\""
   },
   "guide-machinery-booking_64": {
-    "th": "ดูหัวข้อ \"แนะนำสำหรับท่าน\" — ระบบจัดอันดับผู้ให้บริการจากพื้นที่ให้บริการที่ตรงกับจังหวัดของท่าน ราคาที่แข่งขันได้ และประวัติการให้บริการ",
-    "en": "Check \"Recommended for you\" — providers are ranked by service area matching your province, competitive price and service track record"
+    "th": "เลือกงานที่ต้องการ เช่น ไถดะ ปั่นดิน เกี่ยวข้าว — ระบบแสดงราคาเริ่มต้นและจำนวนเจ้าของรถในพื้นที่ของท่าน",
+    "en": "Choose the job, such as ploughing, rotary tilling or harvesting. You see the starting price and how many providers serve your area"
   },
   "guide-machinery-booking_65": {
-    "th": "หรือเลือกเองในหัวข้อ \"ผู้ให้บริการที่เปิดรับ\" กรองตามประเภทบริการ จังหวัด และอำเภอ แล้วเปรียบเทียบราคา",
-    "en": "Or browse \"Available providers\" yourself, filtering by service type, province and district, and compare prices"
+    "th": "เลือกแปลงที่ลงทะเบียนไว้ หรือปักตำแหน่งเอง แล้วบอกจำนวนไร่และจุดสังเกต",
+    "en": "Pick a registered plot or pin the location, then enter the area in rai and a landmark"
   },
   "guide-machinery-booking_66": {
-    "th": "กด \"จอง\" ที่บริการที่ต้องการ แล้วกรอก วันที่ต้องการใช้บริการ · ปริมาณงานโดยประมาณ (เช่น 15 ไร่) · หมายเหตุถึงผู้ให้บริการ (เช่น ทางเข้าแปลง)",
-    "en": "Tap \"Book\" on the service you want and fill in the date you need it, the approximate workload (e.g. 15 rai) and a note to the provider (e.g. access to the plot)"
+    "th": "เลือกวันที่ต้องการ แล้วระบบคัดรถมาให้พิจารณาไม่เกิน 3 ราย พร้อมเหตุผลและยอดเงินโดยประมาณ — ดูรายอื่นทั้งหมดได้ และท่านเป็นคนเลือก",
+    "en": "Choose a date. Up to three providers are suggested with reasons and an estimated total. You can view all the others, and the choice is yours"
   },
   "guide-machinery-booking_67": {
     "th": "ถ้าเป็นสมาชิกหลายสหกรณ์ เลือกสหกรณ์ที่จะจองในนาม (สมาชิกสหกรณ์เดียวระบบผูกให้อัตโนมัติ)",
     "en": "If you belong to several cooperatives, choose which one to book under (with only one, it is linked automatically)"
   },
   "guide-machinery-booking_68": {
-    "th": "กด \"ส่งคำขอจอง\" — คำขอจะไปถึงผู้ให้บริการทันที",
-    "en": "Tap \"Send booking request\" — the provider receives it immediately"
+    "th": "ตรวจรายละเอียดแล้วกด \"เรียกรถ\" — คำขอจะไปถึงเจ้าของรถทันที",
+    "en": "Check the details and press \"Call\". The request goes to the provider right away"
   },
   "guide-machinery-booking_69": {
     "th": "ราคาในคำขอจองถูกบันทึกไว้ ณ ตอนจอง ถ้าผู้ให้บริการเปลี่ยนราคาภายหลัง จะไม่กระทบคำขอที่ท่านส่งไปแล้ว",
     "en": "The price in your request is fixed at the time you book — if the provider changes prices later, your request is not affected"
   },
   "guide-machinery-booking_70": {
-    "th": "ไปหน้าเช่า/จองบริการเครื่องจักรกล",
-    "en": "Go to machinery booking"
+    "th": "ไปหน้าเรียกรถไถและเครื่องจักร",
+    "en": "Go to the tractor and machinery page"
   },
   "guide-machinery-booking_71": {
     "th": " หัวข้อที่ 3",
@@ -300,8 +300,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "Accepted"
   },
   "guide-machinery-booking_76": {
-    "th": "ผู้ให้บริการรับงาน — เตรียมแปลงและติดต่อนัดหมายหน้างาน",
-    "en": "The provider accepted — prepare the plot and confirm details on site"
+    "th": "ผู้ให้บริการรับงาน — กดโทรหาเจ้าของรถได้จากหน้านี้ เพื่อนัดเวลาและเตรียมแปลง",
+    "en": "The provider took the job. Call them from this page to agree a time and prepare the plot"
   },
   "guide-machinery-booking_77": {
     "th": "ปฏิเสธแล้ว",
@@ -328,8 +328,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "The provider recorded the job as done, with the amount actually charged"
   },
   "guide-machinery-booking_83": {
-    "th": "ดูคำขอทั้งหมดได้ที่หัวข้อ \"คำขอจองของท่าน\" ในหน้าเดียวกัน แต่ละคำขอมีสถานะดังนี้",
-    "en": "See all your requests under \"Your bookings\" on the same page. Each request has one of these statuses:"
+    "th": "ดูคำขอทั้งหมดได้ที่หัวข้อ \"งานของท่าน\" ด้านบนของหน้าเดียวกัน แต่ละคำขอมีสถานะดังนี้",
+    "en": "See your requests under \"Your jobs\" at the top of the same page. Each request has one of these statuses"
   },
   "guide-machinery-booking_84": {
     "th": "สถานะ",

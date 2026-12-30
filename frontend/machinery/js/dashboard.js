@@ -167,6 +167,7 @@ function showRolePendingNotice(orgName, roleStatus) {
 
 // ---------- ภาพรวม ----------
 function renderSummary(d) {
+  savedPhone = d.farmer_phone || savedPhone;
   document.getElementById("orgName").textContent = d.org_name || "-";
   const serviceTypesLabel = (d.service_types || []).map((t) => SERVICE_TYPE_LABEL_TH[t] || t).join(", ") || "-";
   document.getElementById("summarySection").innerHTML = `
@@ -194,6 +195,8 @@ const BOOKING_STATUS_BADGE_CLASS = {
   Completed: "status-active",
 };
 
+const thDay = (v) => new Date(`${String(v).slice(0, 10)}T12:00:00Z`).toLocaleDateString("th-TH", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
+let savedPhone = "";   // เบอร์ที่ให้เกษตรกรโทร ใช้ครั้งล่าสุด (GET /machinery/dashboard)
 function bookingCard(b) {
   const badgeClass = BOOKING_STATUS_BADGE_CLASS[b.status] || "status-pending";
   const badge = `<span class="badge ${badgeClass}">${escapeHtml(BOOKING_STATUS_LABEL_TH[b.status] || b.status)}</span>`;
@@ -201,6 +204,8 @@ function bookingCard(b) {
   let actions = "";
   if (b.status === "Requested") {
     actions = `
+      ${b.provider_phone !== undefined ? `<label class="detail-line" style="display:block; margin-top:8px; font-weight:600;">เบอร์ที่ให้เกษตรกรโทร
+        <input type="tel" inputmode="tel" maxlength="16" class="reject-reason-input" style="display:block; width:100%; max-width:240px; min-height:44px; padding:8px 12px; margin-top:4px; font:inherit; border:1px solid var(--gray-300); border-radius:10px;" data-accept-phone-for="${b.booking_id}" value="${escapeHtml(savedPhone).replace(/"/g, "&quot;")}" placeholder="เช่น 0812345678" /></label>` : ""}
       <div class="action-row">
         <button type="button" class="btn btn-approve btn-sm" data-accept-booking="${b.booking_id}">รับจอง</button>
       </div>
@@ -230,10 +235,12 @@ function bookingCard(b) {
   return `
     <div class="item-card" data-booking-id="${b.booking_id}">
       <div class="row"><span class="title">${escapeHtml(b.farmer_name)} — ${escapeHtml(b.label_th)}</span>${badge}</div>
-      <div class="detail-line">วันที่ต้องการใช้บริการ: ${escapeHtml(dateOnly(b.preferred_date))}${b.quantity_note ? " · ปริมาณโดยประมาณ: " + escapeHtml(b.quantity_note) : ""}</div>
-      <div class="detail-line muted">ราคา: ${Number(b.unit_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })} ${escapeHtml(b.price_unit || "")}</div>
+      <div class="detail-line">วันที่ต้องการใช้บริการ: <strong>${escapeHtml(thDay(b.preferred_date))}</strong>${b.quantity_note ? " · ปริมาณโดยประมาณ: " + escapeHtml(b.quantity_note) : ""}</div>
+      <div class="detail-line muted">ราคา: ${Number(b.unit_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })} ${escapeHtml(b.price_unit || "")}${b.est_total ? ` · <strong>ประมาณ ${Number(b.est_total).toLocaleString("th-TH", { maximumFractionDigits: 2 })} บาท</strong>` : ""}</div>
+      ${b.place_note ? `<div class="detail-line">จุดสังเกต: ${escapeHtml(b.place_note)}</div>` : ""}
+      ${b.place_lat ? `<div class="detail-line"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${Number(b.place_lat)},${Number(b.place_lng)}" target="_blank" rel="noopener" style="color:var(--green-700); font-weight:600;">📍 เปิดแผนที่ไปแปลง</a></div>` : ""}
       ${b.farmer_note ? `<div class="detail-line muted">หมายเหตุจากเกษตรกร: ${escapeHtml(b.farmer_note)}</div>` : ""}
-      <div class="detail-line muted">โทร: ${escapeHtml(b.farmer_phone || "-")}</div>
+      <div class="detail-line muted">โทร: ${b.farmer_phone ? `<a href="tel:${escapeHtml(b.farmer_phone)}">${escapeHtml(b.farmer_phone)}</a>` : "-"}</div>
       ${b.decided_reason ? `<div class="detail-line muted">เหตุผล: ${escapeHtml(b.decided_reason)}</div>` : ""}
       <div class="detail-line muted">ขอจองเมื่อ ${thaiDate(b.requested_at)}</div>
       ${coopLine}${doneLine}
@@ -359,9 +366,13 @@ function handleBookingActionClick(container) {
 
     if (acceptBtn) {
       const bookingId = acceptBtn.dataset.acceptBooking;
+      const phoneEl = container.querySelector(`[data-accept-phone-for="${bookingId}"]`);
+      const phone = phoneEl ? phoneEl.value.replace(/[\s-]/g, "") : "";
+      if (phoneEl && !/^\+?[0-9]{9,12}$/.test(phone)) { toast("กรอกเบอร์ที่ให้เกษตรกรโทรก่อนรับจอง", true); phoneEl.focus(); return; }
       acceptBtn.disabled = true;
       try {
-        await AgroLinkMachineryAPI.post(`/machinery/bookings/${bookingId}/accept`, {});
+        await AgroLinkMachineryAPI.post(`/machinery/bookings/${bookingId}/accept`, phone ? { phone } : {});
+        if (phone) savedPhone = phone;
         toast("รับจองเรียบร้อยแล้ว");
         await refreshBookingsAndSummary();
       } catch (err) {
@@ -560,6 +571,11 @@ async function init() {
 
   loadServiceRegions();
   loadBookingReviewQueue();
+  // คำขอใหม่ขึ้นเองทุก 30 วินาที · ไม่วาดทับขณะกำลังพิมพ์ในคิว
+  setInterval(() => {
+    const q = document.getElementById("bookingReviewQueueSection");
+    if (!document.hidden && q && !q.contains(document.activeElement)) loadBookingReviewQueue();
+  }, 30000);
   loadBookingHistory();
   loadFees();
   loadRateCard();

@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const MF = require('../lib/machineryFee');
+const MP = require('../lib/machineryPick');
 
 /**
  * แพ็กเกจพอร์ทัลสหกรณ์ T2 — ทีมงาน · mount ที่ /admin
@@ -78,6 +79,14 @@ router.post('/machinery-fees/charges/:id/waive', (req, res, next) => decide(req,
 
 router.get('/machinery-fees/settings', async (req, res, next) => {
   try { res.json(await db(req, (c) => MF.settings(c))); } catch (err) { send(res, next, err); }
+});
+
+/** AI คัดรถให้เกษตรกรพิจารณา (lib/machineryPick.js): สวิตช์ โควตา งบ และผลการใช้เดือนนี้ */
+router.get('/machinery-fees/ai', async (req, res, next) => {
+  try { res.json(await db(req, (c) => MP.report(c))); } catch (err) { send(res, next, err); }
+});
+router.put('/machinery-fees/ai', async (req, res, next) => {
+  try { res.json(await db(req, async (c) => { const r = await MP.saveSetting(c, req.body || {}, by(req)); await logAccess(c, 'write', 'procurement.machinery_fee_setting', null); return r; })); } catch (err) { send(res, next, err); }
 });
 
 router.put('/machinery-fees/settings', async (req, res, next) => {

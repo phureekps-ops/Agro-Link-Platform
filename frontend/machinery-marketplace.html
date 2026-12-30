@@ -3,108 +3,33 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AgroLink — เช่า/จองบริการเครื่องจักรกล</title>
+<title>AgroLink — เรียกรถไถและเครื่องจักร</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/machinery-call.css?v=1" />
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><span>🚜</span><span>AgroLink Platform — เช่า/จองบริการเครื่องจักรกล</span></div>
+    <div class="brand"><span>🚜</span><span>เรียกรถไถ</span></div>
     <div class="who">
       <a href="dashboard.html" class="logout-btn" style="text-decoration:none;">กลับหน้าหลัก</a>
     </div>
   </header>
 
-  <div class="container" id="mainContainer">
-
-    <p style="font-size:13px; color:var(--gray-500); margin:0 0 20px;">
-      จองบริการรถไถ โดรน/รถฉีดพ่นสารเคมี รถเกี่ยวข้าว รถบรรทุก และลานตากข้าว จากผู้ให้บริการที่ผ่านการตรวจสอบแล้ว (KYB) —
-      เมื่อส่งคำขอจองแล้ว ผู้ให้บริการจะเป็นผู้ยืนยัน/ปฏิเสธคำขอ ค่าบริการชำระโดยตรงกับผู้ให้บริการหน้างาน
-    </p>
-
-    <div class="section-title">🎯 แนะนำสำหรับท่าน</div>
-    <p style="font-size:12px; color:var(--gray-500); margin:-10px 0 12px;">
-      จัดอันดับจากพื้นที่ให้บริการที่ตรงกับจังหวัดของท่าน ราคาที่แข่งขันได้เทียบกับประเภทบริการเดียวกัน
-      และประวัติการให้บริการที่น่าเชื่อถือของผู้ให้บริการ — ไม่ใช่การเรียนรู้เชิงลึก (deep learning)
-      เป็นการจัดอันดับตามเงื่อนไขที่กำหนดไว้ชัดเจน
-    </p>
-    <div id="recommendedProvidersSection" class="card-list" style="margin-bottom:24px;">
-      <div class="loading-line">กำลังโหลดคำแนะนำ…</div>
-    </div>
-
-    <div class="section-title">🚜 ผู้ให้บริการที่เปิดรับ</div>
-    <div class="filter-bar">
-      <div class="field">
-        <label for="serviceTypeFilter">กรองตามประเภทบริการ</label>
-        <select id="serviceTypeFilter">
-          <option value="">ทั้งหมด</option>
-          <option value="land_preparation">เตรียมดิน (ไถดะ/ไถแปร/ปั่นดิน)</option>
-          <option value="pest_control">ฉีดพ่นสารเคมี (โดรน/รถฉีดพ่น)</option>
-          <option value="harvesting">เกี่ยวข้าว</option>
-          <option value="transport">ขนส่งด้วยรถบรรทุก</option>
-          <option value="drying_storage">ลานตากข้าว/ตากผลผลิต</option>
-          <option value="straw_processing">อัดเม็ด/อัดก้อนฟางข้าว</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="provinceFilter">จังหวัดที่ให้บริการ</label>
-        <select id="provinceFilter">
-          <option value="">ทั้งหมด</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="districtFilter">อำเภอ</label>
-        <select id="districtFilter">
-          <option value="">ทั้งหมด</option>
-        </select>
-      </div>
-    </div>
-    <div id="providerListSection" class="card-list">
-      <div class="loading-line">กำลังโหลดผู้ให้บริการ…</div>
-    </div>
-
-    <div class="section-title" id="bookingFormTitle" style="display:none;">📝 จองบริการนี้</div>
-    <form id="bookingForm" class="panel" style="display:none;">
-      <input type="hidden" id="bookingListingId" value="" />
-      <div style="font-weight:700; margin-bottom:12px;" id="bookingLabel"></div>
-
-      <div class="form-grid">
-        <div class="field">
-          <label for="bookingPreferredDate">วันที่ต้องการใช้บริการ</label>
-          <input type="date" id="bookingPreferredDate" required />
-        </div>
-        <div class="field">
-          <label for="bookingQuantityNote">ปริมาณงานโดยประมาณ (ถ้ามี)</label>
-          <input type="text" id="bookingQuantityNote" placeholder="เช่น 15 ไร่" />
-        </div>
-        <div class="field full">
-          <label for="bookingFarmerNote">หมายเหตุถึงผู้ให้บริการ (ถ้ามี)</label>
-          <input type="text" id="bookingFarmerNote" placeholder="เช่น ทางเข้าแปลงเป็นดินลูกรัง รถบรรทุกใหญ่เข้าไม่ได้" />
-        </div>
-        <div class="field full" id="bookingCoopField" style="display:none;">
-          <label for="bookingCoop">จองในนามสมาชิกสหกรณ์</label>
-          <select id="bookingCoop"></select>
-          <div style="font-size:12px; color:var(--gray-500); margin-top:4px;">ท่านจ่ายค่าบริการตามราคาที่ผู้ให้บริการประกาศ ไม่มีบวกเพิ่ม — สหกรณ์ที่เลือกได้รับส่วนแบ่งจากค่าธรรมเนียมที่ผู้ให้บริการจ่ายให้แพลตฟอร์ม</div>
-        </div>
-      </div>
-      <button type="submit" class="btn btn-primary" id="bookingSubmitBtn" style="max-width:220px;">ส่งคำขอจอง</button>
-      <button type="button" class="btn btn-ghost" id="bookingCancelBtn" style="max-width:160px;">ยกเลิก</button>
-    </form>
-
-    <div class="section-title">🧾 คำขอจองของท่าน</div>
-    <div id="bookingHistorySection" class="card-list">
-      <div class="loading-line">กำลังโหลดคำขอจอง…</div>
-    </div>
-
-  </div>
+  <main class="container mc" id="mainContainer">
+    <section id="mine" aria-live="polite"></section>
+    <section id="call" aria-label="เรียกรถไถ"><div class="loading-line">กำลังโหลด…</div></section>
+    <section id="past"></section>
+  </main>
 
   <div class="toast" id="toast"></div>
 
   <script src="js/provinces.js"></script>
   <script src="js/districts.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/machinery-marketplace.js"></script>
+  <script src="js/order-delivery.js"></script>
+  <script src="js/machinery-marketplace.js?v=2"></script>
 <script src="js/track.js"></script>
 </body>
 </html>

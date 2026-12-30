@@ -2,6 +2,7 @@ const express = require('express');
 
 const { withSessionContext, logAccess } = require('../db/pool');
 const media = require('../lib/media');
+const MC = require('../lib/machineryCall');
 const { requireAuth, requireOrganizationOrStaff, resolveEffectiveOrgSubject } = require('../middleware/auth');
 
 const router = express.Router();
@@ -244,6 +245,7 @@ router.get('/dashboard', async (req, res, next) => {
         photo_count: photos.rows[0].count,
         bookings_by_status: bookingsByStatus,
         pending_bookings_count: bookingsByStatus.Requested,
+        farmer_phone: await MC.savedPhone(client, subjectId),
       };
     });
 
@@ -518,7 +520,7 @@ router.get('/bookings', async (req, res, next) => {
       const result = await client.query(
         `SELECT b.booking_id, b.listing_id, b.service_key, b.label_th, b.service_type,
                 b.unit_price, b.price_unit, b.quantity_note, b.preferred_date, b.farmer_note,
-                b.status, b.decided_reason, b.requested_at, b.decided_at, b.farmer_id,
+                b.status, b.decided_reason, b.requested_at, b.decided_at, b.farmer_id, ${await MC.cols(client, 'provider')}
                 f.full_name AS farmer_name, f.phone AS farmer_phone,
                 -- T2: จองผ่านสหกรณ์ · งานเสร็จ + ค่าบริการจริง · ยอดค่าธรรมเนียม
                 b.booked_by, b.coop_org_id, co.org_name AS coop_name, b.coop_booked_by, b.completed_amount,
@@ -550,9 +552,9 @@ router.post('/bookings/:id/accept', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
   try {
-    const result = await withSessionContext('organization', subjectId, async (client) => {
+    const result = await withSessionContext('organization', subjectId, (client) => MC.tx(client, async () => {
       const existing = await client.query(
-        'SELECT status FROM marketplace.machinery_booking WHERE org_id = $1 AND booking_id = $2',
+        'SELECT status FROM marketplace.machinery_booking WHERE org_id = $1 AND booking_id = $2 FOR UPDATE',
         [subjectId, id],
       );
       if (existing.rows.length === 0) return { notFound: true };
@@ -565,9 +567,11 @@ router.post('/bookings/:id/accept', async (req, res, next) => {
           RETURNING booking_id, status, decided_at`,
         [subjectId, id],
       );
+      await MC.phoneForAccept(client, subjectId, id, (req.body || {}).phone);
+      await MC.tell(client, id, 'accepted');
       await logAccess(client, 'write', 'marketplace.machinery_booking', id);
       return { booking: rows[0] };
-    });
+    }));
 
     if (result.notFound) {
       return res.status(404).json({ error: 'booking_not_found' });
@@ -577,7 +581,7 @@ router.post('/bookings/:id/accept', async (req, res, next) => {
     }
     return res.json(result.booking);
   } catch (err) {
-    return next(err);
+    return sendT2(res, next, err);
   }
 });
 
@@ -591,9 +595,9 @@ router.post('/bookings/:id/decline', async (req, res, next) => {
   const { id } = req.params;
   const { reason } = req.body || {};
   try {
-    const result = await withSessionContext('organization', subjectId, async (client) => {
+    const result = await withSessionContext('organization', subjectId, (client) => MC.tx(client, async () => {
       const existing = await client.query(
-        'SELECT status FROM marketplace.machinery_booking WHERE org_id = $1 AND booking_id = $2',
+        'SELECT status FROM marketplace.machinery_booking WHERE org_id = $1 AND booking_id = $2 FOR UPDATE',
         [subjectId, id],
       );
       if (existing.rows.length === 0) return { notFound: true };
@@ -606,9 +610,10 @@ router.post('/bookings/:id/decline', async (req, res, next) => {
           RETURNING booking_id, status, decided_reason, decided_at`,
         [subjectId, id, reason || null],
       );
+      await MC.tell(client, id, 'declined');
       await logAccess(client, 'write', 'marketplace.machinery_booking', id);
       return { booking: rows[0] };
-    });
+    }));
 
     if (result.notFound) {
       return res.status(404).json({ error: 'booking_not_found' });
@@ -726,6 +731,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
             WHERE org_id = $1 AND booking_id = $2`, [subjectId, bk.booking_id, MF.r2(amount), on, note],
         );
         const charge = await MF.createCharge(client, bk, MF.r2(amount));
+        await MC.tell(client, bk.booking_id, 'completed');
         await logAccess(client, 'write', 'marketplace.machinery_booking', bk.booking_id);
         await client.query('COMMIT');
         return { booking_id: bk.booking_id, status: 'Completed', completed_amount: MF.r2(amount), fee_charge: charge };

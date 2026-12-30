@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireOrganization } = require('../middleware/auth');
 const CP = require('../lib/coopPlan');
 const MF = require('../lib/machineryFee');
+const MC = require('../lib/machineryCall');
 
 /**
  * แพ็กเกจพอร์ทัลสหกรณ์ T2 (db/grant_coop_machinery_t2.sql) — เมนู "เรียกใช้เครื่องจักรกลเกษตร" ของสหกรณ์ · ใช้ได้ทุกแพ็กเกจ · mount ที่ /coop-machinery
@@ -103,6 +104,7 @@ router.post('/bookings', async (req, res, next) => {
                    to_char(preferred_date, 'YYYY-MM-DD') AS preferred_date, farmer_note, status, requested_at, coop_org_id, booked_by`,
         [l.listing_id, l.org_id, v.farmer, l.service_key, l.label_th, l.service_type, l.unit_price, l.price_unit, v.qty, v.date, v.note, me, v.staff],
       )).rows[0];
+      await MC.tell(c, r.booking_id, 'asked');
       await logAccess(c, 'write', 'marketplace.machinery_booking', r.booking_id);
       return r;
     });
@@ -147,6 +149,7 @@ router.post('/bookings/:id/cancel', async (req, res, next) => {
       const r = (await c.query(
         `UPDATE marketplace.machinery_booking SET status = 'Cancelled', updated_at = now() WHERE booking_id = $1 RETURNING booking_id, status`, [req.params.id],
       )).rows[0];
+      await MC.tell(c, r.booking_id, 'cancelled');
       await logAccess(c, 'write', 'marketplace.machinery_booking', r.booking_id);
       return r;
     });

@@ -21,18 +21,32 @@
     const my = ++loading;
     const status = document.getElementById("mfaFilter") ? document.getElementById("mfaFilter").value : "reported";
     try {
-      const [s, rows, shares, payouts] = await Promise.all([
+      const [s, rows, shares, payouts, ai] = await Promise.all([
         AgroLinkAdminAPI.get("/admin/machinery-fees/settings"),
         AgroLinkAdminAPI.get(`/admin/machinery-fees/charges${status ? `?status=${status}` : ""}`),
         AgroLinkAdminAPI.get("/admin/coop-fee-shares"),
         AgroLinkAdminAPI.get("/admin/coop-fee-payouts"),
+        AgroLinkAdminAPI.get("/admin/machinery-fees/ai").catch(() => null),
       ]);
       if (my !== loading) return;
-      render(s, rows, shares, payouts, status);
+      render(s, rows, shares, payouts, status, ai);
     } catch (err) { el.innerHTML = `<div class="empty-state">โหลดไม่สำเร็จ: ${escapeHtml(err.message || "")}</div>`; }
   }
 
-  function render(s, rows, shares, payouts, status) {
+  // AI คัดรถให้เกษตรกรพิจารณา (lib/machineryPick.js)
+  const aiPanel = (a) => (!a ? "" : `
+      <div class="panel" style="margin-bottom:12px;">
+        <div style="font-weight:700; margin-bottom:6px;">AI คัดรถไถให้เกษตรกรพิจารณา</div>
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
+          <div class="field"><label>สถานะ</label><select id="mfaAiOpen"><option value="0"${a.ai_open ? "" : " selected"}>ปิด (ระบบคัดตามเกณฑ์)</option><option value="1"${a.ai_open ? " selected" : ""}>เปิดใช้ AI</option></select></div>
+          <div class="field"><label>ครั้งต่อเกษตรกรต่อวัน</label><input id="mfaAiDaily" type="number" min="1" max="100" step="1" value="${a.ai_daily}"></div>
+          <div class="field"><label>งบต่อเดือน (ดอลลาร์สหรัฐ)</label><input id="mfaAiBudget" type="number" min="0" max="1000" step="0.5" value="${a.ai_budget_usd}"></div>
+        </div>
+        <div class="action-row"><button type="button" class="btn btn-approve btn-sm" id="mfaAiSave">บันทึกการใช้ AI</button>
+          <span style="font-size:12px; color:var(--gray-500);">เดือนนี้ใช้ ${a.ai_spent_usd.toFixed(3)} ดอลลาร์ · AI คัดให้ ${a.shown} ครั้ง · เรียกรถต่อ ${a.booked} ครั้ง (เลือกรายแรก ${a.took_first}) · AI ตอบไม่ได้ ระบบคัดแทน ${a.fell_back} ครั้ง</span></div>
+        ${a.ai_ready ? "" : '<div class="detail-line" style="color:#9a6300;">ยังไม่ได้ใส่ GEMINI_API_KEY ใน Render จึงยังใช้การคัดตามเกณฑ์ของระบบ</div>'}
+      </div>`);
+  function render(s, rows, shares, payouts, status, ai) {
     const payable = shares.filter((x) => x.payable > 0);
     el.innerHTML = `
       <div class="panel" style="margin-bottom:12px;">
@@ -45,7 +59,7 @@
         <div class="action-row"><button type="button" class="btn btn-approve btn-sm" id="mfaSave">บันทึกอัตรา</button>
           <span style="font-size:12px; color:var(--gray-500);">ค่าธรรมเนียม 0% = ไม่ออกยอด · อัตราใหม่ใช้กับงานที่บันทึกเสร็จหลังจากนี้</span></div>
       </div>
-
+${aiPanel(ai)}
       <div style="font-weight:700; margin:10px 0 6px;">ส่วนแบ่งรอโอนให้สหกรณ์</div>
       <div class="card-list" id="mfaShares">${payable.length ? payable.map((x) => `
         <div class="item-card" data-mfa-coop="${escapeHtml(x.coop_org_id)}">
@@ -95,6 +109,11 @@
     const save = e.target.closest("#mfaSave");
     const act = e.target.closest("[data-mfa-act]");
     const pay = e.target.closest("[data-mfa-payout]");
+    if (e.target.closest("#mfaAiSave")) {
+      const v = (id) => document.getElementById(id).value;
+      try { await AgroLinkAdminAPI.put("/admin/machinery-fees/ai", { ai_open: v("mfaAiOpen") === "1", ai_daily: Number(v("mfaAiDaily")), ai_budget_usd: Number(v("mfaAiBudget")) }); toast("บันทึกการใช้ AI แล้ว"); await load(); } catch (err) { toast(errTh(err), true); }
+      return;
+    }
     if (save) {
       const v = (id) => document.getElementById(id).value;
       try {

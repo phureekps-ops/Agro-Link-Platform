@@ -3,6 +3,8 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requireFarmer } = require('../middleware/auth');
 const MF = require('../lib/machineryFee');
+const MC = require('../lib/machineryCall');
+const MP = require('../lib/machineryPick');
 
 const router = express.Router();
 
@@ -93,7 +95,8 @@ router.get('/machinery-providers', async (req, res, next) => {
       const result = await client.query(
         `SELECT sl.listing_id, sl.org_id, o.org_name, sl.service_key, sl.service_type,
                 sl.description AS label_th, sl.unit_price, sl.price_unit,
-                (sl.is_featured AND (sl.featured_until IS NULL OR sl.featured_until > now())) AS featured
+                (sl.is_featured AND (sl.featured_until IS NULL OR sl.featured_until > now())) AS featured,
+                (SELECT count(*)::int FROM marketplace.machinery_booking d WHERE d.org_id = sl.org_id AND d.status = 'Completed') AS done_count
            FROM marketplace.service_listing sl
            JOIN identity.organization o ON o.org_id = sl.org_id
            LEFT JOIN partner.vendor_profile vp ON vp.org_id = sl.org_id
@@ -232,6 +235,45 @@ router.get('/machinery-providers/recommended', async (req, res, next) => {
  * tomorrow must not silently change what a farmer already booked today
  * (same reasoning as every other marketplace order/booking route here).
  */
+/** GET /farmer/machinery-start — หน้าเรียกรถไถ: จังหวัด/อำเภอของเกษตรกร + แปลงที่ลงทะเบียนไว้ (lib/machineryCall.js) */
+router.get('/machinery-start', async (req, res, next) => {
+  try {
+    res.json(await withSessionContext('farmer', req.subject.subjectId, async (client) => {
+      const out = { ...await MC.start(client, req.subject.subjectId), coops: await MF.memberCoops(client, req.subject.subjectId) };
+      await logAccess(client, 'read', 'registry.production_unit', req.subject.subjectId);
+      return out;
+    }));
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /farmer/machinery-picks { service_key, preferred_date, quantity?, province_code?, district_code?, skip_org_ids? }
+ * — คัดรถให้พิจารณาไม่เกิน 3 ราย พร้อมเหตุผลและข้อควรรู้ (lib/machineryPick.js) · ไม่ส่งคำขอแทนเกษตรกร
+ */
+router.post('/machinery-picks', async (req, res, next) => {
+  const { subjectId } = req.subject; const b = req.body || {}; const date = String(b.preferred_date || '');
+  try {
+    if (typeof b.service_key !== 'string' || !/^[a-z_]{3,40}$/.test(b.service_key)) throw MF.httpErr(400, 'invalid_service_key');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || date < MF.todayBkk()) throw MF.httpErr(400, 'invalid_preferred_date');
+    const code = (v) => { if (v === undefined || v === null || v === '') return null; if (!/^TH-\d{2}(-\d{2})?$/.test(String(v))) throw MF.httpErr(400, 'invalid_area'); return String(v); };
+    const province = code(b.province_code); const district = province ? code(b.district_code) : null; const skip = Array.isArray(b.skip_org_ids) ? b.skip_org_ids.filter((x) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 50) : [];
+    const params = [MACHINERY_ORG_TYPES, b.service_key, skip]; const area = serviceRegionCondition(params, 'vp', province, district);
+    const run = (fn) => withSessionContext('farmer', subjectId, (client) => MC.tx(client, () => fn(client)));
+    const rows = await run(async (client) => (await client.query(
+      `SELECT sl.listing_id, sl.org_id, sl.unit_price, sl.price_unit, vp.service_regions
+         FROM marketplace.service_listing sl JOIN identity.organization o ON o.org_id = sl.org_id LEFT JOIN partner.vendor_profile vp ON vp.org_id = sl.org_id
+        WHERE sl.is_active AND sl.service_key = $2 AND sl.org_id <> ALL($3::uuid[]) AND o.kyb_status = 'Verified'
+          AND EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id = sl.org_id AND r.role_type = ANY($1) AND r.status = 'Verified') ${area ? `AND ${area}` : ''}
+        ORDER BY sl.unit_price, sl.listing_id LIMIT 200`, params,
+    )).rows);
+    const quantity = Number(b.quantity) > 0 && Number(b.quantity) <= 100000 ? MF.r2(b.quantity) : null;
+    return res.json(await MP.pick(run, subjectId, { rows, service_key: b.service_key, date, province, district, quantity, unit: rows[0] ? MC.unitOf(rows[0].price_unit) : null, days_ahead: Math.round((Date.parse(date) - Date.parse(MF.todayBkk())) / 864e5) }));
+  } catch (err) {
+    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
+    return next(err);
+  }
+});
+
 /** GET /farmer/machinery-coops — T2: สหกรณ์ที่เกษตรกรเป็นสมาชิก (เลือกจองผ่านสหกรณ์) */
 router.get('/machinery-coops', async (req, res, next) => {
   try {
@@ -249,12 +291,12 @@ router.post('/machinery-bookings', async (req, res, next) => {
   if (!listingId || !preferredDate) {
     return res.status(400).json({ error: 'missing_required_fields', required: ['listing_id', 'preferred_date'] });
   }
-  if (Number.isNaN(Date.parse(preferredDate))) {
+  if (Number.isNaN(Date.parse(preferredDate)) || String(preferredDate).slice(0, 10) < MF.todayBkk()) {
     return res.status(400).json({ error: 'invalid_preferred_date' });
   }
 
   try {
-    const result = await withSessionContext('farmer', subjectId, async (client) => {
+    const result = await withSessionContext('farmer', subjectId, (client) => MC.tx(client, async () => {
       const listing = await client.query(
         `SELECT listing_id, org_id, service_key, service_type, description AS label_th, unit_price, price_unit
            FROM marketplace.service_listing
@@ -270,6 +312,8 @@ router.post('/machinery-bookings', async (req, res, next) => {
         if (!coops.some((x) => x.org_id === String(coopOrgId))) return { notMember: true };
         coopId = String(coopOrgId);
       } else if (coops.length === 1) coopId = coops[0].org_id;
+      const more = await MC.ready(client) ? await MC.details(client, subjectId, l, req.body) : null;
+      const qtyNote = quantityNote || (more && more.quantity ? `${more.quantity.toLocaleString('th-TH')} ${MC.unitOf(l.price_unit)}` : null);
 
       const { rows } = await client.query(
         `INSERT INTO marketplace.machinery_booking
@@ -281,12 +325,15 @@ router.post('/machinery-bookings', async (req, res, next) => {
                    status, requested_at, coop_org_id`,
         [
           listingId, l.org_id, subjectId, l.service_key, l.label_th, l.service_type,
-          l.unit_price, l.price_unit, quantityNote || null, preferredDate, farmerNote || null, coopId,
+          l.unit_price, l.price_unit, qtyNote, preferredDate, farmerNote || null, coopId,
         ],
       );
+      const extra = more ? await MC.save(client, rows[0].booking_id, more) : {};
+      if (more && /^[0-9a-f-]{36}$/i.test(String(req.body.pick_id || ''))) await MP.used(client, subjectId, req.body.pick_id, rows[0].booking_id);
+      await MC.tell(client, rows[0].booking_id, 'asked');
       await logAccess(client, 'write', 'marketplace.machinery_booking', rows[0].booking_id);
-      return { booking: rows[0] };
-    });
+      return { booking: { ...rows[0], ...extra } };
+    }));
 
     if (result.listingNotFound) {
       return res.status(404).json({ error: 'machinery_listing_not_found' });
@@ -294,6 +341,7 @@ router.post('/machinery-bookings', async (req, res, next) => {
     if (result.notMember) return res.status(400).json({ error: 'not_coop_member' });
     return res.status(201).json(result.booking);
   } catch (err) {
+    if (err && err.body && Number.isInteger(err.status)) return res.status(err.status).json(err.body);
     return next(err);
   }
 });
@@ -314,7 +362,7 @@ router.get('/machinery-bookings', async (req, res, next) => {
       const result = await client.query(
         `SELECT b.booking_id, b.listing_id, b.org_id, org.org_name,
                 b.service_key, b.label_th, b.service_type, b.unit_price, b.price_unit,
-                b.quantity_note, b.preferred_date, b.farmer_note,
+                b.quantity_note, b.preferred_date, b.farmer_note, ${await MC.cols(client, 'farmer')}
                 b.status, b.decided_reason, b.requested_at, b.decided_at,
                 b.booked_by, b.coop_org_id, co.org_name AS coop_name, b.completed_amount, to_char(b.completed_on, 'YYYY-MM-DD') AS completed_on
            FROM marketplace.machinery_booking b
@@ -344,9 +392,9 @@ router.post('/machinery-bookings/:id/cancel', async (req, res, next) => {
   const { subjectId } = req.subject;
   const { id } = req.params;
   try {
-    const result = await withSessionContext('farmer', subjectId, async (client) => {
+    const result = await withSessionContext('farmer', subjectId, (client) => MC.tx(client, async () => {
       const existing = await client.query(
-        'SELECT status FROM marketplace.machinery_booking WHERE farmer_id = $1 AND booking_id = $2',
+        'SELECT status FROM marketplace.machinery_booking WHERE farmer_id = $1 AND booking_id = $2 FOR UPDATE',
         [subjectId, id],
       );
       if (existing.rows.length === 0) return { notFound: true };
@@ -359,9 +407,10 @@ router.post('/machinery-bookings/:id/cancel', async (req, res, next) => {
           RETURNING booking_id, status`,
         [subjectId, id],
       );
+      await MC.tell(client, id, 'cancelled');
       await logAccess(client, 'write', 'marketplace.machinery_booking', id);
       return { booking: rows[0] };
-    });
+    }));
 
     if (result.notFound) {
       return res.status(404).json({ error: 'booking_not_found' });
