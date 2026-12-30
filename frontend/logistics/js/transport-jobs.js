@@ -53,6 +53,8 @@
 
   const when = (j) => `${escapeHtml(j.pickup_date)}${j.pickup_time_from ? ` ${escapeHtml(j.pickup_time_from)}${j.pickup_time_to ? `–${escapeHtml(j.pickup_time_to)}` : ""}` : ""}`;
   const temp = (j) => (j.volume_cbm ? ` · ${money(j.volume_cbm)} ลบ.ม.` : "") + (j.temp_min_c !== null && j.temp_min_c !== undefined ? ` · ❄️ ${j.temp_min_c}–${j.temp_max_c}°C` : "");
+  /** ค่ารวบรวมสินค้าเป็นรายได้ของผู้ขนส่ง รวมในค่าขนส่งแล้ว (งานแข่งราคาบวกให้ตอนได้งาน) · ร้านที่นำมาส่งที่คิวรถเองไม่คิด */
+  const gather = (j, bidding = false) => { const g = j.gather; if (!g) return ""; const self = g.sales.filter((s) => s.self); return `${g.amount ? `<div class="detail-line">${bidding ? `บวกค่ารวบรวมสินค้าให้อีก <strong>${money(g.amount)} บาท</strong> เมื่อได้งาน เสนอราคาเฉพาะค่าขนส่ง` : `รวมค่ารวบรวมสินค้า ${money(g.amount)} บาทแล้ว`}</div>` : ""}${self.map((s) => `<div class="detail-line">📦 ${escapeHtml(s.seller)} นำของมาส่งที่คิวรถเอง ไม่คิดค่ารวบรวม${s.can_undo && j.status === "assigned" ? ` <button type="button" class="btn btn-ghost btn-sm" data-gather="${j.job_id}" data-sale="${s.sale_id}">ร้านไม่ได้นำมา ไปรับเอง</button>` : ""}</div>`).join("")}`; };
   function openCard(j) {
     const bidding = j.pricing_mode === "bidding";
     return `<div class="item-card" data-open="${j.job_id}">
@@ -66,7 +68,7 @@
       <div class="detail-line" style="font-weight:700;">${bidding ? "ราคาอ้างอิง" : "ค่าขนส่ง"} ${money(j.system_price)} บาท
         <span style="font-weight:400;">· ค่าธรรมเนียม AgroLink ${money(j.fee_estimate.fee_percent)}% = ${money(j.fee_estimate.fee_amount)} · สุทธิ ${money(j.net_estimate)} บาท${j.fee_cage ? ` · ถ้าใช้รถคอกขนสินค้าเกษตร คิด ${money(j.fee_cage.fee_percent)}% สุทธิ ${money(j.system_price-j.fee_cage.fee_amount)} บาท` : ""}${j.fee_other ? ` (${j.truck_tier === "regular" ? "ใช้รถประจำ · ถ้าใช้รถทั่วไป" : "ใช้รถทั่วไป · ถ้าใช้รถประจำ"} ${money(j.fee_other.fee_percent)}%)` : ""}
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสดเมื่อส่งถึง" : "โอน"})</span></div>
-      ${FI.jobLine(j)}
+      ${gather(j, bidding)}${FI.jobLine(j)}
       ${j.regular_until ? `<div class="detail-line">⏱ ${j.can_bid ? `<span class="badge status-approved">รถประจำเสนอราคาได้ก่อน</span> ถึง ${dt(j.regular_until)}` : `<span class="badge status-pending">รถประจำของพื้นที่เสนอก่อน</span> ท่านเสนอราคาได้ตั้งแต่ ${dt(j.regular_until)}`}</div>` : ""}
       <div class="action-row">${bidding && !j.can_bid ? "" : bidding
     ? `<input type="number" min="1" step="1" data-bid-price="${j.job_id}" placeholder="ราคาของท่าน (บาท)" value="${j.my_bid && j.my_bid.status === "active" ? j.my_bid.price : ""}" style="max-width:180px;">
@@ -98,6 +100,7 @@
       <div class="row"><span class="title">${escapeHtml(j.job_no)} · ${escapeHtml(j.cargo_desc)}</span><span class="badge ${cls}">${escapeHtml(label)}</span></div>
       <div class="detail-line">ค่าขนส่ง <strong>${money(j.agreed_price)} บาท</strong> · ค่าธรรมเนียม AgroLink ${money(j.fee_percent)}%${j.truck_tier ? (j.truck_tier === "regular" ? " (รถประจำ)" : " (รถทั่วไป)") : ""} = ${money(j.fee_amount)} · สุทธิ ${money(j.net_amount)} บาท
         · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เก็บเงินสดเมื่อส่งถึง" : "โอน"})</div>
+      ${gather(j)}
       <div class="detail-line">📍 รับ: ${escapeHtml(j.origin.name || "")} ${escapeHtml(j.origin.address)} จ.${escapeHtml(j.origin.province)} ·
         <a href="https://www.google.com/maps/dir/?api=1&destination=${j.origin.lat},${j.origin.lng}" target="_blank" rel="noopener">นำทาง</a>${j.origin.handover ? ' · <span class="badge status-pending">จุดนัดถ่ายสินค้าจากรถเดิม</span>' : ""} ·
         ติดต่อ ${escapeHtml(j.origin.contact_name)} <a href="tel:${escapeHtml(j.origin.contact_phone)}">${escapeHtml(j.origin.contact_phone)}</a></div>
@@ -249,7 +252,7 @@
       const b = {}; if (to === "failed") { b.note = window.prompt("ส่งไม่ได้เพราะอะไร"); if (!b.note) return; }
       sg.disabled = true; try { await post(b); } catch (err) { sg.disabled = false; toast(errText(err), true); } return;
     }
-    const a = t.closest("[data-accept], [data-bid], [data-withdraw], [data-assign], [data-step], [data-paid], [data-dreset]");
+    const a = t.closest("[data-accept], [data-bid], [data-withdraw], [data-assign], [data-step], [data-gather], [data-paid], [data-dreset]");
     if (!a) return;
     const P = "/transport-network/carrier/jobs";
     try {
@@ -291,6 +294,9 @@
         if (j.rig && a.dataset.to === "picked_up") { RG.hook({ job: j, save: async (b) => { await AgroLinkLogisticsAPI.post(`${P}/${j.job_id}/status`, { status: "picked_up", ...b }); toast("รับชุดรถแล้ว"); await load(); } }); return; }
         await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.step}/status`, { status: a.dataset.to });
         toast("อัปเดตสถานะแล้ว");
+      } else if (a.dataset.gather) {
+        if (!confirm("ร้านไม่ได้นำของมาส่งที่คิวรถ และรถไปรับที่ร้านเอง?\nค่ารวบรวมสินค้าของร้านนี้จะกลับมารวมในค่าขนส่ง")) return; // eslint-disable-line no-alert
+        await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.gather}/gather`, { sale_id: a.dataset.sale }); toast("บันทึกแล้ว แจ้งผู้ซื้อและร้านแล้ว");
       } else if (a.dataset.paid) {
         if (!confirm("ยืนยันว่าได้รับค่าขนส่งจากผู้จ่ายครบแล้ว?")) return; // eslint-disable-line no-alert
         await AgroLinkLogisticsAPI.post(`${P}/${a.dataset.paid}/payment-received`, {});

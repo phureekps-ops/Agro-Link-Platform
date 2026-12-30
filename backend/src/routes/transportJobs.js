@@ -5,6 +5,7 @@ const { withSessionContext, withServiceRole, logAccess } = require('../db/pool')
 const { requireAuth } = require('../middleware/auth');
 const RD = require('../lib/roadDistance');
 const FB = require('../lib/fleetBooking');
+const GA = require('../lib/marketGather');
 const FP = require('../lib/freightPricing');
 const PP = require('../lib/promptpay');
 const LS = require('../lib/logisticsStaff');
@@ -135,7 +136,7 @@ function base(j) {
     pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
     payer: j.payer, payment_method: j.payment_method, pricing_mode: j.pricing_mode, bid_closes_at: j.bid_closes_at, regular_until: inFirst(j) ? j.bid_regular_until : null,
     distance_km: n(j.distance_km), duration_min: n(j.duration_min), distance_source: j.distance_source, system_price: n(j.system_price),
-    agreed_price: n(j.agreed_price), carrier_name: j.carrier_name, created_at: j.created_at, pay_days: n(j.pay_days), contract_no: j.contract_id && j.quote && j.quote.contract ? j.quote.contract.contract_no : null,
+    agreed_price: n(j.agreed_price), carrier_name: j.carrier_name, created_at: j.created_at, pay_days: n(j.pay_days), contract_no: j.contract_id && j.quote && j.quote.contract ? j.quote.contract.contract_no : null, gather: GA.forCarrier(j.gather),
   };
 }
 /** จุดรับสินค้า — งานที่เปลี่ยนเป็นรถสำรองหลังรับของแล้ว = จุดนัดถ่ายของ (ช่วง 5) */
@@ -194,7 +195,7 @@ function trackView(j, ev) {
     picked_up_at: j.picked_up_at, departed_at: j.departed_at, eta_at: j.eta_at, delivered_at: j.delivered_at, completed_at: j.completed_at,
     can_confirm: j.status === 'delivered',
     // ผู้รับเห็นเหตุการณ์ + อุณหภูมิ · ไม่เห็นหมายเหตุภายใน (ราคา ชื่อเต็มคนขับ รายละเอียดเหตุขัดข้อง)
-    events: ev.filter((e) => !['driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status))
+    events: ev.filter((e) => !['gather', 'driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status))
       .map((e) => ({ ...e, note: ['open', 'assigned', 'vehicle_assigned', 'payment_received', 'incident', 'backup_requested'].includes(e.status) || e.status.startsWith('stop_') ? null : e.note })),
     // ตำแหน่งรถแสดงเฉพาะช่วงกำลังขนส่ง (PDPA) · ปลายทางสำหรับวาดแผนที่
     location: j.status === 'in_transit' && j.last_located_at ? { lat: n(j.last_lat), lng: n(j.last_lng), at: j.last_located_at, stale: isStale(j) } : null,
@@ -251,7 +252,7 @@ function driverView(j, ev) {
     job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity), quantity_unit: j.quantity_unit,
     weight_tons: n(j.weight_tons), volume_cbm: n(j.volume_cbm), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c), vehicle_class: j.vehicle_class,
     vehicle_name: FP.VEHICLE_TH[j.vehicle_class], reefer: /_reefer$/.test(j.vehicle_class) || j.temp_min_c !== null,
-    pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements,
+    pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements, at_queue: j.gather ? j.gather.sales.filter((s) => s.self).map((s) => s.seller) : [],
     distance_km: n(j.distance_km), carrier_name: j.carrier_name,
     vehicle: j.vehicle_snapshot ? { license_plate: j.vehicle_snapshot.license_plate, refrigerated: j.vehicle_snapshot.refrigerated } : null,
     driver_name: j.driver_snapshot ? j.driver_snapshot.name : null,
@@ -260,7 +261,7 @@ function driverView(j, ev) {
     cash: j.payment_method === 'cash' ? { amount: n(j.agreed_price), from: j.payer === 'receiver' ? 'receiver' : 'requester' } : null,
     next: { assigned: 'picked_up', picked_up: 'in_transit', in_transit: 'delivered' }[j.status] || null,
     tracking: active, eta_at: j.status === 'in_transit' ? j.eta_at : null, last_located_at: j.last_located_at,
-    events: ev.filter((e) => !['payment_received', 'driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status)).map((e) => ({ status: e.status, temp_c: e.temp_c, created_at: e.created_at, note: ['open', 'assigned'].includes(e.status) || (e.status === 'incident' && /ซีลไม่ตรง/.test(e.note || '')) ? null : e.note })),   // เลขซีลตามเอกสารไม่บอกคนขับ
+    events: ev.filter((e) => !['payment_received', 'gather', 'driver_link', 'backup_approved', 'backup_cancelled'].includes(e.status)).map((e) => ({ status: e.status, temp_c: e.temp_c, created_at: e.created_at, note: ['open', 'assigned'].includes(e.status) || (e.status === 'incident' && /ซีลไม่ตรง/.test(e.note || '')) ? null : e.note })),   // เลขซีลตามเอกสารไม่บอกคนขับ
   };
 }
 router.get('/driver/:token', async (req, res, next) => {
@@ -382,6 +383,7 @@ async function insertJob(c, me, p, source = null) {
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
   const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
+  if (p.gather) { q.gather = p.gather.amount; if (mode === 'fixed') q.freight_price = Math.round((q.freight_price + p.gather.amount) * 100) / 100; }   // ค่ารวบรวมสินค้าเป็นรายได้ค่าขนส่ง (lib/marketGather.js) · งานแข่งราคาบวกตอนเลือกผู้ขนส่ง
   const estimate = await FP.feeOfJob(c, { vehicle_class: vc, cargo_type: cargoType, returnTrip: Boolean(p.cover), source_type: p.local ? 'local' : 'direct', system_price: q.freight_price, quote: q }, q.freight_price, null, 'general');
   if (estimate) Object.assign(q,{fee:estimate,fee_regular:null,provider_net:Math.round((q.freight_price-estimate.fee_amount)*100)/100});
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
@@ -404,8 +406,9 @@ async function insertJob(c, me, p, source = null) {
       road.distance_km, road.duration_min, road.source, JSON.stringify({ route: road, ...q, ...(p.cover ? {insuredReturn:p.cover} : {}) }), q.freight_price, token,
       source ? source.type : 'direct', source ? source.ref : null, deal ? deal.contract_id : null, payDays, p.volume ?? null],
   )).rows[0];
+  if (p.gather) await c.query('UPDATE procurement.transport_job SET gather = $2 WHERE job_id = $1', [j.job_id, JSON.stringify(p.gather)]);
   if (me.hook) await me.hook(c, { ...j, price: q.freight_price, estimate: road.source === 'estimate' });   // คู่ค้า API: เลขอ้างอิงและใบเสนอราคาในธุรกรรมเดียวกัน (ช่วง 10)
-  await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${p.agreed ? `ราคาที่ตกลงไว้ ${p.agreed.ref}` : deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท` : 'เปิดให้ผู้ขนส่งเสนอราคา');
+  await event(c, j.job_id, 'open', me.actor, mode === 'fixed' ? `${p.agreed ? `ราคาที่ตกลงไว้ ${p.agreed.ref}` : deal ? `ราคาตามสัญญา ${deal.contract_no}` : 'ราคาระบบ'} ${q.freight_price} บาท${p.gather && p.gather.amount ? ` รวมค่ารวบรวมสินค้า ${p.gather.amount} บาท` : ''}` : 'เปิดให้ผู้ขนส่งเสนอราคา');
   await logAccess(c, 'write', 'procurement.transport_job', j.job_id);
   if (p.multi) await MS.save(c, j.job_id, p.multi);
   if (p.rig) await RG.save(c, j.job_id, p.rig.row, p.rig.body, me, me.actor);
@@ -514,14 +517,14 @@ async function mergeSet(c, req) {
   jobs.sort((x, y) => x.created_at - y.created_at);
   const vc = str(b.vehicle_class) || jobs.map((j) => j.vehicle_class).sort((x, y) => MS.CLASS_TONS[y.replace(/_reefer$/, '')] - MS.CLASS_TONS[x.replace(/_reefer$/, '')] || (y.length - x.length))[0];
   const tf = str(b.pickup_time_from) || jobs.map((j) => j.time_from).filter(Boolean).sort()[0] || '08:00'; const old = jobs.reduce((t, j) => t + Number(j.system_price), 0);
-  const pv = await MS.preview(c, MS.mergePlan(jobs), { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, optimize: true, keepFirst: false, detour: { longest: Math.max(...jobs.map((j) => Number(j.distance_km))), sum: jobs.reduce((t, j) => t + Number(j.distance_km), 0) } });
-  return { me, b, jobs, vc, tf, pv, separate_price: Math.round(old * 100) / 100, saving: Math.round((old - pv.quote.freight_price) * 100) / 100 };
+  const gather = GA.merge(jobs); const gathered = gather ? gather.amount - jobs.reduce((t, j) => t + (Number(j.gather ? j.gather.amount : 0) - GA.inPrice(j)), 0) : 0; const pv = await MS.preview(c, MS.mergePlan(jobs), { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, optimize: true, keepFirst: false, detour: { longest: Math.max(...jobs.map((j) => Number(j.distance_km))), sum: jobs.reduce((t, j) => t + Number(j.distance_km), 0) } });
+  return { me, b, jobs, vc, tf, pv, gather, separate_price: Math.round((old - gathered) * 100) / 100, saving: Math.round((old - gathered - pv.quote.freight_price) * 100) / 100 };
 }
 router.post('/jobs/merge/check', route(async (req) => db(req, (c) => txn(c, async () => { const m = await mergeSet(c, req); return { ...planView(m.pv), vehicle_class: m.vc, pickup_time_from: m.tf, separate_price: m.separate_price, saving: m.saving }; }))));
 router.post('/jobs/merge', route(async (req) => db(req, (c) => txn(c, async () => {
-  const { me, b, jobs, vc, tf, pv, saving } = await mergeSet(c, req); MS.need(pv);
+  const { me, b, jobs, vc, tf, pv, saving, gather } = await mergeSet(c, req); MS.need(pv);
   const reqs = [...new Set(jobs.map((j) => str(j.requirements)).filter(Boolean))].join(' · ').slice(0, 500);
-  const j = await insertJob(c, me, MS.attach(parseJob(MS.jobBody(pv, { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, requirements: reqs, volume_cbm: jobs.every((j) => j.volume_cbm !== null) ? jobs.reduce((t, j) => t + Number(j.volume_cbm), 0) : null, payer: 'requester', payment_method: str(b.payment_method) || jobs[0].payment_method, pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours })), pv));
+  const j = await insertJob(c, me, { ...MS.attach(parseJob(MS.jobBody(pv, { vehicle_class: vc, pickup_date: jobs[0].pickup_day, pickup_time_from: tf, requirements: reqs, volume_cbm: jobs.every((j) => j.volume_cbm !== null) ? jobs.reduce((t, j) => t + Number(j.volume_cbm), 0) : null, payer: 'requester', payment_method: str(b.payment_method) || jobs[0].payment_method, pricing_mode: str(b.pricing_mode) || 'fixed', bid_hours: b.bid_hours })), pv), gather });
   for (const o of jobs) {
     await c.query(`UPDATE procurement.transport_job SET status = 'cancelled', merged_into = $2, cancel_reason = $3, cancelled_at = now(), cancelled_by = $4, updated_at = now() WHERE job_id = $1`, [o.job_id, j.job_id, `รวมเข้าเที่ยว ${j.job_no}`, me.actor]); // eslint-disable-line no-await-in-loop
     await c.query(`UPDATE procurement.transport_job_bid SET status = 'lost', updated_at = now() WHERE job_id = $1 AND status = 'active'`, [o.job_id]); // eslint-disable-line no-await-in-loop
@@ -538,7 +541,7 @@ router.post('/jobs/:id/unmerge', route(async (req) => db(req, (c) => txn(c, asyn
   for (const o of old) {
     // eslint-disable-next-line no-await-in-loop
     await c.query(`UPDATE procurement.transport_job SET status = 'open', merged_into = NULL, cancel_reason = NULL, cancelled_at = NULL, cancelled_by = NULL, bid_closes_at = CASE WHEN pricing_mode = 'bidding' THEN GREATEST(bid_closes_at, now() + interval '24 hours') END, updated_at = now() WHERE job_id = $1`, [o.job_id]);
-    await event(c, o.job_id, 'open', me.actor, `แยกจากเที่ยว ${j.job_no}`); // eslint-disable-line no-await-in-loop
+    await event(c, o.job_id, 'open', me.actor, `แยกจากเที่ยว ${j.job_no}`); await GA.resync(c, o.job_id); // eslint-disable-line no-await-in-loop
     if (o.pricing_mode === 'fixed') await DP.start(c, o.job_id, { actor: me.actor }); else await DP.regularFirst(c, o.job_id, me.actor); // eslint-disable-line no-await-in-loop
   }
   return { ok: true, jobs: old.map((o) => o.job_no) };
@@ -649,7 +652,7 @@ router.post('/jobs/:id/award', route(async (req) => db(req, (c) => txn(c, async 
     if (v.status!=='active' || v.review_status==='suspended') fail(409,'vehicle_not_found');
     passing={vehicle:v,plan};
   }
-  await award(c, j, bid.carrier_org_id, Number(bid.price), bid.bid_id, me.actor);
+  await award(c, j, bid.carrier_org_id, Math.round((Number(bid.price) + (j.gather ? Number(j.gather.amount) : 0)) * 100) / 100, bid.bid_id, me.actor);
   if (passing) {
     try {
       await assignVehicle(c,{j:{...j,status:'assigned',carrier_org_id:bid.carrier_org_id},me:bid.carrier_org_id,...passing,driver:null,body:{},actor:me.actor});
@@ -1069,6 +1072,10 @@ router.post('/carrier/jobs/:id/driver-link', route(async (req) => db(req, (c) =>
   return { ok: true, driver_token: token };
 }))));
 
+/** ร้านแจ้งว่านำมาส่งเองแต่ไม่ได้มา ผู้ขนส่งไปรับเอง: ค่ารวบรวมกลับเป็นยอดเดิม */
+router.post('/carrier/jobs/:id/gather', route(async (req) => db(req, (c) => txn(c, async () => {
+  const j = await carrierJob(c, req, str(req.params.id), await carrier(c, req, { provider: true })); await GA.undo(c, j, str(req.body && req.body.sale_id), LS.actor(req)); return { ok: true };
+}))));
 router.post('/carrier/jobs/:id/payment-received', route(async (req) => db(req, (c) => txn(c, async () => {
   const me = await carrier(c, req, { provider: true });
   const j = await carrierJob(c, req, str(req.params.id), me);

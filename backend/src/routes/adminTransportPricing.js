@@ -3,6 +3,7 @@ const express = require('express');
 const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const FP = require('../lib/freightPricing');
+const GA = require('../lib/marketGather');
 
 /**
  * ทีมงานตั้งราคาค่าขนส่งและค่าธรรมเนียมขนส่ง (db/grant_transport_network_p1.sql) · mount ที่ /admin
@@ -18,7 +19,7 @@ const FP = require('../lib/freightPricing');
  * อัตราที่ใช้กับงานที่ยืนยันแล้วถูกบันทึกไว้กับงาน — แก้อัตราไม่กระทบงานเดิม
  */
 const router = express.Router();
-for (const p of ['/transport-pricing', '/freight-pricing-rules', '/freight-surcharges', '/transport-fee-rules', '/transport-carriers', '/transport-fee-config', '/transport-service-fees']) {
+for (const p of ['/transport-pricing', '/freight-pricing-rules', '/freight-surcharges', '/transport-fee-rules', '/transport-carriers', '/transport-fee-config', '/transport-service-fees', '/transport-gather-rate']) {
   router.use(p, requireAuth, requirePlatform);
 }
 
@@ -81,6 +82,11 @@ router.put('/transport-service-fees', async (req, res, next) => {
   } catch (err) { send(res, next, err); }
 });
 
+/** PUT /admin/transport-gather-rate { percent: 0–20, note? } ค่ารวบรวมสินค้าจากผู้ซื้อ (lib/marketGather.js) — 0 = ไม่คิด · ใช้กับรถที่เรียกหลังบันทึก */
+router.put('/transport-gather-rate', async (req, res, next) => {
+  try { res.json(await db(req, (c) => txn(c, async () => { const b = req.body || {}; await GA.setRate(c, reqNum(b.percent, 'percent', 20), note(b.note), by(req)); await logAccess(c, 'write', 'market.gather_rate', null); return GA.admin(c); }))); } catch (err) { send(res, next, err); }
+});
+
 // ------------------------------------------------------------------ อ่าน
 router.get('/transport-pricing', async (req, res, next) => {
   const all = str(req.query.history) === '1';
@@ -104,7 +110,7 @@ router.get('/transport-pricing', async (req, res, next) => {
            FROM procurement.transport_fee_rule x LEFT JOIN identity.organization o ON o.org_id = x.carrier_org_id
            ${where} ORDER BY (x.carrier_org_id IS NOT NULL), x.job_type, x.truck_tier, x.created_at DESC`,
       )).rows.map((r) => ({ ...r, fee_percent: n(r.fee_percent), min_fee: n(r.min_fee), max_fee: n(r.max_fee) }));
-      return { service_fees: await serviceFeeView(c), pricing_rules: pricing, surcharges, fee_rules: fees, vehicle_classes: FP.VEHICLE_TH, job_types: FP.JOB_TYPES, units: FP.UNITS };
+      return { service_fees: await serviceFeeView(c), gather: await GA.admin(c), pricing_rules: pricing, surcharges, fee_rules: fees, vehicle_classes: FP.VEHICLE_TH, job_types: FP.JOB_TYPES, units: FP.UNITS };
     });
     res.json(out);
   } catch (err) { send(res, next, err); }

@@ -150,7 +150,7 @@ async function agreed(c, listId, truck, from, actor) {
     await setAsk(c, a.ask_id, 'called', 'job_id = $3', [jobId]); if (f.queue_id) { await DP.startQueue(c, jobId, { queueId: f.queue_id, holdId: h.hold_id, actor }); await tellOrg(c, a, f.org_id, 'ผู้ซื้อเรียกรถแล้ว', `${a.ask_no} ${route(a)} — ระบบเสนองานให้รถในคิวตามลำดับ`); return; }
     // รถอิสระเสนอราคาเองและกันรถไว้แล้ว: ได้งานทันที กำหนดคนขับทีหลัง
     const { award, assignVehicle } = require('../routes/transportJobs').carrierApi; // eslint-disable-line global-require
-    const job = async () => (await c.query('SELECT * FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE', [jobId])).rows[0]; await award(c, await job(), f.org_id, f.total, null, 'system'); await release(c, a.ask_id, 'used'); const vehicle = (await c.query('SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [h.carrier_vehicle_id])).rows[0];
+    const job = async () => (await c.query('SELECT * FROM procurement.transport_job WHERE job_id = $1 FOR UPDATE', [jobId])).rows[0]; const now = await job(); await award(c, now, f.org_id, Number(now.system_price), null, 'system'); await release(c, a.ask_id, 'used'); const vehicle = (await c.query('SELECT * FROM logistics.carrier_vehicle WHERE carrier_vehicle_id = $1', [h.carrier_vehicle_id])).rows[0];
     await assignVehicle(c, { j: await job(), me: f.org_id, vehicle, driver: null, plan: { start: new Date(h.start_at), end: new Date(h.end_at) }, body: {}, actor: 'system' }); await tellOrg(c, a, f.org_id, 'ได้งานขนส่งตามราคาที่เสนอ', `${a.ask_no} ${route(a)} รับของ ${when(a.pickup_at)} — กำหนดคนขับในหน้างานเรียกรถ`);
   } };
 }

@@ -57,6 +57,17 @@
   const tbl = (head, rows) => `<div style="overflow-x:auto;"><table class="data-table" style="width:100%; border-collapse:collapse; font-size:13px;">
       <thead><tr>${head.map((h) => `<th style="text-align:left; padding:6px 8px; border-bottom:1px solid #e5e7eb;">${h}</th>`).join("")}</tr></thead>
       <tbody>${rows || `<tr><td colspan="${head.length}" style="padding:8px; color:#6b7280;">ยังไม่มีข้อมูล</td></tr>`}</tbody></table></div>`;
+  /** ค่ารวบรวมสินค้าจากผู้ซื้อ: อัตราเดียว ส่วนกลางตั้ง · 0 = ไม่คิด (backend lib/marketGather.js) */
+  function gatherBox() {
+    const g = data.gather; if (!g) return ""; const when = (t) => new Date(t).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }); const past = g.history.filter((r) => !r.active);
+    return `<div class="panel" id="tpGather"><div class="detail-line"><strong>ค่ารวบรวมสินค้า</strong> ผู้ซื้อจ่ายเป็น % ของค่าสินค้า เมื่อผู้ซื้อหารถเองและรถไปรับของที่ร้านหรือที่ตู้</div>
+        ${g.ready ? `<div class="detail-line">ตอนนี้ ${g.percent > 0 ? `<strong>คิด ${money(g.percent)}%</strong> สินค้า 10,000 บาท ผู้ซื้อจ่าย ${money(g.percent * 100)} บาท` : "<strong>ไม่คิด</strong>"}</div>
+        <div class="action-row" role="group" aria-label="เลือกอัตรา">${[0, 1, 2, 3, 5].map((p) => `<button type="button" class="btn btn-ghost btn-sm" data-gather-pick="${p}">${p ? `${p}%` : "ไม่คิด"}</button>`).join("")}</div>
+        <div class="form-grid" style="margin-top:8px;"><div class="field"><label for="tpGa">อัตรา (%)</label><input id="tpGa" type="number" step="0.01" min="0" max="20" required value="${g.percent}"></div><div class="field"><label for="tpGaNote">เหตุผลที่แก้ (ไม่บังคับ)</label><input id="tpGaNote" maxlength="500"></div></div>
+        <div class="action-row"><button type="button" class="btn btn-primary btn-sm" data-save-gather>บันทึกค่ารวบรวมสินค้า</button></div>` : '<div class="detail-line" style="color:#9a5b00;">ยังตั้งไม่ได้ ต้องรันไฟล์ grant_market_gather_fee_gf1.sql ก่อน ระหว่างนี้ไม่คิด</div>'}
+        <div class="detail-line muted">ร้านที่นำของมาส่งที่คิวรถเองไม่คิด · เงินเป็นของรถขนส่ง รวมกับค่าขนส่งแล้วจึงคิดค่าธรรมเนียม AgroLink · ใช้กับรถที่เรียกหลังบันทึก</div>
+        ${past.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer; font-size:13px;">อัตราที่เคยใช้ (${past.length})</summary>${past.map((r) => `<div class="detail-line">${money(r.percent)}% · ${when(r.created_at)} ถึง ${when(r.closed_at)}</div>`).join("")}</details>` : ""}</div>`;
+  }
   /** อัตราตามบริการ: แก้ได้ที่นี่ · งานที่ได้ผู้ขนส่งแล้วใช้อัตราที่ล็อกไว้ */
   function serviceBox() {
     const s = data.service_fees; const f = (r) => `<div class="field"><label for="tpSf_${r.key}">${escapeHtml(r.name_th)} (%)</label><input id="tpSf_${r.key}" type="number" step="0.01" min="0" max="20" required data-sf="${r.key}" value="${r.fee_percent}"${s.ready ? "" : " disabled"}></div>`;
@@ -142,7 +153,7 @@
     : '<span class="badge status-pending">ยังไม่ได้ตั้ง OSRM_URL — ใช้ระยะเส้นตรง × 1.3 (ค่าประมาณ)</span>'}
         · <label style="display:inline-flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" style="width:auto; margin:0;" id="tpHistory" ${history ? "checked" : ""}> แสดงประวัติ (แถวที่ปิดแล้ว)</label></div>
       <div class="section-title" style="font-size:16px;">💰 อัตราค่าธรรมเนียมขนส่ง (ผู้ขนส่งชำระให้ AgroLink)</div>
-      ${serviceBox()}
+      ${gatherBox()}${serviceBox()}
       <div class="detail-line" style="margin-top:12px;"><strong>อัตราเฉพาะและอัตราของงานอื่น</strong></div>
       <p style="font-size:13px; color:var(--gray-500); margin:2px 0 8px;">งานเรียกรถใช้อัตราเฉพาะที่ติ๊ก "ใช้ก่อนอัตราตามบริการ" ก่อน ถ้าไม่มีจึงใช้อัตราตามบริการด้านบน · ถ้าตรงหลายแถว ใช้แถวที่เฉพาะที่สุด: ผู้ขนส่งรายนั้น → ประเภทงาน → รถประจำ/รถทั่วไป ·
         งานซื้อรวมใช้ตารางนี้เสมอ · งานที่ยืนยันแล้วล็อกอัตรา ณ วันยืนยัน แก้อัตราไม่กระทบงานเดิม</p>
@@ -264,6 +275,14 @@
           overdue_grace_days: Number(g("overdue_grace_days").value), block_on_overdue: g("block_on_overdue").checked });
         toast("บันทึกการตั้งค่าการชำระแล้ว");
       } catch (err) { toast(errText(err), true); }
+      return;
+    }
+    const gp = t.closest("[data-gather-pick]"); if (gp) { el.querySelector("#tpGa").value = gp.dataset.gatherPick; return; }
+    const gs = t.closest("[data-save-gather]");
+    if (gs) {
+      const i = el.querySelector("#tpGa"); if (!i.reportValidity()) return; const p = Number(i.value); if (p === data.gather.percent) { toast("ยังไม่ได้เปลี่ยนอัตรา", true); return; }
+      if (!confirm(`${p ? `คิดค่ารวบรวมสินค้าจากผู้ซื้อ ${money(p)}% ของค่าสินค้า` : "เลิกคิดค่ารวบรวมสินค้า"}\nใช้กับรถที่เรียกหลังจากนี้`)) return; gs.disabled = true;
+      try { data.gather = await AgroLinkAdminAPI.put("/admin/transport-gather-rate", { percent: p, note: el.querySelector("#tpGaNote").value.trim() }); toast("บันทึกค่ารวบรวมสินค้าแล้ว"); render(); } catch (err) { toast(errText(err), true); gs.disabled = false; }
       return;
     }
     const sf = t.closest("[data-save-sf]");

@@ -234,7 +234,8 @@ WITH f(seq, file) AS (VALUES
 (220,'grant_longevity_family_lv1.sql'),
 (221,'grant_longevity_food_lv2.sql'),
 (222,'grant_machinery_call_mb2.sql'),
-(223,'grant_market_offer_media_om1.sql')
+(223,'grant_market_offer_media_om1.sql'),
+(224,'grant_market_gather_fee_gf1.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -7912,7 +7913,6 @@ WITH f(seq, file) AS (VALUES
 (174,'T','logistics.work_extra',''),
 (174,'f','identity.set_logistics_staff_role(p_member_id uuid, p_role_code text)','882d64e438b89406f97ddccddfcef063'),
 (174,'f','logistics.apply_adjustment(p_request uuid)','dca10cc042d864248a4e11b140f59510'),
-(174,'f','logistics.settle_sync(p_job uuid, p_force boolean)','c1701465fe8c1df018361c6ae9191da6'),
 (174,'f','logistics.trg_incident_claim()','c85b877794f374110aa1f425884a999c'),
 (174,'f','logistics.trg_payment_frozen()','d2149daa9f4c9156de2272c31a0c7662'),
 (174,'f','logistics.trg_rate_contract_frozen()','e7faf31f7626a5d1c16c2c58dfcce9d2'),
@@ -7958,7 +7958,6 @@ WITH f(seq, file) AS (VALUES
 (174,'k','logistics.settlement settlement_payer','7599bdd97738da6c9d9cba5b6464a8b9'),
 (174,'k','logistics.settlement settlement_payer_kind_check','fa7e127dd340cb26fc5a8fba0bfb9f29'),
 (174,'k','logistics.settlement settlement_settlement_no_key','7d6cfdc7ddb0a5dcf34b4d479395c68b'),
-(174,'k','logistics.settlement_line settlement_line_kind_check','5b6f07d1c80938f5f6587827d6c23057'),
 (174,'k','logistics.settlement_line settlement_line_kind_ref_id_key','c501d0767a0c061d573232907f592c45'),
 (174,'k','logistics.settlement_payment settlement_payment_amount_check','ff7f8fc527686422d3a0e8676a5dee99'),
 (174,'k','logistics.settlement_payment settlement_payment_confirmed','6fd6d65d547b92699538fef280f6e802'),
@@ -11845,7 +11844,19 @@ WITH f(seq, file) AS (VALUES
 (223,'k','market.tail_line tail_line_size_no_check','f9af9ec42292b2406630ec91c531add8'),
 (223,'k','market.tail_line tail_line_weights','1e2dda27723b8c8264b0f35454e70072'),
 (223,'k','storage.media_object media_object_byte_size_check','f2871e085ba9c9873b4f7c5c57df3590'),
-(223,'k','storage.media_object media_object_content_type_check','5d16a523d50113be293abd378f0031a9')
+(223,'k','storage.media_object media_object_content_type_check','5d16a523d50113be293abd378f0031a9'),
+(224,'C','market.gather_rate','active,closed_at,created_at,created_by,note,percent,rate_id'),
+(224,'C','market.sale','self_drop_at'),
+(224,'C','procurement.transport_job','gather'),
+(224,'I','market.gather_rate_one',''),
+(224,'I','market.gather_rate_pkey',''),
+(224,'K','market.gather_rate gather_rate_note_check',''),
+(224,'K','market.gather_rate gather_rate_percent_check',''),
+(224,'T','market.gather_rate',''),
+(224,'f','logistics.settle_sync(p_job uuid, p_force boolean)','231e36d333647701d954cac914633fd5'),
+(224,'k','logistics.settlement_line settlement_line_kind_check','650c850f27d2de6e7cf4c0d882b39660'),
+(224,'k','market.gather_rate gather_rate_note_check','abecc7140e5d1bf4a1b758ed83005706'),
+(224,'k','market.gather_rate gather_rate_percent_check','0b095c43323c86daf156bddc3f597312')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

@@ -275,7 +275,7 @@
         <div class="detail-line">${esc(j.origin.name || j.origin.province)} (${esc(j.origin.province)}) → ${esc(j.destination.name || j.destination.province)} (${esc(j.destination.province)})
           · ${money(j.distance_km)} กม. · ${money(j.weight_tons)} ตัน${j.volume_cbm ? ` ${money(j.volume_cbm)} ลบ.ม.` : ""} · ${esc(j.vehicle_name)}</div>
         <div class="detail-line">รับสินค้า ${esc(j.pickup_date)}${j.pickup_time_from ? ` ${esc(j.pickup_time_from)}${j.pickup_time_to ? `–${esc(j.pickup_time_to)}` : ""}` : ""} ·
-          ค่าขนส่ง <strong>${money(j.agreed_price || j.system_price)} บาท</strong> · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสด" : "โอน"})</div>
+          ค่าขนส่ง <strong>${money(j.agreed_price || j.system_price)} บาท</strong> · ${j.payer === "receiver" ? "ผู้รับสินค้าจ่าย" : "ผู้เรียกรถจ่าย"} (${j.payment_method === "cash" ? "เงินสด" : "โอน"})${j.gather && j.gather.amount ? `<br>${j.pricing_mode === "bidding" && j.status === "open" ? `บวกค่ารวบรวมสินค้า ${money(j.gather.amount)} บาท เมื่อเลือกผู้ขนส่ง` : `รวมค่ารวบรวมสินค้า ${money(j.gather.amount)} บาทแล้ว`}` : ""}</div>
         ${j.carrier_name ? `<div class="detail-line">ผู้ขนส่ง: <strong>${esc(j.carrier_name)}</strong>${v ? ` · รถ ${esc(v.license_plate)}${v.plate_province ? ` ${esc(v.plate_province)}` : ""} (${esc(v.type_name || "")}${v.refrigerated ? " ตู้เย็น" : ""})` : " · รอผู้ขนส่งกำหนดรถ"}
           ${d && ["assigned", "picked_up", "in_transit"].includes(j.status) ? ` · คนขับ ${esc(d.name)} <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ""}</div>` : ""}
         ${j.eta_at && j.status === "in_transit" ? `<div class="detail-line">⏱ ถึงโดยประมาณ <strong>${dt(j.eta_at)}</strong></div>` : ""}

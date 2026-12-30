@@ -48,7 +48,7 @@ const RULES = [
   // การเงิน
   ...R(['/admin/farmer-plans/farmers'], ['finance'], { personal: true }), ...R(['/admin/farmer-plans'], ['finance']),
   ...R(['/admin/seller-fees', '/admin/market-fees', '/admin/coop-fees', '/admin/coop-fee-shares', '/admin/coop-fee-payouts', '/admin/coop-plans', '/admin/coop-plan-requests', '/admin/supplier-plans', '/admin/machinery-fees', '/admin/carrier-membership',
-    '/admin/transport-fee-config', '/admin/transport-fee-rules', '/admin/transport-service-fees', '/admin/transport-fees', '/admin/transport-finance', '/admin/procurement-fees', '/admin/capital-topup', '/admin/credit-model', '/admin/coop-lending', '/admin/insurance'], ['finance']),
+    '/admin/transport-fee-config', '/admin/transport-fee-rules', '/admin/transport-service-fees', '/admin/transport-gather-rate', '/admin/transport-fees', '/admin/transport-finance', '/admin/procurement-fees', '/admin/capital-topup', '/admin/credit-model', '/admin/coop-lending', '/admin/insurance'], ['finance']),
   // ขนส่ง
   ...R(['/admin/transport-join', '/admin/on-demand/vehicles', '/admin/on-demand/jobs'], ['transport'], { personal: true }), ...R(['/admin/on-demand'], ['transport']),
   ...R(['/admin/truck-tiers/settings'], ['finance'], { read: ['transport', 'finance'] }), ...R(['/admin/truck-tiers'], ['transport', 'finance']),

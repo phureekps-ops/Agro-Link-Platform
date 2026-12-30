@@ -98,7 +98,7 @@
           <div>${j.weight_tons} ตัน${j.quantity ? ` · ${j.quantity} ${esc(j.quantity_unit || "")}` : ""} · ${esc(j.vehicle_name)}${j.vehicle ? ` · รถ ${esc(j.vehicle.license_plate)}` : ""}</div>
           ${temp ? `<div style="color:#0369a1; font-weight:600;">${temp}</div>` : ""}
           <div>รับสินค้า ${esc(j.pickup_date)}${j.pickup_time_from ? ` ${esc(j.pickup_time_from)}${j.pickup_time_to ? `–${esc(j.pickup_time_to)}` : ""}` : ""} · ${j.distance_km} กม.</div>
-          ${j.requirements ? `<div style="margin-top:4px;">📝 ${esc(j.requirements)}</div>` : ""}
+          ${j.requirements ? `<div style="margin-top:4px;">📝 ${esc(j.requirements)}</div>` : ""}${(j.at_queue || []).length ? `<div style="margin-top:4px;">📦 ${j.at_queue.map(esc).join(", ")} นำของมาส่งที่คิวรถเอง</div>` : ""}
           ${j.status === "cancelled" ? '<div class="badge status-declined" style="margin-top:8px;">งานนี้ถูกยกเลิก — ไม่ต้องไปรับสินค้า</div>'
     : `<div class="drv-steps">${STEPS.map(([k, l], i) => `<div class="drv-step ${i < idx || j.status === "completed" ? "done" : i === idx ? "now" : ""}">${l}</div>`).join("")}</div>`}
           ${j.eta_at ? `<div style="margin-top:6px;">⏱ ถึงโดยประมาณ <strong>${dt(j.eta_at)}</strong></div>` : ""}

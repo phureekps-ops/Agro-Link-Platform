@@ -43,6 +43,7 @@ const act = (path, fn, { owner = false } = {}) => router.post(`/orders/:id${path
   await fn(c, s, req, b, x.actor, files); return out(c, s, x);
 }));
 act('/confirm', (c, s, req, b, a) => S.confirm(c, s, 'seller', b, a));
+act('/self-drop', (c, s, req, b, a) => require('../lib/marketGather').setSelf(c, s, b, a)); // eslint-disable-line global-require
 act('/reject', (c, s, req, b, a) => S.stop(c, s, 'seller', text(b.reason, 'reason', 3, 300), a));
 act('/send', async (c, s, req, b, a, f) => { const id = await S.send(c, s, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/fuel-price', (c, s, req, b, a) => require('../lib/marketFuel').reprice(c, s, a)); // eslint-disable-line global-require
