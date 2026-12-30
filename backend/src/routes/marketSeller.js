@@ -35,6 +35,7 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *   GET  /lots · POST /lots/receive · POST /lots/:id/adjust|damage|hold|release · GET /lots/:id/moves
  *   POST /products/:id/media { photo } · POST /products/:id/clip?seconds= (ไฟล์วิดีโอตรง) · POST /products/:id/media/:m/remove  รูปและคลิปสินค้า (lib/marketShow.js)
  *   GET  /arrivals?branch_id= · POST /arrivals { branch_id, origin?, request_id, lines: [{ product_id, qty, unit_price?, expires_on?, lot_no? }] }  ประกาศของเข้าหลายชนิดในครั้งเดียว (lib/marketArrival.js)
+ *   GET  /today                           แผงวันนี้ของร้านอาหารสด (lib/stallToday.js)
  *   GET  /prices/pending · POST /prices/:id/approve|reject|cancel · POST /price-check
  *   GET  /import/template.xlsx · POST /import { category_code, file_base64, dry_run } · GET /log · GET /buyers?q=
  * ทุกคำสั่ง SQL จำกัดด้วย org_id ของผู้เรียก และสาขาของพนักงาน — ของร้านอื่นหรือสาขาอื่นตอบ 404 เหมือนไม่มีอยู่
@@ -198,7 +199,7 @@ router.get('/me', read(async (c, me, x, req) => {
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
-    deals: await DL.todo(c, me, x.branches), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
+    deals: await DL.todo(c, me, x.branches), shop: await require('../lib/stallToday').kindOf(c, me), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
     // เมนูของร้านแสดงตามหมวดที่ขาย และส่วนที่เคยใช้งานแล้ว
     sells: (await c.query(`SELECT DISTINCT category_code FROM market.product WHERE org_id = $1 AND status <> 'archived'`, [me])).rows.map((r) => r.category_code), uses: (await c.query(USES, [me])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
@@ -389,6 +390,7 @@ router.post('/lots/receive', write(async (c, me, x, req, b) => {
   const l = await M.receive(c, { productId: p.product_id, branchId: br.branch_id, lotNo, origin: text(b.origin, 'origin', 0, 200), producedOn: made, expiresOn: exp, qty: num(b.qty, 'qty', { above: true }), reason: text(b.note, 'note', 0, 300), requestId: requestId(b), actor: x.actor });
   return { ...(await lotNow(c, l.lot_id)), repeat: l.repeat === true };
 }, 201));
+router.get('/today', read(async (c, me, x) => require('../lib/stallToday').today(c, me, x))); // eslint-disable-line global-require
 router.get('/arrivals', read(async (c, me, x, req) => AR.sheet(c, me, x, await branchOf(c, me, x, req.query.branch_id))));
 router.post('/arrivals', write(async (c, me, x, req, b) => AR.post(c, me, x, b, { branch: await branchOf(c, me, x, b.branch_id), staff: Boolean(req.actingStaff), role: (req.actingStaff || {}).roleCode, requestId: requestId(b), branchOf }), 201));
 router.post('/lots/:id/adjust', write(async (c, me, x, req, b) => {

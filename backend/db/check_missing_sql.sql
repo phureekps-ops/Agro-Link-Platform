@@ -235,7 +235,8 @@ WITH f(seq, file) AS (VALUES
 (221,'grant_longevity_food_lv2.sql'),
 (222,'grant_machinery_call_mb2.sql'),
 (223,'grant_market_offer_media_om1.sql'),
-(224,'grant_market_gather_fee_gf1.sql')
+(224,'grant_market_gather_fee_gf1.sql'),
+(225,'grant_market_meat_ck1.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -11856,7 +11857,13 @@ WITH f(seq, file) AS (VALUES
 (224,'f','logistics.settle_sync(p_job uuid, p_force boolean)','231e36d333647701d954cac914633fd5'),
 (224,'k','logistics.settlement_line settlement_line_kind_check','650c850f27d2de6e7cf4c0d882b39660'),
 (224,'k','market.gather_rate gather_rate_note_check','abecc7140e5d1bf4a1b758ed83005706'),
-(224,'k','market.gather_rate gather_rate_percent_check','0b095c43323c86daf156bddc3f597312')
+(224,'k','market.gather_rate gather_rate_percent_check','0b095c43323c86daf156bddc3f597312'),
+(225,'C','market.lot','made_at'),
+(225,'C','market.tail_line','made_at'),
+(225,'K','market.lot lot_made_at_check',''),
+(225,'K','market.tail_line tail_line_made_at_check',''),
+(225,'k','market.lot lot_made_at_check','3afc7c8f901e13bdaaa5c1b9af6ef235'),
+(225,'k','market.tail_line tail_line_made_at_check','3afc7c8f901e13bdaaa5c1b9af6ef235')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

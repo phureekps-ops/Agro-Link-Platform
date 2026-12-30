@@ -44,3 +44,5 @@
   .ar-more { grid-template-columns: 1fr 1fr; } .ar-gr, .ar-size, .ar-more .ar-in.ar-w { grid-column: 1 / -1 !important; } .ar-gr small { font-size: 12px; }
   .ar-exp { grid-column: 1 / 4 !important; } .ar-note, .ar-cam { grid-column: 1 / 4; } .ar-days { grid-template-columns: repeat(4, 1fr); }
 }
+/* วันเชือด (แผงเนื้อสัตว์) */
+.ar-made { display: flex; flex-wrap: wrap; gap: 8px; } .ar-made .btn { width: auto; min-height: 46px; } .ar-made .btn[aria-pressed="true"] { background: var(--green-100); border: 2px solid var(--green-700); color: var(--green-900); } .ar-made input { flex: 1 1 150px; width: auto; min-width: 0; }

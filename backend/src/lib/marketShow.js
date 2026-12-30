@@ -16,27 +16,33 @@ const clipsOk = () => storage.driverName() === 's3' || process.env.NODE_ENV !== 
 
 /** ดูชนิดจากเนื้อไฟล์จริง ไม่เชื่อที่เบราว์เซอร์บอก */
 const typeOf = (b) => (b.length > 64 && b.toString('latin1', 4, 8) === 'ftyp' ? ['video/mp4', 'mp4'] : b.length > 64 && b.readUInt32BE(0) === 0x1a45dfa3 ? ['video/webm', 'webm'] : null);
-/** ข้อมูลของรอบนั้นที่ร้านแจ้ง: gross_kg รวมกล่อง · net_kg เฉพาะเนื้อ (ต่อหน่วยขาย) · grown_country, grown_city แหล่งปลูก · size_no ขนาดหรือเบอร์ · grade A B C และ cond_note สภาพของรอบนั้น — เก็บที่ล็อตและรายการในตู้ */
-const FACTS = ['gross_kg', 'net_kg', 'grown_country', 'grown_city', 'size_no', 'grade', 'cond_note'];
+/** ข้อมูลของรอบนั้นที่ร้านแจ้ง: gross_kg รวมกล่อง · net_kg เฉพาะเนื้อ (ต่อหน่วยขาย) · grown_country, grown_city แหล่งปลูก · size_no ขนาดหรือเบอร์ · grade A B C และ cond_note สภาพของรอบนั้น · made_at โรงเชือด (db/grant_market_meat_ck1.sql) — เก็บที่ล็อตและรายการในตู้ */
+const FACTS = ['gross_kg', 'net_kg', 'grown_country', 'grown_city', 'size_no', 'grade', 'cond_note', 'made_at'];
+const MEAT = ['fresh_chicken', 'fresh_pork'];
+let meat = false;
+/** รัน grant_market_meat_ck1.sql แล้วหรือยัง · ยังไม่รัน = ไม่บันทึกโรงเชือด ส่วนอื่นทำงานตามปกติ */
+const meatReady = async (c) => { if (!meat) meat = (await c.query(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = 'market' AND table_name IN ('lot', 'tail_line') AND column_name = 'made_at'`)).rows[0].n === 2; return meat; };
+const cols = async (c) => (await meatReady(c) ? FACTS : FACTS.filter((k) => k !== 'made_at'));
 function facts(x, at = (k) => k) {
   const kg = (k) => M.num(x && x[k], at(k), { above: true, max: 100000, required: false }); const say = (k, max, min = 2) => (M.str(x && x[k]) ? M.text(x[k], at(k), min, max) : null);
-  const f = { gross_kg: kg('gross_kg'), net_kg: kg('net_kg'), grown_country: say('grown_country', 60), grown_city: say('grown_city', 100), size_no: say('size_no', 60, 1), grade: M.str(x && x.grade) || null, cond_note: say('cond_note', 300) }; if (f.grade !== null && !['A', 'B', 'C'].includes(f.grade)) bad(at('grade')); if (f.gross_kg !== null && f.net_kg !== null && f.net_kg > f.gross_kg) bad(at('net_kg'), { reason: 'over_gross' }); return f;
+  const f = { gross_kg: kg('gross_kg'), net_kg: kg('net_kg'), grown_country: say('grown_country', 60), grown_city: say('grown_city', 100), size_no: say('size_no', 60, 1), grade: M.str(x && x.grade) || null, cond_note: say('cond_note', 300), made_at: say('made_at', 120) }; if (f.grade !== null && !['A', 'B', 'C'].includes(f.grade)) bad(at('grade')); if (f.gross_kg !== null && f.net_kg !== null && f.net_kg > f.gross_kg) bad(at('net_kg'), { reason: 'over_gross' }); return f;
 }
 const sent = (x) => FACTS.some((k) => x && x[k] !== undefined);
 const pick = (r) => { if (!r) return null; const f = Object.fromEntries(FACTS.map((k) => [k, r[k] === undefined || r[k] === '' ? null : r[k]])); return FACTS.some((k) => f[k] !== null) ? f : null; };
-const setLot = (c, lot, f) => c.query(`UPDATE market.lot SET ${FACTS.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE lot_id = $1`, [lot, ...FACTS.map((k) => f[k])]);
-async function setLine(c, tail, product, f) { for (const t of ['tail_line', 'lot']) await c.query(`UPDATE market.${t} SET ${FACTS.map((k, i) => `${k} = $${i + 3}`).join(', ')} WHERE tail_id = $1 AND product_id = $2`, [tail, product, ...FACTS.map((k) => f[k])]); } // eslint-disable-line no-await-in-loop
+const setLot = async (c, lot, f) => { const F = await cols(c); return c.query(`UPDATE market.lot SET ${F.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE lot_id = $1`, [lot, ...F.map((k) => f[k])]); };
+async function setLine(c, tail, product, f) { const F = await cols(c); for (const t of ['tail_line', 'lot']) await c.query(`UPDATE market.${t} SET ${F.map((k, i) => `${k} = $${i + 3}`).join(', ')} WHERE tail_id = $1 AND product_id = $2`, [tail, product, ...F.map((k) => f[k])]); } // eslint-disable-line no-await-in-loop
 /** ส่วนของ SELECT: ใช้ได้ทั้งก่อนและหลังรัน SQL · a = ชื่อย่อของตารางล็อตหรือรายการในตู้ */
-const SQL = (a) => `(to_jsonb(${a})->>'gross_kg')::float8 AS gross_kg, (to_jsonb(${a})->>'net_kg')::float8 AS net_kg, to_jsonb(${a})->>'grown_country' AS grown_country, to_jsonb(${a})->>'grown_city' AS grown_city, to_jsonb(${a})->>'size_no' AS size_no, to_jsonb(${a})->>'grade' AS grade, to_jsonb(${a})->>'cond_note' AS cond_note`;
+const SQL = (a) => `(to_jsonb(${a})->>'gross_kg')::float8 AS gross_kg, (to_jsonb(${a})->>'net_kg')::float8 AS net_kg, to_jsonb(${a})->>'grown_country' AS grown_country, to_jsonb(${a})->>'grown_city' AS grown_city, to_jsonb(${a})->>'size_no' AS size_no, to_jsonb(${a})->>'grade' AS grade, to_jsonb(${a})->>'cond_note' AS cond_note, to_jsonb(${a})->>'made_at' AS made_at`;
 /** ข้อมูลของที่ผู้ซื้อจะได้: ของในตู้ใช้ของรายการนั้น · ของหน้าแผงใช้ล็อตที่ขายก่อน */
 async function factsOf(c, product, branch, tail = null) {
-  if (!await ready(c)) return null; return pick((await c.query(tail ? `SELECT ${SQL('l')} FROM market.tail_line l WHERE l.tail_id = $2 AND l.product_id = $1` : `SELECT ${SQL('l')} FROM market.lot l WHERE l.product_id = $1 AND l.branch_id = $2 AND l.tail_id IS NULL AND l.status = 'ok' AND l.on_hand > l.reserved AND (l.expires_on IS NULL OR l.expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 1`, [product, tail || branch])).rows[0]);
+  if (!await ready(c)) return null; const r = (await c.query(tail ? `SELECT ${SQL('l')} FROM market.tail_line l WHERE l.tail_id = $2 AND l.product_id = $1` : `SELECT ${SQL('l')}, CASE WHEN p.category_code = ANY($3::text[]) THEN to_char(l.produced_on, 'YYYY-MM-DD') END AS made_on FROM market.lot l JOIN market.product p USING (product_id) WHERE l.product_id = $1 AND l.branch_id = $2 AND l.tail_id IS NULL AND l.status = 'ok' AND l.on_hand > l.reserved AND (l.expires_on IS NULL OR l.expires_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date) ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 1`, tail ? [product, tail] : [product, branch, MEAT])).rows[0]; const f = pick(r); return r && r.made_on ? { ...(f || {}), made_on: r.made_on } : f;
 }
 /** ข้อมูลของรอบนี้แทนข้อมูลเดิมของสินค้าในเรื่องเดียวกัน ผู้ซื้อจึงไม่เห็นสองค่าที่ขัดกัน */
 const SAME = { grade: 'grade', size: 'size_no', net_kg: 'net_kg', country: 'grown_country' };
 const hides = (f) => (key) => Boolean(f && SAME[key] && f[SAME[key]]);
+const thDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 /** บันทึกติดไปกับคำสั่งซื้อ ใช้อ้างอิงเมื่อของไม่ตรง */
-const asSpec = (f, unit, fruit) => (f ? [['gross_kg', `น้ำหนักรวมกล่องต่อ${unit}`, 'กก.'], ['net_kg', `${fruit ? 'น้ำหนักเนื้อผลไม้' : 'น้ำหนักสุทธิ'}ต่อ${unit}`, 'กก.'], ['grown_country', 'ประเทศที่ปลูกหรือผลิต', null], ['grown_city', 'เมืองหรือจังหวัดที่ปลูก', null], ['size_no', 'ขนาดหรือเบอร์', null], ['grade', 'เกรดที่ร้านแจ้ง', null], ['cond_note', 'สภาพที่ร้านแจ้ง', null]].filter(([k]) => f[k]).map(([k, label, u]) => ({ label, unit: u, value: f[k] })) : []);
+const asSpec = (f, unit, fruit) => (f ? [['gross_kg', `น้ำหนักรวมกล่องต่อ${unit}`, 'กก.'], ['net_kg', `${fruit ? 'น้ำหนักเนื้อผลไม้' : 'น้ำหนักสุทธิ'}ต่อ${unit}`, 'กก.'], ['made_on', 'วันเชือด', null], ['made_at', 'โรงเชือด', null], ['grown_country', 'ประเทศที่ปลูกหรือผลิต', null], ['grown_city', f.made_on || f.made_at ? 'จังหวัดที่เลี้ยง' : 'เมืองหรือจังหวัดที่ปลูก', null], ['size_no', 'ขนาดหรือเบอร์', null], ['grade', 'เกรดที่ร้านแจ้ง', null], ['cond_note', 'สภาพที่ร้านแจ้ง', null]].filter(([k]) => f[k]).map(([k, label, u]) => ({ label, unit: u, value: k === 'made_on' ? thDay(f[k]) : f[k] })) : []);
 const list = async (c, ids, limit = MAX) => {
   const out = new Map(ids.map((i) => [i, []])); if (!ids.length || !await ready(c)) return out;
   for (const r of (await c.query('SELECT media_id, product_id, kind, url, seconds, created_at FROM market.product_media WHERE product_id = ANY($1::uuid[]) AND removed_at IS NULL ORDER BY created_at DESC, media_id', [ids])).rows) { const { product_id: p, ...m } = r; if (out.get(p).length < limit) out.get(p).push(m); } return out;
@@ -63,4 +69,4 @@ async function remove(c, p, id) {
   await c.query(`UPDATE market.product SET photo_url = (SELECT z.url FROM market.product_media z WHERE z.product_id = $1 AND z.kind = 'photo' AND z.removed_at IS NULL ORDER BY z.created_at DESC LIMIT 1), updated_at = now() WHERE product_id = $1 AND photo_url = $2`, [p.product_id, m.url]);
   return media.pathOf(c, m.url);
 }
-module.exports = { facts, sent, pick, setLot, setLine, factsOf, hides, asSpec, SQL, MAX_CLIP, ready, clipsOk, list, photo, readClip, clip, remove };
+module.exports = { MEAT, meatReady, facts, sent, pick, setLot, setLine, factsOf, hides, asSpec, SQL, MAX_CLIP, ready, clipsOk, list, photo, readClip, clip, remove };

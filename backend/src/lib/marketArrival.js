@@ -23,7 +23,7 @@ async function sheet(c, me, x, branch) {
   const products = (await c.query(
     `SELECT p.product_id, p.name, p.sku, p.unit, p.photo_url, p.status, k.name_th AS category_name, k.group_code, z.track_lots, z.track_expiry, pb.min_qty::float8 AS min_qty, market.available(p.product_id, pb.branch_id)::float8 AS available, ${PRICE_SQL} AS price,
             (SELECT l.expires_on - (l.created_at AT TIME ZONE 'Asia/Bangkok')::date FROM market.lot l WHERE l.product_id = p.product_id AND l.branch_id = pb.branch_id AND l.tail_id IS NULL AND l.expires_on IS NOT NULL ORDER BY l.created_at DESC LIMIT 1) AS shelf_days,
-            CASE WHEN p.spec->>'net_kg' ~ '^[0-9.]+$' THEN (p.spec->>'net_kg')::float8 END AS spec_net, p.weight_kg::float8 AS spec_gross, p.category_code, p.spec->>'country' AS spec_country, p.spec->>'size' AS spec_size, (SELECT to_jsonb(l) FROM market.lot l WHERE l.product_id = p.product_id AND l.branch_id = pb.branch_id AND (jsonb_typeof(to_jsonb(l)->'gross_kg') = 'number' OR jsonb_typeof(to_jsonb(l)->'net_kg') = 'number' OR to_jsonb(l)->>'grown_country' IS NOT NULL) ORDER BY l.created_at DESC LIMIT 1) AS last_w,
+            CASE WHEN p.spec->>'net_kg' ~ '^[0-9.]+$' THEN (p.spec->>'net_kg')::float8 END AS spec_net, p.weight_kg::float8 AS spec_gross, p.category_code, p.spec->>'country' AS spec_country, p.spec->>'size' AS spec_size, (SELECT to_jsonb(l) FROM market.lot l WHERE l.product_id = p.product_id AND l.branch_id = pb.branch_id AND (jsonb_typeof(to_jsonb(l)->'gross_kg') = 'number' OR jsonb_typeof(to_jsonb(l)->'net_kg') = 'number' OR to_jsonb(l)->>'grown_country' IS NOT NULL OR to_jsonb(l)->>'made_at' IS NOT NULL) ORDER BY l.created_at DESC LIMIT 1) AS last_w,
             (SELECT max(m.created_at) FROM market.stock_move m JOIN market.lot l USING (lot_id) WHERE l.product_id = p.product_id AND l.branch_id = pb.branch_id AND m.kind IN ('receive', 'tail_in')) AS last_in
        FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.category k USING (category_code) JOIN LATERAL (SELECT s.track_lots, s.track_expiry FROM market.category_schema s WHERE s.category_code = p.category_code AND s.status = 'published' LIMIT 1) z ON true
       WHERE pb.branch_id = $1 AND p.org_id = $2 AND p.status <> 'archived' AND p.fuel_type IS NULL ORDER BY last_in DESC NULLS LAST, p.name LIMIT 300`, [id, me])).rows;
@@ -32,9 +32,11 @@ async function sheet(c, me, x, branch) {
       WHERE l.branch_id = $1 AND p.org_id = $2 AND m.kind = 'receive' AND (m.created_at AT TIME ZONE 'Asia/Bangkok')::date = $3 ORDER BY m.move_id DESC LIMIT 100`, [id, me, today()])).rows;
   const origins = (await c.query(
     `SELECT o FROM (SELECT l.origin AS o, max(l.created_at) AS t FROM market.lot l JOIN market.product p USING (product_id) WHERE l.branch_id = $1 AND p.org_id = $2 AND l.tail_id IS NULL AND l.origin IS NOT NULL GROUP BY 1) z ORDER BY t DESC LIMIT 4`, [id, me])).rows.map((r) => r.o);
+  // โรงเชือดที่ใช้ล่าสุดของสาขา: เลือกซ้ำได้โดยไม่ต้องพิมพ์
+  const houses = await SH.meatReady(c) ? (await c.query(`SELECT h FROM (SELECT l.made_at AS h, max(l.created_at) AS t FROM market.lot l JOIN market.product p USING (product_id) WHERE l.branch_id = $1 AND p.org_id = $2 AND l.made_at IS NOT NULL GROUP BY 1) z ORDER BY t DESC LIMIT 4`, [id, me])).rows.map((r) => r.h) : [];
   const last = (await c.query(`SELECT origin, place, temp_min_c::float8 AS temp_min_c, temp_max_c::float8 AS temp_max_c, sell_hours, return_needed, return_place, to_jsonb(tail)->'nego' AS nego FROM market.tail WHERE org_id = $1 AND branch_id = $2 AND status <> 'draft' AND job_id IS NULL ORDER BY created_at DESC LIMIT 1`, [me, id])).rows[0] || null;
   const shots = await SH.list(c, products.map((p) => p.product_id)); const n = (p, k) => shots.get(p.product_id).filter((m) => m.kind === k).length;
-  return { branch_id: id, media_open: await SH.ready(c), clips_ok: SH.clipsOk(), products: products.map(({ spec_net: sn, spec_gross: sg, spec_country: sc, spec_size: ss, last_w: w, ...p }) => ({ ...p, ...(SH.pick(w) || { gross_kg: sg, net_kg: sn !== null && (sg === null || sn <= sg) ? sn : null, grown_country: sc || null, grown_city: null, size_no: ss ? String(ss).slice(0, 60) : null }), grade: null, cond_note: null, photos: n(p, 'photo'), clips: n(p, 'clip'), price: p.price ? { ...p.price, tiers: p.price.tiers.map((t) => ({ min_qty: Number(t.min_qty), unit_price: Number(t.unit_price) })) } : null })), today: day, origins, last_tail: last };
+  return { branch_id: id, media_open: await SH.ready(c), meat_open: await SH.meatReady(c), meat_codes: SH.MEAT, houses, clips_ok: SH.clipsOk(), products: products.map(({ spec_net: sn, spec_gross: sg, spec_country: sc, spec_size: ss, last_w: w, ...p }) => ({ ...p, ...(SH.pick(w) || { gross_kg: sg, net_kg: sn !== null && (sg === null || sn <= sg) ? sn : null, grown_country: sc || null, grown_city: null, size_no: ss ? String(ss).slice(0, 60) : null }), grade: null, cond_note: null, made_at: null, photos: n(p, 'photo'), clips: n(p, 'clip'), price: p.price ? { ...p.price, tiers: p.price.tiers.map((t) => ({ min_qty: Number(t.min_qty), unit_price: Number(t.unit_price) })) } : null })), today: day, origins, last_tail: last };
 }
 
 /** ราคาใหม่ของขั้นแรก → ทุกขั้นขยับด้วยส่วนต่างเดียวกัน */
@@ -49,8 +51,8 @@ async function post(c, me, x, b, { branch, staff, role, requestId, branchOf }) {
   const origin = text(b.origin, 'origin', 0, 200); const day = today(); const seen = new Set(); const rows = []; const at = (i, k) => `lines.${i + 1}.${k}`;
   for (const [i, l] of list.entries()) {
     const id = str(l && l.product_id); if (!M.isUuid(id) || seen.has(id)) bad(at(i, 'product_id')); seen.add(id);
-    const exp = str(l.expires_on) || null; if (exp && (!M.isDate(exp) || exp < day)) bad(at(i, 'expires_on')); const lot = text(l.lot_no, at(i, 'lot_no'), 0, 60);
-    rows.push({ i, id, qty: num(l.qty, at(i, 'qty'), { above: true }), price: num(l.unit_price, at(i, 'unit_price'), { above: true, dp: 2, max: 1e9, required: false }), facts: SH.facts(l, (k) => at(i, k)), exp, lot: lot === '-' ? null : lot || null });
+    const exp = str(l.expires_on) || null; if (exp && (!M.isDate(exp) || exp < day)) bad(at(i, 'expires_on')); const lot = text(l.lot_no, at(i, 'lot_no'), 0, 60); const made = str(l.made_on) || null; if (made && (!M.isDate(made) || made > day || (exp && exp < made))) bad(at(i, 'made_on'));
+    rows.push({ i, id, qty: num(l.qty, at(i, 'qty'), { above: true }), price: num(l.unit_price, at(i, 'unit_price'), { above: true, dp: 2, max: 1e9, required: false }), facts: SH.facts(l, (k) => at(i, k)), exp, made, lot: lot === '-' ? null : lot || null });
   }
   if (rows.some((r) => r.price !== null) && staff && role !== 'market.manager') fail(403, 'staff_permission_denied');
   const products = new Map((await c.query(
@@ -61,13 +63,13 @@ async function post(c, me, x, b, { branch, staff, role, requestId, branchOf }) {
   const tells = await SH.ready(c); const items = []; const branches = (await c.query(`SELECT count(*)::int AS n FROM market.branch WHERE org_id = $1 AND kind = 'shop' AND status <> 'closed'`, [me])).rows[0].n;
   for (const r of rows) {
     /* eslint-disable no-await-in-loop */
-    const p = products.get(r.id); if (p.track_expiry && !r.exp) bad(at(r.i, 'expires_on'), { name: p.name }); let price = null; let lotNo = r.lot;
+    const p = products.get(r.id); if (p.track_expiry && !r.exp) bad(at(r.i, 'expires_on'), { name: p.name }); if (r.made && !SH.MEAT.includes(p.category_code)) bad(at(r.i, 'made_on')); let price = null; let lotNo = r.lot;
     if (!repeat) {
-      if (!lotNo && (p.track_lots || r.exp || origin)) {
+      if (!lotNo && (p.track_lots || r.exp || r.made || origin)) {
         const head = `R${day.slice(2).replace(/-/g, '')}-`; const n = (await c.query('SELECT count(*)::int AS n FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND lot_no LIKE $3', [p.product_id, branch.branch_id, `${head}%`])).rows[0].n; lotNo = `${head}${n + 1}`;
         while ((await c.query('SELECT 1 FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND lot_no = $3', [p.product_id, branch.branch_id, lotNo])).rowCount) lotNo = `${head}${Number(lotNo.slice(head.length)) + 1}`;
       }
-      const got = await M.receive(c, { productId: p.product_id, branchId: branch.branch_id, lotNo: lotNo || '-', origin, producedOn: null, expiresOn: r.exp, qty: r.qty, reason: 'ประกาศของเข้าวันนี้', requestId, actor: x.actor }).catch((e) => { if (e.body && e.body.error === 'lot_dates_differ') bad(at(r.i, 'lot_no'), { name: p.name, reason: 'lot_dates_differ' }); if (e.body && e.body.error === 'tail_lot') bad(at(r.i, 'lot_no'), { name: p.name, reason: 'tail_lot' }); throw e; });
+      const got = await M.receive(c, { productId: p.product_id, branchId: branch.branch_id, lotNo: lotNo || '-', origin, producedOn: r.made, expiresOn: r.exp, qty: r.qty, reason: 'ประกาศของเข้าวันนี้', requestId, actor: x.actor }).catch((e) => { if (e.body && e.body.error === 'lot_dates_differ') bad(at(r.i, 'lot_no'), { name: p.name, reason: 'lot_dates_differ' }); if (e.body && e.body.error === 'tail_lot') bad(at(r.i, 'lot_no'), { name: p.name, reason: 'tail_lot' }); throw e; });
       if (tells && SH.pick(r.facts)) await SH.setLot(c, got.lot_id, r.facts);
       if (r.price !== null) {
         const now = (await c.query(`SELECT ${PRICE_SQL} AS price FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.product_id = $1 AND pb.branch_id = $2`, [p.product_id, branch.branch_id])).rows[0].price;

@@ -36,6 +36,20 @@ async function call(path,method='GET',body){
 }
 const month=el('month');
 month.value=new Date(Date.now()+7*3600000).toISOString().slice(0,7);
+// ร้านอาหารสด: แผงวันนี้อยู่บนสุด โหลดใหม่ทุก 1 นาทีเมื่อเปิดหน้าอยู่ (js/stall-today.js)
+async function stall(){
+ try{
+  const r=await fetch(API_BASE+'/market-seller/today',{cache:'no-store',headers:{Authorization:'Bearer '+supplier}});
+  if(!r.ok)return;
+  const d=await r.json();
+  if(d.food){put('portalName','พอร์ทัลร้านค้า');put('oldPortal','แค็ตตาล็อกและแพ็กเกจร้าน');document.title='AgroLink พอร์ทัลร้านค้า';}
+  if(!d.show)return;
+  const open=el('stall').querySelector('details')?.open;
+  el('stall').innerHTML=AgroLinkStallToday.html(d);el('stall').hidden=false;el('arriveBtn').hidden=true;
+  if(open&&el('stall').querySelector('details'))el('stall').querySelector('details').open=true;
+ }catch{/* ส่วนอื่นของหน้าใช้ได้ตามปกติ */}
+}
+setInterval(()=>{if(!document.hidden&&!el('home').hidden)stall();},60000);
 let summary=null,epoch=0;
 async function refresh(){
  const id=++epoch;
@@ -50,6 +64,7 @@ async function refresh(){
   put('costNote',d.cost==null?'กรอกต้นทุนขายด้านล่าง':'ต้นทุนขาย '+money(d.cost)+' บาท');
   put('sales',d.sales+' คำสั่งขาย');put('purchases',d.purchases+' คำสั่งซื้อ');
   el('cost').value=d.cost??'';
+  await stall();if(id!==epoch)return;
   el('home').hidden=false;assistant();
  }catch(e){
   if(id!==epoch)return;
