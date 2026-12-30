@@ -33,6 +33,14 @@
     if (!r.ok) throw Error(r.status === 403 ? 'กรุณาใช้บัญชีเจ้าขององค์กรที่มีสิทธิ์' : '');
     return r.json();
   }
+  const num = v => Number(v).toLocaleString('th-TH', {maximumFractionDigits: 2});
+  // สินค้า น้ำหนัก ตู้ และอุณหภูมิ ในหนึ่งบรรทัด
+  function cargo(r) {
+    const c = r.cargo;
+    if (!c || !c.names.length) return '';
+    const temp = !c.temp ? '' : c.temp.length ? 'คุม ' + num(c.temp[0]) + ' ถึง ' + num(c.temp[1]) + '°C' : 'มีสินค้าคุมอุณหภูมิ';
+    return [c.names.join(', ') + (c.more ? ' และอีก ' + c.more + ' รายการ' : ''), c.weight_kg ? num(c.weight_kg) + ' กก.' : '', ...c.boxes, temp].filter(Boolean).join(' · ');
+  }
   function board(rows) {
     const groups = ['ทั้งหมด','รอเสนอราคา','เสนอแล้ว','ลูกค้าเลือกแล้ว','ประวัติ'];
     const ended = {CLOSED:'ปิดงานแล้ว',CANCELLED:'ยกเลิกงานแล้ว'};
@@ -42,7 +50,7 @@
     const grid = el('div', '', 'grid'), box = el('section'), head = el('div','','line');
     const input = el('input'), filters = el('div','','filters'), list = el('div');
     input.type = 'search';
-    input.placeholder = 'เลขงาน ต้นทาง หรือปลายทาง';
+    input.placeholder = 'สินค้า เลขงาน หรือเส้นทาง';
     input.setAttribute('aria-label','ค้นหางาน');
     head.append(el('h2','คำขอราคาและงานขนส่ง'),input);
     let selected = 0;
@@ -52,11 +60,13 @@
       [...filters.children].forEach((btn,i) => btn.setAttribute('aria-pressed', String(i === selected)));
       for (const r of rows) {
         const k = group(r);
-        if ((selected && k !== selected) || ![r.no,r.origin,r.destination,r.lane].join(' ').toLowerCase().includes(q)) continue;
+        if ((selected && k !== selected) || ![r.no,r.origin,r.destination,r.lane,cargo(r)].join(' ').toLowerCase().includes(q)) continue;
         const dest = r.quote === 'chosen' ? 'work/' + encodeURIComponent(r.shipment_id) : 'rfq/' + encodeURIComponent(r.rfq_id);
         const a = link('',dest,'row'), info = el('div',r.origin + ' → ' + r.destination);
         const deadline = new Date(r.expires_at).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'});
-        info.append(el('small',[r.no,r.lane,r.asking ? 'ปิดรับ '+deadline : 'ปิดรับแล้ว'].filter(Boolean).join(' · ')));
+        const goods = cargo(r);
+        if (goods) info.append(el('div',goods,'goods'));
+        info.append(el('small',[r.no,r.lane,r.ready_on ? 'สินค้าพร้อม '+new Date(r.ready_on.slice(0,10)+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'}) : '',r.asking ? 'ปิดรับ '+deadline : 'ปิดรับแล้ว'].filter(Boolean).join(' · ')));
         let tag = groups[k];
         if (k === 2 && r.valid_until && new Date(r.valid_until) < new Date()) tag = 'ราคาหมดอายุ';
         if (k === 3) tag = 'จัดการงานและตู้สินค้า';

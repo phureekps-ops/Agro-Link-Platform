@@ -23,14 +23,21 @@
 .mm-sec { border-top:1px solid #dbe6de; margin-top:12px; padding-top:12px; } .mm-truck { background:var(--gray-100); border-radius:9px; padding:9px 12px; margin-top:8px; font-size:14px; } .mm-work .btn { width:auto; } .mm-work details > summary { cursor:pointer; font-weight:600; color:var(--green-900); } .mm-box { border-top:1px solid #e2e8e4; padding:12px 0; } .mm-box:first-of-type { border-top:0; padding-top:0; }
 .mm-ev { border-left:3px solid #cfe0d5; padding:0 0 12px 12px; } .mm-ev:last-of-type { padding-bottom:2px; } .mm-ev.bad { border-color:var(--red-600); } .mm-ev b { font-weight:600; }
 @media (max-width:760px) { .mm-ch { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .wide { grid-column:1/-1; } .mm-ch .in { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .mm-ch .in input, .mm-ch .in select, .mm-ch select { font-size:16px; } }
+/* เปิดจากพอร์ทัลชิปปิ้ง (?as=shipping): หัวเว็บและสีชุดเดียวกับ shipping.html · พอร์ทัลอื่นใช้หน้าตาเดิม */
+body.ship { --green-900:#133933; --green-700:#126453; --green-600:#38836a; --green-100:#ecf5f0; --gold-500:#ffdc88; background:#f4f7f4; color:#133933; font-family:'Noto Sans Thai',sans-serif; }
+.ship .app-header { background:#fff; color:#126453; border-bottom:1px solid #dde6df; padding:15px max(4%, calc((100% - 1120px) / 2)); } .ship .app-header .brand { flex:0 1 auto; } .ship .app-header .brand a { font:bold 25px Arial; color:#07513b; text-decoration:none; } .ship #mmWho { display:none; }
+.ship .app-header .who { width:auto; } .ship .logout-btn { background:none; border:0; padding:6px 0; color:#126453; font-size:16px; font-weight:600; } .ship .logout-btn:hover { text-decoration:underline !important; } .ship .container { max-width:1120px; width:92%; padding-left:0; padding-right:0; }
+.ship-band { background:linear-gradient(112deg,#08372f,#115952 66%,#26746c); color:#fff; border-radius:16px; padding:16px 24px; margin-bottom:18px; } .ship-band[hidden] { display:none; } .ship-band small { display:block; color:#ffdc88; font-weight:700; font-size:13px; letter-spacing:2px; } .ship-band b { font-size:21px; }
+.ship .mk-chip { display:inline-block; } .ship .mk-tab { border-radius:10px; border-color:#cfddd4; color:#126453; } .ship .mk-tab.on { background:#125948; color:#fff; border-color:#125948; } .ship .panel { border:1px solid #dce6df; border-radius:16px; box-shadow:none; }
+@media (max-width:860px) { .ship .app-header { flex-wrap:nowrap; padding:12px 4%; } .ship .logout-btn { font-size:14px; } .ship-band { padding:14px 18px; } .ship-band b { font-size:19px; } }
 </style>
 </head>
 <body>
   <header class="app-header">
-    <div class="brand"><span>🌏</span><span>ขนส่งหลายรูปแบบ</span></div>
+    <div class="brand" id="mmBrand"><span>🌏</span><span>ขนส่งหลายรูปแบบ</span></div>
     <div class="who"><span class="name" id="mmWho"></span><a href="member-portals.html" class="logout-btn" id="mmBack" style="text-decoration:none;">กลับพอร์ทัล</a></div>
   </header>
-  <div class="container"><nav class="mk-tabs" id="mmTabs" aria-label="เมนูขนส่งหลายรูปแบบ"></nav><main id="mmMain"><div class="loading-line">กำลังโหลด…</div></main></div>
+  <div class="container"><div class="ship-band" id="mmBand" hidden><small>AGROLINK &nbsp;/&nbsp; FREIGHT FORWARDING</small><b>ชิปปิ้ง/บริการนำเข้าส่งออก</b></div><nav class="mk-tabs" id="mmTabs" aria-label="เมนูขนส่งหลายรูปแบบ"></nav><main id="mmMain"><div class="loading-line">กำลังโหลด…</div></main></div>
   <div class="toast" id="toast" role="status"></div>
   <script src="js/api.js"></script>
   <script src="js/provinces.js"></script>
@@ -42,6 +49,6 @@
   <script src="js/transport-request.js?v=return1"></script>
   <script src="js/multimodal-track.js?v=mm3"></script>
   <script src="js/multimodal-work.js?v=mm3"></script>
-  <script src="js/multimodal.js?v=mm3s1"></script>
+  <script src="js/multimodal.js?v=mm3s2"></script>
 </body>
 </html>
