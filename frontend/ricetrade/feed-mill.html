@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>โรงงานอาหารสัตว์ | AgroLink</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f0;color:#19372f;font:16px/1.6 "Noto Sans Thai",Tahoma,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f5f6f0;color:#19372f;font:16px/1.6 "Noto Sans Thai",Tahoma,sans-serif}
 main,nav{width:min(1100px,94%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{padding:16px 0}nav strong{font-size:23px;letter-spacing:-1px}
 a,button{color:#135e43;font:inherit;font-weight:600;cursor:pointer}a{text-decoration:none}button,input{border:1px solid #c7d7ca;border-radius:10px;padding:9px 14px;background:white;font:inherit;max-width:100%}
 a:hover,button:hover{background:#e0eee3;color:#123b30}header,section,article{padding:clamp(16px,3vw,28px);border-radius:18px;background:white;border:1px solid #e0e6dc;margin-bottom:16px}
@@ -24,10 +24,13 @@ select{display:block;width:100%;font:inherit;border:1px solid #95ada2;color:#153
 #rounds b{display:block}
 header{background:linear-gradient(115deg,#12382e,#155c44 68%,#627937)}
 article{margin:0}article small{font-weight:bold;letter-spacing:2px}
-</style></head><body>
+</style>
+<link rel="stylesheet" href="../css/stall-today.css"><link rel="stylesheet" href="../css/factory-today.css">
+</head><body>
 <nav><strong>AgroLink</strong><a href="../login.html?all=1">เลือกพอร์ทัล</a><button hidden id="exit">ออกจากระบบ</button></nav>
 <main>
-<header><small>AGROLINK　/　FEED MILL</small><h1>โรงงานอาหารสัตว์</h1>
+<div id="today" class="st" hidden></div>
+<header id="hero"><small>AGROLINK　/　FEED MILL</small><h1>โรงงานอาหารสัตว์</h1>
 <p>วางแผนซื้อวัตถุดิบจากสหกรณ์ โรงสี และผู้จำหน่ายที่มีสิทธิ์เสนอขาย ติดตามตั้งแต่การเสนอราคาจนถึงการตรวจรับและชำระเงิน</p>
 <strong id="org"></strong>
 <div id="entry" class="actions"><a href="../login.html?next=feed-mill">เข้าสู่ระบบโรงงาน</a><a href="../register-provider.html?type=Buyer&amp;factory=feed_mill">สมัครโรงงานอาหารสัตว์</a></div></header>
@@ -47,5 +50,6 @@ article{margin:0}article small{font-weight:bold;letter-spacing:2px}
 <small>แสดงสูงสุด 5 รอบจาก 200 รอบล่าสุดขององค์กร</small>
 </section></div>
 <section id="examples"><h2>วัตถุดิบที่โรงงานรับซื้อได้</h2><p>ข้าวโพดเลี้ยงสัตว์ มันสำปะหลังเส้น ปลายข้าว ข้าวหัก รำข้าว กากถั่วเหลือง ปลาป่น ข้าวสาลีอาหารสัตว์ DDGS และน้ำมันหรือไขมัน</p></section>
+<h2 id="menuTitle" class="ft-menu" hidden>เมนูทั้งหมด</h2>
 <div id="work" class="grid"></div>
-</main><script src="js/api.js?v=feed1"></script><script src="js/feed-mill.js"></script></body></html>
+</main><script src="js/api.js?v=feed1"></script><script src="js/factory-today.js?v=1"></script><script src="js/feed-mill.js?v=today1"></script></body></html>

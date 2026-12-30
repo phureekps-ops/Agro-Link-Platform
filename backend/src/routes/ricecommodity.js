@@ -13,6 +13,7 @@ const router = express.Router();
  *
  *   GET  /commodities                           ทุกองค์กร: สินค้าที่เปิดใช้ + หน่วย + แม่แบบคุณภาพ
  *   GET/PUT /supplier-profile                   ผู้ขาย: ประเภทย่อย (ผู้นำเข้า ผู้ค้าส่ง โรงงานแปรรูป กลุ่มเกษตรกร …)
+ *   GET  /factory-today                         โรงงานอาหารสัตว์: งานวันนี้ (lib/factoryToday.js)
  *   GET  /factories · PUT /factories/:pointId   ผู้ซื้อ: ข้อมูลโรงงานของจุดรับสินค้า (ประเภท กำลังผลิต ความจุคลัง)
  *   GET  /supply/mine · POST /supply · PUT /supply/:id · POST /supply/:id/status   ผู้ขาย: สินค้าพร้อมขาย/กำลังผลิต
  *   GET  /supply?commodity_id=&province=         ผู้ซื้อ: ค้นหาแหล่งสินค้าที่เปิดอยู่
@@ -49,6 +50,16 @@ router.get('/commodities', wrap(async (req, res) => {
   const out = await db(req, async (c) => (await c.query(`${CM.COMMODITY_LIST_SQL} WHERE c.active ORDER BY c.sort_order, c.name_th`)).rows
     .map((x) => ({ ...x, units: x.units.filter((u) => u.active) })));
   res.json(out);
+}));
+
+// ---------------------------------------------------------------- โรงงานวันนี้
+router.get('/factory-today', wrap(async (req, res) => {
+  const me = req.subject.subjectId;
+  const out = await db(req, async (c) => {
+    need(await loadMe(c, me), 'exporter');
+    return require('../lib/factoryToday').today(c, me, todayBkk()); // eslint-disable-line global-require
+  });
+  res.set('Cache-Control', 'no-store').json(out);
 }));
 
 // ---------------------------------------------------------------- โปรไฟล์ผู้ขาย

@@ -196,7 +196,7 @@ async function searchSources() {
   try {
     const list = await API.get(`/ricetrade/supply?${q}`);
     SRC_LIST = list;
-    el.innerHTML = list.length ? table(["สินค้า", "ผู้ขาย", "พร้อมขาย", "คาดว่าจะมี", "ขั้นต่ำ", "ราคาชี้นำ (บาท/ตัน)", "ที่ตั้ง", "คุณภาพ / แหล่งผลิต", ""], list.map((l) => [
+    el.innerHTML = list.length ? cardTable(["สินค้า", "ผู้ขาย", "พร้อมขาย", "คาดว่าจะมี", "ขั้นต่ำ", "ราคาชี้นำ (บาท/ตัน)", "ที่ตั้ง", "คุณภาพ / แหล่งผลิต", ""], list.map((l) => [
       `<strong>${esc(l.commodity_name)}</strong>${l.grade ? `<br><span class="muted">${esc(l.grade)}</span>` : ""}`,
       `${esc(l.supplier_name)}<br><span class="muted">${[...(l.supplier_roles || []).map((r) => SUPROLE_TH[r] || r), ...(l.supplier_subtypes || []).map((s) => SUBTYPE_TH[s] || s)].join(" · ")}</span>`,
       tons(l.available_tons), l.expected_tons ? tons(l.expected_tons) : "-", l.moq_tons ? tons(l.moq_tons) : "-",

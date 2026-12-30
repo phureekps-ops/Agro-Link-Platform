@@ -22,7 +22,7 @@
     ['โรงงานและแผนจัดซื้อ', ['points','โรงงาน กำลังผลิต และจุดรับสินค้า'], ['forecast','แผนความต้องการรายเดือน'], ['prices','ราคาตลาดย้อนหลัง']],
     ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter',starch?'เปิดรับซื้อมันสำปะหลังสดและเปรียบเทียบข้อเสนอ':'เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
     ['สัญญาและใบสั่งซื้อ', ['frameworks','สัญญาระยะยาวและสั่งเป็นงวด'], ['masterpo','ใบสั่งซื้อหลัก']],
-    ['ตรวจรับและคุณภาพ', ['inspection','งานตรวจคุณภาพโดยผู้ตรวจภายนอก'], ['exporter','ติดตามการส่งมอบและตรวจรับตามรอบ']],
+    ['ตรวจรับและคุณภาพ', ['inspection','งานตรวจคุณภาพโดยผู้ตรวจภายนอก'], ['exporter','ติดตามการส่งมอบและตรวจรับตามรอบ',{view:'rounds'}]],
     ['ขนส่งและคิวรถ', ['shipping','จัดการคำสั่งขนส่ง'], ['dock','จองคิวรถเข้าโรงงานและลงสินค้า']],
     ['การเงินและรายงาน', ['billing','ใบแจ้งหนี้และชำระเงิน'], ['settlement','สรุปยอดชำระ'], ['reports','รายงานการจัดซื้อและตัวชี้วัด']]
   ];
@@ -31,9 +31,9 @@
     el.textContent = content;
     return el;
   };
-  function link(page,title) {
+  function link(page,title,more) {
     const el = node('a',title);
-    const q = new URLSearchParams({feedPage:page});
+    const q = new URLSearchParams({feedPage:page,...more});
     if (processor) q.set('factory',produce?'produce':'starch');
     if ($('material').value) q.set('material',$('material').value);
     el.href = 'dashboard.html?' + q;
@@ -45,7 +45,7 @@
     groups.forEach(([title,...items],index) => {
       const card = node('article','');
       card.append(node('small','0'+(index+1)),node('h2',title));
-      for (const [page,label] of items) card.append(enabled ? link(page,label) : node('p',label));
+      for (const [page,label,more] of items) card.append(enabled ? link(page,label,more) : node('p',label));
       $('work').append(card);
     });
   }
@@ -74,10 +74,10 @@
     else if (!rows.length) box.textContent='ยังไม่พบรอบจัดซื้อวัตถุดิบนี้ในรายการล่าสุด';
     else for (const r of rows.slice(0,5)) {
       const row = node('div','');
-      row.append(node('b',r.round_no+' · '+r.product_description),node('span',(r.is_scheduled?'รอเปิดรับราคา':states[r.status]||r.status)+' · '+fmt(r.quantity)+' '+(r.quantity_unit==='ton'?'ตัน':r.quantity_unit)+' · '+r.offer_count+' ข้อเสนอ'));
+      const title = node('b',''); title.append(link('exporter',r.round_no+' · '+r.product_description,{round:r.round_id})); row.append(title,node('span',(r.is_scheduled?'รอเปิดรับราคา':states[r.status]||r.status)+' · '+fmt(r.quantity)+' '+(r.quantity_unit==='ton'?'ตัน':r.quantity_unit)+' · '+r.offer_count+' ข้อเสนอ'));
       box.append(row);
     }
-    box.append(link('exporter','ไปที่รอบจัดซื้อทั้งหมด →'));
+    box.append(link('exporter','ไปที่รอบจัดซื้อทั้งหมด →',{view:'rounds'}));
     showTools(!processor || !!id);
   }
   async function dashboard() {
@@ -101,7 +101,10 @@
     if (processor && millCount!=null) $('status').textContent=millCount ? 'จุดรับสินค้าประเภทโรงงานแปรรูปที่เปิดอยู่ '+millCount+' แห่ง' : 'เพิ่มจุดรับสินค้าและเลือกประเภทโรงงานแปรรูป';
     $('status').append(' ',link('points','จัดการโรงงานและจุดรับสินค้า →'));
     if(starch) window.FreshPrices?.enable(current);
-    $('workspace').hidden=false;
+    const today = !processor && await window.FactoryToday?.load($('org').textContent); // โรงงานวันนี้ (โรงงานอาหารสัตว์)
+    if (!current()) return;
+    if (!processor) { $('hero').hidden=$('account').hidden=!!today; $('menuTitle').hidden=!today; }
+    $('workspace').hidden=!!today;
     $('examples').hidden=true;
     display();
   }
@@ -139,6 +142,7 @@
     if (!current()) return;
     $('request').hidden=true;
     $('workspace').hidden=true;
+    if (!processor) { $('today').hidden=$('menuTitle').hidden=true; $('hero').hidden=$('account').hidden=false; }
     $('examples').hidden=false;
     $('reload').disabled=true;
     $('status').textContent='กำลังตรวจสิทธิ์ขององค์กร…';

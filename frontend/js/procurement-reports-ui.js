@@ -90,7 +90,7 @@
             ${sides.length > 1 ? `<div class="field"><label>มุมมอง</label><select data-pr="side">${sides.map((s) => `<option value="${s}"${s === OPT.side ? " selected" : ""}>${s === "buyer" ? "ผู้ซื้อ" : "ผู้ขาย"}</option>`).join("")}</select></div>` : ""}
             <div class="field"><label>ตั้งแต่วันที่</label><input type="date" data-pr="from"></div>
             <div class="field"><label>ถึงวันที่</label><input type="date" data-pr="to"></div>
-            <div class="field"><label>ชนิดข้าว</label><select data-pr="rice_type"><option value="">ทั้งหมด</option>${OPT.rice_types.map((r) => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join("")}</select></div>
+            <div class="field" data-pr-rice><label>ชนิดข้าว</label><select data-pr="rice_type"><option value="">ทั้งหมด</option>${OPT.rice_types.map((r) => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join("")}</select></div>
             <div class="field"><label>จังหวัดต้นทางสินค้า</label><select data-pr="province"><option value="">ทั้งหมด</option>${Object.entries(regions).map(([rg, ps]) => `<optgroup label="${esc(rg)}">${ps.map((p) => `<option>${esc(p)}</option>`).join("")}</optgroup>`).join("")}</select></div>
             <div class="field" style="min-width:220px;"><label>${opt.admin ? "ผู้ซื้อ / ผู้ขาย" : "คู่ค้า"}</label><select data-pr="party">${partyOptions(OPT.side)}</select></div>
             ${opt.admin ? '<label class="pr-muted" style="display:flex; gap:6px; align-items:center; padding-bottom:8px;"><input type="checkbox" data-pr="include_demo" style="width:auto;"> รวมข้อมูลตัวอย่าง (DEMO)</label>' : ""}

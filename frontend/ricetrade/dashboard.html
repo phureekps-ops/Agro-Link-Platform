@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8" />
-<script src="../js/agrolink-i18n.js" data-dict="js/i18n-en.js"></script>
+<script src="../js/agrolink-i18n.js" data-dict="js/i18n-en.js?v=fac1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AgroLink — ผู้ส่งออกข้าวและพืชไร่</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -34,6 +34,29 @@
   .rt-sub .field.full { grid-column: 1 / -1; }
   .rt-flag { color: #b42318; font-weight: 600; }
   .rt-files button { margin: 2px 4px 2px 0; }
+  .rq-sched { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 8px 14px; }
+  .rq-sched > div { display: flex; gap: 6px; min-width: 0; }
+  .rq-sched input[type=date] { flex: 1 1 auto; min-width: 0; width: auto; } .rq-sched input[type=number] { flex: 0 0 90px; width: 90px; min-width: 0; }
+  /* หน้าทำงานของโรงงาน (js/factory-ui.js) */
+  .fx-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+  .fx-tabs button { flex: 0 1 auto; min-height: 46px; padding: 8px 20px; border: 1px solid var(--gray-300); border-radius: 10px; background: #fff; color: var(--green-900); font: inherit; font-weight: 600; cursor: pointer; }
+  .fx-tabs button[aria-selected=true] { background: var(--green-700); border-color: var(--green-700); color: #fff; }
+  .fx-more { border: 1px solid var(--gray-300); border-radius: 10px; margin: 16px 0 14px; }
+  .rq-quality { margin-top: 10px; } .rq-quality > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 8px 0; }
+  .fx-more > summary { cursor: pointer; padding: 13px 14px; } .fx-more > summary span { display: block; font-size: 13.5px; color: var(--gray-700); } .fx-more > .form-grid { padding: 4px 14px 14px; }
+  .fx-off { display: none !important; } [data-round] { scroll-margin-top: 84px; }
+  body.factory #reqForm .field { margin-bottom: 0; } #rqProc .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  body.factory [data-pr-rice] { display: none; }
+  @media (max-width: 480px) { .fx-tabs button { flex: 1 1 0; padding: 8px 6px; } }
+  /* ตารางที่อ่านเป็นการ์ดบนมือถือ */
+  @media (max-width: 720px) {
+    .rt-cards thead { display: none; } .rt-cards, .rt-cards tbody { display: block; }
+    .rt-cards tr { display: block; border: 1px solid var(--gray-300); border-radius: 12px; padding: 8px 12px; margin: 10px 0; background: #fff; }
+    .rt-cards td { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 10px; border: 0; padding: 5px 0; font-size: 14.5px; overflow-wrap: anywhere; }
+    .rt-cards td::before { content: attr(data-l); color: var(--gray-700); font-size: 13.5px; } .rt-cards td > div { min-width: 0; } .rt-cards td.nil { display: none; }
+    [data-page-content="sources"] .action-row > * { flex: 1 1 140px; max-width: none !important; min-height: 44px; font: inherit; }
+    .rt-cards td.wide { display: block; } .rt-cards td.wide::before { content: none; } .rt-cards td.wide .btn { width: 100%; min-height: 44px; }
+  }
   details.panel > summary { cursor: pointer; font-weight: 700; font-size: 14px; }
   @media (max-width: 860px) { .rt-shell { flex-direction: column; } .rt-sidebar { width: 100%; flex: 0 0 auto; } }
 </style>
@@ -49,7 +72,7 @@
       <nav id="rtNav">
         <button type="button" class="rt-nav-item active" data-page="overview">📊 ภาพรวม</button>
         <button type="button" class="rt-nav-item" data-page="broker" data-role="broker" hidden>🧑‍💼 รอบจัดหาของหยง</button>
-        <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🧾 ความต้องการซื้อข้าว</button>
+        <button type="button" class="rt-nav-item" data-page="exporter" data-role="exporter" hidden>🧾 เปิดรับซื้อ / รอบจัดซื้อ</button>
         <button type="button" class="rt-nav-item" data-page="points" data-role="exporter" hidden>🏭 โรงงาน / จุดรับสินค้า</button>
         <button type="button" class="rt-nav-item" data-page="forecast" data-role="exporter" hidden>📅 พยากรณ์ความต้องการรายเดือน</button>
         <button type="button" class="rt-nav-item" data-page="sources" data-role="exporter" hidden>🔎 แหล่งสินค้าพร้อมขาย</button>
@@ -100,7 +123,7 @@
         <div data-page-content="broker" style="display:none;">
           <div class="section-title">➕ เปิดรอบจัดหาข้าวให้ผู้ส่งออก</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ผู้ส่งออกต้องกดตอบรับและเลือกจุดรับข้าวก่อน รอบจึงเปิดให้โรงสีเสนอราคา · ค่านายหน้าเก็บจากโรงสี ผู้ส่งออกไม่เห็น ·
+            ผู้ส่งออกต้องกดตอบรับและเลือกจุดรับสินค้าก่อน รอบจึงเปิดให้โรงสีเสนอราคา · ค่านายหน้าเก็บจากโรงสี ผู้ส่งออกไม่เห็น ·
             ปิดรับข้อเสนอแล้วระบบจัดสรรหลายโรงสีตามต้นทุนถึงโกดังต่ำสุด ให้ผู้ส่งออกปรับและยืนยัน
           </p>
           <form id="roundForm" class="panel">
@@ -142,7 +165,7 @@
         <div data-page-content="exporter" style="display:none;">
           <div class="section-title">📝 เปิดความต้องการซื้อ — ข้าว พืชไร่ วัตถุดิบอาหารสัตว์ หรือปุ๋ย (ไม่ผ่านหยง)</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ระบุชนิดข้าว ปริมาณ คุณภาพ และกำหนดส่ง → โรงสี / สหกรณ์ / ผู้รวบรวมที่ท่านเชิญเสนอราคาจากสต็อกของตน (ห้ามเสนอเกินสต็อกที่มี)
+            ระบุสินค้า ปริมาณ คุณภาพ และกำหนดส่ง → โรงสี / สหกรณ์ / ผู้รวบรวมที่ท่านเชิญเสนอราคาจากสต็อกของตน (ห้ามเสนอเกินสต็อกที่มี)
             → ปิดรับแล้วระบบจัดสรรหลายแหล่งด้วยคะแนนจับคู่ (คุณภาพ 30% · ราคา 25% · ค่าขนส่ง 15% · ความพร้อมปริมาณ 15% · ประวัติส่งมอบ 15%)
             → ท่านปรับและยืนยัน → ผู้ขายยืนยันปริมาณ (ระบบจองสต็อกให้) → ใบสั่งซื้อรายผู้ขาย → ติดตามการส่งมอบรายเที่ยว
           </p>
@@ -173,7 +196,7 @@
               <div class="field"><label for="rqKind">รูปแบบสัญญา</label><select id="rqKind"><option value="spot">ซื้อครั้งเดียว</option><option value="standing">สัญญาต่อเนื่อง (แบ่งงวดส่ง)</option></select></div>
               <div class="field"><label for="rqMethod">วิธีจัดสรร</label><select id="rqMethod"><option value="score">คะแนนจับคู่ (แนะนำ)</option><option value="landed_cost">ต้นทุนถึงจุดรับต่ำสุด</option></select></div>
               <div class="field full"><label>งวดส่งมอบ (สัญญาต่อเนื่องต้องมีอย่างน้อย 2 งวด · ซื้อครั้งเดียวเว้นว่างได้)</label>
-                <div id="rqSchedule" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:6px;"></div></div>
+                <div id="rqSchedule" class="rq-sched"></div></div>
               <div class="field"><label for="rqPack">บรรจุภัณฑ์</label><input type="text" id="rqPack" maxlength="300" /></div>
               <div class="field"><label for="rqPay">เงื่อนไขชำระเงิน</label><input type="text" id="rqPay" maxlength="500" /></div>
               <div class="field full"><label for="rqDeduct">เกณฑ์หักราคาเมื่อคุณภาพไม่ตรง</label><input type="text" id="rqDeduct" maxlength="1000" /></div>
@@ -198,7 +221,7 @@
           <div id="stockBuy"><div class="loading-line">กำลังโหลด…</div></div>
           <div class="section-title" style="margin-top:22px;">🧾 ความต้องการซื้อ / รอบจัดหาของบริษัทท่าน</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
-            ความต้องการที่ท่านเปิดเอง และรอบที่หยงเปิดให้ (ต้องตอบรับและเลือกจุดรับข้าวก่อน) · กด "รายละเอียด / ดำเนินการ" เพื่อดูข้อเสนอ ผลจัดสรร และการส่งมอบ
+            ความต้องการที่ท่านเปิดเอง และรอบที่หยงเปิดให้ (ต้องตอบรับและเลือกจุดรับสินค้าก่อน) · กด "รายละเอียด / ดำเนินการ" เพื่อดูข้อเสนอ ผลจัดสรร และการส่งมอบ
           </p>
           <div id="exportTaskInfo" class="panel" hidden></div>
           <div id="exporterRounds" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
@@ -601,14 +624,14 @@
           <div class="section-title">🏦 คำขอสินเชื่อเพื่อรับซื้อที่ยื่นถึงท่าน</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ท่านเห็นเฉพาะข้อมูลที่จำเป็นต่อการพิจารณา: ใบสั่งซื้อ ผู้ซื้อ ปริมาณ/มูลค่า ยอดส่งมอบ และหลักฐานการเบิก ·
-            อนุมัติวงเงินไม่เกินมูลค่าใบสั่งซื้อ · ทุกงวดต้องให้ท่านบันทึกการโอนเอง · เงินค่าข้าวที่ผู้ซื้อจ่ายเข้าบัญชีของท่าน
+            อนุมัติวงเงินไม่เกินมูลค่าใบสั่งซื้อ · ทุกงวดต้องให้ท่านบันทึกการโอนเอง · เงินค่าสินค้าที่ผู้ซื้อจ่ายเข้าบัญชีของท่าน
             ยืนยันได้ที่เมนู "🧾 ใบแจ้งหนี้ / ชำระเงิน" — ระบบหักชำระหนี้คงค้างให้อัตโนมัติ
           </p>
           <div id="lendList" class="card-list"><div class="loading-line">กำลังโหลด…</div></div>
         </div>
 
         <div data-page-content="billing" style="display:none;">
-          <div class="section-title">🧾 ใบแจ้งหนี้และการชำระเงิน — ค่าข้าวและค่าขนส่งแยกบัญชี</div>
+          <div class="section-title">🧾 ใบแจ้งหนี้และการชำระเงิน — ค่าสินค้าและค่าขนส่งแยกบัญชี</div>
           <p style="font-size:13px; color:var(--gray-500); margin:-10px 0 12px;">
             ค่าสินค้า (ข้าว/วัตถุดิบ): ผู้ขายออกใบแจ้งหนี้จากเที่ยวที่ผู้ซื้อรับแล้ว — เที่ยวที่รับแบบมีเงื่อนไข ระบบหัก % คุณภาพที่ตกลงกันให้อัตโนมัติ · ค่าขนส่ง: ผู้ขนส่งออกใบแจ้งหนี้ให้ผู้ซื้อแยกต่างหาก ·
             ผู้จ่ายบันทึกการโอนพร้อมสลิป → ผู้รับเงินกดยืนยันว่าได้รับ (ผู้ขายยืนยันแทนผู้ซื้อหรือผู้ให้กู้ไม่ได้) · เงินโอนกันนอกระบบ
@@ -669,10 +692,10 @@
   <script src="js/api.js?v=produce1"></script>
   <script src="../js/group-buy-delivery.js"></script>
   <script src="js/rice-ops.js"></script>
-  <script src="js/rice-finance.js"></script>
+  <script src="js/rice-finance.js?v=fac1"></script>
   <script src="js/rice-coopfee.js"></script>
-  <script src="js/rice-commodity.js?v=yard2"></script>
-  <script src="js/rice-feed.js?v=yard2"></script>
+  <script src="js/rice-commodity.js?v=fac1"></script>
+  <script src="js/rice-feed.js?v=fac1"></script>
   <script src="js/rice-qc.js"></script>
   <script src="js/rice-compliance.js"></script>
   <script src="js/rice-fa.js"></script>
@@ -686,9 +709,10 @@
   <script src="js/rice-mpo.js"></script>
   <script src="js/rice-settle.js"></script>
   <script src="js/rice-roles.js"></script>
-  <script src="../js/procurement-reports-ui.js"></script>
+  <script src="../js/procurement-reports-ui.js?v=fac1"></script>
   <script src="../js/market-terms.js" data-session="agrolink_ricetrade_session"></script>
-  <script src="js/dashboard.js?v=yard2"></script>
+  <script src="js/factory-ui.js?v=1"></script>
+  <script src="js/dashboard.js?v=fac1"></script>
 <script src="../js/side-nav.js"></script>
   <script src="../js/multimodal-link.js"></script>
 </body>

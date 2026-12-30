@@ -30,8 +30,8 @@ const pf = (k, n) => document.querySelector(`[data-pf="${n}"][data-k="${CSS.esca
 function qualityRows(k, com) {
   const params = (com && com.spec && com.spec.parameters) || [];
   if (!params.length) return "";
-  return `<div class="detail-line" style="font-weight:600; margin-top:6px;">ข้อกำหนดคุณภาพของท่าน (จากแม่แบบ ${esc(com.spec.spec_code)} — ผู้ขายต้องแจ้งค่าตามรายการที่เลือก)</div>
-    ${table(["ใช้", "ค่าที่ตรวจ", "ต่ำสุด", "สูงสุด", "เป้าหมาย", "บังคับ", "หักราคา %<br>ต่อ 1 หน่วยที่เกิน", "ปฏิเสธเมื่อเกิน<br>เกณฑ์มากกว่า"], params.map((p) => [
+  return `<details class="rq-quality"${window.innerWidth > 720 ? " open" : ""}><summary>ข้อกำหนดคุณภาพของท่าน (จากแม่แบบ ${esc(com.spec.spec_code)} — ผู้ขายต้องแจ้งค่าตามรายการที่เลือก)</summary>
+    ${cardTable(["ใช้", "ค่าที่ตรวจ", "ต่ำสุด", "สูงสุด", "เป้าหมาย", "บังคับ", "หักราคา %<br>ต่อ 1 หน่วยที่เกิน", "ปฏิเสธเมื่อเกิน<br>เกณฑ์มากกว่า"], params.map((p) => [
     `<input type="checkbox" data-qr="use" data-key="${esc(p.key)}" data-k="${esc(k)}" checked style="width:auto;">`,
     `${esc(p.name)} <span class="muted">(${esc(p.unit)})</span>`,
     `<input type="number" step="any" data-qr="min" data-key="${esc(p.key)}" data-k="${esc(k)}" value="${p.min == null ? "" : p.min}" style="max-width:90px;">`,
@@ -42,7 +42,7 @@ function qualityRows(k, com) {
     `<input type="number" step="any" min="0" data-qr="rej" data-key="${esc(p.key)}" data-k="${esc(k)}" style="max-width:80px;">`,
   ]))}
     <div class="detail-line muted" style="font-size:12px;">สูตรหักและเกณฑ์ปฏิเสธใช้ตอนตรวจรับรายเที่ยว (ต้องมีค่าต่ำสุดหรือสูงสุด) — ผู้ขายเห็นก่อนเสนอราคา ·
-      เช่น ความชื้นสูงสุด 14.5 หัก 1% ต่อ 1 หน่วย ปฏิเสธเมื่อเกินมากกว่า 2 → ความชื้น 15.5 = หัก 1% · 17 = แนะนำปฏิเสธ</div>`;
+      เช่น ความชื้นสูงสุด 14.5 หัก 1% ต่อ 1 หน่วย ปฏิเสธเมื่อเกินมากกว่า 2 → ความชื้น 15.5 = หัก 1% · 17 = แนะนำปฏิเสธ</div></details>`;
 }
 function procFields(k, com) {
   return `
@@ -115,6 +115,8 @@ function reqCommodityChanged() {
     desc.value = '';
     desc.placeholder = 'ระบุสินค้าและเงื่อนไขส่งมอบ';
   }
+  // โรงงาน: เติมชื่อวัตถุดิบให้ เปลี่ยนวัตถุดิบ = เปลี่ยนตาม ถ้ายังไม่ได้พิมพ์เอง
+  if (window.FactoryUI && FactoryUI.feed && com && (!desc.value || COMMODITIES.some((c) => c.name_th === desc.value))) desc.value = com.name_th;
   const rice = !com || com.domain === "rice";
   document.querySelectorAll("#reqForm [data-rice-only]").forEach((x) => { x.hidden = !rice; });
   document.querySelectorAll("#reqForm [data-feed-only]").forEach((x) => { x.hidden = rice; });
@@ -165,6 +167,7 @@ async function initReqFeed() {
       if (!desc.value) desc.value = material.name_th;
     }
     desc.placeholder = 'ระบุชื่อวัตถุดิบ เกรด และเงื่อนไขการรับสินค้า';
+    if (window.FactoryUI && FactoryUI.feed && !desc.value) desc.value = material.name_th;
   } else if (['produce','starch'].includes(new URLSearchParams(location.search).get('factory'))) {
     sel.selectedIndex = -1;
     document.querySelectorAll('#reqForm [type="submit"]').forEach(b => b.disabled = true);
@@ -226,7 +229,7 @@ function feedOffersPanel(d) {
   if (!show) return "";
   return `
     <div class="detail-line" style="font-weight:700; margin-top:8px;">🔬 ประเมินเทคนิค${d.technical_eval ? " (จัดสรรเฉพาะข้อเสนอที่ผ่าน)" : ""} — ${d.status === "open" && d.procurement_method !== "reverse_auction" ? "ราคายังปิดอยู่ ประเมินจากคุณภาพก่อนได้" : "ไม่ผ่าน = ไม่จัดสรรแม้ราคาต่ำสุด"}</div>
-    ${table(["ผู้ขาย", "ค่าคุณภาพที่แจ้ง (เทียบข้อกำหนด)", ...(d.compliance_required ? ["ทะเบียน / ใบอนุญาต"] : []), "ผลประเมิน", can ? "ประเมิน" : ""], active.map((o) => [
+    ${cardTable(["ผู้ขาย", "ค่าคุณภาพที่แจ้ง (เทียบข้อกำหนด)", ...(d.compliance_required ? ["ทะเบียน / ใบอนุญาต"] : []), "ผลประเมิน", can ? "ประเมิน" : ""], active.map((o) => [
     `<strong>${esc(o.mill_name)}</strong><br><span class="muted">จ.${esc(o.origin_province)}${o.listing_id ? " · เสนอจากสินค้าที่ประกาศ" : ""}${o.bid_count > 1 ? ` · เสนอราคา ${o.bid_count} ครั้ง` : ""}</span>`,
     `${declaredCell(d.quality_requirements, o)}${o.quality_check && o.quality_check.outOfSpec && o.quality_check.outOfSpec.length ? '<br><span class="rt-flag">มีค่านอกเกณฑ์</span>' : ""}`,
     ...(d.compliance_required ? [complianceCell(o)] : []),

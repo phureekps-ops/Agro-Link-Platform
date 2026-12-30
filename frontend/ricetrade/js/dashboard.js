@@ -21,7 +21,7 @@ const ERR = {
   exporter_required: "เลือกผู้ส่งออก", exporter_not_verified: "ผู้ส่งออกรายนี้ยังไม่ผ่านการยืนยัน",
   invalid_delivery_window: "ช่วงส่งมอบไม่ถูกต้อง (เริ่มต้องไม่ใช่อดีต และไม่หลังวันสิ้นสุด)", invalid_quantity: "ปริมาณไม่ถูกต้อง",
   invalid_commission: "อัตราค่านายหน้าไม่ถูกต้อง (เปอร์เซ็นต์ไม่เกิน 20%)", invalid_min_lot: "ปริมาณขั้นต่ำไม่ถูกต้อง",
-  spec_not_active: "สเปกนี้ยังไม่เปิดใช้", receiving_point_required: "เลือกจุดรับข้าว", receiving_point_not_found: "ไม่พบจุดรับข้าว",
+  spec_not_active: "สเปกนี้ยังไม่เปิดใช้", receiving_point_required: "เลือกจุดรับสินค้า", receiving_point_not_found: "ไม่พบจุดรับสินค้า",
   round_not_open: "รอบนี้ไม่ได้เปิดรับข้อเสนอ", round_not_started: "ยังไม่ถึงเวลาเริ่มรับข้อเสนอ", round_closed: "ปิดรับแล้ว",
   invalid_unit_price: "ราคาไม่ถูกต้อง", invalid_max_qty: "ปริมาณสูงสุดไม่ถูกต้อง", invalid_min_qty: "ปริมาณขั้นต่ำต้องไม่เกินปริมาณสูงสุด",
   invalid_origin_address: "กรอกที่อยู่ต้นทาง (โรงสี)", invalid_origin_province: "กรอกจังหวัดต้นทาง",
@@ -31,9 +31,9 @@ const ERR = {
   allocation_empty: "ยังไม่มีผลจัดสรร", reason_required: "กรุณาระบุเหตุผล", decision_deadline_passed: "เลยเวลายืนยันแล้ว",
   allocation_not_pending: "รายการนี้ตัดสินแล้ว", offer_is_delivered_price: "โรงสีเสนอราคาส่งถึงแล้ว ไม่ต้องเสนอค่าขนส่ง",
   invalid_price_per_unit: "ค่าขนส่งไม่ถูกต้อง", cannot_offer_own_round: "เสนอราคาในรอบของตนเองไม่ได้",
-  invalid_point_name: "ชื่อจุดรับข้าว 2–120 ตัวอักษร", invalid_delivery_address: "ที่อยู่ต้องยาวอย่างน้อย 10 ตัวอักษร",
+  invalid_point_name: "ชื่อจุดรับสินค้า 2–120 ตัวอักษร", invalid_delivery_address: "ที่อยู่ต้องยาวอย่างน้อย 10 ตัวอักษร",
   invalid_delivery_province: "กรอกจังหวัด", invalid_contact_name: "กรอกชื่อผู้ติดต่อ", invalid_contact_phone: "เบอร์โทรไม่ถูกต้อง",
-  invalid_receiving_hours: "เวลารับข้าวไม่ถูกต้อง (เปิดต้องก่อนปิด)", invalid_product_description: "กรอกชื่อสินค้า (2–300 ตัวอักษร)",
+  invalid_receiving_hours: "เวลารับสินค้าไม่ถูกต้อง (เปิดต้องก่อนปิด)", invalid_product_description: "กรอกชื่อสินค้า (2–300 ตัวอักษร)",
   invalid_duration_minutes: "ระยะเวลารับข้อเสนอ 5 นาที – 30 วัน", invalid_mill_confirm_hours: "เวลาให้โรงสียืนยัน 1–336 ชั่วโมง",
   invalid_max_mills: "จำนวนโรงสีสูงสุด 1–100", invalid_max_share_percent: "สัดส่วนสูงสุดต่อโรงสี 1–100%",
   exporter_must_be_another_org: "ผู้ส่งออกต้องเป็นองค์กรอื่น", lines_required: "ใส่ปริมาณอย่างน้อย 1 โรงสี",
@@ -93,6 +93,8 @@ const ASTATE = {
 };
 const badge = (map, s) => { const [l, c] = map[s] || [s, "status-pending"]; return `<span class="badge ${c}">${esc(l)}</span>`; };
 const table = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+/** ตารางที่บนมือถือแสดงเป็นการ์ด (ป้ายหน้าแต่ละค่า) · หัวตารางว่าง = เต็มความกว้าง เช่น ปุ่ม */
+const cardTable = (head, rows) => `<div style="overflow-x:auto;"><table class="rt-table rt-cards"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${c === "-" ? ' class="nil"' : head[i] ? ` data-l="${esc(head[i].replace(/<[^>]*>/g, " "))}"` : ' class="wide"'}><div>${c}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const RICE_TYPE = { hom_mali: "ข้าวหอมมะลิ", pathum_thani: "ข้าวหอมปทุมธานี", white: "ข้าวขาว", glutinous: "ข้าวเหนียว", parboiled: "ข้าวนึ่ง", brown: "ข้าวกล้อง", colored: "ข้าวสี", other: "ข้าวอื่น ๆ" };
 const FORM_TH = { milled: "ข้าวสาร", paddy: "ข้าวเปลือก" };
 const SUP_TH = { Mill: "โรงสี", Cooperative: "สหกรณ์", RiceCollector: "ลานรับซื้อพืชผล", FeedSupplier: "ผู้ขายวัตถุดิบอาหารสัตว์", InputSupplier: "ผู้จำหน่ายสินค้า/ปัจจัยการผลิต" };
@@ -207,7 +209,7 @@ async function loadMe() {
     } else if (starch) {
       feedHome.href = 'starch-mill.html';
       feedHome.textContent = '🌿 โรงงานแป้งมัน';
-    }
+    } else feedHome.textContent = '← โรงงานวันนี้';
     feedHome.hidden = false;
     if (feedPage && ['points','exporter','prices','forecast','sources','frameworks','inspection','shipping','dock','negotiation','masterpo','settlement','billing','reports'].includes(feedPage)) {
       const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === feedPage && !b.hidden);
@@ -215,6 +217,7 @@ async function loadMe() {
         const millLabel = produce ? 'โรงงานแปรรูปผักผลไม้' : starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
         document.title = millLabel + ' | AgroLink';
         document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = millLabel; });
+        if (window.FactoryUI) { FactoryUI.init(); if (FactoryUI.round) opened.add(FactoryUI.round); }
         target.click();
       }
     }
@@ -247,6 +250,7 @@ async function loadMe() {
     if (yardPage === "lots") document.getElementById("ltForm").value = "paddy"; // ลานซื้อข้าวเปลือกเป็นหลัก
   }
   await Promise.all(reloads);
+  if (window.FactoryUI) FactoryUI.reveal();
 }
 
 // ---------------------------------------------------------------- รายละเอียดรอบ (หยง/ผู้ส่งออก)
@@ -289,7 +293,7 @@ function followForm(r) {
         <div class="field"><label>ถึง</label><input type="date" min="${today}" value="${to}" data-ff="to" data-r="${k}"></div>
         <div class="field"><label>เปิดรับข้อเสนอนาน</label><select data-ff="dur" data-r="${k}"><option value="60">1 ชั่วโมง</option><option value="240">4 ชั่วโมง</option><option value="1440" selected>1 วัน</option><option value="4320">3 วัน</option></select></div>
         <div class="field"><label>เวลาให้โรงสียืนยัน</label><select data-ff="confirm" data-r="${k}">${[12, 24, 48].map((h) => `<option value="${h}"${Number(r.mill_confirm_hours) === h ? " selected" : ""}>${h} ชั่วโมง</option>`).join("")}</select></div>
-        <div class="field"><label>จุดรับข้าว</label><select data-ff="point" data-r="${k}">${POINTS.map((p) => `<option value="${esc(p.point_id)}"${p.point_id === r.receiving_point_id ? " selected" : ""}>${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")}</select></div>
+        <div class="field"><label>จุดรับสินค้า</label><select data-ff="point" data-r="${k}">${POINTS.map((p) => `<option value="${esc(p.point_id)}"${p.point_id === r.receiving_point_id ? " selected" : ""}>${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")}</select></div>
         <div class="field full"><label>เรือ/กำหนดปิดตู้ (ถ้าเปลี่ยน)</label><input type="text" maxlength="500" value="${esc(r.vessel_note || "")}" data-ff="vessel" data-r="${k}"></div>
       </div>
       <div class="action-row">
@@ -304,7 +308,7 @@ function offersTable(d) {
   if (d.offers[0].unit_price === undefined) {
     return `<div class="detail-line muted">ราคาปิดจนปิดรับข้อเสนอ · ผู้ขายที่เสนอแล้ว: ${d.offers.filter((o) => o.status === "active").map((o) => `${esc(o.mill_name)} (${esc(o.origin_province)})`).join(", ") || "-"}</div>`;
   }
-  return table(["ผู้ขาย / ต้นทาง", "ราคา (บาท/ตัน)", "เสนอขาย (ตัน)", "ค่าขนส่งต่ำสุด", "ต้นทุนถึงจุดรับ"], d.offers.filter((o) => o.status === "active").map((o) => {
+  return cardTable(["ผู้ขาย / ต้นทาง", "ราคา (บาท/ตัน)", "เสนอขาย (ตัน)", "ค่าขนส่งต่ำสุด", "ต้นทุนถึงจุดรับ"], d.offers.filter((o) => o.status === "active").map((o) => {
     const t = o.price_basis === "delivered" ? 0 : o.best_transport;
     const landed = o.price_basis === "delivered" ? Number(o.unit_price) : (t == null ? null : Number(o.unit_price) + Number(t));
     return [
@@ -336,7 +340,7 @@ function allocationView(d, editable) {
     });
     return `
       <div class="detail-line" style="font-weight:700; margin-top:8px;">ผลจัดสรร (ระบบเสนอ — ปรับปริมาณได้ก่อนยืนยัน)</div>
-      ${table(["ผู้ขาย", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "เสนอขายได้", "จัดสรร (ตัน)"], rows)}
+      ${cardTable(["ผู้ขาย", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "เสนอขายได้", "จัดสรร (ตัน)"], rows)}
       ${d.allocation_method === "score" ? `<div class="detail-line muted">คะแนนจับคู่ของผลที่ระบบเสนอ: ${allocs.filter((a) => a.state === "proposed").map((a) => `${esc(a.mill_name)} ${num(a.score)}`).join(" · ") || "-"} (Q คุณภาพ · P ราคา · D ค่าขนส่ง · A ปริมาณ · R ประวัติส่งมอบ)</div>` : ""}
       <div class="detail-line" data-alloc-sum="${esc(d.round_id)}"></div>
       <div class="action-row">
@@ -350,7 +354,7 @@ function allocationView(d, editable) {
   const total = allocs.filter((a) => ["proposed", "pending_mill", "accepted"].includes(a.state)).reduce((s, a) => s + Number(a.quantity), 0);
   return `
     <div class="detail-line" style="font-weight:700; margin-top:8px;">ผลจัดสรร · รวม ${num(total)} / ${num(d.quantity)} ตัน</div>
-    ${table(["ผู้ขาย", "ปริมาณ", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "คะแนน", "สถานะ", "เอกสาร / ส่งมอบ"].concat(d.my_role === "broker" ? ["ค่านายหน้า"] : []), allocs.map((a) => [
+    ${cardTable(["ผู้ขาย", "ปริมาณ", "ราคา", "ค่าขนส่ง", "ต้นทุนถึงจุดรับ", "คะแนน", "สถานะ", "เอกสาร / ส่งมอบ"].concat(d.my_role === "broker" ? ["ค่านายหน้า"] : []), allocs.map((a) => [
       `<strong>${esc(a.mill_name)}</strong><br><span class="muted">${esc(SUP_TH[a.supplier_type] || "")} · จ.${esc(a.origin_province)}${a.source === "backfill" ? " · เลื่อนขึ้นแทน" : ""}${a.lot_no ? `<br>ล็อต ${esc(a.lot_no)} ${a.lot_verification === "verified" ? "✔ ตรวจแล้ว" : "(แจ้งเอง)"}` : ""}</span>`,
       num(a.quantity), `${money(a.unit_price)}${a.price_basis === "delivered" ? " (ส่งถึง)" : ""}`,
       a.transport_per_unit == null ? "-" : `${money(a.transport_per_unit)}${a.transport_carrier ? `<br><span class="muted">${esc(a.transport_carrier)}</span>` : ""}`,
@@ -390,9 +394,9 @@ async function renderDetail(roundId, role) {
     if (d.my_role === "exporter" && d.status === "pending_exporter") {
       actions = `
         <div class="form-grid" style="margin-top:8px;">
-          <div class="field"><label>จุดรับข้าวของรอบนี้</label><select data-accept-point="${esc(roundId)}">${POINTS.map((p) => `<option value="${esc(p.point_id)}">${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")}</select></div>
+          <div class="field"><label>จุดรับสินค้าของรอบนี้</label><select data-accept-point="${esc(roundId)}">${POINTS.map((p) => `<option value="${esc(p.point_id)}">${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")}</select></div>
         </div>
-        ${POINTS.length ? "" : '<div class="detail-line" style="color:#b54708;">ยังไม่มีจุดรับข้าว — เพิ่มที่เมนู "📍 จุดรับข้าว" ก่อน</div>'}
+        ${POINTS.length ? "" : '<div class="detail-line" style="color:#b54708;">ยังไม่มีจุดรับสินค้า — เพิ่มที่เมนู "🏭 โรงงาน / จุดรับสินค้า" ก่อน</div>'}
         <div class="action-row">
           <button type="button" class="btn btn-primary btn-sm" data-accept="${esc(roundId)}">ตอบรับ — เปิดให้โรงสีเสนอราคา</button>
           <button type="button" class="btn btn-decline btn-sm" data-decline="${esc(roundId)}">ปฏิเสธรอบนี้</button>
@@ -571,7 +575,7 @@ async function loadPoints() {
 }
 document.getElementById("pointList").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-point-off]");
-  if (b && confirm("เลิกใช้จุดรับข้าวนี้?")) await run(b, () => API.post(`/ricetrade/receiving-points/${b.dataset.pointOff}/deactivate`, {}), "เลิกใช้แล้ว", loadPoints);
+  if (b && confirm("เลิกใช้จุดรับสินค้านี้?")) await run(b, () => API.post(`/ricetrade/receiving-points/${b.dataset.pointOff}/deactivate`, {}), "เลิกใช้แล้ว", loadPoints);
 });
 document.getElementById("pointForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -732,12 +736,12 @@ document.getElementById("rqRiceType").innerHTML = '<option value="">— ไม�
 document.getElementById("ltType").innerHTML = typeOptions();
 function scheduleInputs(n = 6) {
   document.getElementById("rqSchedule").innerHTML = Array.from({ length: n }, (_, i) => `
-    <div style="display:flex; gap:4px;"><input type="date" data-sc="d" data-i="${i}" style="flex:1;"><input type="number" min="0.01" step="0.01" placeholder="ตัน" data-sc="q" data-i="${i}" style="width:90px;"></div>`).join("");
+    <div><input type="date" data-sc="d" data-i="${i}" aria-label="วันส่งงวดที่ ${i + 1}"><input type="number" min="0.01" step="0.01" placeholder="ตัน" data-sc="q" data-i="${i}" aria-label="ปริมาณงวดที่ ${i + 1} (ตัน)"></div>`).join("");
 }
 scheduleInputs();
 async function initReqForm() {
   document.getElementById("rqPoint").innerHTML = POINTS.length ? POINTS.map((p) => `<option value="${esc(p.point_id)}">${esc(p.name)} — จ.${esc(p.province)}</option>`).join("")
-    : '<option value="">— เพิ่มจุดรับข้าวที่เมนู "📍 จุดรับข้าว" ก่อน —</option>';
+    : '<option value="">— เพิ่มจุดรับสินค้าที่เมนู "🏭 โรงงาน / จุดรับสินค้า" ก่อน —</option>';
   try {
     const specs = await API.get("/procurement/product-specs?category=processed_good").catch(() => []);
     document.getElementById("rqSpec").innerHTML = '<option value="">— ไม่ผูกสเปก —</option>' + specs.map((x) => `<option value="${esc(x.spec_id)}">${esc(x.spec_code)} v${x.version} — ${esc(x.name)}</option>`).join("");
@@ -781,7 +785,7 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
     }
   }
   const r = await run(e.submitter, () => API.post("/ricetrade/requirements", body), (x) => (x.status === "pending_approval" ? `ส่ง ${x.round_no} ให้ทีมงานอนุมัติเปิดตลาดแล้ว — ผู้ขายจะเห็นเมื่ออนุมัติ` : `เปิด ${x.round_no} แล้ว — ผู้ขายเสนอราคาได้ถึง ${dt(x.closes_at)}`), loadExporter);
-  if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); await initReqFeed(); }
+  if (r) { document.getElementById("reqForm").reset(); scheduleInputs(); await initReqForm(); await initReqFeed(); if (window.FactoryUI) FactoryUI.opened(); }
   if (e.submitter) e.submitter.disabled = false;
 });
 

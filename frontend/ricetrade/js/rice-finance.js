@@ -97,7 +97,7 @@ function disbTable(list, lenderView) {
     </div>`).join("");
 }
 function repayTable(d) {
-  const rows = d.repayments.map((r) => [dOnly(r.paid_on), money(r.amount), esc({ buyer_payment: "จากเงินค่าข้าวที่ผู้ซื้อจ่าย", supplier: "ผู้ขายชำระเอง", other: "อื่น ๆ" }[r.source]), esc(`${r.invoice_no || ""} ${r.ref || ""}`), esc(r.note || "")]);
+  const rows = d.repayments.map((r) => [dOnly(r.paid_on), money(r.amount), esc({ buyer_payment: "จากเงินค่าสินค้าที่ผู้ซื้อจ่าย", supplier: "ผู้ขายชำระเอง", other: "อื่น ๆ" }[r.source]), esc(`${r.invoice_no || ""} ${r.ref || ""}`), esc(r.note || "")]);
   return rows.length ? `<div class="detail-line" style="font-weight:600; margin-top:6px;">การชำระคืน</div>${table(["วันที่", "จำนวน (บาท)", "แหล่งเงิน", "อ้างอิง", "หมายเหตุ"], rows)}` : "";
 }
 async function renderFinDetail(id, lenderView) {
@@ -282,15 +282,15 @@ async function loadBilling() {
       ${list.length ? list.map((i) => invoiceCard(i, opts)).join("") : '<div class="empty-state">ไม่มีรายการ</div>'}`;
     let html = "";
     if (inv.payable.length || ME.roles.exporter) {
-      html += group("💸 ค่าข้าวที่ต้องจ่าย (จ่ายผู้ขาย หรือบัญชีผู้ให้กู้ตามที่ระบุ)", inv.payable.filter((i) => i.kind === "rice"), { payer: true });
-      html += group("🚚 ค่าขนส่งที่ต้องจ่าย (จ่ายผู้ขนส่ง — แยกบัญชีจากค่าข้าว)", inv.payable.filter((i) => i.kind === "freight"), { payer: true });
+      html += group("💸 ค่าสินค้าที่ต้องจ่าย (จ่ายผู้ขาย หรือบัญชีผู้ให้กู้ตามที่ระบุ)", inv.payable.filter((i) => i.kind === "rice"), { payer: true });
+      html += group("🚚 ค่าขนส่งที่ต้องจ่าย (จ่ายผู้ขนส่ง — แยกบัญชีจากค่าสินค้า)", inv.payable.filter((i) => i.kind === "freight"), { payer: true });
     }
     if (canIssue) html += group("📤 ใบแจ้งหนี้ที่ท่านออก", inv.issued, { issuer: true });
-    if (ME.roles.lender) html += group("🏦 ค่าข้าวที่ผู้ซื้อจ่ายเข้าบัญชีของท่าน (ยืนยันรับเงิน → หักชำระหนี้อัตโนมัติ)", inv.lender, { lender: true });
+    if (ME.roles.lender) html += group("🏦 ค่าสินค้าที่ผู้ซื้อจ่ายเข้าบัญชีของท่าน (ยืนยันรับเงิน → หักชำระหนี้อัตโนมัติ)", inv.lender, { lender: true });
     el.innerHTML = html;
     const pay = (l, kind) => l.filter((i) => i.status === "issued" && (!kind || i.kind === kind)).reduce((s, i) => s + Number(i.net_amount) - Number(i.received), 0);
     sumEl.innerHTML = `<div class="summary-grid" style="margin-bottom:10px;">
-      ${inv.payable.length ? tile("ค่าข้าวค้างจ่าย", `${money(pay(inv.payable, "rice"))}`, "บาท") + tile("ค่าขนส่งค้างจ่าย", `${money(pay(inv.payable, "freight"))}`, "บาท") : ""}
+      ${inv.payable.length ? tile("ค่าสินค้าค้างจ่าย", `${money(pay(inv.payable, "rice"))}`, "บาท") + tile("ค่าขนส่งค้างจ่าย", `${money(pay(inv.payable, "freight"))}`, "บาท") : ""}
       ${inv.issued.length ? tile("รอรับเงินจากใบแจ้งหนี้ที่ออก", `${money(pay(inv.issued))}`, `เกินกำหนด ${inv.issued.filter((i) => i.overdue).length} ใบ`) : ""}
       ${inv.lender.length ? tile("รอยืนยันรับเงิน (บัญชีผู้ให้กู้)", `${inv.lender.reduce((s, i) => s + i.payments.filter((p) => p.status === "recorded").length, 0)}`, "รายการ") : ""}
     </div>`;
@@ -383,7 +383,7 @@ async function loadRoleSummary() {
         ${tile("สต็อกข้าวเปลือก / ข้าวสาร", `${num(x.stock.paddy_on_hand)} / ${num(x.stock.milled_on_hand)}`, `ตัน · ขายได้ ${num(x.stock.free_stock)} · จอง ${num(x.stock.reserved)}`)}
         ${tile("ใบสั่งซื้อที่ได้รับ", `${num(x.orders.ordered)} ตัน`, `ส่งแล้ว ${num(x.orders.delivered)} · ต้องส่งอีก ${num(x.orders.ordered - x.orders.delivered)} ตัน`)}
         ${tile("วงเงินรับซื้อ", money(x.finance.approved), `เบิกแล้ว ${money(x.finance.disbursed)} · คงค้าง ${money(x.finance.outstanding)}${x.finance.submitted ? ` · รอพิจารณา ${x.finance.submitted}` : ""}`)}
-        ${tile("ค่าข้าวรอรับ", money(x.receivable.outstanding), `บาท · เกินกำหนด ${x.receivable.overdue} ใบ`)}
+        ${tile("ค่าสินค้ารอรับ", money(x.receivable.outstanding), `บาท · เกินกำหนด ${x.receivable.overdue} ใบ`)}
       </div>`;
     }
     if (s.buyer) {
@@ -392,7 +392,7 @@ async function loadRoleSummary() {
         ${tile("สัญญาซื้อ (ผู้ขายยืนยัน)", `${num(x.contracts.contracted)} ตัน`, `รับแล้ว ${num(x.contracts.received)} · ค้างส่ง ${num(x.contracts.contracted - x.contracts.received)} ตัน`)}
         ${tile("ต้นทุนถึงจุดรับเฉลี่ย", money(x.contracts.avg_landed), "บาท/ตัน")}
         ${tile("ความต้องการที่ยังเปิด", `${num(x.demand_open.open_qty)} ตัน`, "")}
-        ${tile("ค้างจ่าย ค่าข้าว / ค่าขนส่ง", `${money(x.payable.rice)}`, `ค่าขนส่ง ${money(x.payable.freight)} · เกินกำหนด ${x.payable.overdue} ใบ`)}
+        ${tile("ค้างจ่าย ค่าสินค้า / ค่าขนส่ง", `${money(x.payable.rice)}`, `ค่าขนส่ง ${money(x.payable.freight)} · เกินกำหนด ${x.payable.overdue} ใบ`)}
       </div>`;
     }
     if (s.lender) {
