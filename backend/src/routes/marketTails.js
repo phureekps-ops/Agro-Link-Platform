@@ -34,7 +34,7 @@ router.get('/tails', read(async (c, me, x, req) => ({ tails: await T.list(c, me,
 router.get('/landing-sites', read(async (c) => ({ sites: await LD.open(c) })));
 router.get('/tails/jobs', read(async (c, me) => ({ jobs: await T.jobs(c, me) })));
 router.get('/tails/:id', read(async (c, me, x, req) => { const v = await view(c, me, x, req.params.id); await logAccess(c, 'read', 'market.tail', v.tail_id); return v; }));
-router.post('/tails', write(async (c, me, x, req, b) => { const id = await T.create(c, me, x, await LD.prep(c, b), { branchOf }); await LD.choose(c, id, b, x.actor); return view(c, me, x, id); }, 201));
+router.post('/tails', write(async (c, me, x, req, b) => { const id = await T.create(c, me, x, await LD.prep(c, b), { branchOf }); await LD.choose(c, id, b, x.actor); if (b.publish === true) { await T.publish(c, me, x, id); await LD.announce(c, id); } return view(c, me, x, id); }, 201)); // publish: true = สร้างและประกาศในธุรกรรมเดียว (หน้าประกาศของเข้าวันนี้)
 router.put('/tails/:id', write(async (c, me, x, req, b) => { await T.edit(c, me, x, req.params.id, await LD.prep(c, b, req.params.id), { branchOf }); await LD.choose(c, req.params.id, b, x.actor); return view(c, me, x, req.params.id); }));
 const act = (path, fn, { owner = false } = {}) => router.post(`/tails/:id/${path}`, write(async (c, me, x, req, b) => { if (owner) needOwner(req); const extra = await fn(c, me, x, req.params.id, b, req); return { ...(await view(c, me, x, req.params.id)), ...(extra && typeof extra === 'object' ? extra : {}) }; }));
 act('publish', async (c, me, x, id) => { await T.publish(c, me, x, id); await LD.announce(c, id); });

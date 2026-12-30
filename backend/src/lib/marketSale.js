@@ -138,7 +138,7 @@ async function release(c, s, actor, keep = null) {
 }
 
 // ------------------------------------------------------------------ สร้างคำสั่งซื้อ
-async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
+async function place(c, buyer, b, { plan = null, rfq = null, deal = false } = {}) {
   const id = str(b.quote_id); const q = isUuid(id) ? (await c.query('SELECT * FROM market.quote WHERE quote_id = $1 AND buyer_type = $2 AND buyer_id = $3 FOR UPDATE', [id, buyer.type, buyer.id])).rows[0] : null; if (!q) fail(404, 'quote_not_found');
   const existing = async (repeat) => ({ repeat, sales: (await c.query('SELECT sale_id, sale_no, status FROM market.sale WHERE quote_id = $1 ORDER BY sale_no', [id])).rows });
   if (q.used_at) return existing(true); if (q.expires_at <= new Date()) fail(409, 'quote_expired'); const t = q.tail_id ? await tails().forSale(c, q.tail_id, { lock: true }) : null;
@@ -155,7 +155,7 @@ async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
       [id, mine[0].org_id, br, buyer.type, buyer.id, buyer.name, mode, mode === 'pickup' ? null : q.deliver_to, t ? 'before' : rfq ? rfq.pay_when : mine[0].pay_when, note, t && t.tail_id, t && t.eta, Boolean(t && t.status === 'selling'), plan && plan.plan_id, v && v.slot_id, v && v.date, v && v.from, v && v.to, q.ship && q.ship[br] ? JSON.stringify(q.ship[br]) : null, rfq && rfq.rfq_id, rfq && rfq.bid_id, rfq && rfq.site_id, fuel, fuel ? until : null])).rows[0]; made.push(s);
     if (recipient) await family().mark(c, s, recipient);
     for (const l of mine) {
-      const spec = l.fields.filter((f) => l.spec[f.key] !== undefined).map((f) => ({ label: f.label, unit: f.unit || null, value: l.spec[f.key] }));
+      const SH = require('./marketShow'); const told = await SH.factsOf(c, l.product_id, br, t && t.tail_id); const spec = l.fields.filter((f) => !SH.hides(told)(f.key) && l.spec[f.key] !== undefined).map((f) => ({ label: f.label, unit: f.unit || null, value: l.spec[f.key] })); spec.push(...SH.asSpec(told, l.unit, l.category_code === 'fresh_fruit')); // eslint-disable-line global-require
       const lid = (await c.query('INSERT INTO market.sale_line (sale_id, product_id, category_code, sku, name, unit, weight_kg, spec, qty, unit_price, fee_percent, tank_type_id, tank_per_unit, tank_rate, volume_m3, length_m, weigh_basis, weigh_tol, rfq_line_id, serials, brand, model, service, warranty, fuel_type, net_kg) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING line_id', [s.sale_id, l.product_id, l.category_code, l.sku, l.name, l.unit, l.weight_kg, JSON.stringify(spec), l.qty, l.unit_price, l.fee_percent, l.tank_type_id, l.tank_type_id && l.tank_per_unit, l.tank_rate, l.volume_m3, l.length_m, l.weigh_basis, l.weigh_basis && l.weigh_tol, rfq ? rfq.lines.get(l.product_id) : null, l.serials, l.serials ? l.brand : null, l.serials ? l.model : null, l.service ? JSON.stringify(l.service) : null, l.serials && l.warranty ? JSON.stringify(l.warranty) : null, l.fuel_type, l.net_kg])).rows[0].line_id;
       need.push({ line_id: lid, product_id: l.product_id, branch_id: br, qty: l.qty, name: l.name, unit: l.unit, until: v && v.date });
     }
@@ -168,7 +168,7 @@ async function place(c, buyer, b, { plan = null, rfq = null } = {}) {
   if (plan) { const [s] = made; if (plan.shipping_fee > 0) await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่งตามรอบ', $2)`, [s.sale_id, plan.shipping_fee]); await say(c, s, 'placed', 'system'); await becomeConfirmed(c, s, 'system'); return existing(false); }
   // ผู้ชนะการขอราคายืนราคาไว้แล้ว: ยืนยันทันที ค่าส่งตามข้อเสนอ ไม่คิดซ้ำกับค่าวัสดุ
   if (rfq) { const [s] = made; if (rfq.freight > 0) await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่งตามใบเสนอราคา', $2)`, [s.sale_id, rfq.freight]); await say(c, s, 'placed', actor); await becomeConfirmed(c, s, 'system'); await notify(c, s, 'seller', 'ผู้ซื้อออกใบสั่งซื้อจากข้อเสนอของคุณ', `${s.sale_no} จาก ${s.buyer_name} · ${rfq.rfq_no}`); return existing(false); }
-  for (const s of made) { await say(c, s, 'placed', actor); if (t && s.mode !== 'seller_delivers') { await becomeConfirmed(c, s, 'system'); await notify(c, s, 'seller', 'มีผู้ซื้อจองของในตู้', `${s.sale_no} จาก ${s.buyer_name} · ${t.tail_no}`); } else await notify(c, s, 'seller', 'มีคำสั่งซื้อใหม่', `${s.sale_no} จาก ${s.buyer_name} — ตอบภายใน ${thaiTime(s.hold_until)}`); } // eslint-disable-line no-await-in-loop
+  for (const s of made) { await say(c, s, 'placed', actor); if (t && s.mode !== 'seller_delivers') { await becomeConfirmed(c, s, 'system'); await notify(c, s, 'seller', 'มีผู้ซื้อจองของในตู้', `${s.sale_no} จาก ${s.buyer_name} · ${t.tail_no}`); } else if (!deal) await notify(c, s, 'seller', 'มีคำสั่งซื้อใหม่', `${s.sale_no} จาก ${s.buyer_name} — ตอบภายใน ${thaiTime(s.hold_until)}`); } // eslint-disable-line no-await-in-loop
   return existing(false);
 }
 const thaiTime = (d) => new Date(d).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

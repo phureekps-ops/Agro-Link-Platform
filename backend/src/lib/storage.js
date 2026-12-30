@@ -81,13 +81,13 @@ function decodeBase64Payload(fileBase64, contentType) {
  * comment) and returns everything the caller needs to INSERT a storage.
  * file_object row.
  */
-async function saveFile(buffer, { originalFilename, contentType }) {
+async function saveFile(buffer, { originalFilename, contentType, timeoutMs }) {
   const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = path.extname(originalFilename || '').slice(0, 10).replace(/[^a-zA-Z0-9.]/g, '');
   const storagePath = `${crypto.randomUUID()}${ext}`;
   const cfg = remote();
   if (cfg) {
-    await s3.putObject(cfg, storagePath, buffer, contentType || 'application/octet-stream');
+    await s3.putObject(cfg, storagePath, buffer, contentType || 'application/octet-stream', timeoutMs ? { timeoutMs } : {});
   } else {
     ensureStorageRoot();
     await fsp.writeFile(path.join(STORAGE_ROOT, storagePath), buffer);
@@ -116,6 +116,13 @@ async function readFile(storagePath) {
     throw e;
   }
   return fsp.readFile(localPath(storagePath));
+}
+
+/** อ่านไฟล์ช่วงเดียว (คลิป: เบราว์เซอร์ขอทีละช่วง) · start–end รวมปลายทั้งสองข้าง */
+async function readRange(storagePath, start, end) {
+  const cfg = remote();
+  if (cfg) { const buf = await s3.getObject(cfg, storagePath, { range: `bytes=${start}-${end}` }); if (buf) return buf.length > end - start + 1 ? buf.subarray(start, end + 1) : buf; const e = new Error('file_bytes_missing'); e.code = 'ENOENT'; throw e; }
+  const h = await fsp.open(localPath(storagePath), 'r'); try { const b = Buffer.alloc(end - start + 1); const { bytesRead } = await h.read(b, 0, b.length, start); return b.subarray(0, bytesRead); } finally { await h.close(); }
 }
 
 /** ลบตัวไฟล์ตามระยะเก็บ (ทั้ง bucket และดิสก์เครื่อง) · แถวใน storage.file_object ยังอยู่เป็นประวัติ */
@@ -153,5 +160,6 @@ module.exports = {
   decodeBase64Payload,
   saveFile,
   readFile,
+  readRange,
   deleteFile,
 };

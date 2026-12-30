@@ -15,7 +15,7 @@ const storage = require('./storage');
 
 const DEFAULT_PUBLIC_API = 'https://agrolink-backend-vhv6.onrender.com';
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-const EXT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const EXT_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm' };
 const MEDIA_PATH_RE = /\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp)$/;
 const DATA_URL_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/;
 
@@ -58,7 +58,10 @@ function decodeDataUrl(value) {
 /** เก็บรูปลง bucket + ทะเบียน media_object แล้วคืน URL (client = connection ที่ SET ROLE agrolink_app แล้ว) */
 async function saveImage(client, { buffer, contentType }, { ownerOrgId = null, source, req = null }) {
   const ext = TYPES[contentType];
-  const saved = await storage.saveFile(buffer, { originalFilename: `photo.${ext}`, contentType });
+  return register(client, await storage.saveFile(buffer, { originalFilename: `photo.${ext}`, contentType }), contentType, ext, { ownerOrgId, source, req });
+}
+/** ลงทะเบียนไฟล์ที่บันทึกแล้ว (รูปหรือคลิป lib/marketShow.js) แล้วคืน URL สาธารณะ */
+async function register(client, saved, contentType, ext, { ownerOrgId = null, source, req = null }) {
   const id = crypto.randomUUID();
   await client.query(
     `INSERT INTO storage.media_object (media_id, storage_path, content_type, byte_size, sha256_hash, owner_org_id, source)
@@ -85,10 +88,20 @@ async function acceptImage(client, value, opts = {}) {
   return saveImage(client, decoded, opts);
 }
 
+/** ที่อยู่ไฟล์ของ URL ในระบบนี้ (data: URL หรือไม่พบ = null) */
+async function pathOf(client, url) {
+  const m = /\/media\/([0-9a-f-]{36})\.(jpg|png|webp|mp4|webm)$/.exec(String(url || '').slice(-80)); if (!m) return null;
+  const row = (await client.query('SELECT storage_path FROM storage.media_object WHERE media_id = $1', [m[1]])).rows[0]; return row ? row.storage_path : null;
+}
+/** ทะเบียนไฟล์ (ไม่อ่านเนื้อไฟล์) ใช้กับคลิปที่ส่งทีละช่วง */
+async function mediaInfo(client, mediaId, ext) {
+  const row = (await client.query('SELECT storage_path, content_type, byte_size FROM storage.media_object WHERE media_id = $1', [mediaId])).rows[0];
+  return !row || EXT_TYPES[ext] !== row.content_type ? null : row;
+}
 /** อ่านรูปสำหรับ GET /media/:file */
 async function loadMedia(client, mediaId, ext) {
-  const row = (await client.query('SELECT storage_path, content_type FROM storage.media_object WHERE media_id = $1', [mediaId])).rows[0];
-  if (!row || EXT_TYPES[ext] !== row.content_type) return null;
+  const row = await mediaInfo(client, mediaId, ext);
+  if (!row) return null;
   return { contentType: row.content_type, buffer: await storage.readFile(row.storage_path) };
 }
 
@@ -140,4 +153,4 @@ async function migrateLegacy(runAsApp, log = console) {
   return done;
 }
 
-module.exports = { acceptImage, loadMedia, migrateLegacy, parseOwnUrl, decodeDataUrl, publicBase, enabled, LEGACY_COLUMNS, EXT_TYPES };
+module.exports = { acceptImage, loadMedia, mediaInfo, pathOf, register, migrateLegacy, parseOwnUrl, decodeDataUrl, publicBase, enabled, LEGACY_COLUMNS, EXT_TYPES };

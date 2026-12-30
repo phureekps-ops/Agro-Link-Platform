@@ -9,6 +9,7 @@
  * ครบเวลาแล้วไม่รับคำสั่งซื้อใหม่ แต่ของที่ผู้ซื้อยืนยันไว้ยังส่งมอบได้
  * ลำดับการล็อก: ตู้ → คำสั่งซื้อ (เรียงตาม sale_id) → ล็อต · สั่งซื้อจากตู้ล็อกตู้แบบ SHARE
  */
+const SW = require('./marketShow');
 const M = require('./marketCore');
 const CT = require('./marketContainer');
 const S = require('./marketSale');
@@ -78,13 +79,13 @@ async function create(c, me, x, b, deps) {
   const v = await readTail(c, me, x, b, deps); const lines = await readLines(c, me, b.lines, v.container_no); const eta = moment(b.eta, 'eta');
   const t = (await c.query(`INSERT INTO market.tail (org_id, eta, created_by, ${COLS.join(', ')}) VALUES ($1, $2, $3, ${COLS.map((_, i) => `$${i + 4}`).join(', ')}) RETURNING *`, [me, eta, x.actor, ...vals(v)])).rows[0];
   for (const l of lines) await addLine(c, t, l); // eslint-disable-line no-await-in-loop
-  await note(c, t, 'created', x.actor); return t.tail_id;
+  await setShow(c, t.tail_id, b); await setOpen(c, t, b, eta, x.actor); await note(c, t, 'created', x.actor); return t.tail_id;
 }
 /** ร่าง: แก้ได้ทั้งหมด · ประกาศแล้ว: แก้ข้อความ ราคา (เฉพาะคำสั่งซื้อใหม่) และจำนวนได้ เวลาถึงแก้ที่ setEta() */
 async function edit(c, me, x, id, b, deps) {
   const t = await tailOf(c, me, x, id); need(t, 'draft', 'open'); const v = await readTail(c, me, x, b, deps, t); const lines = await readLines(c, me, b.lines, v.container_no); const draft = t.status === 'draft';
-  await c.query(`UPDATE market.tail SET ${COLS.map((k, i) => `${k} = $${i + 2}`).join(', ')}, eta = $${COLS.length + 2}, updated_at = now() WHERE tail_id = $1`, [id, ...vals(v), draft ? moment(b.eta, 'eta') : t.eta]);
-  if (draft) { await c.query('DELETE FROM market.tail_line WHERE tail_id = $1', [id]); for (const l of lines) await addLine(c, t, l); return; } // eslint-disable-line no-await-in-loop
+  await c.query(`UPDATE market.tail SET ${COLS.map((k, i) => `${k} = $${i + 2}`).join(', ')}, eta = $${COLS.length + 2}, updated_at = now() WHERE tail_id = $1`, [id, ...vals(v), draft ? moment(b.eta, 'eta') : t.eta]); await setOpen(c, t, b, draft ? moment(b.eta, 'eta') : t.eta, x.actor);
+  if (draft) { const old = new Map((await linesOf(c, id)).map((o) => [o.product_id, o])); await c.query('DELETE FROM market.tail_line WHERE tail_id = $1', [id]); for (const l of lines) await addLine(c, t, l); await setShow(c, id, { ...b, lines: b.lines.map((l) => { const o = old.get(str(l.product_id)); return SW.sent(l) || !o ? l : { ...l, ...SW.pick(o) }; }) }); return; } // eslint-disable-line no-await-in-loop
   const now = await linesOf(c, id); let cut = [];
   for (const o of now) {
     /* eslint-disable no-await-in-loop */
@@ -95,7 +96,20 @@ async function edit(c, me, x, id, b, deps) {
     /* eslint-enable no-await-in-loop */
   }
   for (const l of lines.filter((z) => !now.some((o) => o.product_id === z.product_id))) await addLine(c, t, l); // eslint-disable-line no-await-in-loop
-  await stockUp(c, { ...t, ...v }, x.actor); await tellCut(c, t, cut); await note(c, t, 'edited', x.actor);
+  await stockUp(c, { ...t, ...v }, x.actor); await setShow(c, id, b); await tellCut(c, t, cut); await note(c, t, 'edited', x.actor);
+}
+/** ต่อรองได้หรือไม่ น้ำหนัก และแหล่งปลูกของแต่ละรายการ (grant_market_offer_media_om1.sql) · ไม่ส่งมา = คงเดิม */
+async function setShow(c, id, b) {
+  const list = (Array.isArray(b.lines) ? b.lines : []).map((l, i) => [l, SW.facts(l, (k) => `lines.${i + 1}.${k}`)]); if (!await openReady(c)) return;
+  if (typeof b.nego === 'boolean') await c.query('UPDATE market.tail SET nego = $2 WHERE tail_id = $1', [id, b.nego]);
+  for (const [l, f] of list) if (SW.sent(l)) await SW.setLine(c, id, str(l.product_id), f); // eslint-disable-line no-await-in-loop
+}
+/** เวลาเปิดตู้ขาย (grant_market_offer_media_om1.sql): ไม่ก่อนตู้ถึง และไม่เกิน 7 วันหลังตู้ถึง · ไม่ระบุ = เปิดขายเมื่อตู้ถึง */
+let hasOpen = false; const openReady = async (c) => { if (!hasOpen) hasOpen = (await c.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = 'market' AND table_name = 'tail' AND column_name = 'open_at'`)).rowCount > 0; return hasOpen; };
+async function setOpen(c, t, b, eta, actor) {
+  if (b.open_at === undefined || !await openReady(c)) return; const v = str(b.open_at) ? moment(b.open_at, 'open_at') : null; if (v && (v < eta || v - eta > 7 * 864e5)) bad('open_at'); if (+(v || 0) === +(t.open_at || 0)) return;
+  await c.query('UPDATE market.tail SET open_at = $2 WHERE tail_id = $1', [t.tail_id, v]); if (t.status !== 'open') return;
+  for (const s of await salesOf(c, t)) await S.notify(c, s, 'buyer', 'ผู้ขายแจ้งเวลาเปิดตู้', `${s.sale_no} ${v ? `เปิดตู้ขาย ${thai(v)}` : 'เปิดขายเมื่อตู้ถึง'} ที่ ${t.place.name}`); await note(c, t, 'open_time', actor, v ? { until: v } : {}); // eslint-disable-line no-await-in-loop
 }
 /** สร้างล็อตของรายการที่ยังไม่มีล็อต */
 async function stockUp(c, t, actor) {
@@ -105,7 +119,7 @@ async function stockUp(c, t, actor) {
     await c.query('INSERT INTO market.product_branch (product_id, branch_id, org_id, selling) VALUES ($1, $2, $3, false) ON CONFLICT (product_id, branch_id) DO NOTHING', [l.product_id, t.branch_id, t.org_id]);
     const why = (await M.blockers(c, l.product_id, t.branch_id)).filter((w) => !['out_of_stock', 'no_price', 'not_sold_here'].includes(w)); if (why.length) { problems.push({ product_id: l.product_id, name: l.name, why }); continue; } // eslint-disable-line no-continue
     const lot = (await c.query(`INSERT INTO market.lot (product_id, branch_id, lot_no, origin, tail_id, status, hold_by, hold_reason) VALUES ($1, $2, $3, $4, $5, 'hold', 'tail', 'ยังไม่เปิดตู้') ON CONFLICT (product_id, branch_id, lot_no) DO NOTHING RETURNING lot_id`, [l.product_id, t.branch_id, l.lot_no, `${t.origin} · ตู้ ${t.container_no}`.slice(0, 200), t.tail_id])).rows[0]; if (!lot) fail(409, 'lot_exists', { name: l.name, lot_no: l.lot_no });
-    await c.query('UPDATE market.tail_line SET lot_id = $2 WHERE tail_line_id = $1', [l.tail_line_id, lot.lot_id]); await M.move(c, lot.lot_id, { kind: 'tail_in', hand: l.declared, reason: 'ประกาศของในตู้ (ยังไม่นับจริง)', ref: t.tail_no, actor });
+    await c.query('UPDATE market.tail_line SET lot_id = $2 WHERE tail_line_id = $1', [l.tail_line_id, lot.lot_id]); if (SW.pick(l)) await SW.setLot(c, lot.lot_id, SW.pick(l)); await M.move(c, lot.lot_id, { kind: 'tail_in', hand: l.declared, reason: 'ประกาศของในตู้ (ยังไม่นับจริง)', ref: t.tail_no, actor });
     /* eslint-enable no-await-in-loop */
   }
   if (problems.length) fail(409, 'tail_blocked', { problems });
@@ -174,7 +188,7 @@ async function tellCut(c, t, cut) {
 // ------------------------------------------------------------------ เวลาถึงและเช็กอิน
 async function setEta(c, me, x, id, b) {
   const t = await tailOf(c, me, x, id); need(t, 'open'); const eta = moment(b.eta, 'eta'); const why = text(b.reason, 'reason', 3, 300); if (eta <= new Date()) bad('eta'); if (+eta === +t.eta) bad('eta', { reason: 'same' });
-  const limit = (await S.setting(c)).tail_eta_hours * 3600e3; await c.query('UPDATE market.tail SET eta = $2, eta_changes = eta_changes + 1, alerted = array_remove(alerted, 1::smallint), updated_at = now() WHERE tail_id = $1', [id, eta]); let asked = 0;
+  const limit = (await S.setting(c)).tail_eta_hours * 3600e3; await c.query('UPDATE market.tail SET eta = $2, eta_changes = eta_changes + 1, alerted = array_remove(alerted, 1::smallint), updated_at = now() WHERE tail_id = $1', [id, eta]); if (t.open_at) await c.query('UPDATE market.tail SET open_at = open_at + ($2::timestamptz - $3::timestamptz) WHERE tail_id = $1', [id, eta, t.eta]); let asked = 0; // เวลาเปิดขายเลื่อนตามเท่ากัน
   for (const s of await salesOf(c, t)) {
     /* eslint-disable no-await-in-loop */
     const far = Math.abs(eta - s.eta_ok) >= limit; if (far) asked += 1; await S.bump(c, s, 'ask = $2', [far ? 'eta' : null]); await S.say(c, s, 'eta_changed', x.actor, { reason: `${thai(eta)} · ${why}`.slice(0, 300) });
@@ -285,18 +299,19 @@ async function forSale(c, id, { lock = false } = {}) {
 async function gate(c, s) {
   if (!s.count_ok_at || s.ask) fail(409, 'tail_not_counted', { sale_no: s.sale_no }); const t = (await c.query('SELECT paused_at, paused_reason FROM market.tail WHERE tail_id = $1', [s.tail_id])).rows[0]; if (t.paused_at) fail(409, 'tail_paused', { reason: t.paused_reason });
 }
-const PUB = `t.tail_id, t.tail_no, t.title, t.origin, t.container_no, t.status, t.eta, t.arrived_at, t.opened_at, t.deadline_at, t.sell_hours, t.paused_at IS NOT NULL AS paused, t.temp_min_c::float8 AS temp_min_c, t.temp_max_c::float8 AS temp_max_c, t.place, t.branch_id, t.note, o.org_name AS seller, t.org_id, (to_jsonb(t)->>'whole_off')::float8 AS whole_off, (to_jsonb(t)->>'lot_off')::float8 AS lot_off`;
-const LINE_PUB = `SELECT n.product_id, p.name, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, n.lot_no, ${PRICE}::float8 AS unit_price, n.unit_price::float8 AS list_price, to_jsonb(n)->>'flash_until' AS flash_until, p.weight_kg::float8 AS weight_kg, n.min_qty::float8 AS min_qty, n.declared_qty::float8 AS declared, n.actual_qty::float8 AS actual, n.damaged_qty::float8 AS damaged, CASE WHEN o.status = 'ok' OR o.hold_by = 'tail' THEN GREATEST(o.on_hand - o.reserved, 0)::float8 ELSE 0 END AS available, o.status = 'hold' AND o.hold_by <> 'tail' AS checking, to_char(o.expires_on, 'YYYY-MM-DD') AS expires_on, p.spec, f.fields, q.result AS qc, q.created_at AS qc_at
+const PUB = `t.tail_id, t.tail_no, t.title, t.origin, t.container_no, t.status, t.eta, to_jsonb(t)->>'open_at' AS open_at, COALESCE((to_jsonb(t)->>'nego')::boolean, false) AS nego, t.arrived_at, t.opened_at, t.deadline_at, t.sell_hours, t.paused_at IS NOT NULL AS paused, t.temp_min_c::float8 AS temp_min_c, t.temp_max_c::float8 AS temp_max_c, t.place, t.branch_id, t.note, o.org_name AS seller, t.org_id, (to_jsonb(t)->>'whole_off')::float8 AS whole_off, (to_jsonb(t)->>'lot_off')::float8 AS lot_off`;
+const LINE_PUB = `SELECT n.product_id, p.name, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, n.lot_no, ${PRICE}::float8 AS unit_price, n.unit_price::float8 AS list_price, to_jsonb(n)->>'flash_until' AS flash_until, p.weight_kg::float8 AS weight_kg, ${SW.SQL('n')}, n.min_qty::float8 AS min_qty, n.declared_qty::float8 AS declared, n.actual_qty::float8 AS actual, n.damaged_qty::float8 AS damaged, CASE WHEN o.status = 'ok' OR o.hold_by = 'tail' THEN GREATEST(o.on_hand - o.reserved, 0)::float8 ELSE 0 END AS available, o.status = 'hold' AND o.hold_by <> 'tail' AS checking, to_char(o.expires_on, 'YYYY-MM-DD') AS expires_on, p.spec, f.fields, q.result AS qc, q.created_at AS qc_at
    FROM market.tail_line n JOIN market.product p USING (product_id) JOIN market.category k USING (category_code) JOIN market.category_schema f ON f.schema_id = p.schema_id JOIN market.lot o ON o.lot_id = n.lot_id LEFT JOIN LATERAL (SELECT r.result, r.created_at FROM market.qc_result r WHERE r.lot_id = n.lot_id ORDER BY r.created_at DESC LIMIT 1) q ON true WHERE n.tail_id = $1 AND p.status = 'active' AND market.is_open(p.category_code, $2) ORDER BY p.name`;
 const SELL = `t.status IN ('open', 'arrived', 'selling') AND (t.deadline_at IS NULL OR t.deadline_at > now()) AND EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id = t.org_id AND r.role_type = 'InputSupplier' AND r.status = 'Verified') AND EXISTS (SELECT 1 FROM market.tail_line n JOIN market.product p USING (product_id) WHERE n.tail_id = t.tail_id AND p.status = 'active' AND market.is_open(p.category_code, t.branch_id))`;
 async function shelf(c, { province = null } = {}) {
-  return (await c.query(`SELECT ${PUB}, (SELECT json_agg(json_build_object('name', p.name, 'unit', p.unit, 'price', ${PRICE}::float8, 'left', CASE WHEN l.status = 'ok' OR l.hold_by = 'tail' THEN GREATEST(l.on_hand - l.reserved, 0) ELSE 0 END, 'photo_url', p.photo_url) ORDER BY p.name) FROM market.tail_line n JOIN market.product p USING (product_id) JOIN market.lot l ON l.lot_id = n.lot_id WHERE n.tail_id = t.tail_id AND p.status = 'active' AND market.is_open(p.category_code, t.branch_id)) AS items
+  return (await c.query(`SELECT ${PUB}, (SELECT json_agg(json_build_object('name', p.name, 'unit', p.unit, 'price', ${PRICE}::float8, 'net_kg', to_jsonb(n)->'net_kg', 'grown_country', to_jsonb(n)->'grown_country', 'grown_city', to_jsonb(n)->'grown_city', 'grade', to_jsonb(n)->'grade', 'size_no', to_jsonb(n)->'size_no', 'left', CASE WHEN l.status = 'ok' OR l.hold_by = 'tail' THEN GREATEST(l.on_hand - l.reserved, 0) ELSE 0 END, 'total', CASE WHEN n.actual_qty IS NULL THEN n.declared_qty ELSE n.actual_qty - n.damaged_qty END, 'photo_url', p.photo_url) ORDER BY p.name) FROM market.tail_line n JOIN market.product p USING (product_id) JOIN market.lot l ON l.lot_id = n.lot_id WHERE n.tail_id = t.tail_id AND p.status = 'active' AND market.is_open(p.category_code, t.branch_id)) AS items
      FROM market.tail t JOIN identity.organization o USING (org_id) WHERE ${SELL} AND ($1::text IS NULL OR t.place->>'province_code' = $1) ORDER BY (t.status = 'selling') DESC, COALESCE(t.deadline_at, t.eta) LIMIT 100`, [province])).rows.map(({ org_id: _o, note: _n, ...t }) => ({ ...t, place: { name: t.place.name, province: t.place.province }, items: (t.items || []).slice(0, 12) }));
 }
 async function pub(c, me, id) {
   const t = isUuid(id) ? (await c.query(`SELECT ${PUB} FROM market.tail t JOIN identity.organization o USING (org_id) WHERE t.tail_id = $1 AND ${SELL}`, [id])).rows[0] : null; if (!t) fail(404, 'tail_not_found');
   const graded = new Map((await require('./marketLanding').grades(c, id)).map((g) => [g.product_id, g.grades])); // eslint-disable-line global-require
-  const lines = (await c.query(LINE_PUB, [id, t.branch_id])).rows.map(({ spec, fields, ...l }) => ({ ...l, grades: graded.get(l.product_id) || null, spec: fields.filter((f) => spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) }));
+  const lines = (await c.query(LINE_PUB, [id, t.branch_id])).rows.map(({ spec, fields, ...l }) => ({ ...l, grades: graded.get(l.product_id) || null, spec: fields.filter((f) => !SW.hides(l)(f.key) && spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) }));
+  const shots = await SW.list(c, lines.map((l) => l.product_id), 6); lines.forEach((l) => { l.media = shots.get(l.product_id); });
   const files = (await c.query(`SELECT f.file_id, o.content_type FROM market.tail_file f JOIN storage.file_object o USING (file_id) WHERE f.tail_id = $1 AND f.step IN ('open', 'recount') ORDER BY f.created_at LIMIT 20`, [id])).rows; const temp = (await c.query('SELECT temp_c::float8 AS temp_c, ok, created_at FROM market.tail_temp WHERE tail_id = $1 ORDER BY temp_id DESC LIMIT 1', [id])).rows[0] || null;
   const { org_id: org, ...out } = t; return { ...out, own: me.type === 'organization' && me.id === org, groups: await CT.forTail(c, id, me), service_provinces: (await c.query('SELECT service_provinces AS p FROM market.branch WHERE branch_id = $1', [t.branch_id])).rows[0].p.map((p) => TH_PROVINCE_NAME[p]), lines, files, temp, answer_hours: (await S.setting(c)).tail_answer_hours };
 }
@@ -307,14 +322,14 @@ const SUMS = `(SELECT count(*)::int FROM market.sale s WHERE s.tail_id = t.tail_
    (SELECT json_agg(json_build_object('name', p.name, 'unit', p.unit, 'total', CASE WHEN n.actual_qty IS NULL THEN n.declared_qty ELSE n.actual_qty - n.damaged_qty END, 'left', CASE WHEN t.status = 'closed' THEN n.left_qty ELSE l.on_hand - l.reserved END) ORDER BY p.name) FROM market.tail_line n JOIN market.product p USING (product_id) LEFT JOIN market.lot l ON l.lot_id = n.lot_id WHERE n.tail_id = t.tail_id) AS items`;
 const flags = (t) => ({ time_up: ['arrived', 'selling'].includes(t.status) && t.deadline_at <= new Date(), late: t.status === 'open' && t.eta < new Date(), return_open: t.status === 'closed' && t.return_needed && !t.returned_at && !['returned', 'transferred'].includes(t.return_state) });
 const LIST = `SELECT t.*, b.name AS branch_name, o.org_name AS seller, ${SUMS}, (SELECT k.state FROM logistics.return_task k WHERE k.job_id = t.job_id ORDER BY k.created_at DESC LIMIT 1) AS return_state FROM market.tail t JOIN market.branch b USING (branch_id) JOIN identity.organization o ON o.org_id = t.org_id`;
-const card = (t) => ({ tail_id: t.tail_id, tail_no: t.tail_no, title: t.title, container_no: t.container_no, seller: t.seller, branch_name: t.branch_name, status: t.status, eta: t.eta, deadline_at: t.deadline_at, paused: Boolean(t.paused_at), paused_reason: t.paused_reason, place: { name: t.place.name, province: t.place.province }, orders: t.orders, asking: t.asking, items: t.items || [], ...flags(t) });
+const card = (t) => ({ tail_id: t.tail_id, tail_no: t.tail_no, title: t.title, container_no: t.container_no, seller: t.seller, branch_name: t.branch_name, status: t.status, eta: t.eta, open_at: t.open_at || null, deadline_at: t.deadline_at, paused: Boolean(t.paused_at), paused_reason: t.paused_reason, place: { name: t.place.name, province: t.place.province }, orders: t.orders, asking: t.asking, items: t.items || [], ...flags(t) });
 const NOW = `(t.status IN ('draft', 'open', 'arrived', 'selling') OR (t.status = 'closed' AND t.return_needed AND t.returned_at IS NULL AND NOT EXISTS (SELECT 1 FROM logistics.return_task k WHERE k.job_id = t.job_id AND k.closed_at IS NOT NULL)))`;
 const ORDER = `ORDER BY array_position(ARRAY['selling', 'arrived', 'open', 'draft', 'closed', 'cancelled'], t.status), COALESCE(t.deadline_at, t.eta)`;
 const list = async (c, me, x, state) => (await c.query(`${LIST} WHERE t.org_id = $1 AND ($2::uuid[] IS NULL OR t.branch_id = ANY($2::uuid[])) AND ${state === 'done' ? `NOT ${NOW}` : NOW} ${state === 'done' ? 'ORDER BY t.updated_at DESC' : ORDER} LIMIT 100`, [me, x.branches])).rows.map(card);
 const listAll = async (c, state) => (await c.query(`${LIST} WHERE t.status <> 'draft' AND ${state === 'done' ? `NOT ${NOW}` : NOW} ${state === 'done' ? 'ORDER BY t.updated_at DESC' : ORDER} LIMIT 200`)).rows.map(card);
 const num1 = (v) => (v === null || v === undefined ? null : Number(v));
 async function view(c, t) {
-  const lines = (await c.query(`SELECT n.tail_line_id, n.product_id, n.lot_id, n.lot_no, p.name, p.sku, p.unit, p.weight_kg::float8 AS weight_kg, n.declared_qty::float8 AS declared, n.unit_price::float8 AS unit_price, (to_jsonb(n)->>'flash_price')::float8 AS flash_price, to_jsonb(n)->>'flash_until' AS flash_until, n.min_qty::float8 AS min_qty, n.actual_qty::float8 AS actual, n.damaged_qty::float8 AS damaged, n.counted_at, n.left_qty::float8 AS left_qty, n.left_to, n.left_note, l.on_hand::float8 AS on_hand, l.reserved::float8 AS reserved, l.status AS lot_status, l.hold_by, l.hold_reason, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on,
+  const lines = (await c.query(`SELECT n.tail_line_id, n.product_id, n.lot_id, n.lot_no, p.name, p.sku, p.unit, p.weight_kg::float8 AS weight_kg, ${SW.SQL('n')}, n.declared_qty::float8 AS declared, n.unit_price::float8 AS unit_price, (to_jsonb(n)->>'flash_price')::float8 AS flash_price, to_jsonb(n)->>'flash_until' AS flash_until, n.min_qty::float8 AS min_qty, n.actual_qty::float8 AS actual, n.damaged_qty::float8 AS damaged, n.counted_at, n.left_qty::float8 AS left_qty, n.left_to, n.left_note, l.on_hand::float8 AS on_hand, l.reserved::float8 AS reserved, l.status AS lot_status, l.hold_by, l.hold_reason, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on,
       COALESCE((SELECT s.track_expiry FROM market.category_schema s WHERE s.category_code = p.category_code AND s.status = 'published' ORDER BY s.revision DESC LIMIT 1), false) AS track_expiry, (SELECT COALESCE(sum(d.qty_sent - COALESCE(d.qty_restocked, 0) - d.qty_back), 0)::float8 FROM market.delivery_line d WHERE d.lot_id = n.lot_id) AS sent
      FROM market.tail_line n JOIN market.product p USING (product_id) LEFT JOIN market.lot l ON l.lot_id = n.lot_id WHERE n.tail_id = $1 ORDER BY p.name`, [t.tail_id])).rows;
   const sales = (await c.query(`SELECT ${S.LIST_COLS}, s.ask_until, s.count_ok_at FROM ${S.LIST_FROM} WHERE s.tail_id = $1 ORDER BY s.created_at LIMIT 500`, [t.tail_id])).rows.map((s) => ({ ...s, province: TH_PROVINCE_NAME[s.province_code] }));

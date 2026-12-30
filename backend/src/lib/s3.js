@@ -71,9 +71,9 @@ function objectUrl(cfg, key) {
   return `${cfg.endpoint}/${uriEncode(cfg.bucket)}/${k}`;
 }
 
-async function request(cfg, method, key, { body = null, contentType = null, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
+async function request(cfg, method, key, { body = null, contentType = null, range = null, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
   const url = objectUrl(cfg, key);
-  const extra = contentType ? { 'content-type': contentType } : {};
+  const extra = { ...(contentType ? { 'content-type': contentType } : {}), ...(range ? { range } : {}) };
   const signed = sign({
     method, url, headers: extra, payloadHash: body ? sha256hex(body) : EMPTY_SHA256,
     accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey, region: cfg.region,

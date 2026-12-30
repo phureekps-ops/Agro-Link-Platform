@@ -20,6 +20,9 @@ const J = require('../lib/marketJob');
 const F = require('../lib/marketFuel');
 const MP = require('../lib/marketPrice');
 const FI = require('../lib/foodInfo');
+const AR = require('../lib/marketArrival');
+const SH = require('../lib/marketShow');
+const objectStorage = require('../lib/storage');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 
 /**
@@ -30,6 +33,8 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *   GET/POST /products · GET/PUT /products/:id · POST /products/:id/status|photo|prices · PUT /products/:id/branches
  *   PUT  /products/:id/food { ingredients, contains, may_contain, none, storage }   ส่วนประกอบและสารก่อภูมิแพ้ (lib/foodInfo.js)
  *   GET  /lots · POST /lots/receive · POST /lots/:id/adjust|damage|hold|release · GET /lots/:id/moves
+ *   POST /products/:id/media { photo } · POST /products/:id/clip?seconds= (ไฟล์วิดีโอตรง) · POST /products/:id/media/:m/remove  รูปและคลิปสินค้า (lib/marketShow.js)
+ *   GET  /arrivals?branch_id= · POST /arrivals { branch_id, origin?, request_id, lines: [{ product_id, qty, unit_price?, expires_on?, lot_no? }] }  ประกาศของเข้าหลายชนิดในครั้งเดียว (lib/marketArrival.js)
  *   GET  /prices/pending · POST /prices/:id/approve|reject|cancel · POST /price-check
  *   GET  /import/template.xlsx · POST /import { category_code, file_base64, dry_run } · GET /log · GET /buyers?q=
  * ทุกคำสั่ง SQL จำกัดด้วย org_id ของผู้เรียก และสาขาของพนักงาน — ของร้านอื่นหรือสาขาอื่นตอบ 404 เหมือนไม่มีอยู่
@@ -288,7 +293,7 @@ async function detail(c, me, x, id) {
   const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
   const { org_id: _o, created_by: _c, ...out } = p;
   return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), volume_m3: p.volume_m3 === null ? null : Number(p.volume_m3), length_m: p.length_m === null ? null : Number(p.length_m), weigh_tol: Number(p.weigh_tol), temp_min_c: p.temp_min_c === null ? null : Number(p.temp_min_c), temp_max_c: p.temp_max_c === null ? null : Number(p.temp_max_c), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
-    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank, food: await FI.seller(c, p.product_id) };
+    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank, food: await FI.seller(c, p.product_id), media: (await SH.list(c, [p.product_id])).get(p.product_id), media_open: await SH.ready(c), clips_ok: SH.clipsOk() };
 }
 router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
 router.post('/products', write(async (c, me, x, req, b) => {
@@ -315,6 +320,21 @@ router.post('/products/:id/photo', write(async (c, me, x, req, b) => {
   let url; try { url = await media.acceptImage(c, b.photo, { ownerOrgId: me, source: 'market.product', req }); } catch (e) { if (e.expose) fail(400, e.expose.error); throw e; }
   if (url && url.length > 1500000) fail(400, 'photo_too_large');
   await c.query('UPDATE market.product SET photo_url = $2, updated_at = now() WHERE product_id = $1', [p.product_id, url]); return { photo_url: url };
+}));
+// รูปและคลิป: พนักงานสต๊อกและผู้จัดการของสาขาที่ขายสินค้านี้ก็ถ่ายได้
+router.post('/products/:id/media', write(async (c, me, x, req, b) => { const p = await productOf(c, me, x, req.params.id, { lock: true }); if (p.status === 'archived') fail(409, 'product_archived'); return SH.photo(c, p, b.photo, x.actor, req); }, 201));
+let clips = 0; // รับไฟล์คลิปพร้อมกันไม่เกิน 3 ไฟล์ กันหน่วยความจำเต็ม
+router.post('/products/:id/clip', (req, res, next) => { if (clips >= 3) return res.status(503).json({ error: 'clip_busy' }); clips += 1; let done = false; res.on('close', () => { if (!done) { done = true; clips -= 1; } }); return next(); }, express.raw({ type: () => true, limit: SH.MAX_CLIP }), async (req, res, next) => {
+  let saved = null;
+  try {
+    const mine = (tx, fn) => db(req, async (c, me, x) => { const p = await productOf(c, me, x, req.params.id, { lock: tx }); if (p.status === 'archived') fail(409, 'product_archived'); return fn(c, p, x); }, { tx });
+    await mine(false, async (c) => { if (!await SH.ready(c)) fail(409, 'media_not_ready'); }); const k = SH.readClip(req.body, req.query.seconds);
+    saved = await objectStorage.saveFile(k.buffer, { originalFilename: `clip.${k.ext}`, contentType: k.type, timeoutMs: 90e3 }); // ส่งขึ้นที่เก็บไฟล์นอกธุรกรรม
+    const r = await mine(true, async (c, p, x) => { const out = await SH.clip(c, p, k, saved, x.actor, req); await logAccess(c, 'write', 'market.product_media', out.media_id); return out; }); return res.status(201).json(r);
+  } catch (e) { if (saved) objectStorage.deleteFile(saved.storagePath).catch(() => {}); return e && e.body ? res.status(e.status).json(e.body) : next(e); }
+});
+router.post('/products/:id/media/:m/remove', wrap(async (req) => {
+  const path = await db(req, async (c, me, x) => { const f = await SH.remove(c, await productOf(c, me, x, req.params.id, { lock: true }), req.params.m); await logAccess(c, 'write', 'market.product_media', req.params.m); return f; }, { tx: true }); if (path) objectStorage.deleteFile(path).catch((e) => console.error('[market-media] delete failed', e.message)); return { ok: true };
 }));
 router.post('/products/:id/status', write(async (c, me, x, req, b) => {
   needOwner(req); const p = await productOf(c, me, x, req.params.id, { lock: true }); const to = str(b.status);
@@ -369,6 +389,8 @@ router.post('/lots/receive', write(async (c, me, x, req, b) => {
   const l = await M.receive(c, { productId: p.product_id, branchId: br.branch_id, lotNo, origin: text(b.origin, 'origin', 0, 200), producedOn: made, expiresOn: exp, qty: num(b.qty, 'qty', { above: true }), reason: text(b.note, 'note', 0, 300), requestId: requestId(b), actor: x.actor });
   return { ...(await lotNow(c, l.lot_id)), repeat: l.repeat === true };
 }, 201));
+router.get('/arrivals', read(async (c, me, x, req) => AR.sheet(c, me, x, await branchOf(c, me, x, req.query.branch_id))));
+router.post('/arrivals', write(async (c, me, x, req, b) => AR.post(c, me, x, b, { branch: await branchOf(c, me, x, b.branch_id), staff: Boolean(req.actingStaff), role: (req.actingStaff || {}).roleCode, requestId: requestId(b), branchOf }), 201));
 router.post('/lots/:id/adjust', write(async (c, me, x, req, b) => {
   const l = await lotOf(c, me, x, req.params.id); if (l.tail_id) fail(409, 'tail_lot'); const count = num(b.counted, 'counted'); const seen = num(b.expected_on_hand, 'expected_on_hand', { required: false });
   if (seen !== null && seen !== Number(l.on_hand)) fail(409, 'stock_changed', { on_hand: Number(l.on_hand) });
