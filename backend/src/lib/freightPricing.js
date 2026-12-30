@@ -77,6 +77,7 @@ const START_FEES = Object.freeze({ return_trip: 5, large_truck: 5, farm_cage: 5,
 const SERVICE_TH = {
   return_trip: 'งานเที่ยวกลับ', large_truck: 'รถบรรทุกตั้งแต่ 6 ล้อ', farm_cage: 'รถคอกขนสินค้าเกษตร',
   pickup: 'กระบะทั่วไป', small_vehicle: 'รถเก๋ง SUV และมอเตอร์ไซค์ส่งของ',
+  queue_parcel: 'ฝากส่งรายกล่องที่คิวรถ',   // ไม่มีอัตราเริ่มต้น ส่วนกลางยังไม่ตั้ง = ไม่คิด (lib/queueShip.js)
 };
 const farmCargo = new Set(['chicken', 'pork', 'seafood', 'vegetable_fruit', 'rice_produce', 'fertilizer_input']);
 let serviceReady = false;   // รัน SQL แล้วไม่ต้องถามซ้ำ

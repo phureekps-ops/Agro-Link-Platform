@@ -2,6 +2,7 @@
  * แผงวันนี้: หน้าแรกของร้านอาหารสด (ไก่ หมู ปลา อาหารทะเล ผัก ผลไม้) — อ่านจากคำสั่งซื้อ สต๊อก และข้อเสนอเดิม ไม่มีตารางใหม่
  *   confirm   คำสั่งซื้อใหม่ที่ยังไม่ตอบ · pay = ยืนยันแล้วรอลูกค้าโอน · prepare = ต้องเตรียมวันนี้ · later = นัดส่งวันหลัง · moving = ออกไปแล้วรอลูกค้ารับ
  *   items     รวมของที่ต้องเตรียมวันนี้ตามชนิดสินค้า · orders = เรียงตามเวลาส่ง
+ *   lines     ของที่ต้องเตรียมแยกตามสายส่ง (คิวรถ ภาค มารับเอง) พร้อมจำนวนกล่องและน้ำหนัก
  *   stock     ของที่ขายได้ตอนนี้ พร้อมจุดที่ต้องรีบขายหรือเติม
  * พนักงานเห็นเฉพาะสาขาของตน · คำสั่งซื้อจากตู้คอนเทนเนอร์อยู่ที่เมนูเปิดท้ายตู้
  */
@@ -10,12 +11,27 @@ const DAY = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
 const LEFT = '(l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)';
 /** สินค้าที่รับวันเชือดและโรงเชือด */
 const { MEAT } = require('./marketShow');
+const QS = require('./queueShip');
 
 /** ร้านอาหารสดหรือไม่: food = สมัครเป็นร้านอาหารสด หรือขายแต่อาหารสด · fresh = มีอาหารสดขาย · meat = ขายแต่เนื้อสัตว์ · start = หมวดที่เปิดไว้ให้ตอนเพิ่มสินค้าแรก */
 async function kindOf(c, me) {
   const type = (await c.query('SELECT org_type FROM identity.organization WHERE org_id = $1', [me])).rows[0].org_type;
   const kinds = (await c.query(`SELECT DISTINCT k.category_code, k.group_code FROM market.product p JOIN market.category k USING (category_code) WHERE p.org_id = $1 AND p.status <> 'archived'`, [me])).rows; const fresh = kinds.filter((k) => k.group_code === 'fresh');
   return { food: ['MeatSupplier', 'SeafoodSupplier', 'ProduceSupplier'].includes(type) || (fresh.length > 0 && fresh.length === kinds.length), fresh: fresh.length > 0, meat: fresh.length > 0 && fresh.every((k) => MEAT.includes(k.category_code)), start: { MeatSupplier: 'fresh_chicken', SeafoodSupplier: 'fresh_seafood', ProduceSupplier: 'fresh_vegetable' }[type] || null };
+}
+
+/** ของที่ต้องเตรียมวันนี้แยกตามสายส่ง: คิวรถที่ไปส่ง (เวลาปิดรับก่อนมาก่อน) · ลูกค้ามารับ · ร้านส่งเองแยกตามภาค */
+async function byLine(c, rows) {
+  const region = new Map((await c.query('SELECT province_name_th AS p, region_th AS r FROM registry.province')).rows.map((r) => [r.p, r.r])); const by = new Map(); const packs = new Map(); const queue = (r) => (r.ship && r.ship.via === 'queue' ? r.ship : null);
+  for (const r of rows) {
+    const q = queue(r); const kind = q ? 'queue' : r.mode === 'pickup' ? 'pickup' : r.mode === 'buyer_arranges' ? 'truck' : 'shop'; const name = q ? q.name : kind === 'shop' || kind === 'truck' ? region.get(r.province) || r.province : ''; const key = `${kind}|${q ? q.queue_id || q.phone : name}`;
+    const g = by.get(key) || { kind, name, cutoff: q ? q.cutoff || null : null, address: q ? q.address || null : null, phone: q ? q.phone || null : null, orders: 0, boxes: 0, kg: 0, provinces: [], items: [], sales: [] };
+    const left = r.items.filter((i) => i.qty > 0); g.orders += 1; if (r.province && kind !== 'pickup' && !g.provinces.includes(r.province)) g.provinces.push(r.province); g.sales.push({ sale_id: r.sale_id, sale_no: r.sale_no, buyer_name: r.buyer_name, province: r.province, boxes: q ? q.n : null });
+    if (await QS.ready(c)) { const b = await QS.boxesOf(c, left.map((i) => ({ product_id: i.product_id, qty: Number(i.qty) }))); g.boxes += b.n; g.kg = QS.cents(g.kg + b.kg); packs.set(key, (packs.get(key) || 0) + b.missing.length); } else g.kg = QS.cents(g.kg + left.reduce((a, i) => a + Number(i.kg || 0) * i.qty, 0)); // eslint-disable-line no-await-in-loop
+    for (const i of left) { const o = g.items.find((z) => z.product_id === i.product_id); if (o) o.qty = QS.cents(o.qty + Number(i.qty)); else g.items.push({ product_id: i.product_id, name: i.name, unit: i.unit, qty: Number(i.qty) }); }
+    by.set(key, g);
+  }
+  const RANK = { queue: 0, shop: 1, truck: 2, pickup: 3 }; return [...by.entries()].map(([k, g]) => ({ ...g, boxes: packs.get(k) ? 0 : g.boxes })).sort((a, b) => RANK[a.kind] - RANK[b.kind] || String(a.cutoff || '99').localeCompare(String(b.cutoff || '99')) || b.orders - a.orders);
 }
 
 async function today(c, me, x) {
@@ -30,18 +46,19 @@ async function today(c, me, x) {
                              FROM market.lot l WHERE l.product_id = p.product_id AND l.branch_id = b.branch_id AND l.tail_id IS NULL AND l.on_hand > 0) q
       WHERE p.org_id = $1 AND k.group_code = 'fresh' AND p.status IN ('active', 'paused') AND pb.selling AND b.kind = 'shop' AND b.status <> 'closed' AND ($2::uuid[] IS NULL OR b.branch_id = ANY($2::uuid[])) ORDER BY p.name, b.branch_code LIMIT 200`, a)).rows;
   const rows = (await c.query(
-    `SELECT s.sale_id, s.sale_no, s.buyer_name, s.status, s.mode, s.slot_from, s.slot_to, s.created_at, b.name AS branch_name, m.total::float8 AS total, m.pending > 0 AS slip,
+    `SELECT s.sale_id, s.sale_no, s.buyer_name, s.status, s.mode, s.slot_from, s.slot_to, s.created_at, s.deliver_to->>'province' AS province, s.ship_quote AS ship, b.name AS branch_name, m.total::float8 AS total, m.pending > 0 AS slip,
             CASE WHEN s.status = 'placed' THEN 'confirm' WHEN s.status = 'priced' THEN 'pay' WHEN NOT z.left_any THEN 'moving' WHEN s.pay_when <> 'after' AND m.balance > 0 THEN 'pay' WHEN COALESCE(s.deliver_date, (s.slot_from AT TIME ZONE 'Asia/Bangkok')::date) > ${DAY} THEN 'later' ELSE 'prepare' END AS step,
             z.items
        FROM market.sale s JOIN market.branch b USING (branch_id) JOIN market.v_sale_money m USING (sale_id)
-       CROSS JOIN LATERAL (SELECT bool_or(${LEFT} > 0) AS left_any, json_agg(json_build_object('product_id', l.product_id, 'name', l.name, 'unit', l.unit, 'qty', GREATEST(${LEFT}, 0)) ORDER BY l.name) AS items FROM market.sale_line l WHERE l.sale_id = s.sale_id) z
+       CROSS JOIN LATERAL (SELECT bool_or(${LEFT} > 0) AS left_any, json_agg(json_build_object('product_id', l.product_id, 'name', l.name, 'unit', l.unit, 'qty', GREATEST(${LEFT}, 0), 'kg', l.weight_kg) ORDER BY l.name) AS items FROM market.sale_line l WHERE l.sale_id = s.sale_id) z
       WHERE ${MINE} AND s.status IN ('placed', 'priced', 'confirmed') ORDER BY s.slot_from NULLS LAST, s.created_at LIMIT 500`, a)).rows;
   const n = (k) => rows.filter((r) => r.step === k).length; const items = new Map();
   for (const r of rows.filter((z) => z.step === 'prepare')) for (const i of r.items) if (i.qty > 0) { const o = items.get(i.product_id) || { ...i, qty: 0, orders: 0 }; o.qty = Math.round((o.qty + Number(i.qty)) * 1000) / 1000; o.orders += 1; items.set(i.product_id, o); }
+  const lines = await byLine(c, rows.filter((r) => r.step === 'prepare')); for (const r of rows) r.ship = r.ship && r.ship.via === 'queue' ? { queue: r.ship.name, n: r.ship.n } : null;
   const sold = (await c.query(`SELECT count(*)::int AS orders, COALESCE(sum(m.goods), 0)::float8 AS amount FROM market.sale s JOIN market.v_sale_money m USING (sale_id) WHERE ${MINE} AND s.status NOT IN ('rejected', 'cancelled', 'expired') AND (s.created_at AT TIME ZONE 'Asia/Bangkok')::date = ${DAY}`, a)).rows[0];
   const offers = (await c.query(`SELECT count(*)::int AS n FROM market.deal WHERE seller_org_id = $1 AND ($2::uuid[] IS NULL OR branch_id = ANY($2::uuid[])) AND status = 'seller' AND expires_at > now()`, a)).rows[0].n;
   return { show: true, ...kind, name: x.orgName, day: (await c.query(`SELECT to_char(${DAY}, 'YYYY-MM-DD') AS d`)).rows[0].d, branches: new Set(stock.map((s) => s.branch_id)).size,
-    counts: { confirm: n('confirm'), pay: n('pay'), prepare: n('prepare'), later: n('later'), moving: n('moving'), slip: rows.filter((r) => r.slip).length, offers }, sold,
+    counts: { confirm: n('confirm'), pay: n('pay'), prepare: n('prepare'), later: n('later'), moving: n('moving'), slip: rows.filter((r) => r.slip).length, offers }, sold, lines,
     items: [...items.values()].sort((p, q) => q.qty - p.qty), orders: rows.filter((r) => ['confirm', 'prepare'].includes(r.step)).sort((p, q) => (p.step === q.step ? 0 : p.step === 'confirm' ? -1 : 1)).slice(0, 20),
     stock: stock.map((s) => ({ ...s, state: s.expired > 0 ? 'expired' : s.status === 'paused' ? 'paused' : s.available <= 0 ? 'out' : s.soon > 0 ? 'soon' : s.low_at !== null && s.available <= s.low_at ? 'low' : 'ok' })) };
 }

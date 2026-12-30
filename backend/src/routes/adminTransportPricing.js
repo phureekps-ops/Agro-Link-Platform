@@ -4,6 +4,7 @@ const { withSessionContext, logAccess } = require('../db/pool');
 const { requireAuth, requirePlatform } = require('../middleware/auth');
 const FP = require('../lib/freightPricing');
 const GA = require('../lib/marketGather');
+const QS = require('../lib/queueShip');
 
 /**
  * ทีมงานตั้งราคาค่าขนส่งและค่าธรรมเนียมขนส่ง (db/grant_transport_network_p1.sql) · mount ที่ /admin
@@ -52,11 +53,13 @@ async function txn(c, fn) {
 }
 
 // ------------------------------------------------------------------ อัตราตามบริการ (grant_transport_service_fee_sf1.sql)
+/** ฝากส่งรายกล่องที่คิวรถตั้งได้เมื่อรัน grant_market_queue_ship_qs1.sql แล้ว · ยังไม่เคยตั้ง = 0 ไม่คิด */
+const feeKeys = async (c) => { const boxes = await QS.ready(c); return Object.keys(FP.SERVICE_TH).filter((k) => boxes || k !== 'queue_parcel'); };
 /** ready=false = ยังไม่ได้รัน SQL ใช้อัตราเริ่มต้น แก้ไม่ได้ */
 async function serviceFeeView(c) {
-  const ready = await FP.hasServiceFees(c); const rates = await FP.serviceFees(c);
+  const ready = await FP.hasServiceFees(c); const rates = await FP.serviceFees(c); const keys = await feeKeys(c);
   const rows = ready ? (await c.query(`SELECT service_key, fee_percent::float8 AS fee_percent, active, note, created_by, created_at, closed_at FROM procurement.transport_service_fee ORDER BY created_at DESC, closed_at DESC NULLS FIRST LIMIT 60`)).rows : [];
-  return { ready, rates: Object.keys(FP.SERVICE_TH).map((k) => { const r = rows.find((x) => x.active && x.service_key === k); return { key: k, name_th: FP.SERVICE_TH[k], fee_percent: rates[k], since: r ? r.created_at : null, by: r ? r.created_by : null }; }),
+  return { ready, rates: keys.map((k) => { const r = rows.find((x) => x.active && x.service_key === k); return { key: k, name_th: FP.SERVICE_TH[k], fee_percent: rates[k] ?? 0, since: r ? r.created_at : null, by: r ? r.created_by : null }; }),
     history: rows.map((r) => ({ ...r, name_th: FP.SERVICE_TH[r.service_key] })) };
 }
 /** PUT /admin/transport-service-fees { rates: { pickup: 8, … }, note? } — ส่งเฉพาะที่แก้ได้ · ใช้กับงานที่ได้ผู้ขนส่งหลังบันทึก */
@@ -64,13 +67,13 @@ router.put('/transport-service-fees', async (req, res, next) => {
   try {
     res.json(await db(req, (c) => txn(c, async () => {
       if (!(await FP.hasServiceFees(c))) throw FP.httpErr(503, 'service_fee_not_ready');
-      const b = req.body || {}; const why = note(b.note); const want = Object.entries(b.rates && typeof b.rates === 'object' ? b.rates : {});
-      if (!want.length || want.some(([k]) => !Object.hasOwn(FP.SERVICE_TH, k))) bad('invalid_input', { field: 'rates' });
+      const keys = await feeKeys(c); const b = req.body || {}; const why = note(b.note); const want = Object.entries(b.rates && typeof b.rates === 'object' ? b.rates : {});
+      if (!want.length || want.some(([k]) => !keys.includes(k))) bad('invalid_input', { field: 'rates' });
       await c.query(`SELECT pg_advisory_xact_lock(hashtext('transport_service_fee'))`);
       const now = await FP.serviceFees(c);
       for (const [k, v] of want) {
         const pct = reqNum(v, `rates.${k}`, 20);
-        if (pct === now[k]) continue;
+        if (pct === (now[k] ?? 0)) continue;
         // eslint-disable-next-line no-await-in-loop
         await c.query('UPDATE procurement.transport_service_fee SET active = false, closed_by = $2, closed_at = now() WHERE service_key = $1 AND active', [k, by(req)]);
         // eslint-disable-next-line no-await-in-loop

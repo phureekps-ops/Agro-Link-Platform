@@ -23,12 +23,13 @@ const FM = require('../lib/family');
 const FI = require('../lib/foodInfo');
 const SH = require('../lib/marketShow');
 const DL = require('../lib/marketDeal');
+const QS = require('../lib/queueShip');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
  *   ผู้เรียก: เกษตรกร หรือองค์กรที่ยืนยันแล้ว (บัญชีพนักงานสั่งซื้อไม่ได้)
  *   GET  /status · GET /catalog?q=&category=&province=&page= · GET /catalog/:product/:branch
- *   POST /quotes { lines: [{ product_id, branch_id, qty }], modes: { branch_id: mode }, deliver_to } · GET /quotes/:id
+ *   POST /quotes { lines: [{ product_id, branch_id, qty }], modes: { branch_id: mode }, queues?: { branch_id: { queue_id, deliver, pay } หรือ { other: { name, phone }, pay } }, deliver_to } · GET /quotes/:id
  *   POST /orders { quote_id, note } · GET /orders?tab= · GET /orders/:id · GET /orders/:id/files/:file
  *   POST /orders/:id/accept|withdraw · /deliveries/:d/receive · /changes · /changes/:h/accept|decline|withdraw|escalate
  *        /payments · /payments/:p/confirm|reject (เงินคืน) · /transport-job · /recalls/:k/:line { left_qty, note } ตอบเรียกคืน
@@ -85,7 +86,7 @@ router.get('/catalog/:product/:branch', read(async (c, me, req) => {
   const { fields, spec, ...x } = await card(c, me, r); const groups = await M.buyerGroups(c, me); const tiers = [];
   // ขั้นราคาที่ผู้ซื้อรายนี้ได้จริง: ลองที่จำนวนเริ่มต้นและที่จุดเปลี่ยนราคา
   let at = r.min_qty; for (let i = 0; i < 12 && at; i += 1) { const p = await M.priceFor(c, { productId: product, branchId: branch, qty: at, buyer: me, groups }); if (!p) break; if (!tiers.length || tiers[tiers.length - 1].unit_price !== p.unit_price) tiers.push({ min_qty: at, unit_price: p.unit_price }); at = p.next_tier_min_qty && p.next_tier_min_qty > at ? p.next_tier_min_qty : null; } // eslint-disable-line no-await-in-loop
-  const shown = await SH.factsOf(c, product, branch); return { ...x, ...shown, media: (await SH.list(c, [product])).get(product), ...(await foodOf(c, me, [product], str(req.query.for)))(product), tiers, spec: fields.filter((f) => !SH.hides(shown)(f.key) && spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) };
+  const shown = await SH.factsOf(c, product, branch); return { ...x, ...shown, queue_ship: me.type !== 'member' && !r.fuel_type && (await QS.ruleOf(c, branch)).active, media: (await SH.list(c, [product])).get(product), ...(await foodOf(c, me, [product], str(req.query.for)))(product), tiers, spec: fields.filter((f) => !SH.hides(shown)(f.key) && spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) };
 }));
 
 // ------------------------------------------------------------------ เปิดท้ายตู้
@@ -104,6 +105,8 @@ router.post('/offers/:id', write(async (c, me, req, b) => { await DL.byBuyer(c, 
 
 // ------------------------------------------------------------------ ใบเสนอราคาและคำสั่งซื้อ
 router.post('/quotes', write((c, me, req, b) => S.quote(c, me, b), 201));
+/** คิวรถที่ส่งถึงจังหวัดปลายทาง พร้อมค่าส่งของตะกร้านี้ */
+router.post('/queue-options', read((c, me, req) => QS.forBuyer(c, me, req.body || {})));
 router.get('/quotes/:id', read((c, me, req) => S.quoteView(c, me, req.params.id)));
 router.post('/orders', write((c, me, req, b) => S.place(c, me, b), 201));
 const TABS = { todo: S.TODO.buyer, open: `s.status IN ('placed', 'priced', 'confirmed')`, done: `s.status IN ('completed', 'rejected', 'cancelled', 'expired')` };
@@ -118,6 +121,7 @@ const act = (path, fn) => router.post(`/orders/:id${path}`, write(async (c, me, 
 act('/accept', (c, s, req, b, a) => S.confirm(c, s, 'buyer', b, a));
 act('/withdraw', (c, s, req, b, a) => S.stop(c, s, 'buyer', M.text(b.reason, 'reason', 0, 300), a));
 act('/deliveries/:d/receive', async (c, s, req, b, a, me) => { const id = await S.receive(c, s, req.params.d, 'buyer', b, a); await S.attach(c, s, 'receive', id, b.file_ids, [me]); if (b.close_rest === true) await require('../lib/marketFuel').closeRest(c, s, a); }); // eslint-disable-line global-require
+act('/queue', (c, s, req, b, a) => QS.change(c, s, 'buyer', b, a));   // แจ้งหรือเปลี่ยนคิวรถที่จะให้ร้านไปส่ง (lib/queueShip.js)
 act('/changes', async (c, s, req, b, a, me) => { const id = await S.change(c, s, 'buyer', b, a); await S.attach(c, s, 'change', id, b.file_ids, [me]); });
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'buyer', req.params.h, v, b, a));
 act('/payments', async (c, s, req, b, a, me) => { const id = await S.pay(c, s, 'buyer', { ...b, kind: 'pay' }, a); await S.attach(c, s, 'payment', id, b.file_ids, [me]); });
@@ -140,6 +144,7 @@ act('/trips/:t/truck', async (c, s, req, b) => { const t = await L.tripOf(c, s, 
 act('/deliveries/:d/weigh', async (c, s, req, b, a, me) => { const d = await S.tripOf(c, s, req.params.d); await L.weigh(c, s, d, 'buyer', (Array.isArray(b.weigh) ? b.weigh : []).map((x) => ({ ...x, point: 'destination' })), a); await S.attach(c, s, 'weigh', d.delivery_id, b.file_ids, [me]); });
 act('/shortage', (c, s, req, b, a) => L.shortage(c, s, b, a));
 for (const v of ['accept', 'decline']) act(`/extras/:e/${v}`, (c, s, req, b, a) => L.decide(c, s, 'buyer', req.params.e, v, b, a));
+router.get('/orders/:id/queue-options', read(async (c, me, req) => QS.forSale(c, await saleOf(c, me, req.params.id), 'buyer')));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => S.fileOf(c, await saleOf(c, me, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });

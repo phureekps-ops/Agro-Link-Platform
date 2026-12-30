@@ -32,7 +32,7 @@ test('ค่าธรรมเนียมขนส่งตามบริก�
   t.after(async () => { await call(ADMIN, 'PUT', S, { rates: START }).catch(() => {}); await db.query('UPDATE procurement.transport_fee_rule SET active = false WHERE carrier_org_id = ANY($1::uuid[])', [[A.id, B.id]]); srv.kill(); await db.end(); });
 
   await t.test('เริ่มต้นเท่าเดิม 5/8/10% · อัตราเฉพาะเดิมที่ไม่ได้ติ๊กไม่เปลี่ยนผล', async () => {
-    const v = (await call(ADMIN, 'GET', '/admin/transport-pricing')).service_fees; assert.equal(v.ready, true); assert.deepEqual(Object.fromEntries(v.rates.map((r) => [r.key, r.fee_percent])), START);
+    const v = (await call(ADMIN, 'GET', '/admin/transport-pricing')).service_fees; assert.equal(v.ready, true); assert.deepEqual(Object.fromEntries(v.rates.filter((r) => r.key !== 'queue_parcel').map((r) => [r.key, r.fee_percent])), START); assert.ok(v.rates.every((r) => r.key !== 'queue_parcel' || r.fee_percent === 0), 'ฝากส่งรายกล่องไม่มีอัตราเริ่มต้น');
     assert.deepEqual(await five(), [5, 5, 5, 8, 10]);
     await call(ADMIN, 'POST', F, { job_type: 'all', carrier_org_id: A.id, fee_percent: 1 }, 201); assert.deepEqual(await five(), [5, 5, 5, 8, 10]);
     const row = (await call(ADMIN, 'GET', '/admin/transport-pricing')).fee_rules.find((r) => r.carrier_org_id === A.id); assert.equal(row.before_service, false);

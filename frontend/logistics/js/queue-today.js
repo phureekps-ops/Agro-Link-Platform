@@ -23,6 +23,7 @@
     el.innerHTML = `<div class="qt-head"><h2>${fresh ? "คิวอาหารสดวันนี้" : "คิววันนี้"}</h2><span class="muted">${new Date(d.now).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "long", day: "numeric", month: "long" })}</span>${d.queues.length > 1 ? `<select id="qtPick" aria-label="เลือกคิว"><option value="">ทุกคิว</option>${d.queues.map((q) => `<option value="${q.queue_id}"${q.queue_id === pick ? " selected" : ""}>${esc(q.name)}</option>`).join("")}</select>` : `<span>${esc(d.queues[0].name)}${d.queues[0].hub_name ? ` · ${esc(d.queues[0].hub_name)}` : ""}</span>`}</div>
       ${qs.filter((q) => q.status === "paused").map((q) => `<div class="qt-box todo" style="margin-bottom:14px;"><b>${esc(q.name)} พักอยู่</b> ไม่รับงานใหม่${q.status_note ? ` · ${esc(q.status_note)}` : ""} ${btn("จัดการคิว", "data-qt-owner")}</div>`).join("")}
       <div class="qt-nums"><div${need.length + pend.length + empty.length ? ' class="hot"' : ""}><b>${num(need.length + pend.length + empty.length)}</b><span>เรื่องที่รอคุณ</span></div><div><b>${num(cold.length)}</b><span>รถเย็นพร้อมวิ่ง</span></div><div><b>${num(dry.length)}</b><span>รถธรรมดาพร้อมวิ่ง</span></div><div><b>${num(run.length)}</b><span>งานที่กำลังทำ</span></div></div>
+      ${d.parcels ? `<section class="qt-box" style="margin-bottom:14px;"><div class="qt-row wide" style="border:0;padding:0;"><div><b>📦 ฝากส่งรายกล่อง</b><small>${[["ร้านจะนำมา", "coming"], ["รอนับรับ", "sent"], ["รอขึ้นรถ", "received"], ["บนรถ", "loaded"]].map(([t, k]) => `${t} ${num(d.parcels[k].boxes)} กล่อง`).join(" · ")}</small></div><div class="acts">${btn("เปิดรายการ", "data-qt-parcels", d.parcels.sent.orders ? "btn-primary" : "btn-ghost")}</div></div></section>` : ""}
       <div class="qt-cols"><div>
         ${need.length + pend.length + empty.length ? `<section class="qt-box todo"><h3>รอคุณตอนนี้</h3>${need.map(askRow).join("")}${empty.map(emptyRow).join("")}${pend.map(pendRow).join("")}</section>` : ""}
         <section class="qt-box"><h3>งานของคิว</h3>${won.map((a) => `<div class="qt-row"><div><b>${esc(a.from)} → ${esc(a.to)}</b> <span class="badge status-approved">${a.state === "chosen" ? "ผู้ซื้อเลือกคิวนี้" : "ได้งาน รอเรียกรถ"}</span><small>${num(a.kg)} กก.${temp(a)} · รับของ ${dt(a.pickup_at)} · ${esc(a.ask_no)}${qname(a.queue_id)}</small></div><b style="white-space:nowrap;">${baht(a.price)} บาท</b></div>`).join("")}${jobs.map(jobRow).join("")}${won.length + jobs.length ? "" : '<div class="none">ยังไม่มีงานจากคิวนี้</div>'}</section>
@@ -38,7 +39,7 @@
   const shown = () => el.closest("[data-page-content]").style.display !== "none";
   el.addEventListener("change", (e) => { if (e.target.id === "qtPick") { pick = e.target.value; draw(); } });
   el.addEventListener("click", async (e) => {
-    const b = e.target.closest("button"); if (!b) return; const x = b.dataset; if (x.qtAgain !== undefined) { d = null; load(); return; } if (x.qtOwner !== undefined) { nav("queue-owner").click(); return; }
+    const b = e.target.closest("button"); if (!b) return; const x = b.dataset; if (x.qtAgain !== undefined) { d = null; load(); return; } if (x.qtParcels !== undefined) { nav("queue-parcels").click(); return; } if (x.qtOwner !== undefined) { nav("queue-owner").click(); return; }
     if (x.qtAsk) { window.AgroLinkFreightAskOpen = x.qtAsk; nav("freight-asks").click(); return; } if (x.qtQueue) { window.AgroLinkQueueOpen = x.qtQueue; nav("queue-owner").click(); return; }
     if (x.qtOk) { b.disabled = true; try { await API.post(`/queue-owner/members/${x.qtOk}/decision`, { action: "approve" }); toast("รับเข้าคิวแล้ว ต่อท้ายแถว"); load(true); } catch (z) { toast(Q.errText(z), true); b.disabled = false; } }
   });
@@ -46,7 +47,7 @@
 
   /** เจ้าของคิว: เมนูที่ใช้ทุกวันขึ้นบนสุด · ไม่มีรถของตัวเอง = พับเมนูของผู้ขนส่งไว้ */
   function arrange(trucks) {
-    const menu = document.querySelector(".logistics-nav"); const g = document.createElement("div"); g.className = "logistics-nav-group"; g.innerHTML = '<div class="logistics-nav-group-title">งานคิวรถ</div>'; ["queue-today", "freight-asks", "queue-owner"].forEach((k) => { const n = nav(k); if (n) g.appendChild(n); }); menu.prepend(g); const team = nav("team"); if (trucks === 0 && team) g.appendChild(team);
+    const menu = document.querySelector(".logistics-nav"); const g = document.createElement("div"); g.className = "logistics-nav-group"; g.innerHTML = '<div class="logistics-nav-group-title">งานคิวรถ</div>'; ["queue-today", "queue-parcels", "freight-asks", "queue-owner"].forEach((k) => { const n = nav(k); if (n) g.appendChild(n); }); menu.prepend(g); const team = nav("team"); if (trucks === 0 && team) g.appendChild(team);
     if (trucks !== 0 || role()) return; const more = document.createElement("details"); more.className = "qt-more"; more.innerHTML = "<summary>เมนูอื่นของผู้ขนส่ง</summary>"; [...menu.querySelectorAll(".logistics-nav-group")].filter((x) => x !== g).forEach((x) => { if (x.querySelector(".logistics-nav-item")) more.appendChild(x); }); g.after(more);
   }
   Promise.all([API.get("/queue-owner/today"), API.get("/logistics/whoami").catch(() => ({}))]).then(([x, w]) => {

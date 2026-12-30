@@ -40,7 +40,7 @@ const TYPES = {
             FROM procurement.transport_fee_charge z LEFT JOIN LATERAL
               (SELECT source_type,quote,origin_province FROM procurement.transport_job WHERE job_id=z.job_id) lj ON true
             LEFT JOIN LATERAL (SELECT iso_code FROM registry.province WHERE province_name_th=lj.origin_province LIMIT 1) lp ON true`,
-    parties: `SELECT f.charge_id, CASE WHEN j.requester_farmer_id IS NOT NULL THEN 'farmer' ELSE 'organization' END, COALESCE(j.requester_farmer_id, j.requester_org_id, g.lead_org_id), 'organization', f.carrier_org_id
+    parties: `SELECT f.charge_id, CASE WHEN j.requester_farmer_id IS NOT NULL THEN 'farmer' ELSE COALESCE(to_jsonb(f)->>'requester_type', 'organization') END, COALESCE(j.requester_farmer_id, j.requester_org_id, g.lead_org_id, (to_jsonb(f)->>'requester_id')::uuid), 'organization', f.carrier_org_id
                 FROM procurement.transport_fee_charge f LEFT JOIN procurement.transport_job j ON j.job_id = f.job_id LEFT JOIN procurement.group_buy g ON g.group_buy_id = f.group_buy_id` },
   coop_sale_fee: { th: 'ค่าธรรมเนียมการขายข้าวของสหกรณ์', table: 'procurement.coop_sale_fee_charge',
     sql: `SELECT charge_id AS source_id, charge_no AS source_no, coop_org_id AS payer, fee_amount AS amount, COALESCE(decided_at, created_at) AS at, status = 'paid' AS ok, ${PO_AT} AS ord

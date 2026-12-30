@@ -31,7 +31,7 @@ async function flush(c) {
       const ids = (await c.query(
         `SELECT DISTINCT i.value FROM authn.login_identity i WHERE i.kind = 'line' AND i.revoked_at IS NULL AND ((i.subject_type = 'organization' AND i.subject_id = $1) OR (i.subject_type = 'farmer' AND i.subject_id = $2) OR (i.subject_type = 'member' AND i.subject_id = $4)
             OR (i.subject_type = 'organization_member' AND i.subject_id IN (SELECT m.member_id FROM identity.organization_member m JOIN identity.subject_role s ON s.subject_type = 'organization_member' AND s.subject_id = m.member_id AND s.role_code = ANY($3::text[])
-                WHERE m.org_id = $1 AND m.status = 'Active')))`, [n.org_id, n.farmer_id, n.work_kind === 'freight_ask' ? ['logistics.dispatcher', 'logistics.queue'] : ['logistics.dispatcher'], n.member_id || null],
+                WHERE m.org_id = $1 AND m.status = 'Active')))`, [n.org_id, n.farmer_id, ['freight_ask', 'queue_drop'].includes(n.work_kind) ? ['logistics.dispatcher', 'logistics.queue'] : ['logistics.dispatcher'], n.member_id || null],
       )).rows;
       ids.forEach((i) => jobs.push(line.pushText(i.value, text).then((r) => { if (!r.ok) throw new Error(r.error); })));
     }

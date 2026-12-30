@@ -516,6 +516,7 @@ app.use('/logistics/queues', require('./routes/truckQueue').carrier);
 app.use('/queue-owner', require('./routes/transportJoin').owner); // QR สมัครประจำคิว
 app.use('/queue-owner/freight-asks', require('./routes/freightAsk').owner); // ขอราคาขนส่งจากแผนซื้อ (grant_market_sourcing_sp2.sql)
 app.use('/queue-owner/site-links', ceoBusiness.owner); // CEO จังหวัดขอใช้คิวกับจุดลงสินค้า (grant_ceo_dispatch_cb2.sql)
+app.use('/queue-owner', require('./routes/queueParcel')); // ฝากส่งรายกล่อง (grant_market_queue_ship_qs1.sql)
 app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/routes', require('./routes/transportRoutes').carrier);
 app.use('/route-owner', require('./routes/transportRoutes').owner);

@@ -1098,7 +1098,7 @@ router.get('/carrier/fees', route(async (req) => db(req, async (c) => {
   if (month && !MONTH_RE.test(month)) bad('month');
   const charges = (await c.query(
     `SELECT c.charge_id, c.charge_no, c.job_id, j.job_no, c.booking_id, c.group_buy_id,
-            COALESCE('งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc, 'ประมูลรวมออเดอร์ · ' || gb.product_description) AS description,
+            COALESCE('งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc, 'ประมูลรวมออเดอร์ · ' || gb.product_description, to_jsonb(c)->>'source_text') AS description,
             c.base_amount, c.fee_percent, c.fee_amount, c.status, c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
             to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on, c.bank_ref, c.decision_note, c.created_at,
             to_char(c.created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM') AS month,

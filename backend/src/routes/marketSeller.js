@@ -15,6 +15,7 @@ const M = require('../lib/marketCore');
 const L = require('../lib/marketLoad');
 const RF = require('../lib/marketRfq');
 const S = require('../lib/marketSale');
+const QS = require('../lib/queueShip');
 const U = require('../lib/marketUnit');
 const J = require('../lib/marketJob');
 const F = require('../lib/marketFuel');
@@ -239,6 +240,11 @@ router.put('/branches/:id', write(async (c, me, x, req, b) => {
   return branchOut(r);
 }));
 
+// ------------------------------------------------------------------ ส่งเข้าคิวรถ (lib/queueShip.js) · ยังไม่ได้รัน SQL = ready false
+const queueView = async (c, br) => { const rule = await QS.ruleOf(c, br.branch_id); return { ready: await QS.ready(c), rule, queues: await QS.near(c, br, rule.radius_km) }; };
+router.get('/branches/:id/queue-ship', read(async (c, me, x, req) => queueView(c, await branchOf(c, me, x, req.params.id))));
+router.put('/branches/:id/queue-ship', write(async (c, me, x, req, b) => { needOwner(req); const br = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); await QS.saveRule(c, br.branch_id, b, x.actor); await M.log(c, { org: me, branch: br.branch_id, subject: 'branch', id: br.branch_id, action: 'queue_ship', detail: { name: br.name, on: b.active === true }, actor: x.actor }); return queueView(c, br); }));
+
 // ------------------------------------------------------------------ ต่อราคา (จัดซื้ออัจฉริยะ ช่วง 2)
 router.get('/deals', read(async (c, me, x) => ({ deals: await DL.forSeller(c, me, x.branches) })));
 router.post('/deals/:id', write(async (c, me, x, req, b) => { await DL.bySeller(c, me, x.branches, req.params.id, b, x.actor); return { deals: await DL.forSeller(c, me, x.branches) }; }));
@@ -294,7 +300,7 @@ async function detail(c, me, x, id) {
   const lots = (await c.query(`SELECT ${LOT_COLS} FROM market.lot l WHERE l.product_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND (l.on_hand > 0 OR l.updated_at > now() - interval '30 days') ORDER BY l.expires_on NULLS LAST, l.created_at LIMIT 200`, [p.product_id, x.branches])).rows.map(lotOut);
   const { org_id: _o, created_by: _c, ...out } = p;
   return { ...out, pack_factor: p.pack_factor === null ? null : Number(p.pack_factor), weight_kg: p.weight_kg === null ? null : Number(p.weight_kg), volume_m3: p.volume_m3 === null ? null : Number(p.volume_m3), length_m: p.length_m === null ? null : Number(p.length_m), weigh_tol: Number(p.weigh_tol), temp_min_c: p.temp_min_c === null ? null : Number(p.temp_min_c), temp_max_c: p.temp_max_c === null ? null : Number(p.temp_max_c), newer_form: newer, missing_docs: await M.missingDocs(c, me, p.required_docs),
-    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank, food: await FI.seller(c, p.product_id), media: (await SH.list(c, [p.product_id])).get(p.product_id), media_open: await SH.ready(c), clips_ok: SH.clipsOk() };
+    branches: branches.map((b) => ({ ...b, min_qty: Number(b.min_qty), step_qty: Number(b.step_qty), max_qty: b.max_qty === null ? null : Number(b.max_qty), low_stock: b.low_stock === null ? null : Number(b.low_stock), available: Number(b.available) })), lots, prices: await prices(c, me, x, p.product_id), tank, food: await FI.seller(c, p.product_id), pack: await QS.packOf(c, p.product_id), pack_ready: await QS.ready(c), media: (await SH.list(c, [p.product_id])).get(p.product_id), media_open: await SH.ready(c), clips_ok: SH.clipsOk() };
 }
 router.get('/products/:id', read((c, me, x, req) => detail(c, me, x, req.params.id)));
 router.post('/products', write(async (c, me, x, req, b) => {
@@ -313,6 +319,8 @@ router.put('/products/:id', write(async (c, me, x, req, b) => {
     [old.product_id, s.schema_id, p.sku, p.name, p.brand, p.description, p.spec, p.unit, p.base, p.factor, p.weight, p.lo, p.hi, p.m3, p.len, p.basis, p.tol, p.model, p.service, p.warranty, p.fuel_type, p.net_kg]).catch(dupSku);
   await M.log(c, { org: me, subject: 'product', id: old.product_id, action: 'updated', detail: { sku: p.sku, name: p.name }, actor: x.actor }); return detail(c, me, x, old.product_id);
 }));
+/** กล่องที่ใช้ส่ง: กี่หน่วยต่อกล่อง น้ำหนักรวมน้ำแข็ง เก็บเย็นได้กี่ชั่วโมง · { none: true } = ลบ */
+router.put('/products/:id/pack', write(async (c, me, x, req, b) => { const p = await productOf(c, me, x, req.params.id, { lock: true }); await QS.savePack(c, p.product_id, b, x.actor); await M.log(c, { org: me, subject: 'product', id: p.product_id, action: 'pack', detail: { name: p.name }, actor: x.actor }); return detail(c, me, x, p.product_id); }));
 router.put('/products/:id/food', write(async (c, me, x, req, b) => {
   const p = await productOf(c, me, x, req.params.id, { lock: true, edit: true }); if (p.status === 'archived') fail(409, 'product_archived'); await FI.save(c, me, p, b, x.actor); return detail(c, me, x, p.product_id);
 }));

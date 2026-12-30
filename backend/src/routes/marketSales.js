@@ -6,6 +6,7 @@ const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
+const QS = require('../lib/queueShip');
 const L = require('../lib/marketLoad');
 const { needOwner, db, read, write } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
@@ -45,12 +46,13 @@ const act = (path, fn, { owner = false } = {}) => router.post(`/orders/:id${path
 act('/confirm', (c, s, req, b, a) => S.confirm(c, s, 'seller', b, a));
 act('/self-drop', (c, s, req, b, a) => require('../lib/marketGather').setSelf(c, s, b, a)); // eslint-disable-line global-require
 act('/reject', (c, s, req, b, a) => S.stop(c, s, 'seller', text(b.reason, 'reason', 3, 300), a));
-act('/send', async (c, s, req, b, a, f) => { const id = await S.send(c, s, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
+act('/send', async (c, s, req, b, a, f) => { const id = await (QS.isQueue(s) ? QS : S).send(c, s, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/fuel-price', (c, s, req, b, a) => require('../lib/marketFuel').reprice(c, s, a)); // eslint-disable-line global-require
 act('/restock', (c, s, req, b, a) => S.restock(c, s, b, a));
 act('/deliveries/:d/arrive', async (c, s, req, b, a, f) => { const id = await S.arrive(c, s, req.params.d, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/deliveries/:d/close', (c, s, req, b, a) => S.receive(c, s, req.params.d, 'seller', {}, a));
 act('/deliveries/:d/takeback', (c, s, req, b, a) => S.receive(c, s, req.params.d, 'seller', {}, a, { back: true }));
+act('/queue', (c, s, req, b, a) => QS.change(c, s, 'seller', b, a));   // เปลี่ยนคิวรถที่ร้านจ่ายค่าส่ง (lib/queueShip.js)
 act('/changes', async (c, s, req, b, a, f) => { const id = await S.change(c, s, 'seller', b, a); await S.attach(c, s, 'change', id, b.file_ids, f); });
 for (const v of ['accept', 'decline', 'withdraw', 'escalate']) act(`/changes/:h/${v}`, (c, s, req, b, a) => S.answer(c, s, 'seller', req.params.h, v, b, a));
 act('/transport-job', (c, s, req, b) => S.truck(c, s, 'seller', TJ.requesterOf(req), b));
@@ -68,6 +70,7 @@ act('/extras', async (c, s, req, b, a, f) => { const id = await L.ask(c, s, b, a
 act('/extras/:e/withdraw', (c, s, req, b, a) => L.decide(c, s, 'seller', req.params.e, 'withdraw', b, a));
 act('/payments', async (c, s, req, b, a, f) => { const id = await S.pay(c, s, 'seller', b, a); await S.attach(c, s, 'payment', id, b.file_ids, f); }, { owner: true });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'seller', req.params.p, v === 'confirm', b, a), { owner: true });
+router.get('/orders/:id/queue-options', read(async (c, me, x, req) => QS.forSale(c, await saleOf(c, me, x, req.params.id), 'seller')));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me, x) => S.fileOf(c, await saleOf(c, me, x, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });

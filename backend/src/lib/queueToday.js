@@ -4,6 +4,7 @@
  *   trucks รถในคิวตามลำดับจริง พร้อมสถานะว่าง ติดงาน พัก · pending รถที่รออนุมัติ
  *   jobs   งานที่มาทางคิวนี้เท่านั้น: กำลังหารถ กำลังวิ่ง และส่งถึงวันนี้ · งานอื่นของรถไม่แสดง (เจ้าของคิวเห็นแค่ว่าติดงาน)
  *   ค่าขนส่งแสดงตามสิทธิ์เดิม: ราคาที่คิวตกลงกับผู้ซื้อเอง รถของเจ้าของคิว หรือรถที่ผู้ขนส่งเปิดให้รับแทน · นอกนั้นนับเป็นจำนวนงาน ไม่บอกยอด
+ *   parcels จำนวนกล่องที่ฝากส่ง (lib/queueParcel.js) · null = ไม่ได้เปิดรับฝาก
  *   drops  ร้านที่แจ้งว่าจะนำของมาส่งที่คิว (lib/marketGather.js)
  */
 const FA = require('./freightAsk');
@@ -37,6 +38,6 @@ async function today(c, me) {
     if (got && j.pickup_day === day) { if (see) { money.jobs += 1; money.freight = cents(money.freight + price - add); money.gather = cents(money.gather + add); } else money.hidden += 1; }
     return { ...j, today: j.pickup_day === day, price: see && got ? price : null, gather: see && got ? add : null };
   });
-  return { now: new Date(), day, queues, queues_waiting: waiting, trucks: all.filter((t) => t.state !== 'pending'), pending: all.filter((t) => t.state === 'pending'), asks, jobs: out, drops, money };
+  return { parcels: await require('./queueParcel').counts(c, me), now: new Date(), day, queues, queues_waiting: waiting, trucks: all.filter((t) => t.state !== 'pending'), pending: all.filter((t) => t.state === 'pending'), asks, jobs: out, drops, money };
 }
 module.exports = { today };

@@ -59,7 +59,7 @@ const tellCarrier = async (c, j, title, body) => { if (j.carrier_org_id) await W
 /** ร้านแจ้งหรือยกเลิกว่าจะนำของมาส่งที่คิวรถเอง (s ล็อกแล้ว) */
 async function setSelf(c, s, b, actor) {
   const S = require('./marketSale'); // eslint-disable-line global-require
-  if (typeof b.self !== 'boolean') M.bad('self'); if (!(await ready(c))) fail(503, 'gather_not_ready'); if (s.mode !== 'buyer_arranges') fail(409, 'wrong_mode', { mode: s.mode }); if (!['placed', 'confirmed'].includes(s.status)) fail(409, 'order_closed', { status: s.status });
+  if (typeof b.self !== 'boolean') M.bad('self'); if (!(await ready(c))) fail(503, 'gather_not_ready'); if (s.mode !== 'buyer_arranges' || require('./queueShip').isQueue(s)) fail(409, 'wrong_mode', { mode: s.mode }); if (!['placed', 'confirmed'].includes(s.status)) fail(409, 'order_closed', { status: s.status });
   const j = await jobOf(c, s.sale_id, true); const live = j && !['delivered', 'completed'].includes(j.status) ? j : null; if (Boolean(s.self_drop_at) === b.self && !(live && live.gather.sales.find((x) => x.sale_id === s.sale_id).self !== b.self)) return; let diff = 0; if (live) diff = await reprice(c, live, s.sale_id, b.self);
   await c.query('UPDATE market.sale SET self_drop_at = CASE WHEN $2 THEN now() END, updated_at = now() WHERE sale_id = $1', [s.sale_id, b.self]); await S.say(c, s, b.self ? 'self_drop' : 'self_drop_off', actor);
   await S.notify(c, s, 'buyer', b.self ? 'ร้านนำของไปส่งที่คิวรถเอง' : 'ร้านให้รถไปรับของที่ร้าน', `${s.sale_no} ${b.self ? `ไม่คิดค่ารวบรวมสินค้าของร้านนี้${diff ? ` ลด ${baht(-diff)} บาท` : ''}` : 'ค่ารวบรวมสินค้าคิดตามอัตราของระบบ'}`);
@@ -81,7 +81,7 @@ async function resync(c, jobId) {
 
 /** ในหน้าคำสั่งซื้อ: ยอดของคำสั่งซื้อนี้ และปุ่มของร้าน · lines = S.view lines */
 async function ofSale(c, s, side, lines) {
-  if (s.mode !== 'buyer_arranges' || !(await ready(c))) return null; const j = await jobOf(c, s.sale_id); const ended = j && ['delivered', 'completed'].includes(j.status); const left = lines.filter((l) => l.left > 0);
+  if (s.mode !== 'buyer_arranges' || require('./queueShip').isQueue(s) || !(await ready(c))) return null; const j = await jobOf(c, s.sale_id); const ended = j && ['delivered', 'completed'].includes(j.status); const left = lines.filter((l) => l.left > 0);
   if (j && (!ended || !left.length)) { const x = j.gather.sales.find((y) => y.sale_id === s.sale_id); return { percent: j.gather.percent, amount: x.amount, full: x.full, self: x.self, called: true, can_set: side === 'seller' && ['open', 'assigned'].includes(j.status) && !j.payment_received_at && !(x.self && x.locked) }; }
   const g = left.length && ['placed', 'priced', 'confirmed'].includes(s.status) ? await calc(c, left.map((l) => ({ line_id: l.line_id, qty: l.left }))) : null; if (!g) return null; const [x] = g.sales;
   return { percent: g.percent, amount: x.amount, full: x.full, self: x.self, called: false, can_set: side === 'seller' && ['placed', 'confirmed'].includes(s.status) };

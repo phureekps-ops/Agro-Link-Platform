@@ -1,0 +1,46 @@
+/* ส่งเข้าคิวรถ: ตัวเลือกคิว สถานะกล่อง และตั้งค่า (js/market-queue.js · logistics/js/queue-parcels.js) */
+.qs{margin-top:12px;padding:14px;border:1px solid #cfe5d6;border-radius:12px;background:#f6fbf7}
+.qs h4{margin:0 0 8px;font-size:16px}
+.qs-opt{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:start;padding:12px;margin:0 0 8px;border:1.5px solid #dbe5de;border-radius:10px;background:#fff;cursor:pointer;font-weight:400}
+.qs-opt:has(input:checked){border-color:#1f7a45;box-shadow:0 0 0 1px #1f7a45}
+.qs-opt input[type=radio]{width:20px;height:20px;margin:2px 0 0}
+.qs-opt b{font-size:16px}
+.qs-opt .fee{font-size:18px;font-weight:700;white-space:nowrap;text-align:right}
+.qs-opt small{display:block;font-size:14px;line-height:1.55;color:#4b5b52}
+.qs-warn{display:block;margin-top:4px;color:#9a4b00;font-size:14px}
+.qs-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:12px 0}
+.qs-steps span{padding-top:8px;border-top:4px solid #dbe5de;font-size:13.5px;color:#66756c}
+.qs-steps span.on{border-color:#1f7a45;color:#173d26;font-weight:600}
+.qs-label{margin:10px 0;padding:12px 14px;border:2px dashed #7a8f82;border-radius:10px;background:#fff;font-size:15px;line-height:1.6}
+.qs-label strong{display:block;font-size:22px;letter-spacing:.02em}
+@media(max-width:560px){.qs{padding:12px}.qs-opt{grid-template-columns:auto 1fr}.qs-opt .fee{grid-column:2;text-align:left}}
+/* หน้าฝากส่งรายกล่องของเจ้าของคิว */
+.qp-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 16px}
+.qp-nums div{padding:14px;border:1px solid #e2e8e4;border-radius:12px;background:#fff}
+.qp-nums b{display:block;font-size:26px;line-height:1.2}
+.qp-nums span{font-size:14px;color:#55645b}
+.qp-box{margin:0 0 16px;padding:16px;border:1px solid #e2e8e4;border-radius:12px;background:#fff}
+.qp-box h3{margin:0 0 4px;font-size:18px}
+.qp-prov{margin:14px 0 4px;font-weight:700}
+.qp-row{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid #edf1ee}
+.qp-row small{display:block;font-size:14px;line-height:1.55;color:#4b5b52}
+.qp-row .n{font-size:18px;font-weight:700;white-space:nowrap}
+.qp-row .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.qp-row .btn{min-height:44px}
+.qp-row.pick{grid-template-columns:auto 1fr auto}
+.qp-row.pick input[type=checkbox]{width:22px;height:22px}
+.qp-form{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px;border-radius:10px;background:#f4f8f5}
+.qp-form label{display:block;font-size:14px;font-weight:600}
+.qp-form input{display:block;width:180px;max-width:100%;min-height:44px;margin-top:4px;padding:8px 10px;border:1px solid #b9c7be;border-radius:8px;font:inherit}
+.qp-form input.wide{width:320px}
+.qp-rate{display:grid;grid-template-columns:2.2fr 1.1fr .9fr .9fr .9fr auto;gap:10px;align-items:end;padding:12px 0;border-top:1px solid #edf1ee}
+.qp-rate label{font-size:13.5px;font-weight:600}
+.qp-rate input,.qp-rate select{width:100%;min-height:42px;margin-top:4px;padding:8px 10px;border:1px solid #b9c7be;border-radius:8px;font:inherit;background:#fff}
+.qp-rate .full{grid-column:1/-1}
+.qp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.qp-chips span{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:#e6f2ea;font-size:14px}
+.qp-chips button{border:0;background:none;cursor:pointer;font:inherit;padding:2px 4px}
+@media(max-width:760px){.qp-nums{grid-template-columns:1fr 1fr}.qp-rate{grid-template-columns:1fr 1fr}.qp-rate>.wide{grid-column:1/-1}.qp-box{padding:14px}}
+.qp-pick{min-height:44px;padding:6px 10px;border:1px solid #b9c7be;border-radius:8px;background:#fff;font:inherit;max-width:100%}
+.qs-row-acts{flex-shrink:0}
+@media(max-width:640px){.mk-row:has(.qs-row-acts){flex-wrap:wrap}.mk-row .qs-row-acts{width:100%}}

@@ -3067,7 +3067,7 @@ router.get('/transport-fees/charges', async (req, res, next) => {
   try {
     const rows = await withSessionContext('platform', req.subject.subjectId, async (client) => (await client.query(
       `SELECT c.charge_id, c.charge_no, c.booking_id, c.group_buy_id, c.job_id, j.job_no,
-              COALESCE(gb.product_description, 'งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc) AS product_description, c.carrier_org_id,
+              COALESCE(gb.product_description, 'งานเรียกรถ ' || j.job_no || ' · ' || j.cargo_desc, to_jsonb(c)->>'source_text') AS product_description, c.carrier_org_id,
               o.org_name AS carrier_name, COALESCE(s.org_name, ro.org_name, rf.full_name) AS seller_name, c.base_amount, c.fee_percent, c.fee_amount, c.status,
               c.settled_via, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.paid_on, 'YYYY-MM-DD') AS paid_on,
               c.bank_ref, c.evidence_url, c.report_note, c.reported_at, c.decided_at, c.decision_note, c.created_at,

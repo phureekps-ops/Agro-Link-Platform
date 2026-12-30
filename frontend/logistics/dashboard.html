@@ -55,6 +55,7 @@
 </style>
 <link rel="stylesheet" href="../css/side-nav.css" />
 <link rel="stylesheet" href="../css/queue-today.css?v=1" />
+<link rel="stylesheet" href="../css/market-queue.css" />
 </head>
 <body>
   <div class="logistics-shell">
@@ -90,6 +91,7 @@
           <div class="logistics-nav-group-title">คิวรถ</div>
           <button type="button" class="logistics-nav-item" data-page="truck-queues">🅿️ คิวรถของฉัน</button>
           <button type="button" class="logistics-nav-item" data-page="queue-today">📌 คิววันนี้</button>
+          <button type="button" class="logistics-nav-item" data-page="queue-parcels">📦 ฝากส่งรายกล่อง</button>
           <button type="button" class="logistics-nav-item" data-page="queue-owner">📋 คิวที่ฉันดูแล</button>
         </div>
         <div class="logistics-nav-group">
@@ -206,6 +208,10 @@
 
       <div class="logistics-page" data-page-content="queue-today" style="display:none;">
         <div id="queueToday"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="queue-parcels" style="display:none;">
+        <div id="queueParcels"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="queue-owner" style="display:none;">
@@ -612,7 +618,8 @@
   </script>
   <script src="../js/freight-ask.js?v=qt1"></script>
   <script src="js/truck-queues.js?v=qt1"></script>
-  <script src="js/queue-today.js?v=1"></script>
+  <script src="js/queue-parcels.js"></script>
+  <script src="js/queue-today.js?v=2"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js?v=gf1"></script>
   <script src="js/performance.js"></script>

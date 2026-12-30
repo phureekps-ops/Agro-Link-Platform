@@ -54,6 +54,7 @@ const RULES = {
   ],
   'logistics.queue': [
     ...COMMON, ...QUEUE_READ, ...QUOTE,
+    ['POST', /^\/queue-owner\/parcels\/(load|[^/]+\/(receive|refuse|arrive|back|money))$/],   // ฝากส่งรายกล่อง · ราคาตั้งได้เฉพาะบัญชีเจ้าของคิว
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
     ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['POST', /^\/queue-owner\/offers\/[^/]+\/accept$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
     // เส้นทางประจำ (ช่วง 3): ทุกอย่างยกเว้นเปิดเส้นทางใหม่และปิดถาวร
