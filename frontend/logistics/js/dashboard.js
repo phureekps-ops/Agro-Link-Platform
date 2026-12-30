@@ -12,6 +12,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   "job-offers": "งานที่เสนอถึงฉัน",
   performance: "ผลงานแยกเส้นทาง",
   "truck-queues": "คิวรถของฉัน",
+  "queue-today": "คิววันนี้",
   "queue-owner": "คิวที่ฉันดูแล",
   "freight-asks": "คำขอราคาขนส่ง",
   hub: "ศูนย์รับส่งสินค้า",

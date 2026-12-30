@@ -144,25 +144,26 @@ window.AgroLinkTruckQueue = (() => {
       const pend = d.members.filter((m) => m.state === "pending"); const rest = d.members.filter((m) => m.state !== "pending");
       const shown = view.start && view.freeOnly ? rest.filter((m) => m.free_in_period && m.state === "active") : rest;
       return `${head}${pend.length ? `<div class="section-title" style="font-size:15px; margin-top:6px;">รออนุมัติ ${pend.length} คัน</div><div style="display:grid; grid-template-columns:minmax(0,1fr); gap:12px;">${pend.map(member).join("")}</div><div class="section-title" style="font-size:15px; margin-top:16px;">รถในคิว</div>` : ""}
-        ${view.tab ? "" : `<form data-tq-period class="action-row" style="flex-wrap:wrap; margin-bottom:10px;"><label style="font-size:13px;">หารถว่าง ตั้งแต่ <input type="datetime-local" name="start" value="${esc(view.start)}" required></label><label style="font-size:13px;">ถึง <input type="datetime-local" name="end" value="${esc(view.end)}" required></label>
-          <label style="font-size:13px; font-weight:400;"><input type="checkbox" name="free" ${view.freeOnly ? "checked" : ""} style="width:auto;"> เฉพาะรถที่ว่าง</label><button class="btn btn-primary btn-sm" style="width:auto;">ค้นหา</button>${view.start ? btn("ล้าง", "data-tq-clear") : ""}</form>`}
+        ${view.tab ? "" : `<details${view.start ? " open" : ""} class="tq-m" style="padding:0 0 6px;"><summary>หารถว่างตามวันและเวลา</summary><form data-tq-period class="action-row" style="flex-wrap:wrap; margin-bottom:10px;"><label style="font-size:13px;">หารถว่าง ตั้งแต่ <input type="datetime-local" name="start" value="${esc(view.start)}" required></label><label style="font-size:13px;">ถึง <input type="datetime-local" name="end" value="${esc(view.end)}" required></label>
+          <label style="font-size:13px; font-weight:400;"><input type="checkbox" name="free" ${view.freeOnly ? "checked" : ""} style="width:auto;"> เฉพาะรถที่ว่าง</label><button class="btn btn-primary btn-sm" style="width:auto;">ค้นหา</button>${view.start ? btn("ล้าง", "data-tq-clear") : ""}</form></details>`}
         ${shown.length ? `<div style="display:grid; grid-template-columns:minmax(0,1fr); gap:12px;">${shown.map(member).join("")}</div>` : '<div class="empty-state">ไม่มีรถตามเงื่อนไข</div>'}`;
     }
     function member(m) {
       const act = (a, l, c) => btn(l, `data-tq-act="${a}" data-id="${m.member_id}"`, c);
       const live = ["pending", "active", "unavailable", "expired", "suspended"].includes(m.state);
       const warn = [m.insurance_expired && "ประกันภัยหมดอายุ", m.registration_expired && "ภาษี/ทะเบียนหมดอายุ", m.vehicle_status !== "active" && "ผู้ขนส่งปิดใช้งานรถ"].filter(Boolean);
-      return `<div class="item-card"><div class="row"><span class="title">${m.position ? `<span class="badge status-active" title="ลำดับในคิว">#${m.position}</span> ` : ""}${esc(m.license_plate)}${m.plate_province ? ` <span class="muted">${esc(m.plate_province)}</span>` : ""}</span>
+      const pend = m.state === "pending"; const fold = (html) => (pend ? html : `<details><summary>${readOnly || !live ? "รายละเอียด" : "จัดการรถคันนี้"}</summary>${html}</details>`);
+      return `<div class="item-card tq-m"><div class="row"><span class="title">${m.position ? `<span class="badge status-active" title="ลำดับในคิว">#${m.position}</span> ` : ""}${esc(m.license_plate)}${m.plate_province ? ` <span class="muted">${esc(m.plate_province)}</span>` : ""} <span style="font-weight:400;font-size:14.5px;">${esc(L.cls[m.wheel_class] || "ไม่ระบุขนาด")}${m.capacity_ton ? ` ${num(m.capacity_ton)} ตัน` : ""}${m.is_refrigerated ? " ❄️ ตู้เย็น" : ""}</span></span>
           <span>${m.free_in_period === true ? '<span class="badge status-approved">ว่างในช่วงที่เลือก</span> ' : m.free_in_period === false ? '<span class="badge status-declined">ไม่ว่างในช่วงที่เลือก</span> ' : m.state === "active" && m.busy_now ? '<span class="badge status-pending">ติดงานอยู่</span> ' : ""}${badge(L.state, m.state)}</span></div>
-        <div class="detail-line">${esc(m.carrier_name)}${m.contact_phone ? ` · โทร ${esc(m.contact_phone)}` : ""}${m.driver_name ? ` · 🧑‍✈️ ${esc(m.driver_name)} ${esc(m.driver_phone || "")}` : ""}</div>
-        <div class="detail-line">${esc(L.cls[m.wheel_class] || "ไม่ระบุขนาด")}${m.capacity_ton ? ` · บรรทุก ${num(m.capacity_ton)} ตัน` : ""}${m.volume_cbm ? ` · ${num(m.volume_cbm)} ลบ.ม.` : ""}${m.is_refrigerated ? " · ตู้เย็น" : ""} · ${m.review_status === "verified" ? "ตรวจเอกสารแล้ว" : "ยังไม่ผ่านการตรวจเอกสาร"}${warn.length ? ` · <span style="color:#b42318;">⚠ ${warn.join(" · ")}</span>` : ""}</div>
+        <div class="detail-line">${esc(m.carrier_name)}${m.contact_phone ? ` · <a href="tel:${esc(m.contact_phone)}">${esc(m.contact_phone)}</a>` : ""}${m.driver_name ? ` · 🧑‍✈️ ${esc(m.driver_name)} ${esc(m.driver_phone || "")}` : ""}${warn.length ? ` · <span style="color:#b42318;">⚠ ${warn.join(" · ")}</span>` : ""}</div>
+        ${fold(`<div class="detail-line">${m.review_status === "verified" ? "ตรวจเอกสารแล้ว" : "ยังไม่ผ่านการตรวจเอกสาร"}${m.volume_cbm ? ` · ${num(m.volume_cbm)} ลบ.ม.` : ""}</div>
         <div class="detail-line muted">${esc(L.member[m.member_type])}${m.effective_from ? ` · ตั้งแต่ ${esc(m.effective_from)}` : ""}${m.effective_until ? ` · ถึง ${esc(m.effective_until)}` : ""}${m.state === "active" ? ` · เข้าแถว ${esc(dt(m.accepting_since))}` : ""}${m.state === "unavailable" && !m.accepting ? ` · ปิดรับ${m.paused_until ? `ถึง ${esc(dt(m.paused_until))}` : ""}${m.pause_reason ? ` (${esc(m.pause_reason)})` : ""}` : ""}${m.note ? ` · “${esc(m.note)}”` : ""}${m.decision_note ? ` · ${esc(m.decision_note)}` : ""}</div>
         ${readOnly || !live ? "" : `<div class="action-row" style="flex-wrap:wrap; align-items:center;">
           <label style="font-size:13px;">สิทธิ์ <select data-tq-pri="${m.member_id}" aria-label="ลำดับสิทธิ์" style="width:auto;">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => `<option${m.priority === p ? " selected" : ""}>${p}</option>`).join("")}</select></label>
           <select data-tq-type="${m.member_id}" aria-label="ประเภทสมาชิก" style="width:auto;">${Object.entries(L.member).map(([k, l]) => `<option value="${k}"${m.member_type === k ? " selected" : ""}>${l}</option>`).join("")}</select>
           <label style="font-size:13px;">ถึงวันที่ <input type="date" data-tq-until="${m.member_id}" value="${esc(m.effective_until)}" style="width:auto;"></label>${btn("บันทึกสิทธิ์", `data-tq-save="${m.member_id}" data-from="${esc(m.effective_from)}"`)}</div>
         <div class="action-row" style="flex-wrap:wrap;"><input data-tq-note="${m.member_id}" aria-label="เหตุผล" maxlength="300" placeholder="เหตุผล (จำเป็นเมื่อไม่รับ ระงับ หรือนำออก)" style="flex:1 1 260px; max-width:420px;">
-          ${m.state === "pending" ? act("approve", "✔ รับเข้าคิว", "btn-approve") + act("reject", "ไม่รับ", "btn-decline") : m.state === "suspended" ? act("restore", "ยกเลิกการระงับ", "btn-approve") + act("remove", "นำออก", "btn-decline") : act("suspend", "ระงับ", "btn-decline") + act("remove", "นำออก", "btn-decline")}</div>`}</div>`;
+          ${m.state === "pending" ? act("approve", "✔ รับเข้าคิว", "btn-approve") + act("reject", "ไม่รับ", "btn-decline") : m.state === "suspended" ? act("restore", "ยกเลิกการระงับ", "btn-approve") + act("remove", "นำออก", "btn-decline") : act("suspend", "ระงับ", "btn-decline") + act("remove", "นำออก", "btn-decline")}</div>`}`)}</div>`;
     }
 
     const run = async (b, fn, ok) => { if (b) b.disabled = true; try { const r = await fn(); toast(typeof ok === "function" ? ok(r) : ok); view.fresh = true; await load(); } catch (e) { toast(errText(e), true); if (b) b.disabled = false; } };
@@ -222,7 +223,7 @@ window.AgroLinkTruckQueue = (() => {
         } catch (err) { toast(errText(err), true); if (b) b.disabled = false; }
       }
     });
-    return { load, home: () => go({ page: "list" }) };
+    return { load, home: () => go({ page: "list" }), open: (id) => go({ page: "detail", id }) };
   }
   return { L, esc, num, dt, badge, errText, codeText, queueInfo, offersTable, mountOwner };
 })();

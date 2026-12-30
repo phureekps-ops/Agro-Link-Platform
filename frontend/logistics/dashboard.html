@@ -54,6 +54,7 @@
   }
 </style>
 <link rel="stylesheet" href="../css/side-nav.css" />
+<link rel="stylesheet" href="../css/queue-today.css?v=1" />
 </head>
 <body>
   <div class="logistics-shell">
@@ -88,6 +89,7 @@
         <div class="logistics-nav-group">
           <div class="logistics-nav-group-title">คิวรถ</div>
           <button type="button" class="logistics-nav-item" data-page="truck-queues">🅿️ คิวรถของฉัน</button>
+          <button type="button" class="logistics-nav-item" data-page="queue-today">📌 คิววันนี้</button>
           <button type="button" class="logistics-nav-item" data-page="queue-owner">📋 คิวที่ฉันดูแล</button>
         </div>
         <div class="logistics-nav-group">
@@ -200,6 +202,10 @@
         <div class="section-title">🅿️ คิวรถของฉัน</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">รถหนึ่งคันอยู่ได้หลายคิว และเปิด/ปิดรับงานแยกกันทุกคิว — เวลาที่รถติดงานใช้ปฏิทินเดียวกันทุกคิว จึงไม่ถูกจัดงานซ้อน</p>
         <div id="truckQueues"><div class="loading-line">กำลังโหลด…</div></div>
+      </div>
+
+      <div class="logistics-page" data-page-content="queue-today" style="display:none;">
+        <div id="queueToday"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
       <div class="logistics-page" data-page-content="queue-owner" style="display:none;">
@@ -559,7 +565,7 @@
   <script src="../js/group-buy-delivery.js"></script>
   <script src="../js/group-buy-shipment.js"></script>
   <script src="../js/fleet-ui.js"></script>
-  <script src="../js/truck-queue-ui.js"></script>
+  <script src="../js/truck-queue-ui.js?v=qt1"></script>
   <script src="../js/transport-route-ui.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/fleet-calendar.js"></script>
@@ -604,12 +610,13 @@
       document.querySelectorAll('[data-page="partner-api"]').forEach((b) => b.addEventListener("click", () => { if (r) r.load(); else r = AgroLinkPartner.mount(document.getElementById("partnerApi"), { api: AgroLinkLogisticsAPI, toast }); }));
     }());
   </script>
-  <script src="../js/freight-ask.js"></script>
-  <script src="js/truck-queues.js"></script>
+  <script src="../js/freight-ask.js?v=qt1"></script>
+  <script src="js/truck-queues.js?v=qt1"></script>
+  <script src="js/queue-today.js?v=1"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js?v=gf1"></script>
   <script src="js/performance.js"></script>
-  <script src="js/team.js"></script>
+  <script src="js/team.js?v=qt1"></script>
   <script src="../js/support-widget.js"></script>
 <script src="../js/side-nav.js"></script>
   <script src="../js/multimodal-link.js"></script>

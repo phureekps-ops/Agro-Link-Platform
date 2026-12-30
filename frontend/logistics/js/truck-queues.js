@@ -106,14 +106,14 @@
   const own = document.getElementById("queueOwner"); let mounted = null;
   document.querySelectorAll('[data-page="queue-owner"]').forEach((b) => b.addEventListener("click", () => {
     if (!mounted) mounted = Q.mountOwner(own, { api: API, base: "/queue-owner", toast, readOnly: readOnly() });
-    mounted.home();
+    const id = window.AgroLinkQueueOpen; window.AgroLinkQueueOpen = null; if (id) mounted.open(id); else mounted.home();   // เปิดจากหน้าคิววันนี้
   }));
 
   // คำขอราคาขนส่งจากผู้ซื้อ (จัดซื้ออัจฉริยะ ช่วง 2)
   const fa = document.getElementById("freightAsks"); let asks = null; const badge = (n) => { const b = document.getElementById("freightAskBadge"); b.textContent = n; b.style.display = n ? "" : "none"; };
   document.querySelectorAll('[data-page="freight-asks"]').forEach((b) => b.addEventListener("click", () => {
     if (!asks) asks = window.AgroLinkFreightAsk.mount(fa, { api: API, base: "/queue-owner/freight-asks", toast, readOnly: () => Boolean(window.LOGISTICS_STAFF_ROLE) && !["logistics.dispatcher", "logistics.queue"].includes(window.LOGISTICS_STAFF_ROLE), noTariff: () => Boolean(window.LOGISTICS_STAFF_ROLE), badge });
-    asks.load();
+    const id = window.AgroLinkFreightAskOpen; window.AgroLinkFreightAskOpen = null; asks.load(id);
   }));
   document.addEventListener("logistics-staff", () => { if (asks) asks.load(); });   // รู้บทบาทพนักงานแล้ว (team.js)
   API.get("/queue-owner/freight-asks/todo").then((x) => badge(x.todo)).catch(() => {});

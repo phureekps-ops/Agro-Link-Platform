@@ -173,12 +173,13 @@ async function price(c, { vehicleClass, km, tons, stops, surcharges = [] }) {
 }
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/; const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** o = { vehicle_class, pickup_date, pickup_time_from, surcharges, optimize, detour, keepFirst } */
+/** o.gathered = ผู้ซื้อจ่ายค่ารวบรวมสินค้าอยู่แล้ว (lib/marketGather.js) จุดรับที่เพิ่มจึงไม่คิดค่าจุดซ้ำ */
 async function preview(c, plan0, o) {
   if (!FP.VEHICLE_CLASSES.includes(str(o.vehicle_class))) bad('vehicle_class');
   if (!DATE_RE.test(str(o.pickup_date))) bad('pickup_date'); const tf = str(o.pickup_time_from) || '08:00'; if (!TIME_RE.test(tf)) bad('pickup_time_from');
   const cfg = await settings(c); const plan = o.optimize ? await arrange(plan0, { keepFirst: o.keepFirst !== false }) : plan0;
   const road = await legs(c, plan.stops); const x = await checks(c, plan, { vehicleClass: o.vehicle_class, start: FB.bkk(o.pickup_date, tf), cfg, road, detour: o.detour, cold: Boolean(o.rig && o.rig.reefer === true) });
-  const { lines, q } = await price(c, { vehicleClass: o.vehicle_class, km: road.km, tons: x.max, stops: plan.stops.length, surcharges: o.surcharges });
+  const { lines, q } = await price(c, { vehicleClass: o.vehicle_class, km: road.km, tons: x.max, stops: o.gathered ? plan.stops.filter((s) => s.kind === 'delivery').length + 1 : plan.stops.length, surcharges: o.surcharges });
   plan.stops.forEach((s, i) => { Object.assign(s, { leg_km: road.legs[i].km, leg_min: road.legs[i].min, planned_at: x.at[i] }); });
   return { plan, checks: x.checks, ok: x.checks.every((k) => k.ok), distance_km: road.km, duration_min: Math.round((road.min + Math.max(0, plan.stops.length - 2) * cfg.stop_minutes) * 10) / 10, drive_min: road.min, source: road.source, max_tons: x.max, temp: x.temp, surcharges: lines, quote: q,
     stops: plan.stops.map((s, i) => ({ seq: i + 1, kind: s.kind, hub_id: s.hub_id, name: s.name, province: s.province, leg_km: road.legs[i].km, planned_at: x.at[i], due_from: s.due_from, due_to: s.due_to, lots: Object.entries(s.lots).map(([lot_no, quantity]) => ({ lot_no, quantity })), left_total: x.loads[i].total, left_tons: x.loads[i].tons, left: Object.entries(x.loads[i].left).map(([lot_no, quantity]) => ({ lot_no, quantity })) })) };

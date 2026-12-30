@@ -5,6 +5,7 @@ const { requireAuth, requireOrganization, requirePlatform } = require('../middle
 const FB = require('../lib/fleetBooking');
 const LS = require('../lib/logisticsStaff');
 const DP = require('../lib/dispatch');
+const QT = require('../lib/queueToday');
 const { UUID_RE, TIME_RE, CARGO, CLASSES, PROVINCES, DAYS, fail, str, n, needUuid, list, phone: readPhone, period, wrap, txn, carrierDb: cdb, ownerDb, ownerOrg, findOwners, ACTOR_NAME, changedFields } = require('../lib/logisticsCommon');
 
 /**
@@ -18,6 +19,7 @@ const { UUID_RE, TIME_RE, CARGO, CLASSES, PROVINCES, DAYS, fail, str, n, needUui
  *   POST /vehicles/:vid/availability        { accepting, until?, reason? } ทุกคิวของรถคันนี้
  *   POST /members/:mid/leave
  * เจ้าของคิว (ผู้ขนส่ง/สหกรณ์ที่ยืนยันแล้ว) · mount ที่ /queue-owner — ทีมงานใช้ชุดเดียวกันที่ /admin/truck-queues (ทุกคิว)
+ *   GET  /today                             หน้าแรกของเจ้าของคิว: คำขอราคา รถพร้อม งานที่มาทางคิว ร้านที่นำของมาส่ง และยอดวันนี้ (lib/queueToday.js)
  *   GET  /queues · POST /queues (รอทีมงานอนุมัติ) · PUT /queues/:id · POST /queues/:id/pause | resume | close { note? }
  *   GET  /queues/:id/members?state&start&end  รถในคิว + ว่างในช่วงเวลาที่ระบุไหม · GET /queues/:id/log
  *   POST /members/:mid/decision             { action: approve|reject|suspend|restore|remove, note? } · PUT /members/:mid { priority, member_type, effective_from, effective_until }
@@ -392,6 +394,7 @@ function manage(isAdmin) {
     )).rows };
   })));
   if (!isAdmin) {
+    r.get('/today', wrap((req) => db(req, async (c, me) => { await DP.tick(c); return QT.today(c, me); })));
     r.post('/offers/:oid/accept', wrap((req) => db(req, async (c, me) => {
       needUuid(req.params.oid, 'offer_not_found');
       const o = (await c.query(`SELECT f.org_id, m.owner_can_accept, m.member_id, m.queue_id FROM logistics.dispatch_offer f JOIN logistics.truck_queue_member m ON m.member_id = f.queue_member_id JOIN logistics.truck_queue q ON q.queue_id = m.queue_id

@@ -161,7 +161,7 @@ async function plan(c, me, r, l, actor, b) {
   for (const i of items) { const d = i.sale.deliver_to; put(`d${i.sale.buyer_id}|${d.lat}|${d.lng}`, 'delivery', { name: d.name || i.sale.buyer_name, address: d.address, province: d.province, lat: d.lat, lng: d.lng, contact_name: d.contact_name, contact_phone: d.contact_phone }, i.no, i.qty); }
   const at = bkk(l.slot_from); const body = { vehicle_class: l.vehicle_class, pickup_date: at.slice(0, 10), pickup_time_from: at.slice(11, 16), optimize: true, keepFirst: false,
     lots: items.map((i) => ({ lot_no: i.no, product: `${i.name} ล็อต ${lotNo.get(i.lot_id)}`.slice(0, 200), cargo_type: i.cargo, quantity: i.qty, unit: i.unit, weight_tons: Math.max(Math.round(i.kg) / 1000, 0.001), temp_min_c: i.lo, temp_max_c: i.hi, owner_name: i.sale.buyer_name.slice(0, 150) })), stops: [...stops.values()] };
-  if (body.lots.length > 60) fail(409, 'too_many_lots', { max: 60 }); const pv = await MS.preview(c, await MS.read(c, body, { org: me }), body);
+  if (body.lots.length > 60) fail(409, 'too_many_lots', { max: 60 }); const pv = await MS.preview(c, await MS.read(c, body, { org: me }), { ...body, gathered: !me && await require('./marketGather').percent(c) > 0 });
   const kg = items.reduce((t, i) => t + i.kg, 0); const share = [...sales.values()].map((s) => { const own = items.filter((i) => i.sale_id === s.sale_id).reduce((t, i) => t + i.kg, 0); return { sale_id: s.sale_id, sale_no: s.sale_no, org_id: s.seller_org_id, kg: r3(own), freight: Math.round(pv.quote.freight_price * own / kg * 100) / 100 }; });
   return { pv, items, body, kg: r3(kg), share, b };
 }
