@@ -25,7 +25,7 @@
       <span class="leaf">🔐</span>
       <h1>ช่องทางเข้าสู่ระบบ</h1>
     </div>
-    <p class="login-sub">ผูกเบอร์มือถือหรือ LINE กับบัญชีของท่าน เพื่อใช้เข้าสู่ระบบแทนรหัสยืนยันตัวตนเดิม ผูกไว้มากกว่า 1 ช่องทางจะช่วยให้เข้าได้แม้เปลี่ยนเบอร์หรือเปลี่ยนเครื่อง</p>
+    <p class="login-sub">ผูกเบอร์มือถือ LINE หรือ Google กับบัญชีของท่าน เพื่อใช้เข้าสู่ระบบแทนรหัสยืนยันตัวตนเดิม ผูกไว้มากกว่า 1 ช่องทางจะช่วยให้เข้าได้แม้เปลี่ยนเบอร์หรือเปลี่ยนเครื่อง</p>
     <div id="errorBox" class="error-box"></div>
     <div id="view"></div>
     <div class="divider">ทำโทรศัพท์หาย / เข้าไม่ได้?</div>
@@ -44,7 +44,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var view = $("view");
   function showErr(t) { $("errorBox").textContent = t; $("errorBox").classList.toggle("show", Boolean(t)); }
-  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน", organization_member: "เจ้าหน้าที่หน่วยงาน", government_officer: "เจ้าหน้าที่ภาครัฐ" };
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีหน่วยงาน", organization_member: "เจ้าหน้าที่หน่วยงาน", government_officer: "เจ้าหน้าที่ภาครัฐ", member: "สมาชิก" };
 
   function payload(tok) {
     try { return JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; }
@@ -81,7 +81,7 @@
     var list = X.el('<ul class="sec-list"></ul>');
     if (!data.identities.length) list.appendChild(X.el('<li><span>ยังไม่ได้ผูกช่องทางใด — ผูกอย่างน้อย 1 ช่องทางด้านล่าง</span></li>'));
     data.identities.forEach(function (it) {
-      var li = X.el('<li><span><span class="k">' + (it.kind === "phone" ? "📱 " : "💬 ") + X.esc(it.label) + '</span><small>ผูกเมื่อ ' +
+      var li = X.el('<li><span><span class="k">' + (it.kind === "phone" ? "📱 " : it.kind === "google" ? "📧 " : "💬 ") + X.esc(it.label) + '</span><small>ผูกเมื่อ ' +
         new Date(it.verified_at).toLocaleDateString("th-TH") + (it.last_used_at ? " · ใช้ล่าสุด " + new Date(it.last_used_at).toLocaleString("th-TH") : "") + '</small></span></li>');
       if (data.identities.length > 1) {
         var b = X.el('<button type="button" class="sec-btn">ยกเลิก</button>');
@@ -103,6 +103,10 @@
     if (data.methods.line) {
       box.appendChild(X.el('<div class="sec-h">ผูกกับ LINE</div>'));
       X.lineButton(box, { mode: "bind", accessToken: tok, onError: showErr }, "ผูกบัญชีนี้กับ LINE");
+    }
+    if (data.methods.google) {
+      box.appendChild(X.el('<div class="sec-h">ผูกกับ Google</div>'));
+      X.googleButton(box, { mode: "bind", accessToken: tok, onError: showErr }, "ผูกบัญชีนี้กับ Google");
     }
     if (!data.methods.phone_otp && !data.methods.line) {
       view.appendChild(X.el('<p class="tip">ระบบยังไม่เปิดการเข้าสู่ระบบด้วยเบอร์มือถือหรือ LINE — ใช้รหัสยืนยันตัวตนเดิมไปก่อน</p>'));

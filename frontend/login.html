@@ -7,11 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/auth-page.css?v=170" />
 <style>
-  /* Scoped to this page only (via .portal-page) — does not touch the
-     shared .login-card used by farmer-login.html / every portal's own
-     login page, which all stay at the narrower 420px width. */
-  .portal-page .login-card { max-width: 900px; }
   .portal-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -42,25 +39,23 @@
     margin: 22px 0 8px;
   }
   .portal-section-label:first-of-type { margin-top: 6px; }
-  .portal-page .login-card { max-width: 560px; }
-  .portal-page .login-card.wide { max-width: 900px; }
   .portal-card.pending { opacity: .6; cursor: default; }
   .portal-card.pending:hover { transform: none; border-color: var(--gray-300); background: var(--gray-50); }
   .portal-card .tag { display: inline-block; margin-left: 6px; font-size: 11.5px; font-weight: 600; color: #b54708; background: #fef0c7; border-radius: 999px; padding: 1px 8px; }
   .who-line { font-size: 13.5px; color: var(--gray-500); margin: 4px 0 10px; }
   .who-line b { color: var(--green-900); }
+  .manual-link a { margin: 0 8px; }
   .manual-link { display: block; text-align: center; font-size: 12.5px; color: var(--gray-500); margin-top: 14px; }
   #allPortals { display: none; }
   #allPortals.show { display: block; }
 </style>
 </head>
-<body class="login-page portal-page">
-  <div class="login-card" id="card">
-    <div class="login-brand">
-      <span class="leaf">🌾</span>
-      <h1>AgroLink Platform</h1>
-    </div>
-    <p class="login-sub">เข้าสู่ระบบด้วยบัญชีเดียว ระบบจะพาท่านไปยังพอร์ทัลของบทบาทท่านโดยอัตโนมัติ</p>
+<body class="au">
+  <div class="au-art"><div class="au-say"><b>ซื้อ ขาย เรียกรถ และใช้บริการเกษตร ด้วยบัญชีเดียว</b><span>สมัครครั้งเดียว ใช้เลขสมาชิกเดียวได้ทั่วประเทศ</span></div><img src="assets/auth/scene.svg" alt=""></div>
+  <main class="au-pane"><div class="au-box" id="card">
+    <a class="au-logo" href="index.html"><span aria-hidden="true">🌾</span>AgroLink</a>
+    <h1>เข้าสู่ระบบ</h1>
+    <p class="login-sub">ใช้บัญชีเดียว ระบบพาไปหน้าของคุณให้เอง</p>
 
     <div id="errorBox" class="error-box"></div>
 
@@ -82,15 +77,8 @@
       <a href="login.html" class="manual-link" id="switchAccount">เข้าสู่ระบบด้วยบัญชีอื่น</a>
     </div>
 
-    <div class="divider">ยังไม่มีบัญชี?</div>
-    <a href="signup.html?consumer=1" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครสมาชิกทั่วไป</a>
-    <a href="register.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">สมัครสมาชิกเกษตรกร</a>
-    <a href="register-provider.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">สมัครเป็นผู้ให้บริการ</a>
-
-    <div class="divider">ผู้ดูแลระบบ AgroLink</div>
-    <a href="admin/index.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">⚙️ เข้าสู่ระบบผู้ดูแลระบบ</a>
-
-    <a href="login.html?all=1" class="manual-link" id="showAll">เลือกพอร์ทัลทั้งหมด</a>
+    <p class="au-foot">ยังไม่มีบัญชี <a href="signup.html">สมัครสมาชิกฟรี</a></p>
+    <p class="manual-link"><a href="login.html?all=1" id="showAll">เลือกพอร์ทัลทั้งหมด</a> <a href="admin/index.html">ผู้ดูแลระบบ AgroLink</a></p>
     <div id="allPortals">
     <div class="portal-section-label">สมาชิกทั่วไปและเกษตรกร</div>
     <div class="portal-grid">
@@ -227,8 +215,8 @@
     </div>
 
     </div>
-  </div>
-<script src="js/agrolink-auth.js"></script>
+  </div></main>
+<script src="js/agrolink-auth.js?v=170" data-layout="page"></script>
 <script>
 /**
  * เข้าสู่ระบบช่องเดียว: POST /auth/login แล้ว GET /auth/my-portals
@@ -247,7 +235,7 @@
   function showError(msg) { $("errorBox").textContent = msg; $("errorBox").classList.add("show"); }
 
   if (new URLSearchParams(window.location.search).get("all") === "1") {
-    $("allPortals").classList.add("show"); $("card").classList.add("wide"); $("showAll").style.display = "none";
+    $("allPortals").classList.add("show"); document.body.classList.add("au-wide"); $("showAll").style.display = "none";
   }
 
   async function login(claim) {
@@ -377,7 +365,7 @@
   function render(mine) {
     $("loginForm").style.display = "none";
     renderHide();
-    $("myPortals").style.display = "block";
+    $("myPortals").style.display = "block"; document.body.classList.add(mine.portals.length > 3 ? "au-wide" : "au-step");
     var who = mine.display_name ? "<b>" + esc(mine.display_name) + "</b>" : "บัญชีนี้";
     if (mine.org_name) who += " · " + esc(mine.org_name);
     if (!mine.portals.length) {

@@ -238,7 +238,8 @@ WITH f(seq, file) AS (VALUES
 (224,'grant_market_gather_fee_gf1.sql'),
 (225,'grant_market_meat_ck1.sql'),
 (226,'grant_market_queue_ship_qs1.sql'),
-(227,'grant_market_plant_pl1.sql')
+(227,'grant_market_plant_pl1.sql'),
+(228,'grant_auth_google_sg1.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -3648,8 +3649,6 @@ WITH f(seq, file) AS (VALUES
 (102,'T','authn.otp_challenge',''),
 (102,'T','authn.platform_admin',''),
 (102,'T','authn.recovery_code',''),
-(102,'k','authn.login_identity login_identity_check','1f8ad4dcc161e3c95b161dac066ffbb8'),
-(102,'k','authn.login_identity login_identity_kind_check','77eba2cb8c8ef9e0f2a7602ca0f7f855'),
 (102,'k','authn.login_identity login_identity_label_check','efd28e2f1432d64d227adbb1124721f0'),
 (102,'k','authn.platform_admin platform_admin_display_name_check','15c9784b878bfb1172f07977cddb1db7'),
 (102,'k','authn.platform_admin platform_admin_email_check','4391d80c202c5bdab01fcc72847a897b'),
@@ -12024,7 +12023,9 @@ WITH f(seq, file) AS (VALUES
 (227,'k','market.flash flash_status_check','43cad02fb6df943a5229b81747913248'),
 (227,'k','market.flash flash_ways_check','a01f131f93f818e93ab032dbb34c1676'),
 (227,'k','market.flash_use flash_use_qty_check','3a79769fcb7c597222fda316cb924db9'),
-(227,'k','market.shop_profile shop_profile_kind_check','cd849a7bd7f484eb6169dd751a2d81cb')
+(227,'k','market.shop_profile shop_profile_kind_check','cd849a7bd7f484eb6169dd751a2d81cb'),
+(228,'k','authn.login_identity login_identity_check','29df7cc82529b8495a35556c3914843d'),
+(228,'k','authn.login_identity login_identity_kind_check','12ba3f2c935dbeff41d02850955ff1d6')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

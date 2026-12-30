@@ -119,7 +119,7 @@ test('real login: phone OTP, LINE Login, one-time legacy claim binding, account 
 
   await t.test('methods reflect env', async () => {
     const m = await call(null, 'GET', '/auth/methods');
-    assert.deepEqual(m, { phone_otp: true, line: true, binding_required: true, legacy_claim_login: 'bind_only' });
+    assert.deepEqual(m, { phone_otp: true, line: true, google: false, social_signup: true, binding_required: true, legacy_claim_login: 'bind_only' });
   });
 
   let farmerId;

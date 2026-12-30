@@ -108,12 +108,15 @@ async function register(c, b, by) {
   const id = (await c.query('SELECT membership.create_member($1, $2, $3, $4, $5, $6, $7, $8) AS id', [type, name, at.r, at.d, channel, tok.ph, email, contact])).rows[0].id;
   await c.query('INSERT INTO membership.registration (member_id, challenge_id, channel, page_province, invite_id, assisted_by) VALUES ($1, $2, $3, $4, $5, $6)', [id, tok.ch, channel, page, inv ? inv.invite_id : null, by ? by.label : null]);
   await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, last_used_at) VALUES ('member', $1, 'phone', $2, now())`, [id, tok.ph]);
+  // เริ่มสมัครจากปุ่ม LINE/Google: ผูกไว้ด้วย ครั้งต่อไปเข้าได้โดยไม่ต้องรอ SMS · หมดเวลา = สมัครได้ตามปกติแต่ยังไม่ผูก
+  const via = by || !b.link_token ? null : A.verifyAux(b.link_token, 'link');
+  if (via) await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, label, last_used_at) VALUES ('member', $1, $2, $3, $4, now())`, [id, via.k, via.v, via.l || null]);
   await saveBusinesses(c, id, codes, note); await saveInterests(c, id, interests); await CEO.saveMarket(c, id, at.r, b.market);
   await M.setConsents(c, id, { terms: true, privacy: true, partner_contact: ans.partner_contact === true, news: ans.news === true }, by ? by.label : `member:${id}`, by ? 'assisted_signup' : 'signup');
   await M.log(c, id, 'registered', { channel, code: inv ? inv.code : undefined }, by ? by.label : `member:${id}`);
   await require('./memberFollowup').onRegistered(c, id); // ช่วง 3: ผู้ชวน/ผู้ช่วยสมัครรับผิดชอบต่อ // eslint-disable-line global-require
   const m = (await c.query('SELECT member_code, display_name FROM membership.member WHERE member_id = $1', [id])).rows[0];
-  return { member_id: id, member_code: m.member_code, name: m.display_name, region_code: at.r };
+  return { member_id: id, member_code: m.member_code, name: m.display_name, region_code: at.r, ...(b.link_token && !by ? { linked: via ? via.k : null } : {}) };
 }
 
 // ---------------------------------------------------------------- ประเภทธุรกิจและสถานะการเปิดบริการ
@@ -173,7 +176,7 @@ async function activate(c, s, b) {
     if (!C.validId13(id13) || (person ? !/^[1-8]/.test(id13) : !/^0/.test(id13))) fail(400, 'invalid_id_number');
     if ((acc.farmer && !NID.candidates(id13).includes(acc.farmer.nidHash)) || (acc.org && acc.org.taxId !== id13)) fail(409, 'id_mismatch');
     const at = await region(c, m.region_code, m.district_code || b.district_code, true);
-    const ids = (await c.query(`SELECT kind, value FROM authn.login_identity WHERE subject_type = $1 AND subject_id = $2 AND revoked_at IS NULL ORDER BY (kind = 'phone') DESC, verified_at`, [s.type, s.id])).rows;
+    const ids = (await c.query(`SELECT kind, value, label FROM authn.login_identity WHERE subject_type = $1 AND subject_id = $2 AND revoked_at IS NULL ORDER BY (kind = 'phone') DESC, verified_at`, [s.type, s.id])).rows;
     if (!ids.length && A.methods().binding_required) fail(409, 'verify_channel_first');
     const code = acc.farmer || acc.org ? null : ((await c.query('SELECT i.code FROM membership.registration r JOIN provincial.invite i ON i.invite_id = r.invite_id WHERE r.member_id = $1', [m.member_id])).rows[0] || {}).code;
     await c.query(`SELECT set_config('membership.attach', $1, true)`, [m.member_id]);
@@ -195,7 +198,7 @@ async function activate(c, s, b) {
       const dup = accounts.duplicateOf(e); if (dup) fail(409, dup === 'phone_already_registered' ? dup : 'id_has_account'); if (e.httpStatus) fail(e.httpStatus, e.message); throw e;
     }
     // เบอร์/LINE เดียวกันใช้เข้าสู่ระบบบัญชีใหม่ · สมาชิกมีบัญชีจริงแล้ว ไม่ต้องใช้ session แบบ 'member' อีก
-    for (const x of created) for (const i of ids) await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [x.type, x.id, i.kind, i.value]); // eslint-disable-line no-await-in-loop
+    for (const x of created) for (const i of ids) await c.query(`INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, label) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [x.type, x.id, i.kind, i.value, i.label]); // eslint-disable-line no-await-in-loop
     if (ids.length) for (const x of created) await c.query(`INSERT INTO authn.legacy_claim (subject_type, subject_id, retired_at) VALUES ($1, $2, now()) ON CONFLICT (subject_type, subject_id) DO UPDATE SET retired_at = now()`, [x.type, x.id]); // eslint-disable-line no-await-in-loop
     if (!(await require('./family').used(c, m.member_id))) await c.query(`UPDATE authn.login_identity SET revoked_at = now() WHERE subject_type = 'member' AND subject_id = $1 AND revoked_at IS NULL`, [m.member_id]);
   }

@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
 <!-- ที่อยู่ไฟล์แบบเต็ม: หน้านี้เปิดได้จาก /register และ /province/<จังหวัด>/register ด้วย -->
 <link rel="stylesheet" href="/css/style.css" />
+<link rel="stylesheet" href="/css/auth-page.css?v=170" />
 <style>
   /* ระบบสมาชิกระดับประเทศ ช่วง 2 (backend /membership · grant_national_member_m2.sql) */
   .sec-h { font-weight: 700; margin: 20px 0 8px; }
@@ -36,19 +37,20 @@
   [hidden] { display: none !important; }
 </style>
 </head>
-<body class="login-page">
-  <div class="login-card" style="max-width:540px;">
-    <div class="login-brand"><span class="leaf">🌾</span><h1 id="title">สมัครสมาชิก AgroLink</h1></div>
+<body class="au">
+  <div class="au-art"><div class="au-say"><b>ซื้อ ขาย เรียกรถ และใช้บริการเกษตร ด้วยบัญชีเดียว</b><span>สมัครครั้งเดียว ใช้เลขสมาชิกเดียวได้ทั่วประเทศ</span></div><img src="/assets/auth/scene.svg" alt=""></div>
+  <main class="au-pane"><div class="au-box">
+    <a class="au-logo" href="/"><span aria-hidden="true">🌾</span>AgroLink</a>
+    <h1 id="title">สมัครสมาชิกฟรี</h1>
     <p class="login-sub" id="sub">สมัครครั้งเดียว ใช้เลขสมาชิกเดียวได้ทั่วประเทศ</p>
     <div id="errorBox" class="error-box" role="alert"></div>
     <div id="view"><div class="loading-line">กำลังโหลด…</div></div>
-    <div class="divider">มีบัญชีอยู่แล้ว?</div>
-    <a href="/login.html" class="btn btn-ghost full">เข้าสู่ระบบ</a>
-  </div>
+    <p class="au-foot" id="foot">มีบัญชีแล้ว <a href="/login.html">เข้าสู่ระบบ</a></p>
+  </div></main>
 
 <script src="/js/provinces.js"></script>
 <script src="/js/districts.js"></script>
-<script src="/js/agrolink-auth.js" data-mode="manage"></script>
+<script src="/js/agrolink-auth.js?v=170" data-mode="manage" data-layout="page"></script>
 <script>
 (function () {
   "use strict";
@@ -59,7 +61,9 @@
   try { if (ref) sessionStorage.setItem("agrolink_ref", ref); else ref = sessionStorage.getItem("agrolink_ref") || ""; } catch (e) { /* ไม่จำรหัสก็สมัครได้ */ }
   var assist = q.get("assist") === "1"; var agentToken = null;
   if (assist) { try { agentToken = JSON.parse(localStorage.getItem("agrolink_agent_session")).access_token; } catch (e) { agentToken = null; } }
-  var home = false; var opt; var region = ""; var otp = null; var lockOrg = false;
+  var home = false; var opt; var methods = {}; var region = ""; var otp = null; var lockOrg = false;
+  var title = "สมัครสมาชิกฟรี"; var via = null; // เริ่มสมัครด้วย LINE/Google: { kind, name, email, label, link_token }
+  var VIA = { line: "LINE", google: "Google" };
   var provName = function (c) { var p = PROVS.filter(function (x) { return x[0] === c; })[0]; return p ? p[1] : ""; };
   var FIELD = { name: "ชื่อ", contact_name: "ชื่อผู้ติดต่อ", email: "อีเมล", region_code: "จังหวัด", district_code: "อำเภอ", businesses: "ประเภทธุรกิจ (เลือกอย่างน้อย 1)", business_note: "รายละเอียดบริการอื่น ๆ", referral_code: "รหัสผู้แนะนำ", interests: "บริการที่สนใจ" };
   var ERR = { signup_expired: "ยืนยันเบอร์ไว้นานเกินไป กรุณาขอรหัส OTP ใหม่", signup_used: "เบอร์นี้เพิ่งสมัครไปแล้ว เข้าสู่ระบบได้เลย", phone_has_account: "เบอร์นี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยบัญชีเดิม",
@@ -80,25 +84,43 @@
   }
 
   // ---------------------------------------------------------------- 1. ยืนยันเบอร์
+  var consentLinks = function () { return opt.consents.filter(function (c) { return !c.optional; }).map(function (c) { return '<a href="/' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.title_th) + "</a>"; }).join("และ"); };
+  var step = function (n) { document.body.classList.toggle("au-step", n > 1); if ($("orgForm")) $("orgForm").hidden = n > 1; window.scrollTo(0, 0); }; // มือถือ: ภาพแสดงเฉพาะขั้นแรก
   function stepPhone() {
-    view.innerHTML = '<div class="sec-h">1. ยืนยันเบอร์มือถือ' + (assist ? "ของสมาชิก" : "") + '</div><p class="tip">' + (assist ? "ระบบส่งรหัสไปที่เบอร์ของสมาชิก ให้สมาชิกบอกรหัสกับท่านเพื่อยืนยันว่าสมัครด้วยตนเอง" : "ใช้เบอร์นี้เข้าสู่ระบบครั้งต่อไป ไม่ต้องจำรหัสผ่าน") + '</p><div class="al-auth" id="otpBox"></div>';
-    X.injectStyle();
-    X.phoneFlow($("otpBox"), { purpose: "signup", assisted: assist, accessToken: assist ? agentToken : undefined, onError: showErr, onResult: function (r) { otp = r; if (r.existing) stepExisting(); else stepForm(); } });
+    step(via || assist ? 2 : 1);
+    $("sub").textContent = assist ? "สำหรับเจ้าหน้าที่ CEO จังหวัด ทำต่อหน้าสมาชิกเท่านั้น" : via ? "เหลือยืนยันเบอร์มือถือครั้งเดียว ครั้งต่อไปเข้าด้วย " + VIA[via.kind] + " ได้เลย" : "ใส่เบอร์มือถือ แล้วรับรหัสยืนยันทาง SMS";
+    view.innerHTML = (assist ? '<p class="tip">ระบบส่งรหัสไปที่เบอร์ของสมาชิก ให้สมาชิกบอกรหัสกับท่านเพื่อยืนยันว่าสมัครด้วยตนเอง</p>' : "") +
+      (via ? '<div class="au-who"><div><b>' + esc(via.name || VIA[via.kind]) + "</b><small>" + VIA[via.kind] + (via.email ? " · " + esc(via.email) : "") + '</small></div><button type="button" id="noVia">เปลี่ยน</button></div>' : "") +
+      '<div class="al-auth" id="otpBox"></div>';
+    X.injectStyle(); var box = $("otpBox");
+    X.phoneFlow(box, { purpose: "signup", sendLabel: via || assist ? "รับรหัสทาง SMS" : "สมัครสมาชิก", assisted: assist, accessToken: assist ? agentToken : undefined, onError: showErr, onResult: function (r) { otp = r; if (r.existing) stepExisting(); else stepForm(); } });
+    if ($("noVia")) $("noVia").addEventListener("click", function () { via = null; showErr(""); stepPhone(); });
+    if (via || assist) return;
+    var social = methods.social_signup ? ["line", "google"].filter(function (k) { return methods[k]; }) : [];
+    if (social.length) box.appendChild(X.el('<div class="al-or">หรือ</div>'));
+    social.forEach(function (k) { (k === "line" ? X.lineButton : X.googleButton)(box, { mode: "signup", onError: showErr }, "สมัครด้วย " + VIA[k]); });
+    box.appendChild(X.el('<p class="au-legal">ขั้นต่อไปจะให้อ่านและยอมรับ' + consentLinks() + "</p>"));
+  }
+  /** กลับจาก LINE/Google: ยังไม่มีบัญชี = ยืนยันเบอร์ต่อ · มีบัญชีแล้ว = เข้าบัญชีนั้น */
+  function fromSocial(r) {
+    if (r.signup) { via = r.signup; stepPhone(); return; }
+    if (r.access_token || r.select_required) { otp = { existing: r, person_exists: true }; stepExisting(); }
   }
 
   // ---------------------------------------------------------------- เบอร์ที่มีบัญชีแล้ว
   function stepExisting() {
-    var ex = otp.existing; lockOrg = otp.person_exists;
+    var ex = otp.existing; lockOrg = otp.person_exists; step(2); $("title").textContent = assist ? "ช่วยสมัครสมาชิก" : "คุณมีบัญชีอยู่แล้ว"; $("sub").textContent = assist ? "" : "เลือกบัญชีเพื่อเข้าใช้งานได้เลย";
     if (assist) {
       view.innerHTML = '<div class="ok-line">เบอร์ ' + esc(otp.phone_masked) + " มีบัญชี AgroLink อยู่แล้ว ให้สมาชิกเข้าสู่ระบบด้วยเบอร์นี้ได้เลย</div>" + more();
     } else {
       var list = ex.select_required ? ex.accounts : [{ display_name: ex.display_name || "บัญชีของฉัน", detail: "" }];
-      view.innerHTML = '<div class="ok-line">ยืนยันเบอร์แล้ว เบอร์นี้มีบัญชีอยู่</div><div class="sec-h">เข้าสู่ระบบด้วยบัญชีเดิม</div>' +
+      view.innerHTML = '<div class="ok-line">' + (otp.signup_token ? "ยืนยันเบอร์แล้ว เบอร์นี้มีบัญชีอยู่" : "บัญชี LINE หรือ Google นี้ผูกกับบัญชี AgroLink อยู่แล้ว") + '</div><div class="sec-h">เข้าสู่ระบบด้วยบัญชีเดิม</div>' +
         list.map(function (a, i) { return '<button type="button" class="acc-pick" data-login="' + i + '"><b>' + esc(a.display_name) + "</b><small>" + esc(a.detail) + "</small></button>"; }).join("") +
+        (via ? '<label class="su-opt" style="margin:8px 0;"><input type="checkbox" id="linkVia" checked><span>ผูก ' + VIA[via.kind] + (via.email ? " " + esc(via.email) : "") + "<small>ครั้งต่อไปเข้าบัญชีนี้ด้วย " + VIA[via.kind] + " ได้เลย</small></span></label>" : "") +
         '<p class="tip">อยากเพิ่มธุรกิจหรือบริการ ทำได้ในหน้า "บัญชีสมาชิกของฉัน" โดยไม่ต้องสมัครใหม่</p>' + more();
     }
-    function more() { return '<button type="button" class="btn btn-ghost full" id="goOrg">' + (lockOrg ? "สมัครให้บริษัทหรือสหกรณ์ที่ดูแล" : "สมัครสมาชิกใหม่ด้วยเบอร์นี้") + "</button>"; }
-    $("goOrg").addEventListener("click", stepForm);
+    function more() { return !otp.signup_token ? "" : '<button type="button" class="btn btn-ghost full" id="goOrg">' + (lockOrg ? "สมัครให้บริษัทหรือสหกรณ์ที่ดูแล" : "สมัครสมาชิกใหม่ด้วยเบอร์นี้") + "</button>"; }
+    if ($("goOrg")) $("goOrg").addEventListener("click", stepForm);
     view.querySelectorAll("[data-login]").forEach(function (b) { b.addEventListener("click", async function () {
       b.disabled = true; showErr("");
       try { var a = ex.select_required ? ex.accounts[Number(b.dataset.login)] : null; await enter(a ? await X.api("POST", "/auth/select", { select_token: ex.select_token, subject_type: a.subject_type, subject_id: a.subject_id }) : ex); } catch (e) { b.disabled = false; showErr(errText(e)); }
@@ -106,6 +128,7 @@
   }
   /** เก็บ session ให้พอร์ทัลของบัญชีนั้น (เหมือน login.html) แล้วพาไป */
   async function enter(s) {
+    if (via && $("linkVia") && $("linkVia").checked) await X.api("POST", "/auth/identities/link", { link_token: via.link_token }, s.access_token).catch(function () { /* ผูกทีหลังได้ในหน้าจัดการช่องทาง */ });
     var mine = await X.api("GET", "/auth/my-portals", undefined, s.access_token); var ready = mine.portals.filter(function (p) { return p.status === "ready"; });
     ready.forEach(function (p) { localStorage.setItem(p.storage_key, JSON.stringify(s)); });
     if (ready.length) { window.location.href = "/" + ready[0].url; return; }
@@ -114,14 +137,14 @@
 
   // ---------------------------------------------------------------- 2. ข้อมูลสมาชิก
   function stepForm() {
-    showErr("");
-    view.innerHTML = '<form id="f" novalidate><div class="ok-line">ยืนยันเบอร์ ' + esc(otp.phone_masked) + ' แล้ว</div><div class="sec-h">2. ข้อมูลสมาชิก</div>' +
+    showErr(""); step(2); $("title").textContent = title; $("sub").textContent = "กรอกข้อมูลสมาชิก แล้วรับเลขสมาชิกทันที";
+    view.innerHTML = '<form id="f" novalidate><div class="ok-line">ยืนยันเบอร์ ' + esc(otp.phone_masked) + ' แล้ว</div><div class="sec-h">ข้อมูลสมาชิก</div>' +
       '<fieldset class="field"><legend class="sr-only">รูปแบบสมาชิก</legend><div class="su-two">' +
       '<label class="su-opt"><input type="radio" name="mt" value="individual"' + (lockOrg ? " disabled" : " checked") + '><span>บุคคลธรรมดา<small>เกษตรกร ร้านค้า ผู้ให้บริการ</small></span></label>' +
       '<label class="su-opt"><input type="radio" name="mt" value="organization"' + (lockOrg ? " checked" : "") + '><span>นิติบุคคล<small>บริษัท สหกรณ์ วิสาหกิจ รถไฟ สายการเดินเรือ สายการบิน ชิปปิ้ง</small></span></label></div></fieldset>' +
-      '<div class="field"><label for="name" id="nameL">ชื่อ-นามสกุล</label><input id="name" maxlength="200" autocomplete="name"></div>' +
+      '<div class="field"><label for="name" id="nameL">ชื่อ-นามสกุล</label><input id="name" maxlength="200" autocomplete="name" value="' + esc(via && via.kind === "google" ? via.name : "") + '"></div>' +
       '<div class="field" id="contactF" hidden><label for="contact">ชื่อผู้ติดต่อ</label><input id="contact" maxlength="120"></div>' +
-      '<div class="field"><label for="email">อีเมล (ไม่บังคับ)</label><input id="email" type="email" maxlength="254" autocomplete="email"></div>' +
+      '<div class="field"><label for="email">อีเมล (ไม่บังคับ)</label><input id="email" type="email" maxlength="254" autocomplete="email" value="' + esc(via ? via.email : "") + '"></div>' +
       '<div class="su-two"><div class="field"><label for="prov">จังหวัดหลัก</label><select id="prov"><option value="">เลือกจังหวัด</option>' + PROVS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === region ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="dist">อำเภอ</label><select id="dist"></select></div></div>' +
       '<div class="field" id="mkF" hidden><label for="mk">ตลาดที่ค้าขายประจำ (ไม่บังคับ)</label><select id="mk"></select><div class="hint">ช่วยให้เลือก CEO จังหวัดที่ดูแลท่านได้ถูกต้อง</div></div>' +
@@ -170,7 +193,7 @@
     $("biz").addEventListener("change", drawInterests); $("prov").addEventListener("change", drawRegion); $("ref").addEventListener("change", checkRef);
     $("f").addEventListener("submit", async function (e) {
       e.preventDefault(); showErr(""); var c = {}; view.querySelectorAll("[data-consent]").forEach(function (x) { c[x.dataset.consent] = x.checked; });
-      var body = { signup_token: otp.signup_token, member_type: type(), name: $("name").value.trim(), contact_name: $("contact").value.trim(), email: $("email").value.trim(), region_code: $("prov").value, district_code: $("dist").value, market: $("mk").value,
+      var body = { signup_token: otp.signup_token, link_token: via ? via.link_token : undefined, member_type: type(), name: $("name").value.trim(), contact_name: $("contact").value.trim(), email: $("email").value.trim(), region_code: $("prov").value, district_code: $("dist").value, market: $("mk").value,
         businesses: chosen("data-biz"), business_note: $("note").value.trim(), interests: chosen("data-int"), referral_code: $("ref").value.trim(), page_province: slug ? opt.slugs[slug] : undefined, consents: c, assisted: assist || undefined };
       $("go").disabled = true;
       home = body.member_type === "individual" && body.businesses.indexOf("M04") >= 0;
@@ -185,23 +208,28 @@
     var advisor = null; try { advisor = sessionStorage.getItem("agrolink_advisor"); } catch (e) { advisor = null; } // มาจากคำเชิญที่ปรึกษา (advisor.html)
     var office = opt.offices[r.region_code];
     if (r.session) localStorage.setItem("agrolink_member_session", JSON.stringify(r.session));
-    $("sub").hidden = true;
-    view.innerHTML = '<div class="ok-line" role="status" style="text-align:center;">สมัครสมาชิกสำเร็จ</div><div style="text-align:center;">เลขสมาชิกของ <b>' + esc(r.name) + '</b></div><div class="su-code" id="code">' + esc(r.member_code) + "</div>" +
-      '<p class="tip">' + (office ? "ดูแลโดย " + esc(office) : "ดูแลโดยสำนักงานใหญ่ AgroLink") + " · เข้าสู่ระบบครั้งต่อไปด้วยเบอร์ " + esc(otp.phone_masked) + "</p>" +
+    $("sub").hidden = true; $("foot").hidden = true; step(2); $("title").textContent = "สมัครสมาชิกสำเร็จ";
+    view.innerHTML = '<div role="status" style="text-align:center; margin-top:20px;">เลขสมาชิกของ <b>' + esc(r.name) + '</b></div><div class="su-code" id="code">' + esc(r.member_code) + "</div>" +
+      '<p class="tip">' + (office ? "ดูแลโดย " + esc(office) : "ดูแลโดยสำนักงานใหญ่ AgroLink") + " · เข้าสู่ระบบครั้งต่อไปด้วยเบอร์ " + esc(otp.phone_masked) + (r.linked ? " หรือ " + VIA[r.linked] : "") + "</p>" +
+      (via && !r.linked ? '<p class="tip">ยังไม่ได้ผูก ' + VIA[via.kind] + ' เพราะใช้เวลานานเกินไป ผูกได้ที่<a href="/account-security.html">จัดการช่องทางเข้าสู่ระบบ</a></p>' : "") +
       (assist ? '<p class="tip">ให้สมาชิกจดเลขนี้ไว้ แล้วเข้าสู่ระบบด้วยเบอร์ของตนเพื่อเปิดบริการ</p><button type="button" class="btn btn-primary full" id="again">สมัครคนต่อไป</button>'
         : (advisor ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/advisor.html">ไปตอบรับคำเชิญที่ปรึกษาต่อ</a>' : "") + (training ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/training.html">ไปลงทะเบียนอบรมต่อ</a>' : "") + (opt.household && home ? '<a class="btn btn-primary full" style="margin-bottom:8px;" href="/consumer.html?as=member">เริ่มซื้ออาหาร</a>' : "") + '<a class="btn ' + (training || advisor || (opt.household && home) ? "btn-ghost" : "btn-primary") + ' full" href="/member.html?k=agrolink_member_session#open">เปิดบริการที่เลือกไว้</a><p style="font-size:13px; color:#5b6b63; text-align:center;">ใช้เลขบัตรประชาชนหรือเลขประจำตัวผู้เสียภาษี ทำภายหลังก็ได้</p>');
-    view.scrollIntoView(); if ($("again")) $("again").addEventListener("click", function () { otp = null; lockOrg = false; $("sub").hidden = false; stepPhone(); });
+    view.scrollIntoView(); if ($("again")) $("again").addEventListener("click", function () { otp = null; lockOrg = false; $("sub").hidden = false; $("title").textContent = title; stepPhone(); });
   }
 
   // ---------------------------------------------------------------- เริ่ม
   (async function () {
     try { opt = await X.api("GET", "/membership/signup-options"); } catch (e) { opt = { open: false, offices: {}, slugs: {} }; }
-    region = (slug && opt.slugs[slug]) || ""; if (region) { $("title").textContent = "สมัครสมาชิก AgroLink " + provName(region); document.title = "AgroLink — สมัครสมาชิกจังหวัด" + provName(region); }
-    if (assist) { $("title").textContent = "ช่วยสมัครสมาชิก"; $("sub").textContent = "สำหรับเจ้าหน้าที่ CEO จังหวัด ทำต่อหน้าสมาชิกเท่านั้น"; }
+    region = (slug && opt.slugs[slug]) || ""; if (region) { $("title").textContent = title = "สมัครสมาชิกฟรี จังหวัด" + provName(region); document.title = "AgroLink — สมัครสมาชิกจังหวัด" + provName(region); }
+    if (assist) { $("title").textContent = title = "ช่วยสมัครสมาชิก"; $("sub").textContent = "สำหรับเจ้าหน้าที่ CEO จังหวัด ทำต่อหน้าสมาชิกเท่านั้น"; step(2); }
     if (!opt.open) { if (assist) { view.innerHTML = '<p class="tip">ยังไม่เปิดสมัครด้วย OTP</p>'; return; } classic(); return; }
     if (assist && !agentToken) { view.innerHTML = '<p class="tip">เข้าสู่ระบบพอร์ทัล CEO จังหวัดในเบราว์เซอร์นี้ก่อน แล้วเปิดปุ่ม "ช่วยสมัครสมาชิก" อีกครั้ง</p>'; return; }
+    if (!assist) methods = await X.methods().catch(function () { return {}; });
+    // กลับจาก LINE อาจเป็นแท็บใหม่ จึงเก็บรหัสผู้แนะนำไว้ในที่อยู่หน้าด้วย
+    if (ref && !assist && !q.get("ref")) { var here = new URL(window.location.href); here.searchParams.set("ref", ref); history.replaceState(null, "", here.toString()); }
     stepPhone();
-    if (!assist) view.insertAdjacentHTML("afterend", '<p style="font-size:13px; text-align:center; margin:16px 0 0;"><a href="/register-provider.html?classic=1">กองทุนหมู่บ้าน สหกรณ์ออมทรัพย์ หรือผู้ตรวจคุณภาพ ใช้แบบฟอร์มหน่วยงาน</a></p>');
+    if (!assist) await X.handleReturn(fromSocial, showErr);
+    if (!assist) view.insertAdjacentHTML("afterend", '<p id="orgForm"' + (via || otp ? " hidden" : "") + ' style="font-size:13px; text-align:center; margin:16px 0 0;"><a href="/register-provider.html?classic=1">กองทุนหมู่บ้าน สหกรณ์ออมทรัพย์ หรือผู้ตรวจคุณภาพ ใช้แบบฟอร์มหน่วยงาน</a></p>');
   }());
 })();
 </script>

@@ -1,0 +1,58 @@
+/* หน้าสมัครสมาชิกและเข้าสู่ระบบ (signup.html, login.html): ภาพซ้าย ฟอร์มขวา · มือถือ: ภาพด้านบนเฉพาะขั้นแรก
+   ใช้ร่วมกับ css/style.css · องค์ประกอบ .al-* มาจาก js/agrolink-auth.js */
+body.au { margin: 0; min-height: 100vh; background: #fff; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+.au-art { position: sticky; top: 0; height: 100vh; min-height: 520px; overflow: hidden; background: #dcebd6; }
+.au-say { padding: 52px 52px 0; max-width: 620px; }
+.au-say b { display: block; font-size: clamp(26px, 2.7vw, 36px); line-height: 1.4; color: var(--green-900); text-wrap: balance; }
+.au-say span { display: block; margin-top: 10px; font-size: 17px; color: #3c5541; }
+.au-art img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; display: block; }
+.au-pane { display: flex; justify-content: center; padding: 36px 24px 48px; min-width: 0; }
+.au-box { width: 100%; max-width: 440px; margin: auto 0; }
+.au-logo { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 24px; color: var(--green-900); text-decoration: none; }
+.au-box h1 { font-size: 25px; line-height: 1.35; margin: 20px 0 4px; color: #1f2a22; }
+.au-box .login-sub { font-size: 15.5px; margin: 0 0 20px; }
+.au-foot { text-align: center; margin: 20px 0 0; font-size: 15.5px; }
+.au-foot a, .au-legal a { color: var(--green-700); font-weight: 600; }
+.au-legal { font-size: 13px; color: #5b6b63; text-align: center; margin: 14px 0 0; }
+.au-legal a { font-weight: 500; }
+.au-who { display: flex; align-items: center; gap: 12px; border: 1px solid #cfd8d3; border-radius: 10px; padding: 11px 14px; margin: 0 0 16px; }
+.au-who div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.au-who small { display: block; color: #5b6b63; font-size: 13px; }
+.au-who button { border: 0; background: none; color: var(--green-700); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px 0; }
+
+/* ช่องเบอร์และปุ่มขนาดใหญ่ */
+body.au .al-big .al-row { flex-wrap: wrap; }
+body.au .al-big .al-cc { display: grid; place-items: center; padding: 0 14px; border: 1px solid #b9c7be; border-radius: 10px; font-size: 17px; color: #33433a; }
+body.au .al-big input.al-in { flex: 1; width: auto; height: 56px; padding: 0 14px; font-size: 18px; border-color: #b9c7be; }
+body.au .al-big input.al-code { flex: 1 0 100%; font-size: 24px; }
+body.au .al-big .al-btn { min-height: 48px; border-radius: 10px; font-size: 15px; }
+body.au .al-big .al-send, body.au .al-big .al-verify { flex: 1 0 100%; min-height: 56px; margin-top: 4px; font-size: 17px; font-weight: 700; background: var(--green-700); }
+body.au .al-big .al-send:hover, body.au .al-big .al-verify:hover { background: var(--green-900); }
+body.au .al-big .al-resend, body.au .al-big .al-change { flex: 1; }
+body.au .al-in:focus-visible, body.au .al-btn:focus-visible { outline: 3px solid #a5d0a8; outline-offset: 1px; }
+body.au .al-or { margin: 20px 0 12px; font-size: 14px; color: #5b6b63; }
+body.au .al-line, body.au .al-google { position: relative; min-height: 56px; margin: 0 0 10px; background: #fff; color: #1f2a22; border: 1px solid #b9c7be; font-size: 16.5px; }
+body.au .al-line:hover, body.au .al-google:hover { background: #f6f9f6; }
+body.au .al-line b, body.au .al-google b { position: absolute; left: 16px; background: none; padding: 0; }
+body.au .al-line b { color: #058a3c; font-size: 14px; }
+
+body.au .al-more { margin-top: 14px; text-align: center; font-size: 14.5px; color: #3c5541; }
+body.au .al-more summary { cursor: pointer; padding: 6px 0; }
+
+/* หน้าเลือกพอร์ทัล: ใช้เต็มความกว้าง */
+body.au.au-wide { display: block; background: #f3f7f1; }
+body.au.au-wide .au-art { display: none; }
+body.au.au-wide .au-box { max-width: 960px; margin: 0; }
+body.au.au-wide #loginForm, body.au.au-wide .al-auth { max-width: 440px; }
+body.au.au-wide .au-foot, body.au.au-wide .manual-link { text-align: left; }
+body.au.au-wide .manual-link a { margin: 0 16px 0 0; }
+
+@media (max-width: 860px) {
+  body.au { display: block; }
+  .au-art { position: relative; height: 178px; min-height: 0; }
+  .au-say { display: none; }
+  body.au-step .au-art { display: none; }
+  .au-pane { padding: 20px 20px 36px; }
+  .au-box { max-width: 520px; margin: 0 auto; }
+  .au-box h1 { margin-top: 14px; }
+}

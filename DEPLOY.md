@@ -267,6 +267,31 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2026-12-30 (170): หน้าสมัครสมาชิกและเข้าสู่ระบบแบบใหม่ สมัครด้วยเบอร์มือถือ LINE หรือ Google**
+
+ลำดับ: **1) รัน SQL → 2) push → 3) ตั้งค่า LINE/Google ใน Render เมื่อพร้อม**
+```
+grant_auth_google_sg1.sql
+```
+- บรรทัดสุดท้ายขึ้น "พร้อมใช้: สมัครและเข้าสู่ระบบด้วย Google" · รันซ้ำได้ · ไม่แก้บัญชีหรือช่องทางเดิม · push ก่อนรัน = ใช้ได้ทุกอย่างยกเว้นปุ่ม Google
+- **ปุ่มขึ้นตามที่ตั้งค่าไว้ใน Render** ไม่ตั้ง = ไม่มีปุ่มนั้น
+  - เบอร์มือถือ: `SMS_PROVIDER` + `THAIBULKSMS_*` (ถ้ายังไม่ตั้ง หน้าสมัครพาไปแบบฟอร์มเดิม และสมัครด้วย LINE/Google ไม่ได้ เพราะต้องยืนยันเบอร์)
+  - LINE: `LINE_LOGIN_CHANNEL_ID` + `LINE_LOGIN_CHANNEL_SECRET` · Callback URL = `https://agrolink-backend-vhv6.onrender.com/auth/line/callback`
+  - Google: `MEMBER_GOOGLE_CLIENT_ID` + `MEMBER_GOOGLE_CLIENT_SECRET` · **ห้ามใช้ชุดเดียวกับ WorkOS** (`GOOGLE_CLIENT_ID` เป็นแบบ Internal เข้าได้เฉพาะพนักงาน)
+    1. Google Cloud Console → สร้าง project ใหม่ → OAuth consent screen → User type **External** → ชื่อแอป AgroLink → Scopes: `openid` `email` `profile` เท่านั้น → กด **Publish app**
+    2. Credentials → OAuth client ID → Web application → Authorized redirect URI = `https://agrolink-backend-vhv6.onrender.com/auth/google/callback`
+    3. นำ Client ID และ Client secret ใส่ใน Render → agrolink-backend → Environment (ใส่ที่ Render เท่านั้น)
+- **ขั้นตอนสมัคร:** เบอร์มือถือ → รหัส SMS 6 หลัก → ชื่อ จังหวัด ประเภทธุรกิจ และความยินยอม → เลขสมาชิก · เริ่มด้วย LINE/Google ต้องยืนยันเบอร์ครั้งเดียว ครั้งต่อไปเข้าได้โดยไม่ใช้ SMS
+  - Google เติมชื่อและอีเมลให้ แก้ได้ · LINE ไม่เติมชื่อ เพราะมักเป็นชื่อเล่น
+  - เบอร์หรือ LINE/Google ที่มีบัญชีแล้ว = พาเข้าบัญชีเดิม ไม่ออกเลขใหม่ ผูก LINE/Google กับบัญชีเดิมได้ในหน้านั้น
+- เก็บเลขประจำบัญชี Google และอีเมลแบบปิดบางส่วน ไม่เก็บรหัสผ่านหรือ token ของ Google · ผลจาก LINE/Google ใช้ได้เฉพาะเบราว์เซอร์ที่กดเริ่ม
+- ปุ่ม Google ขึ้นในหน้าเข้าสู่ระบบของทุกพอร์ทัล และผูก/ยกเลิกได้ที่ `account-security.html` (หน้านี้ใช้ได้กับสมาชิกที่ยังไม่เปิดบริการด้วยแล้ว เดิมไม่แสดง)
+- หน้า `login.html`: ปุ่มสมัคร 3 ปุ่มเดิมรวมเป็นลิงก์ "สมัครสมาชิกฟรี" ลิงก์เดียว แล้วเลือกประเภทในหน้าสมัคร · ลิงก์เดิมทั้งหมด (`register.html` `register-provider.html` `/register` หน้าจังหวัด) ใช้ได้เหมือนเดิม
+- ก่อนเปิดปุ่ม Google ให้เพิ่มในนโยบายความเป็นส่วนตัวว่ารับชื่อและอีเมลจาก Google (และชื่อโปรไฟล์จาก LINE) เพื่อสมัครสมาชิก
+- ชุดทดสอบ `backend/test/socialSignup.db.test.js`
+
+---
+
 **เพิ่มเมื่อ 2026-12-30 (169): พอร์ทัลโรงเชือด ขายด่วนให้แผงเห็น และขายหน้าโรงงาน**
 
 ลำดับ: **1) รัน SQL → 2) push** (ไม่มีตัวแปร Render ใหม่)

@@ -103,7 +103,7 @@ async function byCode(c, code, use) {
 }
 /** บัญชีอื่นที่ผูกเบอร์/LINE เดียวกันและยืนยันแล้ว — ใช้ได้เมื่อครั้งนี้เข้าสู่ระบบด้วยช่องทางนั้น (amr) */
 async function sameChannel(c, s, amr) {
-  const kinds = [...((amr || []).includes('otp') ? ['phone'] : []), ...((amr || []).includes('line') ? ['line'] : [])];
+  const kinds = [...((amr || []).includes('otp') ? ['phone'] : []), ...((amr || []).includes('line') ? ['line'] : []), ...((amr || []).includes('google') ? ['google'] : [])];
   if (!kinds.length) return [];
   return (await c.query(
     `SELECT DISTINCT b.subject_type AS type, b.subject_id AS id FROM authn.login_identity a

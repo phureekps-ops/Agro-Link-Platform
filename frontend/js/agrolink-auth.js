@@ -1,5 +1,5 @@
 /**
- * AgroLink — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login (backend/src/routes/authn.js)
+ * AgroLink — เข้าสู่ระบบจริง: OTP ทางมือถือ + LINE Login + Google (backend/src/routes/authn.js)
  *
  * ใส่ไฟล์นี้ในหน้าเข้าสู่ระบบของพอร์ทัล (หน้าที่มี form#loginForm + #claimInput) ก่อนสคริปต์ login เดิม:
  *   <script src="../js/agrolink-auth.js" data-session-key="agrolink_coop_session"
@@ -8,6 +8,7 @@
  *   data-session-key   localStorage key ที่ api.js ของพอร์ทัลนั้นใช้เก็บ session (รูปแบบเดียวกับ /auth/login เดิม)
  *   data-subject-types บัญชีประเภทไหนเข้าพอร์ทัลนี้ได้ (ไม่ใส่ = ทุกประเภท) — ใช้เลือกบัญชีให้อัตโนมัติ
  *   data-next          หน้าที่ไปหลังเข้าสำเร็จ (ถ้าหน้ามีฟังก์ชัน nextPage() จะใช้ฟังก์ชันนั้นแทน)
+ *   data-layout="page"  ช่องเบอร์และปุ่มขนาดใหญ่ของ login.html / signup.html (css/auth-page.css)
  *   หน้า login.html กำหนด window.AgroLinkAuthAdopt(session) เพื่อรับ session ไปจัดการเอง
  *
  * เมื่อ backend ยังไม่เปิดช่องทางใด (ยังไม่ตั้ง SMS_PROVIDER / LINE_LOGIN_*) สคริปต์นี้ไม่ทำอะไรเลย หน้าเดิมทำงานตามปกติ
@@ -24,6 +25,7 @@
     types: ds.subjectTypes || '',
     next: ds.next || 'dashboard.html',
     manage: ds.mode === 'manage',
+    page: ds.layout === 'page',
   };
   var API_BASE = (['localhost', '127.0.0.1'].indexOf(window.location.hostname) >= 0)
     ? 'http://localhost:4000'
@@ -44,10 +46,16 @@
     sms_send_failed: 'ส่ง SMS ไม่สำเร็จ กรุณาลองใหม่ หรือเข้าสู่ระบบด้วย LINE',
     account_not_found: 'ไม่พบบัญชีที่ผูกกับเบอร์นี้ — ถ้ามีรหัสยืนยันตัวตนเดิม (oidc|…) ให้กดลิงก์ด้านล่างแล้วกรอกรหัสนั้นเพื่อผูกเบอร์ครั้งแรก',
     no_account_for_portal: 'เบอร์/LINE นี้ไม่มีบัญชีสำหรับพอร์ทัลนี้ — ลองเข้าที่หน้า "เข้าสู่ระบบ" รวมของ AgroLink',
-    line_not_linked: 'LINE นี้ยังไม่ได้ผูกกับบัญชีใด — เข้าด้วยเบอร์มือถือหรือรหัสเดิมก่อน แล้วผูก LINE ในหน้า "จัดการช่องทางเข้าสู่ระบบ"',
+    line_not_linked: 'LINE นี้ยังไม่ได้ผูกกับบัญชีใด ถ้ายังไม่มีบัญชีให้กดสมัครสมาชิก ถ้ามีแล้วเข้าด้วยเบอร์มือถือหรือรหัสเดิมก่อน แล้วผูก LINE ในหน้า "จัดการช่องทางเข้าสู่ระบบ"',
     line_cancelled: 'ยกเลิกการเข้าสู่ระบบด้วย LINE',
     line_failed: 'เชื่อมต่อ LINE ไม่สำเร็จ กรุณาลองใหม่',
     line_not_enabled: 'ยังไม่เปิดการเข้าสู่ระบบด้วย LINE',
+    google_not_linked: 'Google นี้ยังไม่ได้ผูกกับบัญชีใด ถ้ายังไม่มีบัญชีให้กดสมัครสมาชิก ถ้ามีแล้วเข้าด้วยเบอร์มือถือก่อน แล้วผูก Google ในหน้า "จัดการช่องทางเข้าสู่ระบบ"',
+    google_cancelled: 'ยกเลิกการเชื่อมต่อกับ Google',
+    google_failed: 'เชื่อมต่อ Google ไม่สำเร็จ กรุณาลองใหม่',
+    google_not_enabled: 'ยังไม่เปิดการเข้าสู่ระบบด้วย Google',
+    exchange_other_browser: 'กรุณาเริ่มใหม่จากหน้านี้ในเบราว์เซอร์เดียวกัน',
+    link_expired: 'หมดเวลาผูกบัญชี ผูกใหม่ได้ในหน้า "จัดการช่องทางเข้าสู่ระบบ"',
     return_to_not_allowed: 'หน้านี้ยังไม่ได้รับอนุญาตให้เข้าสู่ระบบด้วย LINE (ผู้ดูแลต้องเพิ่มโดเมนใน CORS_ALLOWED_ORIGINS)',
     exchange_invalid: 'ลิงก์เข้าสู่ระบบหมดอายุหรือถูกใช้แล้ว กรุณาลองใหม่',
     legacy_claim_retired: 'รหัสนี้ใช้ผูกบัญชีไปแล้ว ใช้ไม่ได้อีก — เข้าด้วยเบอร์มือถือหรือ LINE ที่ผูกไว้ ถ้าทำเครื่องหายให้ติดต่อผู้ดูแล AgroLink เพื่อขอรหัสกู้บัญชี',
@@ -96,6 +104,8 @@
     '.al-auth .al-btn.al-ghost{background:#eef4f0;color:#1f5f3f}',
     '.al-auth .al-line{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#06C755;color:#fff;margin-top:10px}',
     '.al-auth .al-line b{font-size:13px;background:#fff;color:#06C755;border-radius:5px;padding:1px 5px}',
+    '.al-auth .al-google{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#1f2a22;border:1px solid #cfd8d3;margin-top:10px}',
+    '.al-auth .al-google b{color:#3b78e7;font-size:19px;line-height:1}',
     '.al-auth .al-note{font-size:13px;color:#5b6b63;margin:8px 0 0}',
     '.al-auth .al-ok{font-size:14px;color:#1f5f3f;background:#e9f6ee;border-radius:10px;padding:9px 12px;margin:8px 0}',
     '.al-auth .al-err{font-size:14px;color:#9b1c1c;background:#fdecec;border-radius:10px;padding:9px 12px;margin:8px 0;display:none}',
@@ -124,16 +134,17 @@
   // องค์ประกอบที่ใช้ซ้ำ: ขอ OTP/ยืนยัน · ปุ่ม LINE · เลือกบัญชี
   // ---------------------------------------------------------------------------
   /**
-   * opts: { purpose: 'login'|'bind'|'signup', assisted? (พันธมิตรช่วยสมัคร), bindToken?, accessToken?, types?, onResult(data), onError(text) }
+   * opts: { purpose: 'login'|'bind'|'signup', sendLabel?, assisted? (พันธมิตรช่วยสมัคร), bindToken?, accessToken?, types?, onResult(data), onError(text) }
    */
   function phoneFlow(box, opts) {
     var node = el(
-      '<div>' +
-      '<div class="al-step1"><label class="al-note" style="margin:0 0 4px;display:block">เบอร์มือถือ</label>' +
-      '<div class="al-row"><input class="al-in al-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="เช่น 081-234-5678" maxlength="20">' +
-      '<button type="button" class="al-btn al-send">ขอรหัส OTP</button></div></div>' +
+      '<div' + (cfg.page ? ' class="al-big"' : '') + '>' +
+      '<div class="al-step1">' + (cfg.page ? '' : '<label class="al-note" style="margin:0 0 4px;display:block">เบอร์มือถือ</label>') +
+      '<div class="al-row">' + (cfg.page ? '<span class="al-cc" aria-hidden="true">+66</span>' : '') +
+      '<input class="al-in al-phone" type="tel" inputmode="tel" autocomplete="tel" aria-label="เบอร์มือถือ" placeholder="' + (cfg.page ? 'เบอร์มือถือ' : 'เช่น 081-234-5678') + '" maxlength="20">' +
+      '<button type="button" class="al-btn al-send">' + esc(opts.sendLabel || 'ขอรหัส OTP') + '</button></div></div>' +
       '<div class="al-step2" style="display:none"><div class="al-ok al-sent"></div>' +
-      '<div class="al-row"><input class="al-in al-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">' +
+      '<div class="al-row"><input class="al-in al-code" type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="รหัส 6 หลัก" maxlength="6" placeholder="••••••">' +
       '<button type="button" class="al-btn al-verify">ยืนยัน</button></div>' +
       '<div class="al-row" style="margin-top:8px"><button type="button" class="al-btn al-ghost al-resend" disabled>ส่งรหัสอีกครั้ง</button>' +
       '<button type="button" class="al-btn al-ghost al-change">เปลี่ยนเบอร์</button></div></div>' +
@@ -152,6 +163,7 @@
     async function send() {
       var phone = q('.al-phone').value.trim();
       if (!phone) { opts.onError(MSG.invalid_phone); return; }
+      if (/^[689]\d{8}$/.test(phone.replace(/[\s-]/g, ''))) phone = '0' + phone; // พิมพ์ต่อจาก +66 โดยไม่ใส่ 0
       q('.al-send').disabled = true; q('.al-resend').disabled = true;
       try {
         var r = await api('POST', '/auth/otp/request', { phone: phone, purpose: opts.purpose, bind_token: opts.bindToken || undefined, assisted: opts.assisted || undefined }, opts.accessToken);
@@ -195,30 +207,46 @@
     return node;
   }
 
-  async function lineStart(opts) {
-    var r = await api('POST', '/auth/line/start', {
-      mode: opts.mode, return_to: window.location.href.split('#')[0], subject_types: opts.types || undefined, bind_token: opts.bindToken || undefined,
+  // ค่าสุ่มของเบราว์เซอร์นี้ ส่งตอนเริ่มและตอนแลกผล — ลิงก์ที่คนอื่นเริ่มไว้จึงใช้ผูกบัญชีที่นี่ไม่ได้ (localStorage เพราะแอป LINE อาจพากลับมาแท็บใหม่)
+  var FLOW_KEY = 'agrolink_auth_flow';
+  function newFlow() {
+    var a = new Uint8Array(24); window.crypto.getRandomValues(a);
+    var v = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem(FLOW_KEY, v); } catch (e) { /* แลกผลไม่ได้ ระบบแจ้งให้เริ่มใหม่ */ }
+    return v;
+  }
+  function takeFlow() {
+    try { var v = localStorage.getItem(FLOW_KEY); localStorage.removeItem(FLOW_KEY); return v || undefined; } catch (e) { return undefined; }
+  }
+  async function socialStart(kind, opts) {
+    var r = await api('POST', '/auth/' + kind + '/start', {
+      flow: newFlow(), mode: opts.mode, return_to: window.location.href.split('#')[0], subject_types: opts.types || undefined, bind_token: opts.bindToken || undefined,
     }, opts.accessToken);
     window.location.href = r.url;
   }
-  function lineButton(box, opts, label) {
-    var b = el('<button type="button" class="al-btn al-line"><b>LINE</b><span>' + esc(label || 'เข้าสู่ระบบด้วย LINE') + '</span></button>');
+  function socialButton(kind, box, opts, label) {
+    var name = kind === 'google' ? 'Google' : 'LINE';
+    var b = el('<button type="button" class="al-btn al-' + kind + '"><b aria-hidden="true">' + (kind === 'google' ? 'G' : 'LINE') + '</b><span>' + esc(label || 'เข้าสู่ระบบด้วย ' + name) + '</span></button>');
     b.addEventListener('click', async function () {
       b.disabled = true;
-      try { await lineStart(opts); } catch (e) { b.disabled = false; opts.onError(msg(e.body)); }
+      try { await socialStart(kind, opts); } catch (e) { b.disabled = false; opts.onError(msg(e.body)); }
     });
     box.appendChild(b);
     return b;
   }
 
-  /** ผลกลับจาก LINE (#al_code / #al_error) — เรียกครั้งเดียวตอนโหลดหน้า */
+  function lineButton(box, opts, label) { return socialButton('line', box, opts, label); }
+  function googleButton(box, opts, label) { return socialButton('google', box, opts, label); }
+
+  /** ผลกลับจาก LINE/Google (#al_code / #al_error) — เรียกครั้งเดียวตอนโหลดหน้า */
   async function handleReturn(onResult, onError) {
     var h = new URLSearchParams(window.location.hash.slice(1));
     var code = h.get('al_code'); var err = h.get('al_error');
     if (!code && !err) return false;
     history.replaceState(null, '', window.location.href.split('#')[0]);
+    var flow = takeFlow();
     if (err) { onError(msg({ error: err })); return true; }
-    try { onResult(await api('POST', '/auth/exchange', { code: code })); } catch (e) { onError(msg(e.body)); }
+    try { onResult(await api('POST', '/auth/exchange', { code: code, flow: flow })); } catch (e) { onError(msg(e.body)); }
     return true;
   }
 
@@ -250,7 +278,7 @@
       'หลังผูกแล้วให้เข้าด้วยเบอร์/LINE เท่านั้น · ช่องนี้ใช้กรอก<b>รหัสกู้บัญชี (RC-…)</b> ที่ได้จากผู้ดูแลได้ด้วย</div>');
     form.insertBefore(legacyHint, form.firstChild);
     var toggle = el('<a class="al-link">มีรหัสยืนยันตัวตนเดิม (oidc|…) หรือรหัสกู้บัญชี (RC-…)?</a>');
-    var manageLink = el('<span><a class="al-link" href="' + ROOT + 'account-security.html">จัดการช่องทางเข้าสู่ระบบ / ผูก LINE</a>' +
+    var manageLink = el('<span><a class="al-link" href="' + ROOT + 'account-security.html">จัดการช่องทางเข้าสู่ระบบ</a>' +
       '<a class="al-link" href="' + ROOT + 'account-province.html">จังหวัดของบัญชี / ขอเปลี่ยนจังหวัด</a>' +
       '<a class="al-link" href="' + ROOT + 'member.html">เลขสมาชิกและการเชื่อมบัญชี</a></span>');
     if (methods.binding_required) {
@@ -262,13 +290,16 @@
 
     function showMain() {
       box.innerHTML = '';
-      box.appendChild(el('<div class="al-title">เข้าสู่ระบบ</div>'));
+      if (!cfg.page) box.appendChild(el('<div class="al-title">เข้าสู่ระบบ</div>'));
       box.appendChild(errBox);
-      if (methods.phone_otp) phoneFlow(box, { purpose: 'login', types: cfg.types, onResult: onLogin, onError: showErr });
-      if (methods.phone_otp && methods.line) box.appendChild(el('<div class="al-or">หรือ</div>'));
+      if (methods.phone_otp) phoneFlow(box, { purpose: 'login', types: cfg.types, sendLabel: cfg.page ? 'รับรหัสทาง SMS' : '', onResult: onLogin, onError: showErr });
+      if (methods.phone_otp && (methods.line || methods.google)) box.appendChild(el('<div class="al-or">หรือ</div>'));
       if (methods.line) lineButton(box, { mode: 'login', types: cfg.types, onError: showErr });
-      box.appendChild(toggle);
-      box.appendChild(manageLink);
+      if (methods.google) googleButton(box, { mode: 'login', types: cfg.types, onError: showErr });
+      var more = cfg.page ? el('<details class="al-more"><summary>เข้าไม่ได้ หรือจัดการบัญชี</summary></details>') : box;
+      more.appendChild(toggle);
+      more.appendChild(manageLink);
+      if (more !== box) box.appendChild(more);
     }
 
     function showBind(bindToken, name, isRecovery) {
@@ -280,8 +311,9 @@
         : 'ครั้งแรกเท่านั้น: ผูกเบอร์มือถือหรือ LINE กับบัญชีนี้ ครั้งต่อไปเข้าด้วยช่องทางนี้ได้เลย และรหัสเดิมจะใช้ไม่ได้อีก (ภายใน 30 นาที)') + '</p>'));
       box.appendChild(errBox);
       if (methods.phone_otp) phoneFlow(box, { purpose: 'bind', bindToken: bindToken, onResult: onLogin, onError: showErr });
-      if (methods.phone_otp && methods.line) box.appendChild(el('<div class="al-or">หรือ</div>'));
+      if (methods.phone_otp && (methods.line || methods.google)) box.appendChild(el('<div class="al-or">หรือ</div>'));
       if (methods.line) lineButton(box, { mode: 'bind', bindToken: bindToken, onError: showErr }, 'ผูกกับ LINE');
+      if (methods.google) googleButton(box, { mode: 'bind', bindToken: bindToken, onError: showErr }, 'ผูกกับ Google');
       var back = el('<a class="al-link">ยกเลิก</a>');
       back.addEventListener('click', function () { showErr(''); showMain(); });
       box.appendChild(back);
@@ -368,7 +400,7 @@
 
   window.AgroLinkAuth = {
     api: api, apiBase: API_BASE, msg: msg, esc: esc, el: el, injectStyle: injectStyle,
-    phoneFlow: phoneFlow, lineButton: lineButton, lineStart: lineStart, handleReturn: handleReturn,
+    phoneFlow: phoneFlow, lineButton: lineButton, googleButton: googleButton, handleReturn: handleReturn,
     methods: function () { return api('GET', '/auth/methods'); },
   };
 

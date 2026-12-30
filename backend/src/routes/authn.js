@@ -5,12 +5,13 @@
  *   GET  /auth/methods                    ช่องทางที่เปิดใช้ (ตาม env ที่ตั้งไว้ใน Render)
  *   POST /auth/otp/request                ขอรหัส OTP ทาง SMS  { phone, purpose: login|bind|signup, bind_token? }
  *   POST /auth/otp/verify                 ยืนยันรหัส          { challenge_id, code, subject_types?, bind_token? }
- *   POST /auth/line/start                 เริ่ม LINE Login → { url }   { mode: login|bind, return_to, subject_types?, bind_token? }
- *   GET  /auth/line/callback              LINE ส่งกลับมา → redirect ไป return_to#al_code=… (ไม่ส่ง token ใน URL)
+ *   POST /auth/line/start · /auth/google/start   เริ่มเข้าด้วย LINE/Google → { url }   { mode: login|bind|signup, return_to, flow, subject_types?, bind_token? }
+ *   GET  /auth/line/callback · /auth/google/callback   ส่งกลับมา → redirect ไป return_to#al_code=… (ไม่ส่ง token ใน URL)
  *   POST /auth/exchange                   แลก al_code เป็นผลลัพธ์ (ใช้ได้ครั้งเดียว 2 นาที)
  *   POST /auth/select                     เลือกบัญชีเมื่อเบอร์/LINE เดียวผูกหลายบัญชี
  *   POST /auth/recovery                   ใช้รหัสกู้บัญชีจากผู้ดูแล → bind_token (ช่องทางเดิมถูกยกเลิกทั้งหมด)
  *   GET  /auth/identities                 ช่องทางที่ผูกไว้ของบัญชีนี้
+ *   POST /auth/identities/link            { link_token } ผูก LINE/Google ที่ใช้เริ่มสมัครกับบัญชีเดิมที่เพิ่งเข้าด้วย OTP
  *   POST /auth/identities/:id/revoke      ยกเลิกช่องทาง (ต้องเหลืออย่างน้อย 1)
  *   (รหัสเดิม oidc|… → POST /auth/login ใน auth.js: เมื่อเปิดช่องทางจริงแล้ว ใช้ได้เพื่อผูกครั้งแรกเท่านั้น)
  *
@@ -32,6 +33,7 @@ const sms = require('../lib/sms');
 const adminAuth = require('../lib/adminAuth');
 const DUTY = require('../lib/adminDuty');
 const PV = require('../lib/provincial');
+const google = require('../lib/googleLogin');
 
 const router = express.Router();
 const { fail } = A;
@@ -129,9 +131,9 @@ async function findByPhone(c, phone) {
   );
   return rows;
 }
-async function findByLine(c, lineId) {
+async function findBySocial(c, kind, value) {
   return (await c.query(
-    `SELECT subject_type AS type, subject_id AS id FROM authn.login_identity WHERE kind = 'line' AND value = $1 AND revoked_at IS NULL`, [lineId],
+    `SELECT subject_type AS type, subject_id AS id FROM authn.login_identity WHERE kind = $1 AND value = $2 AND revoked_at IS NULL`, [kind, value],
   )).rows;
 }
 async function retireLegacy(c, s) {
@@ -141,11 +143,11 @@ async function retireLegacy(c, s) {
     [s.type, s.id],
   );
 }
-async function bindIdentity(c, s, kind, value) {
+async function bindIdentity(c, s, kind, value, label) {
   await c.query(
-    `INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, last_used_at) VALUES ($1, $2, $3, $4, now())
+    `INSERT INTO authn.login_identity (subject_type, subject_id, kind, value, label, last_used_at) VALUES ($1, $2, $3, $4, $5, now())
      ON CONFLICT (kind, value, subject_type, subject_id) WHERE revoked_at IS NULL DO UPDATE SET last_used_at = now()`,
-    [s.type, s.id, kind, value],
+    [s.type, s.id, kind, value, label || null],
   );
   await retireLegacy(c, s);
 }
@@ -201,10 +203,16 @@ async function sessionFor(c, s, amr) {
 // ---------------------------------------------------------------------------
 // ช่องทาง
 // ---------------------------------------------------------------------------
-router.get('/methods', (_req, res) => {
+/** ช่องทางที่เปิด + Google (ต้องตั้งค่าและรัน SQL แล้ว) · สมัครด้วย LINE/Google ต้องยืนยันเบอร์ด้วยเสมอ */
+async function methodsNow() {
+  const m = A.methods();
+  const g = google.configured() && (m.phone_otp || m.line) && await db((c) => google.ready(c)).catch(() => false);
+  return { ...m, google: Boolean(g), social_signup: m.phone_otp };
+}
+router.get('/methods', wrap(async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(A.methods());
-});
+  res.json(await methodsNow());
+}));
 
 // ---------------------------------------------------------------------------
 // OTP ทาง SMS
@@ -327,31 +335,73 @@ router.post('/select', wrap(async (req, res) => {
 // ---------------------------------------------------------------------------
 const lineAuthUrl = () => process.env.LINE_LOGIN_AUTH_URL || 'https://access.line.me/oauth2/v2.1/authorize';
 const lineApi = () => (process.env.LINE_LOGIN_API_BASE || 'https://api.line.me').replace(/\/+$/, '');
-function callbackUrl(req) {
-  if (process.env.AUTH_CALLBACK_BASE) return `${process.env.AUTH_CALLBACK_BASE.replace(/\/+$/, '')}/auth/line/callback`;
+function callbackUrl(req, kind = 'line') {
+  if (process.env.AUTH_CALLBACK_BASE) return `${process.env.AUTH_CALLBACK_BASE.replace(/\/+$/, '')}/auth/${kind}/callback`;
   const proto = String(req.get('x-forwarded-proto') || req.protocol).split(',')[0].trim();
-  return `${proto}://${req.get('host')}/auth/line/callback`;
+  return `${proto}://${req.get('host')}/auth/${kind}/callback`;
 }
 
-router.post('/line/start', wrap(async (req, res) => {
-  if (!A.lineLoginConfigured()) fail(503, 'line_not_enabled');
+/** ปลายทางของปุ่ม LINE/Google: ตรวจหน้าที่จะกลับไป แล้วเซ็นสถานะ
+ *  flow = ค่าสุ่มที่เก็บในเบราว์เซอร์ผู้เริ่ม ใช้ยืนยันตอนแลกผลว่าเป็นเบราว์เซอร์เดียวกัน (กันเอาลิงก์ของคนอื่นมาผูกบัญชี) */
+function oauthStart(req, kind) {
   const b = req.body || {};
-  const mode = b.mode === 'bind' ? 'bind' : 'login';
+  const mode = ['bind', 'signup'].includes(b.mode) ? b.mode : 'login';
   const returnTo = String(b.return_to || '');
   const origin = req.get('origin');
   let ok = A.isAllowedReturn(returnTo);
   if (ok && origin) { try { ok = new URL(returnTo).origin === origin; } catch (e) { ok = false; } }
   if (!ok) fail(400, 'return_to_not_allowed');
+  const flow = typeof b.flow === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(b.flow) ? A.hmacHex('flow', b.flow) : null;
+  if (!flow && (mode === 'signup' || kind === 'google')) fail(400, 'flow_required');
+  if (mode === 'signup' && !sms.configured()) fail(503, 'otp_not_enabled');
   const s = mode === 'bind' ? bindAuth(req, b) : null;
   const nonce = A.randomToken(16);
-  const state = A.signAux('line_state', {
-    m: mode, r: returnTo, n: nonce, t: parseTypes(b.subject_types), b: s ? [s.type, s.id, s.viaAccess ? 1 : 0] : null,
+  const state = A.signAux(`${kind}_state`, {
+    m: mode, r: returnTo, n: nonce, f: flow, t: parseTypes(b.subject_types), b: s ? [s.type, s.id, s.viaAccess ? 1 : 0] : null,
   }, '10m');
+  return { state, nonce };
+}
+/** ผลหลังกลับจาก LINE/Google → payload ของรหัสแลก */
+async function oauthSettle(c, p, kind, who) {
+  if (p.m === 'bind') {
+    const s = { type: p.b[0], id: p.b[1] };
+    if (!(await describe(c, [s])).length) return { kind: 'error', error: 'account_not_found' };
+    await bindIdentity(c, s, kind, who.id, who.label);
+    return { kind: 'bound', s: [s.type, s.id], va: Boolean(p.b[2]), via: kind, f: p.f };
+  }
+  const found = await findBySocial(c, kind, who.id);
+  if (found.length) {
+    await touch(c, kind, who.id);
+    return { kind: 'login', c: found.map((x) => [x.type, x.id]), t: p.t, via: kind, f: p.f };
+  }
+  if (p.m === 'signup') return { kind: 'new', via: kind, id: who.id, label: who.label || null, name: who.name || '', email: who.email || '', f: p.f };
+  return { kind: 'error', error: `${kind}_not_linked` };
+}
+async function exchangeCode(payload) {
+  const code = A.randomToken(24);
+  await db(async (c) => {
+    // ชื่อและอีเมลที่ผู้ใช้ไม่ได้กลับมารับ ไม่เก็บค้างไว้
+    await c.query(`UPDATE authn.exchange_code SET payload = '{}' WHERE expires_at < now() AND payload ->> 'kind' = 'new'`);
+    await c.query(`INSERT INTO authn.exchange_code (code_hmac, payload, expires_at) VALUES ($1, $2, now() + interval '2 minutes')`, [A.hmacHex('xchg', code), payload]);
+  });
+  return code;
+}
+const EXPIRED_PAGE = '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif">ลิงก์เข้าสู่ระบบหมดอายุ กรุณากลับไปที่หน้าเข้าสู่ระบบแล้วลองใหม่</p>';
+
+router.post('/line/start', wrap(async (req, res) => {
+  if (!A.lineLoginConfigured()) fail(503, 'line_not_enabled');
+  const { state, nonce } = oauthStart(req, 'line');
   const q = new URLSearchParams({
     response_type: 'code', client_id: process.env.LINE_LOGIN_CHANNEL_ID, redirect_uri: callbackUrl(req),
     state, scope: 'openid profile', nonce,
   });
   res.json({ url: `${lineAuthUrl()}?${q}` });
+}));
+
+router.post('/google/start', wrap(async (req, res) => {
+  if (!(await methodsNow()).google) fail(503, 'google_not_enabled');
+  const { state, nonce } = oauthStart(req, 'google');
+  res.json({ url: google.authUrl({ redirectUri: callbackUrl(req, 'google'), state, nonce }) });
 }));
 
 async function linePost(path, form) {
@@ -381,9 +431,7 @@ function backTo(returnTo, frag) {
 
 router.get('/line/callback', async (req, res) => {
   const p = A.verifyAux(String(req.query.state || ''), 'line_state');
-  if (!p) {
-    return res.status(400).type('html').send('<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif">ลิงก์เข้าสู่ระบบหมดอายุ กรุณากลับไปหน้าเข้าสู่ระบบแล้วกด "เข้าสู่ระบบด้วย LINE" อีกครั้ง</p>');
-  }
+  if (!p) return res.status(400).type('html').send(EXPIRED_PAGE);
   if (req.query.error || !req.query.code) return res.redirect(302, backTo(p.r, 'al_error=line_cancelled'));
   try {
     const tok = await linePost('/oauth2/v2.1/token', {
@@ -393,27 +441,26 @@ router.get('/line/callback', async (req, res) => {
     const idt = await linePost('/oauth2/v2.1/verify', { id_token: tok.id_token, client_id: process.env.LINE_LOGIN_CHANNEL_ID, nonce: p.n });
     const lineId = String(idt.sub || '');
     if (!/^U[0-9a-f]{32}$/.test(lineId)) throw new Error('line_bad_sub');
-    const payload = await tx(async (c) => {
-      if (p.m === 'bind') {
-        const s = { type: p.b[0], id: p.b[1] };
-        if (!(await describe(c, [s])).length) return { kind: 'error', error: 'account_not_found' };
-        await bindIdentity(c, s, 'line', lineId);
-        return { kind: 'bound', s: [s.type, s.id], va: Boolean(p.b[2]) };
-      }
-      const found = await findByLine(c, lineId);
-      if (!found.length) return { kind: 'error', error: 'line_not_linked' };
-      await touch(c, 'line', lineId);
-      return { kind: 'login', c: found.map((x) => [x.type, x.id]), t: p.t };
-    });
-    const code = A.randomToken(24);
-    await db((c) => c.query(
-      `INSERT INTO authn.exchange_code (code_hmac, payload, expires_at) VALUES ($1, $2, now() + interval '2 minutes')`,
-      [A.hmacHex('xchg', code), payload],
-    ));
-    return res.redirect(302, backTo(p.r, `al_code=${code}`));
+    // ชื่อใน LINE มักเป็นชื่อเล่น ใช้แสดงให้รู้ว่าเป็นบัญชีไหน ไม่เติมเป็นชื่อสมาชิก
+    const payload = await tx((c) => oauthSettle(c, p, 'line', { id: lineId, name: String(idt.name || '').slice(0, 80) }));
+    return res.redirect(302, backTo(p.r, `al_code=${await exchangeCode(payload)}`));
   } catch (e) {
     console.error('[line-login] callback failed:', e.message, e.detail || '');
     return res.redirect(302, backTo(p.r, 'al_error=line_failed'));
+  }
+});
+
+router.get('/google/callback', async (req, res) => {
+  const p = A.verifyAux(String(req.query.state || ''), 'google_state');
+  if (!p) return res.status(400).type('html').send(EXPIRED_PAGE);
+  if (req.query.error || !req.query.code) return res.redirect(302, backTo(p.r, 'al_error=google_cancelled'));
+  try {
+    const g = await google.profile({ code: String(req.query.code), redirectUri: callbackUrl(req, 'google'), nonce: p.n });
+    const payload = await tx((c) => oauthSettle(c, p, 'google', { ...g, label: google.maskEmail(g.email) }));
+    return res.redirect(302, backTo(p.r, `al_code=${await exchangeCode(payload)}`));
+  } catch (e) {
+    console.error('[google-login] callback failed:', e.message);
+    return res.redirect(302, backTo(p.r, 'al_error=google_failed'));
   }
 });
 
@@ -425,14 +472,19 @@ router.post('/exchange', wrap(async (req, res) => {
       `SELECT payload, used_at, expires_at < now() AS expired FROM authn.exchange_code WHERE code_hmac = $1 FOR UPDATE`, [A.hmacHex('xchg', code)],
     )).rows[0];
     if (!row || row.used_at || row.expired) fail(400, 'exchange_invalid');
-    await c.query('UPDATE authn.exchange_code SET used_at = now() WHERE code_hmac = $1', [A.hmacHex('xchg', code)]);
     const p = row.payload;
+    if (p.f && p.f !== A.hmacHex('flow', String((req.body || {}).flow || ''))) fail(400, 'exchange_other_browser');
+    await c.query(`UPDATE authn.exchange_code SET used_at = now(), payload = CASE WHEN payload ->> 'kind' = 'new' THEN '{}'::jsonb ELSE payload END WHERE code_hmac = $1`, [A.hmacHex('xchg', code)]);
+    if (p.kind === 'new') {
+      return { signup: { kind: p.via, name: p.name, email: p.email, label: p.label, link_token: A.signAux('link', { k: p.via, v: p.id, l: p.label }, '60m') } };
+    }
     if (p.kind === 'error') return { error: p.error };
     if (p.kind === 'bound') {
-      if (p.va) return { bound: true, kind: 'line' };
-      return { ...(await sessionFor(c, { type: p.s[0], id: p.s[1] }, ['legacy', 'line'])), bound: true, kind: 'line' };
+      const via = p.via || 'line';
+      if (p.va) return { bound: true, kind: via };
+      return { ...(await sessionFor(c, { type: p.s[0], id: p.s[1] }, ['legacy', via])), bound: true, kind: via };
     }
-    return loginResult(c, p.c.map(([type, id]) => ({ type, id })), ['line'], p.t);
+    return loginResult(c, p.c.map(([type, id]) => ({ type, id })), [p.via || 'line'], p.t);
   });
   if (out.error) fail(401, out.error);
   res.json(out);
@@ -481,16 +533,27 @@ const maskLine = (v) => `LINE ••••${String(v).slice(-4)}`;
 router.get('/identities', requireAuth, requireUser, wrap(async (req, res) => {
   const { subjectType, subjectId } = req.subject;
   const rows = await db(async (c) => (await c.query(
-    `SELECT identity_id, kind, value, verified_at, last_used_at FROM authn.login_identity
+    `SELECT identity_id, kind, value, label, verified_at, last_used_at FROM authn.login_identity
       WHERE subject_type = $1 AND subject_id = $2 AND revoked_at IS NULL ORDER BY verified_at`, [subjectType, subjectId],
   )).rows);
   res.json({
-    methods: A.methods(),
+    methods: await methodsNow(),
     identities: rows.map((r) => ({
-      identity_id: r.identity_id, kind: r.kind, label: r.kind === 'phone' ? A.maskPhone(r.value) : maskLine(r.value),
+      identity_id: r.identity_id, kind: r.kind, label: r.kind === 'phone' ? A.maskPhone(r.value) : r.kind === 'google' ? `Google ${r.label || ''}`.trim() : maskLine(r.value),
       verified_at: r.verified_at, last_used_at: r.last_used_at,
     })),
   });
+}));
+
+router.post('/identities/link', requireAuth, requireUser, wrap(async (req, res) => {
+  const p = A.verifyAux(String((req.body || {}).link_token || ''), 'link');
+  if (!p) fail(401, 'link_expired');
+  const s = { type: req.subject.subjectType, id: req.subject.subjectId };
+  await tx(async (c) => {
+    if (!(await describe(c, [s])).length) fail(401, 'account_not_found');
+    await bindIdentity(c, s, p.k, p.v, p.l);
+  });
+  res.json({ linked: true, kind: p.k });
 }));
 
 router.post('/identities/:id/revoke', requireAuth, requireUser, wrap(async (req, res) => {
