@@ -36,14 +36,14 @@
   // AI คัดรถให้เกษตรกรพิจารณา (lib/machineryPick.js)
   const aiPanel = (a) => (!a ? "" : `
       <div class="panel" style="margin-bottom:12px;">
-        <div style="font-weight:700; margin-bottom:6px;">AI คัดรถไถให้เกษตรกรพิจารณา</div>
+        <div style="font-weight:700; margin-bottom:6px;">AI คัดเครื่องจักรกลให้เกษตรกรพิจารณา</div>
         <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
           <div class="field"><label>สถานะ</label><select id="mfaAiOpen"><option value="0"${a.ai_open ? "" : " selected"}>ปิด (ระบบคัดตามเกณฑ์)</option><option value="1"${a.ai_open ? " selected" : ""}>เปิดใช้ AI</option></select></div>
           <div class="field"><label>ครั้งต่อเกษตรกรต่อวัน</label><input id="mfaAiDaily" type="number" min="1" max="100" step="1" value="${a.ai_daily}"></div>
           <div class="field"><label>งบต่อเดือน (ดอลลาร์สหรัฐ)</label><input id="mfaAiBudget" type="number" min="0" max="1000" step="0.5" value="${a.ai_budget_usd}"></div>
         </div>
         <div class="action-row"><button type="button" class="btn btn-approve btn-sm" id="mfaAiSave">บันทึกการใช้ AI</button>
-          <span style="font-size:12px; color:var(--gray-500);">เดือนนี้ใช้ ${a.ai_spent_usd.toFixed(3)} ดอลลาร์ · AI คัดให้ ${a.shown} ครั้ง · เรียกรถต่อ ${a.booked} ครั้ง (เลือกรายแรก ${a.took_first}) · AI ตอบไม่ได้ ระบบคัดแทน ${a.fell_back} ครั้ง</span></div>
+          <span style="font-size:12px; color:var(--gray-500);">เดือนนี้ใช้ ${a.ai_spent_usd.toFixed(3)} ดอลลาร์ · AI คัดให้ ${a.shown} ครั้ง · กดเรียกต่อ ${a.booked} ครั้ง (เลือกรายแรก ${a.took_first}) · AI ตอบไม่ได้ ระบบคัดแทน ${a.fell_back} ครั้ง</span></div>
         ${a.ai_ready ? "" : '<div class="detail-line" style="color:#9a6300;">ยังไม่ได้ใส่ GEMINI_API_KEY ใน Render จึงยังใช้การคัดตามเกณฑ์ของระบบ</div>'}
       </div>`);
   function render(s, rows, shares, payouts, status, ai) {

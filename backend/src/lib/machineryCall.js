@@ -1,5 +1,5 @@
 /**
- * เรียกรถไถและเครื่องจักรจากมือถือ (db/grant_machinery_call_mb2.sql) — ต่อยอด marketplace.machinery_booking เดิม
+ * เรียกเครื่องจักรกลจากมือถือ (db/grant_machinery_call_mb2.sql) — ต่อยอด marketplace.machinery_booking เดิม
  *   เกษตรกรเลือกงาน แปลง วัน เห็นยอดประมาณ แล้วส่งคำขอถึงเจ้าของรถหนึ่งราย · ค่าบริการจ่ายกันเองหน้างานเหมือนเดิม
  *   ยอดประมาณคิดที่นี่จากราคาที่ประกาศ ไม่รับยอดจากหน้าเว็บ · เบอร์เจ้าของรถแสดงกับเกษตรกรหลังรับงานแล้วเท่านั้น
  *   แจ้งเตือนผ่าน lib/workNotify (LINE/อีเมลที่ผูกไว้) · ยังไม่รัน SQL = จองแบบเดิมได้ ช่องใหม่ถูกข้าม
@@ -53,7 +53,7 @@ async function save(c, bookingId, v) {
   )).rows[0];
 }
 
-/** ข้อมูลตั้งต้นของหน้าเรียกรถ: พื้นที่ของเกษตรกร + แปลงที่ลงทะเบียนไว้ */
+/** ข้อมูลตั้งต้นของหน้าเรียกเครื่องจักรกล: พื้นที่ของเกษตรกร + แปลงที่ลงทะเบียนไว้ */
 async function start(c, farmerId) {
   const f = (await c.query('SELECT region_code, district_code, phone FROM identity.farmer WHERE farmer_id = $1', [farmerId])).rows[0] || {};
   const plots = (await c.query(
@@ -81,8 +81,8 @@ async function tell(c, bookingId, what) {
     `SELECT b.*, to_char(b.preferred_date, 'YYYY-MM-DD') AS day, o.org_name FROM marketplace.machinery_booking b JOIN identity.organization o ON o.org_id = b.org_id WHERE b.booking_id = $1`, [bookingId],
   )).rows[0]; if (!b) return;
   const job = `${b.label_th}${b.quantity_note ? ` ${b.quantity_note}` : ''} · ${thDay(b.day)}`; const w = { kind: KIND, id: bookingId };
-  if (what === 'asked') return NT.add(c, { org: b.org_id }, w, '🚜 มีคนเรียกรถของท่าน', `${job}${b.est_total ? ` · ประมาณ ${num(b.est_total)} บาท` : ''}\nเปิดดูตำแหน่งแปลงแล้วกดรับหรือปฏิเสธ`, PROVIDER_PATH);
-  if (what === 'cancelled') return NT.add(c, { org: b.org_id }, w, 'คำขอเรียกรถถูกยกเลิก', job, PROVIDER_PATH);
+  if (what === 'asked') return NT.add(c, { org: b.org_id }, w, '🚜 มีคนเรียกเครื่องจักรกลของท่าน', `${job}${b.est_total ? ` · ประมาณ ${num(b.est_total)} บาท` : ''}\nเปิดดูตำแหน่งแปลงแล้วกดรับหรือปฏิเสธ`, PROVIDER_PATH);
+  if (what === 'cancelled') return NT.add(c, { org: b.org_id }, w, 'คำขอเรียกเครื่องจักรกลถูกยกเลิก', job, PROVIDER_PATH);
   const [title, body] = {
     accepted: ['✅ เจ้าของรถรับงานแล้ว', `${b.org_name}\n${job}\nเปิดดูเบอร์โทรเจ้าของรถได้ในระบบ`],
     declined: ['เจ้าของรถรับงานนี้ไม่ได้', `${b.org_name}\n${job}${b.decided_reason ? `\nเหตุผล: ${b.decided_reason}` : ''}\nเลือกรถรายอื่นได้ทันที`],

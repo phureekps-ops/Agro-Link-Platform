@@ -248,8 +248,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "You can book a service yourself straight away from your phone or computer — no intermediary needed. Follow these steps:"
   },
   "guide-machinery-booking_63": {
-    "th": "เข้าสู่ระบบเกษตรกร แล้วกดเมนู \"เครื่องจักรและขนส่ง\" เลือก \"เรียกรถไถและเครื่องจักร\"",
-    "en": "Sign in as a farmer, open the \"Machinery and transport\" menu and choose \"Call a tractor or machine\""
+    "th": "เข้าสู่ระบบเกษตรกร แล้วกดเมนู \"เครื่องจักรและขนส่ง\" เลือก \"เรียกเครื่องจักรกล\"",
+    "en": "Sign in as a farmer, open the \"Machinery and transport\" menu and choose \"Call farm machinery\""
   },
   "guide-machinery-booking_64": {
     "th": "เลือกงานที่ต้องการ เช่น ไถดะ ปั่นดิน เกี่ยวข้าว — ระบบแสดงราคาเริ่มต้นและจำนวนเจ้าของรถในพื้นที่ของท่าน",
@@ -268,16 +268,16 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "If you belong to several cooperatives, choose which one to book under (with only one, it is linked automatically)"
   },
   "guide-machinery-booking_68": {
-    "th": "ตรวจรายละเอียดแล้วกด \"เรียกรถ\" — คำขอจะไปถึงเจ้าของรถทันที",
-    "en": "Check the details and press \"Call\". The request goes to the provider right away"
+    "th": "ตรวจรายละเอียดแล้วกด \"เรียกเครื่องจักรกล\" — คำขอจะไปถึงเจ้าของรถทันที",
+    "en": "Check the details and press \"Call farm machinery\". The request goes to the provider right away"
   },
   "guide-machinery-booking_69": {
     "th": "ราคาในคำขอจองถูกบันทึกไว้ ณ ตอนจอง ถ้าผู้ให้บริการเปลี่ยนราคาภายหลัง จะไม่กระทบคำขอที่ท่านส่งไปแล้ว",
     "en": "The price in your request is fixed at the time you book — if the provider changes prices later, your request is not affected"
   },
   "guide-machinery-booking_70": {
-    "th": "ไปหน้าเรียกรถไถและเครื่องจักร",
-    "en": "Go to the tractor and machinery page"
+    "th": "ไปหน้าเรียกเครื่องจักรกล",
+    "en": "Go to the farm machinery page"
   },
   "guide-machinery-booking_71": {
     "th": " หัวข้อที่ 3",

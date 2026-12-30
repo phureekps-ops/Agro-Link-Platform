@@ -1,4 +1,4 @@
-// แถบสถานะรถไถบนหน้าแรกของเกษตรกร: รถรับงานแล้ว / รอตอบ / รับไม่ได้ (3 วันล่าสุด) — ไม่มีงานค้าง = ไม่แสดง
+// แถบสถานะเครื่องจักรกลบนหน้าแรกของเกษตรกร: รถรับงานแล้ว / รอตอบ / รับไม่ได้ (3 วันล่าสุด) — ไม่มีงานค้าง = ไม่แสดง
 (async function machineryStatus() {
   const el = document.getElementById("machineryStatus"); if (!el || typeof AgroLinkAPI === "undefined" || !AgroLinkAPI.getSession || !AgroLinkAPI.getSession()) return;
   let rows; try { rows = await AgroLinkAPI.get("/farmer/machinery-bookings"); } catch (e) { return; }

@@ -235,7 +235,7 @@ router.get('/machinery-providers/recommended', async (req, res, next) => {
  * tomorrow must not silently change what a farmer already booked today
  * (same reasoning as every other marketplace order/booking route here).
  */
-/** GET /farmer/machinery-start — หน้าเรียกรถไถ: จังหวัด/อำเภอของเกษตรกร + แปลงที่ลงทะเบียนไว้ (lib/machineryCall.js) */
+/** GET /farmer/machinery-start — หน้าเรียกเครื่องจักรกล: จังหวัด/อำเภอของเกษตรกร + แปลงที่ลงทะเบียนไว้ (lib/machineryCall.js) */
 router.get('/machinery-start', async (req, res, next) => {
   try {
     res.json(await withSessionContext('farmer', req.subject.subjectId, async (client) => {

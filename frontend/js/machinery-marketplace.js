@@ -1,5 +1,5 @@
 /*
- * เรียกรถไถและเครื่องจักร (เกษตรกร): เลือกงาน → แปลง → วัน → AI คัดรถมาให้พิจารณา → ยืนยัน แล้วติดตามจนรถรับงาน
+ * เรียกเครื่องจักรกล (เกษตรกร): เลือกงาน → แปลง → วัน → AI คัดรถมาให้พิจารณา → ยืนยัน แล้วติดตามจนรถรับงาน
  * API: GET /farmer/machinery-start · POST /farmer/machinery-picks · /machinery-providers · GET/POST /farmer/machinery-bookings (backend/src/lib/machineryCall.js)
  */
 (function machineryCall() {
@@ -94,12 +94,12 @@
   }
   function step5() {
     const l = S.pick; const t = total(l); const cs = S.start.coops;
-    return `<h2 tabindex="-1">ตรวจแล้วกดเรียกรถ</h2><table class="mc-sum"><tr><td>รถ</td><td><b>${esc(l.org_name)}</b></td></tr><tr><td>งาน</td><td>${esc(l.label_th)}${S.qty ? ` ${num(S.qty)} ${esc(unit(l.price_unit))}` : ""}</td></tr><tr><td>วันที่</td><td>${esc(thDay(S.date))}</td></tr>
+    return `<h2 tabindex="-1">ตรวจแล้วกดเรียกเครื่องจักรกล</h2><table class="mc-sum"><tr><td>รถ</td><td><b>${esc(l.org_name)}</b></td></tr><tr><td>งาน</td><td>${esc(l.label_th)}${S.qty ? ` ${num(S.qty)} ${esc(unit(l.price_unit))}` : ""}</td></tr><tr><td>วันที่</td><td>${esc(thDay(S.date))}</td></tr>
       ${S.plot || S.note ? `<tr><td>แปลง</td><td>${esc([S.plot ? plotName(S.plot, S.start.plots.indexOf(S.plot)) : "", S.note].filter(Boolean).join(" · "))}</td></tr>` : ""}
       <tr><td>ค่าบริการ</td><td>${t !== null ? `<span class="big">ประมาณ ${num(t)} บาท</span><br>` : ""}${num(l.unit_price)} ${esc(l.price_unit)}</td></tr></table>
       ${cs.length ? `<div class="mc-f"><label class="l" for="mcCoop">เรียกในนามสมาชิกสหกรณ์</label><select id="mcCoop">${cs.length > 1 ? `<option value="">ไม่ระบุสหกรณ์</option>` : ""}${cs.map((c) => `<option value="${c.org_id}"${S.coop === c.org_id ? " selected" : ""}>${esc(c.org_name)}</option>`).join("")}</select><p class="mc-hint">ราคาเท่าเดิม ไม่มีบวกเพิ่ม</p></div>` : ""}
       <p class="mc-hint">จ่ายเงินให้เจ้าของรถที่หน้างาน ตามจำนวนที่ทำจริง เจ้าของรถจะเห็นชื่อ เบอร์โทร และตำแหน่งแปลงของท่าน</p>
-      ${err()}<button type="button" class="btn btn-primary mc-go" id="mcSend"${S.sending ? " disabled" : ""}>🚜 เรียกรถ</button><button type="button" class="btn btn-ghost mc-go" style="margin-top:8px;" data-go="4">เลือกรถรายอื่น</button>`;
+      ${err()}<button type="button" class="btn btn-primary mc-go" id="mcSend"${S.sending ? " disabled" : ""}>🚜 เรียกเครื่องจักรกล</button><button type="button" class="btn btn-ghost mc-go" style="margin-top:8px;" data-go="4">เลือกรถรายอื่น</button>`;
   }
   function draw(focus) {
     $("call").innerHTML = doneRows() + `<div class="mc-step">${[step1, step2, step3, step4, step5][S.step - 1]()}</div>`;
@@ -171,14 +171,14 @@
     const before = new Map(rows.map((b) => [b.booking_id, b.status])); rows = list;
     rows.forEach((b) => { if (before.get(b.booking_id) === "Requested" && b.status === "Accepted") toast(`${b.org_name} รับงานแล้ว`); });
     const now = rows.filter(isNow); const old = rows.filter((b) => !now.includes(b));
-    const html = now.length ? `<h2>งานของท่าน</h2>${now.map(mineCard).join("")}<h2 style="margin-top:20px;">เรียกรถเพิ่ม</h2>` : ""; if ($("mine").innerHTML !== html && $("mine").dataset.h !== html) { $("mine").innerHTML = html; $("mine").dataset.h = html; }
+    const html = now.length ? `<h2>งานของท่าน</h2>${now.map(mineCard).join("")}<h2 style="margin-top:20px;">เรียกเครื่องจักรกลเพิ่ม</h2>` : ""; if ($("mine").innerHTML !== html && $("mine").dataset.h !== html) { $("mine").innerHTML = html; $("mine").dataset.h = html; }
     const open = $("past").querySelector("details[open]"); $("past").innerHTML = old.length ? `<details${open ? " open" : ""}><summary>งานที่ผ่านมา ${old.length} รายการ</summary>${old.map(pastRow).join("")}</details>` : "";
     clearTimeout(timer); if (rows.some((b) => b.status === "Requested")) timer = setTimeout(() => { if (document.hidden) timer = null; else mine(); }, 20000);
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.start) mine(); });
   $("mine").addEventListener("click", async (e) => {
     const c = e.target.closest("[data-cancel]"); const a = e.target.closest("[data-again]");
-    if (c) { if (!window.confirm("ยกเลิกคำขอเรียกรถนี้?")) return; c.disabled = true; try { await AgroLinkAPI.post(`/farmer/machinery-bookings/${c.dataset.cancel}/cancel`, {}); toast("ยกเลิกแล้ว"); } catch (x) { toast(why(x), true); } await mine(); return; }
+    if (c) { if (!window.confirm("ยกเลิกคำขอนี้?")) return; c.disabled = true; try { await AgroLinkAPI.post(`/farmer/machinery-bookings/${c.dataset.cancel}/cancel`, {}); toast("ยกเลิกแล้ว"); } catch (x) { toast(why(x), true); } await mine(); return; }
     if (a) {
       const b = rows.find((x) => x.booking_id === a.dataset.again); S.job = b.service_key; S.plot = S.start.plots.find((p) => p.unit_id === b.unit_id) || null; S.qty = b.quantity ? String(Number(b.quantity)) : ""; S.note = b.place_note || b.farmer_note || ""; S.pt = !S.plot && b.place_lat ? `${b.place_lat}, ${b.place_lng}` : "";
       S.date = dateOnly(b.preferred_date); S.skip = rows.filter((x) => x.status === "Declined" && x.service_key === b.service_key && dateOnly(x.preferred_date) === S.date).map((x) => x.org_id);
