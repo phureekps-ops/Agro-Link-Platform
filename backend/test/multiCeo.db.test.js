@@ -1,6 +1,6 @@
 /*
  * End-to-end: หลาย CEO ต่อจังหวัด และส่วนแบ่งแยกขา 35/20/5/5 (grant_provincial_multi_ceo_mc1.sql)
- *  - ปทุมธานี 2 ราย (ตลาดไท · ตลาดสี่มุมเมือง) · จังหวัดทั่วไปยังได้ 1 ราย
+ *  - ปทุมธานี 2 ราย (ตลาดไท · ตลาดสี่มุมเมือง) · จังหวัดอื่นเพิ่มรายที่สองได้เลย ระบบแบ่งให้เอง
  *  - ระบบเสนอ CEO ตามขอบเขต ส่วนกลางยืนยัน · ประวัติแก้ย้อนหลังไม่ได้ · CEO แต่ละรายเห็นเฉพาะสมาชิกและจุดลงสินค้าของตน
  *  - ตัวอย่าง V.8: ค่าธรรมเนียม 10,000 → 3,500 / 3,500 / 2,000 / 500 / 500 และกรณีไม่มี CEO ครบ 4 แบบ
  *  - ผู้มีสิทธิ์ดูจากวันที่ยืนยันคำสั่งซื้อ · กองทุนใช้ได้ไม่เกินยอดและต้องมีคนอนุมัติอีกคน
@@ -59,10 +59,10 @@ test('หลาย CEO ต่อจังหวัด', { skip: SKIP }, async (t
   const give = async (a, p, scope, expect = 201) => call(ADMIN, 'POST', `${P}/territories`, await signed({ province_code: p, agent_org_id: a.id, status: 'active', starts_on: `${month(-2)}-01`, ...(scope ? { scope_label: scope } : {}) }), expect);
   let TA; let TB;
 
-  await t.test('มอบเขต: ปทุมธานีได้หลายราย จังหวัดทั่วไปได้รายเดียว · รหัส CEO ไม่ซ้ำ', async () => {
+  await t.test('มอบเขต: ปทุมธานีได้หลายราย รายแรกของจังหวัดอื่นดูแลทั้งจังหวัด · รหัส CEO ไม่ซ้ำ', async () => {
     TA = (await give(A, PTE, 'ตลาดไท')).territory; TB = (await give(B, PTE, 'ตลาดสี่มุมเมือง')).territory; await give(N, YLA);
     assert.match(TA.ceo_code, /-CEO-\d{2}$/); assert.notEqual(TA.ceo_code, TB.ceo_code); assert.equal(TA.scope_label, 'ตลาดไท');
-    assert.equal((await give(A, YLA, null, 409)).error, 'province_taken'); assert.equal((await give(A, PTE, 'ตลาดไท', 409)).error, 'agent_has_province');
+    assert.deepEqual((await give(A, YLA, null, 409)).contracts.map((x) => x.by), [N.name]); assert.equal((await q('SELECT count(*)::int AS n FROM provincial.multi_ceo WHERE province_code = $1', [YLA]))[0].n, 0); assert.equal((await give(A, PTE, 'ตลาดไท', 409)).error, 'agent_has_province');
     const row = (await call(ADMIN, 'GET', `${P}/provinces`)).provinces.filter((p) => p.province_code === PTE); assert.equal(row.length, 1, 'หนึ่งแถวต่อจังหวัด'); assert.equal(row[0].multi_ceo, true); assert.deepEqual(row[0].ceos.map((x) => x.agent_name).sort(), [A.name, B.name].sort());
     assert.equal((await call(ADMIN, 'GET', `${P}/provinces`)).provinces.length, 77);
   });
@@ -188,5 +188,24 @@ test('หลาย CEO ต่อจังหวัด', { skip: SKIP }, async (t
     assert.ok((await call(N.tok, 'GET', `/agent/members?province=${YLA}`)).members.some((m) => m.org_name === BUY_Y.name)); await q(`UPDATE provincial.contract SET status = 'cancelled' WHERE province_code = $1 AND territory_id IS NULL AND status = 'signed'`, [YLA]); await give(B, YLA, 'อำเภอเบตง');
     const T = (await q(`SELECT territory_id FROM provincial.territory WHERE agent_org_id = $1 AND status <> 'ended'`, [N.id]))[0].territory_id; await call(ADMIN, 'POST', `${P}/territories/${T}/status`, { status: 'ended', note: 'หมดสัญญา' }); assert.equal((await q('SELECT count(*)::int AS n FROM provincial.member_ceo WHERE member_id = $1 AND valid_to IS NULL', [BUY_Y.member]))[0].n, 0);
     await q(`UPDATE provincial.territory SET status = 'ended', ended_at = now() WHERE province_code = $1 AND status <> 'ended'`, [YLA]); await q('DELETE FROM provincial.multi_ceo WHERE province_code = $1', [YLA]);
+  });
+  await t.test('ทุกจังหวัดเพิ่ม CEO ได้: รายที่สองทำให้จังหวัดแบ่งเอง · สมาชิก เป้า และผลงานเดิมอยู่กับ CEO เดิม', async () => {
+    const CEO = require('../src/lib/provincialCeo'); const X1 = await org('ProvincialAgent', 'CEO เชียงใหม่ 1', 'TH-50'); const X2 = await org('ProvincialAgent', 'CEO เชียงใหม่ 2', 'TH-50'); const X3 = await org('ProvincialAgent', 'CEO เชียงใหม่ 3', 'TH-50'); const m1 = await org('Buyer', 'ร้านเดิม', 'TH-50', 'TH-50-01'); // eslint-disable-line global-require
+    const T1 = (await give(X1, CNX)).territory; assert.equal(T1.kept, undefined); assert.equal(T1.shared_from, null); await q(`INSERT INTO provincial.target (province_code, period, metric, target_value, set_by) VALUES ($1, $2, 'new_orgs', 7, 'test') ON CONFLICT (province_code, period, metric) DO UPDATE SET target_value = 7`, [CNX, M0]);
+    // สัญญาของ X1 ระบุว่ามีรายเดียว: ต้องยืนยันก่อน และยังไม่แบ่งจังหวัด
+    const body = await signed({ province_code: CNX, agent_org_id: X2.id, status: 'active', starts_on: `${month(-1)}-01` }); const no = await call(ADMIN, 'POST', `${P}/territories`, body, 409); assert.deepEqual([no.error, no.contracts[0].by], ['exclusive_contract', X1.name]);
+    const T2 = (await call(ADMIN, 'POST', `${P}/territories`, { ...body, ack_exclusive: true }, 201)).territory; assert.ok(T2.kept >= 1); assert.ok((await q('SELECT note FROM provincial.territory_event WHERE territory_id = $1', [T2.territory_id]))[0].note.includes('ตกลงกับ CEO เดิมแล้ว'));
+    const own = (await q('SELECT territory_id, basis FROM provincial.member_ceo WHERE member_id = $1 AND valid_to IS NULL', [m1.member]))[0]; assert.deepEqual(own, { territory_id: T1.territory_id, basis: 'existing' });
+    assert.equal(Number((await q(`SELECT target_value FROM provincial.ceo_target WHERE territory_id = $1 AND period = $2 AND metric = 'new_orgs'`, [T1.territory_id, M0]))[0].target_value), 7);
+    // ผลงานก่อนแบ่งจังหวัดเป็นของ X1 เท่านั้น หลังแบ่งดูตามที่ยืนยัน
+    const at = async (tid, when, id = m1.id) => (await q(`SELECT ${CEO.ownedAt("'organization'", '$1::uuid', '$2', '$3::timestamptz', '$4::uuid')} AS ok`, [id, CNX, when, tid]))[0].ok; const past = new Date(Date.now() - 864e5).toISOString(); const now = new Date(Date.now() + 1000).toISOString();
+    assert.deepEqual([await at(T1.territory_id, past), await at(T2.territory_id, past), await at(T1.territory_id, now), await at(T2.territory_id, now)], [true, false, true, false]);
+    const m2 = await org('Buyer', 'ร้านใหม่', 'TH-50', 'TH-50-02'); assert.deepEqual([await at(T1.territory_id, now, m2.id), (await call(ADMIN, 'GET', `${P}/member-ceo?province=${CNX}`)).members.some((x) => x.member_id === m2.member)], [false, true]);
+    for (const [who, tid] of [[X1, T1], [X2, T2]]) { const k = await call(who.tok, 'GET', `/agent/kpi?province=${CNX}&period=${M0}`); assert.ok(k, tid); } // eslint-disable-line no-await-in-loop
+    // รายที่สามไม่ถามซ้ำ · รายเดิมรับซ้ำไม่ได้
+    const T3 = (await give(X3, CNX, 'อำเภอฝาง')).territory; assert.deepEqual([T3.kept, T3.scope_label], [undefined, 'อำเภอฝาง']); assert.equal((await give(X1, CNX, 'ซ้ำ', 409)).error, 'agent_has_province'); const row = (await call(ADMIN, 'GET', `${P}/provinces`)).provinces.find((p) => p.province_code === CNX); assert.equal(row.ceos.length, 3);
+    await q(`UPDATE provincial.territory SET status = 'ended', ended_at = now() WHERE province_code = $1 AND status <> 'ended'`, [CNX]); await q('DELETE FROM provincial.multi_ceo WHERE province_code = $1', [CNX]); await q('DELETE FROM provincial.target WHERE province_code = $1 AND period = $2', [CNX, M0]);
+    // สัญญาให้ดูแลบางพื้นที่แต่เปิดเขตก่อนรายอื่น: ไม่ได้สมาชิกทั้งจังหวัด
+    const T4 = (await give(X3, CNX, 'อำเภอฝาง')).territory; assert.deepEqual([T4.kept, await at(T4.territory_id, new Date(Date.now() + 1000).toISOString())], [0, false]); await q(`UPDATE provincial.territory SET status = 'ended', ended_at = now() WHERE province_code = $1 AND status <> 'ended'`, [CNX]); await q('DELETE FROM provincial.multi_ceo WHERE province_code = $1', [CNX]);
   });
 });

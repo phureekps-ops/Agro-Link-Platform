@@ -38,7 +38,7 @@
   function render() {
     const provs = [...new Set(data.ceos.map((t) => t.province_code))]; const sel = (v, x) => (v === x ? "selected" : ""); const c = data.counts;
     el.innerHTML = `${css}<div class="section-title" style="font-size:16px; margin-top:18px;">👥 จังหวัดที่มีหลาย CEO</div>
-      ${!data.ceos.length ? '<div class="panel detail-line">ยังไม่มี CEO ในจังหวัดที่เปิดให้มีหลายราย (กรุงเทพฯ ปทุมธานี นนทบุรี สมุทรปราการ สมุทรสาคร นครปฐม) มอบเขตในตาราง 77 จังหวัดก่อน</div>' : `
+      ${!data.ceos.length ? '<div class="panel detail-line">ยังไม่มีจังหวัดที่มี CEO มากกว่าหนึ่งราย เพิ่มได้ทุกจังหวัดที่ปุ่ม "+ เพิ่ม CEO" ในตาราง 77 จังหวัด</div>' : `
       <details class="panel" ${scope !== null ? "open" : ""} style="margin-bottom:12px;"><summary><strong>ขอบเขตของ CEO แต่ละราย</strong></summary>${data.ceos.map((t) => `<div class="mc-ceo"><div style="display:flex; gap:10px; justify-content:space-between; flex-wrap:wrap;"><div><strong>${e(t.agent_name)}</strong> <span class="muted">${e(t.ceo_code)} · ${e(provTh[t.province_code] || "")} · สมาชิก ${num(t.members)} ราย</span>
           <div class="muted" style="font-size:13px;">${t.scopes.length ? t.scopes.map((s) => e(s.kind === "district" ? distName(s.value) : s.label)).join(" · ") : "ยังไม่ได้ตั้งขอบเขต ระบบจึงเสนอ CEO รายนี้ให้ไม่ได้"}</div></div><button type="button" class="btn btn-ghost btn-sm" data-scope="${t.territory_id}">แก้ขอบเขต</button></div>${scope === t.territory_id ? scopeForm(t) : ""}</div>`).join("")}</details>
       <div class="panel"><div class="detail-line">สมาชิกที่ยังไม่ยืนยัน CEO อยู่กับส่วนกลาง และส่วนแบ่งของฝั่งนั้นเป็นของส่วนกลาง การยืนยันมีผลกับคำสั่งซื้อหลังจากนี้</div>

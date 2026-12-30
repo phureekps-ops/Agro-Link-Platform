@@ -29,7 +29,7 @@ const bkk = (x) => `to_char(${x} AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM')`;
 async function compute(c, isos = null, ceo = null) {
   if (!(await RF.ready(c))) return null;
   const own = ceo ? ` AND EXISTS (SELECT 1 FROM provincial.member_ceo z WHERE z.member_id = v.member_id AND z.territory_id = $5::uuid AND z.valid_to IS NULL)` : '';
-  const side = (type, id, region) => (ceo ? `CASE WHEN ${region} = ANY($1::text[]) AND provincial.assigned_at(${type}, ${id}, (SELECT q.province_code FROM provincial.territory q WHERE q.territory_id = $5::uuid), x.at) IS DISTINCT FROM $5::uuid THEN '-' ELSE ${region} END` : region); // '-' = สมาชิกของ CEO รายอื่น
+  const side = (type, id, region) => (ceo ? `CASE WHEN ${region} = ANY($1::text[]) AND NOT ${require('./provincialCeo').ownedAt(type, id, '(SELECT q.province_code FROM provincial.territory q WHERE q.territory_id = $5::uuid)', 'x.at', '$5::uuid')} THEN '-' ELSE ${region} END` : region); // '-' = สมาชิกของ CEO รายอื่น
   const t = await TX.source(c, 2); const mapKey = []; const mapVal = [];
   GROUPS.forEach((g) => { g.codes.forEach((k) => { mapKey.push(`c:${k}`); mapVal.push(g.key); }); g.orgs.forEach((k) => { mapKey.push(`o:${k}`); mapVal.push(g.key); }); });
   const d = (await TX.noJit(c, () => c.query(

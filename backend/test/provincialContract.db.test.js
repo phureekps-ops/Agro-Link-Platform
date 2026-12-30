@@ -79,10 +79,11 @@ test('สัญญาแต่งตั้งตัวแทนจังหว�
     assert.equal((await call(ADMIN, 'POST', `${P}/territories`, { province_code: PV, agent_org_id: A.id, starts_on: today }, 409)).error, 'contract_required');
     const N = await org('Buyer', 'ร้านทั่วไป', 'TH-96'); await call(N.tok, 'GET', '/agent/contracts', undefined, 403); await call(A.tok, 'GET', `${P}/contracts`, undefined, 403); await call(null, 'GET', '/agent/contracts', undefined, 401);
   });
-  await t.test('คัดเลือกแล้วเห็นเฉพาะผู้นั้น · จังหวัดละ 1 ราย', async () => {
+  await t.test('คัดเลือกแล้วเห็นเฉพาะผู้นั้น · รายที่สองต้องมีขอบเขต', async () => {
     assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(A, { target_members: '' }), 400)).field, 'target_members');
     k = (await call(ADMIN, 'POST', `${P}/contracts`, pick(A), 201)).contract; id = k.contract_id; assert.deepEqual([k.status, k.respond_by, k.ends_on], ['offered', plus(15), K.endOf(plus(10), 1)]);
-    assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(B), 409)).error, 'contract_open');
+    assert.equal(k.scope_label, K.WHOLE); assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(A, { scope_label: 'อำเภอเมือง' }), 409)).error, 'contract_open');
+    assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(B), 400)).field, 'scope_label');
     assert.deepEqual((await call(B.tok, 'GET', '/agent/contracts')).contracts, []); await call(B.tok, 'GET', `/agent/contracts/${id}`, undefined, 404); await call(B.tok, 'PUT', `/agent/contracts/${id}/party`, {}, 404);
     const l = (await call(A.tok, 'GET', '/agent/contracts')).contracts; assert.deepEqual([l.length, l[0].contract_id, l[0].party], [1, id, undefined]);
     const v = (await call(A.tok, 'GET', `/agent/contracts/${id}`)).contract; assert.ok(K.plain(v.blocks).includes(A.name) && v.missing.includes('agent_signer') && !v.events);
@@ -109,7 +110,7 @@ test('สัญญาแต่งตั้งตัวแทนจังหว�
     const terr = (await call(ADMIN, 'POST', `${P}/territories`, { province_code: PV, agent_org_id: A.id, status: 'pilot', starts_on: '2020-01-01', contract_no: 'X' }, 201)).territory; assert.equal(terr.contract_no, k.contract_no);
     const d = (await q(`SELECT to_char(starts_on, 'YYYY-MM-DD') AS s, to_char(ends_on, 'YYYY-MM-DD') AS e FROM provincial.territory WHERE territory_id = $1`, [terr.territory_id]))[0]; assert.deepEqual([d.s, d.e], [k.starts_on, k.ends_on]);
     k = (await call(ADMIN, 'GET', S)).contract; assert.equal(k.territory_id, terr.territory_id); assert.deepEqual(k.events.map((e) => e.kind), ['selected', 'party_saved', 'party_saved', 'submitted', 'returned', 'submitted', 'signed', 'territory_opened']);
-    assert.equal((await call(ADMIN, 'POST', `${S}/cancel`, { reason: 'ทดสอบ' }, 409)).error, 'contract_status_conflict'); assert.ok((await call(A.tok, 'GET', `/agent/contracts/${id}`)).contract.blocks.length); assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(B), 409)).error, 'province_taken');
+    assert.equal((await call(ADMIN, 'POST', `${S}/cancel`, { reason: 'ทดสอบ' }, 409)).error, 'contract_status_conflict'); assert.ok((await call(A.tok, 'GET', `/agent/contracts/${id}`)).contract.blocks.length); assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(A, { scope_label: 'ก ข' }), 409)).error, 'agent_has_province'); assert.equal((await call(ADMIN, 'POST', `${P}/contracts`, pick(B), 400)).field, 'scope_label');
     await call(ADMIN, 'POST', `${P}/territories/${terr.territory_id}/status`, { status: 'ended', note: 'จบการทดสอบ' });
   });
   await t.test('เลยกำหนด ขยายเวลา ไม่รับ และยกเลิก: ปิดแล้วไม่เห็นข้อความสัญญา', async () => {

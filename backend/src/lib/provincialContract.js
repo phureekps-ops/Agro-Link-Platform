@@ -96,7 +96,9 @@ function cleanVals(b, prev) {
 }
 const FORM = `form_id, version_no, status, body, vals, lawyer_name, to_char(lawyer_checked_on, 'YYYY-MM-DD') AS lawyer_checked_on, updated_at, approved_at`;
 const readyForm = async (c) => (await c.query(`SELECT ${FORM} FROM provincial.contract_form WHERE status = 'ready'`)).rows[0] || null;
-const SAMPLE = { contract_no: 'MSK-CONTRACT-001', province: 'ตัวอย่าง', scope: 'ทั้งจังหวัด มีตัวแทนจังหวัดรายเดียว' };
+/** ขอบเขตของ CEO รายแรก: ดูแลทั้งจังหวัดระหว่างที่ยังไม่มีรายอื่น */
+const WHOLE = 'ทั้งจังหวัด จนกว่าบริษัทแต่งตั้งรายอื่นเพิ่ม';
+const SAMPLE = { contract_no: 'MSK-CONTRACT-001', province: 'ตัวอย่าง', scope: `${WHOLE} (จังหวัดนี้มีตัวแทนจังหวัดได้หลายราย)` };
 const scopeText = (k) => (k.shared ? `${k.scope_label || 'เฉพาะสมาชิกที่บริษัทยืนยันให้'} (จังหวัดนี้มีตัวแทนจังหวัดได้หลายราย)` : 'ทั้งจังหวัด มีตัวแทนจังหวัดรายเดียว');
 async function form(c) {
   const live = await readyForm(c); const draft = (await c.query(`SELECT ${FORM} FROM provincial.contract_form WHERE status = 'draft'`)).rows[0] || null;
@@ -165,17 +167,19 @@ async function select(c, b, actor) {
   const gmv = Number(b.target_gmv); if (str(b.target_gmv) === '' || !Number.isFinite(gmv) || gmv < 0 || gmv >= 1e12) fail(400, 'invalid_input', { field: 'target_gmv' });
   const by = str(b.respond_by) || addDays(today(), RESPOND_DAYS); if (!isDate(by) || by < today()) fail(400, 'invalid_input', { field: 'respond_by' });
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`contract:${p.province_code}`]);
-  const many = await CEO.multi(c, p.province_code); const scope = many ? CEO.label(b.scope_label) : null; if (many && !scope) fail(400, 'invalid_input', { field: 'scope_label' }); if (many && !f.body.includes('{{scope}}')) fail(409, 'form_needs_scope');
-  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended' AND (NOT $2 OR agent_org_id = $3)`, [p.province_code, many, agent])).rows[0]) fail(409, many ? 'agent_has_province' : 'province_taken');
+  // ทุกจังหวัดมี CEO ได้หลายราย: มีรายอื่นอยู่แล้วต้องระบุขอบเขต · รายแรกดูแลทั้งจังหวัดจนกว่าจะมีรายอื่น
+  const can = await CEO.ready(c); const live = await CEO.live(c, p.province_code); if (live.some((x) => x.agent_org_id === agent)) fail(409, 'agent_has_province'); if (live.length && !can) fail(409, 'province_taken');
+  const crowd = can && (live.length > 0 || await CEO.multi(c, p.province_code) || (await c.query(`SELECT 1 FROM provincial.contract WHERE province_code = $1 AND agent_org_id <> $2 AND (status IN ('offered', 'submitted') OR (status = 'signed' AND territory_id IS NULL)) LIMIT 1`, [p.province_code, agent])).rowCount > 0);
+  const slot = f.body.includes('{{scope}}'); const shared = can && slot; let scope = can ? CEO.label(b.scope_label) : null; if (crowd && !scope) fail(400, 'invalid_input', { field: 'scope_label' }); if (crowd && !slot) fail(409, 'form_needs_scope'); if (!shared) scope = null; else if (!scope) scope = WHOLE;
+  const said = crowd ? await CEO.askExclusive(c, p.province_code, agent, b) : null;
   const abbr = (await c.query('SELECT COALESCE(abbr, iso_code, province_code) AS a FROM registry.province WHERE province_code = $1', [p.province_code])).rows[0].a;
   const n = (await c.query('SELECT count(*)::int AS n FROM provincial.contract WHERE province_code = $1', [p.province_code])).rows[0].n + 1;
   let id;
   try {
-    id = (await c.query(`INSERT INTO provincial.contract (contract_no, province_code, agent_org_id, form_id, starts_on, ends_on, target_members, target_gmv, respond_by, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING contract_id`,
-      [`${abbr}-CONTRACT-${String(n).padStart(3, '0')}`, p.province_code, agent, f.form_id, starts, endOf(starts, f.vals.term_years), members, gmv, by, actor])).rows[0].contract_id;
-    if (many) await c.query('UPDATE provincial.contract SET shared = true, scope_label = $2 WHERE contract_id = $1', [id, scope]);
+    id = (await c.query(`INSERT INTO provincial.contract (contract_no, province_code, agent_org_id, form_id, starts_on, ends_on, target_members, target_gmv, respond_by, created_by${shared ? ', shared, scope_label' : ''}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10${shared ? ', true, $11' : ''}) RETURNING contract_id`,
+      [`${abbr}-CONTRACT-${String(n).padStart(3, '0')}`, p.province_code, agent, f.form_id, starts, endOf(starts, f.vals.term_years), members, gmv, by, actor, ...(shared ? [scope] : [])])).rows[0].contract_id;
   } catch (e) { if (e.code === '23505') fail(409, 'contract_open'); throw e; }
-  await say(c, id, 'selected', actor); return view(c, await find(c, id), { events: true });
+  await say(c, id, 'selected', actor, said); return view(c, await find(c, id), { events: true });
 }
 async function admin(c, id, act, b, actor) {
   const k = await find(c, id, { lock: true }); const note = str(b.reason).slice(0, 500); const need = () => { if (note.length < 2) fail(400, 'invalid_input', { field: 'reason' }); };
@@ -244,11 +248,11 @@ async function readFile(c, id, fileId, opt = {}) {
 /** มอบเขต: ต้องมีสัญญาที่ลงนามครบและยังไม่ถูกใช้ · null = ยังไม่รัน ct1 (มอบเขตแบบเดิม) */
 async function signedFor(c, provinceCode, agentOrgId) {
   if (!(await isReady(c))) return null;
-  const k = (await c.query(`SELECT contract_id, contract_no, to_jsonb(contract) ->> 'scope_label' AS scope_label, to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM provincial.contract WHERE province_code = $1 AND agent_org_id = $2 AND status = 'signed' AND territory_id IS NULL FOR UPDATE`, [provinceCode, agentOrgId])).rows[0];
+  const k = (await c.query(`SELECT contract_id, contract_no, to_jsonb(contract) ->> 'scope_label' AS scope_label, COALESCE((to_jsonb(contract) ->> 'shared')::boolean, false) AS shared, to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM provincial.contract WHERE province_code = $1 AND agent_org_id = $2 AND status = 'signed' AND territory_id IS NULL FOR UPDATE`, [provinceCode, agentOrgId])).rows[0];
   if (!k) fail(409, 'contract_required'); return k;
 }
 async function useFor(c, contractId, territoryId, actor) {
   await c.query('UPDATE provincial.contract SET territory_id = $2, updated_at = now() WHERE contract_id = $1', [contractId, territoryId]); await say(c, contractId, 'territory_opened', actor);
 }
 
-module.exports = { DEFAULT_BODY, FIELDS, STATUS_TH, isReady, ready, render, plain, docCode, defaults, problems, form, saveForm, approveForm, list, find, view, select, admin, saveParty, addFile, removeFile, submit, decline, readFile, signedFor, useFor, say, today, endOf };
+module.exports = { WHOLE, DEFAULT_BODY, FIELDS, STATUS_TH, isReady, ready, render, plain, docCode, defaults, problems, form, saveForm, approveForm, list, find, view, select, admin, saveParty, addFile, removeFile, submit, decline, readFile, signedFor, useFor, say, today, endOf };

@@ -53,7 +53,7 @@ async function compute(c, period, codes = null, own = null) {
   const cfg = await MET.metricConfig(c);
   const has = await RG.hasRegionAt(c);
   const lit = (v) => { if (!/^[0-9a-f-]{36}$/i.test(String(v))) throw new Error('invalid_territory'); return `'${v}'::uuid`; };
-  const mine = (type, id, at) => (own ? ` AND provincial.assigned_at('${type}', ${id}, p.province_code, ${at}) = ${lit(own.territory_id)}` : ''); const agent = (col) => (own ? ` AND ${col} = ${lit(own.agent_org_id)}` : '');
+  const mine = (type, id, at) => (own ? ` AND ${CEO.ownedAt(`'${type}'`, id, 'p.province_code', at, lit(own.territory_id))}` : ''); const agent = (col) => (own ? ` AND ${col} = ${lit(own.agent_org_id)}` : '');
   const join0 = orgJoin(has); const ORG_JOIN = (col, at) => `${join0(col, at)}${mine('organization', col, at)}`;
   const PERIOD_END = "(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok')";
   const ex = cfg.metric_exclude_orgs;
@@ -105,7 +105,7 @@ async function compute(c, period, codes = null, own = null) {
   // ค่าธรรมเนียมที่ได้รับ (ทุกประเภทที่ติดตั้ง · ค่าธรรมเนียมประกันภัยนับตามจังหวัดของผู้เอาประกัน)
   for (const k of await PS.available(c)) {
     // eslint-disable-next-line no-await-in-loop
-    const join = PS.TYPES[k].region ? `JOIN registry.province p ON p.iso_code = s.region_iso${own ? ` AND provincial.assigned_at(s.own_type, s.own_id, p.province_code, s.at) = ${lit(own.territory_id)}` : ''}` : ORG_JOIN('s.payer', 's.at');
+    const join = PS.TYPES[k].region ? `JOIN registry.province p ON p.iso_code = s.region_iso${own ? ` AND ${CEO.ownedAt('s.own_type', 's.own_id', 'p.province_code', 's.at', lit(own.territory_id))}` : ''}` : ORG_JOIN('s.payer', 's.at');
     await q('fee_revenue', `SELECT p.province_code, sum(s.amount) AS v FROM (${PS.TYPES[k].sql}) s ${join}
        WHERE s.ok AND s.amount > 0 AND ${bkk('s.at')} BETWEEN $1 AND $2 AND ${P_FILTER} GROUP BY 1`);
   }

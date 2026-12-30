@@ -19,18 +19,22 @@ async function open(c, b, by, { order = false } = {}) {
   const agentId = PV.str(b.agent_org_id); if (!UUID_RE.test(agentId)) fail(400, 'invalid_input', { field: 'agent_org_id' });
   const status = PV.str(b.status) || 'pilot'; if (!['pilot', 'active'].includes(status)) fail(400, 'invalid_input', { field: 'status' });
   if (!(await verified(c, agentId))) fail(409, 'agent_not_verified');
-  const many = await CEO.multi(c, p.province_code);
-  if ((await c.query(`SELECT 1 FROM provincial.territory WHERE province_code = $1 AND status <> 'ended' AND (NOT $2 OR agent_org_id = $3)`, [p.province_code, many, agentId])).rows[0]) fail(409, many ? 'agent_has_province' : 'province_taken');
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`territory:${p.province_code}`]); let many = await CEO.multi(c, p.province_code); const others = await CEO.live(c, p.province_code);
+  if (others.some((x) => x.agent_org_id === agentId)) fail(409, 'agent_has_province'); if (others.length && !(await CEO.ready(c))) fail(409, 'province_taken');
   const deal = await K.signedFor(c, p.province_code, agentId); if (deal && !order && await A().linked(c, deal.contract_id)) fail(409, 'use_appointment_order');
   const starts = deal && !order ? deal.starts_on : PV.str(b.starts_on); if (!DATE_RE.test(starts)) fail(400, 'invalid_input', { field: 'starts_on' });
   const ends = deal ? deal.ends_on : PV.str(b.ends_on) || null; if (ends && (!DATE_RE.test(ends) || ends < starts)) fail(400, 'invalid_input', { field: 'ends_on' });
-  const contract = deal ? deal.contract_no : PV.str(b.contract_no).slice(0, 60) || null; const note = PV.str(b.note).slice(0, 500) || null; let t;
+  const contract = deal ? deal.contract_no : PV.str(b.contract_no).slice(0, 60) || null; let note = PV.str(b.note).slice(0, 500) || null; let t; let kept = null;
+  const own = deal && deal.scope_label && deal.scope_label !== K.WHOLE ? deal.scope_label : null; // ขอบเขตเฉพาะในสัญญา
+  if (others.length && !order && !(deal && deal.shared)) { const said = await CEO.askExclusive(c, p.province_code, agentId, b); if (said) note = [note, said].filter(Boolean).join(' · ').slice(0, 500); }
+  // เพิ่มรายที่สอง หรือสัญญาให้ดูแลเฉพาะบางพื้นที่ = จังหวัดแบ่งเป็นหลาย CEO ตั้งแต่ตอนนี้
+  if (!many && (others.length || (own && deal.shared))) { kept = (await CEO.open(c, p.province_code, by)).kept; many = true; }
   try {
     t = (await c.query(`INSERT INTO provincial.territory (province_code, agent_org_id, status, contract_no, starts_on, ends_on, note, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`, [p.province_code, agentId, status, contract, starts, ends, note, by])).rows[0];
   } catch (err) { if (err.code === '23505') fail(409, 'province_taken'); throw err; }
-  const scope = CEO.label((deal && deal.scope_label) || b.scope_label); if (many && scope) t = (await c.query('UPDATE provincial.territory SET scope_label = $2 WHERE territory_id = $1 RETURNING *', [t.territory_id, scope])).rows[0];
+  const scope = CEO.label(own || b.scope_label); if (many && scope) t = (await c.query('UPDATE provincial.territory SET scope_label = $2 WHERE territory_id = $1 RETURNING *', [t.territory_id, scope])).rows[0];
   await c.query('INSERT INTO provincial.territory_event (territory_id, status, note, actor) VALUES ($1, $2, $3, $4)', [t.territory_id, status, note || 'มอบเขต', by]);
-  if (deal) await K.useFor(c, deal.contract_id, t.territory_id, by); await PV.defaultInvite(c, agentId, p.province_code, by); return t;
+  if (deal) await K.useFor(c, deal.contract_id, t.territory_id, by); await PV.defaultInvite(c, agentId, p.province_code, by); return kept === null ? t : { ...t, kept };
 }
 
 async function setStatus(c, id, to, noteText, by) {

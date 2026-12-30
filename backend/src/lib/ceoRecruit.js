@@ -3,7 +3,7 @@
  *   ใบประกาศ Academy = ผ่านหลักสูตรเท่านั้น ไม่ให้สิทธิ์ใด · สถานะใบสมัครแยกจากการมอบเขต (provincial.territory)
  *   draft → submitted → in_review → needs_info ↩ | interview → decision_pending → approved | waitlisted | rejected · ผู้สมัครถอนเอง = withdrawn
  *   ทุกคำสั่งตรวจผู้ทำ สถานะเดิม และ version · บันทึกประวัติในธุรกรรมเดียวกัน · บันทึกภายในไม่ส่งให้ผู้สมัคร
- *   อนุมัติล็อกทั้งจังหวัด: จังหวัดทั่วไปได้รายเดียว จังหวัดหลาย CEO ขอบเขตต้องไม่ซ้อน
+ *   ลงมติทีละใบต่อจังหวัด: ทุกจังหวัดมี CEO ได้หลายราย รายแรกดูแลทั้งจังหวัด รายต่อไปต้องมีขอบเขตที่ไม่ซ้อน
  */
 const PV = require('./provincial');
 const CEO = require('./provincialCeo');
@@ -50,10 +50,10 @@ const needCert = async (c, me) => { const s = await certificate(c, me); if (!s.a
 // ------------------------------------------------------------------ รอบรับสมัคร
 const ROUND = `r.round_id, r.name, r.provinces, to_char(r.closes_on, 'YYYY-MM-DD') AS closes_on, r.status, r.note`; const LIVE_ROUND = `r.status = 'open' AND (r.closes_on IS NULL OR r.closes_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date)`;
 const openRounds = async (c) => (await c.query(`SELECT ${ROUND} FROM provincial.ceo_round r WHERE ${LIVE_ROUND} ORDER BY r.created_at`)).rows;
-/** จังหวัดที่เปิดรับ พร้อมผู้ดูแลปัจจุบัน — จังหวัดทั่วไปที่มี CEO แล้วสมัครเข้าบัญชีสำรองได้ */
+/** จังหวัดที่เปิดรับ พร้อมผู้ดูแลปัจจุบัน — ทุกจังหวัดมี CEO ได้หลายราย จังหวัดที่มีแล้วสมัครเพิ่มได้ */
 async function options(c) {
   const rounds = await openRounds(c); const provinces = (await c.query('SELECT province_code, iso_code, province_name_th AS name, region_th AS region FROM registry.province ORDER BY province_name_th')).rows; const many = await CEO.multiSet(c); const all = await CEO.ceos(c);
-  return { rounds: rounds.map(({ provinces: only, ...r }) => ({ ...r, provinces: provinces.filter((p) => !only.length || only.includes(p.province_code)).map((p) => { const now = all.filter((t) => t.province_code === p.province_code); const multi = many.has(p.province_code); return { ...p, multi, taken: !multi && now.length > 0, areas: multi ? now.map((t) => t.scope_label || t.scopes.map((s) => s.label).join(' ')).filter(Boolean) : [] }; }) })),
+  return { rounds: rounds.map(({ provinces: only, ...r }) => ({ ...r, provinces: provinces.filter((p) => !only.length || only.includes(p.province_code)).map((p) => { const now = all.filter((t) => t.province_code === p.province_code); const multi = now.length > 0 || many.has(p.province_code); return { ...p, multi, taken: false, ceos: now.length, areas: multi ? now.map((t) => t.scope_label || t.scopes.map((s) => s.label).join(' ')).filter(Boolean) : [] }; }) })),
     businesses: CAT.BUSINESS.map((b) => ({ code: b.code, th: b.th })), services: SERVICES, metrics: METRICS, docs: DOCS, need_docs: NEED_DOCS, notice: { ...NOTICE, keep_days: (await setting(c)).keep_days } };
 }
 
@@ -193,17 +193,21 @@ async function meetingResult(c, id, x, b) {
   await c.query('UPDATE provincial.ceo_app_meeting SET status = $2, result = $3, updated_at = now() WHERE meeting_id = $1', [m.meeting_id, came ? 'done' : 'missed', { attended: came, ...marks, notes, proposal: propose || null, by: x.name }]);
   if (came || propose) await move(c, a, { action: came ? 'interviewed' : 'missed_proposed', to: 'decision_pending', internal: notes, actor: x.actor, hq: true }); else await move(c, a, { action: 'meeting_missed', internal: notes, actor: x.actor, hq: true });
 }
-/** พื้นที่ที่ชนกัน: เขตที่มอบแล้วและใบสมัครอื่นที่อนุมัติไว้ · คืนรายการแรกที่ชน หรือ null */
+/** ผู้ดูแลอื่นในจังหวัด: เขตที่มอบแล้ว และใบสมัครอื่นที่อนุมัติไว้ · crowded = ต้องกำหนดขอบเขตให้รายใหม่ */
+async function neighbours(c, a) {
+  const now = await CEO.ceos(c, a.province_code); const others = (await c.query(`SELECT x.app_id, x.ref, x.applicant_name, d.scope FROM provincial.ceo_application x JOIN LATERAL (SELECT scope FROM provincial.ceo_app_decision d WHERE d.app_id = x.app_id AND d.outcome = 'approved' ORDER BY decided_at DESC LIMIT 1) d ON true WHERE x.province_code = $1 AND x.app_id <> $2 AND x.status = ANY($3::text[])`, [a.province_code, a.app_id, HOLDS])).rows;
+  return { now, others, crowded: now.length > 0 || others.length > 0 || await CEO.multi(c, a.province_code) };
+}
+/** พื้นที่ที่ชนกัน: ตลาดหรืออำเภอเดียวกันมอบซ้ำไม่ได้ · คืนรายการแรกที่ชน หรือ null */
 async function clash(c, a, scope) {
-  const multi = await CEO.multi(c, a.province_code); const now = await CEO.ceos(c, a.province_code); const others = (await c.query(`SELECT x.app_id, x.ref, x.applicant_name, d.scope FROM provincial.ceo_application x JOIN LATERAL (SELECT scope FROM provincial.ceo_app_decision d WHERE d.app_id = x.app_id AND d.outcome = 'approved' ORDER BY decided_at DESC LIMIT 1) d ON true WHERE x.province_code = $1 AND x.app_id <> $2 AND x.status = ANY($3::text[])`, [a.province_code, a.app_id, HOLDS])).rows;
-  if (!multi) { if (now.length) return { error: 'province_taken', by: now[0].agent_name }; if (others.length) return { error: 'province_taken', by: others[0].ref }; return null; }
+  const { now, others } = await neighbours(c, a);
   const low = (l) => (l || []).map((v) => v.toLowerCase()); for (const kind of ['markets', 'districts']) for (const v of scope[kind] || []) { const t = now.find((z) => z.scopes.some((s) => `${s.kind}s` === kind && s.value.toLowerCase() === v.toLowerCase())); const o = others.find((z) => low(z.scope && z.scope[kind]).includes(v.toLowerCase())); if (t || o) return { error: 'scope_taken', kind, value: v, by: t ? t.agent_name : o.ref }; } return null;
 }
 async function decide(c, id, x, b) {
   if (!x.owner) fail(403, 'duty_required'); const pre = await find(c, id); await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ceo-scope:${pre.province_code}`]); const a = await hq(c, id, x, b); at(a, 'decision_pending', 'approved');
   const outcome = str(b.outcome); if (!['approved', 'waitlisted', 'rejected'].includes(outcome) || outcome === a.status) bad('outcome'); const reason = say(b.reason, 'reason', 5, 2000); const message = say(b.message, 'message', 0); let scope = null;
   if (outcome === 'approved') {
-    const me = { type: a.subject_type, id: a.subject_id }; const cert = await certificate(c, me); if (!cert.certificate) fail(409, 'certificate_required'); const multi = await CEO.multi(c, a.province_code); const s = b.scope || {};
+    const me = { type: a.subject_type, id: a.subject_id }; const cert = await certificate(c, me); if (!cert.certificate) fail(409, 'certificate_required'); const multi = (await neighbours(c, a)).crowded; const s = b.scope || {};
     scope = multi ? { label: say(s.label, 'scope.label', 2, 200), markets: pickList(s.markets, 'scope.markets', 20, (v) => v.length >= 2 && v.length <= 120), districts: pickList(s.districts, 'scope.districts', 60, (v) => v.startsWith(`${a.iso_code}-`)), businesses: pickList(s.businesses, 'scope.businesses', 20, (v) => CAT.BY_CODE.has(v)) } : { label: null, whole: true };
     const z = await clash(c, a, scope); if (z) { const { error, ...extra } = z; fail(409, error, extra); }
   }
@@ -225,9 +229,9 @@ async function view(c, id, { me = null, x = null } = {}) {
     return { ...out, ask: a.ask, files: f.map(({ reason, state, reviewed_at: seen, ...z }) => ({ ...z, state: a.status === 'needs_info' || state === 'new' ? state : 'new', reason: a.status === 'needs_info' ? reason : null })), missing: EDITABLE.includes(a.status) ? missing(a, f) : [], timeline: events, actions: applicantActions(a, m), on_hold: Boolean(a.hold_reason), approved_scope: HOLDS.includes(a.status) && d ? d.scope : null, appointment: await A2().forApplicant(c, a), contact: s.contact };
   }
   const full = x.owner || a.reviewer_id === x.id; const base = { ...out, reviewer_id: a.reviewer_id, reviewer_name: a.reviewer_name, hold_reason: a.hold_reason, ask: a.ask, certificate: a.certificate, subject_type: a.subject_type, previous_id: a.previous_id, full, me: { id: x.id, owner: x.owner } }; if (!full) return { ...base, data: { scope: a.data.scope }, meeting: null }; // ยังไม่ได้รับมอบหมาย = เห็นเฉพาะหัวเรื่อง
-  const revisions = (await c.query('SELECT revision, data, notice_version, submitted_at FROM provincial.ceo_app_revision WHERE app_id = $1 ORDER BY revision', [id])).rows; const cert = await certificate(c, { type: a.subject_type, id: a.subject_id }); const multi = await CEO.multi(c, a.province_code);
+  const revisions = (await c.query('SELECT revision, data, notice_version, submitted_at FROM provincial.ceo_app_revision WHERE app_id = $1 ORDER BY revision', [id])).rows; const cert = await certificate(c, { type: a.subject_type, id: a.subject_id }); const multi = (await neighbours(c, a)).crowded;
   const rivals = (await c.query(`SELECT x.app_id, x.ref, x.applicant_name, x.status, x.data->'scope' AS scope, x.submitted_at FROM provincial.ceo_application x WHERE x.province_code = $1 AND x.app_id <> $2 AND x.status <> ALL('{draft,rejected,withdrawn}'::text[]) ORDER BY x.submitted_at`, [a.province_code, id])).rows.map((r) => ({ ...r, status_th: STATUS_TH[r.status] }));
-  return { ...base, files: await files(c, id, true), docs: DOCS, need_docs: NEED_DOCS[a.kind], revisions: revisions.map((r, i) => ({ ...r, changed: i ? Object.keys(CLEAN).filter((k) => JSON.stringify(r.data[k]) !== JSON.stringify(revisions[i - 1].data[k])) : [] })), certificate_now: cert.certificate, multi, ceos: (await CEO.ceos(c, a.province_code)).map((t) => ({ name: t.agent_name, status_th: t.status_th, scope_label: t.scope_label, scopes: t.scopes })), rivals, clash: multi || a.status === 'appointed' ? null : await clash(c, a, {}), ...(await A2().forHq(c, a)),
+  return { ...base, files: await files(c, id, true), docs: DOCS, need_docs: NEED_DOCS[a.kind], revisions: revisions.map((r, i) => ({ ...r, changed: i ? Object.keys(CLEAN).filter((k) => JSON.stringify(r.data[k]) !== JSON.stringify(revisions[i - 1].data[k])) : [] })), certificate_now: cert.certificate, multi, ceos: (await CEO.ceos(c, a.province_code)).map((t) => ({ name: t.agent_name, status_th: t.status_th, scope_label: t.scope_label, scopes: t.scopes })), rivals, ...(await A2().forHq(c, a)),
     meetings: (await c.query(`SELECT ${MEET}, result, created_at FROM provincial.ceo_app_meeting WHERE app_id = $1 ORDER BY created_at DESC`, [id])).rows, decisions: (await c.query('SELECT outcome, reason, scope, revision, actor, decided_at FROM provincial.ceo_app_decision WHERE app_id = $1 ORDER BY decided_at DESC', [id])).rows, events: (await c.query('SELECT action, from_status, to_status, message, internal, actor, by_hq, created_at FROM provincial.ceo_app_event WHERE app_id = $1 ORDER BY event_id DESC LIMIT 200', [id])).rows, labels: { services: SERVICES, businesses: CAT.BUSINESS.map((z) => ({ code: z.code, th: z.th })) } };
 }
 async function mine(c, me) {

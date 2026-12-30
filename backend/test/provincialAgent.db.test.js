@@ -89,7 +89,7 @@ test('ตัวแทนจังหวัด ระยะ 1: มอบเขต
     return call(ADMIN, 'POST', '/admin/provincial/territories', expect === 201 ? await signed(body) : body, expect);
   };
   const tKK = (await assign(A, KK)).territory;
-  assert.equal((await assign(B, KK, 409)).error, 'province_taken');
+  assert.equal((await assign(B, KK, 409)).error, 'contract_required');
   assert.equal((await assign(P, 'MAHA_SARAKHAM', 409)).error, 'agent_not_verified');
   assert.equal((await assign(B, 'NOWHERE', 400)).field, 'province_code');
   await assign(A, 'ROI_ET');

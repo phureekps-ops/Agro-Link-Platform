@@ -1,6 +1,7 @@
 /**
  * หลาย CEO ต่อจังหวัด (db/grant_provincial_multi_ceo_mc1.sql)
- *   จังหวัดทั่วไป = CEO 1 รายดูแลสมาชิกทั้งจังหวัด · จังหวัดใน provincial.multi_ceo = CEO แต่ละรายดูแลเฉพาะสมาชิกที่ส่วนกลางยืนยันให้
+ *   ทุกจังหวัดมี CEO ได้หลายราย · มีรายเดียว = ดูแลสมาชิกทั้งจังหวัด · เพิ่มรายที่สองเมื่อใด จังหวัดเข้า provincial.multi_ceo เอง
+ *   สมาชิกเดิมอยู่กับ CEO เดิม จากนั้น CEO แต่ละรายดูแลเฉพาะสมาชิกที่ส่วนกลางยืนยันให้
  *   ระบบเสนอชื่อ CEO จากขอบเขตที่ตั้งไว้ (ตลาด → อำเภอ → ประเภทธุรกิจ) เสนอเมื่อตรงรายเดียวเท่านั้น · มีผลเมื่อส่วนกลางกดยืนยัน
  *   ประวัติผู้ดูแลเก็บทุกช่วงเวลา มีผลตั้งแต่ตอนยืนยัน ย้อนหลังไม่ได้ · ยังไม่ยืนยัน = ส่วนแบ่งและการติดตามอยู่กับส่วนกลาง
  *   ลิงก์ชวนแสดงให้ส่วนกลางเห็นเท่านั้น ไม่ใช้เลือก CEO
@@ -35,6 +36,11 @@ async function ownerJoin(c, v = 'v') {
 }
 /** SQL: บัญชี (type, id) อยู่กับเขตนี้หรือไม่ · p = พารามิเตอร์เลขเขต (NULL = ไม่กรอง) */
 const inTerritory = (type, id, p, at = 'now()') => `(${p}::uuid IS NULL OR provincial.assigned_at('${type}', ${id}, (SELECT z.province_code FROM provincial.territory z WHERE z.territory_id = ${p}::uuid), ${at}) = ${p}::uuid)`;
+/**
+ * SQL: บัญชี (type, id) เป็นของเขต tid ณ เวลา at หรือไม่ · ก่อนจังหวัดมี CEO หลายราย เขตนี้ดูแลทั้งจังหวัด จึงนับทุกราย
+ * ใช้กับข้อมูลย้อนหลัง (KPI งานขนส่ง แดชบอร์ด แผน 90 วัน) ผู้เรียกต้องกรองจังหวัดเอง · ทุกตัวเป็นข้อความ SQL
+ */
+const ownedAt = (type, id, prov, at, tid) => `CASE WHEN ${at} < (SELECT z9.shared_from FROM provincial.territory z9 WHERE z9.territory_id = ${tid}) THEN true ELSE COALESCE(provincial.assigned_at(${type}, ${id}, ${prov}, ${at}) = ${tid}, false) END`;
 /** เลขเขตที่ต้องใช้กรอง · จังหวัดละ 1 ราย = null */
 const filterOf = (t) => (t && t.shared ? t.territory_id : null);
 
@@ -55,10 +61,29 @@ async function multiSet(c) { return new Set((await ready(c)) ? (await c.query('S
 async function pageEditor(c, provinceCode) {
   return (await c.query(`SELECT t.territory_id, t.agent_org_id, o.org_name FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.province_code = $1 AND t.status <> 'ended' ORDER BY t.created_at LIMIT 1`, [provinceCode])).rows[0] || null;
 }
-/** เปิดให้จังหวัดนี้มีหลาย CEO · สมาชิกเดิมอยู่กับ CEO เดิม */
+/** แบ่งจังหวัดเป็นหลาย CEO (เรียกเองเมื่อเพิ่มรายที่สอง) · สมาชิกและเป้าเดิมอยู่กับ CEO เดิม */
 async function open(c, provinceCode, by) {
   await need(c); if (await multi(c, provinceCode)) return { unchanged: true, kept: 0 };
-  return { kept: (await c.query('SELECT provincial.share_province($1, $2) AS n', [provinceCode, by])).rows[0].n };
+  const kept = (await c.query('SELECT provincial.share_province($1, $2) AS n', [provinceCode, by])).rows[0].n;
+  if ((await c.query(`SELECT to_regclass('provincial.target') IS NOT NULL AS ok`)).rows[0].ok) {
+    await c.query(`INSERT INTO provincial.ceo_target (territory_id, period, metric, target_value, note, set_by) SELECT t.territory_id, g.period, g.metric, g.target_value, 'ยกมาจากเป้าของจังหวัด', $2 FROM provincial.target g JOIN provincial.territory t ON t.province_code = g.province_code AND t.status <> 'ended'
+       WHERE g.province_code = $1 AND g.period >= to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM') ON CONFLICT DO NOTHING`, [provinceCode, by]);
+  }
+  return { kept };
+}
+/** CEO ที่ยังดูแลจังหวัดนี้อยู่ (ยังไม่สิ้นสุด) */
+const live = async (c, provinceCode) => (await c.query(`SELECT t.territory_id, t.agent_org_id, o.org_name AS agent_name FROM provincial.territory t JOIN identity.organization o ON o.org_id = t.agent_org_id WHERE t.province_code = $1 AND t.status <> 'ended' ORDER BY t.created_at`, [provinceCode])).rows;
+/**
+ * สัญญาของ CEO รายอื่นที่เขียนไว้ว่าจังหวัดนี้มีรายเดียว: ส่วนกลางต้องยืนยันว่าตกลงแก้กับ CEO รายนั้นแล้ว จึงเพิ่มรายใหม่ได้
+ * คืนข้อความที่เก็บไว้ในประวัติ หรือ null เมื่อไม่มีสัญญาแบบนั้น
+ */
+async function askExclusive(c, provinceCode, agentId, b) {
+  if (await multi(c, provinceCode)) return null; // แบ่งเป็นหลาย CEO แล้ว = ยืนยันไปแล้วตอนเพิ่มรายที่สอง
+  if (!(await c.query(`SELECT to_regclass('provincial.contract') IS NOT NULL AS ok`)).rows[0].ok) return null;
+  const k = (await c.query(`SELECT k.contract_no, o.org_name AS by FROM provincial.contract k JOIN identity.organization o ON o.org_id = k.agent_org_id LEFT JOIN provincial.territory t ON t.territory_id = k.territory_id
+     WHERE k.province_code = $1 AND k.agent_org_id <> $2 AND NOT k.shared AND k.ends_on >= (now() AT TIME ZONE 'Asia/Bangkok')::date AND (k.status IN ('offered', 'submitted') OR (k.status = 'signed' AND t.status IS DISTINCT FROM 'ended')) ORDER BY k.created_at`, [provinceCode, agentId])).rows;
+  if (!k.length) return null; if (!b || b.ack_exclusive !== true) fail(409, 'exclusive_contract', { contracts: k });
+  return `ส่วนกลางยืนยันว่าตกลงกับ CEO เดิมแล้ว (สัญญา ${k.map((x) => x.contract_no).join(', ')} ระบุว่ามีรายเดียว)`;
 }
 const label = (v) => { const s = str(v).replace(/\s+/g, ' '); if (s.length > 200) fail(400, 'invalid_input', { field: 'scope_label' }); return s || null; };
 /** ขอบเขตของ CEO: แทนทั้งชุด · ตลาดหรืออำเภอเดียวกันเป็นของ CEO ได้รายเดียว */
@@ -164,4 +189,4 @@ async function afterMove(c, type, id, by) {
        AND NOT EXISTS (SELECT 1 FROM provincial.v_member_province v WHERE v.member_id = x.member_id AND v.iso_code = p.iso_code)`, [type, id, by]);
 }
 
-module.exports = { ready, need, ownerJoin, inTerritory, filterOf, ceos, pageEditor, multi, multiSet, open, setScope, markets, sharedIsos, saveMarket, queue, assign, confirmAll, history, afterMove, label, KIND_TH };
+module.exports = { ready, need, ownerJoin, inTerritory, filterOf, ownedAt, live, askExclusive, ceos, pageEditor, multi, multiSet, open, setScope, markets, sharedIsos, saveMarket, queue, assign, confirmAll, history, afterMove, label, KIND_TH };

@@ -12,7 +12,7 @@ const has = async (c, name) => (await c.query('SELECT to_regclass($1) IS NOT NUL
 
 /** งานของเขต (มุมมองเดียวกันทุกตัวเลข): caller / carrier = เป็นสมาชิกของเขตนี้ */
 const JOBS = (own) => {
-  const mine = (type, id) => (own ? ` AND provincial.assigned_at('${type}', ${id}, $2, j.created_at) = $3::uuid` : '');
+  const mine = (type, id) => (own ? ` AND ${CEO.ownedAt(`'${type}'`, id, '$2', 'j.created_at', '$3::uuid')}` : '');
   return `SELECT * FROM (SELECT j.job_id, j.source_type = 'local' AS local, j.status, j.created_at, j.assigned_at, j.delivered_at, COALESCE(j.agreed_price, 0) AS price, COALESCE(j.fee_amount, 0) AS fee, j.cancel_reason, j.driver_id, j.carrier_vehicle_id, j.cancelled_by,
       (COALESCE(ro.region_code = $1${mine('organization', 'j.requester_org_id')}, false) OR COALESCE(rf.region_code = $1${mine('farmer', 'j.requester_farmer_id')}, false)) AS caller, COALESCE(ca.region_code = $1${mine('organization', 'j.carrier_org_id')}, false) AS carrier
     FROM procurement.transport_job j LEFT JOIN identity.organization ro ON ro.org_id = j.requester_org_id LEFT JOIN identity.farmer rf ON rf.farmer_id = j.requester_farmer_id LEFT JOIN identity.organization ca ON ca.org_id = j.carrier_org_id
