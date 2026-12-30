@@ -16,6 +16,9 @@ const L = require('../lib/marketLoad');
 const RF = require('../lib/marketRfq');
 const S = require('../lib/marketSale');
 const QS = require('../lib/queueShip');
+const FL = require('../lib/marketFlash');
+const GT = require('../lib/marketGate');
+const ST = require('../lib/stallToday');
 const U = require('../lib/marketUnit');
 const J = require('../lib/marketJob');
 const F = require('../lib/marketFuel');
@@ -200,7 +203,7 @@ router.get('/me', read(async (c, me, x, req) => {
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
-    deals: await DL.todo(c, me, x.branches), shop: await require('../lib/stallToday').kindOf(c, me), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
+    deals: await DL.todo(c, me, x.branches), shop: await ST.kindOf(c, me), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
     // เมนูของร้านแสดงตามหมวดที่ขาย และส่วนที่เคยใช้งานแล้ว
     sells: (await c.query(`SELECT DISTINCT category_code FROM market.product WHERE org_id = $1 AND status <> 'archived'`, [me])).rows.map((r) => r.category_code), uses: (await c.query(USES, [me])).rows[0],
     pending_prices: (await c.query(`SELECT count(*)::int AS n FROM market.price_set s JOIN market.product p USING (product_id) WHERE p.org_id = $1 AND s.status = 'proposed' AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))`, [me, x.branches])).rows[0].n };
@@ -244,6 +247,17 @@ router.put('/branches/:id', write(async (c, me, x, req, b) => {
 const queueView = async (c, br) => { const rule = await QS.ruleOf(c, br.branch_id); return { ready: await QS.ready(c), rule, queues: await QS.near(c, br, rule.radius_km) }; };
 router.get('/branches/:id/queue-ship', read(async (c, me, x, req) => queueView(c, await branchOf(c, me, x, req.params.id))));
 router.put('/branches/:id/queue-ship', write(async (c, me, x, req, b) => { needOwner(req); const br = await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }); await QS.saveRule(c, br.branch_id, b, x.actor); await M.log(c, { org: me, branch: br.branch_id, subject: 'branch', id: br.branch_id, action: 'queue_ship', detail: { name: br.name, on: b.active === true }, actor: x.actor }); return queueView(c, br); }));
+
+// ------------------------------------------------------------------ กิจการของร้าน ขายด่วน ขายหน้าโรงงานหรือหน้าแผง (grant_market_plant_pl1.sql)
+router.put('/profile', write(async (c, me, x, req, b) => { needOwner(req); await ST.saveKind(c, me, str(b.kind), x.actor); return ST.kindOf(c, me); }));
+router.get('/flash', read((c, me, x) => FL.forSeller(c, me, x)));
+router.post('/flash', write(async (c, me, x, req, b) => { needOwner(req); await FL.open(c, me, x, b, await branchOf(c, me, x, b.branch_id), x.actor); return FL.forSeller(c, me, x); }, 201));
+router.post('/flash/:id/close', write(async (c, me, x, req) => { needOwner(req); await FL.close(c, me, x, req.params.id, x.actor); return FL.forSeller(c, me, x); }));
+const gateView = async (c, me, x, branch) => GT.sheet(c, me, x, branch ? await branchOf(c, me, x, branch) : null);
+router.get('/gate', read((c, me, x, req) => gateView(c, me, x, str(req.query.branch_id))));
+router.post('/gate', write(async (c, me, x, req, b) => { const br = await branchOf(c, me, x, b.branch_id); const id = await GT.sell(c, me, x, b, { branch: br, mayPrice: !req.actingStaff || req.actingStaff.roleCode === 'market.manager' }); return { counter_id: id, ...(await GT.sheet(c, me, x, br)) }; }, 201));
+router.post('/gate/:id/void', write(async (c, me, x, req, b) => { await GT.undo(c, me, x, req.params.id, b); return gateView(c, me, x, str(b.branch_id)); }));
+router.post('/gate/:id/paid', write(async (c, me, x, req, b) => { await GT.paid(c, me, x, req.params.id, b); return gateView(c, me, x, str(b.branch_id)); }));
 
 // ------------------------------------------------------------------ ต่อราคา (จัดซื้ออัจฉริยะ ช่วง 2)
 router.get('/deals', read(async (c, me, x) => ({ deals: await DL.forSeller(c, me, x.branches) })));

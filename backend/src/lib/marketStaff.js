@@ -12,6 +12,7 @@
  * เครื่องใช้ไฟฟ้า: สต๊อกบันทึกเลขเครื่องและรับเครื่องคืน · สต๊อกและ QC ตรวจสภาพ · ผู้จัดการดูแลทีมช่าง งานช่าง และเคลม
  * เชื้อเพลิง: สต๊อกบันทึกการจ่าย · ผู้จัดการเสนอป้ายราคาและขอราคาใหม่ · เจ้าของร้านส่งเอกสารสิทธิ์ขาย
  * ผู้ช่วย AI: ทุกหน้าที่ถามได้ (เห็นข้อมูลเท่าสิทธิ์และสาขาของตน) · ผู้จัดการอนุมัติร่างได้ · เจ้าของร้านเป็นผู้ยินยอมให้ใช้
+ * ขายหน้าโรงงานหรือหน้าแผง: สต๊อกขายตามราคาระบบ · ผู้จัดการแก้ราคา ยกเลิกรายการ และรับเงินที่ค้างได้ · ขายด่วนเปิดได้เฉพาะเจ้าของ
  * เฉพาะเจ้าของร้าน: สาขา ทีม อนุมัติราคา เปิดขายสินค้า นำเข้าไฟล์ ยืนยันเงิน บัญชีรับเงิน และค่าธรรมเนียม
  */
 const jwt = require('jsonwebtoken');
@@ -19,7 +20,7 @@ const jwt = require('jsonwebtoken');
 const ROLES = ['market.manager', 'market.stock', 'market.qc', 'market.viewer'];
 const ROLE_TH = { 'market.desk': 'พนักงานต้อนรับ', 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.qc': 'ผู้ตรวจคุณภาพ', 'market.viewer': 'ดูอย่างเดียว' };
 const ASK = [['POST', /^\/ai\/ask$/], ['POST', /^\/ai\/threads\/[^/]+\/delete$/]];
-const STOCK = [...ASK, ['POST', /^\/lots\/receive$/], ['POST', /^\/arrivals$/], ['POST', /^\/products\/[^/]+\/(media|clip)$/], ['POST', /^\/products\/[^/]+\/media\/[^/]+\/remove$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
+const STOCK = [...ASK, ['POST', /^\/gate$/], ['POST', /^\/lots\/receive$/], ['POST', /^\/arrivals$/], ['POST', /^\/products\/[^/]+\/(media|clip)$/], ['POST', /^\/products\/[^/]+\/media\/[^/]+\/remove$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
   ['POST', /^\/orders\/[^/]+\/(send|restock|self-drop)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close|takeback)$/],
   ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/ready$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/depart$/],
   ['POST', /^\/tails\/[^/]+\/(arrive|open|temp|pause|returned)$/], ['POST', /^\/tails\/[^/]+\/lines\/[^/]+\/recount$/],
@@ -30,7 +31,7 @@ const RULES = {
   'market.stock': STOCK,
   'market.qc': [...QC, ['POST', /^\/lots\/[^/]+\/hold$/], ['POST', /^\/price-check$/]],
   'market.manager': [...STOCK, ...QC, ['POST', /^\/ai\/actions\/[^/]+\/(approve|reject)$/], ['POST', /^\/lots\/[^/]+\/process$/], ['POST', /^\/techs(\/[^/]+\/link)?$/], ['PUT', /^\/techs\/[^/]+$/], ['POST', /^\/units\/[^/]+\/fix$/], ['POST', /^\/orders\/[^/]+\/jobs\/[^/]+\/(book|start|ask|photos|submit|stop|resume|close|cancel)$/], ['POST', /^\/orders\/[^/]+\/claims\/[^/]+\/(take|decide|swap|fixed|close)$/], ['POST', /^\/fuel\/prices$/], ['POST', /^\/orders\/[^/]+\/fuel-price$/], ['POST', /^\/tails$/], ['POST', /^\/plans\/[^/]+\/(accept|pause|resume|end)$/], ['POST', /^\/slots$/], ['PUT', /^\/slots\/[^/]+$/], ['POST', /^\/days-off$/], ['POST', /^\/orders\/[^/]+\/reslot$/], ['POST', /^\/orders\/[^/]+\/trips(\/suggest|\/[^/]+\/truck)?$/], ['POST', /^\/orders\/[^/]+\/extras(\/[^/]+\/withdraw)?$/], ['POST', /^\/rfqs\/[^/]+\/(bid|withdraw)$/], ['POST', /^\/tanks\/[^/]+\/claims$/], ['POST', /^\/tanks\/claims\/[^/]+\/answer$/], ['PUT', /^\/tails\/[^/]+$/], ['POST', /^\/tails\/[^/]+\/(publish|remove|eta|resume|close|offers|flash|groups|groups\/[^/]+\/close|sites|site)$/], ['POST', /^\/rounds$/], ['PUT', /^\/rounds\/[^/]+(\/loads\/[^/]+)?$/], ['POST', /^\/rounds\/[^/]+\/(close|reopen|cancel|sales|assign|suggest|loads)$/], ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/remove$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/(remove|preview|call)$/], ['POST', /^\/products$/], ['PUT', /^\/products\/[^/]+$/], ['PUT', /^\/products\/[^/]+\/branches$/], ['POST', /^\/products\/[^/]+\/(photo|prices)$/], ['POST', /^\/prices\/[^/]+\/cancel$/],
-    ['PUT', /^\/products\/[^/]+\/(food|pack)$/], ['POST', /^\/runs\/truck\/(quote|book)$/], ['POST', /^\/orders\/[^/]+\/(confirm|reject|changes|transport-job|queue)$/], ['POST', /^\/orders\/[^/]+\/truck-offer\/[^/]+\/(accept|decline|open)$/], ['POST', /^\/orders\/[^/]+\/changes\/[^/]+\/(accept|decline|withdraw|escalate)$/], ['POST', /^\/deals\/[^/]+$/]],
+    ['PUT', /^\/products\/[^/]+\/(food|pack)$/], ['POST', /^\/runs\/truck\/(quote|book)$/], ['POST', /^\/gate\/[^/]+\/(void|paid)$/], ['POST', /^\/orders\/[^/]+\/(confirm|reject|changes|transport-job|queue)$/], ['POST', /^\/orders\/[^/]+\/truck-offer\/[^/]+\/(accept|decline|open)$/], ['POST', /^\/orders\/[^/]+\/changes\/[^/]+\/(accept|decline|withdraw|escalate)$/], ['POST', /^\/deals\/[^/]+$/]],
 };
 const OWNER_ONLY = [/^\/ai\/agree$/, /^\/fuel\/permits(\/|$)/, /^\/team(\/|$)/, /^\/import(\/|$)/, /^\/log$/, /^\/buyers$/, /^\/account$/, /^\/fees(\/|$)/, /^\/ship-groups(\/|$)/, /^\/tails\/[^/]+\/(extend|cancel)$/, /^\/tank-types(\/|$)/, /^\/tanks\/(open|pays)(\/|$)/, /^\/tanks\/[^/]+\/(refund|got)$/, /^\/orders\/[^/]+\/tank-got$/, /^\/orders\/[^/]+\/payments(\/|$)/];
 

@@ -14,7 +14,7 @@ const tools=[
  ['ตรวจคุณภาพ','ขอตรวจสินค้าหรือตรวจรวมชุด','../inspection.html?from=merchant#request','M12 2l9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6'],
  ['ขนส่ง','เลือกรถและติดตามงาน','merchant.html?tool=truck','M2 17V5h13v12M15 9h4l3 5v3h-2M8 17h8M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
  ['จัดส่งในพื้นที่','ส่งถึงลูกค้าในพื้นที่ให้บริการ','merchant.html?tool=local','M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13zM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
- ['ประกาศขายด่วน','ลงประกาศและจัดการข้อเสนอ','../urgent-sale.html?from=merchant#post','M3 9h5l12-5v16L8 15H3zM6 15l2 6h4l-2-5M8 9v6'],
+ ['ประกาศขายด่วนทั่วไทย','ประกาศสาธารณะ ค่าประกาศ 100 บาท','../urgent-sale.html?from=merchant#post','M3 9h5l12-5v16L8 15H3zM6 15l2 6h4l-2-5M8 9v6'],
  ['การเงิน','รับเงิน คืนเงิน และค่าธรรมเนียม','market.html#money','M3 6h18v14H3zM3 6l14-4v4m4 5h-6v5h6']
 ];
 el('menu').innerHTML=tools.map(([name,note,url,path])=>`<a class="tile" href="${url}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><b>${name}</b><small>${note}</small></span>›</a>`).join('');
@@ -43,6 +43,7 @@ async function stall(){
   if(!r.ok)return;
   const d=await r.json();
   if(d.food){put('portalName','พอร์ทัลร้านค้า');put('oldPortal','แค็ตตาล็อกและแพ็กเกจร้าน');document.title='AgroLink พอร์ทัลร้านค้า';}
+  if(d.plant){put('portalName','พอร์ทัลโรงเชือด');document.title='AgroLink พอร์ทัลโรงเชือด';}
   if(!d.show)return;
   const open=el('stall').querySelector('details')?.open;
   el('stall').innerHTML=AgroLinkStallToday.html(d);el('stall').hidden=false;el('arriveBtn').hidden=true;
@@ -50,6 +51,12 @@ async function stall(){
  }catch{/* ส่วนอื่นของหน้าใช้ได้ตามปกติ */}
 }
 setInterval(()=>{if(!document.hidden&&!el('home').hidden)stall();},60000);
+// ร้านเนื้อสัตว์บอกว่าเป็นแผงหรือโรงเชือด
+el('stall').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-kind]');if(!b)return;b.disabled=true;
+ const r=await fetch(API_BASE+'/market-seller/profile',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+supplier},body:JSON.stringify({kind:b.dataset.kind})}).catch(()=>null);
+ if(r&&r.ok)await stall();else{b.disabled=false;notice('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง');}
+});
 let summary=null,epoch=0;
 async function refresh(){
  const id=++epoch;

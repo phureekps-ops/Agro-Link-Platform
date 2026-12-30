@@ -12,12 +12,25 @@ const LEFT = '(l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)';
 /** สินค้าที่รับวันเชือดและโรงเชือด */
 const { MEAT } = require('./marketShow');
 const QS = require('./queueShip');
+const M = require('./marketCore');
+const FL = require('./marketFlash');
+const GT = require('./marketGate');
 
 /** ร้านอาหารสดหรือไม่: food = สมัครเป็นร้านอาหารสด หรือขายแต่อาหารสด · fresh = มีอาหารสดขาย · meat = ขายแต่เนื้อสัตว์ · start = หมวดที่เปิดไว้ให้ตอนเพิ่มสินค้าแรก */
-async function kindOf(c, me) {
+async function kindOf(c, me) { const set = await kindSet(c, me); const plant = set === 'plant'; const { type, ...k } = await kindOnly(c, me); return { ...k, ...(plant ? { food: true, start: k.start || 'fresh_chicken' } : {}), plant, kind_open: await kindReady(c), ask_kind: await kindReady(c) && !set && type === 'MeatSupplier' }; }
+let kinds = false;
+const kindReady = async (c) => { if (!kinds) kinds = (await c.query(`SELECT to_regclass('market.shop_profile') IS NOT NULL AS ok`)).rows[0].ok; return kinds; };
+/** กิจการที่เจ้าของเลือก: stall | plant (โรงเชือดหรือโรงแปรรูป) · null = ยังไม่เลือก */
+const kindSet = async (c, me) => ((await kindReady(c)) ? ((await c.query('SELECT kind FROM market.shop_profile WHERE org_id = $1', [me])).rows[0] || {}).kind || null : null);
+const isPlant = async (c, me) => (await kindSet(c, me)) === 'plant';
+async function saveKind(c, me, kind, actor) {
+  if (!(await kindReady(c))) M.fail(503, 'plant_not_ready'); if (!['stall', 'plant'].includes(kind)) M.bad('kind');
+  await c.query('INSERT INTO market.shop_profile (org_id, kind, updated_by) VALUES ($1, $2, $3) ON CONFLICT (org_id) DO UPDATE SET kind = EXCLUDED.kind, updated_by = EXCLUDED.updated_by, updated_at = now()', [me, kind, actor]); await M.log(c, { org: me, subject: 'shop', id: me, action: `kind_${kind}`, detail: {}, actor });
+}
+async function kindOnly(c, me) {
   const type = (await c.query('SELECT org_type FROM identity.organization WHERE org_id = $1', [me])).rows[0].org_type;
   const kinds = (await c.query(`SELECT DISTINCT k.category_code, k.group_code FROM market.product p JOIN market.category k USING (category_code) WHERE p.org_id = $1 AND p.status <> 'archived'`, [me])).rows; const fresh = kinds.filter((k) => k.group_code === 'fresh');
-  return { food: ['MeatSupplier', 'SeafoodSupplier', 'ProduceSupplier'].includes(type) || (fresh.length > 0 && fresh.length === kinds.length), fresh: fresh.length > 0, meat: fresh.length > 0 && fresh.every((k) => MEAT.includes(k.category_code)), start: { MeatSupplier: 'fresh_chicken', SeafoodSupplier: 'fresh_seafood', ProduceSupplier: 'fresh_vegetable' }[type] || null };
+  return { type, food: ['MeatSupplier', 'SeafoodSupplier', 'ProduceSupplier'].includes(type) || (fresh.length > 0 && fresh.length === kinds.length), fresh: fresh.length > 0, meat: fresh.length > 0 && fresh.every((k) => MEAT.includes(k.category_code)), start: { MeatSupplier: 'fresh_chicken', SeafoodSupplier: 'fresh_seafood', ProduceSupplier: 'fresh_vegetable' }[type] || null };
 }
 
 /** ของที่ต้องเตรียมวันนี้แยกตามสายส่ง: คิวรถที่ไปส่ง (เวลาปิดรับก่อนมาก่อน) · ลูกค้ามารับ · ร้านส่งเองแยกตามภาค */
@@ -57,9 +70,9 @@ async function today(c, me, x) {
   const lines = await byLine(c, rows.filter((r) => r.step === 'prepare')); for (const r of rows) r.ship = r.ship && r.ship.via === 'queue' ? { queue: r.ship.name, n: r.ship.n } : null;
   const sold = (await c.query(`SELECT count(*)::int AS orders, COALESCE(sum(m.goods), 0)::float8 AS amount FROM market.sale s JOIN market.v_sale_money m USING (sale_id) WHERE ${MINE} AND s.status NOT IN ('rejected', 'cancelled', 'expired') AND (s.created_at AT TIME ZONE 'Asia/Bangkok')::date = ${DAY}`, a)).rows[0];
   const offers = (await c.query(`SELECT count(*)::int AS n FROM market.deal WHERE seller_org_id = $1 AND ($2::uuid[] IS NULL OR branch_id = ANY($2::uuid[])) AND status = 'seller' AND expires_at > now()`, a)).rows[0].n;
-  return { show: true, ...kind, name: x.orgName, day: (await c.query(`SELECT to_char(${DAY}, 'YYYY-MM-DD') AS d`)).rows[0].d, branches: new Set(stock.map((s) => s.branch_id)).size,
+  return { show: true, ...kind, ask_kind: kind.ask_kind && !x.branches, flash: kind.plant ? [] : await FL.forBuyer(c, { type: 'organization', id: me }, { limit: 8 }), my_flash: (await FL.forSeller(c, me, x, { brief: true })).live, gate: await GT.totals(c, me, x.branches), pickups: rows.filter((r) => r.step === 'prepare' && r.mode === 'pickup').length, name: x.orgName, day: (await c.query(`SELECT to_char(${DAY}, 'YYYY-MM-DD') AS d`)).rows[0].d, branches: new Set(stock.map((s) => s.branch_id)).size,
     counts: { confirm: n('confirm'), pay: n('pay'), prepare: n('prepare'), later: n('later'), moving: n('moving'), slip: rows.filter((r) => r.slip).length, offers }, sold, lines,
     items: [...items.values()].sort((p, q) => q.qty - p.qty), orders: rows.filter((r) => ['confirm', 'prepare'].includes(r.step)).sort((p, q) => (p.step === q.step ? 0 : p.step === 'confirm' ? -1 : 1)).slice(0, 20),
     stock: stock.map((s) => ({ ...s, state: s.expired > 0 ? 'expired' : s.status === 'paused' ? 'paused' : s.available <= 0 ? 'out' : s.soon > 0 ? 'soon' : s.low_at !== null && s.available <= s.low_at ? 'low' : 'ok' })) };
 }
-module.exports = { today, kindOf };
+module.exports = { today, kindOf, isPlant, saveKind };

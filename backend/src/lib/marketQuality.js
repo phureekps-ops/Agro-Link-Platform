@@ -89,7 +89,7 @@ const sentTo = async (c, lots) => (await c.query(`SELECT x.line_id, x.lot_id, s.
 async function trace(c, lotId) {
   const ids = async (fn) => (await c.query(`SELECT lot_id::text AS id FROM market.${fn}($1)`, [lotId])).rows.map((r) => r.id); const up = (await ids('lot_up')).filter((x) => x !== lotId); const down = (await ids('lot_down')).filter((x) => x !== lotId); const all = [...up, lotId, ...down];
   const lots = (await c.query(`${LOT_SQL} WHERE l.lot_id = ANY($1::uuid[])`, [all])).rows; const pick = (list) => lots.filter((l) => list.includes(l.lot_id)); const links = (await c.query('SELECT k.parent_id, k.child_id, k.qty_out::float8 AS qty_out, r.qty_in::float8 AS qty_in, r.kg_in::float8 AS kg_in, r.kg_loss::float8 AS kg_loss, r.created_at FROM market.lot_link k JOIN market.lot_process r USING (process_id) WHERE k.parent_id = ANY($1::uuid[]) AND k.child_id = ANY($1::uuid[]) ORDER BY r.created_at', [all])).rows;
-  return { lot: pick([lotId])[0], up: pick(up), down: pick(down), links, buyers: await sentTo(c, [lotId, ...down]) };
+  return { lot: pick([lotId])[0], up: pick(up), down: pick(down), links, buyers: await sentTo(c, [lotId, ...down]), gate: await require('./marketGate').buyersOf(c, [lotId, ...down]) }; // eslint-disable-line global-require
 }
 
 // ------------------------------------------------------------------ เรียกคืน

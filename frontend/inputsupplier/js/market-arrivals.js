@@ -25,7 +25,7 @@ window.AgroLinkMarketArrivals = function marketArrivals(x) {
   async function page() {
     const all = branches(); if (!all.length) { main.innerHTML = '<div class="mk-note">เพิ่มสาขาก่อน จึงประกาศของเข้าได้ <button type="button" class="btn btn-primary btn-sm" data-tab="branches">เพิ่มสาขา</button></div>'; return; }
     if (!all.some((b) => b.branch_id === branch)) { branch = all[0].branch_id; L = {}; T = null; }
-    const my = ++seq; const r = await api("GET", `/arrivals?branch_id=${branch}`); if (my !== seq || !x.active("arrive")) return; data = r; if (!canTail()) mode = "here"; if (!T) T = blankTail(); if (!H.at && data.houses && data.houses.length) [H.at] = data.houses; draw();
+    const my = ++seq; const r = await api("GET", `/arrivals?branch_id=${branch}`); if (my !== seq || !x.active("arrive")) return; data = r; if (!canTail()) mode = "here"; if (!T) T = blankTail(); if (!H.at && data.houses && data.houses.length) [H.at] = data.houses; if (data.plant && !H.on) H.on = today(); draw();
   }
   function tierNote(p) {
     const l = line(p); const t = p.price ? p.price.tiers : []; if (mode !== "here" || t.length < 2 || !(Number(l.price) > 0)) return ""; const diff = Number(l.price) - t[0].unit_price;
@@ -75,7 +75,7 @@ window.AgroLinkMarketArrivals = function marketArrivals(x) {
   }
   function draw() {
     if (done) { drawDone(); return; } const all = branches(); const seg = (k, t) => `<button type="button" data-armode="${k}" aria-pressed="${mode === k}">${t}</button>`;
-    main.innerHTML = `<div class="ar"><h2>ประกาศของเข้าวันนี้</h2>${canTail() ? `<div class="ar-seg" role="group" aria-label="ของอยู่ที่ไหน">${seg("here", "📦 ถึงแผงแล้ว")}${seg("tail", "🚢 กำลังมาในตู้")}</div>` : ""}<p class="ar-lead">${mode === "here" ? "ใส่จำนวนที่เข้ามา ผู้ซื้อสั่งได้ทันที ใส่เฉพาะที่กันไว้ขายผ่าน AgroLink" : "ผู้ซื้อจองได้ก่อนตู้ถึงโดยยังไม่จ่ายเงิน แล้วนับจริงเมื่อเปิดตู้"}</p>
+    main.innerHTML = `<div class="ar"><h2>${data.plant ? "แจ้งผลผลิตวันนี้" : "ประกาศของเข้าวันนี้"}</h2>${canTail() ? `<div class="ar-seg" role="group" aria-label="ของอยู่ที่ไหน">${seg("here", "📦 ถึงแผงแล้ว")}${seg("tail", "🚢 กำลังมาในตู้")}</div>` : ""}<p class="ar-lead">${mode === "here" ? data.plant ? "ใส่จำนวนที่เชือดและตัดแต่งเสร็จ ลูกค้าสั่งได้ทันที ใส่เฉพาะที่กันไว้ขายผ่าน AgroLink และหน้าโรงงาน" : "ใส่จำนวนที่เข้ามา ผู้ซื้อสั่งได้ทันที ใส่เฉพาะที่กันไว้ขายผ่าน AgroLink" : "ผู้ซื้อจองได้ก่อนตู้ถึงโดยยังไม่จ่ายเงิน แล้วนับจริงเมื่อเปิดตู้"}</p>
       ${hasMeat() && mode === "here" ? meatBox() : ""}<div class="panel mk-p mk-form"${onlyMeat() && mode === "here" && data.meat_open && all.length < 2 ? " hidden" : ""}><div class="form-grid" style="margin:0;">${all.length > 1 ? `<div class="field"><label>สาขา</label><select id="arBranch">${opts(all.map((b) => [b.branch_id, b.name]), branch)}</select></div>` : ""}<div class="field${all.length > 1 ? "" : " full"}"><label for="arOrigin">ของมาจากไหน${mode === "tail" ? "" : " (ไม่บังคับ)"}</label><input id="arOrigin" maxlength="200" placeholder="${onlyMeat() ? "เช่น ฟาร์มหรือโรงเชือดที่ลพบุรี" : "เช่น จีน (คุนหมิง) หรือสวนที่จันทบุรี"}" value="${esc(T.origin)}">${chips() ? `<div class="mk-acts" style="margin-top:8px;">${chips()}</div>` : ""}</div></div></div>
       ${mode === "tail" ? tailBox() : ""}
       <div class="ar-head"><h3>ใส่จำนวนของแต่ละชนิด</h3>${x.owner() || role() === "market.manager" ? '<button type="button" class="btn btn-ghost btn-sm" data-new>+ สินค้าใหม่</button>' : ""}</div>

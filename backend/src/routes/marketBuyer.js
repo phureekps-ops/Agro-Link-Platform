@@ -24,6 +24,7 @@ const FI = require('../lib/foodInfo');
 const SH = require('../lib/marketShow');
 const DL = require('../lib/marketDeal');
 const QS = require('../lib/queueShip');
+const FL = require('../lib/marketFlash');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
@@ -86,8 +87,11 @@ router.get('/catalog/:product/:branch', read(async (c, me, req) => {
   const { fields, spec, ...x } = await card(c, me, r); const groups = await M.buyerGroups(c, me); const tiers = [];
   // ขั้นราคาที่ผู้ซื้อรายนี้ได้จริง: ลองที่จำนวนเริ่มต้นและที่จุดเปลี่ยนราคา
   let at = r.min_qty; for (let i = 0; i < 12 && at; i += 1) { const p = await M.priceFor(c, { productId: product, branchId: branch, qty: at, buyer: me, groups }); if (!p) break; if (!tiers.length || tiers[tiers.length - 1].unit_price !== p.unit_price) tiers.push({ min_qty: at, unit_price: p.unit_price }); at = p.next_tier_min_qty && p.next_tier_min_qty > at ? p.next_tier_min_qty : null; } // eslint-disable-line no-await-in-loop
-  const shown = await SH.factsOf(c, product, branch); return { ...x, ...shown, queue_ship: me.type !== 'member' && !r.fuel_type && (await QS.ruleOf(c, branch)).active, media: (await SH.list(c, [product])).get(product), ...(await foodOf(c, me, [product], str(req.query.for)))(product), tiers, spec: fields.filter((f) => !SH.hides(shown)(f.key) && spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) };
+  const shown = await SH.factsOf(c, product, branch); return { ...x, ...shown, flash: (await FL.forBuyer(c, me, { product, branch }))[0] || null, queue_ship: me.type !== 'member' && !r.fuel_type && (await QS.ruleOf(c, branch)).active, media: (await SH.list(c, [product])).get(product), ...(await foodOf(c, me, [product], str(req.query.for)))(product), tiers, spec: fields.filter((f) => !SH.hides(shown)(f.key) && spec[f.key] !== undefined && spec[f.key] !== null && spec[f.key] !== '').map((f) => ({ label: f.label, unit: f.unit || null, value: spec[f.key] })) };
 }));
+
+/** ขายด่วนที่ผู้ซื้อรายนี้เห็น (lib/marketFlash.js) */
+router.get('/flash', read(async (c, me) => ({ now: new Date(), items: await FL.forBuyer(c, me) })));
 
 // ------------------------------------------------------------------ เปิดท้ายตู้
 router.get('/tails', read(async (c, me, req) => { const p = str(req.query.province) || null; if (p && !TH_PROVINCE_NAME[p]) bad('province'); return { tails: await T.shelf(c, { province: p }) }; }));
