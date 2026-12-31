@@ -240,7 +240,8 @@ WITH f(seq, file) AS (VALUES
 (226,'grant_market_queue_ship_qs1.sql'),
 (227,'grant_market_plant_pl1.sql'),
 (228,'grant_auth_google_sg1.sql'),
-(229,'grant_market_importer_im1.sql')
+(229,'grant_market_importer_im1.sql'),
+(230,'grant_member_factory_types_by3.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -11679,7 +11680,6 @@ WITH f(seq, file) AS (VALUES
 (217,'k','multimodal.watch watch_kind_check','eff836f22a34276af12d3cba41873963'),
 (217,'k','provincial.share_rule share_rule_revenue_type_check','46d4a78f75aa9aac9f1e71c4bfe2835f'),
 (217,'k','provincial.statement_line statement_line_revenue_type_check','f9a550724b97fab1df88fdc3ac8870e8'),
-(219,'k','membership.member_business member_business_code_check','04724f9e4bcb9bdda282715c8d6fcd93'),
 (220,'C','family.event','actor,created_at,detail,event_id,kind,recipient_id'),
 (220,'C','family.recipient','address,answered_at,answered_how,code_hash,code_tries,code_until,created_at,district_code,lat,leave_ok,lng,month_budget,name,note,owner_id,owner_name,owner_type,phone,province_code,recipient_id,relation,status,token,updated_at'),
 (220,'C','family.setting','groups,id,month_max,open,order_max,sms_recipient,updated_at,updated_by'),
@@ -12026,7 +12026,8 @@ WITH f(seq, file) AS (VALUES
 (227,'k','market.flash_use flash_use_qty_check','3a79769fcb7c597222fda316cb924db9'),
 (228,'k','authn.login_identity login_identity_check','29df7cc82529b8495a35556c3914843d'),
 (228,'k','authn.login_identity login_identity_kind_check','12ba3f2c935dbeff41d02850955ff1d6'),
-(229,'k','market.shop_profile shop_profile_kind_check','683dc1920e005b633a92ad902905616b')
+(229,'k','market.shop_profile shop_profile_kind_check','683dc1920e005b633a92ad902905616b'),
+(230,'k','membership.member_business member_business_code_check','42002774f12ca744393a6c33f2b89fa7')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

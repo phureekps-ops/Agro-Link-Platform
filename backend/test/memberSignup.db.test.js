@@ -23,7 +23,7 @@ const id13 = (first) => { const s = `${first}${digits(11)}`; const x = [...s].re
 test('ระบบสมาชิกระดับประเทศ ช่วง 2', { skip: SKIP }, async (t) => {
   const { Client } = require('pg'); // eslint-disable-line global-require
   const jwt = require('jsonwebtoken'); // eslint-disable-line global-require
-  const db = new Client(); await db.connect();
+  const db = new Client(); await db.connect(); const by3 = /3\[0-9\]/.test(((await db.query(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'member_business_code_check'`)).rows[0] || {}).d || '');
   const JWT_SECRET = `ms-${crypto.randomBytes(8).toString('hex')}`; const port = 20000 + Math.floor(Math.random() * 20000); const base = `http://127.0.0.1:${port}`;
   const start = async (p, env) => {
     const s = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, PORT: String(p), NODE_ENV: 'test', JWT_SECRET, NATIONAL_ID_PEPPER: 'test-pepper-0123456789', AUTH_OTP_RESEND_S: '0', STORAGE_ROOT: path.join(os.tmpdir(), `ms-${p}`), OSRM_URL: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -62,7 +62,7 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
 
   let A1; const nid = id13('3');
   await t.test('สมัครด้วย OTP → เลขสมาชิก ยังไม่มีบัญชี · ความยินยอมและช่องทางถูกบันทึก', async () => {
-    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, 27); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.equal(o.open, true); assert.equal(o.businesses.length, by3 ? 30 : 29); assert.equal(o.offices['TH-44'], `พันธมิตร ${tag}`); assert.equal(o.offices['TH-10'], undefined); assert.equal(o.consents.length, 4);
     A1 = await signup(); assert.match(A1.member_code, /^AGL-/); assert.equal(A1.session.subject_type, 'member'); assert.equal(A1.member_id, undefined);
     const m = await me(A1.session.access_token); assert.equal(m.accounts.length, 0); assert.equal(m.member.verification, 'contact'); assert.deepEqual(m.businesses.map((b) => [b.code, b.status]), [['M01', 'not_activated'], ['M05', 'not_activated']]); assert.deepEqual(m.interests, ['MARKETPLACE']); assert.deepEqual(m.activation, { id: 'national', trade_name: true, full_name: false, cooperative: false, district: false });
     assert.deepEqual(m.consents.filter((c) => c.granted).map((c) => c.purpose), ['terms', 'privacy', 'partner_contact']); assert.ok(m.consents.every((c) => c.answered_at));
@@ -107,6 +107,23 @@ test('ระบบสมาชิกระดับประเทศ ช่ว�
     const y = await signup({ name: `ลานรุ่งเรือง ${tag}`, businesses: ['M20'] }); const n = id13('6'); const a = await call(y.session.access_token, 'POST', '/membership/activate', { id_number: n, trade_name: `ลานรุ่งเรือง ${tag}` });
     assert.deepEqual([a.opened[0].url, a.businesses.map((b) => `${b.code}:${b.status}`)], ['buyer/dashboard.html', ['M20:review']]);
     const row = (await require('../src/lib/workosGroups').summary(db)).counts.M20; assert.ok(row.total >= 1); // eslint-disable-line global-require
+  });
+
+  await t.test('โรงงานอาหารสัตว์ (M28): มีให้เลือกทั้งบุคคลและนิติบุคคล · สมัคร OTP และฟอร์มเดิมเข้าพอร์ทัลโรงงาน · ไม่ถูกนับเป็นสมาชิกทั่วไป', async () => {
+    const o = await call(null, 'GET', '/membership/signup-options'); const f = o.businesses.find((b) => b.code === 'M28'); assert.deepEqual([f.th, f.who], ['โรงงานอาหารสัตว์', ['individual', 'organization']]);
+    const y = await signup({ member_type: 'organization', contact_name: 'สมชาย', name: `อาหารสัตว์รุ่งเรือง ${tag}`, businesses: ['M28'] }); const a = await call(y.session.access_token, 'POST', '/membership/activate', { id_number: id13('0') });
+    assert.deepEqual([a.opened[0].url, a.opened[0].storage_key, a.businesses.map((b) => `${b.code}:${b.status}`)], ['ricetrade/feed-mill.html', 'agrolink_ricetrade_session', ['M28:review']]);
+    const keys = async (tok) => (await call(tok, 'GET', '/auth/my-portals')).portals.map((p) => `${p.key}:${p.status}`); const g = await call(null, 'POST', '/auth/org-register', { org_name: `โรงงานอาหารสัตว์ ${tag}`, tax_id: id13('0'), org_type: 'Buyer', region_code: 'TH-44', district_code: 'TH-44-01', business_code: 'M28' }, 201); assert.deepEqual(await keys(g.access_token), ['feedmill:pending', 'buyer:pending']);
+    await db.query(`UPDATE identity.organization SET kyb_status = 'Verified' WHERE org_id = $1`, [g.subject_id]); await db.query(`UPDATE identity.organization_role SET status = 'Verified' WHERE org_id = $1`, [g.subject_id]); assert.deepEqual(await keys(g.access_token), ['feedmill:ready', 'buyer:ready']);
+    const row = (await require('../src/lib/workosGroups').summary(db)).counts.M28; assert.ok(row.total >= 1); // eslint-disable-line global-require
+  });
+
+  await t.test('โรงงานแป้งมัน (M29) และโรงงานแปรรูปผักผลไม้ (M30): เข้าพอร์ทัลของตน · M30 ขึ้นในหน้าสมัครเมื่อรัน by3 แล้ว ก่อนรันฟอร์มเดิมยังสมัครได้', async () => {
+    const o = await call(null, 'GET', '/membership/signup-options'); assert.deepEqual(['M29', 'M30'].map((c) => (o.businesses.find((b) => b.code === c) || {}).th), ['โรงงานแป้งมัน', by3 ? 'โรงงานแปรรูปผักผลไม้' : undefined]);
+    for (const [code, key, url] of [['M29', 'starchmill', 'ricetrade/starch-mill.html'], ['M30', 'produceplant', 'ricetrade/produce-plant.html']]) { /* eslint-disable no-await-in-loop */
+      const ok = code === 'M29' || by3; const g = await call(null, 'POST', '/auth/org-register', { org_name: `โรงงาน ${code} ${tag}`, tax_id: id13('0'), org_type: 'Buyer', region_code: 'TH-44', district_code: 'TH-44-01', business_code: code }, 201); assert.deepEqual((await call(g.access_token, 'GET', '/auth/my-portals')).portals.map((p) => p.key), ok ? [key, 'buyer'] : ['buyer']); if (!ok) continue;
+      const y = await signup({ name: `โรงงานสมัครเอง ${code} ${tag}`, businesses: [code] }); const a = await call(y.session.access_token, 'POST', '/membership/activate', { id_number: id13('4'), trade_name: `โรงงาน ${code} ${tag}` }); assert.deepEqual([a.opened[0].url, a.opened[0].storage_key], [url, 'agrolink_ricetrade_session']);
+    } /* eslint-enable no-await-in-loop */
   });
 
   await t.test('รถไฟ เรือ อากาศ (M21–M23): ทั้งสมัคร OTP และฟอร์มเดิมเข้าพอร์ทัลของตน · บุคคลธรรมดาเลือกไม่ได้', async () => {

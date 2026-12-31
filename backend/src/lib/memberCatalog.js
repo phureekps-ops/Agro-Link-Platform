@@ -17,6 +17,9 @@ const BUSINESS = [
   { code: 'M27', th: 'ผู้จำหน่ายปัจจัยการผลิต', org: 'InputSupplier', who: BOTH, pick: true, mode: 'inputsupplier' }, // เมล็ดพันธุ์ ปุ๋ย ยา — พอร์ทัลแยกจากร้านค้า ใช้บทบาทเดียวกัน
   { code: 'M06', th: 'โรงสีข้าว', org: 'Mill', who: BOTH },
   { code: 'M07', th: 'โรงงานอุตสาหกรรมอาหาร', org: 'Buyer', who: ORG },
+  { code: 'M28', th: 'โรงงานอาหารสัตว์', org: 'Buyer', who: BOTH, pick: true, mode: 'feedmill', portal: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/feed-mill.html' } }, // บทบาทผู้ซื้อ ทำงานในพอร์ทัลโรงงานอาหารสัตว์
+  { code: 'M29', th: 'โรงงานแป้งมัน', org: 'Buyer', who: BOTH, pick: true, mode: 'starchmill', portal: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/starch-mill.html' } },
+  { code: 'M30', th: 'โรงงานแปรรูปผักผลไม้', org: 'Buyer', who: BOTH, pick: true, mode: 'produceplant', portal: { storage_key: 'agrolink_ricetrade_session', url: 'ricetrade/produce-plant.html' } }, // ต้องรัน grant_member_factory_types_by3.sql
   { code: 'M08', th: 'ผู้ส่งออก', org: 'Buyer', who: BOTH },
   { code: 'M09', th: 'ผู้นำเข้า', org: 'InputSupplier', who: BOTH, pick: true, mode: 'merchant', portal: { storage_key: 'agrolink_inputsupplier_session', url: 'inputsupplier/merchant.html' } }, // ร้านค้าเดียวกับ M05 เลือกกิจการ "ผู้นำเข้า ขายท้ายตู้" ในพอร์ทัล
   { code: 'M10', th: 'ผู้ให้บริการขนส่งทางบก', org: 'Logistics', who: BOTH },
@@ -39,16 +42,16 @@ const BUSINESS = [
 const BY_CODE = new Map(BUSINESS.map((b) => [b.code, b]));
 /** บริการที่สนใจ · m = ประเภทสมาชิกที่ระบบแนะนำไว้ก่อน */
 const INTERESTS = [
-  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09', 'M20', 'M27'] },
+  { code: 'MARKETPLACE', th: 'ตลาดซื้อขายสินค้าเกษตร', m: ['M01', 'M03', 'M04', 'M05', 'M07', 'M09', 'M20', 'M27', 'M28', 'M29', 'M30'] },
   { code: 'RICE_PROCUREMENT', th: 'รวบรวมและจัดซื้อข้าว', m: ['M02', 'M06', 'M08', 'M20'] },
   { code: 'FERTILIZER', th: 'ซื้อปุ๋ยและปัจจัยการผลิตร่วมกัน', m: ['M01', 'M02', 'M03', 'M27'] },
-  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25'] },
+  { code: 'TRANSPORT_NETWORK', th: 'ขนส่งและคิวรถ', m: ['M02', 'M05', 'M08', 'M10', 'M11', 'M17', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25', 'M28', 'M29', 'M30'] },
   { code: 'MACHINERY', th: 'เครื่องจักรกลและโดรน', m: ['M01', 'M12', 'M13'] },
   { code: 'CREDIT', th: 'สินเชื่อ', m: ['M01', 'M06', 'M14'] },
   { code: 'INSURANCE', th: 'ประกันภัย', m: ['M01', 'M15'] },
   { code: 'CARBON', th: 'คาร์บอนเครดิต', m: ['M01'] },
   { code: 'DAIRY', th: 'โคนม', m: ['M16'] },
-  { code: 'TRACEABILITY', th: 'ตรวจสอบย้อนกลับ', m: ['M07', 'M08'] },
+  { code: 'TRACEABILITY', th: 'ตรวจสอบย้อนกลับ', m: ['M07', 'M08', 'M28', 'M29', 'M30'] },
 ];
 const INTEREST_CODES = new Set(INTERESTS.map((x) => x.code));
 /** พอร์ทัลของบัญชีองค์กร (คีย์ session เดียวกับหน้าเข้าสู่ระบบเดิม) */
