@@ -379,6 +379,9 @@ app.use('/admin', provincialContract.admin);
 const ceoRecruit = require('./routes/ceoRecruit'); // คัดเลือก CEO จังหวัด (grant_ceo_recruitment_rc1.sql)
 app.use('/ceo', ceoRecruit.applicant);
 app.use('/admin/provincial', ceoRecruit.admin);
+const accountDelete = require('./routes/accountDelete'); // ลบบัญชีผู้ใช้ (grant_account_delete_ad1.sql)
+app.use('/membership/account-deletion', accountDelete.router);
+app.use('/admin/account-deletions', accountDelete.admin);
 app.use('/membership', membership.member);
 app.use('/admin', membership.admin);
 // ช่วง 3: ส่งต่อและติดตามสมาชิกใหม่ — พันธมิตรจังหวัดและคิวส่วนกลาง (grant_national_member_m3.sql)

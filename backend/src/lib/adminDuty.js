@@ -28,6 +28,7 @@ const RULES = [
   ...R(['/auth/admin/accounts'], ['owner'], { personal: true }), ...R(['/auth/admin/actions'], ['privacy'], { personal: true }),
   ...R(['/auth/admin/subjects', '/auth/admin/recovery-codes'], ['members'], { personal: true }),
   // ความปลอดภัยข้อมูล
+  ...R(['/admin/account-deletions'], ['privacy'], { read: ['privacy', 'members'], personal: true }), // ลบบัญชีผู้ใช้ (lib/accountDelete.js)
   ...R(['/admin/data-exports/requests'], ['privacy'], { read: ['privacy', 'members'], personal: true }), ...R(['/admin/data-exports'], ['members', 'privacy'], { personal: true }),
   ...R(['/admin/retention', '/admin/access-review', '/admin/restore-drills', '/admin/acceptance'], ['privacy'], { personal: true }),
   // ส่วนแบ่งพันธมิตร = การเงิน (อยู่ใต้ /admin/provincial)

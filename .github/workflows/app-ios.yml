@@ -1,0 +1,47 @@
+# สร้างแอป iPhone ด้วยมือ: GitHub > Actions > "แอป iPhone" > Run workflow
+#   ไม่มีกุญแจ → ตรวจว่าสร้างแอปได้ และได้ตัวลองสำหรับ iPhone จำลองบนเครื่อง Mac
+#   มีกุญแจใน Settings > Secrets (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) → ส่งขึ้น TestFlight
+name: แอป iPhone
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "เลขรุ่นที่ผู้ใช้เห็น เช่น 1.0.0", required: true, default: "1.0.0" }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults: { run: { working-directory: mobile } }
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD: ${{ github.run_number }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - run: npm ci
+      - run: node version.js "$APP_VERSION" && npx cap sync ios
+      - name: ตรวจว่าสร้างได้
+        if: env.KEY_ID == ''
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD" CODE_SIGNING_ALLOWED=NO build
+          cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && ditto -c -k --keepParent App.app "$RUNNER_TEMP/AgroLink-simulator.zip"
+          echo "ยังไม่ได้ใส่กุญแจของ Apple สร้างแอปได้ แต่ยังไม่ส่งขึ้น TestFlight" >> "$GITHUB_STEP_SUMMARY"
+      - if: env.KEY_ID == ''
+        uses: actions/upload-artifact@v6
+        with: { name: "AgroLink-simulator", path: "${{ runner.temp }}/AgroLink-simulator.zip" }
+      - name: สร้างและส่งขึ้น TestFlight
+        if: env.KEY_ID != ''
+        env:
+          P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s' "$P8" > "$RUNNER_TEMP/AuthKey.p8"
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO archive
+          /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" -c "Add :destination string upload" -c "Add :signingStyle string automatic" -c "Add :teamID string $TEAM" "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

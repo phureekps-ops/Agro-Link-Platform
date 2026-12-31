@@ -16,8 +16,8 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
     "en": "This Privacy Policy explains how AgroLink collects, uses, discloses, and safeguards users' personal data, in accordance with the Personal Data Protection Act B.E. 2562 (2019) (PDPA)."
   },
   "privacy-policy_4": {
-    "th": "ปรับปรุงล่าสุด: กันยายน 2569",
-    "en": "Last updated: September 2026"
+    "th": "ปรับปรุงล่าสุด: ธันวาคม 2569",
+    "en": "Last updated: December 2026"
   },
   "privacy-policy_5": {
     "th": "หมายเหตุสำคัญ:",
@@ -346,5 +346,21 @@ window.AGROLINK_I18N = Object.assign(window.AGROLINK_I18N || {}, {
   "privacy-policy_86": {
     "th": " กลับหน้าแรก",
     "en": "Back to Home"
+  },
+  "privacy-policy_87": {
+    "th": "ข้อมูลจากเครื่องของท่าน",
+    "en": "Data from your device"
+  },
+  "privacy-policy_88": {
+    "th": "ตำแหน่งของเครื่อง รูปที่ถ่ายหรือเลือก และเสียงที่บันทึก ใช้เฉพาะตอนที่ท่านกดใช้งาน เช่น ระบุจุดรับส่ง แนบรูปสินค้า สแกน QR และบันทึกการตรวจงาน เครื่องจะขออนุญาตจากท่านก่อนครั้งแรก และแอปไม่เก็บตำแหน่งหลังปิดแอป",
+    "en": "Device location, photos you take or choose, and sound you record. These are used only when you ask for them, such as setting a pickup point, attaching a product photo, scanning a QR code or recording an inspection. Your device asks for permission the first time, and the app does not collect location after you close it."
+  },
+  "privacy-policy_89": {
+    "th": "ท่านขอลบบัญชีและข้อมูลส่วนบุคคลได้เองที่",
+    "en": "You can request deletion of your account and personal data on the"
+  },
+  "privacy-policy_90": {
+    "th": "หน้าลบบัญชี",
+    "en": "account deletion page"
   }
 });

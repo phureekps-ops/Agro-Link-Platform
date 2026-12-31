@@ -18,6 +18,7 @@
   .acc-pick small { display: block; color: #5b6b63; }
   .tip { font-size: 13px; color: #5b6b63; background: #f4f8f5; border-radius: 10px; padding: 10px 12px; }
 </style>
+<script src="js/app-mode.js?v=1"></script>
 </head>
 <body class="login-page">
   <div class="login-card">
@@ -33,6 +34,7 @@
       นำไปกรอกในช่อง "รหัสยืนยันตัวตนเดิม" ที่หน้าเข้าสู่ระบบ ระบบจะยกเลิกช่องทางเดิมทั้งหมดแล้วให้ผูกช่องทางใหม่</p>
     <a href="member.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">🪪 เลขสมาชิกและการเชื่อมบัญชี</a>
     <a href="account-province.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">📍 จังหวัดของบัญชี / ขอเปลี่ยนจังหวัด</a>
+    <a href="account-delete.html" class="btn btn-ghost" id="delLink" style="width:100%; text-align:center; display:block; box-sizing:border-box; margin-bottom:8px;">🗑️ ลบบัญชี</a>
     <a href="login.html" class="btn btn-ghost" style="width:100%; text-align:center; display:block; box-sizing:border-box;">กลับไปหน้าเข้าสู่ระบบ</a>
   </div>
 
@@ -75,6 +77,7 @@
       if (e.status === 401) { view.innerHTML = '<p class="tip">เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ก่อน</p>'; return; }
       showErr(X.msg(e.body)); return;
     }
+    if (window.AgroLinkInApp) { document.querySelector(".login-sub").textContent = "ผูกเบอร์มือถือกับบัญชี เพื่อใช้เข้าสู่ระบบ"; data.methods.line = false; data.methods.google = false; } // แอปมือถือใช้เบอร์โทรอย่างเดียว
     X.injectStyle();
     view.innerHTML = "";
     view.appendChild(X.el('<div class="sec-h">' + X.esc(acc.name || KIND[acc.type]) + ' <small style="font-weight:400;color:#5b6b63">· ' + KIND[acc.type] + '</small></div>'));

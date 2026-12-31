@@ -361,7 +361,7 @@
 
   // ถามช่องทางที่เปิดทันทีที่โหลดสคริปต์ (backend บน Render อาจตื่นช้า) แล้วดักฟอร์มรหัสเดิมตั้งแต่ตอนนี้
   // ถ้าสุดท้ายไม่ได้เปิดช่องทางใด ส่งฟอร์มต่อให้สคริปต์ login เดิมของหน้าทำงานตามปกติ
-  var methodsP = cfg.manage ? Promise.resolve(null) : api('GET', '/auth/methods').catch(function () { return null; });
+  var methodsP = cfg.manage ? Promise.resolve(null) : api('GET', '/auth/methods').then(inApp).catch(function () { return null; });
   var ui = null;
   var bypass = false;
   function active(m) { return Boolean(m && (m.phone_otp || m.line)); }
@@ -393,6 +393,8 @@
     }, true);
   }
 
+  /** ในแอปมือถือใช้เบอร์โทรอย่างเดียว (Google ไม่ให้เข้าสู่ระบบในแอปแบบนี้ และ App Store ข้อ 4.8) */
+  function inApp(m) { if (m && window.AgroLinkInApp) { m.line = false; m.google = false; } return m; }
   async function init() {
     var m = await methodsP;
     if (active(m) && !ui) ui = mountLogin(m);
@@ -401,7 +403,7 @@
   window.AgroLinkAuth = {
     api: api, apiBase: API_BASE, msg: msg, esc: esc, el: el, injectStyle: injectStyle,
     phoneFlow: phoneFlow, lineButton: lineButton, googleButton: googleButton, handleReturn: handleReturn,
-    methods: function () { return api('GET', '/auth/methods'); },
+    methods: function () { return api('GET', '/auth/methods').then(inApp); },
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

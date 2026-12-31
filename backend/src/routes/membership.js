@@ -182,7 +182,7 @@ admin.get('/members/stats', route((req) => adb(req, async (c) => {
   )).rows[0];
   const missing = (await c.query(
     `SELECT count(*)::int AS n FROM (SELECT 'farmer' AS t, farmer_id AS id FROM identity.farmer UNION ALL SELECT 'organization', org_id FROM identity.organization) s
-      WHERE NOT EXISTS (SELECT 1 FROM membership.member_account a WHERE a.subject_type = s.t AND a.subject_id = s.id AND a.relation = 'self' AND a.ended_at IS NULL)`,
+      WHERE NOT EXISTS (SELECT 1 FROM membership.member_account a WHERE a.subject_type = s.t AND a.subject_id = s.id AND a.relation = 'self' AND (a.ended_at IS NULL OR a.ended_by = 'account_delete'))`,
   )).rows[0].n;
   const consent = (await c.query(
     `SELECT p.purpose, p.title_th, count(v.member_id) FILTER (WHERE x.granted AND x.version = p.version)::int AS granted, count(v.member_id) FILTER (WHERE x.version IS NULL)::int AS unanswered

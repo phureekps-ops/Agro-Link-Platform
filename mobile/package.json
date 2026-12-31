@@ -1,0 +1,25 @@
+{
+  "name": "agrolink-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "แอป AgroLink สำหรับ App Store และ Google Play",
+  "scripts": {
+    "sync": "cap sync"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/barcode-scanner": "^4.1.0",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/splash-screen": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

@@ -247,16 +247,19 @@ router.post('/otp/request', wrap(async (req, res) => {
     // ไม่บอกว่าเบอร์นี้มีบัญชีหรือไม่ (กันการไล่เดาเบอร์) — ถ้าไม่มีบัญชีก็ไม่ส่ง SMS แต่ตอบเหมือนกัน
     const deliver = purpose !== 'login' || (await findByPhone(c, phone)).length > 0;
     const id = crypto.randomUUID();
-    const code = A.otpCode();
+    const review = purpose === 'login' ? A.reviewCode(phone) : null; // บัญชีให้ผู้ตรวจของ App Store และ Google Play
+    const code = review || A.otpCode();
     await c.query(
       `INSERT INTO authn.otp_challenge (challenge_id, phone, purpose, code_hmac, bind_subject, expires_at, ip_hash)
        VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7)`,
       [id, phone, purpose, A.hmacHex('otp', `${id}:${deliver ? code : A.randomToken()}`),
         bindSubject ? `${bindSubject.type}:${bindSubject.id}` : null, OTP_TTL_S, ip],
     );
-    return { id, code, deliver };
+    return { id, code, deliver, review: Boolean(review) };
   });
-  if (out.deliver) {
+  if (out.review) {
+    console.log('[otp] app review login requested');
+  } else if (out.deliver) {
     try {
       await sms.send(phone, `รหัส OTP AgroLink: ${out.code} (ใช้ได้ 5 นาที) ห้ามบอกรหัสนี้กับผู้อื่น`);
     } catch (e) {

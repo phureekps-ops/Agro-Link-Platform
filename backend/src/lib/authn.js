@@ -108,6 +108,15 @@ function issueSession(subjectType, subjectId, { amr = [], displayName = null, ex
 function otpCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
+/**
+ * บัญชีสำหรับผู้ตรวจแอปของ Apple และ Google ซึ่งรับ SMS ไทยไม่ได้: APP_REVIEW_PHONE + APP_REVIEW_CODE (6 ตัว ไม่ใช่เลขเดาง่าย)
+ * ใช้กับเบอร์เดียว เข้าได้เท่าที่บัญชีของเบอร์นั้นเข้าได้ · ลบค่าออกจาก Render เมื่อแอปผ่านการตรวจ
+ */
+function reviewCode(phone, env = process.env) {
+  const p = normalizePhone(env.APP_REVIEW_PHONE || ''); const code = String(env.APP_REVIEW_CODE || '').trim();
+  if (!p || p !== phone || !/^\d{6}$/.test(code) || new Set(code).size < 4 || '01234567890'.includes(code) || '09876543210'.includes(code)) return null;
+  return code;
+}
 const RC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ไม่มี 0/O/1/I
 function recoveryCode() {
   const pick = () => RC_ALPHABET[crypto.randomInt(0, RC_ALPHABET.length)];
@@ -286,7 +295,7 @@ module.exports = {
   SUBJECT_TYPES, fail,
   normalizePhone, phoneMatchForms, maskPhone,
   subKey, hmacHex, safeEqualHex, signAux, verifyAux, issueSession, accessExpiry,
-  otpCode, recoveryCode, normalizeRecoveryCode, randomToken, tempPassword,
+  otpCode, reviewCode, recoveryCode, normalizeRecoveryCode, randomToken, tempPassword,
   base32Encode, base32Decode, hotp, totpStep, verifyTotp, newTotpSecret, otpauthUri,
   checkPasswordPolicy, hashPassword, verifyPassword, burnPasswordCheck,
   encryptSecret, decryptSecret,

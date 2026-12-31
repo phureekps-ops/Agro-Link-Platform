@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ลบบัญชี | AgroLink</title>
+<meta name="description" content="วิธีขอลบบัญชี AgroLink ข้อมูลที่ลบ ข้อมูลที่เก็บไว้ และระยะเวลา" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:16px/1.65 "Noto Sans Thai",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;background:var(--g);color:#fff;font-weight:700}header a{color:#fff}
+main{max-width:680px;margin:0 auto;padding:16px 14px 48px}
+.box{margin:0 0 14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+h1{margin:0 0 6px;font-size:24px;line-height:1.35}h2{margin:0 0 8px;font-size:18px}p{margin:8px 0 0}ul{margin:0;padding-left:22px}li{margin:4px 0}.no{color:var(--mute)}
+label{display:block;margin-top:14px;font-weight:600}input[type=text],textarea{display:block;width:100%;min-height:50px;margin-top:4px;padding:10px 12px;border:1px solid #aebdb4;border-radius:10px;background:#fff;color:inherit;font:inherit}
+.ck{display:flex;gap:12px;align-items:flex-start;font-weight:400}.ck input{width:22px;height:22px;margin:2px 0 0;flex:none}
+.btn{display:block;width:100%;min-height:52px;margin-top:12px;padding:12px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}.btn.del{border-color:#a32a1d;background:#a32a1d;color:#fff}.btn[disabled]{opacity:.55}
+.btn:focus-visible,input:focus,textarea:focus{outline:3px solid #9fd0a8;outline-offset:1px}
+.warn,.bad,.ok{margin-top:12px;padding:12px 14px;border-radius:10px;background:#fff2d3}.bad{background:#fde4e0;color:#7d1c11}.ok{background:#e4f3e6}
+.acc{padding:12px 0;border-top:1px solid #edf1ee}.acc:first-of-type{border-top:0}.acc small{display:block;color:var(--mute);font-size:14.5px}
+</style>
+<script src="js/app-mode.js?v=1"></script>
+</head>
+<body>
+<header><span>AgroLink ลบบัญชี</span><a href="account-security.html">กลับ</a></header>
+<main>
+<section class="box"><h1>ลบบัญชี AgroLink</h1><p>ส่งคำขอในหน้านี้หลังเข้าสู่ระบบ เราจะลบให้ภายใน 30 วัน และคุณยกเลิกคำขอได้ก่อนที่บัญชีจะถูกลบ</p></section>
+<div id="m"><section class="box"><p>กำลังโหลด…</p></section></div>
+<section class="box"><h2>สิ่งที่จะถูกลบ</h2><ul><li>ชื่อ เบอร์โทร อีเมล และข้อมูลยืนยันตัวตน</li><li>ช่องทางเข้าสู่ระบบทั้งหมดของบัญชีนั้น</li><li>สมุดร้านประจำ และข้อมูลผู้รับของที่บ้าน</li></ul></section>
+<section class="box"><h2>สิ่งที่เราเก็บไว้</h2><ul><li>รายการซื้อขาย ใบส่งของ ใบแจ้งหนี้ และสัญญา ตามระยะเวลาที่กฎหมายกำหนด</li><li>บันทึกความปลอดภัยของระบบ</li></ul><p class="no">ถ้ามีคำสั่งซื้อ งานขนส่ง หรือสัญญาที่ยังไม่จบ เราจะแจ้งให้คุณทราบในหน้านี้ก่อนลบ</p></section>
+</main>
+<script src="js/agrolink-auth.js" data-mode="manage"></script>
+<script>
+// ลบบัญชี (backend /membership/account-deletion · lib/accountDelete.js) · หน้านี้เปิดได้โดยไม่เข้าสู่ระบบ เพื่อใช้เป็นลิงก์ลบบัญชีใน Google Play
+(function () {
+  "use strict";
+  var X = window.AgroLinkAuth; var esc = X.esc; var m = document.getElementById("m"); var cur = null; var d = null; var busy = false; var err = "";
+  var KIND = { farmer: "เกษตรกร", organization: "บัญชีกิจการหรือหน่วยงาน", organization_member: "พนักงาน", member: "สมาชิกทั่วไป" };
+  var SAY = { already_asked: "มีคำขอลบบัญชีนี้อยู่แล้ว", no_request: "ไม่มีคำขอที่รออยู่ โหลดหน้านี้ใหม่", not_ready: "ระบบลบบัญชียังไม่เปิด ติดต่อทีมงาน AgroLink", account_not_found: "บัญชีนี้ถูกลบแล้ว" };
+  var day = function (v) { return new Date(v).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bangkok" }); };
+  var bad = function () { return err ? '<div class="bad" role="alert">' + esc(err) + "</div>" : ""; };
+  function payload(t) { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return null; } }
+  function sessions() {
+    var out = []; var seen = {};
+    for (var i = 0; i < localStorage.length; i += 1) {
+      var k = localStorage.key(i); if (!/^agrolink_[a-z_]+_session$/.test(k) || k === "agrolink_admin_session") continue;
+      var s; try { s = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; } var p = s && s.access_token && payload(s.access_token);
+      if (!p || !KIND[p.subjectType] || (p.exp && p.exp * 1000 < Date.now()) || seen[p.subjectType + p.subjectId]) continue;
+      seen[p.subjectType + p.subjectId] = 1; out.push({ key: k, tok: s.access_token, type: p.subjectType, name: s.display_name || KIND[p.subjectType] });
+    }
+    return out;
+  }
+  function work() { return d.open_work.length ? '<div class="warn"><b>ยังมีเรื่องที่ไม่จบ</b><ul>' + d.open_work.map(function (w) { return "<li>" + esc(w.what) + " " + w.count + " รายการ</li>"; }).join("") + "</ul>จบเรื่องเหล่านี้ก่อน เราจึงลบบัญชีให้ได้</div>" : ""; }
+  function draw() {
+    if (!d.ready) { m.innerHTML = '<section class="box"><p>' + SAY.not_ready + "</p></section>"; return; }
+    var r = d.request;
+    if (r) {
+      m.innerHTML = '<section class="box"><h2>รับคำขอแล้ว ' + esc(r.request_no) + "</h2><p>" + r.accounts.map(esc).join(", ") + "</p><p>จะลบภายในวันที่ <b>" + day(r.due_at) + "</b> ระหว่างนี้ยังใช้บัญชีได้ตามปกติ</p>" + (r.hold_note ? '<div class="warn"><b>ข้อความจากทีมงาน</b><br>' + esc(r.hold_note) + "</div>" : "") + work() + bad() + '<button type="button" class="btn" data-cancel' + (busy ? " disabled" : "") + ">ยกเลิกคำขอลบบัญชี</button></section>"; return;
+    }
+    var many = d.accounts.length > 1;
+    m.innerHTML = '<section class="box"><h2>บัญชีที่จะลบ</h2>' + d.accounts.filter(function (a) { return a.current; }).map(function (a) { return '<div class="acc"><b>' + esc(a.name) + "</b><small>" + esc(a.label) + "</small></div>"; }).join("")
+      + (many ? '<label class="ck"><input type="checkbox" id="all"><span>ลบบัญชีอื่นของฉันด้วย<small class="no" style="display:block">' + d.accounts.filter(function (a) { return !a.current; }).map(function (a) { return esc(a.name) + " (" + esc(a.label) + ")"; }).join(", ") + "</small></span></label>" : "") + work()
+      + '<label for="why">เหตุผล (ไม่บังคับ)</label><textarea id="why" rows="2" maxlength="300"></textarea><label for="word">พิมพ์คำว่า ' + esc(d.word) + ' เพื่อยืนยัน</label><input type="text" id="word" autocomplete="off">' + bad()
+      + '<button type="button" class="btn del" data-ask' + (busy ? " disabled" : "") + ">ส่งคำขอลบบัญชี</button></section>";
+  }
+  function call(method, path, body) {
+    busy = true; err = ""; return X.api(method, "/membership/account-deletion" + path, body, cur.tok).then(function (r) { d = r; busy = false; draw(); window.scrollTo(0, 0); }).catch(function (e) {
+      busy = false; var b = e.body || {}; if (e.status === 401 && b.error !== "account_not_found") { localStorage.removeItem(cur.key); start(); return; }
+      err = b.field === "confirm" ? "พิมพ์คำว่า ลบบัญชี ให้ตรง" : SAY[b.error] || "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง"; if (d) { var w = document.getElementById("why"); var keep = w ? w.value : ""; var all = document.getElementById("all"); var on = all && all.checked; draw(); if (document.getElementById("why")) document.getElementById("why").value = keep; if (document.getElementById("all")) document.getElementById("all").checked = on; } else m.innerHTML = '<section class="box"><p>' + esc(err) + "</p></section>";
+    });
+  }
+  function show(a) { cur = a; d = null; m.innerHTML = '<section class="box"><p>กำลังโหลด…</p></section>'; call("GET", ""); }
+  function start() {
+    var l = sessions(); var want = new URLSearchParams(location.search).get("k"); var one = l.filter(function (a) { return a.key === want; })[0] || (l.length === 1 ? l[0] : null);
+    if (!l.length) { m.innerHTML = '<section class="box"><h2>เข้าสู่ระบบก่อน</h2><p>เราต้องรู้ว่าคุณเป็นเจ้าของบัญชี เข้าสู่ระบบแล้วกลับมาที่หน้านี้</p><a class="btn main" href="login.html">เข้าสู่ระบบ</a><p class="no">เข้าสู่ระบบไม่ได้ ส่งข้อความถึงทีมงานที่ <a href="contact.html">หน้าติดต่อเรา</a></p></section>'; return; }
+    if (one) { show(one); return; }
+    m.innerHTML = '<section class="box"><h2>เลือกบัญชี</h2>' + l.map(function (a, i) { return '<button type="button" class="btn" data-acc="' + i + '">' + esc(a.name) + " · " + KIND[a.type] + "</button>"; }).join("") + "</section>"; m._l = l;
+  }
+  m.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return; if (b.dataset.acc) { show(m._l[Number(b.dataset.acc)]); return; } if (b.dataset.cancel !== undefined) call("POST", "/cancel", {});
+    if (b.dataset.ask !== undefined) { var all = document.getElementById("all"); call("POST", "", { scope: all && all.checked ? "all" : "this", reason: document.getElementById("why").value, confirm: document.getElementById("word").value }); }
+  });
+  start();
+}());
+</script>
+</body>
+</html>

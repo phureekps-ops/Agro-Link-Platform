@@ -712,7 +712,7 @@ ${MEMBER}
   const current = (list) => { const e = list.find((x) => idOf(x) && (x.classList.contains("active") || x.classList.contains("on") || x.getAttribute("aria-current") === "page")); return e ? idOf(e) : ""; };
   function open(btn) {
     if (key === "market" && /^#(myshops|newask|ask=|pship)/.test(window.location.hash)) { H.open(/^#pship/.test(window.location.hash) ? "buyer:ship" : "buyer:order", btn); return; }
-    const d = DOC[key]; const list = items(); const all = parse(d[1]); const seen = all.filter((p) => p.pages.some((x) => has(list, x))); const parts = seen.length ? seen : all; const now = current(list); const at = parts.findIndex((p) => p.pages.includes(now));
+    const d = DOC[key]; const list = items(); let all = parse(d[1]); if (window.AgroLinkInApp) { all = all.filter((p) => !p.pages.includes("plan")); all.forEach((p) => { p.notes = p.notes.filter((x) => !/แพ็กเกจ/.test(x)); }); } /* แอปมือถือไม่ขายแพ็กเกจ */ const seen = all.filter((p) => p.pages.some((x) => has(list, x))); const parts = seen.length ? seen : all; const now = current(list); const at = parts.findIndex((p) => p.pages.includes(now));
     H.add("portal", { title: d[0], foot: d[2] || "", parts: [...parts.map((p, i) => [`p${i}`, esc(p.title), p.steps, p.notes]), CONTACT] }); H.open(`portal:p${Math.max(at, 0)}`, btn);
   }
   function mount() {

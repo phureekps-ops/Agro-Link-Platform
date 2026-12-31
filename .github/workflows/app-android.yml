@@ -1,0 +1,52 @@
+# สร้างแอป Android ด้วยมือ: GitHub > Actions > "แอป Android" > Run workflow
+#   ไม่มีกุญแจ → ได้ไฟล์ APK สำหรับลองในโทรศัพท์
+#   มีกุญแจใน Settings > Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD) → ได้ไฟล์ AAB สำหรับส่ง Google Play ด้วย
+name: แอป Android
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "เลขรุ่นที่ผู้ใช้เห็น เช่น 1.0.0", required: true, default: "1.0.0" }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults: { run: { working-directory: mobile } }
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: "24" }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - run: npm ci
+      - run: node version.js "$APP_VERSION" && npx cap sync android
+      - name: APK สำหรับลอง
+        run: cd android && bash ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v6
+        with: { name: "AgroLink-ลองในโทรศัพท์", path: mobile/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+      - name: เตรียมกุญแจ
+        id: key
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ]; then echo "ยังไม่ได้ใส่กุญแจ ได้เฉพาะ APK สำหรับลอง" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          ALIAS=$(LC_ALL=C keytool -list -v -keystore "$RUNNER_TEMP/upload.p12" -storepass:env ANDROID_KEYSTORE_PASSWORD | sed -n 's/^Alias name: //p' | head -1)
+          test -n "$ALIAS"; echo "alias=$ALIAS" >> "$GITHUB_OUTPUT"
+      - name: AAB สำหรับ Google Play
+        if: steps.key.outputs.alias != ''
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ steps.key.outputs.alias }}
+        run: cd android && bash ./gradlew --no-daemon bundleRelease
+      - if: steps.key.outputs.alias != ''
+        uses: actions/upload-artifact@v6
+        with: { name: "AgroLink-GooglePlay", path: mobile/android/app/build/outputs/bundle/release/app-release.aab, if-no-files-found: error }
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/upload.p12"

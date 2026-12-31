@@ -4,10 +4,10 @@
   if (!el) return;
   const esc = escapeHtml; const API = AgroLinkAdminAPI; const num = (v) => Number(v || 0).toLocaleString("th-TH");
   const at = (v) => (v ? new Date(v).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "–");
-  const ERR = { security_not_ready: "หน้านี้จะเปิดหลังรัน grant_national_member_m8.sql", named_admin_needed: "ต้องเข้าด้วยบัญชีผู้ดูแลรายบุคคลก่อน (เมนูบัญชีผู้ดูแล & ความปลอดภัย)", retention_disabled: "เปิดใช้ข้อนี้ก่อนจึงลบได้", drill_required: "ต้องมีบันทึกการซ้อมกู้คืนที่ผ่านก่อน" };
-  const FIELD = { keep_days: "จำนวนวัน", drilled_on: "วันที่ซ้อม", restored_to: "เวลาที่เลือกกู้คืน", minutes: "ใช้เวลา (นาที)", note: "บันทึก", passed: "ผล" };
+  const ERR = { no_request: "ไม่พบคำขอนี้ โหลดหน้าใหม่", already_closed: "คำขอนี้ปิดไปแล้ว โหลดหน้าใหม่", open_work: "ยังมีเรื่องที่ไม่จบ ติ๊กว่าตรวจแล้วก่อนลบ", security_not_ready: "หน้านี้จะเปิดหลังรัน grant_national_member_m8.sql", named_admin_needed: "ต้องเข้าด้วยบัญชีผู้ดูแลรายบุคคลก่อน (เมนูบัญชีผู้ดูแล & ความปลอดภัย)", retention_disabled: "เปิดใช้ข้อนี้ก่อนจึงลบได้", drill_required: "ต้องมีบันทึกการซ้อมกู้คืนที่ผ่านก่อน" };
+  const FIELD = { keep_days: "จำนวนวัน", drilled_on: "วันที่ซ้อม", restored_to: "เวลาที่เลือกกู้คืน", minutes: "ใช้เวลา (นาที)", note: "ข้อความหรือบันทึก", passed: "ผล" };
   const msg = (e) => { const b = (e && e.body) || {}; return b.field ? `ตรวจช่อง${FIELD[b.field] || b.field}${b.min ? ` (อย่างน้อย ${num(b.min)} วัน)` : ""}` : ERR[b.error || e.message] || e.message; };
-  const TABS = [["exports", "คำขอรายชื่อ"], ["access", "ใครเปิดดูข้อมูล"], ["retention", "อายุการเก็บบันทึก"], ["restore", "ซ้อมกู้คืน"], ["acceptance", "ตรวจรับ 15 ข้อ"]];
+  const TABS = [["exports", "คำขอรายชื่อ"], ["deletes", "คำขอลบบัญชี"], ["access", "ใครเปิดดูข้อมูล"], ["retention", "อายุการเก็บบันทึก"], ["restore", "ซ้อมกู้คืน"], ["acceptance", "ตรวจรับ 15 ข้อ"]];
   let tab = "exports"; let days = 30; const badge = document.getElementById("dataExportCount");
   const setBadge = (n) => { badge.textContent = n; badge.style.display = n ? "" : "none"; };
   const CSS = `<style>#dataSecurity table{width:100%;border-collapse:collapse;font-size:13.5px}#dataSecurity th{text-align:left;color:#5b6b63;font-weight:600;padding:6px 10px 6px 0}#dataSecurity td{padding:8px 10px 8px 0;border-top:1px solid #eef0ee;vertical-align:baseline}#dataSecurity .n{text-align:right;white-space:nowrap}
@@ -16,6 +16,15 @@
   const table = (head, rows, none) => (rows.length ? `<div class="ds-scroll"><table><thead><tr>${head.map(([h, n]) => `<th${n ? ' class="n"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td${head[i][1] ? ' class="n"' : ""}>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="detail-line muted">${none}</div>`);
 
   const VIEW = {
+    /** คำขอลบบัญชีจากเจ้าของบัญชี (backend routes/accountDelete.js · grant_account_delete_ad1.sql) */
+    async deletes() {
+      const d = await API.get("/admin/account-deletions"); if (!d.ready) { box().innerHTML = '<div class="empty-state">หน้านี้จะเปิดหลังรัน grant_account_delete_ad1.sql</div>'; return; } const dd = (v) => new Date(v).toLocaleDateString("th-TH", { dateStyle: "medium", timeZone: "Asia/Bangkok" });
+      box().innerHTML = `<div class="panel"><strong>รอลบ (${num(d.waiting.length)})</strong>${d.waiting.map((r) => `<div class="ds-item" data-del="${esc(r.request_id)}"><b>${r.accounts.map(esc).join(", ")}</b> <span class="badge ${r.late ? "status-declined" : "status-pending"}">${r.late ? "เลยกำหนด" : "ภายใน"} ${dd(r.due_at)}</span>
+        <div class="detail-line muted">${esc(r.request_no)} ส่งเมื่อ ${at(r.requested_at)}${r.reason ? ` · ${esc(r.reason)}` : ""}</div>${r.open_work.length ? `<div class="detail-line" style="color:#8a5a00;">ยังไม่จบ: ${r.open_work.map((w) => `${esc(w.what)} ${num(w.count)}`).join(" · ")}</div>` : '<div class="detail-line muted">ไม่มีคำสั่งซื้อ งานขนส่ง หรือสัญญาที่ค้าง</div>'}
+        <div class="ds-row"><input type="text" maxlength="300" aria-label="ข้อความถึงเจ้าของบัญชี" placeholder="บอกเจ้าของบัญชีว่าต้องจบเรื่องใดก่อน" value="${esc(r.hold_note || "")}"><button type="button" class="btn btn-ghost btn-sm" data-dl="hold">ส่งข้อความ</button></div>
+        <div class="ds-row">${r.open_work.length ? '<label><input type="checkbox" data-k="checked"> ตรวจเรื่องค้างแล้ว ลบได้</label>' : ""}${r.has_org ? '<label><input type="checkbox" data-k="keep"> เป็นนิติบุคคล เก็บชื่อกิจการไว้กับเอกสารบัญชี</label>' : ""}<button type="button" class="btn btn-danger btn-sm" data-dl="erase">ลบบัญชี</button></div></div>`).join("") || '<div class="detail-line muted">ไม่มีคำขอที่รออยู่</div>'}</div>
+        <div class="panel" style="margin-top:12px;"><strong>ปิดแล้ว</strong>${table([["เลขคำขอ"], ["ผล"], ["บัญชี", 1], ["ปิดเมื่อ"], ["โดย"]], d.done.map((r) => [esc(r.request_no), r.status === "done" ? "ลบแล้ว" : "เจ้าของยกเลิก", num(r.n), at(r.closed_at), esc(r.closed_by === "owner" ? "เจ้าของบัญชี" : r.closed_by)]), "ยังไม่มี")}</div>`;
+    },
     async exports() {
       const p = await API.get("/admin/provinces");
       AgroLinkExports.mount(box(), { api: API, base: "/admin/data-exports", hq: true, toast, onPending: setBadge, regions: p.filter((x) => x.iso_code).map((x) => ({ iso: x.iso_code, name: x.province_name_th })) });
@@ -63,6 +72,12 @@
   const act = async (fn, done) => { try { await fn(); toast(done); await load(); } catch (e) { toast(msg(e), true); } };
   el.addEventListener("click", (e) => {
     const t = e.target; const v = (id) => document.getElementById(id).value;
+    if (t.dataset.dl) {
+      const it = t.closest("[data-del]"); const U = `/admin/account-deletions/${it.dataset.del}`; const on = (k) => Boolean((it.querySelector(`[data-k="${k}"]`) || {}).checked);
+      if (t.dataset.dl === "hold") { act(() => API.post(`${U}/hold`, { note: it.querySelector("input[type=text]").value.trim() }), "ส่งข้อความแล้ว เจ้าของบัญชีเห็นในหน้าลบบัญชี"); return; }
+      if (!window.confirm(`ลบบัญชี ${it.querySelector("b").textContent}\n\nลบชื่อ เบอร์ และช่องทางเข้าสู่ระบบถาวร กู้คืนไม่ได้\nดำเนินการต่อ?`)) return; // eslint-disable-line no-alert
+      act(() => API.post(`${U}/erase`, { confirm: true, checked: on("checked"), keep_name: on("keep") }), "ลบบัญชีแล้ว"); return;
+    }
     if (t.dataset.ds) { tab = t.dataset.ds; load(); } else if (t.dataset.ret) {
       const it = t.closest("[data-key]"); const keep = Number(it.querySelector("[data-days]").value); const sw = it.querySelector('[data-ret="toggle"]'); const on = sw.dataset.on === "1"; const next = t.dataset.ret === "toggle" ? !on : on;
       if (next && !window.confirm(`${sw.dataset.title}\n\nระบบจะลบบันทึกที่เก่ากว่า ${keep} วันโดยอัตโนมัติวันละครั้ง ลบแล้วกู้คืนไม่ได้\nดำเนินการต่อ?`)) return; // eslint-disable-line no-alert
