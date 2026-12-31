@@ -238,6 +238,7 @@ app.use('/admin/market/ai', require('./routes/sellerAI').admin); // ผู้ช
 app.use('/admin/market/fuel', require('./routes/marketFuel').admin); // เอกสารสิทธิ์ขายเชื้อเพลิงและชนิดที่เปิดขาย (grant_market_fuel_mk10.sql)
 app.use('/admin/market/stays', require('./routes/adminStay')); // อนุมัติที่พัก และเรื่องการจองที่ส่งให้ทีมงานตัดสิน
 app.use('/shop-quote', require('./routes/myShop').guest); // ร้านตอบราคาจากลิงก์ ไม่ต้องมีบัญชี (grant_market_my_shop_ms1.sql)
+app.use('/seller-invite', require('./routes/myShop').invite); // ร้านตอบลิงก์ชวนเข้าระบบ (grant_origin_seller_or1.sql)
 app.use('/shop-order', require('./routes/myShop').order); // ร้านยืนยันคำสั่งซื้อจากลิงก์ (grant_market_my_shop_ms2.sql)
 app.use('/market-lot', require('./routes/adminMarketQuality').publicLot); // QR บนกล่อง (grant_market_fresh_mk3.sql)
 app.use('/admin/market/quality', require('./routes/adminMarketQuality').router);

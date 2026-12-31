@@ -34,6 +34,7 @@ const RULES = [
   ...R(['/admin/provincial/share-rules', '/admin/provincial/share-policies', '/admin/provincial/share-simulate', '/admin/provincial/statements', '/admin/provincial/fee-splits', '/admin/provincial/pools'], ['finance']),
   ...R(['/admin/provincial/member-ceo'], ['members'], { personal: true }),
   // ขอบเขต CEO ตามหมวดและฝั่ง (lib/ceoRight.js): อนุมัติและเปิดใช้ = เจ้าของระบบ · ตัดสินข้อขัดแย้งที่กระทบเงิน = การเงิน
+  ...R(['/admin/provincial/origin-setting'], ['owner'], { personal: true }), ...R(['/admin/provincial/origin'], ['members'], { personal: true }), // ชวนผู้ขายต้นทาง (lib/originSeller.js)
   ...R(['/admin/provincial/right-decisions', '/admin/provincial/right-setting'], ['owner'], { personal: true }), ...R(['/admin/provincial/right-verdicts'], ['finance'], { personal: true }), ...R(['/admin/provincial/right-claims'], ['members'], { read: ['members', 'finance'], personal: true }), ...R(['/admin/provincial/rights'], ['members'], { read: ['members', 'finance'], personal: true }),
   ...R(['/admin/provincial/contract-form'], ['owner'], { read: ['members'] }), ...R(['/admin/provincial/contracts'], ['members'], { personal: true }),
   // คัดเลือก CEO จังหวัด: ลงมติและตั้งระยะเก็บเอกสารเฉพาะเจ้าของระบบ

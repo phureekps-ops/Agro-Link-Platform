@@ -49,6 +49,7 @@ const FS = require('../lib/feeSplit');
  */
 const Web = require('../lib/ceoWebsite');
 const CR = require('../lib/ceoRight');
+const OS = require('../lib/originSeller');
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
 
@@ -483,6 +484,14 @@ router.post('/provincial/right-decisions/give', right('provincial.ceo_right', (c
 router.get('/provincial/right-claims', route((req) => db(req, async (c) => { const r = await txn(c, async () => { await FS.sync(c); return CR.claims(c, req.query); }); await logAccess(c, 'read', 'provincial.right_claim', null); return r; })));
 router.post('/provincial/right-claims/:id/hold', right('provincial.right_claim', (c, req) => CR.judge(c, req.params.id, 'hold', req.body || {}, by(req))));
 router.post('/provincial/right-verdicts/:id', right('provincial.right_claim', (c, req) => CR.judge(c, req.params.id, 'decide', req.body || {}, by(req))));
+// ชวนผู้ขายต้นทางและเป้าแยกหมวด (grant_origin_seller_or1.sql · lib/originSeller.js)
+const origin = (fn) => route((req) => db(req, (c) => txn(c, async () => { if (fn) { await fn(c, req, req.body || {}); await logAccess(c, 'write', 'provincial.origin', UUID_RE.test(PV.str(req.params.id)) ? req.params.id : null); } return OS.board(c); })));
+router.get('/provincial/origin', origin());
+router.put('/provincial/origin-setting', origin((c, req, b) => OS.saveSetting(c, b, by(req))));
+router.put('/provincial/origin-setting/goals', origin((c, req, b) => OS.saveGoals(c, b, by(req))));
+router.put('/provincial/origin/ceo-goals', origin((c, req, b) => OS.saveCeoGoal(c, b, by(req))));
+router.put('/provincial/origin/main', origin((c, req, b) => OS.setMain(c, b, by(req))));
+router.post('/provincial/origin/refers/:id', origin((c, req, b) => OS.decideRefer(c, req.params.id, b, by(req))));
 router.get('/provincial/fee-splits', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); await logAccess(c, 'read', 'provincial.fee_split', null); return FS.report(c, req.query); }))));
 router.get('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); return FS.pools(c, by(req)); }))));
 router.post('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { const r = await FS.askPool(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.pool_request', r.request_id); return FS.pools(c, by(req)); })), 201));

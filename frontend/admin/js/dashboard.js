@@ -34,6 +34,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   family: "ครัวเรือนและดูแลคนที่บ้าน",
   "ceo-recruit": "คัดเลือก CEO จังหวัด",
   "ceo-rights": "ขอบเขต CEO ตามหมวดและฝั่ง",
+  "origin-seller": "เป้าและการชวนผู้ขายต้นทาง",
   "market-tanks": "ส่งประจำและถัง",
   "market-rfqs": "ขอราคาและรวมซื้อ",
   "market-service": "เคลมและเลขเครื่อง",

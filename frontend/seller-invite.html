@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>ชวนขายผ่าน AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:16px/1.6 "Noto Sans Thai",sans-serif}
+header{padding:14px 18px;background:var(--g);color:#fff;font-weight:700}
+main{max-width:680px;margin:0 auto;padding:16px 14px 48px}
+.box{margin:0 0 14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+h1{margin:0;font-size:23px;line-height:1.35}h2{margin:0 0 10px;font-size:18px}p{margin:8px 0 0}.no{color:var(--mute)}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px}.f .w{grid-column:1/-1}label{display:block;font-weight:600;font-size:15px}
+input,select{display:block;width:100%;min-height:50px;margin-top:4px;padding:10px 12px;border:1px solid #aebdb4;border-radius:10px;background:#fff;color:inherit;font:inherit}input:focus,select:focus,.btn:focus-visible{outline:3px solid #9fd0a8}
+label.err input,label.err select{border:2px solid #b3261e}
+.btn{display:block;width:100%;min-height:52px;margin-top:10px;padding:12px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}.btn[disabled]{opacity:.55}.txt{padding:8px 0;border:0;background:none;color:#17603a;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.code{display:flex;gap:18px;align-items:center;margin-top:12px}.code svg{width:132px;height:132px;flex:none}.code b{display:block;font-size:28px;letter-spacing:1px;line-height:1.2;white-space:nowrap}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 0;border-top:1px solid #edf1ee}.kv:first-of-type{border-top:0}.kv span{color:var(--mute)}
+.ok,.warn,.bad{margin-top:12px;padding:12px 14px;border-radius:10px;background:#e4f3e6}.warn{background:#fff2d3}.bad{background:#fde4e0;color:#7d1c11}
+.old{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #edf1ee}.old:first-of-type{border-top:0}.old small{display:block;color:var(--mute);font-size:14px}.old .txt{flex:none}
+@media(max-width:420px){.code{gap:12px}.code svg{width:112px;height:112px}.code b{font-size:23px}}
+.it{padding:14px 0;border-top:1px solid #edf1ee}.it:first-of-type{border-top:0;padding-top:0}.it .nm{display:flex;justify-content:space-between;gap:12px;font-weight:700;font-size:17px}.it .nm span:last-child{flex:none}.it small{display:block;color:var(--mute);font-size:14.5px}
+.ck{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:400}.ck input{width:24px;height:24px;min-height:0;margin:0;flex:none}.sum{display:flex;justify-content:space-between;gap:12px;padding:7px 0}.sum.t{border-top:1px solid var(--line);font-size:19px;font-weight:700}
+.pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pics img{width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>AgroLink ชวนร้านค้า</header>
+<main id="m"><p>กำลังโหลด…</p></main>
+<script>
+// ร้านตอบลิงก์ชวนของ CEO จังหวัด (backend POST /seller-invite/view | reply · lib/originSeller.js) · ไม่ต้องมีบัญชี ไม่สนใจ = ระบบลบเบอร์ให้
+(function () {
+  "use strict";
+  var API = ["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0 ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com"; var m = document.getElementById("m"); var token = (/^#t=([A-Za-z0-9_-]{32})$/.exec(location.hash) || [])[1] || ""; var d = null; var f = { name: "", phone: "", agree: false }; var err = ""; var busy = false; var no = false;
+  var esc = function (s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var say = function (b) { return b.field ? "ตรวจ" + ({ name: "ชื่อของคุณ", phone: "เบอร์โทร", agree: "ช่องยอมให้ติดต่อ" }[b.field] || "ข้อมูล") : { link_over: "ลิงก์หมดอายุแล้ว ขอลิงก์ใหม่จากผู้ที่ชวน", origin_closed: "ตอนนี้ยังไม่เปิดรับ ลองใหม่ภายหลัง", phone_mismatch: "เบอร์ไม่ตรงกับร้านที่ได้รับลิงก์นี้" }[b.error] || "ทำรายการไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"; };
+  function post(path, body) { return fetch(API + "/seller-invite/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ token: token }, body)), referrerPolicy: "no-referrer" }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(r.status); e.status = r.status; e.body = j; throw e; } return j; }); }); }
+  var note = function (h, t) { m.innerHTML = '<section class="box"><h1>' + h + "</h1><p>" + t + "</p></section>"; }; var bad = function () { return err ? '<div class="bad" role="alert" style="margin:0 0 12px;">' + esc(err) + "</div>" : ""; };
+  function draw() {
+    var who = '<section class="box"><div class="no">ถึง ' + esc(d.shop) + "</div><h1>" + (d.consent === "yes" ? "ตอบรับแล้ว" : d.consent === "refused" ? "จะไม่มีการติดต่ออีก" : esc(d.ceo) + " ชวนร้านของคุณขาย" + esc(d.category) + "ผ่าน AgroLink") + "</h1>";
+    if (d.consent === "yes") { m.innerHTML = who + "<p>" + esc(d.ceo) + " ผู้ดูแลจังหวัด" + esc(d.province) + " จะติดต่อคุณ " + esc(d.consent_name) + (d.phone ? " ที่เบอร์ " + esc(d.phone) : "") + '</p></section><section class="box"><h2>สมัครได้เลย</h2><p>ใช้เบอร์เดียวกับที่รับลิงก์นี้ ผู้ชวนจะเห็นว่าร้านสมัครแล้ว</p><a class="btn main" href="signup.html' + (d.ref ? "?ref=" + encodeURIComponent(d.ref) : "") + '">สมัครขายผ่าน AgroLink</a></section>' + bad() + '<button type="button" class="btn" data-no' + (busy ? " disabled" : "") + ">ไม่ให้ติดต่อแล้ว</button>"; return; }
+    if (d.consent === "refused") { m.innerHTML = who + "<p>ลบเบอร์และชื่อผู้ติดต่อของร้านแล้ว " + esc(d.ceo) + " ส่งคำชวนให้ร้านนี้อีกไม่ได้</p></section>" + (d.over || !d.open ? "" : '<section class="box"><h2>เปลี่ยนใจ</h2>' + form() + "</section>"); return; }
+    m.innerHTML = who + "<p>ลงสินค้าให้ผู้ซื้อในระบบเห็นและรับคำสั่งซื้อได้ เลือกส่งเองหรือส่งกับคิวรถ ลูกค้าเดิมของร้านขายกันต่อได้ตามปกติ</p></section>" + (d.over ? '<div class="warn">ลิงก์หมดอายุแล้ว ถ้าสนใจขอลิงก์ใหม่จากผู้ที่ชวน</div>' : '<section class="box"><h2>ให้ติดต่อกลับได้ไหม</h2>' + form() + "</section>") + (no ? '<section class="box"><h2>ไม่ให้ติดต่ออีก</h2><p>ระบบจะลบเบอร์และชื่อผู้ติดต่อของร้าน ผู้ชวนรายนี้ชวนซ้ำไม่ได้</p><button type="button" class="btn main" data-no' + (busy ? " disabled" : "") + '>ยืนยัน ไม่ต้องติดต่อ</button><button type="button" class="btn" data-back>กลับ</button></section>' : '<button type="button" class="btn" data-ask>ไม่สนใจ ไม่ต้องติดต่ออีก</button>');
+  }
+  function form() { return '<label>ชื่อของคุณ<input data-k="name" maxlength="120" autocomplete="name" value="' + esc(f.name || d.contact_name || "") + '"></label>' + (d.phone ? "" : '<label style="margin-top:12px;">เบอร์โทรของร้าน<input data-k="phone" inputmode="tel" maxlength="15" value="' + esc(f.phone) + '"></label>') + '<label class="ck" style="align-items:flex-start;margin-top:14px;"><input type="checkbox" data-ok' + (f.agree ? " checked" : "") + "><span>ยอมให้ " + esc(d.ceo) + " ติดต่อ" + (d.phone ? "ที่เบอร์ " + esc(d.phone) : "") + " และเห็นว่าร้านสมัครหรือยืนยันตัวตนแล้วหรือยัง ผู้ชวนไม่เห็นรายชื่อลูกค้าหรือราคาที่คุณขาย</span></label>" + bad() + '<button type="button" class="btn main" data-yes' + (busy ? " disabled" : "") + ">ให้ติดต่อได้</button>"; }
+  function send(body) { busy = true; err = ""; draw(); post("reply", body).then(function (r) { d = r; busy = false; no = false; f.agree = false; draw(); scrollTo(0, 0); }).catch(function (e) { busy = false; err = say(e.body || {}); draw(); }); }
+  m.addEventListener("input", function (e) { if (e.target.dataset.k) f[e.target.dataset.k] = e.target.value; }); m.addEventListener("change", function (e) { if (e.target.dataset.ok !== undefined) f.agree = e.target.checked; });
+  m.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; if (b.dataset.ask !== undefined) { no = true; draw(); return; } if (b.dataset.back !== undefined) { no = false; draw(); return; } if (b.dataset.yes !== undefined) send({ answer: "yes", name: f.name || d.contact_name || "", phone: f.phone, agree: f.agree }); if (b.dataset.no !== undefined) send({ answer: "refused" }); });
+  if (!token) note("เปิดจากลิงก์ที่ได้รับ", "ลิงก์ไม่ครบ กดลิงก์ในแชทอีกครั้ง"); else post("view", {}).then(function (r) { d = r; draw(); }).catch(function (e) { if (e.status === 404) note("ลิงก์นี้ใช้ไม่ได้", "ขอลิงก์ใหม่จากผู้ที่ชวน"); else note("เชื่อมต่อไม่ได้", "ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่"); });
+}());
+</script>
+</body>
+</html>

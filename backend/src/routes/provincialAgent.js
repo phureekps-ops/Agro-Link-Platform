@@ -13,6 +13,7 @@ const PK = require('../lib/provincialKpi');
 const PT = require('../lib/provincialTransport');
 const BIZ = require('../lib/ceoBusiness');
 const CR = require('../lib/ceoRight');
+const OS = require('../lib/originSeller');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -49,7 +50,7 @@ router.get('/me', route((req) => db(req, async (c) => {
   const ts = await PV.territories(c, org.org_id);
   const { me } = org;
   return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })),
-    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms }, business: await BIZ.enabled(c, org.org_id), rights: await CR.isOpen(c) || (await CR.ready(c) && (await c.query('SELECT 1 FROM provincial.ceo_right WHERE agent_org_id = $1 LIMIT 1', [org.org_id])).rowCount > 0) };
+    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms }, business: await BIZ.enabled(c, org.org_id), rights: await CR.isOpen(c) || (await CR.ready(c) && (await c.query('SELECT 1 FROM provincial.ceo_right WHERE agent_org_id = $1 LIMIT 1', [org.org_id])).rowCount > 0), origin: await OS.isOpen(c) };
 })));
 
 router.get('/overview', route((req) => db(req, async (c) => {
@@ -325,6 +326,14 @@ router.post('/rights/requests', route((req) => db(req, (c) => txn(c, async () =>
 router.post('/rights/claims', route((req) => db(req, (c) => txn(c, async () => { const org = await chief(c, req); return CR.claim(c, org, req.body || {}, org.me.label); })), 201));
 router.post('/rights/claims/:id/cancel', route((req) => db(req, (c) => txn(c, async () => CR.dropClaim(c, await chief(c, req), req.params.id)))));
 router.post('/rights/:id/end', route((req) => db(req, (c) => txn(c, async () => { const org = await chief(c, req); return CR.giveUp(c, org, req.params.id, req.body || {}, org.me.label); }))));
+
+/* ---------------- ชวนผู้ขายต้นทางเข้าระบบ (lib/originSeller.js) ---------------- */
+const seller = async (c, req) => { const org = await agent(c, req, null); if (!org.me.perms.some((p) => ['lead_own', 'lead_view', 'lead_all'].includes(p))) fail(403, 'agent_permission_denied', { perm: 'lead_view' }); return org; };
+const inviter = async (c, req) => { const org = await seller(c, req); if (!org.me.perms.some((p) => ['lead_own', 'lead_all'].includes(p))) fail(403, 'agent_permission_denied', { perm: 'lead_own' }); return org; };
+router.get('/origin', route((req) => db(req, async (c) => { const r = await OS.mine(c, await seller(c, req)); if (r.open) await logAccess(c, 'read', 'provincial.lead', null); return r; })));
+router.post('/origin/leads', route((req) => db(req, (c) => txn(c, async () => { const org = await inviter(c, req); await OS.needOpen(c); const r = await OS.add(c, org, req.body || {}); await logAccess(c, 'write', 'provincial.lead', r.lead_id); return r; })), 201));
+router.post('/origin/leads/:id/link', route((req) => db(req, (c) => txn(c, async () => OS.link(c, await inviter(c, req), req.params.id, req.body || {}))), 201));
+router.post('/origin/leads/:id/claim', route((req) => db(req, (c) => txn(c, async () => OS.claim(c, await chief(c, req), req.params.id))), 201));
 
 module.exports = router;
 

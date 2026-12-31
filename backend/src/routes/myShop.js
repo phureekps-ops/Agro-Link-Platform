@@ -30,6 +30,7 @@ buyer.get('/my-shops/status', BU.read(async (c, me) => ({ buyer: { type: me.type
 buyer.post('/my-shops', BU.write(async (c, me, req, b) => ({ shop_id: await SH.addShop(c, me, b), ...(await SH.shops(c, me)) }), 201));
 buyer.put('/my-shops/:id', BU.write(async (c, me, req, b) => { await SH.editShop(c, me, req.params.id, b); return SH.shops(c, me); }));
 buyer.post('/my-shops/:id/archive', BU.write(async (c, me, req, b) => { await SH.archive(c, me, req.params.id, b.back); return SH.shops(c, me); }));
+buyer.post('/my-shops/:id/refer', BU.write(async (c, me, req, b) => { await SH.refer(c, me, req.params.id, b); return SH.shops(c, me); }));
 buyer.get('/shop-asks', BU.read((c, me) => SH.asks(c, me)));
 buyer.post('/shop-asks/parse', BU.read(async (c, me, req) => ({ items: P.parse((req.body || {}).text) })));
 buyer.get('/shop-asks/:id', BU.read((c, me, req) => SH.view(c, me, req.params.id)));
@@ -63,4 +64,8 @@ order.post('/code', (req, res, next) => { res.set('Cache-Control', 'no-store'); 
 }));
 order.post('/confirm', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, wrap(async (req) => { const b = req.body || {}; const r = await run((c) => SO.confirm(c, b.token, b, req.get('authorization'))); if (r.wrong) fail(400, 'wrong_code', { left: r.left }); return run((c) => SO.guest(c, b.token)); }));
 for (const k of ['decline', 'change']) order.post(`/${k}`, ...pub(async (c, t, b) => { await SO[k](c, t, b); return SO.guest(c, t); }));
-module.exports = { buyer, guest, order };
+// ร้านตอบลิงก์ชวนของ CEO: ให้ติดต่อได้หรือไม่ (lib/originSeller.js)
+const OS = require('../lib/originSeller'); const invite = express.Router();
+invite.post('/view', ...pub((c, t) => OS.guest(c, t)));
+invite.post('/reply', ...pub(async (c, t, b) => { await OS.reply(c, t, b); return OS.guest(c, t); }));
+module.exports = { buyer, guest, order, invite };

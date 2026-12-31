@@ -22,7 +22,7 @@ const ERR = {
   default_invite_fixed: "ลิงก์ของหน้าเว็บจังหวัดปิดไม่ได้", invite_limit: "สร้างลิงก์ได้ไม่เกิน 200 ลิงก์", invalid_input: "ข้อมูลไม่ถูกต้อง",
   agent_permission_denied: "บทบาทของท่านใช้ส่วนนี้ไม่ได้", role_not_allowed: "บทบาทของท่านกำหนดบทบาทนี้ไม่ได้", staff_exists: "มีพนักงานเลขบัตรนี้อยู่แล้ว",
   team_limit: "จำนวนพนักงานครบตามที่กำหนด", cannot_change_self: "แก้บัญชีของตัวเองไม่ได้", staff_inactive: "พนักงานคนนี้ออกจากทีมแล้ว",
-  lead_exists: "สหกรณ์นี้อยู่ใน Pipeline แล้ว", already_registered: "สหกรณ์นี้สมัครเข้าระบบแล้ว", lead_not_yours: "ผู้มุ่งหวังนี้ไม่ได้อยู่ในความรับผิดชอบของท่าน",
+  contact_refused: "ร้านนี้แจ้งว่าไม่ต้องติดต่อ", phone_locked: "แก้เบอร์ไม่ได้ ใช้กันการชวนซ้ำ เพิ่มเป็นร้านใหม่ที่เมนูชวนผู้ขายต้นทาง", lead_exists: "สหกรณ์นี้อยู่ใน Pipeline แล้ว", already_registered: "สหกรณ์นี้สมัครเข้าระบบแล้ว", lead_not_yours: "ผู้มุ่งหวังนี้ไม่ได้อยู่ในความรับผิดชอบของท่าน",
   cannot_assign: "มอบหมายได้เฉพาะ CEO จังหวัดและผู้จัดการสำนักงาน", same_stage: "อยู่ในขั้นนี้แล้ว", lead_activated: "เปิดใช้งานแล้ว เปลี่ยนขั้นไม่ได้",
   reopen_to_lead_first: "รายการที่ไม่สำเร็จต้องเปิดใหม่เป็น \"ผู้มุ่งหวัง\" ก่อน", org_already_linked: "องค์กรนี้ผูกกับผู้มุ่งหวังรายอื่นแล้ว", lead_not_found: "ไม่พบผู้มุ่งหวัง",
 };
@@ -77,6 +77,7 @@ async function init() {
   if (!me.business || !me.territories.length) document.querySelector('[data-sg="biz"]').remove(); // ส่วนกลางเปิดเมนูบริหารธุรกิจทีละองค์กร
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
+  if (!me.origin) document.querySelector('[data-tab="origin"]').remove(); // ชวนผู้ขายต้นทาง ส่วนกลางเปิดใช้
   if (!me.rights) document.querySelector('[data-tab="rights"]').remove(); // ขอบเขตหลายจังหวัด ส่วนกลางเปิดใช้
   if (!can("view")) { tab = can("revenue") ? "revenue" : me.business ? "biz" : "landing"; bzTab(tab); } // ฝ่ายบัญชีและผู้ประสานงานตลาด
   await loadContracts();
@@ -114,7 +115,7 @@ async function init() {
   }
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
   const requestedTab = new URLSearchParams(window.location.search).get("tab");
-  if (requestedTab === "rights" && me.rights && can("view")) { tab = "rights"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); }
+  if (((requestedTab === "rights" && me.rights) || (requestedTab === "origin" && me.origin)) && can("view")) { tab = requestedTab; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); }
   if ((requestedTab === "stalls" && can("view")) || (requestedTab === "landing" && can("dock"))) bzTab(requestedTab);
   // ลิงก์จากการแจ้งเตือนเมนูบริหารธุรกิจ เช่น biz-orders, biz-queue: เปิดเฉพาะแท็บที่บทบาทนี้เห็น
   if (/^biz(-[a-z]+)?$/.test(requestedTab || "") && me.business && [...document.querySelectorAll(`.ag-tab[data-tab="${requestedTab}"]`)].some((x) => x.style.display !== "none")) bzTab(requestedTab);
@@ -124,11 +125,11 @@ async function init() {
 }
 
 async function render() {
-  if (can("view")) document.getElementById("provinceBar").style.display = tab === "rights" || !me.territories.length ? "none" : ""; // ขอบเขตรวมทุกจังหวัดอยู่แล้ว
+  if (can("view")) document.getElementById("provinceBar").style.display = tab === "rights" || tab === "origin" || !me.territories.length ? "none" : ""; // ขอบเขตรวมทุกจังหวัดอยู่แล้ว
   if (tab.startsWith("biz") && !can("view")) { content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>'; return business(); }
-  if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing" || tab === "rights") {
+  if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing" || tab === "rights" || tab === "origin") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-    try { await ({ team, revenue, advisors, landing, rights }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    try { await ({ team, revenue, advisors, landing, rights, origin }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
     return;
   }
   const t = current();

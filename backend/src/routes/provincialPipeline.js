@@ -25,6 +25,7 @@ const nationalIdLib = require('../lib/nationalId');
  *   POST /agent/leads/:id/stage               { stage, note?, lost_reason?, linked_org_id? }
  *   POST /agent/leads/:id/activities          { kind: call|visit|meeting|note, note, happened_at?, next_action?, next_action_at? }
  */
+const OS = require('../lib/originSeller');
 const router = express.Router();
 router.use(['/team', '/leads'], requireAuth, requireOrganizationOrStaff);
 
@@ -299,6 +300,8 @@ router.put('/leads/:id', route((req) => db(req, (c) => txn(c, async () => {
   if (b.name !== undefined) { const n = PV.str(b.name); if (n.length < 2 || n.length > 200) fail(400, 'invalid_input', { field: 'name' }); set.name = n; }
   if (b.org_type !== undefined) { const v = optText(b.org_type, 'org_type', 40); if (v && !PV.ORG_TYPE_TH[v]) fail(400, 'invalid_input', { field: 'org_type' }); set.org_type = v; }
   if (b.contact_name !== undefined) set.contact_name = optText(b.contact_name, 'contact_name', 120);
+  if (b.phone !== undefined && (PV.str(b.phone) || null) !== l.phone) OS.guard(l, 'phone'); else OS.guard(l, 'note');
+  if (l.consent === 'refused' && (b.contact_name || b.note || b.next_action)) OS.guard(l, 'contact');
   if (b.phone !== undefined) { const v = optText(b.phone, 'phone', 20); if (v && !/^[0-9+\- ]{6,20}$/.test(v)) fail(400, 'invalid_input', { field: 'phone' }); set.phone = v; }
   if (b.district_code !== undefined) { const v = optText(b.district_code, 'district_code', 10); if (v && !/^\d{4}$/.test(v)) fail(400, 'invalid_input', { field: 'district_code' }); set.district_code = v; }
   if (b.note !== undefined) set.note = optText(b.note, 'note', 1000);
@@ -327,6 +330,7 @@ router.post('/leads/:id/stage', route((req) => db(req, (c) => txn(c, async () =>
   if (to === l.stage) fail(409, 'same_stage');
   if (l.stage === 'activation') fail(409, 'lead_activated');
   if (l.stage === 'lost' && to !== 'lead') fail(409, 'reopen_to_lead_first');
+  OS.guard(l, 'contact');
   const note = optText(b.note, 'note', 1000);
   const set = { stage: to, lost_reason: null, linked_org_id: null, activated_at: null };
   if (to === 'lost') {
@@ -365,6 +369,7 @@ router.post('/leads/:id/activities', route((req) => db(req, (c) => txn(c, async 
   const b = req.body || {};
   const kind = PV.str(b.kind);
   if (!['call', 'visit', 'meeting', 'note'].includes(kind)) fail(400, 'invalid_input', { field: 'kind' });
+  OS.guard(l, 'contact');
   const note = PV.str(b.note);
   if (note.length < 2 || note.length > 1000) fail(400, 'invalid_input', { field: 'note' });
   const at = optTime(b.happened_at, 'happened_at');

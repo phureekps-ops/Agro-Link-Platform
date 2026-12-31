@@ -22,6 +22,7 @@ const isOpen = async (c) => (await c.query('SELECT my_shop_open AS ok FROM marke
 const needOpen = async (c) => { await need(c); if (!(await isOpen(c))) fail(409, 'my_shop_closed'); };
 const phone = (v, f, must = false) => { const p = str(v).replace(/[\s-]/g, ''); if (!p && !must) return null; if (!PHONE_RE.test(p)) bad(f); return p; };
 const when = (v, f) => { if (v === undefined || v === null || v === '') return null; const m = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(str(v)); const d = m ? new Date(`${m[0]}:00+07:00`) : null; if (!d || Number.isNaN(d.getTime())) bad(f); return d; };
+const OS = () => require('./originSeller'); // eslint-disable-line global-require
 const rid = (v) => { const r = str(v); if (r.length < 8 || r.length > 80) bad('request_id'); return r; };
 /** สำหรับเมนูของผู้ซื้อ */
 async function status(c, me) {
@@ -36,7 +37,7 @@ async function shops(c, me) {
   // ร้านที่เคยซื้อในตลาดและยังไม่อยู่ในสมุด
   const bought = (await c.query(`SELECT DISTINCT ON (s.seller_org_id) s.seller_org_id AS org_id, o.org_name AS name, b.contact_phone AS phone, p.province_name_th AS province FROM market.sale s JOIN identity.organization o ON o.org_id = s.seller_org_id JOIN market.branch b ON b.branch_id = s.branch_id LEFT JOIN registry.province p ON p.iso_code = b.province_code
      WHERE s.buyer_type = $1 AND s.buyer_id = $2 AND s.status IN ('confirmed', 'completed') AND NOT EXISTS (SELECT 1 FROM market.my_shop x WHERE x.buyer_type = $1 AND x.buyer_id = $2 AND x.seller_org_id = s.seller_org_id AND x.archived_at IS NULL) ORDER BY s.seller_org_id, s.created_at DESC LIMIT 50`, [me.type, me.id])).rows;
-  return { open: await isOpen(c), orders: await SO.ready(c), shops: list, bought };
+  return { open: await isOpen(c), orders: await SO.ready(c), refer: await OS().refers(c, me), shops: list, bought };
 }
 const readShop = (b) => { const province = str(b.province) || null; if (province && !PROVINCES.includes(province)) bad('province'); return [text(b.name, 'name', 2, 120), phone(b.phone, 'phone'), province, text(b.goods, 'goods', 0, 200), text(b.note, 'note', 0, 300)]; };
 const twin = async (c, me, p, org, not) => (await c.query(`SELECT name FROM market.my_shop WHERE buyer_type = $1 AND buyer_id = $2 AND archived_at IS NULL AND (phone = $3 OR seller_org_id = $4) AND shop_id IS DISTINCT FROM $5 LIMIT 1`, [me.type, me.id, p, org, not])).rows[0];
@@ -49,6 +50,8 @@ async function addShop(c, me, b) {
 async function shopOf(c, me, id) { const s = isUuid(id) ? (await c.query(`SELECT * FROM market.my_shop WHERE shop_id = $1 AND buyer_type = $2 AND buyer_id = $3 FOR UPDATE`, [id, me.type, me.id])).rows[0] : null; if (!s) fail(404, 'shop_not_found'); return s; }
 /** เคยซื้อขายกันมาก่อน หรือเพิ่งรู้จัก (ช่วง 2) ผู้ซื้อบอกเอง */
 async function setRelation(c, id, v) { if (v === undefined || v === '' || !(await SO.ready(c))) return; if (!['existing', 'new'].includes(v)) bad('relation'); await c.query('UPDATE market.my_shop SET relation = $2 WHERE shop_id = $1', [id, v]); }
+/** ยอมให้ส่วนกลางส่งชื่อและเบอร์ร้านนี้ให้ CEO ไปชวนเข้าระบบ (lib/originSeller.js) */
+async function refer(c, me, id, b) { await need(c); const s = await shopOf(c, me, id); if (b.cancel === true) await OS().unrefer(c, me, id); else await OS().refer(c, me, s, b); }
 async function editShop(c, me, id, b) {
   await needOpen(c); const s = await shopOf(c, me, id); if (Number(b.version) !== s.version) fail(409, 'changed_by_other'); const v = readShop(b); const t = v[1] && !s.archived_at ? await twin(c, me, v[1], null, id) : null; if (t) fail(409, 'shop_exists', { name: t.name });
   await c.query('UPDATE market.my_shop SET name = $2, phone = $3, province = $4, goods = $5, note = $6, version = version + 1, updated_at = now() WHERE shop_id = $1', [id, ...v]); await setRelation(c, id, b.relation);
@@ -150,4 +153,4 @@ async function setOpen(c, yes, actor) { await need(c); if (typeof yes !== 'boole
 async function purge(c) { if (!(await ready(c))) return 0; return (await c.query(`DELETE FROM market.shop_ask a WHERE a.updated_at < now() - interval '12 months'${await SO.ready(c) ? ' AND NOT EXISTS (SELECT 1 FROM market.shop_ask_to t JOIN market.shop_order o USING (to_id) WHERE t.ask_id = a.ask_id)' : ''}`)).rowCount; }
 let started = false;
 function start() { if (started || process.env.NODE_ENV === 'test') return; started = true; const { withServiceRole } = require('../db/pool'); require('./jobs').schedule('my-shop-purge', 24 * 3600e3, () => withServiceRole((c) => purge(c))); } // eslint-disable-line global-require
-module.exports = { status, shops, addShop, editShop, archive, asks, saveAsk, view, seen, share, revoke, close, guest, reply, overview, setOpen, purge, start };
+module.exports = { refer, status, shops, addShop, editShop, archive, asks, saveAsk, view, seen, share, revoke, close, guest, reply, overview, setOpen, purge, start };
