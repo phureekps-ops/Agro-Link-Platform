@@ -10,6 +10,7 @@ const FP = require('../lib/freightPricing');
 const objectStorage = require('../lib/storage');
 const { needOwner, db, read, write, branchOf } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
+const TP = require('../lib/storeTrip');
 
 /**
  * ร้านค้า ช่วง 3 (grant_market_fresh_mk3.sql) · mount ที่ /market-seller ต่อจาก routes/marketSales.js (ผ่าน marketStaff.gate แล้ว)
@@ -28,10 +29,13 @@ const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkth
 // ------------------------------------------------------------------ รอบส่ง
 router.get('/rounds', read(async (c, me, x, req) => ({ rounds: await R.list(c, me, x, str(req.query.state)), groups: await R.groups(c, me) })));
 router.get('/rounds/waiting', read(async (c, me, x) => ({ sales: await R.waiting(c, me, x) })));
-router.get('/rounds/:id', read((c, me, x, req) => R.view(c, me, x, req.params.id)));
+// รอบที่เปิดให้ลูกค้าจอง (lib/storeTrip.js): PUT /rounds/:id/offer { provinces, capacity_kg, temp_min_c?, temp_max_c?, price_by, price, min_charge?, arrive_from, arrive_to, sure } หรือ { live: false }
+const withOffer = async (c, me, x, id) => { const v = await R.view(c, me, x, id); return { ...v, trip: await TP.offerOf(c, v) }; };
+router.get('/rounds/:id', read((c, me, x, req) => withOffer(c, me, x, req.params.id)));
+router.put('/rounds/:id/offer', write(async (c, me, x, req, b) => { await TP.save(c, me, x, await R.roundOf(c, me, x, req.params.id, { lock: true, owner: true }), b); return withOffer(c, me, x, req.params.id); }));
 router.post('/rounds', write(async (c, me, x, req, b) => R.view(c, me, x, await R.newRound(c, me, x, b, { branchOf })), 201));
 router.put('/rounds/:id', write(async (c, me, x, req, b) => { await R.editRound(c, me, x, req.params.id, b, { branchOf }); return R.view(c, me, x, req.params.id); }));
-const act = (path, fn) => router.post(`/rounds/:id${path}`, write(async (c, me, x, req, b) => { const extra = await fn(c, me, x, req.params.id, b, req); return { ...(await R.view(c, me, x, req.params.id)), ...(extra && typeof extra === 'object' ? extra : {}) }; }));
+const act = (path, fn) => router.post(`/rounds/:id${path}`, write(async (c, me, x, req, b) => { const extra = await fn(c, me, x, req.params.id, b, req); return { ...(await withOffer(c, me, x, req.params.id)), ...(extra && typeof extra === 'object' ? extra : {}) }; }));
 for (const v of ['close', 'reopen', 'cancel']) act(`/${v}`, (c, me, x, id) => R.setRound(c, me, x, id, v));
 act('/sales', (c, me, x, id, b) => R.addSales(c, me, x, id, b));
 act('/sales/:sale/remove', (c, me, x, id, b, req) => R.removeSale(c, me, x, id, req.params.sale));

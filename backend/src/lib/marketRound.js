@@ -69,7 +69,7 @@ async function editRound(c, me, x, id, b, deps) {
 async function setRound(c, me, x, id, act) {
   const r = await roundOf(c, me, x, id, { lock: true, owner: true }); const to = { close: 'closed', reopen: 'open', cancel: 'cancelled' }[act]; if (r.status !== { close: 'open', reopen: 'closed', cancel: r.status === 'closed' ? 'closed' : 'open' }[act]) fail(409, 'wrong_status', { status: r.status });
   if (act === 'cancel') { if ((await c.query(`SELECT 1 FROM market.ship_load WHERE round_id = $1 AND status IN ('called', 'loaded', 'done')`, [id])).rowCount) fail(409, 'round_has_truck'); await c.query('DELETE FROM market.ship_sale WHERE round_id = $1 AND active', [id]); await c.query(`UPDATE market.ship_load SET status = 'cancelled', updated_at = now() WHERE round_id = $1`, [id]); }
-  await c.query('UPDATE market.ship_round SET status = $2, updated_at = now() WHERE round_id = $1', [id, to]);
+  await c.query('UPDATE market.ship_round SET status = $2, updated_at = now() WHERE round_id = $1', [id, to]); if (act === 'cancel') await require('./storeTrip').cancelled(c, r); // eslint-disable-line global-require
 }
 
 // ------------------------------------------------------------------ คำสั่งซื้อในรอบ
@@ -186,7 +186,7 @@ async function launch(c, me, r, l, p, b, who, agreed = null) {
 /** ใช้รถของร้านหรือรถที่นัดเอง: บันทึกว่าของออกแล้ว */
 async function depart(c, me, x, id, loadId, b) {
   const r = await roundOf(c, me, x, id, { lock: true, owner: true }); live(r); const l = await loadOf(c, r, loadId); if (l.status !== 'plan') fail(409, 'truck_called'); const phone = str(b.driver_phone).replace(/[\s-]/g, ''); if (!/^\+?[0-9]{9,12}$/.test(phone)) bad('driver_phone'); const t = { vehicle: text(b.vehicle, 'vehicle', 2, 60), driver: text(b.driver, 'driver', 2, 120), phone, load_id: l.load_id };
-  const late = (await c.query('SELECT count(*)::int AS n FROM market.ship_sale WHERE load_id = $1 AND active AND ready_at IS NULL', [l.load_id])).rows[0].n; if (late) fail(409, 'not_ready', { count: late });
+  const late = (await c.query('SELECT count(*)::int AS n FROM market.ship_sale WHERE load_id = $1 AND active AND ready_at IS NULL', [l.load_id])).rows[0].n; if (late) fail(409, 'not_ready', { count: late }); await require('./storeTrip').leaving(c, r, l, b); // eslint-disable-line global-require
   const { items, sales } = await pack(c, r, l, x.actor); await saveItems(c, l, items); for (const s of sales.values()) { const d = await S.ship(c, s, items.filter((i) => i.sale_id === s.sale_id), t, x.actor); await c.query('UPDATE market.ship_item SET delivery_id = $3, qty_loaded = qty WHERE load_id = $1 AND sale_id = $2', [l.load_id, s.sale_id, d]); } // eslint-disable-line no-await-in-loop
   await c.query('UPDATE market.ship_sale SET active = false WHERE load_id = $1', [l.load_id]); await c.query(`UPDATE market.ship_load SET status = 'loaded', own_truck = $2, risk = NULL, updated_at = now() WHERE load_id = $1`, [l.load_id, JSON.stringify({ vehicle: t.vehicle, driver: t.driver, phone })]);
 }

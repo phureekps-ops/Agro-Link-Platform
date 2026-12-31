@@ -1,0 +1,78 @@
+/**
+ * รอบส่งรายจังหวัดที่ลูกค้าจองได้ (Smart Cold Storage SDS v1.0 · CS10 ระยะ 1 · db/grant_market_store_cs4.sql) — ต่อจากรอบส่งเดิม (lib/marketRound.js)
+ *   ร้านเปิดเฉพาะเที่ยวที่ออกแน่นอน: จังหวัดปลายทาง น้ำหนักที่รับได้ อุณหภูมิรถ ค่าส่งต่อคำสั่งซื้อหรือต่อกิโล เวลาปิดรับและเวลาถึง
+ *   ลูกค้าเห็นค่าส่งก่อนสั่ง (sale.ship_quote ที่ via = trip) · เห็นที่ว่างรวม ไม่เห็นว่าใครจอง · เต็มหรือปิดรับแล้วจองไม่ได้ ตรวจอีกครั้งตอนสั่ง
+ *   คำสั่งซื้อเข้ารอบเองเมื่อร้านยืนยันและจ่ายครบตามเงื่อนไข · เที่ยวยกเลิก = ลูกค้าเลือกเที่ยวใหม่หรือขอยกเลิกเอง ร้านย้ายแทนไม่ได้
+ */
+const M = require('./marketCore');
+const WN = require('./workNotify');
+const { TH_PROVINCE_NAME } = require('./thProvinces');
+
+const { fail, bad, str, num, isUuid } = M; const cents = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100; const r3 = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000; const S = () => require('./marketSale'); // eslint-disable-line global-require
+let on = false; async function ready(c) { if (!on) on = (await c.query(`SELECT to_regclass('market.ship_offer') IS NOT NULL AS ok`)).rows[0].ok; return on; }
+const isTrip = (s) => Boolean(s && s.ship_quote && s.ship_quote.via === 'trip'); const moment = (v, f) => { const m = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)$/.exec(str(v)); if (!m || !M.isDate(m[1])) bad(f); return new Date(`${m[1]}T${m[2]}:${m[3]}:00+07:00`); }; const dayOf = (d) => new Date(new Date(d).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
+const LIVE = `('placed', 'priced', 'confirmed', 'completed')`; const KG = `(SELECT COALESCE(sum((l.qty - l.dropped_qty) * l.weight_kg), 0) FROM market.sale_line l WHERE l.sale_id = s.sale_id)`;
+/** น้ำหนักที่จองแล้ว: คำสั่งซื้อที่เลือกเที่ยวนี้ และที่ร้านจัดเข้ารอบเอง · firm = อยู่ในรอบแล้ว */
+const BOOKED = (id) => `(SELECT s.sale_id, ${KG} AS kg, EXISTS (SELECT 1 FROM market.ship_sale g WHERE g.round_id = ${id} AND g.sale_id = s.sale_id) AS firm FROM market.sale s WHERE s.status IN ${LIVE} AND ((s.ship_quote->>'via' = 'trip' AND s.ship_quote->>'round_id' = ${id}::text) OR s.sale_id IN (SELECT g.sale_id FROM market.ship_sale g WHERE g.round_id = ${id})))`;
+const booked = async (c, id) => (await c.query(`SELECT COALESCE(sum(kg), 0)::float8 AS kg, COALESCE(sum(kg) FILTER (WHERE firm), 0)::float8 AS firm_kg, count(*)::int AS n, count(*) FILTER (WHERE firm)::int AS firm_n FROM ${BOOKED('$1::uuid')} z`, [id])).rows[0];
+const COLS = `f.provinces, f.capacity_kg::float8 AS capacity_kg, f.temp_min_c::float8 AS temp_min_c, f.temp_max_c::float8 AS temp_max_c, f.price_by, f.price::float8 AS price, f.min_charge::float8 AS min_charge, f.arrive_from, f.arrive_to, f.live`;
+
+// ------------------------------------------------------------------ ฝั่งร้าน
+async function offerOf(c, r) { if (!(await ready(c)) || !r.mine) return null; const f = (await c.query(`SELECT ${COLS} FROM market.ship_offer f WHERE f.round_id = $1`, [r.round_id])).rows[0]; const k = await booked(c, r.round_id); return { ready: true, offer: f ? { ...f, names: f.provinces.map((p) => TH_PROVINCE_NAME[p]) } : null, booked: k, wait_kg: r3(k.kg - k.firm_kg), wait_n: k.n - k.firm_n }; }
+/** เปิดหรือแก้การรับจอง · มีคนจองแล้ว: ลดความจุต่ำกว่าที่จอง เปลี่ยนเวลาถึง หรือเปลี่ยนอุณหภูมิไม่ได้ */
+async function save(c, me, x, r, b) {
+  if (!(await ready(c))) fail(503, 'trip_not_ready'); if (r.status !== 'open') fail(409, 'round_closed'); if (r.group_id) fail(409, 'trip_group'); const old = (await c.query('SELECT * FROM market.ship_offer WHERE round_id = $1 FOR UPDATE', [r.round_id])).rows[0]; if (b.live === false) { if (old) await c.query('UPDATE market.ship_offer SET live = false, updated_by = $2, updated_at = now() WHERE round_id = $1', [r.round_id, x.actor]); return; }
+  if (b.sure !== true) fail(400, 'trip_sure'); const prov = [...new Set((Array.isArray(b.provinces) ? b.provinces : []).map(str))]; if (!prov.length || prov.some((p) => !TH_PROVINCE_NAME[p])) bad('provinces'); const cap = num(b.capacity_kg, 'capacity_kg', { above: true, max: 60000 }); const lo = num(b.temp_min_c, 'temp_min_c', { min: -40, max: 40, dp: 1, required: false }); const hi = num(b.temp_max_c, 'temp_max_c', { min: -40, max: 40, dp: 1, required: false }); if ((lo === null) !== (hi === null) || (lo !== null && lo > hi)) bad('temp_max_c');
+  const by = str(b.price_by); if (!['order', 'kg'].includes(by)) bad('price_by'); const price = num(b.price, 'price', { dp: 2, max: 1e6 }); const min = by === 'kg' ? num(b.min_charge ?? 0, 'min_charge', { dp: 2, max: 1e6, required: false }) || 0 : 0; const from = moment(b.arrive_from, 'arrive_from'); const to = moment(b.arrive_to, 'arrive_to'); if (to <= from || to - from > 2 * 864e5) bad('arrive_to'); if (from < r.window_from) bad('arrive_from'); if (r.cutoff_at <= new Date()) fail(409, 'round_cutoff', { cutoff_at: r.cutoff_at });
+  const k = await booked(c, r.round_id); if (cap < k.kg) fail(409, 'trip_booked_kg', { kg: k.kg }); if (old && k.n && (+old.arrive_from !== +from || +old.arrive_to !== +to || String(old.temp_min_c === null ? '' : Number(old.temp_min_c)) !== String(lo ?? '') || String(old.temp_max_c === null ? '' : Number(old.temp_max_c)) !== String(hi ?? ''))) fail(409, 'trip_booked', { n: k.n });
+  await c.query(`INSERT INTO market.ship_offer (round_id, provinces, capacity_kg, temp_min_c, temp_max_c, price_by, price, min_charge, arrive_from, arrive_to, live, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11) ON CONFLICT (round_id) DO UPDATE SET provinces = EXCLUDED.provinces, capacity_kg = EXCLUDED.capacity_kg, temp_min_c = EXCLUDED.temp_min_c, temp_max_c = EXCLUDED.temp_max_c, price_by = EXCLUDED.price_by, price = EXCLUDED.price, min_charge = EXCLUDED.min_charge, arrive_from = EXCLUDED.arrive_from, arrive_to = EXCLUDED.arrive_to, live = true, updated_by = EXCLUDED.updated_by, updated_at = now()`, [r.round_id, prov, cap, lo, hi, by, price, min, from, to, x.actor]);
+}
+/** ก่อนรถของร้านออก: เที่ยวที่คุมอุณหภูมิต้องบันทึกอุณหภูมิตู้ และต้องอยู่ในช่วงที่แจ้งลูกค้าไว้ */
+async function leaving(c, r, l, b) {
+  if (!(await ready(c))) return; const f = (await c.query('SELECT temp_min_c::float8 AS lo, temp_max_c::float8 AS hi FROM market.ship_offer WHERE round_id = $1 AND temp_min_c IS NOT NULL', [r.round_id])).rows[0]; const t = f || str(b.temp_c) ? num(b.temp_c, 'temp_c', { min: -60, max: 60, dp: 1 }) : null; if (t === null) return; if (f && (t < f.lo || t > f.hi)) fail(409, 'temp_out', { temp_c: t, temp_min_c: f.lo, temp_max_c: f.hi }); await c.query('UPDATE market.ship_load SET temp_out = $2 WHERE load_id = $1', [l.load_id, t]);
+}
+/** เที่ยวถูกยกเลิก: แจ้งลูกค้าทุกรายให้เลือกเอง */
+async function cancelled(c, r) {
+  if (!(await ready(c))) return; await c.query('UPDATE market.ship_offer SET live = false, updated_at = now() WHERE round_id = $1', [r.round_id]);
+  for (const s of (await c.query(`SELECT sale_id, sale_no, buyer_type, buyer_id FROM market.sale WHERE ship_quote->>'via' = 'trip' AND ship_quote->>'round_id' = $1::text AND status IN ('placed', 'priced', 'confirmed')`, [r.round_id])).rows) await WN.add(c, WN.who(s.buyer_type, s.buyer_id), { kind: 'market_sale', id: s.sale_id }, 'เที่ยวส่งถูกยกเลิก', `${s.sale_no} เปิดดูแล้วเลือกเที่ยวใหม่ หรือขอยกเลิกคำสั่งซื้อ`, `/market.html#sale=${s.sale_id}`); // eslint-disable-line no-await-in-loop
+}
+
+// ------------------------------------------------------------------ ฝั่งลูกค้า
+const TRIPS = `SELECT r.round_id, r.round_no, r.name, r.branch_id, r.cutoff_at, ${COLS}, (SELECT COALESCE(sum(z.kg), 0)::float8 FROM ${BOOKED('r.round_id')} z) AS booked_kg FROM market.ship_round r JOIN market.ship_offer f USING (round_id) WHERE r.status = 'open' AND f.live AND r.cutoff_at > now()`;
+const weigh = (items) => { const no = items.find((i) => i.weight_kg === null || i.weight_kg === undefined); return { kg: no ? null : r3(items.reduce((n, i) => n + Number(i.weight_kg) * i.qty, 0)), missing: no ? no.name : null }; };
+const cold = (t, items) => items.find((i) => { const lo = i.temp_min_c === null || i.temp_min_c === undefined ? null : Number(i.temp_min_c); const hi = i.temp_max_c === null || i.temp_max_c === undefined ? null : Number(i.temp_max_c); return lo !== null && (t.temp_min_c === null || t.temp_min_c < lo || t.temp_max_c > hi); });
+const feeOf = (t, kg) => cents(t.price_by === 'kg' ? Math.max(t.price * kg, t.min_charge) : t.price); const out = (t, kg = null) => ({ round_id: t.round_id, name: t.name, cutoff_at: t.cutoff_at, arrive_from: t.arrive_from, arrive_to: t.arrive_to, temp_min_c: t.temp_min_c, temp_max_c: t.temp_max_c, price_by: t.price_by, price: t.price, min_charge: t.min_charge, room_kg: r3(Math.max(0, t.capacity_kg - t.booked_kg)), ...(kg === null ? {} : { fee: feeOf(t, kg) }) });
+const itemsOf = async (c, lines) => (await c.query('SELECT p.product_id, p.name, p.weight_kg::float8 AS weight_kg, p.temp_min_c::float8 AS temp_min_c, p.temp_max_c::float8 AS temp_max_c FROM market.product p WHERE p.product_id = ANY($1::uuid[])', [lines.map((l) => l.product_id)])).rows.map((p) => ({ ...p, qty: lines.filter((l) => l.product_id === p.product_id).reduce((n, l) => n + l.qty, 0) }));
+/** เที่ยวที่ใช้ได้กับของในตะกร้านี้ { branch_id, province, lines } พร้อมค่าส่ง · ใช้ไม่ได้บอกเหตุผล */
+async function options(c, b, except = null) {
+  if (!(await ready(c)) || !isUuid(b.branch_id)) return { trips: [] }; const prov = Object.keys(TH_PROVINCE_NAME).find((k) => TH_PROVINCE_NAME[k] === str(b.province)); if (!prov) return { trips: [] }; const lines = (Array.isArray(b.lines) ? b.lines : []).filter((l) => l && isUuid(l.product_id) && Number(l.qty) > 0).slice(0, 50).map((l) => ({ product_id: l.product_id, qty: Number(l.qty) })); const items = await itemsOf(c, lines); const w = weigh(items);
+  return { kg: w.kg, missing: w.missing, trips: (await c.query(`${TRIPS} AND r.branch_id = $1 AND $2 = ANY(f.provinces) AND r.round_id IS DISTINCT FROM $3 ORDER BY f.arrive_from LIMIT 20`, [b.branch_id, prov, except])).rows.map((t) => { const x = cold(t, items); const o = out(t, w.kg); return { ...o, why: w.kg === null ? 'weight' : x ? 'temp' : w.kg > o.room_kg ? 'full' : null, item: x ? x.name : undefined }; }) };
+}
+/** เที่ยวที่เปิดจองของร้าน ใช้ในหน้าร้านสมาชิก */
+const ofShop = async (c, org) => ((await ready(c)) ? (await c.query(`${TRIPS} AND r.owner_org_id = $1 ORDER BY f.arrive_from LIMIT 20`, [org])).rows.map((t) => ({ ...out(t), provinces: t.provinces.map((p) => TH_PROVINCE_NAME[p]) })) : []);
+/** เลือกเที่ยวในใบเสนอราคา หรือจองจริงตอนสั่ง (lock) → ship_quote */
+async function take(c, branch, id, province, items, { lock = false, sale = null } = {}) {
+  if (!(await ready(c))) fail(503, 'trip_not_ready'); if (lock) await c.query('SELECT 1 FROM market.ship_round WHERE round_id = $1 FOR UPDATE', [isUuid(id) ? id : null]); const t = isUuid(id) ? (await c.query(`${TRIPS} AND r.round_id = $1 AND r.branch_id = $2 AND $3 = ANY(f.provinces)`, [id, branch, province])).rows[0] : null; if (!t) fail(409, 'trip_closed'); const w = weigh(items); if (w.kg === null) fail(409, 'trip_weight', { name: w.missing }); const x = cold(t, items); if (x) fail(409, 'trip_temp', { name: x.name });
+  const own = sale ? Number((await c.query(`SELECT COALESCE((SELECT z.kg FROM ${BOOKED('$1::uuid')} z WHERE z.sale_id = $2), 0) AS n`, [id, sale])).rows[0].n) : 0; const room = r3(t.capacity_kg - t.booked_kg + own); if (w.kg > room) fail(409, 'trip_full', { room_kg: Math.max(0, room), kg: w.kg });
+  return { via: 'trip', round_id: t.round_id, round_no: t.round_no, name: t.name, kg: w.kg, total: feeOf(t, w.kg), cutoff_at: t.cutoff_at, arrive_from: t.arrive_from, arrive_to: t.arrive_to, temp_min_c: t.temp_min_c, temp_max_c: t.temp_max_c };
+}
+/** เข้ารอบเองเมื่อยืนยันแล้วและพร้อมส่ง เรียกซ้ำได้ */
+async function join(c, s0) {
+  if (!(await ready(c))) return; const s = (await c.query('SELECT * FROM market.sale WHERE sale_id = $1', [s0.sale_id])).rows[0]; if (!isTrip(s) || s.status !== 'confirmed' || await S().roundOf(c, s)) return; const r = (await c.query('SELECT * FROM market.ship_round WHERE round_id = $1 FOR UPDATE', [s.ship_quote.round_id])).rows[0]; if (!r) return;
+  try { await S().gate(c, s); } catch (e) { if (e.body) return; throw e; } if ((await c.query('SELECT 1 FROM market.ship_sale WHERE round_id = $1 AND sale_id = $2', [r.round_id, s.sale_id])).rowCount) return; if (!['open', 'closed'].includes(r.status)) return;
+  if (r.window_to < new Date()) { await WN.add(c, { org: s.seller_org_id }, { kind: 'market_sale', id: s.sale_id }, 'จ่ายครบหลังเที่ยวส่งออกแล้ว', `${s.sale_no} นัดลูกค้าเลือกเที่ยวใหม่`, `/inputsupplier/market.html#sale=${s.sale_id}`); return; }
+  await c.query(`INSERT INTO market.ship_sale (round_id, sale_id, org_id, added_by) VALUES ($1, $2, $3, 'system')`, [r.round_id, s.sale_id, s.seller_org_id]); await S().say(c, s, 'round_in', 'system', { reason: r.name });
+}
+/** สถานะเที่ยวของคำสั่งซื้อ · change = ลูกค้าเลือกเที่ยวอื่นได้ (ก่อนปิดรับ หรือเที่ยวเดิมไม่ออกแล้ว) */
+async function ofSale(c, s, side) {
+  if (!isTrip(s) || !(await ready(c))) return null; const q = s.ship_quote; const r = (await c.query('SELECT status, cutoff_at, window_to FROM market.ship_round WHERE round_id = $1', [q.round_id])).rows[0]; const g = await S().roundOf(c, s); const gone = !r || r.status === 'cancelled' || (r.window_to < new Date() && !g); const some = (await c.query('SELECT 1 FROM market.sale_line WHERE sale_id = $1 AND qty > moving_qty + accepted_qty + dropped_qty', [s.sale_id])).rowCount > 0;
+  return { round_id: q.round_id, name: q.name, arrive_from: q.arrive_from, arrive_to: q.arrive_to, cutoff_at: r && r.cutoff_at, kg: q.kg, fee: q.total, joined: Boolean(g && g.round_id === q.round_id), gone, change: side === 'buyer' && s.status === 'confirmed' && some && (gone || r.cutoff_at > new Date()) && !(g && g.status !== 'plan') };
+}
+async function choices(c, s) { const lines = (await c.query('SELECT product_id, (qty - moving_qty - accepted_qty - dropped_qty)::float8 AS qty FROM market.sale_line WHERE sale_id = $1 AND qty > moving_qty + accepted_qty + dropped_qty', [s.sale_id])).rows; return options(c, { branch_id: s.branch_id, province: (s.deliver_to || {}).province, lines }, s.ship_quote.round_id); }
+/** ลูกค้าเปลี่ยนเที่ยวเอง: ค่าส่งเปลี่ยนตามเที่ยวใหม่ที่เห็นก่อนกด */
+async function change(c, s, b, actor) {
+  const now = await ofSale(c, s, 'buyer'); if (!now || !now.change) fail(409, 'trip_closed'); const lines = (await c.query('SELECT product_id, (qty - moving_qty - accepted_qty - dropped_qty)::float8 AS qty FROM market.sale_line WHERE sale_id = $1 AND qty > moving_qty + accepted_qty + dropped_qty', [s.sale_id])).rows; const q = await take(c, s.branch_id, str(b.round_id), s.deliver_to.province_code, await itemsOf(c, lines), { lock: true }); if (b.fee !== undefined && Number(b.fee) !== q.total) fail(409, 'trip_price', { total: q.total });
+  await c.query('DELETE FROM market.ship_sale WHERE sale_id = $1 AND active', [s.sale_id]); await S().bump(c, s, 'ship_quote = $2, deliver_date = $3', [JSON.stringify(q), dayOf(q.arrive_from)]); const had = (await c.query(`UPDATE market.sale_charge SET amount = $2 WHERE sale_id = $1 AND kind = 'shipping' AND NOT waived`, [s.sale_id, q.total])).rowCount; if (!had && q.total > 0) await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่ง', $2)`, [s.sale_id, q.total]);
+  await S().say(c, s, 'trip_set', actor, { reason: q.name }); await S().notify(c, s, 'seller', 'ลูกค้าเปลี่ยนเที่ยวส่ง', `${s.sale_no} ไปกับ ${q.name}`); await join(c, s);
+}
+module.exports = { ready, isTrip, dayOf, itemsOf, offerOf, save, leaving, cancelled, options, ofShop, take, join, ofSale, choices, change };

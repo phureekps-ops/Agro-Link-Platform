@@ -30,6 +30,8 @@ const SS = require('../lib/smartStall');
 const SO = require('../lib/stallOrder');
 const ST = require('../lib/store');
 const SD = require('../lib/storeDraft');
+const TP = require('../lib/storeTrip');
+const SM = require('../lib/storeMoney');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
@@ -50,7 +52,7 @@ router.use(requireAuth);
 const { fail, bad, str, isUuid } = M;
 
 /** สมาชิกที่ยืนยันแค่เบอร์ใช้ได้เฉพาะการซื้อของเข้าบ้าน (lib/family.js) */
-const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|shop-orders(\/.*)?|shop-ships(\/.*)?|stores(\/.*)?|drafts(\/.*)?|consumer\/compare|flash|stalls(\/.*)?|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
+const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|shop-orders(\/.*)?|shop-ships(\/.*)?|stores(\/.*)?|drafts(\/.*)?|trip-options|consumer\/compare|flash|stalls(\/.*)?|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|late-money|trip|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
 const db = (req, fn, tx) => {
   const { subjectType: type, subjectId: id } = req.subject || {}; const home = type === 'member' && !req.actingStaff; if (!home && (req.actingStaff || !['farmer', 'organization'].includes(type))) fail(403, 'buyer_account_required'); if (home && !HOME.test(req.path)) fail(403, 'service_not_activated');
   if (home) return withSessionContext(type, id, async (c) => { const buyer = await FM.memberBuyer(c, id, /^\/(my-shops|shop-asks|shop-orders|shop-ships|stalls|stores)(\/|$)/.test(req.path)); const run = () => fn(c, buyer); return tx ? txn(c, run) : run(); });
@@ -83,7 +85,7 @@ const card = async (c, me, r) => { const price = await M.priceFor(c, { productId
 /** แผงที่ติดตาม และการติดตามจากหน้าร้าน QR (lib/smartStall.js) */
 /** ร้านสมาชิก (lib/store.js): ร้านของฉัน · สถานะของฉันในร้าน · ขอเข้าร่วม { token?, customer_code?, note?, want? } */
 router.get('/stores', read(async (c, me) => ({ stores: await ST.myStores(c, me) })));
-router.get('/stores/:slug', read((c, me, req) => ST.state(c, me, req.params.slug)));
+router.get('/stores/:slug', read(async (c, me, req) => { const r = await ST.state(c, me, req.params.slug); return r.inside ? { ...r, trips: await TP.ofShop(c, await ST.orgOf(c, req.params.slug)) } : r; }));
 router.post('/stores/:slug/join', write((c, me, req, b) => ST.join(c, me, req.params.slug, b)));
 router.get('/stalls', read(async (c, me) => ({ open: await SS.isOpen(c), stalls: await SS.following(c, me) })));
 router.get('/stalls/:slug', read((c, me, req) => SS.state(c, me, req.params.slug)));
@@ -127,6 +129,8 @@ router.post('/quotes', write(async (c, me, req, b) => { const q = await S.quote(
 router.get('/drafts', read(async (c, me) => ({ drafts: await SD.waiting(c, me) })));
 router.get('/drafts/:id', read((c, me, req) => SD.view(c, me, req.params.id)));
 router.post('/drafts/:id/decline', write(async (c, me, req) => { await SD.decline(c, me, req.params.id); return { ok: true }; }));
+/** รอบส่งที่ร้านเปิดให้จอง พร้อมค่าส่งของตะกร้านี้ { branch_id, province, lines } (lib/storeTrip.js) · เลือกแล้วส่ง trips: { branch_id: round_id } ใน POST /quotes */
+router.post('/trip-options', read((c, me, req) => TP.options(c, req.body || {})));
 /** คิวรถที่ส่งถึงจังหวัดปลายทาง พร้อมค่าส่งของตะกร้านี้ */
 router.post('/queue-options', read(async (c, me, req) => QN.mark(c, me, await QS.forBuyer(c, me, req.body || {}))));
 /** คิวประจำของฉัน { queue_id | null } (lib/queueNotice.js) */
@@ -154,6 +158,9 @@ act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req
 act('/fuel-answer', (c, s, req, b, a) => require('../lib/marketFuel').answerPrice(c, s, b, a)); // eslint-disable-line global-require
 act('/weigh', (c, s, req, b, a) => SO.decide(c, s, b, a));   // ตอบน้ำหนักจริง { action: accept | redo | cancel, tries } (lib/stallOrder.js)
 act('/slot-answer', (c, s, req, b, a) => P.answerSlot(c, s, b, a));
+act('/late-money', async (c, s, req, b, a, me) => { const id = await SM.claim(c, s, b); await S.attach(c, s, 'payment', id, b.file_ids, [me]); });   // โอนแล้วแต่คำสั่งซื้อปิดไปก่อน (lib/storeMoney.js)
+act('/trip', (c, s, req, b, a) => TP.change(c, s, b, a));   // เปลี่ยนเที่ยวส่ง { round_id, fee }
+router.get('/orders/:id/trip', read(async (c, me, req) => { const s = await saleOf(c, me, req.params.id); return TP.isTrip(s) ? TP.choices(c, s) : { trips: [] }; }));
 act('/tank-pay', async (c, s, req, b, a) => { await TK.pay(c, await TK.accountsOf(c, s), 'buyer', { ...b, kind: 'pay' }, a, { saleId: s.sale_id }); });
 act('/leave-group', (c, s, req, b, a) => CT.leave(c, s, a));
 act('/tail-answer', (c, s, req, b, a) => T.answer(c, s, b, a));
