@@ -366,4 +366,4 @@ function start() {
   if (started || process.env.NODE_ENV === 'test') return; started = true; const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-sourcing', 60e3, () => withSessionContext('platform', null, (c) => txn(c, () => tick(c))), { firstDelayMs: 80e3 }); // eslint-disable-line global-require
 }
-module.exports = { classesFor, haggle, reprice, openLoad, askFreight, onAsk, tick, start, status, setting, ready, needOpen, parse, listOf, save, cancel, match, pick, ask, plans, confirm, again, book, preview, call, drop, lists, view, groupTrucks, subsets, missing, tokens, norm };
+module.exports = { candidates, pricer, unitOf, classesFor, haggle, reprice, openLoad, askFreight, onAsk, tick, start, status, setting, ready, needOpen, parse, listOf, save, cancel, match, pick, ask, plans, confirm, again, book, preview, call, drop, lists, view, groupTrucks, subsets, missing, tokens, norm };

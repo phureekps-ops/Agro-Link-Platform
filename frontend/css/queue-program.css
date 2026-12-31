@@ -1,0 +1,13 @@
+/* ผลโครงการมหาชัย (admin/js/queue-program.js) */
+#queueProgram{font-size:15.5px;line-height:1.55}#queueProgram small{font-size:14px;color:#4b5b52}
+.kp-head{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end;margin:0 0 16px}.kp-head h2{margin:0;font-size:22px}
+.kp-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.kp-tools label{display:flex;gap:8px;align-items:center}
+.kp-g{margin:0 0 16px;padding:16px}.kp-g h3{margin:0 0 4px;font-size:18px}
+.kp-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(120px,.8fr) minmax(170px,1fr);gap:6px 20px;align-items:center;padding:12px 0;border-top:1px solid #edf1ee}.kp-row small{display:block}
+.kp-v{font-size:22px;font-weight:700;text-align:right}.kp-v.none{font-size:15.5px;font-weight:400;color:#55645b}.kp-t>span{white-space:nowrap}
+.kp-ok{margin-left:6px;color:#1d5a2a;font-weight:700}.kp-no{margin-left:6px;color:#6b4a00}
+.kp-bar{height:8px;margin-top:4px;border-radius:99px;background:#e3e9e5;overflow:hidden}.kp-bar i{display:block;height:100%;border-radius:99px;background:#b98a1c}.kp-bar i.ok{background:#2f7d32}
+.kp-tab{width:100%;min-width:720px;margin-top:8px;border-collapse:collapse}.kp-tab th,.kp-tab td{padding:10px 8px;border-top:1px solid #edf1ee;text-align:right;vertical-align:top}.kp-tab th{border-top:0;font-size:14px;color:#4b5b52}.kp-tab th:first-child,.kp-tab td:first-child{text-align:left}.kp-tab td:first-child small{display:block}
+.kp-inc{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid #edf1ee}.kp-inc small{display:block}
+.kp-edit{padding:12px 0;border-top:1px solid #edf1ee}.kp-edit>div{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:6px}.kp-edit span{display:flex;gap:6px;align-items:center}
+@media(max-width:640px){.kp-row{grid-template-columns:minmax(0,1fr) auto}.kp-t{grid-column:1/-1}.kp-v{font-size:20px}}

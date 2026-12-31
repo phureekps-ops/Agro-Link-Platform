@@ -38,7 +38,9 @@ window.AgroLinkQueueShip = (function queueShip() {
     function change(t) { const box = t.closest("[data-qs]"); if (!box) return false; const s = of(box.dataset.qs); if (t.name === `qs_${box.dataset.qs}`) { s.q = t.value; opt.redraw(); } else if (t.name === `qp_${box.dataset.qs}`) { s.pay = t.value; opt.redraw(); } else if (t.dataset.qo) { s.other = { ...(s.other || {}), [t.dataset.qo]: t.value }; } return true; }
     const input = (t) => { const box = t.closest("[data-qs]"); if (!box || !t.dataset.qo) return; const s = of(box.dataset.qs); s.other = { ...(s.other || {}), [t.dataset.qo]: t.value }; };
     const body = (b) => { const s = of(b); const c = chosen(s); return c ? { ...c, pay: s.pay || "buyer" } : null; };
-    return { load, html, change, input, body };
+    /** เลือกคิวไว้ให้จากหน้าอื่น (ช่วยหาของ) */
+    const set = (b, q, pay) => { const s = of(b); s.q = key(q); s.pay = pay === "shop" ? "shop" : "buyer"; };
+    return { load, html, change, input, body, set };
   }
   /** ค่าส่งในใบราคา */
   const quote = (g) => { const x = g.ship; return `<div><span>ค่าส่ง ${esc(x.name)}${x.n ? ` ${boxText(x)}` : ""} <span class="mk-sub">${x.pay === "buyer" ? "คุณจ่ายให้คิวเอง" : x.pay === "free" ? "ร้านออกให้" : x.freight === null ? "ร้านแจ้งหลังสั่ง" : "รวมในบิลร้าน"}</span></span><span style="white-space:nowrap;">${x.freight === null ? "ถามคิว" : x.pay === "free" ? "ฟรี" : `${baht(x.freight)}${x.pay === "buyer" ? " *" : ""}`}</span></div>${x.total ? `<div class="t"><span>รวมที่จ่ายร้าน</span><span>${baht(g.goods + x.total)} บาท</span></div>` : ""}<div class="mk-sub" style="display:block;">${x.queue_id ? `${how(x)} · ${arrive(x)}${x.pay === "buyer" ? `<br>* จ่ายให้คิวโดยตรง ไม่รวมในยอดที่จ่ายร้าน${x.pay_how ? ` · ${esc(x.pay_how)}` : ""}` : ""}` : `ร้านนำไปส่งที่${esc(x.name)} ${esc(x.phone)}`}</div>`; };

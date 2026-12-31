@@ -14,6 +14,7 @@ const WP = require('./workProof');
 const M = require('./marketCore');
 const NT = require('./queueNotice');
 const QR = require('./queueReturn');
+const PG = require('./queueProgram');
 const { PROVINCES } = require('./logisticsCommon');
 
 const { fail, bad, str, isUuid, text, num } = M;
@@ -182,7 +183,8 @@ async function report(c, me, x) {
   const linked = rows.length ? (await c.query('SELECT count(DISTINCT bill_id)::int AS sent, count(DISTINCT bill_id) FILTER (WHERE opened_at IS NOT NULL)::int AS opened FROM logistics.queue_bill_link WHERE bill_id = ANY($1::uuid[])', [live.map((b) => b.bill_id)])).rows[0] : { sent: 0, opened: 0 };
   const tell = await NT.ready(c) && rows.length ? (await c.query(`SELECT count(DISTINCT bill_id) FILTER (WHERE state = 'sent')::int AS sent, count(DISTINCT bill_id) FILTER (WHERE state = 'failed')::int AS failed, count(*) FILTER (WHERE state = 'sent' AND channel = 'sms')::int AS sms FROM logistics.queue_bill_notice WHERE side = 'receiver' AND bill_id = ANY($1::uuid[])`, [live.map((b) => b.bill_id)])).rows[0] : null;
   const back = [...(await QR.stats(c, qid ? [qid] : (await c.query('SELECT queue_id FROM logistics.truck_queue WHERE owner_org_id = $1', [me])).rows.map((q) => q.queue_id), new Date(`${f}T00:00:00+07:00`), new Date(new Date(`${z}T00:00:00+07:00`).getTime() + DAY))).values()].reduce((a, r) => ({ trips: a.trips + r.trips, looked: a.looked + r.looked, filled: a.filled + r.filled, done: a.done + r.done, kg: cents(a.kg + r.kg) }), { trips: 0, looked: 0, filled: 0, done: 0, kg: 0 });
-  return { notices: tell, returns: back.looked ? back : null, from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
+  const more = await PG.ofReport(c, qid ? [qid] : (await c.query('SELECT queue_id FROM logistics.truck_queue WHERE owner_org_id = $1', [me])).rows.map((q) => q.queue_id), f, z);
+  return { ...more, notices: tell, returns: back.looked ? back : null, from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
 }
 
 // ------------------------------------------------------------------ ผู้รับ: ลิงก์ติดตาม ไม่ต้องสมัคร
@@ -195,8 +197,13 @@ async function track(c, token) {
   const state = { confirmed: 'waiting', assigned: 'waiting', out: 'out', delivered: 'delivered', closed: 'delivered', failed: 'failed', returned: 'returned', cancelled: 'cancelled' }[l.status];
   return { bill_no: l.bill_no, state, queue: { no: await NT.ready(c) ? l.queue_no : null, name: l.queue_name, phone: l.queue_phone, hub: l.hub_name }, can_line: ['waiting', 'out', 'failed'].includes(state) && await NT.canWatch(c), sender: l.sender_name, receiver: l.receiver_name, province: l.province, goods: l.goods, boxes: l.boxes, temp: l.temp, due_from: l.due_from, due_to: l.due_to,
     freight: l.payer === 'receiver' ? { payer: 'receiver', amount: l.freight, paid: Boolean(l.freight_got_at) } : { payer: 'sender' }, plate: out ? l.plate : null, driver_phone: out ? l.driver_phone : null, departed_at: ['out', 'delivered', 'closed', 'failed'].includes(l.status) ? l.departed_at : null, stops_before: before,
-    location: live ? { lat: l.last_lat, lng: l.last_lng, at: l.last_located_at } : null, last_seen_at: seen ? seen.at : null, eta_at: eta, delivered: l.delivered_at ? { at: l.delivered_at, to: l.delivered_to, boxes: l.boxes_delivered, files: files(l.bill_id) } : null, updated_at: l.updated_at };
+    location: live ? { lat: l.last_lat, lng: l.last_lng, at: l.last_located_at } : null, last_seen_at: seen ? seen.at : null, eta_at: eta, delivered: l.delivered_at ? { at: l.delivered_at, to: l.delivered_to, boxes: l.boxes_delivered, files: files(l.bill_id) } : null, rate: l.delivered_at ? await PG.rateOf(c, l.bill_id) : null, updated_at: l.updated_at };
 }
+/** ผู้รับให้คะแนนจากลิงก์ที่ยังใช้ได้ */
+async function rate(c, token, x) {
+  await need(c); const b = (await c.query('SELECT b.* FROM logistics.queue_bill_link l JOIN logistics.queue_bill b USING (bill_id) WHERE l.token_hash = $1 AND l.revoked_at IS NULL AND l.expires_at > now()', [clean(token)])).rows[0]; if (!b) fail(404, 'link_not_found'); return PG.rate(c, b, x);
+}
+const calls = async (c, me, b, actor) => { await need(c); return PG.saveCalls(c, await queueOf(c, me, b.queue_id), b, actor); };
 
 // ------------------------------------------------------------------ คนขับ: ลิงก์รายเที่ยว
 async function driverTrip(c, token, lock = false) {
@@ -244,4 +251,4 @@ function start() { if (started || process.env.NODE_ENV === 'test') return; start
 /** หน้าติดตามขอรับแจ้งเตือนทาง LINE: ต้องถือลิงก์ที่ยังใช้ได้ */
 async function watch(c, token) { await need(c); const l = (await c.query('SELECT bill_id FROM logistics.queue_bill_link WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()', [clean(token)])).rows[0]; if (!l) fail(404, 'link_not_found'); return NT.watchCode(c, l.bill_id); }
 const customers = async (c, me, id) => { await need(c); return NT.customers(c, await queueOf(c, me, id)); };
-module.exports = { watch, customers, ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverReturn, driverPoint, access, setAccess, purge, start };
+module.exports = { rate, calls, watch, customers, ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverReturn, driverPoint, access, setAccess, purge, start };

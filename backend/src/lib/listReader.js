@@ -21,14 +21,23 @@ const setting = async (c) => (await c.query(`SELECT s.list_ai_open AS open, s.li
 const used = async (c, me) => (await c.query(`SELECT count(*)::int AS n FROM market.list_read WHERE buyer_type = $1 AND buyer_id = $2 AND status <> 'failed' AND created_at >= ${TODAY}`, [me.type, me.id])).rows[0].n;
 /** สำหรับหน้าผู้ซื้อ: แสดงปุ่มเมื่อพร้อมใช้จริงเท่านั้น */
 async function status(c, me) { if (!(await ready(c)) || !A.configured()) return { ai: false }; const s = await setting(c); return { ai: s.open && s.spent < s.budget, ai_left: Math.max(0, s.daily - await used(c, me)) }; }
-/** tx(fn) = ธุรกรรมสั้นในสิทธิ์ของผู้ซื้อ */
-async function read(tx, b) {
-  const type = str(b.content_type).split(';')[0]; const kind = TYPES[type]; if (!kind) bad('content_type'); if (b.consent !== true) fail(400, 'consent_required'); const data = str(b.file_base64); if (!/^[A-Za-z0-9+/]+=*$/.test(data) || data.length < 60) bad('file'); if (data.length > 4.2e6) fail(413, 'file_too_large'); const buf = Buffer.from(data, 'base64'); if (HEAD[type] && !HEAD[type](buf)) bad('file');
-  const o = await tx(async (c, me) => {
+/** ตรวจสวิตช์ โควตา และงบ แล้วจองหนึ่งครั้ง · tx(fn) = ธุรกรรมสั้นในสิทธิ์ของผู้ซื้อ */
+function begin(tx, kind) {
+  return tx(async (c, me) => {
     if (!(await ready(c))) fail(409, 'list_ai_closed'); const s = await setting(c); if (!s.open) fail(409, 'list_ai_closed'); if (!A.configured()) fail(503, 'ai_not_configured'); await c.query(`SELECT pg_advisory_xact_lock(hashtext('list_ai:' || $1::text))`, [me.id]); if (await used(c, me) >= s.daily) fail(429, 'ai_daily_limit', { limit: s.daily }); if (s.spent >= s.budget) fail(429, 'ai_over_budget');
     return { id: (await c.query('INSERT INTO market.list_read (buyer_type, buyer_id, kind) VALUES ($1, $2, $3) RETURNING read_id', [me.type, me.id, kind])).rows[0].read_id, s };
   });
-  const done = (st, u, extra = {}) => tx((c) => c.query('UPDATE market.list_read SET status = $2, tokens_in = $3, tokens_out = $4, cost_usd = $5, error = $6, lines = $7 WHERE read_id = $1', [o.id, st, u.in, u.out, ((u.in * o.s.price_in + u.out * o.s.price_out) / 1e6).toFixed(6), extra.error || null, extra.lines ?? null]));
+}
+const close = (tx, o, st, u, extra = {}) => tx((c) => c.query('UPDATE market.list_read SET status = $2, tokens_in = $3, tokens_out = $4, cost_usd = $5, error = $6, lines = $7 WHERE read_id = $1', [o.id, st, u.in, u.out, ((u.in * o.s.price_in + u.out * o.s.price_out) / 1e6).toFixed(6), extra.error || null, extra.lines ?? null]));
+/** ข้อความล้วน (ผู้ช่วยหาของ): คืนคำตอบดิบ ผู้เรียกตรวจเอง · ใช้โควตาและงบเดียวกับการอ่านรูปและเสียง */
+async function ask(tx, { system, text, maxTokens }) {
+  const o = await begin(tx, 'text');
+  try { const r = await A.generate({ system, contents: [{ role: 'user', parts: [{ text }] }], maxTokens }); await close(tx, o, 'done', r.usage); return r.text; } catch (e) { const code = e instanceof A.AiError ? e.code : 'ai_failed'; await close(tx, o, 'failed', e.usage || { in: 0, out: 0 }, { error: code }); return fail(502, code); }
+}
+async function read(tx, b) {
+  const type = str(b.content_type).split(';')[0]; const kind = TYPES[type]; if (!kind) bad('content_type'); if (b.consent !== true) fail(400, 'consent_required'); const data = str(b.file_base64); if (!/^[A-Za-z0-9+/]+=*$/.test(data) || data.length < 60) bad('file'); if (data.length > 4.2e6) fail(413, 'file_too_large'); const buf = Buffer.from(data, 'base64'); if (HEAD[type] && !HEAD[type](buf)) bad('file');
+  const o = await begin(tx, kind);
+  const done = (st, u, extra) => close(tx, o, st, u, extra);
   try {
     const r = await A.generate({ system: SYSTEM, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: type, data } }, { text: kind === 'image' ? 'ถอดรายการสินค้าในรูปนี้' : 'ถอดรายการสินค้าในเสียงนี้' }] }], maxTokens: 1500 }); const text = /ไม่พบรายการ/.test(r.text) ? '' : r.text.replace(/```\w*/g, '').replace(/(?<![\w-])(?:\+66|0)\d(?:[- ]?\d){7,8}(?![\w-])/g, '').slice(0, 5000).trim();
     await done('done', r.usage, { lines: Math.min(text ? text.split('\n').filter((l) => l.trim()).length : 0, 999) }); return text;
@@ -36,4 +45,4 @@ async function read(tx, b) {
 }
 const report = async (c) => { if (!(await ready(c))) return {}; const s = await setting(c); return { list_ai_open: s.open, list_ai_daily: s.daily, ai_ready: A.configured(), ai_budget: s.budget, ai_spent: s.spent, list_reads: (await c.query(`SELECT count(*)::int AS n FROM market.list_read WHERE created_at >= ${MONTH}`)).rows[0].n }; };
 async function saveSetting(c, b) { if (!(await ready(c)) || b.list_ai_open === undefined) return; if (typeof b.list_ai_open !== 'boolean') bad('list_ai_open'); await c.query('UPDATE market.setting SET list_ai_open = $1, list_ai_daily = $2 WHERE id = 1', [b.list_ai_open, M.num(b.list_ai_daily, 'list_ai_daily', { min: 1, max: 200, dp: 0 })]); }
-module.exports = { status, read, report, saveSetting };
+module.exports = { status, ask, read, report, saveSetting };

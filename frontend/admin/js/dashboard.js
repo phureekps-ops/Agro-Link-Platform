@@ -47,6 +47,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "seller-fees": "ค่าธรรมเนียมการขาย",
   "transport-overview": "งานขนส่งทุกระบบ & ตรวจรถ",
   "truck-queues": "คิวรถ",
+  "queue-program": "ผลโครงการมหาชัย",
   hubs: "ศูนย์รับส่งสินค้าและรวมเที่ยว",
   "transport-finance": "การเงินขนส่ง & รายงาน",
   "partner-api": "คู่ค้าเชื่อมระบบ (API)",

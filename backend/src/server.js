@@ -230,7 +230,7 @@ app.use('/inputsupplier', supplierPlan.gate('/inputsupplier'));
 app.use('/procurement', supplierPlan.gate('/procurement'));
 app.use('/district-market', require('./routes/districtMarket').router);
 app.use('/market-seller', require('./lib/marketStaff').gate(), require('./routes/marketSeller'), require('./routes/marketSales'), require('./routes/marketRounds'), require('./routes/marketTails').router, require('./routes/marketWater').router, require('./routes/marketFuel').router, require('./routes/sellerAI').router, require('./routes/marketRfq').seller, require('./routes/marketService').seller); // ร้านค้าในตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql)
-app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer, require('./routes/marketSourcing').buyer, require('./routes/marketService').buyer); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
+app.use('/market', require('./routes/marketBuyer'), require('./routes/marketRfq').buyer, require('./routes/marketSourcing').buyer, require('./routes/marketService').buyer, require('./routes/buyerHelper')); // ผู้ซื้อ: สินค้า ใบเสนอราคา คำสั่งซื้อ (grant_market_order_mk2.sql)
 app.use('/stay-host', require('./lib/marketStaff').gate('/stay-host', require('./lib/stayStaff').allowed), require('./routes/stayHost'), require('./routes/rentalHost')); // พอร์ทัลผู้ให้บริการที่พักและรถเช่า (grant_market_stay_mk8.sql · grant_market_rental_mk9.sql)
 app.use('/stays', require('./routes/stays')); // ผู้จองที่พัก และการจองทุกชนิด
 app.use('/rentals', require('./routes/rentals')); // ผู้เช่ารถ: ค้นหาและขอราคา
@@ -310,6 +310,7 @@ app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin/truck-queues/bills', require('./routes/queueBill').admin); // เปิดใบส่งของทีละคิว (grant_queue_bills_mh1.sql)
+app.use('/admin/truck-queues/program', require('./routes/queueBill').adminProgram); // ผลโครงการมหาชัยเทียบเป้าหมาย (grant_queue_program_mh4.sql)
 app.use('/admin/truck-queues/returns', require('./routes/queueBill').adminReturn); // เงื่อนไขเที่ยวกลับ (grant_queue_return_mh3.sql)
 app.use('/admin/truck-queues/freight-asks', require('./routes/freightAsk').admin); // คิวที่ AgroLink ดูแลเอง
 app.use('/admin', require('./routes/truckQueue').admin);
@@ -605,6 +606,7 @@ require('./lib/family').start();
 require('./lib/marketTruck').start();
 require('./lib/marketRfq').start();
 require('./lib/marketSourcing').start();
+require('./lib/buyerHelper').start();
 require('./lib/ceoDispatch').start();
 require('./lib/marketFuel').start();
 require('./lib/sellerAI').start();
