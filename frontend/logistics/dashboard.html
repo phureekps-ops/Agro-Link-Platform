@@ -56,7 +56,7 @@
 <link rel="stylesheet" href="../css/side-nav.css" />
 <link rel="stylesheet" href="../css/queue-today.css?v=1" />
 <link rel="stylesheet" href="../css/market-queue.css" />
-<link rel="stylesheet" href="../css/queue-bills.css?v=mh2" />
+<link rel="stylesheet" href="../css/queue-bills.css?v=mh3" />
 </head>
 <body>
   <div class="logistics-shell">
@@ -185,6 +185,7 @@
       <div class="logistics-page" data-page-content="job-offers" style="display:none;">
         <div class="section-title">🔔 งานที่เสนอถึงฉัน</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">งานราคาระบบที่ระบบเลือกรถของท่านก่อนเปิดให้รายอื่น — ตอบภายในเวลาที่แสดง ไม่ตอบ = เสนอรายถัดไป · รับงาน = ได้งานและจองเวลารถทันที</p>
+        <div id="returnOffers"></div>
         <div id="jobOffers"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
@@ -606,7 +607,7 @@
       }));
     }());
   </script>
-  <script src="js/transport-jobs.js?v=gf1"></script>
+  <script src="js/transport-jobs.js?v=mh3"></script>
   <script src="js/backhaul.js?v=insured1"></script>
   <script>
     // การเงินขนส่ง (ช่วง 9)
@@ -625,7 +626,8 @@
   <script src="../js/freight-ask.js?v=qt1"></script>
   <script src="js/truck-queues.js?v=qt1"></script>
   <script src="js/queue-parcels.js"></script>
-  <script src="js/queue-bills.js?v=mh2"></script>
+  <script src="js/queue-returns.js?v=mh3"></script>
+  <script src="js/queue-bills.js?v=mh3"></script>
   <script src="js/queue-today.js?v=3"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js?v=gf1"></script>
@@ -637,7 +639,7 @@
 <script>
 window.addEventListener('load',function(){
   const page=new URLSearchParams(location.search).get('page');
-  if(['job-offers','shipments','fleet','fleet-calendar','service-area','performance','truck-queues','transport-jobs','empty-legs','backhaul','finance','rfq'].includes(page)){
+  if(['job-offers','queue-bills','shipments','fleet','fleet-calendar','service-area','performance','truck-queues','transport-jobs','empty-legs','backhaul','finance','rfq'].includes(page)){
     document.querySelector('button[data-page="'+page+'"]')?.click();
   }
 });

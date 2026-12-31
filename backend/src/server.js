@@ -310,6 +310,7 @@ app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
 app.use('/admin/truck-queues/bills', require('./routes/queueBill').admin); // เปิดใบส่งของทีละคิว (grant_queue_bills_mh1.sql)
+app.use('/admin/truck-queues/returns', require('./routes/queueBill').adminReturn); // เงื่อนไขเที่ยวกลับ (grant_queue_return_mh3.sql)
 app.use('/admin/truck-queues/freight-asks', require('./routes/freightAsk').admin); // คิวที่ AgroLink ดูแลเอง
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
@@ -510,6 +511,7 @@ app.use('/dairy-iot', dairyIotRouter);
 app.use('/dairy-gov', dairyGovRouter);
 app.use('/dairy-public', dairyPublicRouter);
 // ระบบขนส่งรวม ช่วง 1 (LG1): ปฏิทินรถ/คนขับ เอกสาร ช่วงไม่ว่าง — ก่อน logisticsRouter
+app.use('/logistics/return-offers', require('./routes/queueBill').carrier); // คิวเสนองานเที่ยวกลับให้เจ้าของรถ (grant_queue_return_mh3.sql)
 app.use('/logistics/backhaul', require('./routes/backhaul'));   // งานเที่ยวกลับ (LG8)
 app.use('/logistics', require('./routes/logisticsTeam'));
 app.use('/logistics', require('./routes/transportBackup').carrier);

@@ -13,6 +13,7 @@ const SMS = require('./sms');
 const WP = require('./workProof');
 const M = require('./marketCore');
 const NT = require('./queueNotice');
+const QR = require('./queueReturn');
 const { PROVINCES } = require('./logisticsCommon');
 
 const { fail, bad, str, isUuid, text, num } = M;
@@ -154,7 +155,7 @@ const list = (two) => `SELECT b.bill_id, b.bill_no, b.queue_id, b.status, b.send
 const hide = (rows, money) => (money ? rows : rows.map((b) => ({ ...b, freight: null })));
 const where = (t) => (t.status === 'out' && t.last_located_at ? { lat: t.last_lat, lng: t.last_lng, at: t.last_located_at, stale: Date.now() - new Date(t.last_located_at).getTime() > STALE_MS } : null);
 async function work(c, me, { money = true } = {}) {
-  if (!(await ready(c))) return { ready: false, queues: [] }; const all = (await c.query(`${QUEUES} ORDER BY q.name`, [me])).rows; const queues = all.filter((q) => q.open); if (!queues.length) return { ready: true, queues: [], closed: all.map((q) => q.name) }; const ids = queues.map((q) => q.queue_id);
+  if (!(await ready(c))) return { ready: false, queues: [] }; const all = (await c.query(`${QUEUES} ORDER BY q.name`, [me])).rows; const queues = all.filter((q) => q.open); if (!queues.length) return { ready: true, queues: [], closed: all.map((q) => q.name) }; const ids = queues.map((q) => q.queue_id); if (await QR.ready(c)) { const back = (await c.query('SELECT queue_id FROM logistics.queue_bill_access WHERE returns AND queue_id = ANY($1::uuid[])', [ids])).rows.map((r) => r.queue_id); queues.forEach((q) => { q.returns = back.includes(q.queue_id); }); }
   const bills = hide((await c.query(`${list(await NT.ready(c))} AND b.queue_id = ANY($2::uuid[]) AND (b.status IN ('draft', 'confirmed', 'assigned', 'out', 'delivered', 'failed') OR (b.status = 'closed' AND b.updated_at > now() - interval '1 day')) ORDER BY b.province, b.created_at LIMIT 1000`, [me, ids])).rows, money);
   const trips = (await c.query(`SELECT t.trip_id, t.trip_no, t.queue_id, t.member_id, t.plate, t.driver_name, t.driver_phone, t.capacity_kg::float8 AS capacity_kg, t.plan_start_at, t.plan_end_at, t.status, t.departed_at, t.done_at, t.driver_hash IS NOT NULL AS has_driver_link, t.driver_opened_at, t.last_lat, t.last_lng, t.last_located_at, t.note FROM logistics.queue_trip t WHERE t.queue_id = ANY($1::uuid[]) AND (t.status IN ('planned', 'out') OR (t.status = 'done' AND t.done_at > now() - interval '1 day')) ORDER BY t.plan_start_at LIMIT 200`, [ids])).rows.map(({ last_lat: lat, last_lng: lng, ...t }) => ({ ...t, location: where({ ...t, last_lat: lat, last_lng: lng }) }));
   const trucks = (await c.query(`SELECT m.member_id, m.queue_id, m.state, m.busy_now, v.license_plate, v.plate_province, v.capacity_ton::float8 AS ton, v.is_refrigerated AS cold, d.full_name AS driver_name, COALESCE(d.phone, m.contact_phone) AS driver_phone FROM logistics.v_truck_queue_member m JOIN logistics.carrier_vehicle v USING (carrier_vehicle_id) LEFT JOIN logistics.carrier_driver d ON d.driver_id = m.driver_id WHERE m.queue_id = ANY($1::uuid[]) AND m.state IN ('active', 'unavailable') ORDER BY m.busy_now, v.license_plate LIMIT 1000`, [ids])).rows;
@@ -180,7 +181,8 @@ async function report(c, me, x) {
   const live = rows.filter((b) => b.status !== 'cancelled'); const done = live.filter((b) => b.delivered_at); const full = done.filter((b) => b.boxes_delivered === b.boxes); const timed = done.filter((b) => b.due_to); const sum = (l) => cents(l.reduce((n, b) => n + (b.freight || 0), 0)); const by = new Map(); live.forEach((b) => { const p = by.get(b.province) || { province: b.province, bills: 0, boxes: 0, kg: 0, freight: 0 }; p.bills += 1; p.boxes += b.boxes; p.kg = cents(p.kg + b.kg); p.freight = cents(p.freight + (b.freight || 0)); by.set(b.province, p); });
   const linked = rows.length ? (await c.query('SELECT count(DISTINCT bill_id)::int AS sent, count(DISTINCT bill_id) FILTER (WHERE opened_at IS NOT NULL)::int AS opened FROM logistics.queue_bill_link WHERE bill_id = ANY($1::uuid[])', [live.map((b) => b.bill_id)])).rows[0] : { sent: 0, opened: 0 };
   const tell = await NT.ready(c) && rows.length ? (await c.query(`SELECT count(DISTINCT bill_id) FILTER (WHERE state = 'sent')::int AS sent, count(DISTINCT bill_id) FILTER (WHERE state = 'failed')::int AS failed, count(*) FILTER (WHERE state = 'sent' AND channel = 'sms')::int AS sms FROM logistics.queue_bill_notice WHERE side = 'receiver' AND bill_id = ANY($1::uuid[])`, [live.map((b) => b.bill_id)])).rows[0] : null;
-  return { notices: tell, from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
+  const back = [...(await QR.stats(c, qid ? [qid] : (await c.query('SELECT queue_id FROM logistics.truck_queue WHERE owner_org_id = $1', [me])).rows.map((q) => q.queue_id), new Date(`${f}T00:00:00+07:00`), new Date(new Date(`${z}T00:00:00+07:00`).getTime() + DAY))).values()].reduce((a, r) => ({ trips: a.trips + r.trips, looked: a.looked + r.looked, filled: a.filled + r.filled, done: a.done + r.done, kg: cents(a.kg + r.kg) }), { trips: 0, looked: 0, filled: 0, done: 0, kg: 0 });
+  return { notices: tell, returns: back.looked ? back : null, from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
 }
 
 // ------------------------------------------------------------------ ผู้รับ: ลิงก์ติดตาม ไม่ต้องสมัคร
@@ -198,17 +200,19 @@ async function track(c, token) {
 
 // ------------------------------------------------------------------ คนขับ: ลิงก์รายเที่ยว
 async function driverTrip(c, token, lock = false) {
-  await need(c); const h = clean(token); const t = (await c.query(`SELECT t.*, t.capacity_kg::float8 AS capacity_kg, q.name AS queue_name, q.contact_phone AS queue_phone FROM logistics.queue_trip t JOIN logistics.truck_queue q USING (queue_id) WHERE t.driver_hash = $1 AND (t.status IN ('planned', 'out') OR t.done_at > now() - interval '1 day')${lock ? ' FOR UPDATE OF t' : ''}`, [h])).rows[0]; if (!t) fail(404, 'link_not_found'); return t;
+  await need(c); const h = clean(token); const t = (await c.query(`SELECT t.*, t.capacity_kg::float8 AS capacity_kg, q.name AS queue_name, q.contact_phone AS queue_phone FROM logistics.queue_trip t JOIN logistics.truck_queue q USING (queue_id) WHERE t.driver_hash = $1 AND (t.status IN ('planned', 'out') OR t.done_at > now() - interval '1 day'${await QR.ready(c) ? ` OR (t.status = 'done' AND EXISTS (SELECT 1 FROM logistics.queue_return_leg g WHERE g.trip_id = t.trip_id AND g.status = 'open' AND g.back_by > now() - interval '1 day'))` : ''})${lock ? ' FOR UPDATE OF t' : ''}`, [h])).rows[0]; if (!t) fail(404, 'link_not_found'); return t;
 }
 async function driverView(c, token) {
   const t = await driverTrip(c, token); if (!t.driver_opened_at) await c.query('UPDATE logistics.queue_trip SET driver_opened_at = now() WHERE trip_id = $1', [t.trip_id]);
   const bills = (await c.query(`SELECT bill_id, bill_no, seq, status, sender_name, receiver_name, receiver_phone, receiver_address, province, lat, lng, goods, boxes, kg::float8 AS kg, temp, due_from, due_to, note, problem, boxes_delivered, delivered_to, delivered_at, CASE WHEN payer = 'receiver' AND freight_got_at IS NULL THEN freight::float8 ELSE 0 END AS collect FROM logistics.queue_bill WHERE trip_id = $1 ORDER BY seq`, [t.trip_id])).rows;
-  return { trip_no: t.trip_no, status: t.status, plate: t.plate, driver_name: t.driver_name, queue: { name: t.queue_name, phone: t.queue_phone }, plan_start_at: t.plan_start_at, departed_at: t.departed_at, last_located_at: t.last_located_at, bills };
+  return { trip_no: t.trip_no, status: t.status, plate: t.plate, driver_name: t.driver_name, queue: { name: t.queue_name, phone: t.queue_phone }, plan_start_at: t.plan_start_at, departed_at: t.departed_at, last_located_at: t.last_located_at, bills, back: await QR.driverCard(c, t.trip_id) };
 }
 async function driverAct(c, token, x) {
   const t = await driverTrip(c, token, true); const actor = 'driver_link'; const what = str(x.action); if (what === 'depart') { if (!Array.isArray(x.bill_ids)) bad('bill_ids'); await depart(c, t, x.bill_ids.map(str), actor); return; }
   const b = isUuid(x.bill_id) ? (await c.query(`${BILL} WHERE b.bill_id = $1 AND b.trip_id = $2 FOR UPDATE OF b`, [x.bill_id, t.trip_id])).rows[0] : null; if (!b) fail(404, 'bill_not_found'); if (what === 'deliver') await deliver(c, b, x, actor); else if (what === 'fail') await failed(c, b, x, actor); else fail(404, 'action_not_found');
 }
+/** งานเที่ยวกลับจากลิงก์เดิมของคนขับ: ล้างรถ ตรวจของก่อนขึ้นรถ บอกจุดที่รถอยู่ */
+const driverReturn = async (c, token, x) => QR.driverAct(c, await driverTrip(c, token), x);
 async function driverPoint(c, token, x) {
   const t = await driverTrip(c, token, true); if (t.status !== 'out') fail(409, 'not_tracking'); const p = RD.cleanPoint(x); if (!p) bad('lat'); const acc = x.accuracy_m === undefined || x.accuracy_m === null ? null : Number(x.accuracy_m); if (acc !== null && !(acc >= 0)) bad('accuracy_m');
   if (acc !== null && acc > LOC_MAX_ACC) return { stored: false, reason: 'inaccurate' }; if (t.last_located_at && Date.now() - new Date(t.last_located_at).getTime() < LOC_MIN_SEC * 1000) return { stored: false, reason: 'too_soon' }; const a = acc === null ? null : Math.round(acc * 10) / 10;
@@ -217,18 +221,20 @@ async function driverPoint(c, token, x) {
 
 // ------------------------------------------------------------------ ส่วนกลาง: เปิดทีละคิว เห็นเฉพาะตัวเลขรวม
 async function access(c) {
-  if (!(await ready(c))) return { ready: false, queues: [] }; const two = await NT.ready(c);
-  return { ready: true, ...(two ? { can_sms: SMS.configured() } : {}), queues: (await c.query(`SELECT q.queue_id, q.queue_no, q.name, q.province, q.status, o.org_name AS owner, COALESCE(a.open, false) AS open${two ? ', COALESCE(a.sms, false) AS sms, (SELECT count(*)::int FROM logistics.queue_bill_notice n JOIN logistics.queue_bill y USING (bill_id) WHERE y.queue_id = q.queue_id AND n.channel = \'sms\' AND n.state = \'sent\' AND n.created_at > now() - interval \'30 days\') AS sms_sent' : ''}, a.note, a.updated_at, z.bills, z.delivered, z.timed, z.on_time, z.linked, z.opened, z.delivered >= 5 AS active
+  if (!(await ready(c))) return { ready: false, queues: [] }; const two = await NT.ready(c); const three = await QR.ready(c);
+  const out = { ready: true, ...(two ? { can_sms: SMS.configured() } : {}), can_return: three, queues: (await c.query(`SELECT q.queue_id, q.queue_no, q.name, q.province, q.status, o.org_name AS owner, COALESCE(a.open, false) AS open${three ? ', COALESCE(a.returns, false) AS returns' : ''}${two ? ', COALESCE(a.sms, false) AS sms, (SELECT count(*)::int FROM logistics.queue_bill_notice n JOIN logistics.queue_bill y USING (bill_id) WHERE y.queue_id = q.queue_id AND n.channel = \'sms\' AND n.state = \'sent\' AND n.created_at > now() - interval \'30 days\') AS sms_sent' : ''}, a.note, a.updated_at, z.bills, z.delivered, z.timed, z.on_time, z.linked, z.opened, z.delivered >= 5 AS active
      FROM logistics.truck_queue q JOIN identity.organization o ON o.org_id = q.owner_org_id LEFT JOIN logistics.queue_bill_access a USING (queue_id)
      CROSS JOIN LATERAL (SELECT count(*)::int AS bills, count(*) FILTER (WHERE b.delivered_at IS NOT NULL)::int AS delivered, count(*) FILTER (WHERE b.delivered_at IS NOT NULL AND b.due_to IS NOT NULL)::int AS timed, count(*) FILTER (WHERE b.delivered_at <= b.due_to)::int AS on_time,
          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id))::int AS linked, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id AND l.opened_at IS NOT NULL))::int AS opened
         FROM logistics.queue_bill b WHERE b.queue_id = q.queue_id AND b.status NOT IN ('draft', 'cancelled') AND b.created_at > now() - interval '30 days') z
     WHERE q.status IN ('active', 'paused') ORDER BY COALESCE(a.open, false) DESC, q.name LIMIT 500`)).rows };
+  const back = await QR.stats(c, out.queues.map((q) => q.queue_id), new Date(Date.now() - 30 * DAY), new Date(Date.now() + DAY)); out.queues.forEach((q) => { if (q.returns !== undefined) q.back = back.get(q.queue_id) || null; }); return out;
 }
 async function setAccess(c, id, b, actor) {
   await need(c); if (typeof b.open !== 'boolean') bad('open'); const q = isUuid(id) ? (await c.query(`SELECT queue_id FROM logistics.truck_queue WHERE queue_id = $1 AND owner_org_id IS NOT NULL AND status IN ('active', 'paused')`, [id])).rows[0] : null; if (!q) fail(404, 'queue_not_found');
   await c.query('INSERT INTO logistics.queue_bill_access (queue_id, open, note, updated_by) VALUES ($1, $2, $3, $4) ON CONFLICT (queue_id) DO UPDATE SET open = EXCLUDED.open, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by, updated_at = now()', [id, b.open, text(b.note, 'note', 0, 200) || null, actor]);
   if (typeof b.sms === 'boolean') { if (!(await NT.ready(c))) fail(503, 'queue_notice_not_ready'); if (b.sms && !SMS.configured()) fail(409, 'sms_not_configured'); await c.query('UPDATE logistics.queue_bill_access SET sms = $2 WHERE queue_id = $1', [id, b.sms]); }
+  if (typeof b.returns === 'boolean') await QR.open(c, id, b.returns);
   await c.query('INSERT INTO logistics.truck_queue_log (queue_id, action, detail, actor) VALUES ($1, $2, $3, $4)', [id, b.open ? 'bills_opened' : 'bills_closed', '{}', actor]); return access(c);
 }
 /** ลบตำแหน่งรถเมื่อจบเที่ยวครบ 30 วัน */
@@ -238,4 +244,4 @@ function start() { if (started || process.env.NODE_ENV === 'test') return; start
 /** หน้าติดตามขอรับแจ้งเตือนทาง LINE: ต้องถือลิงก์ที่ยังใช้ได้ */
 async function watch(c, token) { await need(c); const l = (await c.query('SELECT bill_id FROM logistics.queue_bill_link WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()', [clean(token)])).rows[0]; if (!l) fail(404, 'link_not_found'); return NT.watchCode(c, l.bill_id); }
 const customers = async (c, me, id) => { await need(c); return NT.customers(c, await queueOf(c, me, id)); };
-module.exports = { watch, customers, ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverPoint, access, setAccess, purge, start };
+module.exports = { watch, customers, ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverReturn, driverPoint, access, setAccess, purge, start };

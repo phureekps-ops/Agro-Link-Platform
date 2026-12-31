@@ -55,6 +55,7 @@ const RULES = {
   'logistics.queue': [
     ...COMMON, ...QUEUE_READ, ...QUOTE,
     ['POST', /^\/queue-owner\/(bills(\/[^/]+\/(confirm|cancel|money|deliver|fail|resolve|again|back|link|revoke))?|bill-trips(\/[^/]+\/(add|remove|depart|cancel|driver-link))?)$/], ['PUT', /^\/queue-owner\/bills\/[^/]+$/],   // ใบส่งของของคิว · รายงานดูได้เฉพาะบัญชีเจ้าของคิว
+    ['POST', /^\/queue-owner\/returns(\/(docs|[^/]+\/(take|withdraw|close|clean|clean-ok|clean-again|check)))?$/],   // เที่ยวกลับ · เงื่อนไขกำหนดโดยส่วนกลาง
     ['POST', /^\/queue-owner\/parcels\/(load|[^/]+\/(receive|refuse|arrive|back|money))$/],   // ฝากส่งรายกล่อง · ราคาตั้งได้เฉพาะบัญชีเจ้าของคิว
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],
     ['POST', /^\/queue-owner\/members\/[^/]+\/decision$/], ['POST', /^\/queue-owner\/offers\/[^/]+\/accept$/], ['PUT', /^\/queue-owner\/members\/[^/]+$/],
@@ -67,6 +68,7 @@ const RULES = {
 
 // ผู้รับงานและจัดรถ (ช่วง 4) = ผู้จัดการรถ + ตอบข้อเสนอ + กดรับงานราคาระบบ + เสนอราคาตามคำขอของผู้ซื้อแทนบริษัท
 RULES['logistics.dispatcher'] = [...RULES['logistics.fleet'], ...QUOTE, ['POST', /^\/transport-network\/carrier\/(offers\/[^/]+\/(accept|decline)|jobs\/[^/]+\/(accept|backup))$/],
+  ['GET', /^\/logistics\/return-offers$/], ['POST', /^\/logistics\/return-offers\/[^/]+\/(accept|decline)$/],   // คิวเสนองานเที่ยวกลับ
   ['POST', /^\/logistics\/backhaul\/accept$/], ['GET', /^\/transport-finance\/jobs\/[^/]+$/], ['POST', /^\/transport-finance\/jobs\/[^/]+\/extras$/],
   ['POST', /^\/transport-network\/(jobs\/[^/]+\/backup\/quote|backups\/[^/]+\/cancel)$/]];
 

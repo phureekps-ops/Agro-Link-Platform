@@ -59,6 +59,7 @@
     const EV = { assigned: "ได้งาน", vehicle_assigned: "กำหนดรถและคนขับ", picked_up: "รับสินค้า", in_transit: "ออกเดินทาง", delivered: "ส่งถึงปลายทาง",
       completed: "ผู้รับยืนยันรับสินค้า", cancelled: "ยกเลิก", open: "เรียกรถ" };
     const ERR = { invalid_transition: "สถานะเปลี่ยนไปแล้ว — โหลดหน้าใหม่", temp_c: "อุณหภูมิต้องอยู่ระหว่าง -40 ถึง 60°C", job_not_found: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากผู้ขนส่ง",
+      return_check_required: "งานเที่ยวกลับ: ตรวจเอกสารและอุณหภูมิของสินค้าก่อน จากลิงก์คนขับของคิว", return_clean_required: "งานเที่ยวกลับ: ล้างรถและบันทึกรูปก่อนรับของ",
       vehicle_not_assigned: "ผู้ขนส่งยังไม่ได้กำหนดรถ", not_tracking: "งานนี้หยุดแชร์ตำแหน่งแล้ว" };
     let job = null;
     let watchId = null;

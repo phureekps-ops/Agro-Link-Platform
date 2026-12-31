@@ -20,6 +20,7 @@ const FN = require('../lib/finance');
 const LD = require('../lib/localDelivery');
 const IR = require('../lib/insuredReturn');
 const BH = require('../lib/backhaul');
+const QR = require('../lib/queueReturn');
 const NT = require('../lib/workNotify');
 
 /**
@@ -928,7 +929,7 @@ async function assignVehicle(c, { j, me, vehicle: v, driver: d, plan, body, acto
     if (j.carrier_vehicle_id && j.carrier_vehicle_id!==v.carrier_vehicle_id) fail(409,'insured_vehicle_locked');
     await IR.check(c,j,plan.start,plan.end);
   }
-  const vid = v.carrier_vehicle_id; const did = d ? d.driver_id : null;
+  const vid = v.carrier_vehicle_id; const did = d ? d.driver_id : null; await QR.beforeAssign(c, j, vid);
   const border = await BD.assertPermitted(c, j.job_id, { vehicle: v, driver: d, plan }); BD.assertCutoff(border, j, plan, (await FB.settings(c)).load_minutes);
   const rigged = await RG.beforeAssign(c, j, v, plan, body, { role: 'carrier', org: me, actor });
   await FB.useReservation(c, { me, body, vehicleId: vid, kind: 'transport_job', id: j.job_id, actor });
@@ -973,6 +974,7 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   }
   if (!j.carrier_vehicle_id) fail(409, 'vehicle_not_assigned');
   if (!j.driver_id) fail(409, 'driver_not_assigned');
+  if (to === 'picked_up') await QR.beforePickup(c, j);   // เที่ยวกลับของคิว: ล้างรถและตรวจเอกสารกับอุณหภูมิก่อนรับของ
   const rig = await RG.rigOf(c, j.job_id); if (rig && rig.mode === 'drop' && to === 'delivered' && !custody) fail(409, 'custody_required');   // ลานยังไม่รับฝาก = งานยังไม่จบ
   const stops = await MS.one(c, j.job_id);
   if (stops && to === 'delivered') {   // หลายจุด: งานจบเมื่อทุกจุดจบ

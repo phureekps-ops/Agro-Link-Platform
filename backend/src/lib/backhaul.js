@@ -86,7 +86,7 @@ async function context(c, org, x, jobs) {
   const ids = jobs.map((j) => j.job_id); const day = new Date(x.free.at.getTime() + 2 * 864e5); const demo = jobs[0] ? jobs[0].requester_org_id : org;
   return { cfg: await FB.settings(c), cost: await costOf(c, org), border: await BD.view(c, ids), rig: await RG.view(c, ids), multi: await MS.view(c, ids), facts: (await DP.facts(c, { requester_org_id: demo }, { start: x.free.at, end: day }, [{ vehicle_id: x.vehicle.carrier_vehicle_id }])).get(x.vehicle.carrier_vehicle_id),
     permits: (await c.query(`SELECT border_id FROM logistics.border_permit WHERE carrier_vehicle_id = $1 AND status = 'verified' AND valid_until >= $2::date`, [x.vehicle.carrier_vehicle_id, FB.ymd(day)])).rows.map((r) => r.border_id),
-    booked: (await c.query(`SELECT lower(period) AS start, upper(period) AS end, CASE WHEN org_id = $2 THEN label ELSE 'งานของผู้ขนส่งรายอื่น' END AS label FROM logistics.resource_booking WHERE resource_key = $1 AND status = 'active' AND upper(period) > $3`, [x.vehicle.key, org, x.free.at])).rows };
+    booked: (await c.query(`SELECT source_id, lower(period) AS start, upper(period) AS end, CASE WHEN org_id = $2 THEN label ELSE 'งานของผู้ขนส่งรายอื่น' END AS label FROM logistics.resource_booking WHERE resource_key = $1 AND status = 'active' AND upper(period) > $3`, [x.vehicle.key, org, x.free.at])).rows };
 }
 async function search(c, org, b) {
   const x = await readInput(c, org, b); const last = FB.ymd(new Date(x.free.at.getTime() + x.days * 864e5));
@@ -126,4 +126,4 @@ async function verify(c, org, b, jobId) {
   return { vehicle: x.vehicle, trailer: x.trailer, plan: { start: p.start_at, end: p.finish_at }, result: p };
 }
 
-module.exports = { KIND_TH, plan, costOf, vehicleOf, freeAt, deadlines, search, verify };
+module.exports = { JOBS, context, assess, KIND_TH, plan, costOf, vehicleOf, freeAt, deadlines, search, verify };

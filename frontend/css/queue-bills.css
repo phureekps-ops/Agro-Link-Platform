@@ -28,3 +28,11 @@
 .qb-ev{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:6px 0;border-top:1px solid #edf1ee;font-size:14.5px}.qb-ev>span,.qb-ev small{color:#55645b}
 @media(max-width:640px){.qb-bar form{margin-left:0;width:100%}.qb-bar form input{flex:1;width:auto;min-width:0}.qb-in label,.qb-plan .qp-form label,#queueBills .qp-form label{width:calc(50% - 5px)}#queueBills .qp-form label.wide{width:100%}#queueBills .qp-form input,#queueBills .qp-form select{width:100%}.qb-ev{grid-template-columns:104px 1fr}}
 @media(min-width:641px){#queueBills .qp-form .wide input,#queueBills .qp-form .wide select{width:380px}}
+/* เที่ยวกลับ (logistics/js/queue-returns.js) */
+.qr-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}.qr-card>small{display:block;font-size:14px}
+.qr-step{margin-top:12px;padding:12px 14px;border-left:4px solid #e2bd62;border-radius:0 10px 10px 0;background:#fafbf9}.qr-step.ok{border-left-color:#2f7d32}.qr-step>.acts,.qr-step>.qp-form{margin-top:10px}.qr-step>.qp-form{background:#edf4ef}
+.qr-line{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:4px 0}.qr-line small{font-size:14px;color:#4b5b52}.qr-line small.qb-late{display:block;color:#8f1f12}
+.qr-job{margin-top:12px;padding:14px;border:2px solid #2f7d32;border-radius:12px;background:#f4f8f5}.qr-job p{margin:8px 0}.qr-job small{font-size:14px;color:#4b5b52}
+.qr-find{margin-top:14px}.qr-list{margin-top:10px}.qr-list summary{min-height:40px;padding-top:8px;cursor:pointer;font-weight:700}.qr-list .n{text-align:right}.qr-list .n small{font-weight:400}.qr-net{align-self:center;margin-right:auto}
+#returnOffers:not(:empty)+#jobOffers>.empty-state{display:none}
+.qr-help{flex-basis:100%;margin:0;font-size:14px;color:#4b5b52}#queueBills .qr-card .btn{min-height:44px;width:auto}

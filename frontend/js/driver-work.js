@@ -12,6 +12,7 @@
   const ACT = { picked_up: "✅ รับสินค้าขึ้นรถแล้ว", loading: "📦 เริ่มขึ้นของ", in_transit: "🚚 ออกเดินทาง", drop: "🅿️ ฝากหาง/ตู้ที่ลาน", delivered: "📍 ส่งถึงแล้ว", arrived: "📍 ถึงปลายทางแล้ว", loaded: "📦 รับสินค้าที่จุดนี้", failed: "⛔ ส่งไม่ได้" };
   const STAGE = { pickup: "รับสินค้า", delivery: "ส่งสินค้า", handover: "ถ่ายของให้รถอีกคัน" };
   const ERR = { invalid_driver_link: "ลิงก์นี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากบริษัทขนส่ง", invalid_transition: "สถานะงานเปลี่ยนไปแล้ว", work_not_assigned: "งานนี้ไม่ได้มอบหมายให้ท่านแล้ว", work_handed_over: "งานนี้ส่งต่อให้รถคันอื่นแล้ว", event_too_old: "เก็บไว้เกิน 48 ชั่วโมง ส่งไม่ได้", delivery_proof_required: "ต้องถ่ายรูปหรือลงลายเซ็นตอนส่งก่อน",
+    return_check_required: "งานเที่ยวกลับ: ตรวจเอกสารและอุณหภูมิของสินค้าก่อน จากลิงก์คนขับของคิว", return_clean_required: "งานเที่ยวกลับ: ล้างรถและบันทึกรูปก่อนรับของ",
     dock_booking_required: "ต้องจองคิวลงสินค้าก่อนออกเดินทาง — แจ้งบริษัทขนส่ง", received_by_required: "กรอกชื่อผู้รับ", reason_required: "กรอกเหตุผล", photo_or_signature_required: "ถ่ายรูปหรือลงลายเซ็นอย่างน้อย 1 อย่าง", file_too_large: "รูปใหญ่เกินไป", invalid_quantity: "จำนวนไม่ถูกต้อง", vehicle_not_assigned: "บริษัทยังไม่ได้กำหนดรถ", driver_not_assigned: "บริษัทยังไม่ได้กำหนดคนขับ", work_not_active: "งานนี้จบแล้ว", detail_required: "กรอกรายละเอียด", temp_c: "อุณหภูมิไม่ถูกต้อง", over_lot_quantity: "จำนวนเกินยอดของล็อต", lot_quantity_mismatch: "ยอดรวมไม่เท่ากับแผน", over_on_board: "จำนวนมากกว่าของที่อยู่บนรถ", depart_first: "ต้องกดออกเดินทางก่อน", stops_remaining: "ยังมีจุดที่ยังไม่ส่ง", stop_not_found: "ไม่พบจุดนี้แล้ว", nothing_loaded: "ต้องขึ้นสินค้าอย่างน้อย 1 รายการ", job_not_active: "งานยังไม่ออกเดินทางหรือจบแล้ว",
     equipment_mismatch: "เลขหัว/หาง/ตู้ไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", seal_mismatch: "เลขซีลไม่ตรงใบงาน — หยุดก่อน แจ้งบริษัทขนส่งแล้ว", rig_not_ready: "บริษัทยังไม่ได้ระบุหางหรือตู้", scan_required: "กรอกเลขหางและเลขตู้", seal_required: "กรอกเลขซีล", temp_required: "กรอกอุณหภูมิในตู้", release_required: "ลานยังไม่ได้ตรวจปล่อย — แจ้งเจ้าหน้าที่ลาน", transfer_pending: "ส่งคำขอฝากไปแล้ว รอลานยืนยัน", custody_required: "งานนี้จบเมื่อลานยืนยันรับฝาก", slot_not_found: "ไม่พบช่องจอดนี้ในลาน",
     not_released: "ด่านยังไม่ปล่อยสินค้า — ยังรับสินค้าไม่ได้", handover_name_required: "กรอกชื่อคนขับ/ผู้แทนฝั่งลาว", both_signatures_required: "ต้องลงลายเซ็นครบทั้งสองฝ่าย" };
@@ -44,7 +45,7 @@
   async function add(w, kind, data) { await put({ event_id: uuid(), work_kind: w.kind, work_id: w.id, kind, recorded_at: new Date().toISOString(), data }); OUT = await all(); }
   /** ส่งตามลำดับที่กด · ส่งไม่ได้เพราะสัญญาณ = เก็บไว้ · เซิร์ฟเวอร์ไม่รับ = แสดงให้คนขับเห็น */
   async function flush() {
-    if (sending || dead || !token) return; sending = true;
+    if (sending || dead || !token) return; sending = true; const seen = FAILED.length;
     try {
       for (;;) {
         OUT = await all(); if (!OUT.length) break;
@@ -59,7 +60,7 @@
       }
       OUT = []; await load(true);
     } catch (e) { if (e.status === 401) { dead = true; } else if (e.status && e.status < 500 && e.status !== 429) { FAILED.push({ text: `ส่งไม่ได้ (${ERR[e.message] || e.message})`, at: new Date() }); } }
-    sending = false; status(); if (!form) render();
+    sending = false; status(); if (!form) render(); if (FAILED.length > seen) { toast("ยังไม่ได้บันทึก ดูเหตุผลด้านบน", true); window.scrollTo(0, 0); }
   }
   const label = (ev) => (ev.kind === "status" ? (ACT[ev.data.status] || ev.data.status).replace(/^\S+ /, "") : ev.kind === "proof" ? `หลักฐาน${STAGE[ev.data.stage]}` : ev.kind === "incident" ? "แจ้งเหตุ" : ev.kind === "drop" ? "ขอฝากหาง/ตู้ที่ลาน" : "ตำแหน่ง");
   function status() {
