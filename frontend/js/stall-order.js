@@ -1,0 +1,67 @@
+// วิธีรับออเดอร์ของแผง: ชั่งจริงก่อนคิดเงิน · รหัสรับของ · เรียกรถส่งด่วน (backend lib/stallOrder.js · grant_market_smart_stall_ss2.sql) — โหลดก่อน js/market-order.js
+// ใบเสนอราคาของผู้ซื้อใช้ quoteBox/readQuote · หน้าคำสั่งซื้อทั้งสองฝั่งใช้ attach (เหมือน js/market-service.js)
+window.AgroLinkStallOrder = (function stallOrder() {
+  const esc = (v) => String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 3 }); const baht = (v) => Number(v || 0).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+  const time = (v) => new Date(v).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); const n = (v) => Number(String(v || "").replace(/,/g, "")) || 0; const r3 = (v) => Math.round(v * 1000) / 1000;
+  const css = "<style>.so-net{display:block;font-size:20px;font-weight:700;color:#14532d;min-height:30px}.so-ch{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.so-ch label{display:flex;gap:8px;align-items:center;margin:0;padding:10px 14px;border:1px solid #cfd8d2;border-radius:10px;font-weight:500;cursor:pointer;background:#fff}.so-ch label:has(:checked){border-color:#1f7a3a;background:#eef7f0}.so-ch input{width:18px;height:18px;margin:0;accent-color:#1f7a3a}.so-code{display:inline-block;margin:6px 0;padding:8px 10px 8px 18px;border-radius:12px;background:#fff7e6;color:#7a4d00;font-size:34px;font-weight:700;letter-spacing:8px;line-height:1.3;font-variant-numeric:tabular-nums}.so-t{width:100%;border-collapse:collapse;margin:6px 0}.so-t th,.so-t td{padding:8px 6px;text-align:right;border-top:1px solid #e2e8e4;font-size:15px}.so-t th{border-top:0;font-weight:600;color:#4a5a50;font-size:14px}.so-t th:first-child,.so-t td:first-child{text-align:left}</style>";
+
+  // ---------------------------------------------------------------- ตะกร้า: ส่วนต่างที่รับได้และยอดสูงสุด
+  const TOL = [0, 2, 5, 10]; const least = (g) => Math.round((g.goods + (g.box || 0) + (g.ship && g.ship.total ? g.ship.total : 0)) * 100) / 100;
+  const range = (g, tol) => g.lines.filter((l) => l.by_scale).map((l) => (tol ? `${esc(l.name)} ${num(l.qty * (1 - tol / 100))}–${num(l.qty * (1 + tol / 100))} ${esc(l.unit)}` : `${esc(l.name)} ${num(l.qty)} ${esc(l.unit)} พอดี`)).join(" · ");
+  function quoteBox(g) {
+    if (!g.weigh) return ""; const id = esc(g.branch_id); return `${css}<div class="mo-item" data-soq="${id}" data-goods="${g.goods}"><b>ร้านนี้ชั่งจริงก่อนคิดเงิน</b><div class="mk-sub">ราคาต่อกิโลไม่เปลี่ยนตั้งแต่กดสั่ง ร้านชั่งเสร็จแล้วยอดจริงจึงออก ยังไม่ต้องจ่ายก่อนนั้น</div>
+      <div style="margin-top:10px;font-weight:600;">รับน้ำหนักขาดหรือเกินได้</div><div class="so-ch" role="radiogroup" aria-label="ส่วนต่างน้ำหนักที่รับได้">${TOL.filter((t) => t <= g.weigh.max_tol).map((t) => `<label><input type="radio" name="soTol_${id}" value="${t}"${t === 5 ? " checked" : ""}>${t ? `${t}%` : "ไม่รับ"}</label>`).join("")}</div><div class="mk-sub" data-sorange>${range(g, 5)}</div>
+      <div class="field" style="margin-top:10px;max-width:260px;"><label for="soMax_${id}">ยอดสูงสุดที่ยอมจ่าย (บาท)</label><input id="soMax_${id}" inputmode="decimal" value="${least(g)}"></div><div class="mk-sub">${g.box ? `รวมค่ากล่อง ${baht(g.box)} บาทแล้ว ` : ""}${g.mode === "seller_delivers" && !(g.ship && g.ship.total !== null) ? "ยังไม่รวมค่าส่ง ร้านแจ้งแล้วคุณยืนยันแยก " : ""}ขาดหรือเกินกว่านี้ ร้านต้องถามคุณก่อนทุกครั้ง</div></div>`;
+  }
+  const readQuote = (root) => { const w = {}; root.querySelectorAll("[data-soq]").forEach((b) => { w[b.dataset.soq] = { tol_percent: (b.querySelector("input[type=radio]:checked") || {}).value, max_total: b.querySelector("input[inputmode]").value }; }); return Object.keys(w).length ? w : undefined; };
+  /** เปลี่ยนส่วนต่าง → บอกช่วงน้ำหนักใหม่ */
+  function quoteChange(e, groups) { const b = e.target.closest("[data-soq]"); if (!b || e.target.type !== "radio") return false; const g = groups.find((x) => x.branch_id === b.dataset.soq); if (g) b.querySelector("[data-sorange]").innerHTML = range(g, Number(e.target.value)); return true; }
+
+  // ---------------------------------------------------------------- หน้าคำสั่งซื้อ
+  const WHY = { over: "น้ำหนักเกินกว่าที่ตกลง", under: "น้ำหนักขาดกว่าที่ตกลง", ceiling: "ยอดเกินที่ผู้ซื้อตั้งไว้" };
+  function attach(x) {
+    const { side, may, box, btn, fld, files, wrap, post, picked, order, form } = x; const st = () => (order().stall || {}); const w = () => st().weigh; const pk = () => st().pickup; const line = (id) => order().lines.find((l) => l.line_id === id) || {};
+    const table = (items) => `<table class="so-t"><thead><tr><th>สินค้า</th><th>สั่ง</th><th>ชั่งได้</th><th>บาท</th></tr></thead><tbody>${items.map((i) => `<tr><td>${esc(i.name)}<div class="mk-sub">${num(i.gross)} − ภาชนะ ${num(i.tare)}</div></td><td>${num(i.ordered)}</td><td><b>${num(i.net)}</b> ${esc(i.unit)}</td><td>${baht(i.net * i.price)}</td></tr>`).join("")}</tbody></table>`;
+    /** ขั้นที่ต้องทำตอนนี้ → [ข้อความ, ปุ่ม, รอ] หรือ null = ใช้ขั้นตอนเดิม */
+    function next() {
+      const o = order(); const s = w(); const c = o.can; if (o.status !== "confirmed" || !s || s.state === "done") return null; const buyer = side === "buyer";
+      if (s.state === "review") return buyer ? [`${css}${s.why.map((k) => WHY[k]).join(" และ")} ยอดใหม่ ${baht(s.total)} บาท${s.review_by ? ` ตอบภายใน ${time(s.review_by)}` : ""}<span class="mk-sub" style="display:block;font-weight:400;margin-top:4px;">ยังไม่คิดเงินจนกว่าคุณตกลง ไม่ตอบทันเวลา ระบบยกเลิกและคืนของให้ร้าน</span>${table(s.items)}${files(s.files)}`, btn("soaccept", `ตกลง ${baht(s.total)} บาท`, "primary") + btn("soredo", "ให้ร้านจัดใหม่") + btn("socancel", "ยกเลิก")] : [`ชั่งแล้ว ${s.why.map((k) => WHY[k]).join(" และ")} รอผู้ซื้อยืนยันยอด ${baht(s.total)} บาท${s.review_by ? ` ถึง ${time(s.review_by)}` : ""}`, c.weigh && may("send") ? btn("open:weigh", "ชั่งใหม่") : "", true];
+      if (buyer) return s.late ? ["เลยเวลาที่ร้านต้องชั่งแล้ว รอต่อหรือยกเลิกได้โดยไม่ต้องรอร้านตกลง", btn("socancel", "ยกเลิกคำสั่งซื้อ")] : [`ร้านรับออเดอร์แล้ว กำลังจัดและชั่งของ${s.weigh_by ? ` ภายใน ${time(s.weigh_by)}` : ""} ชั่งเสร็จแล้วจะแจ้งยอดจริง ยังไม่ต้องจ่าย`, "", true];
+      return [`${s.late ? "เลยเวลาชั่งแล้ว ผู้ซื้อยกเลิกได้ทุกเมื่อ รีบ" : ""}ชั่งของแล้วบันทึกน้ำหนักจริง${!s.late && s.weigh_by ? ` ภายใน ${time(s.weigh_by)}` : ""}`, c.weigh && may("send") ? btn("open:weigh", "บันทึกน้ำหนัก", "primary") : "", !(c.weigh && may("send"))];
+    }
+    const FORMS = { weigh: () => { const s = w(); return wrap(`${css}<div class="mk-sub">ผู้ซื้อรับน้ำหนักต่างได้ ${num(s.tol_percent)}% และจ่ายไม่เกิน ${baht(s.max_total)} บาท เกินจากนี้ระบบถามผู้ซื้อให้</div>${s.lines.map((id) => { const l = line(id); return `<div class="mo-qty" data-so="${id}" data-left="${l.left}" data-price="${l.unit_price}"><span>${esc(l.name)}<span class="mk-sub" style="display:block;">สั่ง ${num(l.left)} ${esc(l.unit)} @ ${baht(l.unit_price)}</span><span class="so-net" data-sonet></span></span><span class="set"><label>รวมภาชนะ <input data-g inputmode="decimal" placeholder="${esc(l.unit)}" aria-label="น้ำหนักรวมภาชนะ ${esc(l.name)}"></label><label>ภาชนะ <input data-t inputmode="decimal" value="0" aria-label="น้ำหนักภาชนะ ${esc(l.name)}"></label></span></div>`; }).join("")}<div class="form-grid" style="margin-top:10px;">${fld("รูปของบนตาชั่ง *", '<input type="file" id="moFile" accept="image/*" capture="environment">', "ให้เห็นตัวเลขน้ำหนัก ผู้ซื้อเห็นรูปนี้")}</div>`, "soweigh!", "บันทึกน้ำหนักจริง"); } };
+    /** ช่องรหัสในฟอร์มส่งมอบ */
+    const codeIn = () => (pk() && order().mode === "pickup" ? fld("รหัสรับของ 6 หลัก *", '<input id="moCode" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]*">', "ถามผู้มารับ ผู้ซื้อเห็นรหัสในหน้าคำสั่งซื้อของตัวเอง") : ""); const code = () => (box.querySelector("#moCode") || {}).value;
+    /** แผงด้านขวา: รหัสของผู้ซื้อ และผลชั่ง */
+    function panel() {
+      const o = order(); const s = w(); const p = pk(); let h = "";
+      if (p && side === "buyer") h += `<div class="panel mk-p">${css}<h3>รหัสรับของหน้าแผง</h3>${p.code ? `<div class="so-code" aria-label="รหัส ${esc(p.code.split("").join(" "))}">${esc(p.code)}</div><div>บอกรหัสนี้เมื่อเห็นของแล้วเท่านั้น ใช้ได้ครั้งเดียว</div><div class="mk-sub">ให้คนอื่นมารับแทน ส่งรหัสและเลขคำสั่งซื้อ ${esc(o.sale_no)} ให้ผู้มารับ</div>` : `<div class="mk-sub">รหัสจะขึ้นเมื่อ${s && s.state !== "done" ? "ร้านชั่งเสร็จ" : ""}${o.pay_when === "before" ? `${s && s.state !== "done" ? "และ" : ""}จ่ายเงินครบแล้ว` : ""}</div>`}</div>`;
+      if (s && s.items && s.state === "done") h += `<div class="panel mk-p">${css}<h3>น้ำหนักที่ชั่งจริง</h3>${table(s.items)}<div class="mk-sub">ชั่งเมื่อ ${time(s.weighed_at)} · ราคาต่อหน่วยตามตอนสั่ง</div>${files(s.files)}</div>`;
+      else if (s && o.status !== "cancelled" && side !== "team") h += `<div class="panel mk-p"><h3>ชั่งจริงก่อนคิดเงิน</h3><div>รับน้ำหนักต่างได้ ${num(s.tol_percent)}% · ไม่เกิน ${baht(s.max_total)} บาท</div><div class="mk-sub">ยอดเงินเป็นยอดประมาณจนกว่าจะชั่งเสร็จ</div></div>`;
+      return h;
+    }
+    function click(a) {
+      if (a === "soweigh!") {
+        const lines = [...box.querySelectorAll("[data-so]")].map((r) => ({ line_id: r.dataset.so, gross: r.querySelector("[data-g]").value, tare: r.querySelector("[data-t]").value || "0" })); if (lines.some((l) => !(n(l.gross) - n(l.tare) > 0))) { x.opt.toast("ใส่น้ำหนักให้ครบ น้ำหนักรวมต้องมากกว่าภาชนะ", true); return true; } const f = box.querySelector("#moFile"); if (!f.files[0]) { x.opt.toast("ถ่ายรูปของบนตาชั่งก่อน", true); f.focus(); return true; }
+        post("/weigh", { lines, file_ids: picked }, "บันทึกน้ำหนักแล้ว", box.querySelector('[data-mo="soweigh!"]')); return true;
+      }
+      const s = w(); if (a === "soaccept") { post("/weigh", { action: "accept", tries: s.tries }, "ตกลงแล้ว"); return true; } if (a === "soredo") { post("/weigh", { action: "redo", tries: s.tries }, "แจ้งร้านให้จัดใหม่แล้ว"); return true; } if (a === "socancel") { if (window.confirm("ยกเลิกคำสั่งซื้อนี้?")) post("/weigh", { action: "cancel" }, "ยกเลิกแล้ว"); return true; } // eslint-disable-line no-alert
+      if (a === "soexpress") { express(); return true; } return false;
+    }
+    box.addEventListener("input", (e) => { const r = e.target.closest("[data-so]"); if (!r) return; const net = r3(n(r.querySelector("[data-g]").value) - n(r.querySelector("[data-t]").value)); const left = Number(r.dataset.left); const d = r3(net - left); r.querySelector("[data-sonet]").innerHTML = net > 0 && n(r.querySelector("[data-g]").value) ? `${num(net)} ${esc(line(r.dataset.so).unit)} <span class="mk-sub" style="font-weight:400;">${baht(net * Number(r.dataset.price))} บาท${d ? ` ${d > 0 ? "เกิน" : "ขาด"} ${num(Math.abs(d))}` : ""}</span>` : ""; });
+    // ---------------------------------------------------------------- ส่งด่วน: เปิดหน้าเรียกรถในพื้นที่พร้อมข้อมูลของออเดอร์นี้ ราคาแสดงก่อนยืนยันที่หน้านั้น
+    const canExpress = () => { const c = order().can; return Boolean(c.express && c.truck); };
+    function express() {
+      const o = order(); const d = o.deliver_to; const kg = o.lines.reduce((a, l) => a + l.left * (/^(กก|กิโล|โล)/.test(l.unit) ? 1 : l.weight_kg || 0), 0); const what = `${o.sale_no} ${o.lines.filter((l) => l.left > 0).map((l) => `${l.name} ${num(l.left)} ${l.unit}`).join(", ")}`.slice(0, 300);
+      try { sessionStorage.setItem("agrolink_ld_fill", JSON.stringify({ at: Date.now(), kg: r3(kg) || "", what, mode: "urgent", payer: "requester", note: d.note || "", origin: { lat: o.branch_lat, lng: o.branch_lng, province: o.branch_province, address: o.branch_address, name: o.branch_contact, phone: o.branch_phone }, destination: { lat: d.lat, lng: d.lng, province: d.province, address: d.address, name: d.contact_name, phone: d.contact_phone } })); } catch (e) { /* กรอกเองที่หน้าเรียกรถ */ }
+      window.location.href = new URL(`../local-delivery.html${side === "seller" ? "?as=inputsupplier" : ""}`, BASE).href;
+    }
+    return { next, FORMS, panel, click, codeIn, code, waiting: () => Boolean(w() && w().state !== "done"), express: (kind) => (canExpress() ? btn("soexpress", "ส่งด่วน เรียกรถตอนนี้", kind) : ""), on: () => Boolean(form) };
+  }
+  function errText(b) {
+    return { weigh_no_stock: `${b.name || "ของ"}เหลือไม่พอสำหรับส่วนที่เกินมา ${num(b.extra)} ${b.unit || ""} (เหลือ ${num(b.available)}) เอาออกให้ใกล้ที่สั่งแล้วชั่งใหม่`, pickup_code_wrong: `รหัสรับของไม่ถูกต้อง${b.left ? ` ลองได้อีก ${num(b.left)} ครั้ง` : ""}`, pickup_code_locked: b.until ? `ใส่รหัสผิดหลายครั้ง ลองใหม่ได้ ${time(b.until)}` : "", flash_after_stop: b.until ? `ขายด่วนต้องจบก่อนเวลาหยุดขายของล็อต ${time(b.until)}` : "" }[b.error] || { "weigh.max_total": b.least ? `ยอดสูงสุดต้องไม่ต่ำกว่ายอดประมาณ ${baht(b.least)} บาท` : "ตรวจยอดสูงสุดที่ยอมจ่าย", "weigh.tol_percent": "เลือกส่วนต่างน้ำหนักที่รับได้", tare: b.name ? `${b.name}: น้ำหนักรวมต้องมากกว่าภาชนะ` : "ตรวจน้ำหนักภาชนะ", gross: "ตรวจน้ำหนักรวม" }[b.field] || "";
+  }
+  const BASE = document.currentScript ? document.currentScript.src : new URL("js/stall-order.js", window.location.href).href;
+  return { errText, until: (p) => (p && p.sell_until && p.available > 0 ? `ขายถึง ${time(p.sell_until)}` : ""), quoteBox, readQuote, quoteChange, attach, css };
+}());

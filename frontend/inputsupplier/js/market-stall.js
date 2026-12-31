@@ -4,6 +4,11 @@ window.AgroLinkMarketStall = function marketStall(x) {
   const placeText = (b) => (b.place ? [b.place.market, b.place.building, b.place.stall_no && `แผง ${b.place.stall_no}`].filter(Boolean).join(" · ") : "");
   const ERR = { stall_place_missing: "กรอกตลาดและเลขแผงที่เมนูร้านค้าและแผงก่อน", branch_not_active: "สาขานี้พักขายอยู่ เปิดขายก่อน", stall_blocked: "ส่วนกลางระงับหน้าร้านนี้อยู่ ติดต่อส่วนกลาง", stall_not_ready: "ยังไม่เปิดใช้หน้าร้าน QR", staff_permission_denied: "บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้" };
   const say = (e) => ERR[(e.body || {}).error] || "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง"; const own = () => x.owner();
+  /** วิธีรับออเดอร์ของแผง (backend lib/stallOrder.js · grant_market_smart_stall_ss2.sql) */
+  function ruleBox(b) {
+    const s = d.order; const r = b.rule; if (!s || !r) return ""; const ck = (k, t, h) => `<label class="sr-l"><input type="checkbox" name="${k}"${r[k] ? " checked" : ""}${own() ? "" : " disabled"}><span><b>${t}</b><small>${h}</small></span></label>`;
+    return `<form class="panel mk-p" data-strule="${b.branch_id}"><h3 style="margin:0 0 4px;">วิธีรับออเดอร์${d.branches.length > 1 ? ` ${esc(b.name)}` : ""}</h3>${ck("weigh", "ชั่งจริงก่อนคิดเงิน", `ใช้กับของสดที่ขายเป็นกิโล รับออเดอร์แล้วชั่งภายใน ${num(s.weigh_minutes)} นาที ถ่ายรูปตาชั่ง ระบบคิดยอดจริงให้ผู้ซื้อ`)}<div class="field sr-f"${r.weigh ? "" : " hidden"}><label for="srBox_${b.branch_id}">ค่ากล่องต่อออเดอร์ (บาท)</label><input id="srBox_${b.branch_id}" name="box_fee" inputmode="decimal" value="${r.box_fee}"${own() ? "" : " disabled"}><div class="hint">ผู้ซื้อเห็นก่อนสั่ง ไม่คิดใส่ 0</div></div>${ck("quick_answer", `ตอบออเดอร์ภายใน ${num(s.answer_minutes)} นาที`, "เฉพาะช่วงที่ร้านเปิด ไม่ตอบทันเวลา ระบบคืนของเข้าสต๊อกให้เอง")}${ck("pickup_code", "ขอรหัสก่อนส่งมอบหน้าแผง", "ผู้มารับต้องบอกรหัส 6 หลัก กันส่งของผิดคน")}${own() ? '<div class="mk-acts"><button class="btn btn-primary btn-sm">บันทึก</button></div>' : ""}</form>`;
+  }
   function box(b) {
     const place = placeText(b); const head = `<div class="mo-top"><div><h3 style="margin:0;">${esc(b.name)}</h3><div class="mk-sub">${esc(place || b.address)} ${esc(b.province)}</div></div>`;
     if (!b.status || b.status === "returned") {
@@ -15,8 +20,8 @@ window.AgroLinkMarketStall = function marketStall(x) {
     return `<div class="panel mk-p">${head}<span class="mk-chip ${b.visible ? "ok" : "no"}">${b.visible ? "เปิดอยู่" : "ซ่อนอยู่"}</span></div><div class="sq"><div class="sq-c">${b.qr}</div><div><div class="mk-sub">ผู้ติดตาม</div><b style="font-size:24px;">${num(b.followers)}</b><div class="mk-sub">รับแจ้งเตือน ${num(b.notified)} ราย</div><p style="margin:10px 0 0;overflow-wrap:anywhere;"><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ""))}</a></p></div></div>
       <div class="mk-acts">${btn(`data-stprint="${b.branch_id}"`, "พิมพ์ป้าย QR", "primary")}${btn(`data-stcopy="${b.branch_id}"`, "คัดลอกลิงก์")}${own() ? btn(`data-stshow="${b.branch_id}"`, b.visible ? "ซ่อนหน้าร้าน" : "แสดงหน้าร้าน") : ""}</div>${b.open_from ? "" : '<div class="hint" style="margin-top:10px;">ยังไม่ได้ตั้งเวลาเปิดปิด หน้าร้านจึงแสดงว่าเปิดตลอด ตั้งได้ที่ร้านค้าและแผง</div>'}</div>`;
   }
-  const css = "<style>.sq{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:14px 0}.sq-c{width:168px;flex:none}.sq-c svg{display:block;width:100%;height:auto}.sq>div:last-child{flex:1;min-width:180px}</style>";
-  function draw() { if (!d.ready || !d.open) { main.innerHTML = '<div class="empty-state">ยังไม่เปิดใช้หน้าร้าน QR</div>'; return; } main.innerHTML = `${css}${d.branches.length ? d.branches.map(box).join("") : `<div class="mk-note">เพิ่มแผงก่อน ${btn('data-tab="branches"', "เพิ่มแผง", "primary")}</div>`}`; }
+  const css = "<style>.sq{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:14px 0}.sq-c{width:168px;flex:none}.sq-c svg{display:block;width:100%;height:auto}.sq>div:last-child{flex:1;min-width:180px}.sr-l{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #e2e8e4;margin:0;font-weight:400;cursor:pointer}h3+.sr-l{border-top:0}.sr-l input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:#1f7a3a}.sr-l small{display:block;font-size:14px;color:#4a5a50;line-height:1.5}.sr-f{max-width:260px;margin:0 0 12px 32px}.sr-f[hidden]{display:none}</style>";
+  function draw() { if (!d.ready || !d.open) { main.innerHTML = '<div class="empty-state">ยังไม่เปิดใช้หน้าร้าน QR</div>'; return; } main.innerHTML = `${css}${d.branches.length ? d.branches.map((b) => box(b) + ruleBox(b)).join("") : `<div class="mk-note">เพิ่มแผงก่อน ${btn('data-tab="branches"', "เพิ่มแผง", "primary")}</div>`}`; }
   /** ป้าย A5 ติดหน้าแผง · ถ้าย้ายแผงพิมพ์ใหม่ได้ รหัสใน QR ไม่เปลี่ยน */
   function poster(b) {
     const w = window.open("", "_blank"); if (!w) { toast("เบราว์เซอร์กันหน้าต่างพิมพ์ อนุญาตป๊อปอัปแล้วลองใหม่", true); return; }
@@ -28,6 +33,11 @@ window.AgroLinkMarketStall = function marketStall(x) {
     if (s.stprint) { poster(b); return; } if (s.stcopy) { try { await navigator.clipboard.writeText(b.url); toast("คัดลอกลิงก์แล้ว"); } catch (er) { window.prompt("คัดลอกลิงก์นี้", b.url); } return; } // eslint-disable-line no-alert
     if (s.stshow && b.visible && !window.confirm("ซ่อนหน้าร้าน? ผู้ที่สแกน QR จะไม่เห็นสินค้าจนกว่าจะแสดงอีกครั้ง")) return; // eslint-disable-line no-alert
     t.disabled = true; try { d = s.stask ? await api("POST", `/stall/${b.branch_id}/ask`, {}) : await api("PUT", `/stall/${b.branch_id}`, { visible: !b.visible }); toast(s.stask ? "ส่งตรวจแล้ว" : "บันทึกแล้ว"); draw(); } catch (er) { if (er.message !== "session") toast(say(er), true); if (t.isConnected) t.disabled = false; }
+  });
+  main.addEventListener("change", (e) => { if (x.active("stall") && e.target.name === "weigh") e.target.closest("form").querySelector(".sr-f").hidden = !e.target.checked; });
+  main.addEventListener("submit", async (e) => {
+    const f = e.target.closest("[data-strule]"); if (!f || !x.active("stall")) return; e.preventDefault(); const t = f.querySelector("button"); const on = (k) => f.elements[k].checked; t.disabled = true;
+    try { d = await api("PUT", `/stall/${f.dataset.strule}/rule`, { weigh: on("weigh"), box_fee: f.elements.box_fee.value || 0, quick_answer: on("quick_answer"), pickup_code: on("pickup_code") }); toast("บันทึกแล้ว ใช้กับออเดอร์ใหม่"); draw(); } catch (er) { if (er.message !== "session") toast((er.body || {}).field === "box_fee" ? "ตรวจค่ากล่อง" : say(er), true); if (t.isConnected) t.disabled = false; }
   });
   return { page };
 };

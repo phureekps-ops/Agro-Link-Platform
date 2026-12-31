@@ -20,7 +20,7 @@ const jwt = require('jsonwebtoken');
 const ROLES = ['market.manager', 'market.stock', 'market.qc', 'market.viewer'];
 const ROLE_TH = { 'market.desk': 'พนักงานต้อนรับ', 'market.manager': 'ผู้จัดการสาขา', 'market.stock': 'พนักงานสต๊อก', 'market.qc': 'ผู้ตรวจคุณภาพ', 'market.viewer': 'ดูอย่างเดียว' };
 const ASK = [['POST', /^\/ai\/ask$/], ['POST', /^\/ai\/threads\/[^/]+\/delete$/]];
-const STOCK = [...ASK, ['POST', /^\/gate$/], ['POST', /^\/lots\/receive$/], ['POST', /^\/arrivals(\/(draft|listen))?$/], ['POST', /^\/products\/[^/]+\/(media|clip)$/], ['POST', /^\/products\/[^/]+\/media\/[^/]+\/remove$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release)$/], ['POST', /^\/price-check$/],
+const STOCK = [...ASK, ['POST', /^\/gate$/], ['POST', /^\/lots\/receive$/], ['POST', /^\/arrivals(\/(draft|listen))?$/], ['POST', /^\/products\/[^/]+\/(media|clip)$/], ['POST', /^\/products\/[^/]+\/media\/[^/]+\/remove$/], ['POST', /^\/lots\/[^/]+\/(adjust|damage|hold|release|sell-until)$/], ['POST', /^\/orders\/[^/]+\/weigh$/], ['POST', /^\/price-check$/],
   ['POST', /^\/orders\/[^/]+\/(send|restock|self-drop)$/], ['POST', /^\/orders\/[^/]+\/deliveries\/[^/]+\/(arrive|close|takeback)$/],
   ['POST', /^\/rounds\/[^/]+\/sales\/[^/]+\/ready$/], ['POST', /^\/rounds\/[^/]+\/loads\/[^/]+\/depart$/],
   ['POST', /^\/tails\/[^/]+\/(arrive|open|temp|pause|returned)$/], ['POST', /^\/tails\/[^/]+\/lines\/[^/]+\/recount$/],

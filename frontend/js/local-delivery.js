@@ -82,8 +82,17 @@ window.AgroLinkLocalDelivery = (() => {
         <h3>ให้รถไปรับของที่ต้นทางเมื่อไร</h3><div class="ld-pick" role="radiogroup" aria-label="เวลารับ"><label><input type="radio" name="ld_when" value="now" checked> เดี๋ยวนี้</label><label><input type="radio" name="ld_when" value="scheduled"> จองเวลา</label></div>
         <div data-l="when" style="display:none;">${inp("at", "วันและเวลารับ", `type="datetime-local" min="${local(Date.now() + 35 * 60e3)}" max="${local(Date.now() + O.schedule_max_days * 864e5)}" value="${local(Math.ceil((Date.now() + 3 * 3600e3) / 1800e3) * 1800e3)}"`)}</div>
         <div class="ld-err" role="alert" data-l="err1"></div><button type="button" class="go" data-quote>ดูราคา</button></div>`;
-      districtList();initMap();
+      districtList();initMap();fill();
     }
+    /** เปิดจากหน้าคำสั่งซื้อของตลาด (js/stall-order.js): ใส่จุดรับ จุดส่ง น้ำหนัก และส่งด่วนให้ ผู้เรียกตรวจและแก้ได้ */
+    let pre = null;
+    function fill() {
+      try { pre = JSON.parse(sessionStorage.getItem("agrolink_ld_fill") || "null"); sessionStorage.removeItem("agrolink_ld_fill"); } catch (e) { pre = null; } if (!pre || Date.now() - pre.at > 10 * 60e3) { pre = null; return; }
+      const put = (n, x) => { const i = el.querySelector(`[name="ld_${n}"]`); if (i && x !== undefined && x !== null && x !== "") i.value = x; };
+      put("origin_prov", pre.origin.province); districtList(); put("destination_prov", pre.destination.province); put("weight", pre.kg); for (const k of ["origin", "destination"]) if (pre[k].lat && pre[k].lng) set(k, Number(pre[k].lat), Number(pre[k].lng));
+      const m = el.querySelector(`[name="ld_mode"][value="${pre.mode}"]`); if (m) m.checked = true; const g = el.querySelector('[name="ld_kind"][value="food"]'); if (g) g.checked = true; const s = document.createElement("div"); s.className = "ld-box"; s.innerHTML = `<strong>เรียกรถให้คำสั่งซื้อ</strong><div>${esc(pre.what)}</div><div class="ld-h">ใส่จุดรับ จุดส่ง และน้ำหนักให้แล้ว เลือกอำเภอที่รับของ แล้วกดดูราคา</div>`; f("form").prepend(s);
+    }
+    function fillBook() { if (!pre) return; const put = (n, x) => { const i = el.querySelector(`[name="ld_${n}"]`); if (i && x) i.value = x; }; put("desc", pre.what); put("o_addr", pre.origin.address); put("o_name", pre.origin.name); put("o_phone", pre.origin.phone); put("d_addr", pre.destination.address); put("d_name", pre.destination.name); put("d_phone", pre.destination.phone); put("note", pre.note); }
     async function initMap() {
       const h = f("map"); try {
         const L = await leaflet(); if (!h.isConnected) return; h.textContent = ""; h.style.display = "block"; map = L.map(h).setView([13.2, 100.9], 6); L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map); map.on("click", (e) => { set(pin, e.latlng.lat, e.latlng.lng); if (pin === "origin" && !pt.destination) aim("destination"); });
@@ -126,7 +135,7 @@ window.AgroLinkLocalDelivery = (() => {
         <label class="t" for="ld_pic">รูปของ (ไม่บังคับ ไม่เกิน 3 รูป)</label><input id="ld_pic" type="file" accept="image/*" multiple><div data-l="pics" class="ld-row"></div>
         <label class="ld-ck"><input type="checkbox" name="ld_ok"><span>ของที่ส่งไม่ผิดกฎหมาย ไม่ใช่วัตถุอันตราย และน้ำหนักตรงตามที่แจ้ง<small>ยกเลิกได้โดยไม่มีค่าใช้จ่ายก่อนคนขับรับของ ค่าขนส่งจ่ายตรงให้ผู้ขนส่ง AgroLink ไม่เก็บเงินแทน</small></span></label>
         <div class="ld-err" role="alert" data-l="err2"></div><button type="button" class="go" data-book></button></div>`;
-      drawGo();
+      drawGo(); fillBook();
     }
     function drawGo() { const k = Q.classes.find((x) => x.code === car); const btn=el.querySelector("[data-book]");
       btn.disabled=!k;

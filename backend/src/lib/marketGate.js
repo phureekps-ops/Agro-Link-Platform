@@ -18,7 +18,7 @@ async function totals(c, me, branches) {
      FROM market.counter_sale s WHERE s.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND s.status = 'ok' AND (s.created_at AT TIME ZONE 'Asia/Bangkok')::date = ${TODAY}`, [me, branches])).rows[0];
 }
 /** ลูกค้าที่สั่งผ่านระบบแล้วเลือกมารับเอง ยังรับไม่ครบ */
-const pickups = async (c, me, branches) => (await c.query(`SELECT s.sale_id, s.sale_no, s.buyer_name, s.slot_from, s.slot_to, b.name AS branch_name, m.total::float8 AS total, s.pay_when = 'before' AND m.balance > 0 AS unpaid, m.balance::float8 AS balance, (SELECT json_agg(json_build_object('name', l.name, 'unit', l.unit, 'qty', l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty) ORDER BY l.name) FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty) AS lines
+const pickups = async (c, me, branches) => (await c.query(`SELECT s.sale_id, s.sale_no, s.buyer_name, s.slot_from, s.slot_to, b.name AS branch_name, m.total::float8 AS total, s.pay_when = 'before' AND m.balance > 0 AS unpaid, to_jsonb(s)->>'weigh_state' AS weigh_state, m.balance::float8 AS balance, (SELECT json_agg(json_build_object('name', l.name, 'unit', l.unit, 'qty', l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty) ORDER BY l.name) FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty) AS lines
    FROM market.sale s JOIN market.branch b USING (branch_id) JOIN market.v_sale_money m USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND s.status = 'confirmed' AND s.mode = 'pickup' AND s.tail_id IS NULL AND NOT s.fuel AND EXISTS (SELECT 1 FROM market.sale_line l WHERE l.sale_id = s.sale_id AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty) ORDER BY s.slot_from NULLS LAST, s.confirmed_at LIMIT 100`, [me, branches])).rows;
 async function sheet(c, me, x, branch) {
   if (!(await ready(c))) return { ready: false, products: [], sales: [], totals: null, pickups: await pickups(c, me, x.branches) };
@@ -28,7 +28,7 @@ async function sheet(c, me, x, branch) {
 }
 /** ตัดล็อตที่ขายได้ หมดอายุก่อนออกก่อน */
 async function take(c, p, branch, qty, ref, actor) {
-  const lots = (await c.query(`SELECT lot_id, (on_hand - reserved)::float8 AS free FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND tail_id IS NULL AND status = 'ok' AND on_hand > reserved AND (expires_on IS NULL OR expires_on >= ${TODAY}) ORDER BY expires_on NULLS LAST, created_at FOR UPDATE`, [p.product_id, branch])).rows; let left = qty; const used = [];
+  const lots = (await c.query(`SELECT lot_id, (on_hand - reserved)::float8 AS free FROM market.lot WHERE product_id = $1 AND branch_id = $2 AND tail_id IS NULL AND status = 'ok' AND on_hand > reserved AND (expires_on IS NULL OR expires_on >= ${TODAY}) AND ${M.ON_SALE('lot')} ORDER BY expires_on NULLS LAST, created_at FOR UPDATE`, [p.product_id, branch])).rows; let left = qty; const used = [];
   for (const l of lots) { if (left <= 0) break; const k = Math.min(left, l.free); left = r3(left - k); await M.move(c, l.lot_id, { kind: 'sale', hand: -k, ref, actor }); used.push({ lot_id: l.lot_id, qty: k }); } // eslint-disable-line no-await-in-loop
   if (left > 0) fail(409, 'not_enough', { name: p.name, unit: p.unit, available: r3(qty - left) }); return used;
 }

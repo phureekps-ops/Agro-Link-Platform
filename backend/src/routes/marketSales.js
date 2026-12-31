@@ -9,6 +9,7 @@ const S = require('../lib/marketSale');
 const QS = require('../lib/queueShip');
 const QL = require('../lib/queueSlip');
 const L = require('../lib/marketLoad');
+const SO = require('../lib/stallOrder');
 const { needOwner, db, read, write } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
 const CD = require('../lib/ceoDispatch');
@@ -47,6 +48,11 @@ const act = (path, fn, { owner = false } = {}) => router.post(`/orders/:id${path
 act('/confirm', (c, s, req, b, a) => S.confirm(c, s, 'seller', b, a));
 act('/self-drop', (c, s, req, b, a) => require('../lib/marketGather').setSelf(c, s, b, a)); // eslint-disable-line global-require
 act('/reject', (c, s, req, b, a) => S.stop(c, s, 'seller', text(b.reason, 'reason', 3, 300), a));
+/** รหัสรับของผิด: นับครั้งก่อนเปิดธุรกรรมส่งของ (lib/stallOrder.js) */
+router.post('/orders/:id/send', async (req, res, next) => {
+  try { const p = await db(req, async (c, me, x) => SO.tryCode(c, await saleOf(c, me, x, req.params.id, true), req.body || {}), { tx: true }); return p ? res.status(409).json(p) : next(); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
+});
+act('/weigh', async (c, s, req, b, a, f) => { const id = await SO.weigh(c, s, b, a); await S.attach(c, s, 'weigh', id, b.file_ids, f); });   // ชั่งจริงก่อนคิดเงิน { lines: [{ line_id, gross, tare }], file_ids }
 act('/send', async (c, s, req, b, a, f) => { const id = await (QS.isQueue(s) ? QS : S).send(c, s, b, a); await S.attach(c, s, 'delivery', id, b.file_ids, f); });
 act('/fuel-price', (c, s, req, b, a) => require('../lib/marketFuel').reprice(c, s, a)); // eslint-disable-line global-require
 act('/restock', (c, s, req, b, a) => S.restock(c, s, b, a));

@@ -16,6 +16,8 @@ const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
 const isUuid = (v) => UUID_RE.test(str(v));
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 /** จำนวน (ทศนิยม 3) / เงิน (ทศนิยม 2) · คืน null เมื่อว่าง */
+/** ล็อต l ยังไม่เลยเวลาหยุดขาย (grant_market_smart_stall_ss2.sql) · ยังไม่มีช่องนี้ = ขายได้ตามเดิม */
+const ON_SALE = (l) => `COALESCE((to_jsonb(${l})->>'sell_until')::timestamptz > now(), true)`;
 function num(v, field, { min = 0, max = 1e12, dp = 3, required = true, above = false } = {}) {
   const s = str(v).replace(/,/g, ''); if (!s) { if (required) bad(field); return null; }
   const n = Number(s); if (!/^-?\d+(\.\d+)?$/.test(s) || (above ? n <= min : n < min) || n > max || (s.split('.')[1] || '').replace(/0+$/, '').length > dp) bad(field);
@@ -174,4 +176,4 @@ async function receive(c, { productId, branchId, lotNo, origin, producedOn, expi
 
 const log = (c, { org = null, branch = null, subject, id, action, detail = {}, actor }) => c.query('INSERT INTO market.log (org_id, branch_id, subject, subject_id, action, detail, actor) VALUES ($1, $2, $3, $4, $5, $6, $7)', [org, branch, subject, String(id), action, detail, actor]);
 
-module.exports = { UUID_RE, fail, bad, str, isUuid, isDate, num, text, GROUPS, DOC_TH, BUYER_GROUPS, readFields, readUnits, checkSpec, missingDocs, BLOCK_SQL, blockers, buyerGroups, priceFor, readTiers, insertPrice, activatePrice, move, receive, log };
+module.exports = { ON_SALE, UUID_RE, fail, bad, str, isUuid, isDate, num, text, GROUPS, DOC_TH, BUYER_GROUPS, readFields, readUnits, checkSpec, missingDocs, BLOCK_SQL, blockers, buyerGroups, priceFor, readTiers, insertPrice, activatePrice, move, receive, log };

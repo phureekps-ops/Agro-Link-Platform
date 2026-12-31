@@ -27,6 +27,7 @@ const QS = require('../lib/queueShip');
 const QN = require('../lib/queueNotice');
 const FL = require('../lib/marketFlash');
 const SS = require('../lib/smartStall');
+const SO = require('../lib/stallOrder');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
@@ -84,7 +85,7 @@ router.put('/stalls/:slug', write((c, me, req, b) => SS.follow(c, me, req.params
 router.get('/catalog', read(async (c, me, req) => {
   const T = await SS.badge(c); const fresh = Boolean(T) && str(req.query.new) === '1';
   const q = str(req.query.q).slice(0, 80).replace(/[\\%_]/g, '\\$&'); const cat = str(req.query.category) || null; const prov = str(req.query.province) || null; if (prov && !TH_PROVINCE_NAME[prov]) bad('province'); const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 500); const size = 24; const branch = str(req.query.branch) || null; if (branch && !isUuid(branch)) bad('branch');
-  const rows = (await c.query(`SELECT ${COLS}, ${T ? `CASE WHEN market.available(p.product_id, b.branch_id) > 0 AND ${T.first} THEN 'first' WHEN ${T.sql} THEN 'new' END` : 'NULL::text'} AS tag, count(*) OVER ()::int AS total FROM ${FROM} WHERE ${fresh ? `${T.sql} AND ` : ''}${SHOWN} AND ${await FM.shown(c, me)} AND ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') AND ($2::text IS NULL OR p.category_code = $2) AND ($3::text IS NULL OR b.province_code = $3 OR $3 = ANY(b.service_provinces)) AND ($5::uuid IS NULL OR b.branch_id = $5)
+  const rows = (await c.query(`SELECT ${COLS}, ${T ? `CASE WHEN market.available(p.product_id, b.branch_id) > 0 AND ${T.first} THEN 'first' WHEN ${T.sql} THEN 'new' END` : 'NULL::text'} AS tag, ${await SO.stopCol(c)} AS sell_until, count(*) OVER ()::int AS total FROM ${FROM} WHERE ${fresh ? `${T.sql} AND ` : ''}${SHOWN} AND ${await FM.shown(c, me)} AND ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') AND ($2::text IS NULL OR p.category_code = $2) AND ($3::text IS NULL OR b.province_code = $3 OR $3 = ANY(b.service_provinces)) AND ($5::uuid IS NULL OR b.branch_id = $5)
      ORDER BY (market.available(p.product_id, b.branch_id) <= 0), ($3::text IS NOT NULL AND b.province_code <> $3), p.name, b.name, p.product_id, b.branch_id LIMIT ${size} OFFSET $4`, [q, cat, prov, (page - 1) * size, branch])).rows;
   const food = await foodOf(c, me, rows.map((r) => r.product_id), str(req.query.for)); const items = []; for (const { total, ...r } of rows) items.push({ ...(await card(c, me, r)), diet: food(r.product_id).diet }); // eslint-disable-line no-await-in-loop, no-unused-vars
   return { items: items.filter((i) => i.unit_price !== null), total: rows.length ? rows[0].total : 0, page, size };
@@ -141,6 +142,7 @@ act('/payments', async (c, s, req, b, a, me) => { const id = await S.pay(c, s, '
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'buyer', req.params.p, v === 'confirm', b, a));
 act('/recalls/:k/:line', (c, s, req, b, a, me) => Q.ack(c, me, req.params.k, req.params.line, b));
 act('/fuel-answer', (c, s, req, b, a) => require('../lib/marketFuel').answerPrice(c, s, b, a)); // eslint-disable-line global-require
+act('/weigh', (c, s, req, b, a) => SO.decide(c, s, b, a));   // ตอบน้ำหนักจริง { action: accept | redo | cancel, tries } (lib/stallOrder.js)
 act('/slot-answer', (c, s, req, b, a) => P.answerSlot(c, s, b, a));
 act('/tank-pay', async (c, s, req, b, a) => { await TK.pay(c, await TK.accountsOf(c, s), 'buyer', { ...b, kind: 'pay' }, a, { saleId: s.sale_id }); });
 act('/leave-group', (c, s, req, b, a) => CT.leave(c, s, a));
