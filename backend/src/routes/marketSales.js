@@ -7,6 +7,7 @@ const objectStorage = require('../lib/storage');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
 const QS = require('../lib/queueShip');
+const QL = require('../lib/queueSlip');
 const L = require('../lib/marketLoad');
 const { needOwner, db, read, write } = require('../lib/marketSession');
 const TJ = require('./transportJobs');
@@ -71,6 +72,7 @@ act('/extras/:e/withdraw', (c, s, req, b, a) => L.decide(c, s, 'seller', req.par
 act('/payments', async (c, s, req, b, a, f) => { const id = await S.pay(c, s, 'seller', b, a); await S.attach(c, s, 'payment', id, b.file_ids, f); }, { owner: true });
 for (const v of ['confirm', 'reject']) act(`/payments/:p/${v}`, (c, s, req, b, a) => S.decidePay(c, s, 'seller', req.params.p, v === 'confirm', b, a), { owner: true });
 router.get('/orders/:id/queue-options', read(async (c, me, x, req) => QS.forSale(c, await saleOf(c, me, x, req.params.id), 'seller')));
+router.get('/orders/:id/box-label', read(async (c, me, x, req) => QL.saleLabel(await saleOf(c, me, x, req.params.id)))); // ป้ายแปะกล่องของออเดอร์ที่ส่งเข้าคิวรถ
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me, x) => S.fileOf(c, await saleOf(c, me, x, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });

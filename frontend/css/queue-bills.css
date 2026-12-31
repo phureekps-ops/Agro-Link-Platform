@@ -37,3 +37,6 @@
 .qr-find{margin-top:14px}.qr-list{margin-top:10px}.qr-list summary{min-height:40px;padding-top:8px;cursor:pointer;font-weight:700}.qr-list .n{text-align:right}.qr-list .n small{font-weight:400}.qr-net{align-self:center;margin-right:auto}
 #returnOffers:not(:empty)+#jobOffers>.empty-state{display:none}
 .qr-help{flex-basis:100%;margin:0;font-size:14px;color:#4b5b52}#queueBills .qr-card .btn{min-height:44px;width:auto}
+/* รับของจากใบแปะกล่อง */
+.qb-code{display:flex;gap:8px;margin-top:14px}.qb-code input{flex:1;min-width:0;min-height:52px;padding:10px 14px;border:1px solid #b9c7be;border-radius:8px;font:inherit;font-size:20px;letter-spacing:1px}.qb-code .btn{min-height:52px;width:auto}
+#qbCam{display:block;width:100%;max-width:420px;max-height:52vh;margin-top:14px;border-radius:12px;background:#111;object-fit:cover}#qbCam[hidden]{display:none}

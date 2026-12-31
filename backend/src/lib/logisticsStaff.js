@@ -55,6 +55,7 @@ const RULES = {
   'logistics.queue': [
     ...COMMON, ...QUEUE_READ, ...QUOTE,
     ['POST', /^\/queue-owner\/(bills(\/[^/]+\/(confirm|cancel|money|deliver|fail|resolve|again|back|link|revoke))?|bill-trips(\/[^/]+\/(add|remove|depart|cancel|driver-link))?)$/], ['PUT', /^\/queue-owner\/bills\/[^/]+$/],   // ใบส่งของของคิว · รายงานดูได้เฉพาะบัญชีเจ้าของคิว
+    ['POST', /^\/queue-owner\/slips\/[^/]+\/refuse$/],   // ใบแปะกล่องที่ผู้ขายทำเอง
     ['POST', /^\/queue-owner\/returns(\/(docs|[^/]+\/(take|withdraw|close|clean|clean-ok|clean-again|check)))?$/],   // เที่ยวกลับ · เงื่อนไขกำหนดโดยส่วนกลาง
     ['POST', /^\/queue-owner\/parcels\/(load|[^/]+\/(receive|refuse|arrive|back|money))$/],   // ฝากส่งรายกล่อง · ราคาตั้งได้เฉพาะบัญชีเจ้าของคิว
     ['PUT', /^\/queue-owner\/queues\/[^/]+$/], ['POST', /^\/queue-owner\/queues\/[^/]+\/(pause|resume)$/],

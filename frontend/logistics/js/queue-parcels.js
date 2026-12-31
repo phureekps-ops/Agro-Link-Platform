@@ -69,4 +69,10 @@
     if (x.qpSave !== undefined) { keep(); b.disabled = true; const used = rates.filter((r) => r.provinces.length || r.price || r.max_kg); API.put(`/queue-owner/queues/${pick}/parcel`, { ...set.parcel, rates: used }).then((r) => { set = r; rates = r.rates.length ? r.rates.map((z) => ({ ...z, point_note: z.point_note || "" })) : [blank()]; toast(r.parcel.active ? "บันทึกแล้ว ผู้ซื้อเห็นราคานี้" : "บันทึกแล้ว ยังไม่เปิดรับ"); draw(); load(true); }).catch((z) => { toast(errText(z), true); b.disabled = false; }); }
   });
   const nav = document.querySelector('.logistics-nav-item[data-page="queue-parcels"]'); nav.addEventListener("click", () => load()); setInterval(() => { if (d && view === "work" && !open && !document.hidden && el.closest("[data-page-content]").style.display !== "none" && !el.contains(document.activeElement)) load(true); }, 60e3);
+  /** สแกนป้ายของคำสั่งซื้อในตลาด (logistics/js/queue-bills.js): เปิดช่องนับรับเข้าคิวให้เลย */
+  window.AgroLinkQueueParcelFind = async (no) => {
+    view = "work"; pick = ""; await load(); if (!d || !d.queues || !d.queues.length) return; const x = d.drops.find((v) => v.sale_no === no); const c = d.coming.find((v) => v.sale_no === no);
+    if (x && x.status === "sent") { open = `receive|${x.delivery_id}`; draw(); const i = el.querySelector(".qp-form [data-f]"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); } return; }
+    toast(x ? `${no} ${{ received: "รับเข้าคิวแล้ว", loaded: "ขึ้นรถแล้ว", arrived: "ถึงผู้รับแล้ว", refused: "คิวไม่รับไปแล้ว", returned: "คืนร้านแล้ว" }[x.status] || ""}` : c ? `${no} ร้านยังไม่กดว่าส่งเข้าคิว ให้ร้านกดก่อน` : `ไม่พบ ${no} ในคิวของท่าน`, !x || ["refused", "returned"].includes(x.status));
+  };
 }());

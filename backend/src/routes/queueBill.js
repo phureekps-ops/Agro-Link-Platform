@@ -6,6 +6,7 @@
  *   POST /bill-trips { queue_id, member_id | plate, driver_name?, driver_phone?, start_at, end_at, bill_ids } · POST /bill-trips/:id/add | remove | depart | cancel | driver-link
  * ผู้รับและคนขับ (ไม่ต้องมีบัญชี) · mount ที่ /queue-track — ส่ง token ใน body จึงไม่ติดใน log ของเซิร์ฟเวอร์
  *   POST /view { token } · /line { token } → ข้อความสำหรับส่งในแชท LINE OA · /queue { no } → ชื่อคิวสำหรับหน้าสมัคร · POST /driver/view | act | location { token, … }
+ * ใบแปะกล่องที่ผู้ขายทำเอง (lib/queueSlip.js · db/grant_queue_slip_mh5.sql): คิว GET /slips/:code · POST /slips/:id/refuse { reason } · POST /bills { …, slip_id } — ผู้ขาย (ไม่ต้องมีบัญชี) POST /queue-track/slip/queue { no } | view | save | cancel { token, … }
  * เที่ยวกลับ: GET /returns · /returns/:id/jobs · POST /returns { trip_id, from_*, to_*, free_at, back_by, detour_km } · /returns/docs · /returns/:id/take { job_id } | clean | clean-ok | clean-again | check | withdraw | close
  * ส่วนกลาง · mount ที่ /admin/truck-queues/bills — GET / · PUT /:id { open, sms?, returns?, note? } เห็นเฉพาะตัวเลขรวม ไม่เห็นชื่อลูกค้า
  */
@@ -20,6 +21,7 @@ const QB = require('../lib/queueBill');
 const NT = require('../lib/queueNotice');
 const QR = require('../lib/queueReturn');
 const PG = require('../lib/queueProgram');
+const QL = require('../lib/queueSlip');
 const { buildXlsx } = require('../lib/xlsx');
 
 const T = 'logistics.queue_bill';
@@ -53,6 +55,10 @@ owner.post('/bills/:id/:what', gate, write(async (c, me, req, b, a) => { await Q
 owner.post('/bill-trips', gate, write(async (c, me, req, b, a) => ({ trip_id: await QB.newTrip(c, me, b, a) })));
 owner.post('/bill-trips/:id/:what', gate, write(async (c, me, req, b, a) => (await QB.tripAct(c, me, req.params.id, req.params.what, b, a)) || { ok: true }));
 
+// ใบแปะกล่องที่ผู้ขายทำเอง (lib/queueSlip.js · db/grant_queue_slip_mh5.sql)
+owner.get('/slips/:code', gate, read((c, me, req) => QL.byCode(c, me, req.params.code)));
+owner.post('/slips/:id/refuse', gate, write((c, me, req, b) => QL.refuse(c, me, req.params.id, b)));
+
 // เที่ยวกลับ (lib/queueReturn.js · db/grant_queue_return_mh3.sql)
 owner.get('/returns', gate, read((c, me, req) => QR.board(c, me, see(req))));
 owner.get('/returns/:id/jobs', gate, read((c, me, req) => QR.jobs(c, me, req.params.id, see(req))));
@@ -74,6 +80,10 @@ guest.post('/view', ...pub((c, t) => QB.track(c, t)));
 guest.post('/rate', ...pub((c, t, b) => QB.rate(c, t, b)));
 guest.post('/line', ...pub((c, t) => QB.watch(c, t)));
 guest.post('/queue', ...pub((c, _t, b) => NT.publicQueue(c, b.no)));
+guest.post('/slip/queue', ...pub((c, _t, b) => QL.publicQueue(c, b.no)));
+guest.post('/slip/view', ...pub((c, t) => QL.view(c, t)));
+guest.post('/slip/save', ...pub((c, t, b) => QL.save(c, t, b)));
+guest.post('/slip/cancel', ...pub((c, t) => QL.cancel(c, t)));
 guest.post('/driver/view', ...pub((c, t) => QB.driverView(c, t)));
 guest.post('/driver/act', ...pub(async (c, t, b) => { await QB.driverAct(c, t, b); return QB.driverView(c, t); }));
 guest.post('/driver/return', ...pub(async (c, t, b) => { const r = await QB.driverReturn(c, t, b); return { ...await QB.driverView(c, t), result: r }; }));

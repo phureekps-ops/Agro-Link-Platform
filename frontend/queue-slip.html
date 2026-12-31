@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>ใบแปะกล่อง | AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:16px/1.6 "Noto Sans Thai",sans-serif}
+header{padding:14px 18px;background:var(--g);color:#fff;font-weight:700}
+main{max-width:680px;margin:0 auto;padding:16px 14px 48px}
+.box{margin:0 0 14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+h1{margin:0;font-size:23px;line-height:1.35}h2{margin:0 0 10px;font-size:18px}p{margin:8px 0 0}.no{color:var(--mute)}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px}.f .w{grid-column:1/-1}label{display:block;font-weight:600;font-size:15px}
+input,select{display:block;width:100%;min-height:50px;margin-top:4px;padding:10px 12px;border:1px solid #aebdb4;border-radius:10px;background:#fff;color:inherit;font:inherit}input:focus,select:focus,.btn:focus-visible{outline:3px solid #9fd0a8}
+label.err input,label.err select{border:2px solid #b3261e}
+.btn{display:block;width:100%;min-height:52px;margin-top:10px;padding:12px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}.btn[disabled]{opacity:.55}.txt{padding:8px 0;border:0;background:none;color:#17603a;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.code{display:flex;gap:18px;align-items:center;margin-top:12px}.code svg{width:132px;height:132px;flex:none}.code b{display:block;font-size:28px;letter-spacing:1px;line-height:1.2;white-space:nowrap}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 0;border-top:1px solid #edf1ee}.kv:first-of-type{border-top:0}.kv span{color:var(--mute)}
+.ok,.warn,.bad{margin-top:12px;padding:12px 14px;border-radius:10px;background:#e4f3e6}.warn{background:#fff2d3}.bad{background:#fde4e0;color:#7d1c11}
+.old{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #edf1ee}.old:first-of-type{border-top:0}.old small{display:block;color:var(--mute);font-size:14px}.old .txt{flex:none}
+@media(max-width:420px){.code{gap:12px}.code svg{width:112px;height:112px}.code b{font-size:23px}}
+</style>
+</head>
+<body>
+<header>AgroLink ใบแปะกล่อง</header>
+<main id="m"><p>กำลังโหลด…</p></main>
+<script src="js/provinces.js"></script>
+<script src="js/box-label.js?v=mh5"></script>
+<script>
+// ผู้ขายทำใบแปะกล่องเอง ไม่ต้องสมัคร (backend POST /queue-track/slip/…) · ?q= เลขคิว: ทำใบใหม่ · #t= ลิงก์ของใบที่ทำไว้ · ?c= หรือ ?o= มาจากการสแกนกล่อง
+(function () {
+  "use strict";
+  var API = ["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0 ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com"; var m = document.getElementById("m"); var P = new URLSearchParams(location.search);
+  var esc = function (s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }; var num = function (v) { return Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }); };
+  var KEY = "agrolink_box_slips"; var mem = {}; try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { mem = {}; } mem.list = Array.isArray(mem.list) ? mem.list : []; var keep = function () { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* จำในเครื่องไม่ได้ ใช้ต่อได้ */ } };
+  var q = null; var s = null; var f = null; var token = ""; var err = ""; var busy = false; var changed = false;
+  var bk = function (v) { return new Date(new Date(v).getTime() + 7 * 3600e3).toISOString(); }; var pretty = function (c) { return c.slice(0, 4) + "-" + c.slice(4); };
+  var due = function (x) { if (!x.due_from && !x.due_to) return ""; var d = new Date(x.due_from || x.due_to).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short" }); return d + (x.due_from ? " " + bk(x.due_from).slice(11, 16) : "") + (x.due_to ? (x.due_from ? " ถึง " : " ก่อน ") + bk(x.due_to).slice(11, 16) : " เป็นต้นไป") + " น."; };
+  var TEMP = [["chilled", "แช่เย็น"], ["frozen", "แช่แข็ง"], ["normal", "อุณหภูมิปกติ"]]; var FIELD = { sender_name: "ชื่อร้านหรือผู้ขาย", sender_phone: "เบอร์ของผู้ขาย", receiver_name: "ชื่อผู้รับ", receiver_phone: "เบอร์ผู้รับ", receiver_address: "ตลาดหรือจุดส่ง", province: "จังหวัด", goods: "รายการสินค้า", boxes: "จำนวนกล่อง ไม่เกิน 300", kg: "น้ำหนักรวม", due_from: "เวลานัดส่ง", due_to: "เวลานัดส่ง เวลาสิ้นสุดต้องไม่ก่อนเวลาเริ่ม", note: "หมายเหตุ" };
+  var say = function (b) { return b.error === "invalid_input" ? "ตรวจ" + (FIELD[b.field] || "ข้อมูล") : { province_not_served: "คิวนี้ไม่ได้ส่งจังหวัดนี้", too_many_slips: "เบอร์นี้มีใบที่รอคิวรับครบ " + b.max + " ใบแล้ว ยกเลิกใบที่ไม่ใช้ก่อน", slip_closed: "ใบนี้แก้ไม่ได้แล้ว เปิดหน้านี้ใหม่เพื่อดูสถานะ", changed_by_other: "ใบนี้ถูกแก้จากอีกเครื่อง เปิดหน้านี้ใหม่ก่อน", queue_not_found: "คิวนี้ยังไม่เปิดรับใบแปะกล่อง โทรถามคิวก่อน" }[b.error] || "บันทึกไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"; };
+  function post(path, body) { return fetch(API + "/queue-track/slip/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), referrerPolicy: "no-referrer" }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(r.status); e.status = r.status; e.body = j; throw e; } return j; }); }); }
+  var newToken = function () { var a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, "-").replace(/\//g, "_"); };
+  var note = function (h, t, more) { m.innerHTML = '<section class="box"><h1>' + h + "</h1><p>" + t + "</p>" + (more || "") + "</section>"; };
+
+  // ---------------------------------------------------------------- กรอกครั้งเดียว
+  var blank = function (o) { return Object.assign({ sender_name: (mem.me || {}).name || "", sender_phone: (mem.me || {}).phone || "", receiver_name: "", receiver_phone: "", receiver_address: "", province: "", goods: "", boxes: "", kg: "", temp: "chilled", day: "", t1: "", t2: "", payer: "receiver", note: "" }, o || {}); };
+  var toForm = function (x) { var at = x.due_from || x.due_to; return Object.assign(blank(), { sender_name: x.sender_name, sender_phone: x.sender_phone, receiver_name: x.receiver_name, receiver_phone: x.receiver_phone, receiver_address: x.receiver_address, province: x.province, goods: x.goods, boxes: x.boxes, kg: x.kg, temp: x.temp, payer: x.payer, note: x.note || "", day: at ? bk(at).slice(0, 10) : "", t1: x.due_from ? bk(x.due_from).slice(11, 16) : "", t2: x.due_to ? bk(x.due_to).slice(11, 16) : "" }); };
+  var bad = "";
+  function form() {
+    var inp = function (k, t, extra, w) { return '<label class="' + (w ? "w " : "") + (bad === k ? "err" : "") + '">' + t + '<input data-k="' + k + '" value="' + esc(f[k]) + '" ' + (extra || "") + "></label>"; }; var sel = function (k, t, l) { return '<label class="' + (bad === k ? "err" : "") + '">' + t + '<select data-k="' + k + '">' + l.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === f[k] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>"; }; var mine = s ? [] : mem.list.filter(function (x) { return x.no === q.no; });
+    m.innerHTML = '<section class="box"><div class="no">' + (s ? "แก้ใบ " + pretty(s.code) : "ส่งกับคิวรถ") + "</div><h1>" + esc(q.name) + '</h1><div class="no">' + esc([q.hub, q.province].filter(Boolean).join(" ")) + (q.phone ? ' โทร <a href="tel:' + esc(q.phone) + '">' + esc(q.phone) + "</a>" : "") + "</div>" + (s ? '<div class="warn">แก้แล้วต้องพิมพ์ใบใหม่แทนใบเดิมบนกล่อง</div>' : "<p>กรอกครั้งเดียว พิมพ์ได้ครบทุกกล่อง คิวสแกนรับได้เลย ไม่ต้องสมัครสมาชิก</p>") + "</section>"
+      + (mine.length ? '<section class="box"><h2>ใบที่ทำจากเครื่องนี้</h2>' + mine.slice(0, 8).map(function (x) { return '<div class="old"><div><b>' + esc(x.to) + "</b><small>" + pretty(x.code) + " " + esc(x.at) + '</small></div><button type="button" class="txt" data-old="' + esc(x.t) + '">เปิดใบนี้</button></div>'; }).join("") + '<button type="button" class="txt" data-forget>ลบรายการนี้ออกจากเครื่อง</button></section>' : "")
+      + '<section class="box"><h2>ผู้ขาย</h2><div class="f">' + inp("sender_name", "ชื่อร้านหรือผู้ขาย", 'maxlength="120" autocomplete="organization"', 1) + inp("sender_phone", "เบอร์โทร", 'inputmode="tel" maxlength="15" autocomplete="tel"', 1) + '</div></section><section class="box"><h2>ผู้รับ</h2><div class="f">' + inp("receiver_name", "ชื่อผู้รับหรือร้าน", 'maxlength="120" autocomplete="off"', 1) + inp("receiver_phone", "เบอร์โทรผู้รับ", 'inputmode="tel" maxlength="15" autocomplete="off"') + sel("province", "จังหวัด", [["", "เลือกจังหวัด"]].concat(provinces().map(function (p) { return [p, p]; }))) + inp("receiver_address", "ตลาด แผง หรือจุดส่ง", 'maxlength="300" autocomplete="off" placeholder="เช่น ตลาดบางลำภู แผง 12"', 1) + "</div></section>"
+      + '<section class="box"><h2>สินค้า</h2><div class="f">' + inp("goods", "รายการสินค้า", 'maxlength="300" autocomplete="off" placeholder="เช่น กุ้งขาว 12 กล่อง หมึกกล้วย 8 กล่อง"', 1) + inp("boxes", "รวมกี่กล่อง", 'inputmode="numeric" maxlength="3"') + inp("kg", "น้ำหนักรวม (กก.)", 'inputmode="decimal" maxlength="9"') + sel("temp", "การเก็บ", TEMP) + sel("payer", "ใครจ่ายค่าส่ง", [["receiver", "ผู้รับ"], ["sender", "ผู้ขาย"]]) + '</div></section><section class="box"><h2>นัดส่ง (ไม่บังคับ)</h2><div class="f">' + inp("day", "วันที่ต้องส่งถึง", 'type="date"', 1) + inp("t1", "ตั้งแต่", 'type="time"') + inp("t2", "ถึง", 'type="time"') + inp("note", "หมายเหตุถึงคิว", 'maxlength="300" autocomplete="off"', 1) + "</div></section>"
+      + (err ? '<div class="bad" role="alert" style="margin:0 0 12px;">' + esc(err) + "</div>" : "") + '<button type="button" class="btn main" data-save' + (busy ? " disabled" : "") + ">" + (busy ? "กำลังบันทึก…" : s ? "บันทึกที่แก้" : "ทำใบแปะกล่อง") + "</button>" + (s ? '<button type="button" class="btn" data-back>ไม่แก้</button>' : '<p class="no">ข้อมูลนี้ใช้ส่งของกับ' + esc(q.name) + "เท่านั้น ค่าส่งคิวเป็นผู้แจ้งและเก็บเอง ใบแปะกล่องลบเองใน 30 วัน</p>");
+  }
+  function provinces() { return (q.provinces && q.provinces.length ? q.provinces : (typeof TH_PROVINCES === "undefined" ? [] : TH_PROVINCES).map(function (p) { return p[1]; })).slice().sort(function (a, b) { return a.localeCompare(b, "th"); }); } // eslint-disable-line no-undef
+  function save() {
+    var d = f.day; if ((f.t1 || f.t2) && !d) { bad = "day"; err = "เลือกวันที่ต้องส่งถึงก่อน"; form(); return; } if (d && !f.t1 && !f.t2) { bad = "t1"; err = "ใส่เวลาอย่างน้อยหนึ่งช่อง"; form(); return; }
+    busy = true; err = ""; bad = ""; form(); var body = Object.assign({}, f, { token: token, no: q.no, due_from: d && f.t1 ? d + "T" + f.t1 : "", due_to: d && f.t2 ? d + "T" + f.t2 : "" }); if (s) body.version = s.version;
+    post("save", body).then(function (r) { busy = false; changed = Boolean(s); s = r; mem.me = { name: r.sender_name, phone: r.sender_phone }; mem.list = [{ t: token, no: q.no, code: r.code, to: r.receiver_name + " " + r.province, at: new Date().toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short" }) }].concat(mem.list.filter(function (x) { return x.t !== token; })).slice(0, 30); keep(); history.replaceState(null, "", location.pathname + "#t=" + token); show(); scrollTo(0, 0); })
+      .catch(function (e) { busy = false; var b = e.body || {}; err = say(b); bad = { due_from: "t1", due_to: "t2" }[b.field] || b.field || (b.error === "province_not_served" ? "province" : ""); form(); var i = bad && m.querySelector('[data-k="' + bad + '"]'); if (i) i.focus(); else m.querySelector(".bad").scrollIntoView({ block: "center" }); });
+  }
+
+  // ---------------------------------------------------------------- ใบที่ทำแล้ว
+  function show() {
+    q = s.queue; var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + "</span><div>" + v + "</div></div>" : ""; }; var open = s.status === "open"; var top = { used: "คิวรับเข้าระบบแล้ว", refused: "คิวไม่รับใบนี้", cancelled: "ยกเลิกใบนี้แล้ว", expired: "ใบนี้หมดอายุแล้ว" }[s.status];
+    m.innerHTML = '<section class="box"><div class="no">' + esc(q.name) + "</div><h1>" + (open ? "ใบแปะกล่องพร้อมพิมพ์" : top) + "</h1>" + (s.status === "used" ? '<div class="ok">เลขใบส่งของ <b>' + esc(s.bill_no) + "</b> คิวนับได้ " + num(s.counted) + " กล่อง</div>" + (s.counted !== s.boxes ? '<div class="warn">ใบแปะกล่องบอก ' + num(s.boxes) + " กล่อง โทรคุยกับคิวถ้าไม่ตรง</div>" : "") : s.status === "refused" ? '<div class="bad">เหตุผล: ' + esc(s.reason) + "</div>" : "")
+      + (open ? (changed ? '<div class="warn">แก้แล้ว พิมพ์ใบใหม่แทนใบเดิมบนกล่องด้วย</div>' : "") + '<div class="code">' + s.svg + '<div><span class="no">รหัสใบ</span><b>' + pretty(s.code) + "</b><span>" + num(s.boxes) + " กล่อง</span></div></div>" : "") + "</section>"
+      + (open ? '<section class="box"><h2>พิมพ์ใบแปะกล่อง</h2><div class="f"><label class="w">กระดาษ<select id="pp"><option value="a4"' + (mem.paper === "sticker" ? "" : " selected") + '>A4 แผ่นละ 4 ใบ</option><option value="sticker"' + (mem.paper === "sticker" ? " selected" : "") + '>สติกเกอร์ 100 x 150 มม.</option></select></label><label>ตั้งแต่กล่องที่<input id="pf" inputmode="numeric" value="1"></label><label>ถึงกล่องที่<input id="pt" inputmode="numeric" value="' + s.boxes + '"></label></div><button type="button" class="btn main" data-print>พิมพ์ใบแปะกล่อง</button><p class="no">ถ้าเปิดจาก LINE แล้วพิมพ์ไม่ได้ ให้เปิดหน้านี้ใน Chrome หรือ Safari</p><div class="warn"><b>ไม่มีเครื่องพิมพ์</b> เขียนรหัส ' + pretty(s.code) + " กับเลขกล่อง เช่น 1/" + s.boxes + " ตัวใหญ่ ๆ บนทุกกล่องแทนได้</div></section>" : "")
+      + '<section class="box"><h2>ข้อมูลในใบ</h2>' + kv("ผู้ขาย", esc(s.sender_name) + " " + esc(s.sender_phone)) + kv("ผู้รับ", esc(s.receiver_name) + " " + esc(s.receiver_phone) + "<br>" + esc(s.receiver_address) + " " + esc(s.province)) + kv("สินค้า", esc(s.goods) + "<br>" + num(s.boxes) + " กล่อง " + num(s.kg) + " กก. " + TEMP.filter(function (x) { return x[0] === s.temp; })[0][1]) + kv("นัดส่ง", due(s)) + kv("ค่าส่ง", s.payer === "sender" ? "ผู้ขายจ่ายให้คิว" : "ผู้รับจ่ายให้คิว") + kv("หมายเหตุ", esc(s.note)) + (open ? '<button type="button" class="btn" data-edit>แก้ข้อมูล</button><button type="button" class="btn" data-cancel>ยกเลิกใบนี้</button>' : "") + "</section>"
+      + '<section class="box"><h2>ใบต่อไป</h2><button type="button" class="btn main" data-new>ทำใบใหม่</button><button type="button" class="btn" data-same>ทำใบใหม่ ผู้รับเดิม</button>' + (q.phone ? '<a class="btn" href="tel:' + esc(q.phone) + '">โทรหาคิว ' + esc(q.phone) + "</a>" : "") + "</section>";
+  }
+  function printNow() {
+    var w = window.AgroLinkBoxLabel.open(); if (!w) { alert("เปิดหน้าพิมพ์ไม่ได้ อนุญาตหน้าต่างใหม่ในเบราว์เซอร์ก่อน"); return; } var v = function (id) { return document.getElementById(id).value; }; mem.paper = v("pp"); keep();
+    window.AgroLinkBoxLabel.print(w, Object.assign({}, s, { queue: q.name, hub: q.hub, code: pretty(s.code), lines: ["ผู้ขาย " + s.sender_name, s.sender_phone, "น้ำหนักรวม " + num(s.kg) + " กก.", due(s) ? "ส่งถึง " + due(s) : "", s.payer === "sender" ? "ค่าส่ง ผู้ขายจ่าย" : "ค่าส่ง ผู้รับจ่าย", s.note] }), { paper: v("pp"), from: v("pf"), to: v("pt") });
+  }
+  function start(o) { s = null; changed = false; err = ""; bad = ""; token = newToken(); f = blank(o); history.replaceState(null, "", location.pathname + "?q=" + encodeURIComponent(q.no)); form(); scrollTo(0, 0); }
+  function openSlip(t) { token = t; post("view", { token: t }).then(function (r) { s = r; changed = false; show(); scrollTo(0, 0); }).catch(function (e) { if (e.status === 404) { mem.list = mem.list.filter(function (x) { return x.t !== t; }); keep(); note("ไม่พบใบนี้", "ใบอาจถูกลบแล้วเพราะครบ 30 วัน ทำใบใหม่ได้จากลิงก์ของคิว"); } else note("เชื่อมต่อไม่ได้", "ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่"); }); }
+  m.addEventListener("input", function (e) { var k = e.target.dataset.k; if (k) { f[k] = e.target.value; var l = e.target.closest(".err"); if (l) l.classList.remove("err"); } }); m.addEventListener("change", function (e) { var k = e.target.dataset.k; if (k) f[k] = e.target.value; });
+  m.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return; var d = b.dataset;
+    if (d.save !== undefined) save(); else if (d.old) { history.replaceState(null, "", location.pathname + "#t=" + d.old); openSlip(d.old); } else if (d.forget !== undefined) { mem = { list: [], paper: mem.paper }; keep(); form(); } else if (d.print !== undefined) printNow(); else if (d.edit !== undefined) { f = toForm(s); err = ""; bad = ""; form(); scrollTo(0, 0); } else if (d.back !== undefined) show();
+    else if (d.new !== undefined) start(); else if (d.same !== undefined) start({ receiver_name: s.receiver_name, receiver_phone: s.receiver_phone, receiver_address: s.receiver_address, province: s.province, payer: s.payer, temp: s.temp });
+    else if (d.cancel !== undefined) { if (!confirm("ยกเลิกใบนี้ คิวจะสแกนรับไม่ได้")) return; b.disabled = true; post("cancel", { token: token }).then(function (r) { s = r; show(); }).catch(function () { openSlip(token); }); }
+  });
+  // ---------------------------------------------------------------- เริ่ม
+  var t0 = (/^#t=([A-Za-z0-9_-]{32})$/.exec(location.hash) || [])[1]; var code = (P.get("c") || "").toUpperCase(); var order = P.get("o") || "";
+  if (t0) openSlip(t0);
+  else if (/^[2-9A-Z]{8}$/.test(code) || /^[A-Za-z0-9-]{4,30}$/.test(order)) note(order ? "คำสั่งซื้อ " + esc(order) : "ใบแปะกล่อง " + pretty(code), "กล่องนี้ส่งผ่านคิวรถของ AgroLink ข้อมูลผู้รับเปิดได้เฉพาะคิวที่รับของ", '<a class="btn main" href="logistics/dashboard.html?' + (order ? "page=queue-parcels&order=" + encodeURIComponent(order) : "page=queue-bills&slip=" + code) + '">คิวรถ: เปิดเพื่อรับเข้าระบบ</a>');
+  else if (P.get("q")) post("queue", { no: P.get("q") }).then(function (r) { q = r; start(); }).catch(function (e) { if (e.status === 404 || e.status === 503) note("คิวนี้ยังไม่เปิดรับใบแปะกล่อง", "โทรถามคิวรถที่ส่งลิงก์ให้คุณ"); else note("เชื่อมต่อไม่ได้", "ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่"); });
+  else note("เปิดจากลิงก์ของคิวรถ", "ขอลิงก์หรือสแกน QR ทำใบแปะกล่องจากคิวรถที่คุณส่งของด้วย");
+}());
+</script>
+</body>
+</html>

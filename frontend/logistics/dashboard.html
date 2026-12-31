@@ -56,7 +56,7 @@
 <link rel="stylesheet" href="../css/side-nav.css" />
 <link rel="stylesheet" href="../css/queue-today.css?v=1" />
 <link rel="stylesheet" href="../css/market-queue.css" />
-<link rel="stylesheet" href="../css/queue-bills.css?v=mh4" />
+<link rel="stylesheet" href="../css/queue-bills.css?v=mh5" />
 </head>
 <body>
   <div class="logistics-shell">
@@ -625,9 +625,9 @@
   </script>
   <script src="../js/freight-ask.js?v=qt1"></script>
   <script src="js/truck-queues.js?v=qt1"></script>
-  <script src="js/queue-parcels.js"></script>
+  <script src="js/queue-parcels.js?v=mh5"></script>
   <script src="js/queue-returns.js?v=mh3"></script>
-  <script src="js/queue-bills.js?v=mh4"></script>
+  <script src="js/queue-bills.js?v=mh5"></script>
   <script src="js/queue-today.js?v=3"></script>
   <script src="js/transport-routes.js"></script>
   <script src="js/job-offers.js?v=gf1"></script>
@@ -638,9 +638,13 @@
   <script src="../js/multimodal-link.js"></script>
 <script>
 window.addEventListener('load',function(){
-  const page=new URLSearchParams(location.search).get('page');
-  if(['job-offers','queue-bills','shipments','fleet','fleet-calendar','service-area','performance','truck-queues','transport-jobs','empty-legs','backhaul','finance','rfq'].includes(page)){
+  const P=new URLSearchParams(location.search);const page=P.get('page');
+  if(['job-offers','queue-bills','queue-parcels','shipments','fleet','fleet-calendar','service-area','performance','truck-queues','transport-jobs','empty-legs','backhaul','finance','rfq'].includes(page)){
     document.querySelector('button[data-page="'+page+'"]')?.click();
+    // เปิดจากการสแกนใบแปะกล่อง (queue-slip.html)
+    if(page==='queue-bills'&&P.get('slip'))window.AgroLinkQueueSlipOpen?.(P.get('slip'));
+    if(page==='queue-parcels'&&P.get('order'))window.AgroLinkQueueParcelFind?.(P.get('order'));
+    if(P.get('slip')||P.get('order'))history.replaceState(null,'',location.pathname+'?page='+page);
   }
 });
 </script>
