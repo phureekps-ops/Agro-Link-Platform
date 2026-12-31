@@ -59,6 +59,9 @@ owner.post('/bill-trips/:id/:what', gate, write(async (c, me, req, b, a) => (awa
 owner.get('/slips/:code', gate, read((c, me, req) => QL.byCode(c, me, req.params.code)));
 owner.post('/slips/:id/refuse', gate, write((c, me, req, b) => QL.refuse(c, me, req.params.id, b)));
 
+// คำขอค่าส่งรวมหลายร้านจากผู้ซื้อ (lib/shopShip.js · db/grant_market_my_shop_ms2.sql) { freight, valid_hours, note, version } | { reason, version }
+owner.post('/ships/:id/:what', gate, write((c, me, req, b) => require('../lib/shopShip').reply(c, me, req.params.id, req.params.what, b))); // eslint-disable-line global-require
+
 // เที่ยวกลับ (lib/queueReturn.js · db/grant_queue_return_mh3.sql)
 owner.get('/returns', gate, read((c, me, req) => QR.board(c, me, see(req))));
 owner.get('/returns/:id/jobs', gate, read((c, me, req) => QR.jobs(c, me, req.params.id, see(req))));

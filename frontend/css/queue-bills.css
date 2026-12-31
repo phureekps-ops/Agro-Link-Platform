@@ -40,3 +40,5 @@
 /* รับของจากใบแปะกล่อง */
 .qb-code{display:flex;gap:8px;margin-top:14px}.qb-code input{flex:1;min-width:0;min-height:52px;padding:10px 14px;border:1px solid #b9c7be;border-radius:8px;font:inherit;font-size:20px;letter-spacing:1px}.qb-code .btn{min-height:52px;width:auto}
 #qbCam{display:block;width:100%;max-width:420px;max-height:52vh;margin-top:14px;border-radius:12px;background:#111;object-fit:cover}#qbCam[hidden]{display:none}
+/* ผู้ซื้อขอค่าส่งรวมหลายร้าน */
+.qb-ship{padding:8px 0;border-top:1px solid #edf1ee}.qb-ship small{display:block;font-size:14px;color:#4b5b52}

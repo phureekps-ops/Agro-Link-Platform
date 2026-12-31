@@ -46,10 +46,10 @@ router.use(requireAuth);
 const { fail, bad, str, isUuid } = M;
 
 /** สมาชิกที่ยืนยันแค่เบอร์ใช้ได้เฉพาะการซื้อของเข้าบ้าน (lib/family.js) */
-const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|consumer\/compare|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
+const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|shop-orders(\/.*)?|shop-ships(\/.*)?|consumer\/compare|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
 const db = (req, fn, tx) => {
   const { subjectType: type, subjectId: id } = req.subject || {}; const home = type === 'member' && !req.actingStaff; if (!home && (req.actingStaff || !['farmer', 'organization'].includes(type))) fail(403, 'buyer_account_required'); if (home && !HOME.test(req.path)) fail(403, 'service_not_activated');
-  if (home) return withSessionContext(type, id, async (c) => { const buyer = await FM.memberBuyer(c, id, /^\/(my-shops|shop-asks)(\/|$)/.test(req.path)); const run = () => fn(c, buyer); return tx ? txn(c, run) : run(); });
+  if (home) return withSessionContext(type, id, async (c) => { const buyer = await FM.memberBuyer(c, id, /^\/(my-shops|shop-asks|shop-orders|shop-ships)(\/|$)/.test(req.path)); const run = () => fn(c, buyer); return tx ? txn(c, run) : run(); });
   return withSessionContext(type, id, async (c) => {
     const w = type === 'farmer' ? (await c.query('SELECT full_name AS name, status FROM identity.farmer WHERE farmer_id = $1', [id])).rows[0] : (await c.query('SELECT org_name AS name, kyb_status FROM identity.organization WHERE org_id = $1', [id])).rows[0];
     if (!w) fail(403, 'buyer_account_required'); if (['suspended', 'closed'].includes(w.status)) fail(403, 'account_not_active'); if (type === 'organization' && w.kyb_status !== 'Verified') fail(403, 'kyb_not_verified', { kyb_status: w.kyb_status, org_name: w.name });

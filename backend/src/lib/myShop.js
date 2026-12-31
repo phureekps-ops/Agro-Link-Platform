@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const M = require('./marketCore');
 const WN = require('./workNotify');
 const WP = require('./workProof');
+const SO = require('./shopOrder');
 const { PROVINCES } = require('./logisticsCommon');
 
 const { fail, bad, str, num, text, isUuid } = M;
@@ -25,17 +26,17 @@ const rid = (v) => { const r = str(v); if (r.length < 8 || r.length > 80) bad('r
 /** สำหรับเมนูของผู้ซื้อ */
 async function status(c, me) {
   if (!(await ready(c))) return { open: false, todo: 0, used: false };
-  const n = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM market.shop_ask_to t JOIN market.shop_quote q USING (to_id) WHERE t.ask_id = a.ask_id AND q.created_at > COALESCE(a.seen_at, '-infinity')))::int AS todo FROM market.shop_ask a WHERE a.buyer_type = $1 AND a.buyer_id = $2 AND a.status <> 'cancelled'`, [me.type, me.id])).rows[0]; return { open: await isOpen(c), todo: n.todo, used: n.n > 0 };
+  const n = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM market.shop_ask_to t JOIN market.shop_quote q USING (to_id) WHERE t.ask_id = a.ask_id AND q.created_at > COALESCE(a.seen_at, '-infinity')))::int AS todo FROM market.shop_ask a WHERE a.buyer_type = $1 AND a.buyer_id = $2 AND a.status <> 'cancelled'`, [me.type, me.id])).rows[0]; const w = (await SO.ready(c)) ? (await c.query(`SELECT (SELECT count(*)::int FROM market.shop_order WHERE buyer_type = $1 AND buyer_id = $2 AND status = 'confirmed' AND change IS NOT NULL) + (SELECT count(*)::int FROM market.shop_ship WHERE buyer_type = $1 AND buyer_id = $2 AND status = 'quoted' AND quote_until > now()) AS n`, [me.type, me.id])).rows[0].n : 0; return { open: await isOpen(c), todo: n.todo + w, used: n.n > 0 };
 }
 
 // ------------------------------------------------------------------ สมุดร้าน
-const SHOP = `SELECT s.shop_id, s.name, s.phone, s.province, s.goods, s.note, s.seller_org_id IS NOT NULL AS member, s.no_ask_at IS NOT NULL AS no_ask, s.archived_at IS NOT NULL AS archived, s.version FROM market.my_shop s WHERE s.buyer_type = $1 AND s.buyer_id = $2`;
+const SHOP = `SELECT s.shop_id, s.name, s.phone, s.province, s.goods, s.note, s.seller_org_id IS NOT NULL AS member, s.no_ask_at IS NOT NULL AS no_ask, s.archived_at IS NOT NULL AS archived, s.version, to_jsonb(s)->>'relation' AS relation FROM market.my_shop s WHERE s.buyer_type = $1 AND s.buyer_id = $2`;
 async function shops(c, me) {
   await need(c); const list = (await c.query(`${SHOP} ORDER BY s.archived_at IS NOT NULL, s.name LIMIT 500`, [me.type, me.id])).rows;
   // ร้านที่เคยซื้อในตลาดและยังไม่อยู่ในสมุด
   const bought = (await c.query(`SELECT DISTINCT ON (s.seller_org_id) s.seller_org_id AS org_id, o.org_name AS name, b.contact_phone AS phone, p.province_name_th AS province FROM market.sale s JOIN identity.organization o ON o.org_id = s.seller_org_id JOIN market.branch b ON b.branch_id = s.branch_id LEFT JOIN registry.province p ON p.iso_code = b.province_code
      WHERE s.buyer_type = $1 AND s.buyer_id = $2 AND s.status IN ('confirmed', 'completed') AND NOT EXISTS (SELECT 1 FROM market.my_shop x WHERE x.buyer_type = $1 AND x.buyer_id = $2 AND x.seller_org_id = s.seller_org_id AND x.archived_at IS NULL) ORDER BY s.seller_org_id, s.created_at DESC LIMIT 50`, [me.type, me.id])).rows;
-  return { open: await isOpen(c), shops: list, bought };
+  return { open: await isOpen(c), orders: await SO.ready(c), shops: list, bought };
 }
 const readShop = (b) => { const province = str(b.province) || null; if (province && !PROVINCES.includes(province)) bad('province'); return [text(b.name, 'name', 2, 120), phone(b.phone, 'phone'), province, text(b.goods, 'goods', 0, 200), text(b.note, 'note', 0, 300)]; };
 const twin = async (c, me, p, org, not) => (await c.query(`SELECT name FROM market.my_shop WHERE buyer_type = $1 AND buyer_id = $2 AND archived_at IS NULL AND (phone = $3 OR seller_org_id = $4) AND shop_id IS DISTINCT FROM $5 LIMIT 1`, [me.type, me.id, p, org, not])).rows[0];
@@ -43,12 +44,14 @@ async function addShop(c, me, b) {
   await needOpen(c); await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`myshop:${me.type}:${me.id}`]); let org = null; let v;
   if (str(b.org_id)) { const x = (await shops(c, me)).bought.find((s) => s.org_id === str(b.org_id)); if (!x) fail(404, 'shop_not_found'); org = x.org_id; const p = str(x.phone).replace(/[\s-]/g, ''); v = [x.name.slice(0, 120), PHONE_RE.test(p) ? p : null, x.province, null, null]; } else v = readShop(b);
   const t = await twin(c, me, v[1], org, null); if (t) fail(409, 'shop_exists', { name: t.name }); if ((await c.query('SELECT count(*)::int AS n FROM market.my_shop WHERE buyer_type = $1 AND buyer_id = $2 AND archived_at IS NULL', [me.type, me.id])).rows[0].n >= MAX.shops) fail(409, 'shop_limit', { max: MAX.shops });
-  return (await c.query('INSERT INTO market.my_shop (buyer_type, buyer_id, name, phone, province, goods, note, seller_org_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING shop_id', [me.type, me.id, ...v, org])).rows[0].shop_id;
+  const id = (await c.query('INSERT INTO market.my_shop (buyer_type, buyer_id, name, phone, province, goods, note, seller_org_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING shop_id', [me.type, me.id, ...v, org])).rows[0].shop_id; await setRelation(c, id, b.relation); return id;
 }
 async function shopOf(c, me, id) { const s = isUuid(id) ? (await c.query(`SELECT * FROM market.my_shop WHERE shop_id = $1 AND buyer_type = $2 AND buyer_id = $3 FOR UPDATE`, [id, me.type, me.id])).rows[0] : null; if (!s) fail(404, 'shop_not_found'); return s; }
+/** เคยซื้อขายกันมาก่อน หรือเพิ่งรู้จัก (ช่วง 2) ผู้ซื้อบอกเอง */
+async function setRelation(c, id, v) { if (v === undefined || v === '' || !(await SO.ready(c))) return; if (!['existing', 'new'].includes(v)) bad('relation'); await c.query('UPDATE market.my_shop SET relation = $2 WHERE shop_id = $1', [id, v]); }
 async function editShop(c, me, id, b) {
   await needOpen(c); const s = await shopOf(c, me, id); if (Number(b.version) !== s.version) fail(409, 'changed_by_other'); const v = readShop(b); const t = v[1] && !s.archived_at ? await twin(c, me, v[1], null, id) : null; if (t) fail(409, 'shop_exists', { name: t.name });
-  await c.query('UPDATE market.my_shop SET name = $2, phone = $3, province = $4, goods = $5, note = $6, version = version + 1, updated_at = now() WHERE shop_id = $1', [id, ...v]);
+  await c.query('UPDATE market.my_shop SET name = $2, phone = $3, province = $4, goods = $5, note = $6, version = version + 1, updated_at = now() WHERE shop_id = $1', [id, ...v]); await setRelation(c, id, b.relation);
 }
 async function archive(c, me, id, back) {
   await need(c); const s = await shopOf(c, me, id); if (back && s.archived_at) { const t = await twin(c, me, s.phone, s.seller_org_id, id); if (t) fail(409, 'shop_exists', { name: t.name }); }
@@ -94,11 +97,11 @@ async function quotes(c, ids, lines) {
 }
 async function view(c, me, id) {
   const a = await askOf(c, me, id); const lines = await linesOf(c, id);
-  const to = (await c.query(`SELECT t.to_id, t.shop_id, t.lines, t.shared_at, t.shared_via, t.viewed_at, s.name, s.phone, s.province, s.no_ask_at IS NOT NULL AS no_ask, s.seller_org_id IS NOT NULL AS member, EXISTS (SELECT 1 FROM market.shop_ask_link k WHERE k.to_id = t.to_id AND k.revoked_at IS NULL AND k.expires_at > now()) AS live, (SELECT count(*)::int FROM market.shop_quote z WHERE z.to_id = t.to_id) AS revs FROM market.shop_ask_to t JOIN market.my_shop s USING (shop_id) WHERE t.ask_id = $1 ORDER BY s.name`, [id])).rows; const qs = await quotes(c, to.map((t) => t.to_id), lines); const over = Boolean(a.reply_by && a.reply_by <= new Date());
-  const rows = to.map((t) => { const q = qs.get(t.to_id) || null; const full = Boolean(q && q.kind === 'quote' && t.lines.every((x) => q.lines.some((y) => y.line_id === x && y.enough && !y.sub_name))); return { ...t, quote: q && { ...q, full }, state: q ? (q.kind === 'decline' ? 'declined' : q.over ? 'price_over' : 'quoted') : !t.shared_at ? 'ready' : !t.live && !over && a.status === 'open' ? 'revoked' : t.viewed_at ? 'viewed' : 'shared' }; });
+  const to = (await c.query(`SELECT t.to_id, t.shop_id, t.lines, t.shared_at, t.shared_via, t.viewed_at, s.name, s.phone, s.province, s.no_ask_at IS NOT NULL AS no_ask, s.seller_org_id IS NOT NULL AS member, EXISTS (SELECT 1 FROM market.shop_ask_link k WHERE k.to_id = t.to_id AND k.revoked_at IS NULL AND k.expires_at > now()) AS live, (SELECT count(*)::int FROM market.shop_quote z WHERE z.to_id = t.to_id) AS revs FROM market.shop_ask_to t JOIN market.my_shop s USING (shop_id) WHERE t.ask_id = $1 ORDER BY s.name`, [id])).rows; const qs = await quotes(c, to.map((t) => t.to_id), lines); const od = await SO.forAsk(c, id); const over = Boolean(a.reply_by && a.reply_by <= new Date());
+  const rows = to.map((t) => { const q = qs.get(t.to_id) || null; const full = Boolean(q && q.kind === 'quote' && t.lines.every((x) => q.lines.some((y) => y.line_id === x && y.enough && !y.sub_name))); return { ...t, order: od ? od.get(t.to_id) || null : undefined, quote: q && { ...q, full }, state: q ? (q.kind === 'decline' ? 'declined' : q.over ? 'price_over' : 'quoted') : !t.shared_at ? 'ready' : !t.live && !over && a.status === 'open' ? 'revoked' : t.viewed_at ? 'viewed' : 'shared' }; });
   // ราคาต่อหน่วยต่ำสุดของสินค้าที่ตรงตามที่ขอ ราคายังไม่หมดอายุ
   const best = Object.fromEntries(lines.map((l) => { const p = rows.filter((r) => r.state === 'quoted').flatMap((r) => r.quote.lines.filter((x) => x.line_id === l.line_id && !x.sub_name).map((x) => x.unit_price)); return [l.line_id, p.length > 1 ? Math.min(...p) : null]; }));
-  return { ask_id: a.ask_id, ask_no: a.ask_no, title: a.title, province: a.province, need_by: a.need_by, reply_hours: a.reply_hours, reply_by: a.reply_by, over, contact_phone: a.contact_phone, note: a.note, status: a.status, version: a.version, buyer_name: a.buyer_name, created_at: a.created_at, open: await isOpen(c), lines: lines.map((l) => ({ ...l, best: best[l.line_id] })), to: rows };
+  return { ask_id: a.ask_id, ask_no: a.ask_no, title: a.title, province: a.province, need_by: a.need_by, reply_hours: a.reply_hours, reply_by: a.reply_by, over, contact_phone: a.contact_phone, note: a.note, status: a.status, version: a.version, buyer_name: a.buyer_name, created_at: a.created_at, open: await isOpen(c), orders: Boolean(od), lines: lines.map((l) => ({ ...l, best: best[l.line_id] })), to: rows };
 }
 const seen = async (c, me, id) => { await askOf(c, me, id); await c.query('UPDATE market.shop_ask SET seen_at = now() WHERE ask_id = $1', [id]); };
 /** ออกลิงก์ให้ร้านเดียว ค่าจริงคืนครั้งเดียว · ลิงก์ใช้ได้ถึงเวลาปิดรับราคา */
@@ -115,14 +118,16 @@ async function close(c, me, id) { const a = await askOf(c, me, id, true); if (a.
 async function linked(c, token, lock = false) {
   await need(c); const t = TOKEN_RE.test(str(token)) ? (await c.query(`SELECT t.to_id, t.ask_id, t.shop_id, t.lines, k.expires_at <= now() AS over, a.status, a.reply_by FROM market.shop_ask_link k JOIN market.shop_ask_to t USING (to_id) JOIN market.shop_ask a USING (ask_id) WHERE k.token_hash = $1 AND k.revoked_at IS NULL AND a.status IN ('open', 'closed') AND k.expires_at > now() - interval '14 days'${lock ? ' FOR UPDATE OF t' : ''}`, [hash(str(token))])).rows[0] : null; if (!t) fail(404, 'link_not_found'); return t;
 }
+/** ช่วง 2: ผู้ซื้อสั่งซื้อแล้ว แก้ราคาไม่ได้ เปิดใบสั่งซื้อจากลิงก์เดิมได้ */
+const activeOrder = async (c, toId) => ((await SO.ready(c)) ? (await c.query(`SELECT order_no, status FROM market.shop_order WHERE to_id = $1 AND (status IN ('confirmed', 'done') OR (status = 'placed' AND confirm_by > now()))`, [toId])).rows[0] || null : null);
 async function guest(c, token) {
   const t = await linked(c, token); const a = (await c.query(`${ASK} WHERE a.ask_id = $1`, [t.ask_id])).rows[0]; const s = (await c.query('SELECT name, no_ask_at IS NOT NULL AS no_ask FROM market.my_shop WHERE shop_id = $1', [t.shop_id])).rows[0]; const lines = (await linesOf(c, t.ask_id)).filter((l) => t.lines.includes(l.line_id)).map((l, i) => ({ ...l, seq: i + 1 })); const q = (await quotes(c, [t.to_id], lines)).get(t.to_id) || null;
   await c.query('UPDATE market.shop_ask_to SET viewed_at = now() WHERE to_id = $1 AND viewed_at IS NULL', [t.to_id]);
-  return { ask_no: a.ask_no, buyer: a.buyer_name, shop: s.name, province: a.province, need_by: a.need_by, note: a.note, phone: a.contact_phone, reply_by: a.reply_by, can: a.status === 'open' && !t.over && !s.no_ask && await isOpen(c), no_ask: s.no_ask, lines, quote: q, left: MAX.revs - (q ? q.rev : 0) };
+  return { ask_no: a.ask_no, buyer: a.buyer_name, shop: s.name, province: a.province, need_by: a.need_by, note: a.note, phone: a.contact_phone, reply_by: a.reply_by, can: a.status === 'open' && !t.over && !s.no_ask && await isOpen(c), no_ask: s.no_ask, lines, order: await activeOrder(c, t.to_id), quote: q, left: MAX.revs - (q ? q.rev : 0) };
 }
 async function reply(c, token, b, decline) {
   const t = await linked(c, token, true); const key = rid(b.request_id); if ((await c.query('SELECT 1 FROM market.shop_quote WHERE to_id = $1 AND request_id = $2', [t.to_id, key])).rowCount) return; // กดซ้ำเพราะสัญญาณหลุด
-  if (!(await isOpen(c)) || t.status !== 'open' || t.over) fail(409, 'ask_over'); const rev = (await c.query('SELECT COALESCE(max(rev), 0)::int AS n FROM market.shop_quote WHERE to_id = $1', [t.to_id])).rows[0].n; if (Number(b.rev ?? 0) !== rev) fail(409, 'changed_by_other'); if (rev >= MAX.revs) fail(409, 'too_many_changes', { max: MAX.revs });
+  if (!(await isOpen(c)) || t.status !== 'open' || t.over) fail(409, 'ask_over'); const rev = (await c.query('SELECT COALESCE(max(rev), 0)::int AS n FROM market.shop_quote WHERE to_id = $1', [t.to_id])).rows[0].n; if (Number(b.rev ?? 0) !== rev) fail(409, 'changed_by_other'); if (rev >= MAX.revs) fail(409, 'too_many_changes', { max: MAX.revs }); if (await activeOrder(c, t.to_id)) fail(409, 'already_ordered');
   const lines = (await linesOf(c, t.ask_id)).filter((l) => t.lines.includes(l.line_id)); const a = (await c.query('SELECT buyer_type, buyer_id, ask_no, title FROM market.shop_ask WHERE ask_id = $1', [t.ask_id])).rows[0]; const shop = (await c.query('SELECT name FROM market.my_shop WHERE shop_id = $1', [t.shop_id])).rows[0].name; const tell = (title, body) => WN.add(c, WN.who(a.buyer_type, a.buyer_id), { kind: 'shop_ask', id: t.ask_id }, title, body, `/market.html#ask=${t.ask_id}`);
   if (decline) {
     await c.query(`INSERT INTO market.shop_quote (to_id, rev, request_id, kind, note) VALUES ($1, $2, $3, 'decline', $4)`, [t.to_id, rev + 1, key, text(b.note, 'note', 0, 300)]);
@@ -138,11 +143,11 @@ async function reply(c, token, b, decline) {
 
 // ------------------------------------------------------------------ ส่วนกลาง: เห็นเฉพาะจำนวนรวม
 async function overview(c) {
-  if (!(await ready(c))) return null; return { open: await isOpen(c), ...(await c.query(`SELECT (SELECT count(DISTINCT (buyer_type, buyer_id))::int FROM market.my_shop) AS buyers, (SELECT count(*)::int FROM market.my_shop WHERE archived_at IS NULL) AS shops, count(DISTINCT t.ask_id) FILTER (WHERE t.shared_at IS NOT NULL)::int AS asks, count(t.shared_at)::int AS shared, count(t.viewed_at)::int AS viewed, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM market.shop_quote q WHERE q.to_id = t.to_id AND q.kind = 'quote'))::int AS quoted FROM market.shop_ask_to t`)).rows[0] };
+  if (!(await ready(c))) return null; return { open: await isOpen(c), ...(await c.query(`SELECT (SELECT count(DISTINCT (buyer_type, buyer_id))::int FROM market.my_shop) AS buyers, (SELECT count(*)::int FROM market.my_shop WHERE archived_at IS NULL) AS shops, count(DISTINCT t.ask_id) FILTER (WHERE t.shared_at IS NOT NULL)::int AS asks, count(t.shared_at)::int AS shared, count(t.viewed_at)::int AS viewed, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM market.shop_quote q WHERE q.to_id = t.to_id AND q.kind = 'quote'))::int AS quoted FROM market.shop_ask_to t`)).rows[0], ...((await SO.ready(c)) ? { sms: require('./sms').configured(), ...(await c.query(`SELECT count(*)::int AS orders, count(*) FILTER (WHERE o.confirmed_at IS NOT NULL)::int AS confirmed, COALESCE(sum(v.goods) FILTER (WHERE o.status IN ('confirmed', 'done') AND o.relation = 'existing'), 0)::float8 AS value_old, COALESCE(sum(v.goods) FILTER (WHERE o.status IN ('confirmed', 'done') AND o.relation = 'new'), 0)::float8 AS value_new, (SELECT count(*)::int FROM market.shop_ship WHERE status = 'booked') AS ships, (SELECT count(*)::int FROM market.shop_ship_order WHERE bill_id IS NOT NULL) AS bills FROM market.shop_order o CROSS JOIN LATERAL (SELECT sum(round(l.unit_price * l.qty, 2)) AS goods FROM market.shop_order_line l WHERE l.order_id = o.order_id) v`)).rows[0] } : {}) }; // eslint-disable-line global-require
 }
 async function setOpen(c, yes, actor) { await need(c); if (typeof yes !== 'boolean') bad('open'); await c.query('UPDATE market.setting SET my_shop_open = $1, updated_by = $2, updated_at = now() WHERE id = 1', [yes, actor]); await M.log(c, { subject: 'setting', id: '1', action: 'my_shop_open', detail: { open: yes }, actor }); }
 /** ลบคำขอที่ไม่มีการเปลี่ยนแปลงครบ 12 เดือน พร้อมราคาและลิงก์ */
-async function purge(c) { if (!(await ready(c))) return 0; return (await c.query(`DELETE FROM market.shop_ask WHERE updated_at < now() - interval '12 months'`)).rowCount; }
+async function purge(c) { if (!(await ready(c))) return 0; return (await c.query(`DELETE FROM market.shop_ask a WHERE a.updated_at < now() - interval '12 months'${await SO.ready(c) ? ' AND NOT EXISTS (SELECT 1 FROM market.shop_ask_to t JOIN market.shop_order o USING (to_id) WHERE t.ask_id = a.ask_id)' : ''}`)).rowCount; }
 let started = false;
 function start() { if (started || process.env.NODE_ENV === 'test') return; started = true; const { withServiceRole } = require('../db/pool'); require('./jobs').schedule('my-shop-purge', 24 * 3600e3, () => withServiceRole((c) => purge(c))); } // eslint-disable-line global-require
 module.exports = { status, shops, addShop, editShop, archive, asks, saveAsk, view, seen, share, revoke, close, guest, reply, overview, setOpen, purge, start };
