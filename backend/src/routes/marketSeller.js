@@ -201,7 +201,7 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: await M.groupList(c, me), store_open: await require('../lib/store').isOpen(c), store_todo: await require('../lib/store').waiting(c, me), import_files: await require('../lib/storeImport').ready(c), drafts_open: await require('../lib/storeDraft').shown(c, me), skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: await M.groupList(c, me), store_open: await require('../lib/store').isOpen(c), store_todo: await require('../lib/store').waiting(c, me), import_files: await require('../lib/storeImport').ready(c), drafts_open: await require('../lib/storeDraft').shown(c, me), pick: await require('../lib/storePick').badge(c, me, x), skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
    
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
@@ -399,7 +399,7 @@ router.get('/lots', read(async (c, me, x, req) => {
      WHERE p.org_id = $1 AND ($2::uuid[] IS NULL OR l.branch_id = ANY($2::uuid[])) AND ($3 = '' OR l.branch_id::text = $3)
        AND (CASE $4 WHEN 'hold' THEN l.status = 'hold' WHEN 'expiring' THEN l.on_hand > 0 AND l.expires_on <= (now() AT TIME ZONE 'Asia/Bangkok')::date + 7 WHEN 'all' THEN true ELSE l.on_hand > 0 END)
      ORDER BY l.expires_on NULLS LAST, l.updated_at DESC LIMIT 300`, [me, x.branches, br, state])).rows;
-  return { lots: rows.map(lotOut) };
+  const at = await require('../lib/storePick').whereIs(c, rows.map((l) => l.lot_id)); return { lots: rows.map((l) => ({ ...lotOut(l), at: at.get(l.lot_id) || null })) }; // eslint-disable-line global-require
 }));
 async function lotOf(c, me, x, id, lock = true) {
   const l = M.isUuid(id) ? (await c.query(`SELECT l.*, p.name AS product_name, p.unit FROM market.lot l JOIN market.product p USING (product_id) WHERE l.lot_id = $1 AND p.org_id = $2 AND ($3::uuid[] IS NULL OR l.branch_id = ANY($3::uuid[])) ${lock ? 'FOR UPDATE OF l' : ''}`, [str(id), me, x.branches])).rows[0] : null;
