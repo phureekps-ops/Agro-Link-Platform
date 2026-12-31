@@ -44,6 +44,7 @@ async function pick(c, me, x, v, kg = {}) {
 }
 /** market = ตรวจงานเรียกรถรายคำสั่งซื้อแบบเดิมด้วย */
 async function free(c, s, { market = true } = {}) {
+  await require('./stallBundle').free(c, s); // eslint-disable-line global-require
   if (!(await ready(c))) return; const t = (await c.query(`SELECT j.job_no FROM market.truck_sale t JOIN procurement.transport_job j USING (job_id) WHERE t.sale_id = $1 AND t.status = 'waiting'`, [s.sale_id])).rows[0]; if (t) fail(409, 'on_truck', { sale_no: s.sale_no, job_no: t.job_no });
   if (market && (await c.query(`SELECT 1 FROM procurement.transport_job WHERE source_type = 'market' AND source_ref LIKE $1 || ':%' AND status IN ('open', 'assigned')`, [s.sale_id])).rowCount) fail(409, 'transport_job_exists', { sale_no: s.sale_no });
 }

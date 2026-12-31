@@ -529,6 +529,7 @@ app.use('/queue-owner', require('./routes/transportJoin').owner); // QR สม�
 app.use('/queue-owner/freight-asks', require('./routes/freightAsk').owner); // ขอราคาขนส่งจากแผนซื้อ (grant_market_sourcing_sp2.sql)
 app.use('/queue-owner/site-links', ceoBusiness.owner); // CEO จังหวัดขอใช้คิวกับจุดลงสินค้า (grant_ceo_dispatch_cb2.sql)
 app.use('/queue-owner', require('./routes/queueBill').owner); // ใบส่งของของลูกค้าที่คิวหามาเอง (grant_queue_bills_mh1.sql)
+app.use('/bundler', require('./routes/stallBundle').owner); app.use('/bundle-work', require('./routes/stallBundle').guest); // ผู้รวบรวมของหลายแผง (lib/stallBundle.js)
 app.use('/queue-track', require('./routes/queueBill').guest); // ลิงก์ผู้รับและคนขับ ไม่ต้องมีบัญชี
 app.use('/queue-owner', require('./routes/queueParcel')); // ฝากส่งรายกล่อง (grant_market_queue_ship_qs1.sql)
 app.use('/queue-owner', require('./routes/truckQueue').owner);

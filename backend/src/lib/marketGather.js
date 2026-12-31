@@ -81,6 +81,7 @@ async function resync(c, jobId) {
 
 /** ในหน้าคำสั่งซื้อ: ยอดของคำสั่งซื้อนี้ และปุ่มของร้าน · lines = S.view lines */
 async function ofSale(c, s, side, lines) {
+  const u = require('./stallBundle'); if (await u.ready(c) && (await c.query(`SELECT 1 FROM market.bundle_sale x JOIN market.bundle b USING (bundle_id) WHERE x.sale_id = $1 AND x.state <> 'left' AND b.status <> 'cancelled'`, [s.sale_id])).rowCount) return null; // มีผู้รวบรวมไปรับแล้ว ไม่คิดซ้ำ // eslint-disable-line global-require
   if (s.mode !== 'buyer_arranges' || require('./queueShip').isQueue(s) || !(await ready(c))) return null; const j = await jobOf(c, s.sale_id); const ended = j && ['delivered', 'completed'].includes(j.status); const left = lines.filter((l) => l.left > 0);
   if (j && (!ended || !left.length)) { const x = j.gather.sales.find((y) => y.sale_id === s.sale_id); return { percent: j.gather.percent, amount: x.amount, full: x.full, self: x.self, called: true, can_set: side === 'seller' && ['open', 'assigned'].includes(j.status) && !j.payment_received_at && !(x.self && x.locked) }; }
   const g = left.length && ['placed', 'priced', 'confirmed'].includes(s.status) ? await calc(c, left.map((l) => ({ line_id: l.line_id, qty: l.left }))) : null; if (!g) return null; const [x] = g.sales;

@@ -128,7 +128,7 @@ async function tellFlash(c, me, branch, f) {
 async function board(c) {
   if (!(await ready(c))) return { ready: false }; const rows = (await c.query(`SELECT g.branch_id, g.slug, g.status, g.visible, g.reason, g.requested_at, g.decided_by, g.decided_at, b.name, b.address, b.province_code, b.contact_name, b.contact_phone, b.lat::float8 AS lat, b.lng::float8 AS lng, b.status AS branch_status, ${PLACE} AS place, o.org_name AS seller, ${SELLS} AS sells, (SELECT count(*)::int FROM market.stall_follow f WHERE f.branch_id = g.branch_id) AS followers,
      (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = g.branch_id AND pb.selling AND p.status = 'active' AND market.available(p.product_id, pb.branch_id) > 0) AS on_sale FROM ${FROM} ORDER BY (g.status <> 'waiting'), g.requested_at DESC LIMIT 500`)).rows;
-  return { ready: true, setting: await setting(c), order: (await SO().ready(c)) ? await SO().setting(c) : null, rows: rows.map((r) => ({ ...r, province: TH_PROVINCE_NAME[r.province_code] })) };
+  return { ready: true, bundle: await require('./stallBundle').board(c), setting: await setting(c), order: (await SO().ready(c)) ? await SO().setting(c) : null, rows: rows.map((r) => ({ ...r, province: TH_PROVINCE_NAME[r.province_code] })) };
 }
 async function decide(c, id, b, actor) {
   const to = str(b.status); if (!['open', 'returned', 'blocked'].includes(to)) bad('status'); const g = isUuid(str(id)) && (await ready(c)) ? (await c.query('SELECT g.*, b.name FROM market.stall_page g JOIN market.branch b USING (branch_id) WHERE g.branch_id = $1 FOR UPDATE OF g', [id])).rows[0] : null; if (!g) fail(404, 'stall_not_found');

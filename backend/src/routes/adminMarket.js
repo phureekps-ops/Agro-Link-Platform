@@ -84,6 +84,8 @@ router.post('/stores/:id', save(async (c, req, b) => { await ST.decide(c, req.pa
 router.get('/stalls', wrap((req) => db(req, (c) => SS.board(c))));
 router.put('/stalls', save(async (c, req, b) => { await SS.saveSetting(c, b); return SS.board(c); }));
 router.put('/stalls/orders', save(async (c, req, b) => { await require('../lib/stallOrder').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
+router.put('/stalls/bundle', save(async (c, req, b) => { await require('../lib/stallBundle').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
+router.post('/stalls/bundlers/:id', save(async (c, req, b) => { await require('../lib/stallBundle').decide(c, req.params.id, b, by(req)); return SS.board(c); })); // eslint-disable-line global-require
 router.post('/stalls/:id', save(async (c, req, b) => { await SS.decide(c, req.params.id, b, by(req)); return SS.board(c); }));
 router.put('/switches', save(async (c, req, b) => {
   const k = await catOf(c, b.category_code, 'FOR UPDATE'); const province = str(b.province_code) || null; const branch = str(b.branch_id) || null; if (province && !TH_PROVINCE_NAME[province]) bad('province_code'); if (province && branch) bad('branch_id');
