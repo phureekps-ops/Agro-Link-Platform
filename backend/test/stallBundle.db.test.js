@@ -30,7 +30,7 @@ test('แผงค้าอัจฉริยะ รอบ 3', { skip: SKIP }, a
   const mkOrg = async (type, name) => { const id = crypto.randomUUID(); await q(`INSERT INTO identity.organization (org_id, org_type, org_name, tax_id, kyb_status, region_code) VALUES ($1, $2, $3, $4, 'Verified', 'TH-74')`, [id, type, `${name} ${tag}`, String(crypto.randomInt(1e12, 9e12))]); await q(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, $2, 'Verified') ON CONFLICT DO NOTHING`, [id, type]); await q(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'org.admin') ON CONFLICT DO NOTHING`, [id]); return id; };
   await q(`DELETE FROM market.switch WHERE category_code LIKE 'fresh_%'`); await call(ADMIN, 'PUT', '/admin/market/switches', { category_code: 'fresh_seafood', enabled: true });
   if (has) await q('UPDATE market.bundler SET paused = true'); // ผู้รวบรวมที่ค้างจากการรันครั้งก่อน
-  const BUY = await mkOrg('Buyer', 'ร้านอาหารหนึ่ง'); const B = org(BUY); const OTHER = org(await mkOrg('Buyer', 'ร้านอื่น')); const GO = await mkOrg('Logistics', 'เอกรวมของมหาชัย'); const G = org(GO); const G2 = org(await mkOrg('Logistics', 'ผู้รวบรวมอีกราย'));
+  const BUY = await mkOrg('Buyer', 'ร้านอาหารหนึ่ง'); const B = org(BUY); const OTHER = org(await mkOrg('Buyer', 'ร้านอื่น')); const GO = await mkOrg('Logistics', 'เอกรวมของมหาชัย'); const G = org(GO); const GO2 = await mkOrg('Logistics', 'ผู้รวบรวมอีกราย'); const G2 = org(GO2);
   const D = (n) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10); const M = (tok, m, u, b, e) => call(tok, m, `/market${u}`, b, e || 200); const shops = [];
   // สามแผงในตลาดเดียวกัน และแผงที่สี่อยู่คนละตลาด
   for (const [i, name, lat, temp, price, when] of [[1, 'กุ้งขาว', 13.54, [0, 4], 190, 'before'], [2, 'ลูกชิ้นแช่แข็ง', 13.541, [-25, -18], 90, 'after'], [3, 'หมึกกล้วย', 13.5405, [0, 4], 220, 'after'], [4, 'ปลาทู', 13.9, [0, 4], 120, 'after']]) {
@@ -65,10 +65,10 @@ test('แผงค้าอัจฉริยะ รอบ 3', { skip: SKIP }, a
   });
 
   await t.test('T09 เทียบเฉพาะรายที่รู้ยอดรวม ไม่เกิน 3 ราย ที่เหลือบอกเหตุผล', async () => {
-    await call(G2, 'PUT', '/bundler', prof({ name: 'อีกราย', base_fee: 0, stall_fee: 0, areas: [area({ price_by: 'order', price: 100, max_kg: 15 })] })); await call(ADMIN, 'POST', `/admin/market/stalls/bundlers/${(await q(`SELECT org_id FROM market.bundler WHERE name = 'อีกราย'`))[0].org_id}`, { status: 'open' });
+    await call(G2, 'PUT', '/bundler', prof({ name: 'อีกราย', base_fee: 0, stall_fee: 0, areas: [area({ price_by: 'order', price: 100, max_kg: 15 })] })); await call(ADMIN, 'POST', `/admin/market/stalls/bundlers/${GO2}`, { status: 'open' });
     const o = await M(B, 'POST', '/bundle-options', { province: 'ขอนแก่น', lines: L([s1, s2, s3]) }); assert.equal(o.best.length, 1); assert.equal(o.best[0].name, 'เอกรวมของ'); assert.equal(o.best[0].stalls, 3); assert.equal(o.best[0].fee, 110); assert.equal(o.best[0].freight, 150); assert.equal(o.best[0].total, 260); assert.equal(o.rest[0].why, 'heavy');
     assert.equal((await M(B, 'POST', '/bundle-options', { province: 'ขอนแก่น', lines: L([s1, s2], 5) })).best[0].name, 'อีกราย', 'รวมถูกกว่าอยู่ก่อน'); assert.equal((await M(B, 'POST', '/bundle-options', { province: 'ขอนแก่น', lines: L([s1, s2, s4]) })).best[0].stalls, 2, 'แผงนอกรัศมีไม่รวม');
-    assert.deepEqual((await M(B, 'POST', '/bundle-options', { province: 'เชียงใหม่', lines: L([s1, s2]) })).best, []); assert.deepEqual((await M(B, 'POST', '/bundle-options', { province: 'ขอนแก่น', lines: L([s1]) })).best, []); await q(`UPDATE market.bundler SET paused = true WHERE name = 'อีกราย'`);
+    assert.deepEqual((await M(B, 'POST', '/bundle-options', { province: 'เชียงใหม่', lines: L([s1, s2]) })).best, []); assert.deepEqual((await M(B, 'POST', '/bundle-options', { province: 'ขอนแก่น', lines: L([s1]) })).best, []); await q('UPDATE market.bundler SET paused = true WHERE org_id = $1', [GO2]);
   });
 
   let one;
