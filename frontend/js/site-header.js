@@ -212,6 +212,19 @@
       header.appendChild(pvStyle);
     }
     var nav = document.getElementById("shNav");
+    var menu = nav && nav.querySelector('.sh-list');
+    if (menu && !menu.querySelector('a[href="/training-room.html"]')) {
+      var room = document.createElement('li');
+      var roomLink = document.createElement('a');
+      roomLink.className = 'sh-link';
+      roomLink.href = '/training-room.html';
+      roomLink.textContent = 'ห้องอบรม';
+      room.appendChild(roomLink);
+      menu.appendChild(room);
+      var fit = document.createElement('style');
+      fit.textContent = '@media(min-width:1180px) and (max-width:1500px){#shHeader .sh-list{gap:0}#shHeader .sh-list .sh-link{padding-inline:5px;font-size:14px}#shHeader .sh-row{gap:10px}}';
+      header.appendChild(fit);
+    }
     var toggle = document.getElementById("shToggle");
     var mobileMq = window.matchMedia("(max-width: 1179px)");
     var megaItems = Array.prototype.slice.call(header.querySelectorAll(".sh-has-mega"));

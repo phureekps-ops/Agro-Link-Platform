@@ -26,6 +26,7 @@
   <div class="login-card" style="max-width:520px;">
     <div class="login-brand"><span class="leaf">🎓</span><h1 id="title">อบรมสมาชิก AgroLink</h1></div>
     <div id="errorBox" class="error-box" role="alert"></div>
+    <p><a href="/training-room.html">ดูตารางห้องอบรม</a></p>
     <div id="view" aria-live="polite"><div class="loading-line">กำลังโหลด…</div></div>
   </div>
 <script src="/js/agrolink-auth.js" data-mode="manage"></script>
@@ -67,8 +68,8 @@
     }
     if (!acc) { view.innerHTML = html + '<p class="tip">เลือกบัญชีที่ใช้</p>' + list.map(function (a, i) { return '<button type="button" class="acc-pick" data-pick="' + i + '"><b>' + esc(a.name || KIND[a.type]) + "</b><small>" + KIND[a.type] + "</small></button>"; }).join(""); return; }
     if (token) { view.innerHTML = html + (info.open ? '<p class="tip">' + ACK + '</p><button type="button" class="btn btn-primary full" id="in">เช็กชื่อเข้าอบรม' + (acc.name ? " (" + esc(acc.name) + ")" : "") + "</button>" : '<p class="tip">' + ERR.checkin_closed + "</p>") + other(); return; }
-    if (mine && mine.attended_at) { view.innerHTML = html + '<div class="ok-line">ท่านเข้าอบรมรอบนี้แล้ว</div>' + other(); return; }
-    if (mine) { view.innerHTML = html + '<div class="ok-line">ลงทะเบียนแล้ว วันอบรมสแกน QR ที่หน้างานเพื่อเช็กชื่อ</div>' + (mine.online_url ? '<a class="btn btn-primary full" href="' + esc(mine.online_url) + '" target="_blank" rel="noopener">เปิดห้องอบรมออนไลน์</a>' : "") + '<button type="button" class="btn btn-ghost full" id="leave">ยกเลิกการลงทะเบียน</button>' + other(); return; }
+    if (mine && mine.attended_at && info.mode !== 'online') { view.innerHTML = html + '<div class="ok-line">ท่านเข้าอบรมรอบนี้แล้ว</div>' + other(); return; }
+    if (mine) { view.innerHTML = html + (info.mode === 'online' ? '<div class="ok-line">ลงทะเบียนแล้ว</div>' : '<div class="ok-line">ลงทะเบียนแล้ว วันอบรมสแกน QR ที่หน้างานเพื่อเช็กชื่อ</div>') + (mine.online_url ? '<a class="btn btn-primary full" href="' + esc(mine.online_url) + '" target="_blank" rel="noopener">' + (mine.meet_opens_at ? 'เข้าห้อง Google Meet' : 'เปิดห้องอบรมออนไลน์') + '</a>' : mine.meet_opens_at ? '<p>เข้าห้อง Google Meet ได้ตั้งแต่ ' + esc(new Date(mine.meet_opens_at).toLocaleString('th-TH', {timeZone:'Asia/Bangkok'})) + ' น. เวลาไทย</p><a class="btn btn-ghost full" href="">ตรวจสอบอีกครั้ง</a>' : "") + (mine.attended_at ? '' : '<button type="button" class="btn btn-ghost full" id="leave">ยกเลิกการลงทะเบียน</button>') + other(); return; }
     view.innerHTML = html + (info.seats_left === 0 ? '<p class="tip">ที่นั่งเต็มแล้ว</p>' : '<p class="tip">' + ACK + '</p><button type="button" class="btn btn-primary full" id="join">ลงทะเบียน' + (acc.name ? " (" + esc(acc.name) + ")" : "") + "</button>") + other();
   }
   var other = function () { return (list.length > 1 ? '<button type="button" class="btn btn-ghost full" id="swap">ใช้บัญชีอื่น</button>' : "") + '<a class="btn btn-ghost full" href="/member.html">บัญชีสมาชิกของฉัน</a>'; };
