@@ -75,6 +75,7 @@ member.get('/referral/:code', route((req) => withServiceRole(async (c) => {
 })));
 // ผู้เข้าชมจากลิงก์แนะนำ (นับครั้งเดียวต่อเครื่องต่อวัน · ไม่บอกผลให้ผู้เรียก)
 member.post('/referral/:code/visit', async (req, res) => { try { await withServiceRole((c) => RF.visit(c, req.params.code, req)); } catch (e) { console.error('[referral] visit', e.message); } res.status(204).end(); });
+member.get('/trainings/calendar', route(() => withServiceRole(async (c) => { await T.ready(c); return T.publicSchedule(c); })));
 member.get('/trainings/public/:code', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.publicView(c, req.params.code); })));
 member.get('/trainings/checkin/:token', route((req) => withServiceRole(async (c) => { await T.ready(c); return T.checkinInfo(c, req.params.token); })));
 member.post('/register', route(async (req) => {

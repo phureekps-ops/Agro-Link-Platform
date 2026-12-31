@@ -145,6 +145,29 @@ async function byCode(c, code, lock = false) {
   if (lock) await c.query('SELECT 1 FROM membership.training WHERE code = $1 FOR UPDATE', [k]);
   return (await c.query(`SELECT ${COLS} FROM ${FROM} WHERE t.code = $1 AND ${LIVE}`, [k])).rows[0] || fail(404, 'training_not_found');
 }
+// The open calendar is limited to national HQ Meet sessions.
+// Never return check-in tokens, meeting URLs or participant records here.
+async function publicSchedule(c) {
+  const { rows } = await c.query(
+    `SELECT t.code, t.title, t.starts_at, t.ends_at, t.topics, t.capacity, n.registered
+       FROM ${FROM}
+      WHERE t.office = 'hq' AND t.region_code IS NULL AND t.mode = 'online'
+        AND lower(t.online_url) LIKE 'https://meet.google.com/%'
+        AND t.ends_at > now() AND t.cancelled_at IS NULL
+      ORDER BY t.starts_at, t.code LIMIT 200`);
+  return rows.map(t => {
+    const { code, title, starts_at, ends_at, topics, seats_left } = view(t);
+    return { code, title, starts_at, ends_at, topics, seats_left };
+  });
+}
+function meetingAccess(t) {
+  if (t.cancelled_at || Date.now() >= new Date(t.ends_at).getTime()) return { online_url: null };
+  if (t.office === 'hq' && !t.region_code && t.mode === 'online' && /^https:\/\/meet\.google\.com\//i.test(t.online_url || '')) {
+    const opens = new Date(t.starts_at).getTime() - 15 * 60000;
+    return { online_url: Date.now() >= opens ? t.online_url : null, meet_opens_at: new Date(opens).toISOString() };
+  }
+  return { online_url: t.online_url };
+}
 async function publicView(c, code) { const { registered, attended, training_id: _, ...v } = view(await byCode(c, code)); return v; }
 /** รอบที่สมัครได้ในจังหวัดของสมาชิก (และรอบทั่วประเทศ) + รอบที่เคยลงทะเบียน · เรียงรอบที่ตรงกับบริการที่สมาชิกสนใจก่อน */
 async function forMember(c, m) {
@@ -153,7 +176,7 @@ async function forMember(c, m) {
       WHERE (e.member_id IS NOT NULL AND (t.ends_at >= now() OR e.attended_at IS NOT NULL)) OR (t.cancelled_at IS NULL AND t.ends_at >= now() AND (t.region_code IS NULL OR t.region_code = $2) AND ${LIVE})
       ORDER BY t.starts_at, t.training_id LIMIT 100`, [m.member_id, m.region_code])).rows;
   const like = new Set(['BASIC', ...(await c.query('SELECT code FROM membership.member_interest WHERE member_id = $1 AND removed_at IS NULL', [m.member_id])).rows.map((x) => x.code)]);
-  const out = rows.map((t) => { const { registered, attended, training_id: _, ...v } = view(t); return { ...v, matched: t.topics.some((x) => like.has(x)), mine: t.my_registered ? { registered_at: t.my_registered, attended_at: t.my_attended, result: t.my_result, online_url: t.online_url } : null }; });
+  const out = rows.map((t) => { const { registered, attended, training_id: _, ...v } = view(t); return { ...v, matched: t.topics.some((x) => like.has(x)), mine: t.my_registered ? { registered_at: t.my_registered, attended_at: t.my_attended, result: t.my_result, ...meetingAccess(t) } : null }; });
   const need = (await c.query('SELECT need FROM membership.training_need WHERE member_id = $1', [m.member_id])).rows[0];
   return { need: need ? need.need : null, upcoming: out.filter((x) => ['upcoming', 'running'].includes(x.status) || (x.status === 'cancelled' && x.mine)).sort((a, b) => Boolean(b.mine) - Boolean(a.mine) || b.matched - a.matched || new Date(a.starts_at) - new Date(b.starts_at)), history: out.filter((x) => x.status === 'past' && x.mine) };
 }
@@ -184,4 +207,4 @@ async function setNeed(c, memberId, need, by) {
   else fail(400, 'invalid_input', { field: 'need' });
 }
 
-module.exports = { TOPICS, ready, list, create, update, cancel, detail, addByStaff, mark, publicView, forMember, joinSelf, leaveSelf, checkinInfo, checkin, setNeed };
+module.exports = { TOPICS, ready, list, create, update, cancel, detail, addByStaff, mark, publicSchedule, publicView, forMember, joinSelf, leaveSelf, checkinInfo, checkin, setNeed };
