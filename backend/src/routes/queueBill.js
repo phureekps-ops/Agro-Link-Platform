@@ -5,8 +5,8 @@
  *   POST /bills { queue_id, request_id, confirm?, … } · PUT /bills/:id · POST /bills/:id/confirm | cancel | money | deliver | fail | resolve | again | back | revoke · POST /bills/:id/link { via } → token (ครั้งเดียว)
  *   POST /bill-trips { queue_id, member_id | plate, driver_name?, driver_phone?, start_at, end_at, bill_ids } · POST /bill-trips/:id/add | remove | depart | cancel | driver-link
  * ผู้รับและคนขับ (ไม่ต้องมีบัญชี) · mount ที่ /queue-track — ส่ง token ใน body จึงไม่ติดใน log ของเซิร์ฟเวอร์
- *   POST /view { token } · POST /driver/view | act | location { token, … }
- * ส่วนกลาง · mount ที่ /admin/truck-queues/bills — GET / · PUT /:id { open, note? } เห็นเฉพาะตัวเลขรวม ไม่เห็นชื่อลูกค้า
+ *   POST /view { token } · /line { token } → ข้อความสำหรับส่งในแชท LINE OA · /queue { no } → ชื่อคิวสำหรับหน้าสมัคร · POST /driver/view | act | location { token, … }
+ * ส่วนกลาง · mount ที่ /admin/truck-queues/bills — GET / · PUT /:id { open, sms?, note? } เห็นเฉพาะตัวเลขรวม ไม่เห็นชื่อลูกค้า
  */
 const express = require('express');
 
@@ -16,6 +16,7 @@ const { wrap, txn, ownerDb, fail } = require('../lib/logisticsCommon');
 const FB = require('../lib/fleetBooking');
 const LS = require('../lib/logisticsStaff');
 const QB = require('../lib/queueBill');
+const NT = require('../lib/queueNotice');
 const { buildXlsx } = require('../lib/xlsx');
 
 const T = 'logistics.queue_bill';
@@ -30,6 +31,7 @@ const write = (fn) => wrap((req) => db(req, async (c, me) => {
 owner.get('/bills', gate, read((c, me, req) => QB.work(c, me, see(req))));
 owner.get('/bills/search', gate, read((c, me, req) => QB.search(c, me, req.query.q, see(req))));
 owner.get('/bills/contacts', gate, read((c, me, req) => QB.contacts(c, me, req.query.queue_id, String(req.query.side || ''), req.query.q)));
+owner.get('/bills/customers', gate, read((c, me, req) => QB.customers(c, me, req.query.queue_id)));
 owner.get('/bills/report', gate, read(async (c, me, req) => { ownerOnly(req); const { rows: _r, ...r } = await QB.report(c, me, req.query); return r; }));
 owner.get('/bills/report.xlsx', gate, async (req, res, next) => {
   try {
@@ -49,6 +51,8 @@ owner.post('/bill-trips/:id/:what', gate, write(async (c, me, req, b, a) => (awa
 
 const guest = express.Router(); const pub = (fn) => [(req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, wrap((req) => withServiceRole((c) => txn(c, () => fn(c, (req.body || {}).token, req.body || {}))))];
 guest.post('/view', ...pub((c, t) => QB.track(c, t)));
+guest.post('/line', ...pub((c, t) => QB.watch(c, t)));
+guest.post('/queue', ...pub((c, _t, b) => NT.publicQueue(c, b.no)));
 guest.post('/driver/view', ...pub((c, t) => QB.driverView(c, t)));
 guest.post('/driver/act', ...pub(async (c, t, b) => { await QB.driverAct(c, t, b); return QB.driverView(c, t); }));
 guest.post('/driver/location', ...pub((c, t, b) => QB.driverPoint(c, t, b)));

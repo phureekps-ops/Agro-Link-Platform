@@ -569,6 +569,7 @@ require('./lib/dairySurplus').start();
 require('./lib/dairyIot').start();
 require('./lib/coopLending').start();
 require('./lib/queueBill').start();
+require('./lib/queueNotice').run();
 // ประมูลรวมออเดอร์: ปิดตลาดตรงเวลา + ปิดช่วงอนุมัติที่หมดเวลา ทุก 1 นาที (src/lib/groupBuyJobs.js; skipped in NODE_ENV=test)
 require('./lib/groupBuyJobs').start();
 // หยงดิจิทัล: ปิดรับข้อเสนอโรงสีตามเวลา + หมดเวลายืนยันของโรงสี ทุก 1 นาที (src/lib/riceSourcing.js; skipped in NODE_ENV=test)

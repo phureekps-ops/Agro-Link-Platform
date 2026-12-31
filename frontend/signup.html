@@ -57,7 +57,7 @@
   var X = window.AgroLinkAuth; var esc = X.esc; var $ = function (id) { return document.getElementById(id); }; var view = $("view");
   var PROVS = typeof TH_PROVINCES !== "undefined" ? TH_PROVINCES : []; var DISTS = typeof TH_DISTRICTS !== "undefined" ? TH_DISTRICTS : [];
   var q = new URLSearchParams(window.location.search); var path = window.location.pathname.match(/^\/province\/([a-z-]+)\/register\/?$/);
-  var slug = path ? path[1] : (q.get("p") || "").toLowerCase(); var ref = (q.get("ref") || "").trim().toUpperCase();
+  var slug = path ? path[1] : (q.get("p") || "").toLowerCase(); var ref = (q.get("ref") || "").trim().toUpperCase(); var queueName = ""; // สมัครจาก QR ของคิวรถ (?queue=เลขคิว)
   try { if (ref) sessionStorage.setItem("agrolink_ref", ref); else ref = sessionStorage.getItem("agrolink_ref") || ""; } catch (e) { /* ไม่จำรหัสก็สมัครได้ */ }
   var assist = q.get("assist") === "1"; var agentToken = null;
   if (assist) { try { agentToken = JSON.parse(localStorage.getItem("agrolink_agent_session")).access_token; } catch (e) { agentToken = null; } }
@@ -148,7 +148,7 @@
       '<div class="su-two"><div class="field"><label for="prov">จังหวัดหลัก</label><select id="prov"><option value="">เลือกจังหวัด</option>' + PROVS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === region ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="dist">อำเภอ</label><select id="dist"></select></div></div>' +
       '<div class="field" id="mkF" hidden><label for="mk">ตลาดที่ค้าขายประจำ (ไม่บังคับ)</label><select id="mk"></select><div class="hint">ช่วยให้เลือก CEO จังหวัดที่ดูแลท่านได้ถูกต้อง</div></div>' +
-      '<div class="tip" id="office"></div>' +
+      '<div class="tip" id="office"></div>' + (queueName ? '<div class="tip">คิวรถประจำของคุณ: <b>' + esc(queueName) + '</b> เปลี่ยนได้ทุกครั้งที่สั่งของ</div>' : '') +
       '<div class="sec-h" id="bizH">ประเภทธุรกิจ <small style="font-weight:400;">เลือกได้หลายประเภท</small></div><div class="su-list" id="biz" role="group" aria-labelledby="bizH"></div>' +
       '<div class="field" id="noteF" hidden style="margin-top:8px;"><label for="note">บริการอื่น ๆ คืออะไร</label><input id="note" maxlength="120"></div>' +
       '<details class="su-more"><summary id="intH">บริการที่สนใจ (ไม่บังคับ)</summary><div class="su-list" id="ints" role="group" aria-labelledby="intH"></div></details>' +
@@ -194,7 +194,7 @@
     $("f").addEventListener("submit", async function (e) {
       e.preventDefault(); showErr(""); var c = {}; view.querySelectorAll("[data-consent]").forEach(function (x) { c[x.dataset.consent] = x.checked; });
       var body = { signup_token: otp.signup_token, link_token: via ? via.link_token : undefined, member_type: type(), name: $("name").value.trim(), contact_name: $("contact").value.trim(), email: $("email").value.trim(), region_code: $("prov").value, district_code: $("dist").value, market: $("mk").value,
-        businesses: chosen("data-biz"), business_note: $("note").value.trim(), interests: chosen("data-int"), referral_code: $("ref").value.trim(), page_province: slug ? opt.slugs[slug] : undefined, consents: c, assisted: assist || undefined };
+        businesses: chosen("data-biz"), business_note: $("note").value.trim(), interests: chosen("data-int"), referral_code: $("ref").value.trim(), page_province: slug ? opt.slugs[slug] : undefined, consents: c, assisted: assist || undefined, queue_ref: queueName ? q.get("queue") : undefined, queue_via: q.get("via") === "track" ? "track" : "qr" };
       $("go").disabled = true;
       home = body.member_type === "individual" && body.businesses.indexOf("M04") >= 0;
       try { done(await X.api("POST", "/membership/register", body, assist ? agentToken : undefined)); } catch (err) { $("go").disabled = false; if (((err && err.body) || {}).error === "signup_expired") stepPhone(); showErr(errText(err)); }
@@ -219,6 +219,7 @@
 
   // ---------------------------------------------------------------- เริ่ม
   (async function () {
+    if (q.get("queue")) { try { queueName = (await X.api("POST", "/queue-track/queue", { no: q.get("queue") })).name; } catch (e) { queueName = ""; } }
     try { opt = await X.api("GET", "/membership/signup-options"); } catch (e) { opt = { open: false, offices: {}, slugs: {} }; }
     region = (slug && opt.slugs[slug]) || ""; if (region) { $("title").textContent = title = "สมัครสมาชิกฟรี จังหวัด" + provName(region); document.title = "AgroLink — สมัครสมาชิกจังหวัด" + provName(region); }
     if (assist) { $("title").textContent = title = "ช่วยสมัครสมาชิก"; $("sub").textContent = "สำหรับเจ้าหน้าที่ CEO จังหวัด ทำต่อหน้าสมาชิกเท่านั้น"; step(2); }

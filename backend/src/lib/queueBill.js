@@ -9,8 +9,10 @@
 const crypto = require('crypto');
 const FB = require('./fleetBooking');
 const RD = require('./roadDistance');
+const SMS = require('./sms');
 const WP = require('./workProof');
 const M = require('./marketCore');
+const NT = require('./queueNotice');
 const { PROVINCES } = require('./logisticsCommon');
 
 const { fail, bad, str, isUuid, text, num } = M;
@@ -76,10 +78,10 @@ async function deliver(c, b, x, actor) {
   if (['delivered', 'closed'].includes(b.status) && b.delivered_at) return; // กดซ้ำเพราะสัญญาณหลุด
   from(b, ['out']); const n = num(x.boxes ?? b.boxes, 'boxes', { min: 0, max: b.boxes, dp: 0 }); if (!n) bad('boxes'); const who = text(x.received_by, 'received_by', 2, 120); const why = text(x.problem, 'problem', 0, 300) || null; if (why && why.length < 3) bad('problem'); if (n < b.boxes && !why) bad('problem'); const files = WP.readFiles(x.files);
   await put(c, b, `status = 'delivered', boxes_delivered = $2, delivered_to = $3, delivered_at = now(), problem = $4`, [n, who, why]); if (files.length) await WP.saveFiles(c, 'queue_bill', b.bill_id, files, actor);
-  await say(c, b.bill_id, 'delivered', actor, `${n} จาก ${b.boxes} กล่อง ผู้รับ ${who}${why ? ` · ${why}` : ''}`); if (x.money === true && !b.freight_got_at && b.payer === 'receiver') await gotMoney(c, b, actor); await shorten(c, b.bill_id); await tripDone(c, b.trip_id); await closeIf(c, b, actor);
+  await say(c, b.bill_id, 'delivered', actor, `${n} จาก ${b.boxes} กล่อง ผู้รับ ${who}${why ? ` · ${why}` : ''}`); await NT.note(c, b, 'delivered'); if (x.money === true && !b.freight_got_at && b.payer === 'receiver') await gotMoney(c, b, actor); await shorten(c, b.bill_id); await tripDone(c, b.trip_id); await NT.next(c, b.trip_id); await closeIf(c, b, actor);
 }
 async function failed(c, b, x, actor) {
-  if (b.status === 'failed') return; from(b, ['out']); const why = text(x.reason, 'reason', 3, 300); const files = WP.readFiles(x.files); await put(c, b, `status = 'failed', problem = $2`, [why]); if (files.length) await WP.saveFiles(c, 'queue_bill', b.bill_id, files, actor); await say(c, b.bill_id, 'failed', actor, why); await tripDone(c, b.trip_id);
+  if (b.status === 'failed') return; from(b, ['out']); const why = text(x.reason, 'reason', 3, 300); const files = WP.readFiles(x.files); await put(c, b, `status = 'failed', problem = $2`, [why]); if (files.length) await WP.saveFiles(c, 'queue_bill', b.bill_id, files, actor); await say(c, b.bill_id, 'failed', actor, why); await NT.note(c, b, 'failed'); await tripDone(c, b.trip_id); await NT.next(c, b.trip_id);
 }
 const gotMoney = async (c, b, actor) => { await put(c, b, 'freight_got_at = now()'); await say(c, b.bill_id, 'money', actor, `${b.freight} บาท`); };
 async function act(c, me, id, what, x, actor) {
@@ -92,13 +94,13 @@ async function act(c, me, id, what, x, actor) {
     await put(c, b, 'resolution = $2, freight = COALESCE($3, freight)', [r, f]); await say(c, id, 'resolved', actor, `${r}${f !== null ? ` · ค่าส่ง ${f} บาท` : ''}`); await closeIf(c, b, actor); return; }
   if (what === 'again') { from(b, ['failed']); await put(c, b, `status = 'confirmed', trip_id = NULL, seq = NULL, problem = NULL`); await say(c, id, 'again', actor); return; }
   if (what === 'back') { from(b, ['failed']); const r = text(x.resolution, 'resolution', 3, 300); await put(c, b, `status = 'returned', resolution = $2`, [r]); await say(c, id, 'returned', actor, r); await shorten(c, id); return; }
-  if (what === 'revoke') { const r = await c.query('UPDATE logistics.queue_bill_link SET revoked_at = now() WHERE bill_id = $1 AND revoked_at IS NULL', [id]); if (r.rowCount) await say(c, id, 'link_revoked', actor, `${r.rowCount} ลิงก์`); return; }
+  if (what === 'revoke') { await NT.stopBill(c, id); const r = await c.query('UPDATE logistics.queue_bill_link SET revoked_at = now() WHERE bill_id = $1 AND revoked_at IS NULL', [id]); if (r.rowCount) await say(c, id, 'link_revoked', actor, `${r.rowCount} ลิงก์`); return; }
   fail(404, 'action_not_found');
 }
 /** ออกลิงก์ติดตามใหม่ · ค่าจริงคืนครั้งเดียว ฐานข้อมูลเก็บเฉพาะค่าแฮช */
 async function link(c, me, id, x, actor) {
   await need(c); const b = await billOf(c, me, id); if (['draft', 'cancelled', 'returned'].includes(b.status)) fail(409, 'wrong_status', { status: b.status }); const via = str(x.via); if (!['line', 'sms', 'copy'].includes(via)) bad('via');
-  if ((await c.query('SELECT count(*)::int AS n FROM logistics.queue_bill_link WHERE bill_id = $1 AND revoked_at IS NULL AND expires_at > now()', [id])).rows[0].n >= MAX_LINKS) fail(409, 'too_many_links', { max: MAX_LINKS });
+  if ((await c.query('SELECT count(*)::int AS n FROM logistics.queue_bill_link WHERE bill_id = $1 AND created_by <> \'system\' AND revoked_at IS NULL AND expires_at > now()', [id])).rows[0].n >= MAX_LINKS) fail(409, 'too_many_links', { max: MAX_LINKS });
   const token = newToken(); const end = Math.min(Date.now() + LINK_DAYS * DAY, b.delivered_at ? new Date(b.delivered_at).getTime() + AFTER_DAYS * DAY : Infinity); if (end <= Date.now()) fail(409, 'link_over');
   await c.query('INSERT INTO logistics.queue_bill_link (bill_id, token_hash, via, expires_at, created_by) VALUES ($1, $2, $3, $4, $5)', [id, hash(token), via, new Date(end), actor]); await say(c, id, 'link', actor, via); return { token, expires_at: new Date(end), bill_no: b.bill_no, receiver_phone: b.receiver_phone };
 }
@@ -132,7 +134,7 @@ async function newTrip(c, me, b, actor) {
 async function depart(c, t, loaded, actor) {
   if (t.status === 'out') return; if (t.status !== 'planned') fail(409, 'trip_left', { status: t.status }); const rows = (await c.query(`${BILL} WHERE b.trip_id = $1 AND b.status = 'assigned' ORDER BY b.bill_id FOR UPDATE OF b`, [t.trip_id])).rows; const go = Array.isArray(loaded) ? rows.filter((b) => loaded.includes(b.bill_id)) : rows; if (!go.length) fail(409, 'nothing_loaded');
   await c.query(`UPDATE logistics.queue_trip SET status = 'out', departed_at = now(), updated_at = now() WHERE trip_id = $1`, [t.trip_id]);
-  for (const b of rows) { if (go.includes(b)) { await put(c, b, `status = 'out'`); await say(c, b.bill_id, 'out', actor, `รถ ${t.plate}`); } else { await put(c, b, `status = 'confirmed', trip_id = NULL, seq = NULL`); await say(c, b.bill_id, 'left_behind', actor, `ไม่ได้ขึ้นรถ ${t.plate}`); } } // eslint-disable-line no-await-in-loop
+  for (const b of rows) { if (go.includes(b)) { await put(c, b, `status = 'out'`); await say(c, b.bill_id, 'out', actor, `รถ ${t.plate}`); await NT.note(c, b, 'out'); } else { await put(c, b, `status = 'confirmed', trip_id = NULL, seq = NULL`); await say(c, b.bill_id, 'left_behind', actor, `ไม่ได้ขึ้นรถ ${t.plate}`); } } // eslint-disable-line no-await-in-loop
 }
 async function tripAct(c, me, id, what, x, actor) {
   await need(c); const t = await tripOf(c, me, id);
@@ -145,24 +147,25 @@ async function tripAct(c, me, id, what, x, actor) {
 }
 
 // ------------------------------------------------------------------ หน้าคิว
-const LIST = `SELECT b.bill_id, b.bill_no, b.queue_id, b.status, b.sender_name, b.sender_phone, b.receiver_name, b.receiver_phone, b.receiver_address, b.province, b.lat, b.lng, b.goods, b.boxes, b.kg::float8 AS kg, b.temp, b.due_from, b.due_to, b.freight::float8 AS freight, b.payer, b.freight_got_at, b.note, b.trip_id, b.seq, b.boxes_delivered, b.delivered_to, b.delivered_at, b.problem, b.resolution, b.version, b.created_at, b.updated_at,
-    (SELECT count(*)::int FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id AND l.revoked_at IS NULL AND l.expires_at > now()) AS links, (SELECT max(l.opened_at) FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id) AS link_opened_at
+const list = (two) => `SELECT b.bill_id, b.bill_no, b.queue_id, b.status, b.sender_name, b.sender_phone, b.receiver_name, b.receiver_phone, b.receiver_address, b.province, b.lat, b.lng, b.goods, b.boxes, b.kg::float8 AS kg, b.temp, b.due_from, b.due_to, b.freight::float8 AS freight, b.payer, b.freight_got_at, b.note, b.trip_id, b.seq, b.boxes_delivered, b.delivered_to, b.delivered_at, b.problem, b.resolution, b.version, b.created_at, b.updated_at,
+    (SELECT count(*)::int FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id AND l.revoked_at IS NULL AND l.expires_at > now()) AS links, (SELECT max(l.opened_at) FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id) AS link_opened_at${two ? `,
+    EXISTS (SELECT 1 FROM logistics.queue_bill_watch w WHERE w.bill_id = b.bill_id AND w.stopped_at IS NULL) AS watched, (SELECT n.channel FROM logistics.queue_bill_notice n WHERE n.bill_id = b.bill_id AND n.trip_id = b.trip_id AND n.side = 'receiver' AND n.state = 'sent' ORDER BY n.done_at DESC LIMIT 1) AS told, EXISTS (SELECT 1 FROM logistics.queue_bill_notice n WHERE n.bill_id = b.bill_id AND n.trip_id = b.trip_id AND n.side = 'receiver' AND n.state = 'failed') AS tell_failed` : ''}
    FROM logistics.queue_bill b JOIN logistics.truck_queue q USING (queue_id) WHERE q.owner_org_id = $1`;
 const hide = (rows, money) => (money ? rows : rows.map((b) => ({ ...b, freight: null })));
 const where = (t) => (t.status === 'out' && t.last_located_at ? { lat: t.last_lat, lng: t.last_lng, at: t.last_located_at, stale: Date.now() - new Date(t.last_located_at).getTime() > STALE_MS } : null);
 async function work(c, me, { money = true } = {}) {
   if (!(await ready(c))) return { ready: false, queues: [] }; const all = (await c.query(`${QUEUES} ORDER BY q.name`, [me])).rows; const queues = all.filter((q) => q.open); if (!queues.length) return { ready: true, queues: [], closed: all.map((q) => q.name) }; const ids = queues.map((q) => q.queue_id);
-  const bills = hide((await c.query(`${LIST} AND b.queue_id = ANY($2::uuid[]) AND (b.status IN ('draft', 'confirmed', 'assigned', 'out', 'delivered', 'failed') OR (b.status = 'closed' AND b.updated_at > now() - interval '1 day')) ORDER BY b.province, b.created_at LIMIT 1000`, [me, ids])).rows, money);
+  const bills = hide((await c.query(`${list(await NT.ready(c))} AND b.queue_id = ANY($2::uuid[]) AND (b.status IN ('draft', 'confirmed', 'assigned', 'out', 'delivered', 'failed') OR (b.status = 'closed' AND b.updated_at > now() - interval '1 day')) ORDER BY b.province, b.created_at LIMIT 1000`, [me, ids])).rows, money);
   const trips = (await c.query(`SELECT t.trip_id, t.trip_no, t.queue_id, t.member_id, t.plate, t.driver_name, t.driver_phone, t.capacity_kg::float8 AS capacity_kg, t.plan_start_at, t.plan_end_at, t.status, t.departed_at, t.done_at, t.driver_hash IS NOT NULL AS has_driver_link, t.driver_opened_at, t.last_lat, t.last_lng, t.last_located_at, t.note FROM logistics.queue_trip t WHERE t.queue_id = ANY($1::uuid[]) AND (t.status IN ('planned', 'out') OR (t.status = 'done' AND t.done_at > now() - interval '1 day')) ORDER BY t.plan_start_at LIMIT 200`, [ids])).rows.map(({ last_lat: lat, last_lng: lng, ...t }) => ({ ...t, location: where({ ...t, last_lat: lat, last_lng: lng }) }));
   const trucks = (await c.query(`SELECT m.member_id, m.queue_id, m.state, m.busy_now, v.license_plate, v.plate_province, v.capacity_ton::float8 AS ton, v.is_refrigerated AS cold, d.full_name AS driver_name, COALESCE(d.phone, m.contact_phone) AS driver_phone FROM logistics.v_truck_queue_member m JOIN logistics.carrier_vehicle v USING (carrier_vehicle_id) LEFT JOIN logistics.carrier_driver d ON d.driver_id = m.driver_id WHERE m.queue_id = ANY($1::uuid[]) AND m.state IN ('active', 'unavailable') ORDER BY m.busy_now, v.license_plate LIMIT 1000`, [ids])).rows;
   return { ready: true, now: new Date(), queues, bills, trips, trucks, money };
 }
 async function one(c, me, id, { money = true } = {}) {
-  await need(c); const b = isUuid(id) ? hide((await c.query(`${LIST} AND b.bill_id = $2`, [me, id])).rows, money)[0] : null; if (!b) fail(404, 'bill_not_found'); const files = await WP.filesOf(c, 'queue_bill', [id]);
-  const events = (await c.query('SELECT kind, note, actor, created_at FROM logistics.queue_bill_event WHERE bill_id = $1 ORDER BY event_id', [id])).rows.map((e) => ({ ...e, note: money || !['confirmed', 'money', 'edited', 'resolved'].includes(e.kind) ? e.note : null, actor: undefined, by: e.actor === 'driver_link' ? 'คนขับ' : 'คิว' })); return { ...b, files: files(id), events };
+  await need(c); const b = isUuid(id) ? hide((await c.query(`${list(await NT.ready(c))} AND b.bill_id = $2`, [me, id])).rows, money)[0] : null; if (!b) fail(404, 'bill_not_found'); const files = await WP.filesOf(c, 'queue_bill', [id]);
+  const events = (await c.query('SELECT kind, note, actor, created_at FROM logistics.queue_bill_event WHERE bill_id = $1 ORDER BY event_id', [id])).rows.map((e) => ({ ...e, note: money || !['confirmed', 'money', 'edited', 'resolved'].includes(e.kind) ? e.note : null, actor: undefined, by: e.actor === 'driver_link' ? 'คนขับ' : e.actor === 'system' ? 'ระบบ' : 'คิว' })); return { ...b, files: files(id), events };
 }
 const like = (v) => `%${str(v).slice(0, 60).replace(/[\\%_]/g, '\\$&')}%`;
-async function search(c, me, q, { money = true } = {}) { await need(c); if (str(q).length < 3) bad('q'); return { bills: hide((await c.query(`${LIST} AND (b.bill_no ILIKE $2 OR b.receiver_phone LIKE $2 OR b.sender_phone LIKE $2 OR b.receiver_name ILIKE $2 OR b.sender_name ILIKE $2) ORDER BY b.created_at DESC LIMIT 50`, [me, like(q)])).rows, money) }; }
+async function search(c, me, q, { money = true } = {}) { await need(c); if (str(q).length < 3) bad('q'); return { bills: hide((await c.query(`${list(false)} AND (b.bill_no ILIKE $2 OR b.receiver_phone LIKE $2 OR b.sender_phone LIKE $2 OR b.receiver_name ILIKE $2 OR b.sender_name ILIKE $2) ORDER BY b.created_at DESC LIMIT 50`, [me, like(q)])).rows, money) }; }
 /** รายชื่อที่คิวเคยเขียนใบไว้ — เฉพาะคิวนี้ */
 async function contacts(c, me, queueId, side, q) {
   await need(c); const x = await queueOf(c, me, queueId); if (!['sender', 'receiver'].includes(side)) bad('side'); if (str(q).length < 3) return { contacts: [] }; const r = side === 'receiver';
@@ -173,21 +176,22 @@ async function contacts(c, me, queueId, side, q) {
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 async function report(c, me, x) {
   await need(c); const f = str(x.from); const z = str(x.to); if (!M.isDate(f)) bad('from'); if (!M.isDate(z) || z < f || new Date(z) - new Date(f) > 366 * DAY) bad('to'); const qid = str(x.queue_id) ? (await queueOf(c, me, x.queue_id)).queue_id : null;
-  const rows = (await c.query(`${LIST} AND b.status <> 'draft' AND ($4::uuid IS NULL OR b.queue_id = $4) AND (b.created_at AT TIME ZONE 'Asia/Bangkok')::date BETWEEN $2::date AND $3::date ORDER BY b.created_at LIMIT 20000`, [me, f, z, qid])).rows;
+  const rows = (await c.query(`${list(false)} AND b.status <> 'draft' AND ($4::uuid IS NULL OR b.queue_id = $4) AND (b.created_at AT TIME ZONE 'Asia/Bangkok')::date BETWEEN $2::date AND $3::date ORDER BY b.created_at LIMIT 20000`, [me, f, z, qid])).rows;
   const live = rows.filter((b) => b.status !== 'cancelled'); const done = live.filter((b) => b.delivered_at); const full = done.filter((b) => b.boxes_delivered === b.boxes); const timed = done.filter((b) => b.due_to); const sum = (l) => cents(l.reduce((n, b) => n + (b.freight || 0), 0)); const by = new Map(); live.forEach((b) => { const p = by.get(b.province) || { province: b.province, bills: 0, boxes: 0, kg: 0, freight: 0 }; p.bills += 1; p.boxes += b.boxes; p.kg = cents(p.kg + b.kg); p.freight = cents(p.freight + (b.freight || 0)); by.set(b.province, p); });
   const linked = rows.length ? (await c.query('SELECT count(DISTINCT bill_id)::int AS sent, count(DISTINCT bill_id) FILTER (WHERE opened_at IS NOT NULL)::int AS opened FROM logistics.queue_bill_link WHERE bill_id = ANY($1::uuid[])', [live.map((b) => b.bill_id)])).rows[0] : { sent: 0, opened: 0 };
-  return { from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
+  const tell = await NT.ready(c) && rows.length ? (await c.query(`SELECT count(DISTINCT bill_id) FILTER (WHERE state = 'sent')::int AS sent, count(DISTINCT bill_id) FILTER (WHERE state = 'failed')::int AS failed, count(*) FILTER (WHERE state = 'sent' AND channel = 'sms')::int AS sms FROM logistics.queue_bill_notice WHERE side = 'receiver' AND bill_id = ANY($1::uuid[])`, [live.map((b) => b.bill_id)])).rows[0] : null;
+  return { notices: tell, from: f, to: z, bills: live.length, cancelled: rows.length - live.length, delivered: done.length, full: full.length, short: done.length - full.length, failed: live.filter((b) => ['failed', 'returned'].includes(b.status)).length, on_time: { n: timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, of: timed.length, percent: pct(timed.filter((b) => new Date(b.delivered_at) <= new Date(b.due_to)).length, timed.length) }, links: linked, freight: sum(live), freight_got: sum(live.filter((b) => b.freight_got_at)), provinces: [...by.values()].sort((a, b) => b.bills - a.bills), rows };
 }
 
 // ------------------------------------------------------------------ ผู้รับ: ลิงก์ติดตาม ไม่ต้องสมัคร
 const clean = (t, error = 'link_not_found') => { if (!TOKEN_RE.test(str(t))) fail(404, error); return hash(str(t)); };
 async function track(c, token) {
-  await need(c); const h = clean(token); const l = (await c.query(`SELECT l.link_id, b.*, b.kg::float8 AS kg, b.freight::float8 AS freight, q.name AS queue_name, q.contact_phone AS queue_phone, q.hub_name, t.status AS trip_status, t.plate, t.driver_phone, t.departed_at, t.last_lat, t.last_lng, t.last_located_at FROM logistics.queue_bill_link l JOIN logistics.queue_bill b USING (bill_id) JOIN logistics.truck_queue q ON q.queue_id = b.queue_id LEFT JOIN logistics.queue_trip t ON t.trip_id = b.trip_id WHERE l.token_hash = $1 AND l.revoked_at IS NULL AND l.expires_at > now()`, [h])).rows[0]; if (!l) fail(404, 'link_not_found');
+  await need(c); const h = clean(token); const l = (await c.query(`SELECT l.link_id, b.*, b.kg::float8 AS kg, b.freight::float8 AS freight, q.queue_no, q.name AS queue_name, q.contact_phone AS queue_phone, q.hub_name, t.status AS trip_status, t.plate, t.driver_phone, t.departed_at, t.last_lat, t.last_lng, t.last_located_at FROM logistics.queue_bill_link l JOIN logistics.queue_bill b USING (bill_id) JOIN logistics.truck_queue q ON q.queue_id = b.queue_id LEFT JOIN logistics.queue_trip t ON t.trip_id = b.trip_id WHERE l.token_hash = $1 AND l.revoked_at IS NULL AND l.expires_at > now()`, [h])).rows[0]; if (!l) fail(404, 'link_not_found');
   await c.query('UPDATE logistics.queue_bill_link SET opens = opens + 1, opened_at = COALESCE(opened_at, now()) WHERE link_id = $1', [l.link_id]); const out = l.status === 'out' && l.trip_status === 'out'; const seen = out && l.last_located_at ? { at: l.last_located_at, stale: Date.now() - new Date(l.last_located_at).getTime() > STALE_MS } : null; const live = seen && !seen.stale; let eta = null;
   if (live && l.lat !== null) { const e = RD.estimate({ lat: l.last_lat, lng: l.last_lng }, { lat: l.lat, lng: l.lng }); if (e && e.distance_km >= 0) eta = new Date(Date.now() + Math.max(5, (e.distance_km / 50) * 60) * 60e3); }
   const before = out ? (await c.query(`SELECT count(*)::int AS n FROM logistics.queue_bill WHERE trip_id = $1 AND status = 'out' AND seq < $2`, [l.trip_id, l.seq])).rows[0].n : null; const files = l.delivered_at ? await WP.filesOf(c, 'queue_bill', [l.bill_id]) : () => [];
   const state = { confirmed: 'waiting', assigned: 'waiting', out: 'out', delivered: 'delivered', closed: 'delivered', failed: 'failed', returned: 'returned', cancelled: 'cancelled' }[l.status];
-  return { bill_no: l.bill_no, state, queue: { name: l.queue_name, phone: l.queue_phone, hub: l.hub_name }, sender: l.sender_name, receiver: l.receiver_name, province: l.province, goods: l.goods, boxes: l.boxes, temp: l.temp, due_from: l.due_from, due_to: l.due_to,
+  return { bill_no: l.bill_no, state, queue: { no: await NT.ready(c) ? l.queue_no : null, name: l.queue_name, phone: l.queue_phone, hub: l.hub_name }, can_line: ['waiting', 'out', 'failed'].includes(state) && await NT.canWatch(c), sender: l.sender_name, receiver: l.receiver_name, province: l.province, goods: l.goods, boxes: l.boxes, temp: l.temp, due_from: l.due_from, due_to: l.due_to,
     freight: l.payer === 'receiver' ? { payer: 'receiver', amount: l.freight, paid: Boolean(l.freight_got_at) } : { payer: 'sender' }, plate: out ? l.plate : null, driver_phone: out ? l.driver_phone : null, departed_at: ['out', 'delivered', 'closed', 'failed'].includes(l.status) ? l.departed_at : null, stops_before: before,
     location: live ? { lat: l.last_lat, lng: l.last_lng, at: l.last_located_at } : null, last_seen_at: seen ? seen.at : null, eta_at: eta, delivered: l.delivered_at ? { at: l.delivered_at, to: l.delivered_to, boxes: l.boxes_delivered, files: files(l.bill_id) } : null, updated_at: l.updated_at };
 }
@@ -213,8 +217,8 @@ async function driverPoint(c, token, x) {
 
 // ------------------------------------------------------------------ ส่วนกลาง: เปิดทีละคิว เห็นเฉพาะตัวเลขรวม
 async function access(c) {
-  if (!(await ready(c))) return { ready: false, queues: [] };
-  return { ready: true, queues: (await c.query(`SELECT q.queue_id, q.queue_no, q.name, q.province, q.status, o.org_name AS owner, COALESCE(a.open, false) AS open, a.note, a.updated_at, z.bills, z.delivered, z.timed, z.on_time, z.linked, z.opened, z.delivered >= 5 AS active
+  if (!(await ready(c))) return { ready: false, queues: [] }; const two = await NT.ready(c);
+  return { ready: true, ...(two ? { can_sms: SMS.configured() } : {}), queues: (await c.query(`SELECT q.queue_id, q.queue_no, q.name, q.province, q.status, o.org_name AS owner, COALESCE(a.open, false) AS open${two ? ', COALESCE(a.sms, false) AS sms, (SELECT count(*)::int FROM logistics.queue_bill_notice n JOIN logistics.queue_bill y USING (bill_id) WHERE y.queue_id = q.queue_id AND n.channel = \'sms\' AND n.state = \'sent\' AND n.created_at > now() - interval \'30 days\') AS sms_sent' : ''}, a.note, a.updated_at, z.bills, z.delivered, z.timed, z.on_time, z.linked, z.opened, z.delivered >= 5 AS active
      FROM logistics.truck_queue q JOIN identity.organization o ON o.org_id = q.owner_org_id LEFT JOIN logistics.queue_bill_access a USING (queue_id)
      CROSS JOIN LATERAL (SELECT count(*)::int AS bills, count(*) FILTER (WHERE b.delivered_at IS NOT NULL)::int AS delivered, count(*) FILTER (WHERE b.delivered_at IS NOT NULL AND b.due_to IS NOT NULL)::int AS timed, count(*) FILTER (WHERE b.delivered_at <= b.due_to)::int AS on_time,
          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id))::int AS linked, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM logistics.queue_bill_link l WHERE l.bill_id = b.bill_id AND l.opened_at IS NOT NULL))::int AS opened
@@ -224,10 +228,14 @@ async function access(c) {
 async function setAccess(c, id, b, actor) {
   await need(c); if (typeof b.open !== 'boolean') bad('open'); const q = isUuid(id) ? (await c.query(`SELECT queue_id FROM logistics.truck_queue WHERE queue_id = $1 AND owner_org_id IS NOT NULL AND status IN ('active', 'paused')`, [id])).rows[0] : null; if (!q) fail(404, 'queue_not_found');
   await c.query('INSERT INTO logistics.queue_bill_access (queue_id, open, note, updated_by) VALUES ($1, $2, $3, $4) ON CONFLICT (queue_id) DO UPDATE SET open = EXCLUDED.open, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by, updated_at = now()', [id, b.open, text(b.note, 'note', 0, 200) || null, actor]);
+  if (typeof b.sms === 'boolean') { if (!(await NT.ready(c))) fail(503, 'queue_notice_not_ready'); if (b.sms && !SMS.configured()) fail(409, 'sms_not_configured'); await c.query('UPDATE logistics.queue_bill_access SET sms = $2 WHERE queue_id = $1', [id, b.sms]); }
   await c.query('INSERT INTO logistics.truck_queue_log (queue_id, action, detail, actor) VALUES ($1, $2, $3, $4)', [id, b.open ? 'bills_opened' : 'bills_closed', '{}', actor]); return access(c);
 }
 /** ลบตำแหน่งรถเมื่อจบเที่ยวครบ 30 วัน */
 async function purge(c) { if (!(await ready(c))) return 0; return (await c.query(`DELETE FROM logistics.queue_trip_position p USING logistics.queue_trip t WHERE t.trip_id = p.trip_id AND t.status IN ('done', 'cancelled') AND t.updated_at < now() - interval '30 days'`)).rowCount; }
 let started = false;
 function start() { if (started || process.env.NODE_ENV === 'test') return; started = true; const { withServiceRole } = require('../db/pool'); require('./jobs').schedule('queue-bill-purge', 6 * 3600e3, () => withServiceRole((c) => purge(c))); } // eslint-disable-line global-require
-module.exports = { ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverPoint, access, setAccess, purge, start };
+/** หน้าติดตามขอรับแจ้งเตือนทาง LINE: ต้องถือลิงก์ที่ยังใช้ได้ */
+async function watch(c, token) { await need(c); const l = (await c.query('SELECT bill_id FROM logistics.queue_bill_link WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()', [clean(token)])).rows[0]; if (!l) fail(404, 'link_not_found'); return NT.watchCode(c, l.bill_id); }
+const customers = async (c, me, id) => { await need(c); return NT.customers(c, await queueOf(c, me, id)); };
+module.exports = { watch, customers, ready, create, edit, act, link, newTrip, tripAct, work, one, search, contacts, report, track, driverView, driverAct, driverPoint, access, setAccess, purge, start };

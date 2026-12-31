@@ -24,6 +24,7 @@ const FI = require('../lib/foodInfo');
 const SH = require('../lib/marketShow');
 const DL = require('../lib/marketDeal');
 const QS = require('../lib/queueShip');
+const QN = require('../lib/queueNotice');
 const FL = require('../lib/marketFlash');
 
 /**
@@ -110,7 +111,9 @@ router.post('/offers/:id', write(async (c, me, req, b) => { await DL.byBuyer(c, 
 // ------------------------------------------------------------------ ใบเสนอราคาและคำสั่งซื้อ
 router.post('/quotes', write((c, me, req, b) => S.quote(c, me, b), 201));
 /** คิวรถที่ส่งถึงจังหวัดปลายทาง พร้อมค่าส่งของตะกร้านี้ */
-router.post('/queue-options', read((c, me, req) => QS.forBuyer(c, me, req.body || {})));
+router.post('/queue-options', read(async (c, me, req) => QN.mark(c, me, await QS.forBuyer(c, me, req.body || {}))));
+/** คิวประจำของฉัน { queue_id | null } (lib/queueNotice.js) */
+router.put('/preferred-queue', write((c, me, req, b) => QN.choose(c, me, b.queue_id ?? null)));
 router.get('/quotes/:id', read((c, me, req) => S.quoteView(c, me, req.params.id)));
 router.post('/orders', write((c, me, req, b) => S.place(c, me, b), 201));
 const TABS = { todo: S.TODO.buyer, open: `s.status IN ('placed', 'priced', 'confirmed')`, done: `s.status IN ('completed', 'rejected', 'cancelled', 'expired')` };
@@ -148,7 +151,7 @@ act('/trips/:t/truck', async (c, s, req, b) => { const t = await L.tripOf(c, s, 
 act('/deliveries/:d/weigh', async (c, s, req, b, a, me) => { const d = await S.tripOf(c, s, req.params.d); await L.weigh(c, s, d, 'buyer', (Array.isArray(b.weigh) ? b.weigh : []).map((x) => ({ ...x, point: 'destination' })), a); await S.attach(c, s, 'weigh', d.delivery_id, b.file_ids, [me]); });
 act('/shortage', (c, s, req, b, a) => L.shortage(c, s, b, a));
 for (const v of ['accept', 'decline']) act(`/extras/:e/${v}`, (c, s, req, b, a) => L.decide(c, s, 'buyer', req.params.e, v, b, a));
-router.get('/orders/:id/queue-options', read(async (c, me, req) => QS.forSale(c, await saleOf(c, me, req.params.id), 'buyer')));
+router.get('/orders/:id/queue-options', read(async (c, me, req) => QN.mark(c, me, await QS.forSale(c, await saleOf(c, me, req.params.id), 'buyer'))));
 router.get('/orders/:id/files/:file', async (req, res, next) => {
   try { const f = await db(req, async (c, me) => S.fileOf(c, await saleOf(c, me, req.params.id), req.params.file)); return S.sendFile(res, f, await objectStorage.readFile(f.storage_path)); } catch (e) { return e && e.body ? res.status(e.status).json(e.body) : next(e); }
 });

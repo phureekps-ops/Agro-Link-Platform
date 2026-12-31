@@ -3,6 +3,7 @@ const express = require('express');
 
 const { withServiceRole } = require('../db/pool');
 const notify = require('../lib/dairyNotify');
+const QN = require('../lib/queueNotice');
 
 /**
  * POST /line/webhook — LINE Messaging API webhook for the AgroLink Official
@@ -24,6 +25,7 @@ const notify = require('../lib/dairyNotify');
 const router = express.Router();
 
 const HELP = 'พิมพ์รหัส 6 หลักจากหน้า "โคนมของฉัน" ใน AgroLink เพื่อรับแจ้งเตือนค่านม ผลตรวจคุณภาพ และการโอนเงิน\n'
+  + 'ติดตามสินค้าจากคิวรถ กด "รับแจ้งเตือนทาง LINE" ในหน้าติดตามสินค้า\n'
   + 'พิมพ์ "ยกเลิก" เพื่อหยุดรับแจ้งเตือน';
 
 // Wrong-code throttle per LINE user (in memory; one Render instance).
@@ -89,14 +91,22 @@ async function handleEvent(c, ev) {
   if (!userId || !/^U[0-9a-f]{32}$/.test(userId)) return null;
   if (ev.type === 'follow') return `สวัสดีครับ 🐄\n${HELP}`;
   if (ev.type === 'unfollow') {
+    await QN.stop(c, userId);
     await c.query('UPDATE dairy.line_link SET active=false, updated_at=now() WHERE line_user_id=$1', [userId]);
     return null;
   }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return null;
   const text = String(ev.message.text || '').trim().replace(/\s+/g, '');
   if (/^\d{6}$/.test(text)) return linkWithCode(c, userId, text);
+  if (text.startsWith('ติดตาม')) { // แจ้งเตือนใบส่งของของคิวรถ (lib/queueNotice.js)
+    if (tooManyFails(userId)) return 'ใส่รหัสผิดหลายครั้ง โปรดรอ 10 นาที';
+    const w = await QN.start(c, userId, text);
+    if (w) { if (!w.ok) addFail(userId); return w.text; }
+  }
   if (['ยกเลิก', 'หยุด', 'stop'].includes(text.toLowerCase())) {
+    const bills = await QN.stop(c, userId);
     const r = await c.query('UPDATE dairy.line_link SET active=false, updated_at=now() WHERE line_user_id=$1 AND active', [userId]);
+    if (bills && !r.rowCount) return 'หยุดแจ้งเตือนใบส่งของแล้ว';
     return r.rowCount ? 'หยุดส่งแจ้งเตือนแล้ว เปิดใหม่ได้ที่หน้า "โคนมของฉัน"' : 'LINE นี้ยังไม่ได้ผูกกับบัญชี AgroLink';
   }
   return HELP;
