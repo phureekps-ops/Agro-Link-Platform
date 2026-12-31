@@ -5,6 +5,7 @@ const { requireAuth, requirePlatform } = require('../middleware/auth');
 const { wrap, txn } = require('../lib/logisticsCommon');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const M = require('../lib/marketCore');
+const SS = require('../lib/smartStall');
 
 /**
  * ทีมงาน: หมวดสินค้า แบบฟอร์ม และสวิตช์ของตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql) · mount ที่ /admin/market · หน้าที่ market
@@ -12,6 +13,7 @@ const M = require('../lib/marketCore');
  *   POST /categories · PUT /categories/:code                    ข้อมูลหมวด (รหัสเปลี่ยนไม่ได้)
  *   PUT  /categories/:code/draft { fields, units, track_lots, track_expiry, note } · DELETE …/draft · POST …/publish
  *   PUT  /switches { category_code, province_code? | branch_id?, enabled: true | false | null, note }   null = ลบการตั้งค่าชั้นนั้น
+ *   GET  /stalls · PUT /stalls { open, new_hours } · POST /stalls/:branch { status: open | returned | blocked, reason }   หน้าร้านจาก QR (lib/smartStall.js)
  *   GET  /branches?q=&province=  ค้นสาขาเพื่อเปิดปิดรายสาขา · GET /log
  */
 const router = express.Router();
@@ -74,6 +76,9 @@ router.post('/categories/:code/publish', save(async (c, req) => {
   await c.query(`UPDATE market.category_schema SET status = 'published', published_at = now() WHERE schema_id = $1`, [d.schema_id]);
   await M.log(c, { subject: 'category', id: k.category_code, action: 'published', detail: { revision: d.revision }, actor: by(req) }); return overview(c);
 }));
+router.get('/stalls', wrap((req) => db(req, (c) => SS.board(c))));
+router.put('/stalls', save(async (c, req, b) => { await SS.saveSetting(c, b); return SS.board(c); }));
+router.post('/stalls/:id', save(async (c, req, b) => { await SS.decide(c, req.params.id, b, by(req)); return SS.board(c); }));
 router.put('/switches', save(async (c, req, b) => {
   const k = await catOf(c, b.category_code, 'FOR UPDATE'); const province = str(b.province_code) || null; const branch = str(b.branch_id) || null; if (province && !TH_PROVINCE_NAME[province]) bad('province_code'); if (province && branch) bad('branch_id');
   if (branch && !(M.isUuid(branch) && (await c.query('SELECT 1 FROM market.branch WHERE branch_id = $1', [branch])).rowCount)) fail(404, 'branch_not_found');

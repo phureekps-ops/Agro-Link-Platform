@@ -86,6 +86,7 @@ async function erase(c, id, b, by) {
   const r = await pick(c, id); if (b.confirm !== true) fail(400, 'invalid_input', { field: 'confirm' });
   if ((await openWork(c, r.subjects)).length && b.checked !== true) fail(409, 'open_work');
   for (const s of r.subjects) await c.query('SELECT membership.erase_account($1, $2, $3)', [s.t, s.id, b.keep_name === true]); // eslint-disable-line no-await-in-loop
+  if ((await c.query(`SELECT to_regclass('market.stall_follow') IS NOT NULL AS ok`)).rows[0].ok) for (const s of r.subjects) await c.query('DELETE FROM market.stall_follow WHERE follower_type = $1 AND follower_id = $2', [s.t, s.id]); // eslint-disable-line no-await-in-loop
   await c.query(`UPDATE membership.delete_request SET status = 'done', closed_at = now(), closed_by = $2, reason = NULL, hold_note = NULL, subjects = (SELECT jsonb_agg(x - 'name') FROM jsonb_array_elements(subjects) x) WHERE request_id = $1`, [r.request_id, by]);
   return list(c);
 }

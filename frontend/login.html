@@ -347,6 +347,8 @@
         location.replace('/district-market.html?'+out);
         return;
       }
+      // กลับไปหน้าร้านจาก QR ของแผง
+      if(new URLSearchParams(location.search).get('next')==='stall'&&/^[A-Za-z0-9]{7}$/.test(new URLSearchParams(location.search).get('s')||'')){if(mine.subject_type==='member')localStorage.setItem('agrolink_member_session',JSON.stringify(session));location.replace('/stall.html?s='+new URLSearchParams(location.search).get('s'));return;}
       if(new URLSearchParams(location.search).get('next')==='consumer'){
         const target=ready.find(p=>p.storage_key==='agrolink_buyer_session')||ready.find(p=>p.storage_key==='agrolink_farmer_session')||ready.find(p=>p.key==='household');
         if(target){location.replace('/consumer.html?as='+target.storage_key.split('_')[1]);return;}

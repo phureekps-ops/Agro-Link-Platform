@@ -30,6 +30,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-fees": "ค่าธรรมเนียมตลาดหลายหมวด",
   "market-quality": "คุณภาพและเรียกคืนสินค้า",
   "market-tails": "เปิดท้ายตู้",
+  "market-stalls": "หน้าร้านและ QR ของแผง",
   "market-pilot": "นำร่องรายการซื้อ",
   family: "ครัวเรือนและดูแลคนที่บ้าน",
   "ceo-recruit": "คัดเลือก CEO จังหวัด",

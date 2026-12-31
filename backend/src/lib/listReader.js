@@ -34,12 +34,13 @@ async function ask(tx, { system, text, maxTokens }) {
   const o = await begin(tx, 'text');
   try { const r = await A.generate({ system, contents: [{ role: 'user', parts: [{ text }] }], maxTokens }); await close(tx, o, 'done', r.usage); return r.text; } catch (e) { const code = e instanceof A.AiError ? e.code : 'ai_failed'; await close(tx, o, 'failed', e.usage || { in: 0, out: 0 }, { error: code }); return fail(502, code); }
 }
-async function read(tx, b) {
-  const type = str(b.content_type).split(';')[0]; const kind = TYPES[type]; if (!kind) bad('content_type'); if (b.consent !== true) fail(400, 'consent_required'); const data = str(b.file_base64); if (!/^[A-Za-z0-9+/]+=*$/.test(data) || data.length < 60) bad('file'); if (data.length > 4.2e6) fail(413, 'file_too_large'); const buf = Buffer.from(data, 'base64'); if (HEAD[type] && !HEAD[type](buf)) bad('file');
+/** o.system, o.ask = งานถอดเสียงแบบอื่น เช่น พูดลงขาย (lib/smartStall) · o.audio = รับเฉพาะเสียง */
+async function read(tx, b, how = {}) {
+  const type = str(b.content_type).split(';')[0]; const kind = TYPES[type]; if (!kind || (how.audio && kind !== 'audio')) bad('content_type'); if (b.consent !== true) fail(400, 'consent_required'); const data = str(b.file_base64); if (!/^[A-Za-z0-9+/]+=*$/.test(data) || data.length < 60) bad('file'); if (data.length > 4.2e6) fail(413, 'file_too_large'); const buf = Buffer.from(data, 'base64'); if (HEAD[type] && !HEAD[type](buf)) bad('file');
   const o = await begin(tx, kind);
   const done = (st, u, extra) => close(tx, o, st, u, extra);
   try {
-    const r = await A.generate({ system: SYSTEM, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: type, data } }, { text: kind === 'image' ? 'ถอดรายการสินค้าในรูปนี้' : 'ถอดรายการสินค้าในเสียงนี้' }] }], maxTokens: 1500 }); const text = /ไม่พบรายการ/.test(r.text) ? '' : r.text.replace(/```\w*/g, '').replace(/(?<![\w-])(?:\+66|0)\d(?:[- ]?\d){7,8}(?![\w-])/g, '').slice(0, 5000).trim();
+    const r = await A.generate({ system: how.system || SYSTEM, contents: [{ role: 'user', parts: [{ inlineData: { mimeType: type, data } }, { text: how.ask || (kind === 'image' ? 'ถอดรายการสินค้าในรูปนี้' : 'ถอดรายการสินค้าในเสียงนี้') }] }], maxTokens: 1500 }); const text = /ไม่พบรายการ/.test(r.text) ? '' : r.text.replace(/```\w*/g, '').replace(/(?<![\w-])(?:\+66|0)\d(?:[- ]?\d){7,8}(?![\w-])/g, '').slice(0, 5000).trim();
     await done('done', r.usage, { lines: Math.min(text ? text.split('\n').filter((l) => l.trim()).length : 0, 999) }); return text;
   } catch (e) { const code = e instanceof A.AiError ? e.code : 'ai_failed'; if (!(e instanceof A.AiError)) console.error('[list-ai] read failed', e.message); await done('failed', e.usage || { in: 0, out: 0 }, { error: code }); return fail({ ai_timeout: 504, ai_refused: 422 }[code] || 502, code); }
 }

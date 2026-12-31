@@ -46,3 +46,9 @@
 }
 /* วันเชือด (แผงเนื้อสัตว์) */
 .ar-made { display: flex; flex-wrap: wrap; gap: 8px; } .ar-made .btn { width: auto; min-height: 46px; } .ar-made .btn[aria-pressed="true"] { background: var(--green-100); border: 2px solid var(--green-700); color: var(--green-900); } .ar-made input { flex: 1 1 150px; width: auto; min-width: 0; }
+/* พูดหรือพิมพ์ลงขาย */
+.ar-talk label { font-size: 16px; } .ar-tr { display: flex; gap: 10px; align-items: stretch; margin: 8px 0 10px; } .ar-tr textarea { flex: 1; min-width: 0; min-height: 60px; padding: 10px 12px; border: 1px solid var(--gray-300); border-radius: 10px; font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
+.ar-mic { flex: none; width: 60px; border: 0; border-radius: 12px; background: var(--green-700); color: #fff; font-size: 24px; cursor: pointer; } .ar-mic.on { background: var(--red-600); } .ar-talk [role=status] { align-self: center; font-size: 15px; } .ar-talk [role=status].bad { color: var(--red-600); }
+.ar-vq { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #fff6df; font-size: 15px; line-height: 1.55; } .ar-vq.bad { background: #fde8e6; } .ar-vq .mk-acts { margin-top: 8px; } .ar-vq .btn { min-height: 44px; background: #fff; } .ar-talk .hint { margin-top: 10px; }
+.ar-bulk { grid-column: 2 / 5; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; } .ar-bulk .ar-in { width: 150px; } .ar-bulk .btn { width: auto; min-height: 46px; }
+@media (max-width: 720px) { .ar-bulk { grid-column: 1 / -1; } .ar-bulk .ar-in { flex: 1; width: auto; } }
