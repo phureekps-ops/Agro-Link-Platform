@@ -1,5 +1,5 @@
 // วิธีใช้ในหน้าที่กำลังทำงาน: ปุ่ม [data-howto="กลุ่ม:หัวข้อ"] เปิดหน้าต่างซ้อน ข้อมูลที่กรอกค้างไว้ไม่หาย
-// แต่ละกลุ่มเห็นเฉพาะของตน: ผู้ซื้อ = market.html · ร้าน = quote-reply, shop-order, seller-invite.html (ไม่มีบัญชี) · CEO = agent/js/how-to-ceo.js (เพิ่มด้วย AgroLinkHowTo.add)
+// แต่ละกลุ่มเห็นเฉพาะของตน: ผู้ซื้อ = market.html · ร้าน = quote-reply, shop-order, seller-invite.html (ไม่มีบัญชี) · พอร์ทัลอื่นทั้งหมด = js/how-to-portals.js · CEO = agent/js/how-to-ceo.js
 // แก้ข้อความที่นี่ที่เดียว ใบพิมพ์สำหรับร้านอยู่ที่ how-to-shop.html · ใช้ ES5 เพราะหน้าร้านเปิดใน LINE รุ่นเก่าได้
 (function () {
   "use strict";
@@ -80,7 +80,8 @@
     + ".hw-w{position:relative;max-width:640px;margin:24px auto;background:#fff;border-radius:16px;overflow:clip}.hw-h{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 10px 10px 20px;background:#154a30;color:#fff}.hw-h h2{margin:0;color:#fff;font-size:19px;line-height:1.4}"
     + ".hw-x{flex:none;min-width:64px;min-height:44px;padding:8px 14px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}.hw-b{padding:6px 20px 22px}.hw details{border-bottom:1px solid #dfe7e1}.hw summary{padding:14px 0;font-size:17px;font-weight:700;color:#154a30;cursor:pointer}"
     + ".hw ol{margin:0;padding:0 0 4px 26px}.hw ul{margin:6px 0 14px;padding:12px 14px 12px 32px;border-radius:10px;background:#f1f6f1}.hw ol+ul{margin-top:10px}.hw li{margin:0 0 8px}.hw ul li:last-child{margin:0}.hw-pr{display:block;margin-top:18px;padding:12px;border:1px solid #2f7d32;border-radius:10px;color:#154a30;font-weight:700;text-align:center;text-decoration:none}"
-    + ".hw a:focus-visible,.hw button:focus-visible,.hw summary:focus-visible,.hw-o:focus-visible{outline:3px solid #9fd0a8;outline-offset:2px}.hw-o{display:inline-block;min-height:44px;padding:8px 14px;border:1px solid #2f7d32;border-radius:10px;background:#fff;color:#154a30;font:inherit;font-size:15px;font-weight:700;line-height:1.5;cursor:pointer}header .hw-o{border-color:rgba(255,255,255,.55);background:transparent;color:#fff}"
+    + ".hw a:focus-visible,.hw button:focus-visible,.hw summary:focus-visible,.hw-o:focus-visible{outline:3px solid #9fd0a8;outline-offset:2px}.hw-o{display:inline-block;min-height:44px;padding:8px 14px;border:1px solid #2f7d32;border-radius:10px;background:#fff;color:#154a30;font:inherit;font-size:15px;font-weight:700;line-height:1.5;cursor:pointer}header .hw-o:not(.hw-l){border-color:rgba(255,255,255,.55);background:transparent;color:#fff}"
+    + "@media(max-width:860px){.sl-main .app-header .who.hw-bar{flex-wrap:nowrap}.sl-main .app-header .who.hw-bar .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sl-main .who.hw-bar>button,.sl-main .who.hw-bar>a{flex:none}}"
     + "@media(max-width:680px){.hw{background:#fff}.hw-w{margin:0;min-height:100%;border-radius:0}}@media print{.hw-o{display:none}}";
   var el = null; var from = null;
   function li(l) { return l.map(function (x) { return "<li>" + x + "</li>"; }).join(""); }
