@@ -1,0 +1,28 @@
+/* ใบส่งของของคิว (logistics/js/queue-bills.js) — ใช้คู่กับ market-queue.css */
+#queueBills{font-size:15.5px;line-height:1.55}
+.qb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.qb-bar form{display:flex;gap:8px;margin-left:auto}
+.qb-bar input{min-height:44px;width:210px;padding:8px 12px;border:1px solid #b9c7be;border-radius:8px;font:inherit}
+.qb-bar .btn,#queueBills .acts .btn,.qb-in .btn{min-height:44px;width:auto}
+#queueBills .acts{display:flex;flex-wrap:wrap;gap:8px}
+#queueBills h4{margin:18px 0 6px;font-size:16px}
+#queueBills select{display:block;min-height:44px;margin-top:4px;padding:8px 10px;border:1px solid #b9c7be;border-radius:8px;background:#fff;font:inherit;max-width:100%}
+.qp-nums .hot{border-color:#e2bd62;background:#fff6df}
+.qb-todo{border:2px solid #e2bd62}
+.qb-no{padding:0;border:0;background:none;color:#17603a;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.qb-chip{display:inline-block;padding:2px 10px;border-radius:99px;background:#e8edf0;font-size:13.5px;font-weight:600;white-space:nowrap}
+.qb-chip.ok{background:#e1f1e3;color:#1d5a2a}.qb-chip.warn{background:#fff0cd;color:#6b4a00}.qb-chip.bad{background:#fde4e0;color:#8f1f12}.qb-chip.off{color:#55645b}
+.qb-late{color:#8f1f12;font-weight:700}
+.qb-why{margin:6px 0 0;color:#8f1f12;font-weight:600}.qb-note{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#fff6df}
+.qb-prov{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.qb-all{flex:none;min-height:32px;padding:2px 10px;border:1px solid #b9c7be;border-radius:8px;background:#fff;font:inherit;font-size:14px;cursor:pointer}
+.qb-plan{margin-top:14px;padding:14px;border:2px solid #2f7d32;border-radius:12px;background:#f4f8f5}.qb-plan .qp-form{padding:10px 0;background:none}.qb-plan .acts{margin-top:10px}
+.qb-share{grid-column:1/-1;display:grid;gap:8px;padding:12px;border-radius:10px;background:#eef6ff}.qb-share span{font-size:14px;color:#3f5061}.qb-share input{width:100%;min-height:40px;padding:6px 10px;border:1px solid #b9c7be;border-radius:8px;font:inherit;font-size:13px;background:#fff}
+.qb-trip{padding:14px 0;border-top:1px solid #dbe4de}.qb-trip-h small{display:block;font-size:14px;color:#4b5b52}.qb-trip>.acts{margin:10px 0}.qb-trip summary{min-height:36px;padding-top:6px;cursor:pointer;font-weight:700}
+.qb-tips{display:grid;gap:6px;margin:8px 0}.qb-tips button{padding:10px 12px;border:1px solid #9fc3ab;border-radius:8px;background:#f2f9f4;font:inherit;text-align:left;cursor:pointer}.qb-tips span{display:block;font-size:14px;color:#4b5b52}
+.qb-save{margin-top:18px}
+.qb-kv{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:8px 0;border-top:1px solid #edf1ee}.qb-kv>span{color:#55645b}
+.qb-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.qb-photos img{width:104px;height:104px;object-fit:cover;border-radius:8px;border:1px solid #dbe4de}
+.qb-ev{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:6px 0;border-top:1px solid #edf1ee;font-size:14.5px}.qb-ev>span,.qb-ev small{color:#55645b}
+@media(max-width:640px){.qb-bar form{margin-left:0;width:100%}.qb-bar form input{flex:1;width:auto;min-width:0}.qb-in label,.qb-plan .qp-form label,#queueBills .qp-form label{width:calc(50% - 5px)}#queueBills .qp-form label.wide{width:100%}#queueBills .qp-form input,#queueBills .qp-form select{width:100%}.qb-ev{grid-template-columns:104px 1fr}}
+@media(min-width:641px){#queueBills .qp-form .wide input,#queueBills .qp-form .wide select{width:380px}}

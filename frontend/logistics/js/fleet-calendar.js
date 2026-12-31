@@ -9,7 +9,7 @@
   const API = AgroLinkLogisticsAPI;
   const KIND = {
     transport_job: ["งานเรียกรถ", "#2e7d32"], procurement_trip: ["ระบบจัดซื้อ", "#1d4ed8"], group_buy_trip: ["ประมูลรวมออเดอร์", "#7c3aed"],
-    coop_shipment: ["เที่ยวรถสหกรณ์", "#b45309"], route_reservation: ["จองรอบเส้นทางประจำ", "#0e7490"], freight_hold: ["กันรถตามราคาที่เสนอ", "#0f766e"], fleet_block: ["ไม่ว่าง (ซ่อม/ลา)", "#6b7280"], other: ["งานของผู้ขนส่งรายอื่น", "#9ca3af"],
+    coop_shipment: ["เที่ยวรถสหกรณ์", "#b45309"], route_reservation: ["จองรอบเส้นทางประจำ", "#0e7490"], freight_hold: ["กันรถตามราคาที่เสนอ", "#0f766e"], queue_trip: ["เที่ยวของคิวรถ", "#15803d"], fleet_block: ["ไม่ว่าง (ซ่อม/ลา)", "#6b7280"], other: ["งานของผู้ขนส่งรายอื่น", "#9ca3af"],
   };
   const ST = { open: "หาผู้ขนส่ง", awarded: "รอจัดรถ", assigned: "จัดรถแล้ว", loading: "ขึ้นสินค้า", in_transit: "กำลังขนส่ง", delivered: "ส่งถึงแล้ว", completed: "จบงาน", cancelled: "ยกเลิก" };
   const REVIEW = { unverified: ["ยังไม่ส่งตรวจ", "status-pending"], pending: ["รอทีมงานตรวจ", "status-active"], verified: ["ผ่านการตรวจ", "status-approved"], rejected: ["ไม่ผ่าน", "status-declined"], suspended: ["ถูกระงับ", "status-declined"] };
@@ -35,7 +35,7 @@
   function bar(b) {
     const span = days * 864e5;
     const a = Math.max(0, (new Date(b.start_at).getTime() - t0()) / span); const z = Math.min(1, (new Date(b.end_at).getTime() - t0()) / span);
-    const [name, color] = KIND[b.own ? b.source_kind : "other"];
+    const [name, color] = KIND[b.own && KIND[b.source_kind] ? b.source_kind : "other"];
     const text = b.own ? (b.source_kind === "fleet_block" ? b.label : `${b.dest_province ? `→ ${b.dest_province} · ` : ""}${b.label}`) : "ไม่ว่าง";
     const tip = `${name}: ${text}\n${F.range(b.start_at, b.end_at)}${b.std_status ? `\n${ST[b.std_status] || b.std_status}` : ""}${b.overdue ? "\nเลยเวลาจบตามแผน" : ""}`;
     return `<button type="button" data-fc-bar="${esc(b.booking_id)}" title="${esc(tip)}" aria-label="${esc(tip)}" style="position:absolute; top:5px; height:28px; left:${(a * 100).toFixed(3)}%; width:max(6px, calc(${((z - a) * 100).toFixed(3)}% - 2px));
@@ -72,7 +72,7 @@
     if (!b) return "";
     if (!b.own) return `<div class="panel" style="margin-top:12px;"><strong>ไม่ว่าง ${esc(F.range(b.start_at, b.end_at))}</strong><div class="detail-line muted">รถหรือคนขับนี้ขึ้นทะเบียนไว้กับผู้ขนส่งรายอื่นด้วย และติดงานของรายนั้น — ระบบไม่แสดงรายละเอียดงาน</div></div>`;
     const block = b.source_kind === "fleet_block";
-    const can = !block && b.status === "active" && !["coop_shipment", "route_reservation", "freight_hold"].includes(b.source_kind);
+    const can = !block && b.status === "active" && !["coop_shipment", "route_reservation", "freight_hold", "queue_trip"].includes(b.source_kind);
     return `<div class="panel" style="margin-top:12px;">
       <div class="row"><strong>${esc(KIND[b.source_kind][0])} · ${esc(b.label)}</strong> ${b.std_status ? `<span class="badge status-active">${esc(ST[b.std_status] || b.std_status)}</span>` : ""}${b.overdue ? ' <span class="badge status-declined">เลยเวลาจบตามแผน</span>' : ""}</div>
       <div class="detail-line">🕒 ${esc(F.range(b.start_at, b.end_at))}${b.plate ? ` · 🚛 ${esc(b.plate)}` : ""}${b.driver_name ? ` · 🧑‍✈️ ${esc(b.driver_name)}` : ""}</div>

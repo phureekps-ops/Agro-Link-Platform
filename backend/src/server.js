@@ -309,6 +309,7 @@ app.use('/admin', require('./routes/adminCoopFees'));
 app.use('/admin', require('./routes/adminMarketApproval'));
 app.use('/admin', require('./routes/adminTransportPricing'));
 app.use('/admin', require('./routes/fleetCalendar').admin);
+app.use('/admin/truck-queues/bills', require('./routes/queueBill').admin); // เปิดใบส่งของทีละคิว (grant_queue_bills_mh1.sql)
 app.use('/admin/truck-queues/freight-asks', require('./routes/freightAsk').admin); // คิวที่ AgroLink ดูแลเอง
 app.use('/admin', require('./routes/truckQueue').admin);
 app.use('/admin', require('./routes/transportRoutes').admin);
@@ -516,6 +517,8 @@ app.use('/logistics/queues', require('./routes/truckQueue').carrier);
 app.use('/queue-owner', require('./routes/transportJoin').owner); // QR สมัครประจำคิว
 app.use('/queue-owner/freight-asks', require('./routes/freightAsk').owner); // ขอราคาขนส่งจากแผนซื้อ (grant_market_sourcing_sp2.sql)
 app.use('/queue-owner/site-links', ceoBusiness.owner); // CEO จังหวัดขอใช้คิวกับจุดลงสินค้า (grant_ceo_dispatch_cb2.sql)
+app.use('/queue-owner', require('./routes/queueBill').owner); // ใบส่งของของลูกค้าที่คิวหามาเอง (grant_queue_bills_mh1.sql)
+app.use('/queue-track', require('./routes/queueBill').guest); // ลิงก์ผู้รับและคนขับ ไม่ต้องมีบัญชี
 app.use('/queue-owner', require('./routes/queueParcel')); // ฝากส่งรายกล่อง (grant_market_queue_ship_qs1.sql)
 app.use('/queue-owner', require('./routes/truckQueue').owner);
 app.use('/logistics/routes', require('./routes/transportRoutes').carrier);
@@ -565,6 +568,7 @@ require('./lib/dairySurplus').start();
 // Dairy gateway offline alerts every 60 s (grant_dairy_iot_gateway.sql; skipped in NODE_ENV=test).
 require('./lib/dairyIot').start();
 require('./lib/coopLending').start();
+require('./lib/queueBill').start();
 // ประมูลรวมออเดอร์: ปิดตลาดตรงเวลา + ปิดช่วงอนุมัติที่หมดเวลา ทุก 1 นาที (src/lib/groupBuyJobs.js; skipped in NODE_ENV=test)
 require('./lib/groupBuyJobs').start();
 // หยงดิจิทัล: ปิดรับข้อเสนอโรงสีตามเวลา + หมดเวลายืนยันของโรงสี ทุก 1 นาที (src/lib/riceSourcing.js; skipped in NODE_ENV=test)

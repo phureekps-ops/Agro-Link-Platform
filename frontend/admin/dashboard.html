@@ -1294,6 +1294,7 @@
         <div class="section-title">📋 คิวรถ</div>
         <p style="font-size:13px; color:var(--gray-500); margin:-6px 0 12px;">อนุมัติคิวที่ผู้ขนส่ง/สหกรณ์ขอเปิด · สร้างคิวที่ AgroLink ดูแลเองหรือมอบให้องค์กรดูแล · ดูรถและประวัติทุกคิว</p>
         <div id="adminFreightAsks"></div>
+        <div id="adminQueueBills"></div>
         <div id="adminTruckQueues"><div class="loading-line">กำลังโหลด…</div></div>
       </div>
 
@@ -1731,12 +1732,13 @@
       document.querySelectorAll('[data-page="truck-queues"]').forEach((b) => b.addEventListener("click", () => {
         if (!q) q = AgroLinkTruckQueue.mountOwner(document.getElementById("adminTruckQueues"), { api: AgroLinkAdminAPI, base: "/admin/truck-queues", admin: true, toast });
         if (!fa) fa = AgroLinkFreightAsk.mount(document.getElementById("adminFreightAsks"), { api: AgroLinkAdminAPI, base: "/admin/truck-queues/freight-asks", toast, quiet: true });
-        q.home(); fa.load();
+        q.home(); fa.load(); if (window.AgroLinkQueueBillAccess) window.AgroLinkQueueBillAccess(document.getElementById("adminQueueBills"));
       }));
     }());
   </script>
   <script src="../js/transport-file.js"></script>
   <script src="js/dispatch-center.js"></script>
+  <script src="js/queue-bill-access.js"></script>
   <script src="js/transport-pricing.js?v=gf1"></script>
   <script src="js/truck-tiers.js?v=sf1"></script>
   <script src="js/carriers.js"></script>

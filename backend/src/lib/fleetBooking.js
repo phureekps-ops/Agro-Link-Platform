@@ -149,4 +149,4 @@ async function useReservation(c, { me, body, vehicleId, kind, id, actor }) {
   return v;
 }
 
-module.exports = { unfit, missingDates, again, useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };
+module.exports = { lockKeys, unfit, missingDates, again, useReservation, httpErr, isConflict, conflictBody, bkk, ymd, settings, readPlan, conflicts, readiness, assertAssignable };

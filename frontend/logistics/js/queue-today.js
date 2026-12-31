@@ -47,7 +47,7 @@
 
   /** เจ้าของคิว: เมนูที่ใช้ทุกวันขึ้นบนสุด · ไม่มีรถของตัวเอง = พับเมนูของผู้ขนส่งไว้ */
   function arrange(trucks) {
-    const menu = document.querySelector(".logistics-nav"); const g = document.createElement("div"); g.className = "logistics-nav-group"; g.innerHTML = '<div class="logistics-nav-group-title">งานคิวรถ</div>'; ["queue-today", "queue-parcels", "freight-asks", "queue-owner"].forEach((k) => { const n = nav(k); if (n) g.appendChild(n); }); menu.prepend(g); const team = nav("team"); if (trucks === 0 && team) g.appendChild(team);
+    const menu = document.querySelector(".logistics-nav"); const g = document.createElement("div"); g.className = "logistics-nav-group"; g.innerHTML = '<div class="logistics-nav-group-title">งานคิวรถ</div>'; ["queue-today", "queue-bills", "queue-parcels", "freight-asks", "queue-owner"].forEach((k) => { const n = nav(k); if (n) g.appendChild(n); }); menu.prepend(g); const team = nav("team"); if (trucks === 0 && team) g.appendChild(team);
     if (trucks !== 0 || role()) return; const more = document.createElement("details"); more.className = "qt-more"; more.innerHTML = "<summary>เมนูอื่นของผู้ขนส่ง</summary>"; [...menu.querySelectorAll(".logistics-nav-group")].filter((x) => x !== g).forEach((x) => { if (x.querySelector(".logistics-nav-item")) more.appendChild(x); }); g.after(more);
   }
   Promise.all([API.get("/queue-owner/today"), API.get("/logistics/whoami").catch(() => ({}))]).then(([x, w]) => {

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>ติดตามสินค้า | AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:16px/1.6 "Noto Sans Thai",sans-serif}
+header{padding:14px 18px;background:var(--g);color:#fff;font-weight:700}
+main{max-width:620px;margin:0 auto;padding:16px 14px 40px}
+.box{margin:0 0 14px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+h1{margin:0;font-size:24px;line-height:1.35}h2{margin:0 0 8px;font-size:17px}
+.no{color:var(--mute)}.big{font-size:19px;font-weight:700}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:16px 0 0;padding:0;list-style:none}
+.steps li{padding-top:10px;border-top:6px solid #dde5df;font-size:14.5px;color:var(--mute)}.steps li.on{border-color:var(--g2);color:#17251d;font-weight:700}
+.kv{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:9px 0;border-top:1px solid #edf1ee}.kv:first-of-type{border-top:0}.kv span{color:var(--mute)}
+.warn{padding:12px 14px;border-radius:10px;background:#fff2d3}.bad{padding:12px 14px;border-radius:10px;background:#fde4e0;color:#7d1c11}
+#map{height:260px;margin-top:12px;border-radius:12px;background:#e8efe9}
+.btn{display:block;width:100%;min-height:50px;margin-top:10px;padding:12px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}
+.pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pics img{width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>AgroLink ติดตามสินค้า</header>
+<main id="m"><p>กำลังโหลด…</p></main>
+<script>
+// ผู้รับดูสถานะของใบเดียวจากลิงก์ที่คิวส่งให้ ไม่ต้องสมัคร · token อยู่หลัง # จึงไม่ถูกส่งไปกับที่อยู่หน้าเว็บ (backend POST /queue-track/view)
+(function () {
+  "use strict";
+  var API = ["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0 ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com"; var m = document.getElementById("m"); var token = (/^#t=([A-Za-z0-9_-]+)$/.exec(location.hash) || [])[1] || ""; var d = null; var map = null; var truck = null; var phone = "";
+  var esc = function (s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var z = { timeZone: "Asia/Bangkok" }; var at = function (v) { return new Date(v).toLocaleString("th-TH", Object.assign({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }, z)) + " น."; }; var hm = function (v) { return new Date(v).toLocaleTimeString("th-TH", Object.assign({ hour: "2-digit", minute: "2-digit" }, z)); }; var ymd = function (v) { return new Date(v).toLocaleDateString("sv-SE", z); }; var num = function (v) { return Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }); };
+  var TEMP = { normal: "", chilled: "แช่เย็น", frozen: "แช่แข็ง" };
+  var HEAD = { waiting: "รอขึ้นรถที่คิว", out: "สินค้าอยู่ระหว่างขนส่ง", delivered: "ส่งถึงแล้ว", failed: "ยังส่งไม่ได้", returned: "ส่งคืนผู้ส่งแล้ว", cancelled: "ยกเลิกรายการนี้แล้ว" };
+  function due() { if (!d.due_from && !d.due_to) return ""; if (d.due_from && d.due_to) return ymd(d.due_from) === ymd(d.due_to) ? at(d.due_from).replace(" น.", "") + " ถึง " + hm(d.due_to) + " น." : at(d.due_from) + " ถึง " + at(d.due_to); return d.due_to ? "ก่อน " + at(d.due_to) : "ตั้งแต่ " + at(d.due_from); }
+  var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + "</span><div>" + v + "</div></div>" : ""; };
+  function draw() {
+    var s = d.state; var step = s === "waiting" ? 1 : s === "out" ? 2 : s === "delivered" ? 3 : 0; phone = d.queue.phone || ""; var where = "";
+    if (s === "out") where = '<section class="box"><h2>รถ ' + esc(d.plate) + "</h2>" + (d.location ? "<div>ตำแหน่งเมื่อ " + hm(d.location.at) + " น." + (d.stops_before ? " · มีอีก " + d.stops_before + " จุดก่อนถึงคุณ" : "") + (d.eta_at ? "<br>คาดว่าถึงราว " + hm(d.eta_at) + " น. (ประมาณจากระยะทาง)" : "") + '</div><div id="map"></div>' : '<div class="warn">ยังไม่มีพิกัดล่าสุด' + (d.last_seen_at ? " สัญญาณสุดท้ายเมื่อ " + at(d.last_seen_at) : "") + (d.stops_before ? " · มีอีก " + d.stops_before + " จุดก่อนถึงคุณ" : "") + "</div>") + (d.driver_phone ? '<a class="btn" href="tel:' + esc(d.driver_phone) + '">โทรหาคนขับ</a>' : "") + "</section>";
+    var got = d.delivered; var fee = d.freight.payer === "sender" ? "ผู้ส่งเป็นผู้จ่าย" : num(d.freight.amount) + " บาท " + (d.freight.paid ? "จ่ายแล้ว" : "จ่ายให้คนขับหรือคิวรถโดยตรง");
+    m.innerHTML = '<section class="box"><div class="no">เลขที่ ' + esc(d.bill_no) + "</div><h1>" + HEAD[s] + "</h1>" + (due() && (s === "waiting" || s === "out") ? '<div class="big" style="margin-top:6px;">นัดส่ง ' + due() + "</div>" : "") + (step ? '<ol class="steps"><li class="on">คิวรับงานแล้ว</li><li class="' + (step >= 2 ? "on" : "") + '">รถออกแล้ว' + (d.departed_at ? "<br>" + at(d.departed_at) : "") + '</li><li class="' + (step >= 3 ? "on" : "") + '">ส่งถึงแล้ว' + (got ? "<br>" + at(got.at) : "") + "</li></ol>" : "") + (s === "failed" ? '<p class="bad" style="margin:14px 0 0;">รถไปส่งแล้วแต่ยังส่งไม่ได้ โทรหาคิวรถเพื่อนัดใหม่</p>' : "") + "</section>" + where
+      + (got ? '<section class="box"><h2>รับของแล้ว</h2>' + kv("ผู้รับ", esc(got.to)) + kv("จำนวน", num(got.boxes) + " จาก " + num(d.boxes) + " กล่อง") + (got.boxes < d.boxes ? '<p class="warn">ได้รับไม่ครบ ติดต่อคิวรถหรือผู้ส่งเพื่อตกลงกัน</p>' : "") + (got.files.length ? '<div class="pics">' + got.files.map(function (f) { return '<a href="' + API + esc(f.url) + '" target="_blank" rel="noopener"><img src="' + API + esc(f.url) + '" alt="รูปตอนส่งของ"></a>'; }).join("") + "</div>" : "") + "</section>" : "")
+      + '<section class="box"><h2>รายละเอียด</h2>' + kv("ผู้ส่ง", esc(d.sender)) + kv("ผู้รับ", esc(d.receiver) + " " + esc(d.province)) + kv("สินค้า", esc(d.goods) + "<br>" + num(d.boxes) + " กล่อง " + TEMP[d.temp]) + kv("ค่าส่ง", fee) + kv("คิวรถ", esc(d.queue.name) + (d.queue.hub ? "<br>" + esc(d.queue.hub) : "")) + (phone ? '<a class="btn main" href="tel:' + esc(phone) + '">โทรหาคิวรถ ' + esc(phone) + "</a>" : "") + '</section><section class="box"><h2>ซื้อขายของสดผ่าน AgroLink</h2><div>สมาชิกดูราคาและสั่งของจากร้านในตลาดได้ การติดตามใบนี้ไม่ต้องสมัคร</div><a class="btn" href="signup.html">สมัครสมาชิก</a></section>';
+    if (d.location) drawMap();
+  }
+  function leaflet() { if (window.L) return Promise.resolve(); return new Promise(function (ok, no) { var c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(c); var s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+  function drawMap() { leaflet().then(function () { var box = document.getElementById("map"); if (!box || !d.location) return; map = window.L.map(box).setView([d.location.lat, d.location.lng], 11); window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map); truck = window.L.circleMarker([d.location.lat, d.location.lng], { radius: 11, color: "#fff", weight: 3, fillColor: "#2f7d32", fillOpacity: 1 }).addTo(map).bindTooltip("รถอยู่ตรงนี้"); }).catch(function () { var box = document.getElementById("map"); if (box) { box.style.height = "auto"; box.innerHTML = '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + d.location.lat + "," + d.location.lng + '">ดูตำแหน่งรถในแผนที่</a>'; } }); }
+  function load() {
+    if (!token) { gone(); return; }
+    fetch(API + "/queue-track/view", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }), referrerPolicy: "no-referrer" }).then(function (r) { if (r.status === 404) { gone(); return null; } if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) { if (j) { d = j; draw(); } }).catch(function () { if (!d) { m.innerHTML = '<section class="box"><h1>เชื่อมต่อไม่ได้</h1><p>ตรวจอินเทอร์เน็ตแล้วลองใหม่</p><button class="btn main" id="again">ลองใหม่</button></section>'; document.getElementById("again").onclick = load; } });
+  }
+  function gone() { d = null; m.innerHTML = '<section class="box"><h1>ลิงก์นี้ใช้ไม่ได้</h1><p>ลิงก์อาจหมดอายุหรือถูกยกเลิก ติดต่อคิวรถที่ส่งลิงก์ให้คุณเพื่อขอลิงก์ใหม่</p>' + (phone ? '<a class="btn main" href="tel:' + esc(phone) + '">โทรหาคิวรถ</a>' : "") + "</section>"; }
+  load(); setInterval(function () { if (!document.hidden && d && (d.state === "waiting" || d.state === "out")) load(); }, 60000);
+}());
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>งานส่งของ | AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:17px/1.55 "Noto Sans Thai",sans-serif}
+header{padding:14px 18px;background:var(--g);color:#fff}header b{display:block;font-size:20px}
+main{max-width:620px;margin:0 auto;padding:14px 12px 110px}
+.box{margin:0 0 12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}.box.done{background:#eff6f0}
+h2{margin:0;font-size:19px;line-height:1.4}.mute{color:var(--mute);font-size:15.5px}.cash{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fff2d3;font-weight:700}
+.row{display:flex;gap:8px;margin-top:12px}.row>*{flex:1}
+.btn{min-height:52px;padding:12px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}.btn[disabled]{opacity:.5}
+.chk{display:flex;gap:12px;align-items:center;margin-top:12px;font-weight:700;cursor:pointer}.chk input{width:28px;height:28px;flex:none}
+label.f{display:block;margin-top:12px;font-weight:600}label.f input{display:block;width:100%;min-height:50px;margin-top:4px;padding:10px 12px;border:1px solid #b9c7be;border-radius:10px;font:inherit}
+.gps{display:flex;gap:12px;align-items:center}.dot{width:14px;height:14px;border-radius:50%;background:#a9b5ad;flex:none}.dot.on{background:#2f9e44}.dot.err{background:#c92a2a}.gps div{flex:1}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px;background:#fff;border-top:1px solid var(--line)}#bar .btn{display:block;width:100%;max-width:596px;margin:0 auto}
+#toast{position:fixed;left:12px;right:12px;bottom:90px;max-width:596px;margin:0 auto;padding:14px;border-radius:10px;background:#17251d;color:#fff;text-align:center;display:none}#toast.bad{background:#8f1f12}
+</style>
+</head>
+<body>
+<header><b id="h">งานส่งของ</b><span id="hs"></span></header>
+<main id="m"><p>กำลังโหลด…</p></main><div id="bar" hidden></div><div id="toast" role="status"></div>
+<script>
+// คนขับเปิดจากลิงก์ของเที่ยว ไม่ต้องมีบัญชี: ตรวจของขึ้นรถ → ออกรถ → แชร์ตำแหน่ง → ส่งทีละใบ (backend /queue-track/driver/*)
+(function () {
+  "use strict";
+  var API = ["localhost", "127.0.0.1"].indexOf(location.hostname) >= 0 ? "http://localhost:4000" : "https://agrolink-backend-vhv6.onrender.com"; var $ = function (id) { return document.getElementById(id); }; var m = $("m"); var token = (/^#t=([A-Za-z0-9_-]+)$/.exec(location.hash) || [])[1] || ""; var d = null; var open = null; var on = {}; var watch = null; var sent = 0; var wake = null; var gps = ["ยังไม่ได้แชร์ตำแหน่ง", ""]; var timer = null; var busy = false;
+  var esc = function (s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }; var num = function (v) { return Number(v).toLocaleString("th-TH", { maximumFractionDigits: 2 }); }; var hm = function (v) { return new Date(v).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) + " น."; }; var at = function (v) { return new Date(v).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) + " น."; };
+  var TEMP = { normal: "", chilled: " แช่เย็น", frozen: " แช่แข็ง" };
+  function toast(t, bad) { var x = $("toast"); x.textContent = t; x.className = bad ? "bad" : ""; x.style.display = "block"; clearTimeout(timer); timer = setTimeout(function () { x.style.display = "none"; }, bad ? 6000 : 3000); }
+  function call(u, b) { return fetch(API + "/queue-track/driver/" + u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ token: token }, b || {})), referrerPolicy: "no-referrer" }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || r.status); e.body = j; throw e; } return j; }); }); }
+  function say(e) { var b = e.body; if (!b) return "ไม่มีสัญญาณ ยังไม่ได้บันทึก ลองใหม่เมื่อมีสัญญาณ"; if (b.error === "invalid_input") return { boxes: "ใส่จำนวนกล่องที่ส่งได้ 1 ถึงจำนวนในใบ", received_by: "ใส่ชื่อคนรับของ", problem: "ส่งไม่ครบ ต้องบอกเหตุผล", reason: "บอกเหตุผลอย่างน้อย 3 ตัวอักษร" }[b.field] || "ตรวจข้อมูลที่กรอก"; return { nothing_loaded: "ติ๊กใบที่ขึ้นรถแล้วก่อน", link_not_found: "ลิงก์นี้ใช้ไม่ได้แล้ว ขอลิงก์ใหม่จากคิว", wrong_status: "รายการนี้บันทึกไปแล้ว", trip_left: "เที่ยวนี้ออกรถหรือยกเลิกไปแล้ว", file_too_large: "รูปใหญ่เกินไป ถ่ายใหม่", invalid_file: "เปิดรูปนี้ไม่ได้ ถ่ายใหม่" }[b.error] || "บันทึกไม่สำเร็จ ลองใหม่"; }
+  function due(b) { return b.due_to ? "นัดส่งก่อน " + at(b.due_to) : b.due_from ? "นัดส่งตั้งแต่ " + at(b.due_from) : ""; }
+  function card(b) {
+    var map = b.lat !== null ? b.lat + "," + b.lng : encodeURIComponent(b.receiver_address + " " + b.province); var end = b.status !== "assigned" && b.status !== "out"; var head = "<h2>" + b.seq + ". " + esc(b.receiver_name) + '</h2><div class="mute">' + esc(b.receiver_address) + " " + esc(b.province) + "</div><div><b>" + num(b.boxes) + " กล่อง</b>" + TEMP[b.temp] + " " + esc(b.goods) + '</div><div class="mute">' + esc(b.bill_no) + " จาก " + esc(b.sender_name) + (due(b) ? "<br>" + due(b) : "") + (b.note ? "<br>หมายเหตุ " + esc(b.note) : "") + "</div>";
+    if (end) return '<section class="box done">' + head + "<div style=\"margin-top:8px;font-weight:700;\">" + (b.status === "failed" ? "ส่งไม่ได้: " + esc(b.problem) + " นำของกลับคิว" : "ส่งถึงแล้ว " + (b.delivered_at ? hm(b.delivered_at) : "") + " " + num(b.boxes_delivered || 0) + " กล่อง") + "</div></section>";
+    if (d.status === "planned") return '<section class="box">' + head + '<label class="chk"><input type="checkbox" data-on="' + b.bill_id + '"' + (on[b.bill_id] ? " checked" : "") + "> นับครบ ขึ้นรถแล้ว</label></section>";
+    var act = open === "d" + b.bill_id ? '<label class="f">ส่งได้กี่กล่อง<input id="fB" inputmode="numeric" value="' + b.boxes + '"></label><label class="f">ชื่อคนรับของ<input id="fR" maxlength="120" value="' + esc(b.receiver_name) + '"></label><label class="f">ถ้าไม่ครบหรือเสียหาย บอกเหตุผล<input id="fP" maxlength="300"></label><label class="f">ถ่ายรูปของที่ส่ง (ไม่บังคับ)<input id="fF" type="file" accept="image/*" capture="environment" multiple></label>' + (b.collect > 0 ? '<label class="chk"><input type="checkbox" id="fM"> เก็บค่าส่ง ' + num(b.collect) + " บาทแล้ว</label>" : "") + '<div class="row"><button class="btn" data-x>กลับ</button><button class="btn main" data-ok="' + b.bill_id + '">บันทึกว่าส่งถึง</button></div>'
+      : open === "f" + b.bill_id ? '<label class="f">ส่งไม่ได้เพราะอะไร<input id="fW" maxlength="300" placeholder="เช่น ร้านปิด โทรไม่ติด"></label><div class="row"><button class="btn" data-x>กลับ</button><button class="btn main" data-no="' + b.bill_id + '">บันทึก</button></div>'
+        : '<div class="row"><a class="btn" href="tel:' + esc(b.receiver_phone) + '">โทร</a><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + map + '">นำทาง</a></div><div class="row"><button class="btn" data-open="f' + b.bill_id + '">ส่งไม่ได้</button><button class="btn main" data-open="d' + b.bill_id + '">ส่งถึงแล้ว</button></div>';
+    return '<section class="box">' + head + (b.collect > 0 ? '<div class="cash">เก็บค่าส่ง ' + num(b.collect) + " บาท</div>" : "") + act + "</section>";
+  }
+  function draw() {
+    $("h").textContent = "รถ " + d.plate; $("hs").textContent = d.trip_no + " · " + d.queue.name; var out = d.status === "out"; var left = d.bills.filter(function (b) { return b.status === "out"; }); var end = d.bills.filter(function (b) { return b.status !== "out" && b.status !== "assigned"; }); var n = Object.keys(on).filter(function (k) { return on[k] && d.bills.some(function (b) { return b.bill_id === k; }); }).length; var bar = $("bar");
+    m.innerHTML = (d.status === "done" ? '<section class="box done"><h2>จบเที่ยวแล้ว ขอบคุณครับ</h2><div class="mute">หยุดแชร์ตำแหน่งให้แล้ว</div></section>' : "") + (out ? '<section class="box"><div class="gps"><span class="dot ' + gps[1] + '" id="dot"></span><div><b>แชร์ตำแหน่งรถ</b><br><span class="mute" id="gm">' + esc(gps[0]) + '</span></div><button class="btn' + (watch === null ? " main" : "") + '" data-gps>' + (watch === null ? "เริ่มแชร์" : "หยุด") + '</button></div><div class="mute" style="margin-top:8px;">ผู้รับเห็นรถเฉพาะระหว่างส่งของ เปิดหน้านี้ค้างไว้</div></section>' : d.status === "planned" ? '<section class="box"><h2>ตรวจของก่อนออกรถ</h2><div class="mute">กำหนดออก ' + at(d.plan_start_at) + " · ติ๊กทีละใบเมื่อนับครบ ใบที่ไม่ได้ขึ้นรถจะกลับไปที่คิว</div></section>" : "")
+      + (out ? left : d.status === "planned" ? d.bills : []).map(card).join("") + end.map(card).join("") + (d.queue.phone ? '<a class="btn" style="display:block;" href="tel:' + esc(d.queue.phone) + '">โทรหาคิว ' + esc(d.queue.phone) + "</a>" : "");
+    bar.hidden = d.status !== "planned"; bar.innerHTML = d.status === "planned" ? '<button class="btn main" data-go' + (n ? "" : " disabled") + ">" + (n ? "ออกรถ " + n + " จาก " + d.bills.length + " ใบ" : "ติ๊กใบที่ขึ้นรถแล้ว") + "</button>" : "";
+  }
+  function setGps(t, s) { gps = [t, s || ""]; if ($("gm")) $("gm").textContent = t; if ($("dot")) $("dot").className = "dot " + gps[1]; }
+  function point(p) { var now = Date.now(); if (now - sent < 25000) return; sent = now; call("location", { lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy || 0) }).then(function (r) { if (r.stored) setGps("ส่งตำแหน่งล่าสุด " + hm(new Date()), "on"); else if (r.reason === "inaccurate") setGps("สัญญาณ GPS ยังไม่แม่น กำลังรอ", ""); }).catch(function (e) { if (e.body && (e.body.error === "not_tracking" || e.body.error === "link_not_found")) { stop("หยุดแชร์ตำแหน่งแล้ว"); load(); } else setGps("ยังส่งตำแหน่งไม่ได้ จะลองใหม่เอง", "err"); }); }
+  function start() { if (!navigator.geolocation) { setGps("มือถือนี้แชร์ตำแหน่งไม่ได้", "err"); return; } sent = 0; watch = navigator.geolocation.watchPosition(point, function (e) { if (e.code === 1) stop("ยังไม่ได้อนุญาตตำแหน่ง เปิดสิทธิ์ตำแหน่งในการตั้งค่ามือถือ"); else setGps("ยังหาตำแหน่งไม่พบ กำลังลองใหม่", "err"); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }); setGps("กำลังหาตำแหน่ง", "on"); if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {}); draw(); }
+  function stop(t) { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; if (wake) { wake.release().catch(function () {}); wake = null; } setGps(t, ""); if (d) draw(); }
+  function shrink(f) { return new Promise(function (ok, no) { var u = URL.createObjectURL(f); var i = new Image(); i.onload = function () { var k = Math.min(1, 1280 / Math.max(i.naturalWidth, i.naturalHeight)); var c = document.createElement("canvas"); c.width = Math.max(1, i.naturalWidth * k); c.height = Math.max(1, i.naturalHeight * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok({ kind: "photo", data: c.toDataURL("image/jpeg", 0.75) }); }; i.onerror = function () { var e = new Error("x"); e.body = { error: "invalid_file" }; no(e); }; i.src = u; }); }
+  function act(btn, b, msg) { if (busy) return; busy = true; btn.disabled = true; Promise.resolve(b).then(function (x) { return call("act", x); }).then(function (r) { d = r; open = null; if (d.status !== "out" && watch !== null) stop("หยุดแชร์ตำแหน่งแล้ว"); draw(); toast(msg); if (b.action === "depart") { start(); window.scrollTo(0, 0); } }).catch(function (e) { btn.disabled = false; toast(say(e), true); if (e.body && (e.body.error === "wrong_status" || e.body.error === "trip_left" || e.body.error === "link_not_found")) load(); }).then(function () { busy = false; }); }
+  document.addEventListener("change", function (e) { var k = e.target.getAttribute("data-on"); if (k) { on[k] = e.target.checked; draw(); } });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return; var g = function (k) { return b.getAttribute(k); }; var V = function (id) { return $(id) ? $(id).value.trim() : ""; };
+    if (g("data-open")) { open = g("data-open"); draw(); } else if (b.hasAttribute("data-x")) { open = null; draw(); } else if (b.hasAttribute("data-gps")) { if (watch === null) start(); else stop("หยุดแชร์ตำแหน่งแล้ว"); } else if (b.hasAttribute("data-go")) act(b, { action: "depart", bill_ids: Object.keys(on).filter(function (k) { return on[k]; }) }, "ออกรถแล้ว เดินทางปลอดภัย");
+    else if (g("data-no")) act(b, { action: "fail", bill_id: g("data-no"), reason: V("fW") }, "บันทึกแล้ว นำของกลับคิว"); else if (g("data-ok")) { var x = { action: "deliver", bill_id: g("data-ok"), boxes: V("fB"), received_by: V("fR"), problem: V("fP"), money: Boolean($("fM") && $("fM").checked) }; act(b, Promise.all([].slice.call($("fF").files || [], 0, 3).map(shrink)).then(function (f) { x.files = f; return x; }), "บันทึกว่าส่งถึงแล้ว"); }
+    else if (g("id") === "again") load();
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && watch !== null && navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {}); });
+  function load() { if (!token) { gone(); return; } call("view").then(function (r) { if (open || busy) return; d = r; if (d.last_located_at && gps[0] === "ยังไม่ได้แชร์ตำแหน่ง") gps[0] = "ส่งล่าสุดเมื่อ " + hm(d.last_located_at); if (d.status !== "out" && watch !== null) stop("หยุดแชร์ตำแหน่งแล้ว"); draw(); }).catch(function (e) { if (e.body && e.body.error === "link_not_found") gone(); else if (!d) m.innerHTML = '<section class="box"><h2>เชื่อมต่อไม่ได้</h2><div class="mute">ตรวจอินเทอร์เน็ตแล้วลองใหม่</div><div class="row"><button class="btn main" id="again">ลองใหม่</button></div></section>'; }); }
+  function gone() { d = null; $("bar").hidden = true; if (watch !== null) stop(""); m.innerHTML = '<section class="box"><h2>ลิงก์นี้ใช้ไม่ได้แล้ว</h2><div class="mute">ขอลิงก์ใหม่จากคิวรถ</div></section>'; }
+  load(); setInterval(function () { if (!document.hidden && !open && !busy) load(); }, 90000);
+}());
+</script>
+</body>
+</html>

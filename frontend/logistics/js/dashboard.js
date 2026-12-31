@@ -13,6 +13,7 @@ const LOGISTICS_PAGE_BREADCRUMB_TH = {
   performance: "ผลงานแยกเส้นทาง",
   "truck-queues": "คิวรถของฉัน",
   "queue-today": "คิววันนี้",
+  "queue-bills": "ใบส่งของของคิว",
   "queue-parcels": "ฝากส่งรายกล่อง",
   "queue-owner": "คิวที่ฉันดูแล",
   "freight-asks": "คำขอราคาขนส่ง",
