@@ -80,6 +80,8 @@
   .ld-row, .ld-site { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:10px 0; border-top:1px solid #eef0ee; } .ld-row > div, .ld-site > div { min-width:0; overflow-wrap:anywhere; } .ld-row .btn, .ld-site .btn { flex:none; } .ld-count { padding:12px 0; border-top:1px solid #dfe7e1; } .ld-nums { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0; } .ld-nums label { flex:1 1 120px; font-size:14px; } .ld-nums input { display:block; width:100%; box-sizing:border-box; padding:10px 12px; margin-top:4px; border:1px solid #b9c7be; border-radius:8px; font:inherit; font-size:17px; } .ld-gn { font-weight:600; } .ld-who { border:1px solid #d5ddd7; border-radius:10px; margin:12px 0 0; padding:8px 14px 12px; } .ld-who legend { font-size:14.5px; padding:0 6px; } .ld-warn { background:#fff7e0; border:1px solid #e3b84a; border-radius:8px; padding:9px 12px; margin:10px 0; font-size:14px; line-height:1.6; } .ld-ck { display:flex; gap:9px; align-items:center; margin:4px 0 12px; } .ld-ck input { width:20px; height:20px; }
   .ld-next input[type=file] { padding:8px 0; border:0; } #ldSheet { display:none; }
   @media print { body.sl-print, body { background:#fff; } .sl-side, .app-header, #content > *:not(#ldSheet), #provinceBar, .toast, body > *:not(.sl-shell) { display:none !important; } #ldSheet { display:block; font-size:13px; line-height:1.7; } #ldSheet h1 { font-size:18px; margin:0 0 6px; } #ldSheet table { width:100%; border-collapse:collapse; margin:10px 0; } #ldSheet th, #ldSheet td { border:1px solid #888; padding:6px 8px; text-align:left; } }
+  /* ขอบเขตที่ดูแล (js/rights.js) */
+  .rg-p { margin-bottom:12px; } .rg-p h3 { margin:0 0 8px; font-size:17px; color:#14532d; } .rg-p small { color:#5b6b60; font-weight:400; } .rg-f { border:0; padding:0; margin:0 0 14px; } .rg-f legend { font-weight:600; font-size:14px; padding:0; margin-bottom:6px; } .rg-c { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; } .rg-c label, .rg-ok { display:flex; gap:9px; align-items:center; font-weight:400; font-size:15px; min-height:34px; } .rg-ok { align-items:flex-start; margin:0 0 12px; line-height:1.6; } .rg-c input, .rg-ok input { width:20px; height:20px; flex:none; margin:0; accent-color:#15803d; } .rg-in { flex:1 1 220px; min-height:40px; padding:8px 11px; border:1px solid #cfd8d2; border-radius:8px; font:inherit; font-size:14px; }
   /* บริหารธุรกิจจังหวัด (js/business.js) */
   .bz-bar { align-items:end; } .bz-now { margin-left:auto; } .bz-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap:12px; margin-bottom:18px; align-items:start; } .bz-list .item-card { margin:0; } .bz-list .row { align-items:flex-start; } .bz-list .badge { white-space:normal; text-align:right; }
   .bz-nums { display:grid; grid-template-columns:repeat(auto-fit, minmax(116px, 1fr)); gap:10px; margin-bottom:18px; } .bz-num { text-align:left; background:#fff; border:1px solid #d9e2dc; border-radius:12px; padding:12px 14px; font:inherit; color:inherit; cursor:pointer; } .bz-num:hover, .bz-num:focus-visible { border-color:#15803d; } .bz-num span { font-size:13.5px; color:#4a5a50; } .bz-num b { display:block; font-size:26px; line-height:1.3; color:#14532d; } .bz-num.zero b { color:#7a877f; }
@@ -101,6 +103,7 @@
         <button type="button" class="ag-tab sl-item active" data-tab="overview" data-perm="view">📊 ภาพรวมจังหวัด</button>
         <button type="button" class="ag-tab sl-item" data-tab="playbook" data-perm="view">📘 คู่มือ 90 วัน</button>
         <button type="button" class="ag-tab sl-item" data-tab="kpi" data-perm="view">🎯 เป้าหมายและ KPI</button>
+        <button type="button" class="ag-tab sl-item" data-tab="rights" data-perm="view">🧭 ขอบเขตที่ดูแล</button>
         <button type="button" class="ag-tab sl-item" data-tab="transport" data-perm="view">🚚 ขนส่งในจังหวัด</button>
         <button type="button" class="ag-tab sl-item" data-tab="market" data-perm="view">🚢 ภาพรวมตลาด</button>
       </div></div>
@@ -170,16 +173,17 @@
   <script src="../js/ceo-plan.js"></script>
   <script src="js/playbook.js"></script>
   <script src="js/advisors.js"></script>
+  <script src="js/rights.js?v=cm1"></script>
   <script src="../js/market-board.js"></script>
   <script src="js/landing.js?v=biz3"></script>
   <script src="../js/provinces.js"></script>
   <script src="../js/fleet-ui.js"></script>
   <script src="../js/truck-queue-ui.js?v=qt1"></script>
-  <script src="js/business.js?v=biz3"></script>
+  <script src="js/business.js?v=cm1"></script>
   <script src="js/transport.js"></script>
   <link rel="stylesheet" href="../css/provincial-site.css">
   <script src="../js/provincial-site.js"></script>
-  <script src="js/dashboard.js?v=biz3"></script>
+  <script src="js/dashboard.js?v=cm1"></script>
   <script src="../js/support-widget.js"></script>
 </body>
 </html>

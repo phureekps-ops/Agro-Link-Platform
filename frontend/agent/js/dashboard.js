@@ -77,12 +77,14 @@ async function init() {
   if (!me.business || !me.territories.length) document.querySelector('[data-sg="biz"]').remove(); // ส่วนกลางเปิดเมนูบริหารธุรกิจทีละองค์กร
   // แท็บตามสิทธิ์ของบทบาท
   document.querySelectorAll(".ag-tab[data-perm]").forEach((b) => { b.style.display = b.dataset.perm.split(",").some((x) => can(x)) ? "" : "none"; });
+  if (!me.rights) document.querySelector('[data-tab="rights"]').remove(); // ขอบเขตหลายจังหวัด ส่วนกลางเปิดใช้
   if (!can("view")) { tab = can("revenue") ? "revenue" : me.business ? "biz" : "landing"; bzTab(tab); } // ฝ่ายบัญชีและผู้ประสานงานตลาด
   await loadContracts();
   if (!me.territories.length) {
     // เขตสิ้นสุดแล้วแต่ยังมีใบแจ้งยอด = ดูส่วนแบ่งรายได้ได้อย่างเดียว
     let rev = null;
     try { rev = await AgroLinkAgentAPI.get("/agent/revenue"); } catch (err) { rev = null; }
+    if (me.rights && can("view") && new URLSearchParams(window.location.search).get("tab") === "rights") { tab = "rights"; document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === tab ? "" : "none"; x.classList.toggle("active", x.dataset.tab === tab); }); document.getElementById("tabs").style.display = ""; return render(); }
     if (!can("revenue") || !rev || !rev.statements.length) return waiting();
     tab = "revenue";
     document.querySelectorAll(".ag-tab").forEach((x) => { x.style.display = x.dataset.tab === "revenue" ? "" : "none"; x.classList.toggle("active", x.dataset.tab === "revenue"); });
@@ -112,6 +114,7 @@ async function init() {
   }
   if (new URLSearchParams(window.location.search).get("tab") === "followups") { tab = "followups"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); } // ลิงก์จากอีเมลแจ้งสมาชิกใหม่
   const requestedTab = new URLSearchParams(window.location.search).get("tab");
+  if (requestedTab === "rights" && me.rights && can("view")) { tab = "rights"; document.querySelectorAll(".ag-tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); }
   if ((requestedTab === "stalls" && can("view")) || (requestedTab === "landing" && can("dock"))) bzTab(requestedTab);
   // ลิงก์จากการแจ้งเตือนเมนูบริหารธุรกิจ เช่น biz-orders, biz-queue: เปิดเฉพาะแท็บที่บทบาทนี้เห็น
   if (/^biz(-[a-z]+)?$/.test(requestedTab || "") && me.business && [...document.querySelectorAll(`.ag-tab[data-tab="${requestedTab}"]`)].some((x) => x.style.display !== "none")) bzTab(requestedTab);
@@ -121,10 +124,11 @@ async function init() {
 }
 
 async function render() {
+  if (can("view")) document.getElementById("provinceBar").style.display = tab === "rights" || !me.territories.length ? "none" : ""; // ขอบเขตรวมทุกจังหวัดอยู่แล้ว
   if (tab.startsWith("biz") && !can("view")) { content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>'; return business(); }
-  if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing") {
+  if (tab === "revenue" || tab === "team" || tab === "advisors" || tab === "landing" || tab === "rights") {
     content.innerHTML = '<div class="loading-line">กำลังโหลด…</div>';
-    try { await ({ team, revenue, advisors, landing }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
+    try { await ({ team, revenue, advisors, landing, rights }[tab])(); } catch (err) { content.innerHTML = `<div class="empty-state">${esc(errText(err))}</div>`; }
     return;
   }
   const t = current();

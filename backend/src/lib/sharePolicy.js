@@ -18,11 +18,11 @@ const bp = (n) => Math.round(Number(n || 0) * 100);
 
 const LEGS = ['buyer', 'seller', 'reward', 'marketing'];
 const LEG_DEFAULT = { buyer_percent: 35, seller_percent: 20, reward_percent: 5, marketing_percent: 5 };
-/** แบ่งค่าธรรมเนียมหนึ่งรายการแบบแยกขา · buyerOk/sellerOk = ฝั่งนั้นมี CEO ที่มีสิทธิ์ */
-function splitLegs({ fee, other = 0, pct, buyerOk, sellerOk }) {
+/** แบ่งค่าธรรมเนียมหนึ่งรายการแบบแยกขา · buyerOk/sellerOk = ฝั่งนั้นมี CEO ที่มีสิทธิ์ · buyerHold/sellerHold = พักส่วนของฝั่งนั้นไว้รอตัดสิน (lib/ceoRight.js) */
+function splitLegs({ fee, other = 0, pct, buyerOk, sellerOk, buyerHold = false, sellerHold = false }) {
   const F = satang(fee); const o = Math.min(satang(other), F); const N = F - o; const part = (k) => Math.floor((N * bp(pct[`${k}_percent`])) / 10000);
-  const b = buyerOk ? part('buyer') : 0; const s = sellerOk ? part('seller') : 0; const r = part('reward'); const m = part('marketing');
-  return { fee: F / 100, logistics: o / 100, base: N / 100, buyer: b / 100, seller: s / 100, reward: r / 100, marketing: m / 100, hq: (N - b - s - r - m) / 100 };
+  const b = buyerOk ? part('buyer') : 0; const s = sellerOk ? part('seller') : 0; const bh = buyerHold ? part('buyer') : 0; const sh = sellerHold ? part('seller') : 0; const r = part('reward'); const m = part('marketing');
+  return { fee: F / 100, logistics: o / 100, base: N / 100, buyer: b / 100, seller: s / 100, reward: r / 100, marketing: m / 100, buyer_held: bh / 100, seller_held: sh / 100, hq: (N - b - s - bh - sh - r - m) / 100 };
 }
 
 let readyCache = false; let legsCache = false;

@@ -12,6 +12,7 @@ const RF = require('../lib/referral');
 const PK = require('../lib/provincialKpi');
 const PT = require('../lib/provincialTransport');
 const BIZ = require('../lib/ceoBusiness');
+const CR = require('../lib/ceoRight');
 
 /**
  * พอร์ทัลตัวแทน AgroLink ประจำจังหวัด ระยะ 1 (db/grant_provincial_agent_p1.sql) · mount ที่ /agent
@@ -48,7 +49,7 @@ router.get('/me', route((req) => db(req, async (c) => {
   const ts = await PV.territories(c, org.org_id);
   const { me } = org;
   return { org: { org_id: org.org_id, org_name: org.org_name }, territories: ts.map((t) => ({ ...t, status_th: PV.STATUS_TH[t.status] })),
-    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms }, business: await BIZ.enabled(c, org.org_id) };
+    me: { kind: me.kind, role: me.role, role_th: me.role_th, member_id: me.member_id, name: me.name, perms: me.perms }, business: await BIZ.enabled(c, org.org_id), rights: await CR.isOpen(c) || (await CR.ready(c) && (await c.query('SELECT 1 FROM provincial.ceo_right WHERE agent_org_id = $1 LIMIT 1', [org.org_id])).rowCount > 0) };
 })));
 
 router.get('/overview', route((req) => db(req, async (c) => {
@@ -315,6 +316,15 @@ router.get('/transport', route((req) => db(req, async (c) => {
   const { org, t } = await scope(c, req); const now = PS.bkkMonth(); const period = PV.str(req.query.period) || now; if (!PK.PERIOD_RE.test(period) || period > now) fail(400, 'invalid_input', { field: 'period' });
   const r = await PT.report(c, t, period, { revenue: org.me.perms.includes('revenue') }); await logAccess(c, 'read', 'provincial.transport_report', t.territory_id); return { period, periods: PK.months(now, 12).reverse(), ...r };
 })));
+
+/* ---------------- ขอบเขตที่ดูแล หลายจังหวัด หลายหมวด หลายฝั่ง (lib/ceoRight.js) · ไม่ต้องมีเขตในจังหวัดที่ขอ ---------------- */
+const chief = async (c, req) => { const org = await agent(c, req); if (!['owner', 'agent.manager'].includes(org.me.role)) fail(403, 'agent_permission_denied', { perm: 'rights' }); return org; };
+router.get('/rights', route((req) => db(req, async (c) => CR.mine(c, await agent(c, req)))));
+router.get('/rights/customers', route((req) => db(req, async (c) => { const org = await agent(c, req); const r = await CR.customers(c, org, req.query); await logAccess(c, 'read', 'provincial.member_right', null); return r; })));
+router.post('/rights/requests', route((req) => db(req, (c) => txn(c, async () => { const org = await chief(c, req); return CR.request(c, org, req.body || {}, org.me.label); })), 201));
+router.post('/rights/claims', route((req) => db(req, (c) => txn(c, async () => { const org = await chief(c, req); return CR.claim(c, org, req.body || {}, org.me.label); })), 201));
+router.post('/rights/claims/:id/cancel', route((req) => db(req, (c) => txn(c, async () => CR.dropClaim(c, await chief(c, req), req.params.id)))));
+router.post('/rights/:id/end', route((req) => db(req, (c) => txn(c, async () => { const org = await chief(c, req); return CR.giveUp(c, org, req.params.id, req.body || {}, org.me.label); }))));
 
 module.exports = router;
 

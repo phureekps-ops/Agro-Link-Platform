@@ -23,6 +23,7 @@
 const PV = require('./provincial');
 const RG = require('./provincialRegion');
 const SP = require('./sharePolicy');
+const CR = require('./ceoRight');
 
 /** วันที่ยืนยันใบสั่งซื้อของใบแจ้งหนี้ (ไม่พบ = วันที่ออกยอดค่าธรรมเนียม) */
 const PO_AT = `COALESCE((SELECT COALESCE(po.acknowledged_at, po.issued_at) FROM procurement.invoice i JOIN procurement.purchase_order po ON po.po_id = i.po_id WHERE i.invoice_id = z.invoice_id), z.created_at)`;
@@ -97,7 +98,7 @@ const sideRegion = (k, side, hasRA, at = 'src.at') => {
 };
 /** เขตของ CEO ที่มีสิทธิ์ (ชื่อ t) · ready = รัน mc1 แล้ว ใช้วันที่ยืนยันคำสั่งซื้อและรายชื่อสมาชิกที่ยืนยัน · ยังไม่รัน = แบบเดิม */
 const who = (k, side) => (k === 'market_fee' && side === 'buyer' ? ["CASE WHEN src.buyer_territory IS NULL THEN party.buyer_type ELSE 'territory' END", 'COALESCE(src.buyer_territory, party.buyer_id)'] : side !== 'payer' ? [`party.${side}_type`, `party.${side}_id`] : TYPES[k].region ? ['src.own_type', 'src.own_id'] : ["'organization'", 'src.payer']);
-const ceoJoin = (k, side, hasRA) => `CROSS JOIN LATERAL provincial.ceo_on(${who(k, side).join(', ')}, ${sideRegion(k, side, hasRA, 'src.ord')}, src.ord) t JOIN registry.province p ON p.province_code = t.province_code`;
+const ceoJoin = (k, side, hasRA, cr = false) => `CROSS JOIN LATERAL ${CR.lookup(cr, who(k, side), sideRegion(k, side, hasRA, 'src.ord'), 'src.ord', side, k, 'src.source_id')} t JOIN registry.province p ON p.province_code = t.province_code`;
 const TYPE_KEYS = Object.keys(TYPES);
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -147,7 +148,7 @@ async function computeAll(c, agentOrgId, period, excludeStatement) {
   if (!PERIOD_RE.test(period)) throw PV.httpErr(400, 'invalid_input', { field: 'period' });
   const types = await available(c);
   const hasRA = await RG.hasRegionAt(c); // ระยะ 4: จังหวัดของผู้จ่าย ณ เวลาที่ AgroLink ได้รับเงิน
-  const mc = await SP.legsReady(c);
+  const mc = await SP.legsReady(c); const cr = mc && await CR.ready(c); // ขอบเขต CEO ตามหมวดและฝั่ง (lib/ceoRight.js)
   const pol = await SP.ready(c); // ยังไม่รัน grant_national_member_m7.sql = ฝั่งผู้จ่ายฝั่งเดียว ไม่มีเพดาน (แบบเดิม)
   const lines = [];
   for (const k of types) {
@@ -170,7 +171,7 @@ async function computeAll(c, agentOrgId, period, excludeStatement) {
                   JOIN identity.organization o ON o.org_id = src.payer
                   ${two ? 'JOIN party ON party.charge_id = src.source_id' : ''}
                   ${pol ? `${SP.policyLateral('$3', "date_trunc('month', src.at AT TIME ZONE 'Asia/Bangkok')::date")}` : ''}
-                  ${mc ? ceoJoin(k, side, hasRA) : `JOIN registry.province p ON p.iso_code = ${sideRegion(k, side, hasRA)}
+                  ${mc ? ceoJoin(k, side, hasRA, cr) : `JOIN registry.province p ON p.iso_code = ${sideRegion(k, side, hasRA)}
                   JOIN provincial.territory t ON t.province_code = p.province_code
                    AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END}
                    AND ${STATUS_AT('src.at')} <> 'suspended'`}
@@ -304,8 +305,8 @@ async function simulateReal(c, { type, months, mode, rate, portion, cap, legs = 
   if (!(await available(c)).includes(type)) throw PV.httpErr(400, 'invalid_input', { field: 'revenue_type' });
   const hasRA = await RG.hasRegionAt(c);
   const T = TYPES[type];
-  const mc = await SP.legsReady(c);
-  const live = (side) => (mc ? `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, CASE WHEN t.reason = 'ok' THEN t.agent_org_id END AS agent FROM provincial.ceo_on(${who(type, side).join(', ')}, ${sideRegion(type, side, hasRA, 'src.ord')}, src.ord) t LEFT JOIN registry.province p ON p.province_code = t.province_code) ${side} ON true` : `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, t.agent_org_id AS agent FROM registry.province p
+  const mc = await SP.legsReady(c); const cr = mc && await CR.ready(c);
+  const live = (side) => (mc ? `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, CASE WHEN t.reason = 'ok' THEN t.agent_org_id END AS agent FROM ${CR.lookup(cr, who(type, side), sideRegion(type, side, hasRA, 'src.ord'), 'src.ord', side, type, 'src.source_id')} t LEFT JOIN registry.province p ON p.province_code = t.province_code) ${side} ON true` : `LEFT JOIN LATERAL (SELECT p.province_name_th AS prov, t.agent_org_id AS agent FROM registry.province p
       LEFT JOIN provincial.territory t ON t.province_code = p.province_code AND src.at >= ${WINDOW_START} AND src.at < ${WINDOW_END} AND ${STATUS_AT('src.at')} <> 'suspended'
      WHERE p.iso_code = ${sideRegion(type, side, hasRA)} ORDER BY t.agent_org_id NULLS LAST LIMIT 1) ${side} ON true`);
   const LIMIT = 20000;

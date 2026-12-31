@@ -48,6 +48,7 @@ const FS = require('../lib/feeSplit');
  *   POST /admin/provincial/provinces/:province/subdomain       { enabled } เปิด/ปิดโดเมนย่อย https://<ชื่อจังหวัด>.agrolinkthai.com
  */
 const Web = require('../lib/ceoWebsite');
+const CR = require('../lib/ceoRight');
 const router = express.Router();
 router.use('/provincial', requireAuth, requirePlatform);
 
@@ -470,6 +471,18 @@ router.get('/provincial/member-ceo', route((req) => db(req, async (c) => { const
 router.get('/provincial/member-ceo/:member/history', route((req) => db(req, (c) => CEO.history(c, req.params.member))));
 router.post('/provincial/member-ceo', route((req) => db(req, (c) => txn(c, async () => { const r = await CEO.assign(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.member_ceo', req.body.member_id); return r; }))));
 router.post('/provincial/member-ceo/confirm-all', route((req) => db(req, (c) => txn(c, async () => { const r = await CEO.confirmAll(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.member_ceo', null); return r; }))));
+// ขอบเขต CEO หลายจังหวัด หลายหมวด หลายฝั่ง (grant_ceo_multi_scope_cm1.sql · lib/ceoRight.js)
+const right = (what, fn) => route((req) => db(req, (c) => txn(c, async () => { const r = await fn(c, req); if (what) await logAccess(c, 'write', what, UUID_RE.test(PV.str(req.params.id)) ? req.params.id : null); return r; })));
+router.get('/provincial/rights', route((req) => db(req, (c) => CR.board(c, req.query))));
+router.get('/provincial/rights/members', route((req) => db(req, async (c) => { const r = await CR.members(c, req.query); await logAccess(c, 'read', 'provincial.member_right', null); return r; })));
+router.post('/provincial/rights/members', right('provincial.member_right', (c, req) => CR.assign(c, req.body || {}, by(req))));
+router.get('/provincial/rights/:id/events', route((req) => db(req, (c) => CR.events(c, req.params.id))));
+router.put('/provincial/right-setting', right('provincial.right_setting', (c, req) => CR.switchTo(c, req.body || {}, by(req))));
+router.post('/provincial/right-decisions', right('provincial.ceo_right', (c, req) => CR.decide(c, req.body || {}, by(req))));
+router.post('/provincial/right-decisions/give', right('provincial.ceo_right', (c, req) => CR.give(c, req.body || {}, by(req))));
+router.get('/provincial/right-claims', route((req) => db(req, async (c) => { const r = await txn(c, async () => { await FS.sync(c); return CR.claims(c, req.query); }); await logAccess(c, 'read', 'provincial.right_claim', null); return r; })));
+router.post('/provincial/right-claims/:id/hold', right('provincial.right_claim', (c, req) => CR.judge(c, req.params.id, 'hold', req.body || {}, by(req))));
+router.post('/provincial/right-verdicts/:id', right('provincial.right_claim', (c, req) => CR.judge(c, req.params.id, 'decide', req.body || {}, by(req))));
 router.get('/provincial/fee-splits', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); await logAccess(c, 'read', 'provincial.fee_split', null); return FS.report(c, req.query); }))));
 router.get('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { await FS.need(c); await FS.sync(c); return FS.pools(c, by(req)); }))));
 router.post('/provincial/pools', route((req) => db(req, (c) => txn(c, async () => { const r = await FS.askPool(c, req.body || {}, by(req)); await logAccess(c, 'write', 'provincial.pool_request', r.request_id); return FS.pools(c, by(req)); })), 201));

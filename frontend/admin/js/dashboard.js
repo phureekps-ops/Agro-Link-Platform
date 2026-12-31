@@ -33,6 +33,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-pilot": "นำร่องรายการซื้อ",
   family: "ครัวเรือนและดูแลคนที่บ้าน",
   "ceo-recruit": "คัดเลือก CEO จังหวัด",
+  "ceo-rights": "ขอบเขต CEO ตามหมวดและฝั่ง",
   "market-tanks": "ส่งประจำและถัง",
   "market-rfqs": "ขอราคาและรวมซื้อ",
   "market-service": "เคลมและเลขเครื่อง",
