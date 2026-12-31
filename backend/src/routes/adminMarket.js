@@ -6,6 +6,7 @@ const { wrap, txn } = require('../lib/logisticsCommon');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const M = require('../lib/marketCore');
 const SS = require('../lib/smartStall');
+const ST = require('../lib/store');
 
 /**
  * ทีมงาน: หมวดสินค้า แบบฟอร์ม และสวิตช์ของตลาดหลายหมวด ช่วง 1 (grant_market_core_mk1.sql) · mount ที่ /admin/market · หน้าที่ market
@@ -76,6 +77,10 @@ router.post('/categories/:code/publish', save(async (c, req) => {
   await c.query(`UPDATE market.category_schema SET status = 'published', published_at = now() WHERE schema_id = $1`, [d.schema_id]);
   await M.log(c, { subject: 'category', id: k.category_code, action: 'published', detail: { revision: d.revision }, actor: by(req) }); return overview(c);
 }));
+/** ร้านสมาชิกและห้องเย็น (lib/store.js) · ส่วนกลางเห็นจำนวนสมาชิก ไม่เห็นรายชื่อ */
+router.get('/stores', wrap((req) => db(req, (c) => ST.board(c))));
+router.put('/stores', save(async (c, req, b) => { await ST.saveSetting(c, b); return ST.board(c); }));
+router.post('/stores/:id', save(async (c, req, b) => { await ST.decide(c, req.params.id, b, by(req)); return ST.board(c); }));
 router.get('/stalls', wrap((req) => db(req, (c) => SS.board(c))));
 router.put('/stalls', save(async (c, req, b) => { await SS.saveSetting(c, b); return SS.board(c); }));
 router.put('/stalls/orders', save(async (c, req, b) => { await require('../lib/stallOrder').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require

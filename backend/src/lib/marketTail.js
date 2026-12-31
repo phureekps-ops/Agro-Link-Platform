@@ -113,6 +113,7 @@ async function setOpen(c, t, b, eta, actor) {
 }
 /** สร้างล็อตของรายการที่ยังไม่มีล็อต */
 async function stockUp(c, t, actor) {
+  await require('./store').noTail(c, t.org_id); // eslint-disable-line global-require
   const problems = []; const todo = (await linesOf(c, t.tail_id)).filter((l) => !l.lot_id);
   for (const l of todo) {
     /* eslint-disable no-await-in-loop */

@@ -100,6 +100,8 @@ async function withServiceRole(fn) {
   const client = await pool.connect();
   try {
     await client.query('SET ROLE agrolink_app');
+    // connection ในพูลยังจำตัวตนของคำขอก่อนหน้า ล้างก่อนเสมอ ไม่อย่างนั้นหน้าสาธารณะจะอ่านด้วยสิทธิ์ของคนอื่น
+    await client.query("SELECT set_config('app.subject_type', '', false), set_config('app.subject_id', '', false)");
     return await fn(client);
   } finally {
     try {

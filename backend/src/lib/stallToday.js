@@ -19,15 +19,18 @@ const GT = require('./marketGate');
 
 /** ร้านอาหารสดหรือไม่: food = สมัครเป็นร้านอาหารสด หรือขายแต่อาหารสด · fresh = มีอาหารสดขาย · meat = ขายแต่เนื้อสัตว์ · start = หมวดที่เปิดไว้ให้ตอนเพิ่มสินค้าแรก */
 async function kindOf(c, me) {
-  const set = await kindSet(c, me); const plant = set === 'plant'; const importer = set === 'importer'; const { type, ...k } = await kindOnly(c, me); const open = await kindReady(c); const kinds = open ? ['stall', 'plant', ...(await importerReady(c) ? ['importer'] : [])] : [];
-  return { ...k, ...(plant ? { food: true, start: k.start || 'fresh_chicken' } : importer ? { food: true, start: k.start === 'fresh_vegetable' || !k.start ? 'fresh_fruit' : k.start } : {}), plant, importer, kinds, kind_open: open, ask_kind: open && !set ? await askOf(c, me, type, kinds) : false };
+  const set = await kindSet(c, me); const plant = set === 'plant'; const importer = set === 'importer'; const cold = set === 'cold'; const { type, ...k } = await kindOnly(c, me); const open = await kindReady(c); const kinds = open ? ['stall', 'plant', ...(await importerReady(c) ? ['importer'] : []), ...(await coldReady(c) ? ['cold'] : [])] : [];
+  return { ...k, ...(plant ? { food: true, start: k.start || 'fresh_chicken' } : importer ? { food: true, start: k.start === 'fresh_vegetable' || !k.start ? 'fresh_fruit' : k.start } : cold ? { food: true, start: k.start || 'food_frozen' } : {}), plant, importer, cold, kinds, kind_open: open, ask_kind: open && !set ? await askOf(c, me, type, kinds) : false };
 }
 /** ร้านที่ยังไม่บอกว่าเป็นกิจการแบบไหน: ตัวเลือกที่ถาม · ร้านเนื้อสัตว์ = แผงหรือโรงเชือด · สมัครเป็นผู้นำเข้า ขายผักผลไม้หรืออาหารทะเล หรือเคยประกาศตู้ = แผงหรือผู้นำเข้า */
 async function askOf(c, me, type, kinds) {
-  if (type === 'MeatSupplier') return ['stall', 'plant']; if (!kinds.includes('importer')) return false;
+  const ice = kinds.filter((k) => k === 'cold'); if (type === 'MeatSupplier') return ['stall', 'plant', ...ice]; if (!kinds.includes('importer')) return false;
   const yes = ['ProduceSupplier', 'SeafoodSupplier'].includes(type) || await require('./memberCatalog').isImporter(c, me) || (await c.query('SELECT 1 FROM market.tail WHERE org_id = $1 LIMIT 1', [me])).rowCount > 0; // eslint-disable-line global-require
-  return yes ? ['stall', 'importer'] : false;
+  return yes ? ['stall', 'importer', ...ice] : false;
 }
+let frozen = false;
+/** รัน grant_market_store_cs1.sql แล้วหรือยัง: กิจการแบบห้องเย็น */
+const coldReady = async (c) => { if (!frozen) frozen = (await c.query(`SELECT 1 FROM pg_constraint WHERE conname = 'shop_profile_kind_check' AND pg_get_constraintdef(oid) LIKE '%cold%'`)).rowCount > 0; return frozen; };
 let imp = false;
 /** รัน grant_market_importer_im1.sql แล้วหรือยัง */
 const importerReady = async (c) => { if (!imp) imp = (await c.query(`SELECT 1 FROM pg_constraint WHERE conname = 'shop_profile_kind_check' AND pg_get_constraintdef(oid) LIKE '%importer%'`)).rowCount > 0; return imp; };
@@ -37,7 +40,7 @@ const kindReady = async (c) => { if (!kinds) kinds = (await c.query(`SELECT to_r
 const kindSet = async (c, me) => ((await kindReady(c)) ? ((await c.query('SELECT kind FROM market.shop_profile WHERE org_id = $1', [me])).rows[0] || {}).kind || null : null);
 const isPlant = async (c, me) => (await kindSet(c, me)) === 'plant';
 async function saveKind(c, me, kind, actor) {
-  if (!(await kindReady(c))) M.fail(503, 'plant_not_ready'); if (!['stall', 'plant', 'importer'].includes(kind)) M.bad('kind'); if (kind === 'importer' && !(await importerReady(c))) M.fail(503, 'importer_not_ready');
+  if (!(await kindReady(c))) M.fail(503, 'plant_not_ready'); if (!['stall', 'plant', 'importer', 'cold'].includes(kind)) M.bad('kind'); if (kind === 'cold' && !(await coldReady(c))) M.fail(503, 'store_not_ready'); if (kind === 'importer' && !(await importerReady(c))) M.fail(503, 'importer_not_ready');
   await c.query('INSERT INTO market.shop_profile (org_id, kind, updated_by) VALUES ($1, $2, $3) ON CONFLICT (org_id) DO UPDATE SET kind = EXCLUDED.kind, updated_by = EXCLUDED.updated_by, updated_at = now()', [me, kind, actor]); await M.log(c, { org: me, subject: 'shop', id: me, action: `kind_${kind}`, detail: {}, actor });
 }
 async function kindOnly(c, me) {

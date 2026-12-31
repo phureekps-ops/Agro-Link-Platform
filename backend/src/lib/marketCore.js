@@ -94,10 +94,12 @@ async function blockers(c, productId, branchId) {
 
 /** กลุ่มราคาของผู้ซื้อ · buyer = { type: 'farmer' } | { type: 'organization', id } | null (ผู้ซื้อทั่วไป) */
 async function buyerGroups(c, buyer) {
-  if (!buyer) return []; if (buyer.type === 'farmer') return ['farmer'];
+  if (!buyer) return []; const own = await require('./store').groupsOf(c, buyer); if (buyer.type === 'farmer') return ['farmer', ...own]; // กลุ่มราคาของร้านสมาชิก (lib/store.js) // eslint-disable-line global-require
   const roles = (await c.query(`SELECT role_type FROM identity.organization_role WHERE org_id = $1 AND status = 'Verified'`, [buyer.id])).rows.map((r) => r.role_type);
-  return [['Cooperative', 'cooperative'], ['AgriCommunityEnterprise', 'community_enterprise']].filter(([r]) => roles.includes(r)).map(([, g]) => g);
+  return [...[['Cooperative', 'cooperative'], ['AgriCommunityEnterprise', 'community_enterprise']].filter(([r]) => roles.includes(r)).map(([, g]) => g), ...own];
 }
+/** กลุ่มราคาที่ร้านนี้ใช้ได้: กลุ่มสมาชิกของร้านก่อน แล้วกลุ่มกลาง → [[รหัส, ชื่อ]] */
+async function groupList(c, org) { return [...(await require('./store').ready(c) ? (await c.query('SELECT group_id, name FROM market.store_group WHERE org_id = $1 AND active ORDER BY created_at', [org])).rows.map((g) => [`m:${g.group_id}`, g.name]) : []), ...BUYER_GROUPS]; } // eslint-disable-line global-require
 async function priceFor(c, { productId, branchId, qty, buyer = null, groups = null, at = null }) {
   const g = groups || await buyerGroups(c, buyer); const org = buyer && buyer.type === 'organization' ? buyer.id : null;
   // ชุดราคาที่ใช้ได้ เรียงสิทธิ์: สัญญา > กลุ่ม > ทั่วไป · ในสิทธิ์เดียวกันราคาเฉพาะสาขามาก่อน · ข้ามชุดที่จำนวนยังไม่ถึงขั้นแรก
@@ -176,4 +178,4 @@ async function receive(c, { productId, branchId, lotNo, origin, producedOn, expi
 
 const log = (c, { org = null, branch = null, subject, id, action, detail = {}, actor }) => c.query('INSERT INTO market.log (org_id, branch_id, subject, subject_id, action, detail, actor) VALUES ($1, $2, $3, $4, $5, $6, $7)', [org, branch, subject, String(id), action, detail, actor]);
 
-module.exports = { ON_SALE, UUID_RE, fail, bad, str, isUuid, isDate, num, text, GROUPS, DOC_TH, BUYER_GROUPS, readFields, readUnits, checkSpec, missingDocs, BLOCK_SQL, blockers, buyerGroups, priceFor, readTiers, insertPrice, activatePrice, move, receive, log };
+module.exports = { ON_SALE, groupList, UUID_RE, fail, bad, str, isUuid, isDate, num, text, GROUPS, DOC_TH, BUYER_GROUPS, readFields, readUnits, checkSpec, missingDocs, BLOCK_SQL, blockers, buyerGroups, priceFor, readTiers, insertPrice, activatePrice, move, receive, log };

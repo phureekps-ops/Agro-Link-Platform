@@ -201,7 +201,7 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: M.BUYER_GROUPS, skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: await M.groupList(c, me), store_open: await require('../lib/store').isOpen(c), store_todo: await require('../lib/store').waiting(c, me), skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
    
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
@@ -452,6 +452,19 @@ for (const act of ['hold', 'release']) router.post(`/lots/:id/${act}`, write(asy
   await c.query('UPDATE market.lot SET status = $2, hold_reason = $3, hold_by = $4 WHERE lot_id = $1', [l.lot_id, hold ? 'hold' : 'ok', hold ? reason : null, hold ? 'staff' : null]);
   await M.move(c, l.lot_id, { kind: act, reason, actor: x.actor }); return lotNow(c, l.lot_id);
 }));
+// ------------------------------------------------------------------ ร้านสมาชิกและห้องเย็น (lib/store.js) · เฉพาะเจ้าของร้าน
+const STORE = require('../lib/store'); // eslint-disable-line global-require
+const own = (fn) => write(async (c, me, x, req, b) => { needOwner(req); const extra = await fn(c, me, req, b, x.actor); return { ...(await STORE.forSeller(c, me)), ...(extra || {}) }; });
+router.get('/store', read(async (c, me, x, req) => { needOwner(req); return STORE.forSeller(c, me); }));
+router.put('/store', own((c, me, req, b, a) => STORE.ask(c, me, b, a)));
+router.post('/store/groups', own((c, me, req, b, a) => STORE.addGroup(c, me, b, a)));
+router.put('/store/groups/:id', own((c, me, req, b, a) => STORE.editGroup(c, me, req.params.id, b, a)));
+router.post('/store/invites', own(async (c, me, req, b, a) => ({ invite_url: await STORE.invite(c, me, b, a) })));
+router.post('/store/invites/:id/revoke', own((c, me, req, b, a) => STORE.revoke(c, me, req.params.id, a)));
+router.get('/store/members', read(async (c, me, x, req) => { needOwner(req); return STORE.members(c, me, req.query); }));
+router.put('/store/members/:id', own((c, me, req, b, a) => STORE.member(c, me, req.params.id, b, a)));
+router.get('/store/products', read(async (c, me, x, req) => { needOwner(req); return { products: await STORE.products(c, me) }; }));
+router.put('/store/products', own((c, me, req, b, a) => STORE.shelf(c, me, b, a)));
 /** เวลาหยุดขายของล็อต { until | ว่าง = ขายได้เรื่อย ๆ } (lib/stallOrder.js) */
 router.post('/lots/:id/sell-until', write(async (c, me, x, req, b) => { const l = await lotOf(c, me, x, req.params.id); const until = await require('../lib/stallOrder').setStop(c, l, b.until); await M.log(c, { org: me, branch: l.branch_id, subject: 'lot', id: l.lot_id, action: 'sell_until', detail: { name: l.product_name, until }, actor: x.actor }); return lotNow(c, l.lot_id); })); // eslint-disable-line global-require
 router.get('/lots/:id/moves', read(async (c, me, x, req) => {
@@ -479,7 +492,7 @@ for (const act of ['approve', 'reject', 'cancel']) router.post(`/prices/:id/${ac
 /** ลองราคาที่ผู้ซื้อแต่ละแบบจะเห็น พร้อมเหตุผลที่ยังขายไม่ได้ */
 router.post('/price-check', read(async (c, me, x, req) => {
   const b = req.body || {}; const p = await productOf(c, me, x, b.product_id); const br = await branchOf(c, me, x, b.branch_id); const qty = num(b.qty, 'qty', { above: true });
-  const org = str(b.buyer_org_id); if (org && !M.isUuid(org)) bad('buyer_org_id'); const g = str(b.group_code); if (g && !M.BUYER_GROUPS.some(([k]) => k === g)) bad('group_code');
+  const org = str(b.buyer_org_id); if (org && !M.isUuid(org)) bad('buyer_org_id'); const g = str(b.group_code); if (g && !(await M.groupList(c, me)).some(([k]) => k === g)) bad('group_code');
   const pb = (await c.query('SELECT min_qty, step_qty, max_qty FROM market.product_branch WHERE product_id = $1 AND branch_id = $2', [p.product_id, br.branch_id])).rows[0];
   const buyer = org ? { type: 'organization', id: org } : null; const why = await M.blockers(c, p.product_id, br.branch_id);
   if (pb) { if (qty < Number(pb.min_qty)) why.push('below_min'); if (pb.max_qty !== null && qty > Number(pb.max_qty)) why.push('above_max'); const n = (qty - Number(pb.min_qty)) / Number(pb.step_qty); if (qty >= Number(pb.min_qty) && Math.abs(n - Math.round(n)) > 1e-6) why.push('bad_step'); }

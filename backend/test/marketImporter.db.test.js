@@ -65,7 +65,7 @@ test('ผู้นำเข้า ขายท้ายตู้', { skip: SKIP 
     T1 = await announce({ return_needed: true, return_place: 'ลานตู้ลาดกระบัง', return_due: D(5) }); a = await book(K, T1, 50); b = await book(H, T1, 20, { mode: 'seller_delivers', to: TO }); const d = await today(A); const x = d.tails.find((y) => y.tail_id === T1); const o = x.items.find((y) => y.name === 'ส้มแมนดาริน');
     assert.deepEqual([x.status, x.orders, x.placed, x.ready, x.return_due], ['open', 2, 1, 0, D(5)]); assert.deepEqual([o.total, o.booked, o.left], [100, 70, 30]); assert.deepEqual(d.tail_sold, { orders: 2, amount: 35000 }); assert.deepEqual([d.counts.confirm, d.counts.prepare, d.sold.orders, d.orders.length], [0, 0, 0, 0]);
     assert.equal((await today(O)).tails.length, 0); // ตู้ของร้านอื่นไม่เห็น
-    if (has) assert.deepEqual((await shop(A)).ask_kind, ['stall', 'importer']); // เคยประกาศตู้ = ถาม
+    if (has) assert.deepEqual((await shop(A)).ask_kind.slice(0, 2), ['stall', 'importer']); // เคยประกาศตู้ = ถาม
   });
   await t.test('เปิดตู้แล้ว: ต้องส่งมอบเมื่อยืนยันยอดและจ่ายครบ · พนักงานสาขาอื่นไม่เห็น', async () => {
     await sell(A, `/orders/${b}/confirm`, { shipping_fee: 200 }); await buy(H, b, '/accept'); await sell(A, `/tails/${T1}/arrive`, { power_ok: true, temp_c: 4 }); await unpack(T1); let x = (await today(A)).tails[0]; assert.deepEqual([x.status, x.placed, x.waiting, x.ready], ['selling', 0, 2, 0]);
@@ -81,6 +81,6 @@ test('ผู้นำเข้า ขายท้ายตู้', { skip: SKIP 
   await t.test('สมัครเป็นผู้นำเข้า (M09): เข้าพอร์ทัลร้านค้าได้ทันที ยังเห็นพอร์ทัลเดิม · แสดงเฉพาะคำถามจนกว่าจะเลือก', async () => {
     const r = await call(null, 'POST', '/auth/org-register', { org_name: `ผู้นำเข้าใหม่ ${tag}`, tax_id: String(crypto.randomInt(1e12, 9e12)), org_type: 'InputSupplier', region_code: 'TH-44', district_code: 'TH-44-01', business_code: 'M09' }, 201); const id = r.subject_id; const N = org(id); assert.deepEqual((await call(N, 'GET', '/auth/my-portals')).portals.map((p) => p.key), ['merchant', 'inputsupplier']);
     await q(`UPDATE identity.organization SET kyb_status = 'Verified' WHERE org_id = $1`, [id]); await q(`INSERT INTO identity.organization_role (org_id, role_type, status) VALUES ($1, 'InputSupplier', 'Verified') ON CONFLICT (org_id, role_type) DO UPDATE SET status = 'Verified'`, [id]); await q(`INSERT INTO identity.subject_role (subject_type, subject_id, role_code) VALUES ('organization', $1, 'org.admin') ON CONFLICT DO NOTHING`, [id]);
-    const d = await today(N); assert.deepEqual([d.show, d.only_ask, d.ask_kind], [true, true, ['stall', 'importer']]); await call(N, 'PUT', '/market-seller/profile', { kind: 'importer' }); const e = await today(N); assert.deepEqual([e.show, e.only_ask, e.importer, e.tails.length, e.stock.length], [true, undefined, true, 0, 0]);
+    const d = await today(N); assert.deepEqual([d.show, d.only_ask, d.ask_kind.slice(0, 2)], [true, true, ['stall', 'importer']]); await call(N, 'PUT', '/market-seller/profile', { kind: 'importer' }); const e = await today(N); assert.deepEqual([e.show, e.only_ask, e.importer, e.tails.length, e.stock.length], [true, undefined, true, 0, 0]);
   });
 });

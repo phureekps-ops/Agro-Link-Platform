@@ -16,6 +16,7 @@ const { TH_PROVINCE_NAME } = require('./thProvinces');
 const { fail, bad, str, text, num, isUuid } = M;
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const newSlug = () => Array.from({ length: 7 }, () => ABC[crypto.randomInt(ABC.length)]).join('');
 const site = () => String(process.env.PUBLIC_SITE_URL || 'https://www.agrolinkthai.com').replace(/\/+$/, ''); const baht = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+const ST = () => require('./store'); // eslint-disable-line global-require
 const SO = () => require('./stallOrder'); // eslint-disable-line global-require
 const TELL = { stall: 3, person: 5, each: 300 }; const DAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')`;
 let on = false;
@@ -65,9 +66,10 @@ const FROM = `market.stall_page g JOIN market.branch b USING (branch_id) JOIN id
 const SELLS = `o.kyb_status = 'Verified' AND EXISTS (SELECT 1 FROM identity.organization_role r WHERE r.org_id = o.org_id AND r.role_type = 'InputSupplier' AND r.status = 'Verified') AND NOT procurement.is_demo_org(o.org_id)`;
 async function page(c, slug) {
   const key = slugOf(slug); if (!(await isOpen(c))) fail(404, 'stall_not_found');
-  const b = (await c.query(`SELECT g.status AS page_status, g.visible, g.slug, b.branch_id, b.name, b.address, b.province_code, b.contact_phone, b.status, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to, b.lat::float8 AS lat, b.lng::float8 AS lng, ${PLACE} AS place, o.org_name AS seller, ${SELLS} AS sells, (SELECT array_agg(d.off_date::text) FROM market.day_off d WHERE d.branch_id = b.branch_id AND d.off_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date - 1) AS offs FROM ${FROM} WHERE g.slug = $1`, [key])).rows[0];
+  const b = (await c.query(`SELECT g.status AS page_status, g.visible, g.slug, b.branch_id, b.org_id, b.name, b.address, b.province_code, b.contact_phone, b.status, b.open_days, to_char(b.open_from, 'HH24:MI') AS open_from, to_char(b.open_to, 'HH24:MI') AS open_to, b.lat::float8 AS lat, b.lng::float8 AS lng, ${PLACE} AS place, o.org_name AS seller, ${SELLS} AS sells, (SELECT array_agg(d.off_date::text) FROM market.day_off d WHERE d.branch_id = b.branch_id AND d.off_date >= (now() AT TIME ZONE 'Asia/Bangkok')::date - 1) AS offs FROM ${FROM} WHERE g.slug = $1`, [key])).rows[0];
   if (!b || ['waiting', 'returned'].includes(b.page_status)) fail(404, 'stall_not_found'); const head = { slug: b.slug, name: b.name, seller: b.seller, place: b.place, province: TH_PROVINCE_NAME[b.province_code], server_time: new Date() };
   if (b.page_status === 'blocked' || !b.sells) return { ...head, state: 'blocked', products: [] }; if (!b.visible || b.status !== 'active') return { ...head, state: 'hidden', products: [] };
+  const shop = await ST().closed(c, b.org_id); if (shop && shop.mode === 'private') return { ...head, state: 'members', store: shop.slug, products: [] };
   const t = hours(b, b.offs || []); const s = await setting(c); const rows = (await c.query(`SELECT p.product_id, b.branch_id, p.name, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, pb.min_qty::float8 AS min_qty, pb.step_qty::float8 AS step_qty, p.weight_kg::float8 AS weight_kg, p.net_kg::float8 AS net_kg, market.available(p.product_id, b.branch_id)::float8 AS available, ${NEW_IN} AS came_at, ${await SO().stopCol(c)} AS sell_until, p.created_at > now() - make_interval(hours => $2) AS first_time
      FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id
     WHERE pb.branch_id = $1 AND p.fuel_type IS NULL AND (SELECT count(*) FROM unnest(${M.BLOCK_SQL}) w WHERE w <> 'out_of_stock') = 0 ORDER BY (market.available(p.product_id, b.branch_id) <= 0), came_at DESC NULLS LAST, p.name LIMIT 80`, [b.branch_id, s.new_hours])).rows;
@@ -106,11 +108,11 @@ async function people(c, branch) {
 }
 /** หลังประกาศของเข้า: lots = ล็อตที่ขายได้แล้วของรอบนี้ [{ lot_id, product_id, name, unit, qty }] */
 async function tellNew(c, branch, lots) {
-  if (!lots.length || !(await ready(c))) return 0; const p = await people(c, branch.branch_id); if (!p || !p.who.length) return 0; let n = 0; const event = crypto.randomUUID();
-  for (const l of lots) { const price = await M.priceFor(c, { productId: l.product_id, branchId: branch.branch_id, qty: 1 }) || await M.priceFor(c, { productId: l.product_id, branchId: branch.branch_id, qty: l.min_qty || 1 }); l.price = price && price.unit_price; } // eslint-disable-line no-await-in-loop, no-param-reassign
+  if (!lots.length || !(await ready(c))) return 0; const p = await people(c, branch.branch_id); if (!p || !p.who.length) return 0; const shut = await ST().closed(c, branch.org_id); let n = 0; const event = crypto.randomUUID();
+  for (const l of lots) { const price = await M.priceFor(c, { productId: l.product_id, branchId: branch.branch_id, qty: 1 }) || await M.priceFor(c, { productId: l.product_id, branchId: branch.branch_id, qty: l.min_qty || 1 }); l.price = shut ? null : price && price.unit_price; } // eslint-disable-line no-await-in-loop, no-param-reassign
   for (const w of p.who) {
     /* eslint-disable no-await-in-loop */
-    const fresh = []; for (const l of lots) if ((await c.query('INSERT INTO market.stall_told (lot_id, follower_type, follower_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [l.lot_id, w.type, w.id])).rowCount) fresh.push(l); if (!fresh.length) continue; // eslint-disable-line no-continue
+    const fresh = []; const no = shut ? await ST().hidden(c, w, lots.map((l) => l.product_id)) : []; for (const l of lots) if (!no.includes(l.product_id) && (await c.query('INSERT INTO market.stall_told (lot_id, follower_type, follower_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [l.lot_id, w.type, w.id])).rowCount) fresh.push(l); if (!fresh.length) continue; // eslint-disable-line no-continue
     await WN.add(c, WN.who(w.type, w.id), { kind: 'stall_new', id: event }, `ของเข้าใหม่ ${p.name}`.slice(0, 120), `${fresh.slice(0, 4).map((l) => `${l.name}${l.price ? ` ${l.unit}ละ ${baht(l.price)} บาท` : ''}`).join(' · ')}${fresh.length > 4 ? ` และอีก ${fresh.length - 4} ชนิด` : ''}`.slice(0, 500), p.path); n += 1;
     /* eslint-enable no-await-in-loop */
   }
@@ -118,8 +120,8 @@ async function tellNew(c, branch, lots) {
 }
 async function tellFlash(c, me, branch, f) {
   const p = await people(c, branch.branch_id); if (!p) return 0;
-  for (const w of p.who) if (!(w.type === 'organization' && w.id === me)) await WN.add(c, WN.who(w.type, w.id), { kind: 'stall_new', id: f.flash_id }, `⚡ นาทีทอง ${f.name}`.slice(0, 120), `${p.name} ${f.unit}ละ ${baht(f.price)} บาท จาก ${baht(f.was)}${f.from ? ` เริ่ม ${clock(f.from)}` : ''} ถึง ${clock(f.until)}`, p.path); // eslint-disable-line no-await-in-loop
-  return p.who.length;
+  const who = await ST().onlyAllowed(c, me, p.who, f.product_id); for (const w of who) if (!(w.type === 'organization' && w.id === me)) await WN.add(c, WN.who(w.type, w.id), { kind: 'stall_new', id: f.flash_id }, `⚡ นาทีทอง ${f.name}`.slice(0, 120), `${p.name} ${f.unit}ละ ${baht(f.price)} บาท จาก ${baht(f.was)}${f.from ? ` เริ่ม ${clock(f.from)}` : ''} ถึง ${clock(f.until)}`, p.path); // eslint-disable-line no-await-in-loop
+  return who.length;
 }
 
 // ------------------------------------------------------------------ ส่วนกลาง

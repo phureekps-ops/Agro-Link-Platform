@@ -58,9 +58,12 @@ function qtyProblems(r, qty) {
 async function quote(c, buyer, b, { plan = null } = {}) {
   const home = buyer.type === 'member'; if (home && b.tail_id) bad('tail_id'); const recipient = str(b.recipient_id) ? await family().recipientFor(c, buyer, b.recipient_id) : null; // สั่งให้คนในครอบครัว (lib/family.js)
   const lines = readLines(b.lines); const rows = []; const problems = []; const t = b.tail_id ? await tails().forSale(c, str(b.tail_id)) : null; if (t && lines.some((l) => l.branch_id !== t.branch_id || !t.lines.has(l.product_id))) bad('lines'); const deal = str(b.deal) || null; if (deal) { if (!t) bad('deal'); require('./marketContainer').deal(t, lines, deal); } // eslint-disable-line global-require
+  // ร้านสมาชิก: ไม่มีสิทธิ์ = เหมือนไม่มีสินค้านี้ (lib/store.js)
+  const gone = await require('./store').hidden(c, buyer, lines.map((l) => l.product_id)); // eslint-disable-line global-require
   const orgs = new Map();
   for (const l of lines) {
     /* eslint-disable no-await-in-loop */
+    if (gone.includes(l.product_id)) { problems.push({ ...l, why: ['unavailable'] }); continue; } // eslint-disable-line no-continue
     const r = (await c.query(LINE_SQL, [l.product_id, l.branch_id])).rows[0]; if (r && t) fromTail(r, t);
     // สินค้าที่ยังไม่เปิดขายหรือไม่เปิดในพื้นที่ ตอบเหมือนไม่มี — ไม่บอกข้อมูลของร้านที่ยังไม่เปิด
     if (home && r && !(await family().mayBuy(c, buyer, l.product_id, l.branch_id))) { problems.push({ ...l, why: ['unavailable'] }); continue; } // eslint-disable-line no-continue
@@ -158,6 +161,7 @@ async function place(c, buyer, b, { plan = null, rfq = null, deal = false } = {}
   if (q.used_at) return existing(true); if (q.expires_at <= new Date()) fail(409, 'quote_expired'); const t = q.tail_id ? await tails().forSale(c, q.tail_id, { lock: true }) : null;
   const lines = (await c.query(`SELECT l.*, l.qty::float8 AS qty, p.brand, p.model, p.warranty, k.serials, p.name, p.sku, p.unit, p.weight_kg, p.volume_m3, p.length_m, p.weigh_basis, p.weigh_tol, p.category_code, p.spec, p.tank_type_id, p.tank_per_unit, p.fuel_type, p.net_kg, y.rate AS tank_rate, s.fields, b.org_id, b.pay_when, ${M.BLOCK_SQL} AS why FROM market.quote_line l JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = l.branch_id
      JOIN market.product_branch pb ON pb.product_id = l.product_id AND pb.branch_id = l.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN market.category_schema s ON s.schema_id = p.schema_id LEFT JOIN market.tank_type y ON y.type_id = p.tank_type_id WHERE l.quote_id = $1 ORDER BY l.branch_id, p.name`, [id])).rows;
+  const gone = await require('./store').hidden(c, buyer, lines.map((l) => l.product_id)); if (gone.length) fail(409, 'lines_unavailable', { reason: 'members_only', problems: lines.filter((l) => gone.includes(l.product_id)).map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, why: ['unavailable'] })) }); // eslint-disable-line global-require
   const shut = lines.find((l) => l.why.includes('no_permit')); if (shut) fuels().deny(shut); const stop = lines.filter((l) => l.why.some((w) => w !== 'out_of_stock' && w !== 'no_price' && !(t && w === 'not_sold_here') && !(rfq && w === 'not_sold_here'))); if (stop.length) fail(409, 'lines_unavailable', { problems: stop.map((l) => ({ product_id: l.product_id, branch_id: l.branch_id, name: l.name, why: ['unavailable'] })) });
   if ((await c.query(`SELECT count(*)::int AS n FROM market.sale WHERE buyer_type = $1 AND buyer_id = $2 AND status IN ('placed', 'priced')`, [buyer.type, buyer.id])).rows[0].n >= 30) fail(409, 'too_many_waiting', { limit: 30 });
   const note = text(b.note, 'note', 0, 300); const actor = buyerActor(buyer); const need = []; const made = [];

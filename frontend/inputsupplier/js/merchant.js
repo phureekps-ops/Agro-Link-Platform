@@ -45,6 +45,7 @@ async function stall(){
   if(d.food){put('portalName','พอร์ทัลร้านค้า');put('oldPortal','แค็ตตาล็อกและแพ็กเกจร้าน');document.title='AgroLink พอร์ทัลร้านค้า';}
   if(d.plant){put('portalName','พอร์ทัลโรงเชือด');document.title='AgroLink พอร์ทัลโรงเชือด';}
   if(d.importer){put('portalName','พอร์ทัลผู้นำเข้า');document.title='AgroLink พอร์ทัลผู้นำเข้า';}
+  if(d.cold){put('portalName','พอร์ทัลห้องเย็น');document.title='AgroLink พอร์ทัลห้องเย็น';}
   if(!d.show)return;
   const open=el('stall').querySelector('details')?.open;
   el('stall').innerHTML=AgroLinkStallToday.html(d);el('stall').hidden=false;el('arriveBtn').hidden=true;
