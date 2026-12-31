@@ -201,7 +201,7 @@ router.get('/me', read(async (c, me, x, req) => {
   const s = req.actingStaff; let quota = null;
   if (!s && await SP.applies(c, me)) { const st = await SP.settings(c); const e = SP.effective(await SP.loadPlan(c, me), st); quota = { tier: e.tier, limit: e.product_limit, used: await SP.activeProducts(c, me) }; }
   const pickup = !s && !branches.length ? (await c.query('SELECT name, address, province, lat, lng, contact_name, contact_phone FROM marketplace.seller_pickup_point WHERE org_id = $1', [me])).rows[0] || null : null;
-  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: await M.groupList(c, me), store_open: await require('../lib/store').isOpen(c), store_todo: await require('../lib/store').waiting(c, me), skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
+  return { retail_enabled: true, stalls_enabled: true, org_id: me, org_name: x.orgName, staff: s ? { name: s.name, role_code: s.roleCode, role_th: MS.ROLE_TH[s.roleCode] } : null, branches, quota, groups: M.GROUPS, doc_names: M.DOC_TH, buyer_groups: await M.groupList(c, me), store_open: await require('../lib/store').isOpen(c), store_todo: await require('../lib/store').waiting(c, me), import_files: await require('../lib/storeImport').ready(c), drafts_open: await require('../lib/storeDraft').shown(c, me), skills: J.SKILLS, fuel_types: await F.types(c), ai: await require('../lib/sellerAI').shown(c, me), // eslint-disable-line global-require
    
     categories: cats.map((k) => ({ ...k, missing_docs: k.required_docs.filter((d) => docs.includes(d)), open_branches: k.open_branches.filter((b) => !x.branches || x.branches.includes(b)) })),
     pickup_point: pickup && { ...pickup, province_code: (Object.entries(TH_PROVINCE_NAME).find(([, n]) => n === pickup.province) || [])[0] || null },
@@ -465,6 +465,16 @@ router.get('/store/members', read(async (c, me, x, req) => { needOwner(req); ret
 router.put('/store/members/:id', own((c, me, req, b, a) => STORE.member(c, me, req.params.id, b, a)));
 router.get('/store/products', read(async (c, me, x, req) => { needOwner(req); return { products: await STORE.products(c, me) }; }));
 router.put('/store/products', own((c, me, req, b, a) => STORE.shelf(c, me, b, a)));
+
+// ------------------------------------------------------------------ สั่งแทนลูกค้าในแชต (lib/storeDraft.js) · เจ้าของร้านและผู้จัดการสาขา
+//   GET /drafts · POST /drafts { member_id, branch_id, lines: [{ product_id, qty }], mode, last_place?, note?, sure? } · POST /drafts/:id/cancel · GET /drafts/people?q= · GET /drafts/goods?member_id=&branch_id=&q=
+const DR = require('../lib/storeDraft'); // eslint-disable-line global-require
+const needSales = (req) => { if (req.actingStaff && req.actingStaff.roleCode !== 'market.manager') fail(403, 'staff_permission_denied'); };
+router.get('/drafts', read(async (c, me, x, req) => { needSales(req); return { drafts: await DR.list(c, me, x) }; }));
+router.get('/drafts/people', read(async (c, me, x, req) => { needSales(req); return { people: await DR.people(c, me, req.query.q) }; }));
+router.get('/drafts/goods', read(async (c, me, x, req) => { needSales(req); return { goods: await DR.goods(c, me, await branchOf(c, me, x, req.query.branch_id), str(req.query.member_id), req.query.q) }; }));
+router.post('/drafts', write(async (c, me, x, req, b) => { needSales(req); const made = await DR.create(c, me, x, b, await branchOf(c, me, x, b.branch_id)); return { ...made, drafts: await DR.list(c, me, x) }; }, 201));
+router.post('/drafts/:id/cancel', write(async (c, me, x, req) => { needSales(req); await DR.cancel(c, me, x, req.params.id); return { drafts: await DR.list(c, me, x) }; }));
 /** เวลาหยุดขายของล็อต { until | ว่าง = ขายได้เรื่อย ๆ } (lib/stallOrder.js) */
 router.post('/lots/:id/sell-until', write(async (c, me, x, req, b) => { const l = await lotOf(c, me, x, req.params.id); const until = await require('../lib/stallOrder').setStop(c, l, b.until); await M.log(c, { org: me, branch: l.branch_id, subject: 'lot', id: l.lot_id, action: 'sell_until', detail: { name: l.product_name, until }, actor: x.actor }); return lotNow(c, l.lot_id); })); // eslint-disable-line global-require
 router.get('/lots/:id/moves', read(async (c, me, x, req) => {
@@ -553,6 +563,13 @@ router.post('/import', wrap((req) => db(req, async (c, me, x) => {
   });
   return { saved: true, ...sum };
 })));
+
+// ไฟล์ราคาหลายกลุ่มและไฟล์รับของเข้า (lib/storeImport.js): ตรวจก่อน แล้วยืนยันเฉพาะแถวที่ผ่าน
+//   GET /import/prices.xlsx · /import/stock.xlsx · POST /import/check { kind: price | stock, branch_id?, starts_on?, ends_on?, file_base64 } · POST /import/:batch/apply { sure? }
+const IM = require('../lib/storeImport'); // eslint-disable-line global-require
+for (const [path, kind] of [['prices', 'price'], ['stock', 'stock']]) router.get(`/import/${path}.xlsx`, async (req, res, next) => { try { needOwner(req); const buf = await db(req, (c, me) => IM.template(c, me, kind)); return res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="agrolink-${path}.xlsx"` }).send(buf); } catch (e) { if (e && e.body && Number.isInteger(e.status)) return res.status(e.status).json(e.body); return next(e); } });
+router.post('/import/check', write(async (c, me, x, req, b) => { needOwner(req); const kind = str(b.kind); if (!['price', 'stock'].includes(kind)) bad('kind'); return IM.check(c, me, x, b, kind, kind === 'stock' ? (await branchOf(c, me, x, b.branch_id)).branch_id : null); }));
+router.post('/import/:batch/apply', write((c, me, x, req, b) => { needOwner(req); return IM.apply(c, me, x, req.params.batch, b); }));
 
 router.get('/log', read(async (c, me, x, req) => { needOwner(req); return { log: (await c.query(`SELECT l.log_id, l.subject, l.action, l.detail, l.created_at, b.name AS branch_name, COALESCE(m.full_name, CASE WHEN l.actor LIKE 'org:%' THEN 'เจ้าของร้าน' WHEN l.actor LIKE 'team:%' THEN 'ทีมงาน AgroLink' WHEN l.actor LIKE 'buyer:%' THEN 'ผู้ซื้อ' ELSE 'ระบบ' END) AS by
    FROM market.log l LEFT JOIN market.branch b ON b.branch_id = l.branch_id LEFT JOIN identity.organization_member m ON l.actor = 'staff:' || m.member_id::text AND m.org_id = $1 WHERE l.org_id = $1 AND l.subject <> 'sale' ORDER BY l.log_id DESC LIMIT 200`, [me])).rows }; }));

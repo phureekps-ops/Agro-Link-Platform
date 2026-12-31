@@ -29,6 +29,7 @@ const FL = require('../lib/marketFlash');
 const SS = require('../lib/smartStall');
 const SO = require('../lib/stallOrder');
 const ST = require('../lib/store');
+const SD = require('../lib/storeDraft');
 
 /**
  * ผู้ซื้อในตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql) · mount ที่ /market
@@ -49,7 +50,7 @@ router.use(requireAuth);
 const { fail, bad, str, isUuid } = M;
 
 /** สมาชิกที่ยืนยันแค่เบอร์ใช้ได้เฉพาะการซื้อของเข้าบ้าน (lib/family.js) */
-const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|shop-orders(\/.*)?|shop-ships(\/.*)?|stores(\/.*)?|consumer\/compare|flash|stalls(\/.*)?|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
+const HOME = /^\/(status|my-shops(\/.*)?|shop-asks(\/.*)?|shop-orders(\/.*)?|shop-ships(\/.*)?|stores(\/.*)?|drafts(\/.*)?|consumer\/compare|flash|stalls(\/.*)?|catalog(\/[^/]+\/[^/]+)?|quotes(\/[^/]+)?|branches\/[^/]+\/slots|plans(\/.*)?|orders(\/[^/]+(\/(accept|withdraw|slot-answer|files\/[^/]+|deliveries\/[^/]+\/receive|changes(\/.*)?|payments(\/.*)?|recalls\/.*))?)?)\/?$/;
 const db = (req, fn, tx) => {
   const { subjectType: type, subjectId: id } = req.subject || {}; const home = type === 'member' && !req.actingStaff; if (!home && (req.actingStaff || !['farmer', 'organization'].includes(type))) fail(403, 'buyer_account_required'); if (home && !HOME.test(req.path)) fail(403, 'service_not_activated');
   if (home) return withSessionContext(type, id, async (c) => { const buyer = await FM.memberBuyer(c, id, /^\/(my-shops|shop-asks|shop-orders|shop-ships|stalls|stores)(\/|$)/.test(req.path)); const run = () => fn(c, buyer); return tx ? txn(c, run) : run(); });
@@ -121,7 +122,11 @@ router.post('/offers', write(async (c, me, req, b) => { const id = await DL.offe
 router.post('/offers/:id', write(async (c, me, req, b) => { await DL.byBuyer(c, me, req.params.id, b, S.buyerActor(me)); return { offers: await DL.offersOf(c, me) }; }));
 
 // ------------------------------------------------------------------ ใบเสนอราคาและคำสั่งซื้อ
-router.post('/quotes', write((c, me, req, b) => S.quote(c, me, b), 201));
+router.post('/quotes', write(async (c, me, req, b) => { const q = await S.quote(c, me, b); if (b.draft_id) await SD.link(c, me, str(b.draft_id), q.quote_id); return q; }, 201));
+// รายการที่ร้านทำให้จากแชต (lib/storeDraft.js): ดู · ไม่ยืนยัน · ยืนยัน = POST /quotes { …, draft_id } แล้ว POST /orders ตามปกติ
+router.get('/drafts', read(async (c, me) => ({ drafts: await SD.waiting(c, me) })));
+router.get('/drafts/:id', read((c, me, req) => SD.view(c, me, req.params.id)));
+router.post('/drafts/:id/decline', write(async (c, me, req) => { await SD.decline(c, me, req.params.id); return { ok: true }; }));
 /** คิวรถที่ส่งถึงจังหวัดปลายทาง พร้อมค่าส่งของตะกร้านี้ */
 router.post('/queue-options', read(async (c, me, req) => QN.mark(c, me, await QS.forBuyer(c, me, req.body || {}))));
 /** คิวประจำของฉัน { queue_id | null } (lib/queueNotice.js) */

@@ -181,7 +181,7 @@ async function place(c, buyer, b, { plan = null, rfq = null, deal = false } = {}
     /* eslint-enable no-await-in-loop */
   }
   if (q.tail_deal) await c.query('UPDATE market.sale SET tail_deal = $2 WHERE sale_id = ANY($1::uuid[])', [made.map((s) => s.sale_id), q.tail_deal]);
-  await deals().use(c, lines, made); await flash().use(c, lines, made); await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]);
+  await deals().use(c, lines, made); await flash().use(c, lines, made); await reserve(c, need, actor, made.map((s) => s.sale_no).join(' '), t && t.tail_id); await c.query('UPDATE market.quote SET used_at = now() WHERE quote_id = $1', [id]); if (!plan && !rfq) await require('./storeDraft').used(c, id, made); // eslint-disable-line global-require
   // จองจากตู้: ของกันไว้แล้วและราคาประกาศไว้แล้ว จึงยืนยันทันที ยกเว้นร้านต้องแจ้งค่าส่งก่อน
   // รอบส่งประจำ: ร้านรับแผนและค่าส่งไว้แล้ว ยืนยันทันทีและไม่แจ้งเตือนทุกรอบ (ดูที่งานส่งของวัน)
   if (plan) { const [s] = made; if (plan.shipping_fee > 0) await c.query(`INSERT INTO market.sale_charge (sale_id, kind, label, amount) VALUES ($1, 'shipping', 'ค่าส่งตามรอบ', $2)`, [s.sale_id, plan.shipping_fee]); await say(c, s, 'placed', 'system'); await becomeConfirmed(c, s, 'system'); return existing(false); }
