@@ -53,11 +53,12 @@ function parse(v) {
   const raw = str(v).slice(0, 5000).replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d)); const items = [];
   for (const line of raw.split(/\r?\n|;/)) {
     const s = line.replace(/^\s*(?:[-•*]+|\d{1,2}[.)])\s+/, '').replace(/\s+/g, ' ').trim(); if (!s) continue; // eslint-disable-line no-continue
-    const m = QTY_RE.exec(s);
+    // "40 ตัว/กก." และ "ลังละ 10 กก." คือขนาด ไม่ใช่จำนวนที่ซื้อ · "40 ตัว 100 กก." ใช้น้ำหนักเป็นจำนวน
+    const all = [...s.matchAll(new RegExp(QTY_RE.source, 'gi'))].filter((x) => !/^\s*\//.test(s.slice(x.index + x[0].length)) && !/ละ\s*$/.test(s.slice(0, x.index))); const heavy = all[0] && ['ตัว', 'ลูก', 'หัว'].includes(all[0][2]) ? all.find((x) => ['กก.', 'ตัน'].includes(unitOf(x[2]))) : null; const m = heavy || all[0];
     if (!m) { items.push({ name: s.slice(0, 120), spec: '', qty: null, unit: '', unclear: true }); continue; } // eslint-disable-line no-continue
     // ชื่ออยู่หน้าจำนวน ส่วนที่ตามหลังจำนวนคือสเปก · ไม่มีอะไรอยู่หน้า = ชื่ออยู่ข้างหลัง
     const clean = (x) => x.replace(/^[\s,:=()\-–/]+|[\s,:=(\-–/]+$/g, '').replace(/^(?:จำนวน\s*|(?:ขอ|เอา)\s+)|\s*(?:จำนวน|ประมาณ)$/g, '').trim();
-    const before = clean(s.slice(0, m.index)); const after = clean(s.slice(m.index + m[0].length)); const name = before || after;
+    const cut = QTY_RE.exec(s).index; const per = cut < m.index ? /(^|\s)\S*ละ\s*$/.exec(s.slice(0, cut)) : null; const at = per ? per.index : cut > 0 && cut < m.index ? cut : m.index; const before = clean(s.slice(0, at)); const after = [s.slice(at, m.index), s.slice(m.index + m[0].length)].map(clean).filter(Boolean).join(' '); const name = before || after;
     items.push({ name: name.slice(0, 120), spec: (before ? after : '').slice(0, 200), qty: Number(m[1].replace(/,/g, '')), unit: unitOf(m[2]), unclear: name.length < 2 });
   }
   return items.slice(0, 30);

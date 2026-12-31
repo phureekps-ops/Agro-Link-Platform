@@ -101,7 +101,13 @@
   function businessName(b) {
     return b.code === 'M04' && data.member.member_type === 'individual' ? 'สมาชิกทั่วไป' : b.th;
   }
+  /** ร้านประจำของฉัน (market.html#myshops): แสดงเมื่อส่วนกลางเปิดแล้ว */
+  function shopLink() {
+    var as = { member: "member", farmer: "farmer" }[acc.type]; var box = $("shopBox"); if (!as || !box) return;
+    X.api("GET", "/market/my-shops/status", undefined, acc.token).then(function (r) { if (!r.my_shop.open && !r.my_shop.used) return; box.innerHTML = '<div class="mb-box" style="margin:12px 0;"><b>ร้านประจำของฉัน</b><div>ส่งรายการของที่จะซื้อให้ร้านเดิมทาง LINE ร้านตอบราคาได้เลย ไม่ต้องสมัคร</div><div class="mb-row"><a class="btn btn-primary" href="market.html?as=' + as + '#myshops">เปิดร้านประจำ' + (r.my_shop.todo ? " (มีราคาใหม่ " + r.my_shop.todo + ")" : "") + "</a></div></div>"; }).catch(function () { /* ไม่แสดงเมนู */ });
+  }
   function draw(note) {
+    setTimeout(shopLink, 0);
     var m = data.member; var self = data.accounts.filter(function (a) { return a.relation === "self"; }); var mng = data.accounts.filter(function (a) { return a.relation === "manages"; });
     var row = function (a, label) {
       return "<li><span><b>" + esc(a.name) + "</b><small>" + esc(a.kind_th || "") + (a.member_code ? (a.kind_th ? " · " : "") + esc(a.member_code) : "") + (a.current ? " · กำลังใช้บัญชีนี้" : "") + "</small></span>" +
@@ -109,7 +115,7 @@
     };
     var opt = data.consents.filter(function (c) { return c.optional; }); var ack = data.consents.filter(function (c) { return !c.optional; }); var due = ack.filter(function (c) { return !c.granted; });
     view.innerHTML = (note ? '<div class="mb-ok" role="status">' + note + "</div>" : "") +
-      '<a class="btn btn-primary" href="/feedback.html?k=' + encodeURIComponent(acc.key) + '">ส่งคำแนะนำถึง CEO</a>' +
+      '<a class="btn btn-primary" href="/feedback.html?k=' + encodeURIComponent(acc.key) + '">ส่งคำแนะนำถึง CEO</a><div id="shopBox"></div>' +
       '<div class="mb-card"><small>เลขสมาชิก · ' + (m.member_type === 'individual' && (data.businesses || []).some(b => b.code === 'M04') ? 'สมาชิกทั่วไป' : TYPE[m.member_type]) + '</small><div class="mb-code" id="mbCode">' + esc(m.member_code) + "</div>" +
       "<div><b>" + esc(m.name) + "</b></div><div>จังหวัดหลัก: " + esc(m.province || "ยังไม่ได้ระบุ") + (acc.type === "member" ? "" : ' · <a href="account-province.html?k=' + encodeURIComponent(acc.key) + '">ขอเปลี่ยน</a>') + "</div>" +
       "<div>" + VER[m.verification] + " · เป็นสมาชิกตั้งแต่ " + dt(m.created_at) + "</div>" +

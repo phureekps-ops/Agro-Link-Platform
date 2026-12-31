@@ -34,8 +34,9 @@ async function setting(c) { return (await ready(c)) ? (await c.query('SELECT ope
 async function need(c) { const s = await setting(c); if (!s) fail(503, 'not_ready'); if (!s.open) fail(403, 'family_closed'); return s; }
 
 // ---------------------------------------------------------------- ผู้ซื้อที่ยืนยันแค่เบอร์
-async function memberBuyer(c, id) {
-  const s = await need(c); const m = (await c.query(`SELECT m.display_name AS name FROM membership.member m WHERE m.member_id = $1 AND m.status = 'active' AND m.member_type = 'individual' AND EXISTS (SELECT 1 FROM authn.login_identity i WHERE i.subject_type = 'member' AND i.subject_id = m.member_id AND i.kind = 'phone' AND i.revoked_at IS NULL)`, [id])).rows[0];
+/** any = ใช้ได้แม้ยังไม่เปิดซื้อของเข้าบ้าน (ร้านประจำ lib/myShop.js ไม่มีคำสั่งซื้อ) */
+async function memberBuyer(c, id, any = false) {
+  const s = any ? await setting(c) : await need(c); const m = (await c.query(`SELECT m.display_name AS name FROM membership.member m WHERE m.member_id = $1 AND m.status = 'active' AND m.member_type = 'individual' AND EXISTS (SELECT 1 FROM authn.login_identity i WHERE i.subject_type = 'member' AND i.subject_id = m.member_id AND i.kind = 'phone' AND i.revoked_at IS NULL)`, [id])).rows[0];
   if (!m) fail(403, 'phone_required'); return { type: 'member', id, name: m.name, home: s };
 }
 /** ร้านของสาขา b อยู่ในตลาดประจำอำเภอที่เปิดขาย และ CEO อนุมัติแล้ว */

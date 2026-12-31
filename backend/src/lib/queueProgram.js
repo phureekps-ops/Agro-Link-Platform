@@ -59,7 +59,7 @@ async function compute(c, asOf) {
 }
 async function admin(c, q = {}) {
   if (!(await ready(c))) return { ready: false }; const r = await compute(c, str(q.as_of) || null);
-  return { ready: true, ...r, incidents: (await c.query(`SELECT incident_id, to_char(found_on, 'YYYY-MM-DD') AS found_on, detail, fixed, fixed_at FROM logistics.queue_incident ORDER BY found_on DESC, created_at DESC LIMIT 100`)).rows, helper: await helper(c) };
+  return { ready: true, ...r, incidents: (await c.query(`SELECT incident_id, to_char(found_on, 'YYYY-MM-DD') AS found_on, detail, fixed, fixed_at FROM logistics.queue_incident ORDER BY found_on DESC, created_at DESC LIMIT 100`)).rows, helper: await helper(c), my_shop: await require('./myShop').overview(c) }; // eslint-disable-line global-require
 }
 const helper = async (c) => ({ ...(await c.query(`SELECT s.helper_open AS open, s.list_ai_open AS ai_open, s.list_ai_daily AS ai_daily, (SELECT count(*)::int FROM market.helper_look WHERE fetched_at > now() - interval '30 days') AS looks, (SELECT count(*)::int FROM market.helper_look WHERE fetched_at > now() - interval '30 days' AND best > 0) AS found, (SELECT count(*)::int FROM market.list_read WHERE kind = 'text' AND created_at > now() - interval '30 days') AS reads FROM market.setting s WHERE id = 1`)).rows[0], ai_ready: require('./aiProvider').configured() }); // eslint-disable-line global-require
 

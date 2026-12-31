@@ -113,5 +113,6 @@ adminProgram.get('/export.xlsx', async (req, res, next) => {
 adminProgram.put('/', pwrite((c, req, b) => PG.save(c, b, 'platform')));
 adminProgram.post('/incidents', pwrite((c, req, b) => PG.incident(c, null, b, 'platform')));
 adminProgram.post('/incidents/:id', pwrite((c, req, b) => PG.incident(c, req.params.id, b, 'platform')));
+adminProgram.post('/my-shop', pwrite(async (c, req, b) => { await require('../lib/myShop').setOpen(c, b.open, 'platform'); return PG.admin(c, {}); })); // eslint-disable-line global-require
 adminProgram.post('/helper', pwrite((c, req, b) => PG.setHelper(c, b.open, 'platform')));
 module.exports = { owner, guest, admin, carrier, adminReturn, adminProgram };
