@@ -6,6 +6,8 @@
  * เป็นการขายตรงของร้าน ไม่ใช่คำสั่งซื้อผ่านตลาด จึงไม่มีค่าธรรมเนียม AgroLink · ย้อนกลับจากล็อตถึงผู้ซื้อได้ (lib/marketQuality.js)
  */
 const M = require('./marketCore');
+const PR = require('./stallPromo');
+
 const { fail, bad, str, isUuid, text, num } = M;
 
 const cents = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100; const r3 = (n) => Math.round(n * 1000) / 1000; const TODAY = `(now() AT TIME ZONE 'Asia/Bangkok')::date`;
@@ -24,6 +26,7 @@ async function sheet(c, me, x, branch) {
   if (!(await ready(c))) return { ready: false, products: [], sales: [], totals: null, pickups: await pickups(c, me, x.branches) };
   const products = branch ? (await c.query(`SELECT p.product_id, p.name, p.unit, p.photo_url, p.weight_kg::float8 AS weight_kg, market.available(p.product_id, pb.branch_id)::float8 AS available FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.category k USING (category_code) WHERE pb.branch_id = $1 AND p.org_id = $2 AND p.status = 'active' AND p.fuel_type IS NULL AND NOT k.serials ORDER BY (market.available(p.product_id, pb.branch_id) <= 0), p.name LIMIT 300`, [branch.branch_id, me])).rows : [];
   for (const p of products) { p.tiers = []; let at = 1; for (let i = 0; i < 10 && at; i += 1) { const n = await M.priceFor(c, { productId: p.product_id, branchId: branch.branch_id, qty: at }); if (!n) { at = i || at > 1 ? null : (await c.query(`SELECT min(t.min_qty)::float8 AS n FROM market.price_tier t JOIN market.price_set s USING (price_set_id) WHERE s.product_id = $1 AND s.status = 'active' AND s.audience = 'general'`, [p.product_id])).rows[0].n; continue; } if (!p.tiers.length || p.tiers[p.tiers.length - 1].unit_price !== n.unit_price) p.tiers.push({ min_qty: at, unit_price: n.unit_price }); at = n.next_tier_min_qty && n.next_tier_min_qty > at ? n.next_tier_min_qty : null; } } // eslint-disable-line no-await-in-loop, no-continue
+  const cut = branch ? await PR.downs(c, products.map((p) => ({ product_id: p.product_id, branch_id: branch.branch_id }))) : new Map(); for (const p of products) { const d = cut.get(`${p.product_id}|${branch.branch_id}`); if (d && d.price !== null) { p.down = d.price; p.tiers = p.tiers.map((t) => ({ ...t, unit_price: Math.min(t.unit_price, d.price) })).filter((t, i, a) => !i || a[i - 1].unit_price !== t.unit_price); } } // ลดราคาตามเวลา (lib/stallPromo.js)
   return { ready: true, branch_id: branch && branch.branch_id, products, totals: await totals(c, me, x.branches), pickups: await pickups(c, me, x.branches), sales: (await c.query(`${LIST} AND ((s.created_at AT TIME ZONE 'Asia/Bangkok')::date = ${TODAY} OR (s.pay = 'later' AND s.status = 'ok')) ORDER BY s.created_at DESC LIMIT 200`, [me, x.branches])).rows };
 }
 /** ตัดล็อตที่ขายได้ หมดอายุก่อนออกก่อน */
@@ -40,7 +43,7 @@ async function sell(c, me, x, b, { branch, mayPrice }) {
   for (const l of [...list].sort((p, q) => (str(p.product_id) < str(q.product_id) ? -1 : 1))) {
     /* eslint-disable no-await-in-loop */
     const p = isUuid(str(l.product_id)) ? (await c.query(`SELECT p.product_id, p.name, p.unit FROM market.product p JOIN market.product_branch pb USING (product_id) JOIN market.category k USING (category_code) WHERE p.product_id = $1 AND p.org_id = $2 AND pb.branch_id = $3 AND p.status = 'active' AND p.fuel_type IS NULL AND NOT k.serials`, [l.product_id, me, branch.branch_id])).rows[0] : null; if (!p) fail(404, 'product_not_found'); const qty = num(l.qty, 'qty', { above: true });
-    const n = await M.priceFor(c, { productId: p.product_id, branchId: branch.branch_id, qty }); const own = str(l.unit_price) !== '' ? num(l.unit_price, 'unit_price', { dp: 2, max: 1e9 }) : null; if (own !== null && !mayPrice && !(n && own === n.unit_price)) fail(403, 'price_not_allowed', { name: p.name }); const price = own !== null ? own : n ? n.unit_price : fail(409, 'no_price', { name: p.name });
+    const n = await PR.downWith(c, { product_id: p.product_id, branch_id: branch.branch_id, qty }, await M.priceFor(c, { productId: p.product_id, branchId: branch.branch_id, qty })); const own = str(l.unit_price) !== '' ? num(l.unit_price, 'unit_price', { dp: 2, max: 1e9 }) : null; if (own !== null && !mayPrice && !(n && own === n.unit_price)) fail(403, 'price_not_allowed', { name: p.name }); const price = own !== null ? own : n ? n.unit_price : fail(409, 'no_price', { name: p.name });
     const lots = await take(c, p, branch.branch_id, qty, s.counter_no, x.actor); const amount = cents(price * qty); total = cents(total + amount); seq += 1; await c.query('INSERT INTO market.counter_line (counter_id, seq, product_id, name, unit, qty, unit_price, amount, lots) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [s.counter_id, seq, p.product_id, p.name, p.unit, qty, price, amount, JSON.stringify(lots)]);
     /* eslint-enable no-await-in-loop */
   }

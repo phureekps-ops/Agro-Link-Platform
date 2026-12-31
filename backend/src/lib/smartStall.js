@@ -73,15 +73,15 @@ async function page(c, slug) {
   const t = hours(b, b.offs || []); const s = await setting(c); const rows = (await c.query(`SELECT p.product_id, b.branch_id, p.name, p.unit, p.photo_url, p.category_code, k.name_th AS category_name, pb.min_qty::float8 AS min_qty, pb.step_qty::float8 AS step_qty, p.weight_kg::float8 AS weight_kg, p.net_kg::float8 AS net_kg, market.available(p.product_id, b.branch_id)::float8 AS available, ${NEW_IN} AS came_at, ${await SO().stopCol(c)} AS sell_until, p.created_at > now() - make_interval(hours => $2) AS first_time
      FROM market.product_branch pb JOIN market.product p USING (product_id) JOIN market.branch b ON b.branch_id = pb.branch_id JOIN market.category k ON k.category_code = p.category_code JOIN identity.organization o ON o.org_id = p.org_id
     WHERE pb.branch_id = $1 AND p.fuel_type IS NULL AND (SELECT count(*) FROM unnest(${M.BLOCK_SQL}) w WHERE w <> 'out_of_stock') = 0 ORDER BY (market.available(p.product_id, b.branch_id) <= 0), came_at DESC NULLS LAST, p.name LIMIT 80`, [b.branch_id, s.new_hours])).rows;
-  const flash = new Map((await require('./marketFlash').forStall(c, b.branch_id)).map((f) => [f.product_id, f])); const products = []; // eslint-disable-line global-require
+  const flash = new Map((await require('./marketFlash').forStall(c, b.branch_id)).map((f) => [f.product_id, f])); const products = []; const PR = require('./stallPromo'); const cut = await PR.downs(c, rows); // eslint-disable-line global-require
   for (const r of rows) {
     /* eslint-disable no-await-in-loop */
     const n = await M.priceFor(c, { productId: r.product_id, branchId: r.branch_id, qty: r.min_qty }); if (!n) continue; // eslint-disable-line no-continue
     const more = n.next_tier_min_qty ? await M.priceFor(c, { productId: r.product_id, branchId: r.branch_id, qty: n.next_tier_min_qty }) : null; const facts = await SH.factsOf(c, r.product_id, r.branch_id); const kg = (facts && facts.net_kg) || r.net_kg || null; const f = flash.get(r.product_id) || null;
-    const { came_at: came, first_time: first, weight_kg: _w, net_kg: _n, ...out } = r; products.push({ ...out, price: n.unit_price, bulk: more && more.unit_price < n.unit_price ? { min_qty: n.next_tier_min_qty, unit_price: more.unit_price } : null, per_kg: r.unit !== 'กก.' && kg > 0 ? Math.round((n.unit_price / kg) * 100) / 100 : null, facts, flash: f, came_at: came, tag: r.available > 0 && first ? 'first' : r.available > 0 && came && Date.now() - new Date(came) < s.new_hours * 3600e3 ? 'new' : null });
+    const { came_at: came, first_time: first, weight_kg: _w, net_kg: _n, ...out } = r; products.push({ ...out, price: n.unit_price, bulk: more && more.unit_price < n.unit_price ? { min_qty: n.next_tier_min_qty, unit_price: more.unit_price } : null, per_kg: r.unit !== 'กก.' && kg > 0 ? Math.round((n.unit_price / kg) * 100) / 100 : null, facts, flash: f, down: PR.view(cut.get(`${r.product_id}|${r.branch_id}`), n.unit_price), came_at: came, tag: r.available > 0 && first ? 'first' : r.available > 0 && came && Date.now() - new Date(came) < s.new_hours * 3600e3 ? 'new' : null });
     /* eslint-enable no-await-in-loop */
   }
-  return { ...head, state: 'ok', branch_id: b.branch_id, address: b.address, phone: b.contact_phone, lat: b.lat, lng: b.lng, open_from: b.open_from, open_to: b.open_to, open_now: t.open, next_open: t.next, products };
+  return { ...head, state: 'ok', branch_id: b.branch_id, address: b.address, phone: b.contact_phone, lat: b.lat, lng: b.lng, open_from: b.open_from, open_to: b.open_to, open_now: t.open, next_open: t.next, offers: await PR.forStall(c, b.branch_id), products };
 }
 
 // ------------------------------------------------------------------ ติดตามแผง
@@ -128,7 +128,7 @@ async function tellFlash(c, me, branch, f) {
 async function board(c) {
   if (!(await ready(c))) return { ready: false }; const rows = (await c.query(`SELECT g.branch_id, g.slug, g.status, g.visible, g.reason, g.requested_at, g.decided_by, g.decided_at, b.name, b.address, b.province_code, b.contact_name, b.contact_phone, b.lat::float8 AS lat, b.lng::float8 AS lng, b.status AS branch_status, ${PLACE} AS place, o.org_name AS seller, ${SELLS} AS sells, (SELECT count(*)::int FROM market.stall_follow f WHERE f.branch_id = g.branch_id) AS followers,
      (SELECT count(*)::int FROM market.product_branch pb JOIN market.product p USING (product_id) WHERE pb.branch_id = g.branch_id AND pb.selling AND p.status = 'active' AND market.available(p.product_id, pb.branch_id) > 0) AS on_sale FROM ${FROM} ORDER BY (g.status <> 'waiting'), g.requested_at DESC LIMIT 500`)).rows;
-  return { ready: true, bundle: await require('./stallBundle').board(c), setting: await setting(c), order: (await SO().ready(c)) ? await SO().setting(c) : null, rows: rows.map((r) => ({ ...r, province: TH_PROVINCE_NAME[r.province_code] })) };
+  return { ready: true, bundle: await require('./stallBundle').board(c), promo: await require('./stallPromo').admin(c), setting: await setting(c), order: (await SO().ready(c)) ? await SO().setting(c) : null, rows: rows.map((r) => ({ ...r, province: TH_PROVINCE_NAME[r.province_code] })) };
 }
 async function decide(c, id, b, actor) {
   const to = str(b.status); if (!['open', 'returned', 'blocked'].includes(to)) bad('status'); const g = isUuid(str(id)) && (await ready(c)) ? (await c.query('SELECT g.*, b.name FROM market.stall_page g JOIN market.branch b USING (branch_id) WHERE g.branch_id = $1 FOR UPDATE OF g', [id])).rows[0] : null; if (!g) fail(404, 'stall_not_found');

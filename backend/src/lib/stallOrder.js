@@ -17,6 +17,7 @@ const S = () => require('./marketSale'); // eslint-disable-line global-require
 const SS = () => require('./smartStall'); // eslint-disable-line global-require
 const KG = /^(กก\.?|ก\.ก\.|กิโล|กิโลกรัม|โล|kg)$/i; const MAX_TOL = 20; const TRIES = 5; const REST = 10;
 const OFF = { weigh: false, box_fee: 0, quick_answer: false, pickup_code: false };
+const PR = () => require('./stallPromo'); // eslint-disable-line global-require
 let on = false;
 async function ready(c) { if (!on) on = (await c.query(`SELECT to_regclass('market.sale_pickup') IS NOT NULL AS ok`)).rows[0].ok; return on; }
 const setting = async (c) => (await c.query('SELECT stall_order_open AS open, stall_answer_minutes::int AS answer_minutes, stall_weigh_minutes::int AS weigh_minutes, stall_review_minutes::int AS review_minutes, stall_pay_minutes::int AS pay_minutes FROM market.setting WHERE id = 1')).rows[0];
@@ -62,7 +63,7 @@ async function onQuote(c, q, groups) {
 }
 /** ข้อตกลงของผู้ซื้อต่อร้าน · ยอดสูงสุดรวมค่ากล่องและค่าส่งที่เห็นแล้ว · ไม่ส่งมา = ไม่รับส่วนต่าง และจ่ายไม่เกินยอดประมาณ */
 function deal(q, b, br, lines) {
-  const w = (q.stall || {})[br]; if (!w) return null; const known = cents(w.box_fee + Number(((q.ship || {})[br] || {}).total || 0)); const least = cents(lines.filter((l) => l.branch_id === br).reduce((a, l) => a + Number(l.amount), 0) + known); const x = (b.weigh || {})[br] || {};
+  const w = (q.stall || {})[br]; if (!w) return null; const known = cents(w.box_fee + Number(((q.ship || {})[br] || {}).total || 0) - PR().offOfQuote(q, br)); const least = cents(lines.filter((l) => l.branch_id === br).reduce((a, l) => a + Number(l.amount), 0) + known); const x = (b.weigh || {})[br] || {};
   const tol = num(x.tol_percent ?? 0, 'weigh.tol_percent', { min: 0, dp: 2, max: MAX_TOL }); const max = num(str(x.max_total) === '' ? least : x.max_total, 'weigh.max_total', { above: true, dp: 2, max: 1e9 }); if (max < least) bad('weigh.max_total', { least }); return { ...w, tol, max, least, max_goods: cents(max - known) };
 }
 /** ส่วนที่อาจจ่ายเพิ่มจากยอดประมาณ ใช้ตรวจวงเงินของบัญชีครัวเรือน */
@@ -102,7 +103,7 @@ async function weigh(c, s, b, actor) {
   if (more.length) try { await S().reserve(c, more, actor, s.sale_no); } catch (e) { const z = e.body && e.body.short && e.body.short[0]; if (!z) throw e; fail(409, 'weigh_no_stock', { name: z.name, unit: z.unit, extra: z.wanted, available: z.available }); }
   await c.query(`UPDATE market.sale_weigh SET items = $2, goods = $3, why = $4, tries = tries + 1, weighed_by = $5, weighed_at = now(), decided_at = NULL, review_by = CASE WHEN $6 THEN now() + make_interval(mins => (SELECT stall_review_minutes FROM market.setting WHERE id = 1)) END, updated_at = now() WHERE sale_id = $1`, [s.sale_id, JSON.stringify(items), goods, why.size ? [...why] : null, actor, why.size > 0]);
   if (!why.size) { await finish(c, s, items, actor); return w.weigh_id; }
-  await S().bump(c, s, `weigh_state = 'review'`); const total = cents(goods + (await S().money(c, s)).charges); await S().say(c, s, 'weigh_ask', actor, { amount: total });
+  await S().bump(c, s, `weigh_state = 'review'`); const total = cents(goods + (await S().money(c, s)).charges - await PR().couponShift(c, s, goods)); await S().say(c, s, 'weigh_ask', actor, { amount: total });
   await S().notify(c, s, 'buyer', 'น้ำหนักจริงต่างจากที่ตกลง รอคุณยืนยัน', `${s.sale_no} ${items.map((i) => `${i.name} ${baht(i.net)} ${i.unit}`).join(', ')} ยอดใหม่ ${baht(total)} บาท ยังไม่คิดเงินจนกว่าคุณตอบ`.slice(0, 500)); return w.weigh_id;
 }
 /** ใช้น้ำหนักจริง: ขาด = คืนเข้าสต๊อก · เกิน = เพิ่มจำนวนในใบด้วยราคาเดิม · เริ่มนับเวลาจ่าย */
@@ -161,7 +162,7 @@ async function ofSale(c, s, side, { can, m, files, open, some }) {
   if (!(await ready(c))) return null; const w = s.weigh_state ? await weighOf(c, s.sale_id) : null; const conf = s.status === 'confirmed'; let scale = null;
   if (w) {
     const wait = conf && s.weigh_state !== 'done'; const late = conf && s.weigh_state === 'waiting' && Boolean(w.weigh_by) && w.weigh_by <= new Date(); if (wait) Object.assign(can, side === 'buyer' ? { pay: 0 } : { got_money: 0, send: false }); if (side === 'seller') can.weigh = wait && some && !open; if (side === 'buyer') Object.assign(can, { weigh_answer: conf && s.weigh_state === 'review', weigh_cancel: late, ...(conf && s.weigh_state === 'review' ? { cancel: false, drop: false } : {}) }); // eslint-disable-line no-param-reassign
-    const asked = (await c.query('SELECT line_id FROM market.sale_line WHERE sale_id = $1 AND by_scale', [s.sale_id])).rows.map((l) => l.line_id); scale = { state: s.weigh_state, tol_percent: w.tol_percent, max_total: cents(w.max_goods + m.charges), weigh_by: w.weigh_by, late, review_by: w.review_by, items: w.items, tries: w.tries, total: w.goods === null ? null : cents(w.goods + m.charges), why: w.why || [], weighed_at: w.weighed_at, lines: asked, files: files(w.weigh_id) };
+    const asked = (await c.query('SELECT line_id FROM market.sale_line WHERE sale_id = $1 AND by_scale', [s.sale_id])).rows.map((l) => l.line_id); scale = { state: s.weigh_state, tol_percent: w.tol_percent, max_total: cents(w.max_goods + m.charges), weigh_by: w.weigh_by, late, review_by: w.review_by, items: w.items, tries: w.tries, total: w.goods === null ? null : cents(w.goods + m.charges - (s.weigh_state === 'review' ? await PR().couponShift(c, s, w.goods) : 0)), why: w.why || [], weighed_at: w.weighed_at, lines: asked, files: files(w.weigh_id) };
   }
   // ส่งด่วน: ใช้งานเรียกรถในพื้นที่ที่เปิดอยู่ (lib/localDelivery.js) ค่าเดินทางเพิ่ม ไม่รวมกล่องและค่าสินค้า
   if (can.truck && await isOn(c)) can.express = await expressOpen(c, s); // eslint-disable-line no-param-reassign
