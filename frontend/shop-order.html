@@ -31,8 +31,9 @@ label.err input,label.err select{border:2px solid #b3261e}
 </style>
 </head>
 <body>
-<header>AgroLink คำสั่งซื้อ</header>
+<header style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><span>AgroLink คำสั่งซื้อ</span><button type="button" class="hw-o" data-howto="shop:order">วิธีใช้</button></header>
 <main id="m"><p>กำลังโหลด…</p></main>
+<script src="js/how-to.js?v=ht1"></script>
 <script src="js/box-label.js?v=mh5"></script>
 <script>
 // ร้านยืนยันคำสั่งซื้อจากลิงก์ (backend POST /shop-order/view | code | confirm | decline | change · lib/shopOrder.js) · ลิงก์อย่างเดียวยืนยันไม่ได้ ต้องมีรหัสที่ส่งไปเบอร์ร้าน หรือบัญชีที่ผูกเบอร์เดียวกัน
