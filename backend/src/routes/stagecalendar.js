@@ -284,7 +284,7 @@ router.post('/crop-cycles/:cycleId/stages/:stageId/confirm', async (req, res, ne
         }
       }
 
-      const actualDate = actualDateOverride || new Date().toISOString().slice(0, 10);
+      const actualDate = actualDateOverride || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
       const updateRes = await client.query(
         `UPDATE production.stage_calendar
             SET status = 'verified', actual_date = $2,

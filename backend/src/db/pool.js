@@ -32,6 +32,16 @@ const poolConfig = process.env.DATABASE_URL
       connectionTimeoutMillis: 20000, // รอ connection ว่างไม่เกิน 20 วินาที แล้วตอบ error แทนการค้างไม่มีกำหนด
     };
 
+/**
+ * เวลาไทยทุก connection: CURRENT_DATE, now()::date และการแปลงวันที่เป็นเวลาในฐานข้อมูลนับวันตามไทย ไม่ใช่เวลาสากล
+ * (ไม่ตั้ง = วันเปลี่ยนตอน 07:00 น. รายการที่ให้เริ่มวันนี้จะยังไม่มีผลจนถึงเวลานั้น)
+ * เวลาที่เก็บเป็น timestamptz ไม่เปลี่ยน · จุดที่เขียน AT TIME ZONE ไว้เองไม่กระทบ · ตั้งไม่สำเร็จ = บันทึกไว้แล้วทำงานต่อ
+ */
+const TIME_ZONE = 'Asia/Bangkok';
+poolConfig.onConnect = async (client) => {
+  try { await client.query(`SET TIME ZONE '${TIME_ZONE}'`); } catch (err) { console.error('[db] failed to set the session time zone', err); }
+};
+
 const pool = new Pool(poolConfig);
 
 pool.on('error', (err) => {

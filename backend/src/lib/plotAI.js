@@ -761,7 +761,7 @@ function detectAnomalies({ unit, series, seasons, f, crop, deliveries = [], harv
  *          asOf:'YYYY-MM-DD' }
  */
 function assessPlot(input) {
-  const asOfDay = toDay(input.asOf || new Date().toISOString().slice(0, 10));
+  const asOfDay = toDay(input.asOf || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10));
   const series = composite(input.points, asOfDay, 540);
   const seasons = detectSeasons(series);
   const f = extractFeatures(series, seasons);

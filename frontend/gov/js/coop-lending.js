@@ -199,7 +199,7 @@
       if (!res.ok) throw new Error("ส่งออกไม่สำเร็จ");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
-      a.download = `coop-lending-${province || "all"}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `coop-lending-${province || "all"}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.csv`;
       a.click();
     } catch (err) { CL.toast(err.message, true); } finally { btn.disabled = false; }
   }

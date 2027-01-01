@@ -281,7 +281,7 @@ window.LenderMarket = (function () {
         <div><label>ต่อผู้กู้หนึ่งราย</label><input name="limit_per_borrower" type="number" value="${esc(n0(pol.limit_per_borrower))}"></div>
         <div><label>ต่อจังหวัด</label><input name="limit_per_province" type="number" value="${esc(n0(pol.limit_per_province))}"></div>
         ${Object.entries(CL.PTYPE).map(([k, v]) => `<div><label>${esc(v)}</label><input name="lt_${k}" type="number" value="${esc(n0((pol.limit_per_type || {})[k]))}"></div>`).join("")}
-        <div><label>ข้อมูล ณ วันที่</label><input name="data_as_of" type="date" value="${esc(p.data_as_of ? String(p.data_as_of).slice(0, 10) : new Date().toISOString().slice(0, 10))}"></div>
+        <div><label>ข้อมูล ณ วันที่</label><input name="data_as_of" type="date" value="${esc(p.data_as_of ? String(p.data_as_of).slice(0, 10) : new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10))}"></div>
         <div><button class="cl-btn" type="submit">บันทึก</button></div></div></div></form>`;
     CL.registryCard(document.getElementById("rgBox"), "/savings");
     document.getElementById("lpForm").onsubmit = async (e) => {

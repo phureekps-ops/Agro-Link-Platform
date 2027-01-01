@@ -1574,7 +1574,7 @@ router.get('/contracts/mine', async (req, res, next) => {
 const PO_ISSUER_ROLES = ['farmer', 'buyer'];
 
 function generatePoNumber() {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const datePart = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
   const randomPart = Math.random().toString(36).slice(2, 8).toUpperCase();
   return `PO-${datePart}-${randomPart}`;
 }
@@ -1873,7 +1873,7 @@ router.get('/goods-receipts/mine', async (req, res, next) => {
 // ============================================================
 
 function generateInvoiceNumber() {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const datePart = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
   const randomPart = Math.random().toString(36).slice(2, 8).toUpperCase();
   return `INV-${datePart}-${randomPart}`;
 }
