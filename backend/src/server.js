@@ -669,7 +669,10 @@ require('./db/pool').withServiceRole(async (client) => {
   if (!rows[0].catalog) return;
   await client.query(
     `INSERT INTO procurement.commodity (code, name_th, name_en, domain, category, default_unit)
-     VALUES ('PRODUCE-VEG','ผักสด','Fresh vegetables','other','other','kg'),
+     VALUES ('PRODUCE-PALM-FFB','ปาล์มสด (ทะลายปาล์มน้ำมัน)','Oil palm fresh fruit bunches','other','other','kg'),
+            ('PRODUCE-PALM-OIL','น้ำมันปาล์ม','Palm oil','other','other','kg'),
+            ('PRODUCE-PALM-MEAL','กากปาล์ม','Palm meal','feed','by_product','kg'),
+            ('PRODUCE-VEG','ผักสด','Fresh vegetables','other','other','kg'),
             ('PRODUCE-FRUIT','ผลไม้สด','Fresh fruit','other','other','kg'),
             ('PRODUCE-CANNED','ผักผลไม้กระป๋อง','Canned produce','other','other','kg'),
             ('PRODUCE-FROZEN','ผักผลไม้แช่แข็ง','Frozen produce','other','other','kg'),

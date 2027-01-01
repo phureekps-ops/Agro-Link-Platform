@@ -104,7 +104,10 @@ function reqCommodityChanged() {
   const fresh = com?.code === 'CASSAVA-FRESH';
   grade.placeholder = fresh ? 'ระบุเปอร์เซ็นต์แป้งที่ต้องการ' : 'เช่น โปรตีน 46%';
   const desc = document.getElementById('rqProduct');
-  if (['PRODUCE-VEG','PRODUCE-FRUIT'].includes(com?.code)) {
+  if (com?.code==='PRODUCE-PALM-FFB') {
+    grade.placeholder='เกณฑ์ความสุกและสิ่งเจือปนที่ยอมรับได้';
+    desc.placeholder='ระบุปาล์มสด วันตัด และช่วงเวลานำเข้าโรงงาน';
+  } else if (['PRODUCE-VEG','PRODUCE-FRUIT'].includes(com?.code)) {
     grade.placeholder='เช่น เกรด ขนาด และระดับความสุก';
     desc.placeholder=com.code==='PRODUCE-VEG'?'เช่น ข้าวโพดหวานสด ระบุพันธุ์และวันเก็บเกี่ยว':'เช่น สับปะรดปัตตาเวีย ระบุขนาดและความหวาน';
     if (desc.value==='มันสำปะหลังสด') desc.value='';
@@ -162,13 +165,13 @@ async function initReqFeed() {
     document.getElementById('rqBuyerType').value = 'domestic';
     const desc = document.getElementById('rqProduct');
     if (['PRODUCE-VEG','PRODUCE-FRUIT'].includes(material.code)) sel.disabled=true;
-    if (material.code === 'CASSAVA-FRESH') {
+    if (material.code === 'CASSAVA-FRESH' || material.code === 'PRODUCE-PALM-FFB') {
       sel.disabled = true;
       if (!desc.value) desc.value = material.name_th;
     }
     desc.placeholder = 'ระบุชื่อวัตถุดิบ เกรด และเงื่อนไขการรับสินค้า';
     if (window.FactoryUI && FactoryUI.feed && !desc.value) desc.value = material.name_th;
-  } else if (['produce','starch'].includes(new URLSearchParams(location.search).get('factory'))) {
+  } else if (['produce','starch','palm'].includes(new URLSearchParams(location.search).get('factory'))) {
     sel.selectedIndex = -1;
     document.querySelectorAll('#reqForm [type="submit"]').forEach(b => b.disabled = true);
     toast('วัตถุดิบที่เลือกยังไม่พร้อมรับซื้อ กรุณากลับไปอัปเดตข้อมูลโรงงาน', true);

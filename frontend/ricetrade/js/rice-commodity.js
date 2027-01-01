@@ -31,8 +31,8 @@ const commodityOptions = (withAll) => (withAll ? '<option value="">— ทุก
 // Use only active feed commodities from the server, never labels supplied in a link.
 function feedChoice(page) {
   const q = new URLSearchParams(location.search);
-  if (q.get('feedPage') !== page && !(q.has('feedPage') && ['produce','starch'].includes(q.get('factory')))) return null;
-  const items = COMMODITIES.filter(c => q.get('factory') === 'produce' ? ['PRODUCE-VEG','PRODUCE-FRUIT'].includes(c.code) : q.get('factory') === 'starch' ? c.code === 'CASSAVA-FRESH' : c.domain === 'feed');
+  if (q.get('feedPage') !== page && !(q.has('feedPage') && ['produce','starch','palm'].includes(q.get('factory')))) return null;
+  const items = COMMODITIES.filter(c => q.get('factory') === 'palm' ? c.code === 'PRODUCE-PALM-FFB' : q.get('factory') === 'produce' ? ['PRODUCE-VEG','PRODUCE-FRUIT'].includes(c.code) : q.get('factory') === 'starch' ? c.code === 'CASSAVA-FRESH' : c.domain === 'feed');
   return q.has('material') ? items.find(c => c.commodity_id === q.get('material')) || null : items[0] || null;
 }
 async function loadCommodities() {
@@ -55,7 +55,7 @@ async function loadFactories() {
           <span>${p.factory_type ? `<span class="rt-chip">${esc(FACTORY_TH[p.factory_type])}</span>` : '<span class="badge status-pending">ยังไม่กรอกข้อมูลโรงงาน</span>'}</span></div>
         ${p.factory_type ? `<div class="detail-line muted">กำลังผลิต ${p.production_capacity_tpm ? tons(p.production_capacity_tpm) : "-"}/เดือน · ผลิตจริง ${p.monthly_production_t ? tons(p.monthly_production_t) : "-"}/เดือน · ความจุคลัง ${p.storage_capacity_t ? tons(p.storage_capacity_t) : "-"} · รับเข้า ${p.unload_tons_per_day ? tons(p.unload_tons_per_day) : "-"}/วัน${p.procurement_contact ? ` · จัดซื้อ: ${esc(p.procurement_contact)}` : ""}</div>` : ""}
         <div class="form-grid">
-          <div class="field"><label>ประเภทโรงงาน</label><select data-fa="type" data-k="${k}">${Object.entries(FACTORY_TH).map(([v, l]) => `<option value="${v}"${(p.factory_type || (["starch","produce"].includes(new URLSearchParams(location.search).get("factory")) ? "processing_plant" : "")) === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+          <div class="field"><label>ประเภทโรงงาน</label><select data-fa="type" data-k="${k}">${Object.entries(FACTORY_TH).map(([v, l]) => `<option value="${v}"${(p.factory_type || (["starch","produce","palm"].includes(new URLSearchParams(location.search).get("factory")) ? "processing_plant" : "")) === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
           <div class="field"><label>กำลังการผลิต (ตัน/เดือน)</label><input type="number" min="1" step="0.01" value="${p.production_capacity_tpm == null ? "" : Number(p.production_capacity_tpm)}" data-fa="cap" data-k="${k}"></div>
           <div class="field"><label>ผลิตจริง (ตัน/เดือน)</label><input type="number" min="0" step="0.01" value="${p.monthly_production_t == null ? "" : Number(p.monthly_production_t)}" data-fa="prod" data-k="${k}"></div>
           <div class="field"><label>ความจุคลังวัตถุดิบ (ตัน)</label><input type="number" min="1" step="0.01" value="${p.storage_capacity_t == null ? "" : Number(p.storage_capacity_t)}" data-fa="storage" data-k="${k}"></div>
@@ -213,18 +213,19 @@ document.getElementById("srcSearch").addEventListener("click", searchSources);
 let LISTINGS = [];
 function supCommodityChanged(unitSel) {
   const item = comById(document.getElementById('supCommodity').value);
-  const example = new Map([['PRODUCE-CANNED','สับปะรดกระป๋อง 565 กรัม'],['PRODUCE-FROZEN','ทุเรียนหมอนทองแช่แข็ง 1 กก.'],['PRODUCE-PICKLED','แตงกวาดอง 500 กรัม'],['PRODUCE-DRIED','มะม่วงอบแห้ง 100 กรัม']]).get(item?.code);
+  const example = new Map([['PRODUCE-PALM-OIL','น้ำมันปาล์มดิบ ระบุเกรดและวิธีส่งมอบ'],['PRODUCE-PALM-MEAL','กากปาล์ม ระบุชนิด ความชื้น และขนาดบรรจุ'],['PRODUCE-CANNED','สับปะรดกระป๋อง 565 กรัม'],['PRODUCE-FROZEN','ทุเรียนหมอนทองแช่แข็ง 1 กก.'],['PRODUCE-PICKLED','แตงกวาดอง 500 กรัม'],['PRODUCE-DRIED','มะม่วงอบแห้ง 100 กรัม']]).get(item?.code);
   document.querySelector('label[for="supGrade"]').textContent=example?'ชื่อสินค้า เกรด และขนาดบรรจุ':'เกรด';
   document.getElementById('supGrade').required=!!example;
   document.getElementById('supGrade').placeholder = example || (item?.code==='CASSAVA-PULP' ? 'กากมันสดหรือแห้ง และความชื้น' :
     item?.code==='CASSAVA-STARCH' ? 'เกรดแป้งและความชื้น' : '');
   document.getElementById("supUnit").innerHTML = unitOptions(item, unitSel || (example ? "kg" : "ton"));
 }
+const palmSaleCode = new Map([['oil','PRODUCE-PALM-OIL'],['meal','PRODUCE-PALM-MEAL']]).get(new URLSearchParams(location.search).get('palmSale'));
 const starchSaleCode = new Map([['pulp','CASSAVA-PULP'],['starch','CASSAVA-STARCH']]).get(new URLSearchParams(location.search).get('starchSale'));
 const produceSaleCode = new Map([['canned','PRODUCE-CANNED'],['frozen','PRODUCE-FROZEN'],['pickled','PRODUCE-PICKLED'],['dried','PRODUCE-DRIED']]).get(new URLSearchParams(location.search).get('produceSale'));
 function presetFactorySale() {
-  if (!starchSaleCode && !produceSaleCode) return;
-  const product = COMMODITIES.find(c=>c.code===(produceSaleCode || starchSaleCode));
+  if (!palmSaleCode && !starchSaleCode && !produceSaleCode) return;
+  const product = COMMODITIES.find(c=>c.code===(palmSaleCode || produceSaleCode || starchSaleCode));
   const select = document.getElementById('supCommodity');
   select.required=true;
   if (!product) {

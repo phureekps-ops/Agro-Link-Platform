@@ -20,6 +20,15 @@
       logisticsItem.querySelector('b').textContent = translations.sh_m_smart_logistics[document.documentElement.lang === 'en' ? 'en' : 'th'];
       portals.appendChild(logisticsItem);
     }
+    if (portals && !platform.querySelector('a[href="seafood-fresh.html"]')) {
+      var foodDict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
+      foodDict.sh_fresh_chain = { th: 'ธุรกิจอาหารทะเลและอาหารสดครบวงจร', en: 'Seafood & Fresh Food Supply Chain' };
+      var foodItem = document.createElement('li');
+      foodItem.innerHTML = '<a href="seafood-fresh.html"><span class="sh-mi"><i class="fa-solid fa-fish" aria-hidden="true"></i></span><span><b data-i18n="sh_fresh_chain"></b></span></a>';
+      foodItem.querySelector('b').textContent = foodDict.sh_fresh_chain[document.documentElement.lang === 'en' ? 'en' : 'th'];
+      var truck = portals.querySelector('a[href="logistics-portal.html"]');
+      portals.insertBefore(foodItem, truck ? truck.closest('li').nextSibling : null);
+    }
     if(portals && !portals.querySelector('[href="urgent-sale.html"]')){
       portals.insertAdjacentHTML('beforeend','<li><a href="urgent-sale.html"><span class="sh-mi"><i class="fa-solid fa-bullhorn"></i></span><span><b>ประกาศขายด่วนทั่วไทย</b></span></a></li>');
     }

@@ -7,7 +7,8 @@
     try { return JSON.parse(localStorage.getItem(k) || 'null')?.access_token; }
     catch { return null; }
   };
-  const token = read(key) || (location.pathname?.endsWith('/produce-plant.html') ? api.getSession()?.access_token : null);
+  const palm = location.pathname?.endsWith('/palm-mill.html');
+  const token = read(key) || (palm || location.pathname?.endsWith('/produce-plant.html') ? api.getSession()?.access_token : null);
   const current = () => {
     if (token && token === read(key)) return true;
     location.reload();
@@ -15,12 +16,12 @@
   };
   const starch = location.pathname?.endsWith('/starch-mill.html');
   const produce = location.pathname?.endsWith('/produce-plant.html');
-  const processor = starch || produce;
-  const salesLinks = produce ? ['sellCanned','sellFrozen','sellPickled','sellDried'] : ['sellStarch','sellPulp'];
-  const salesRole = produce ? 'InputSupplier' : 'FeedSupplier';
+  const processor = palm || starch || produce;
+  const salesLinks = palm ? ['sellOil','sellMeal'] : produce ? ['sellCanned','sellFrozen','sellPickled','sellDried'] : ['sellStarch','sellPulp'];
+  const salesRole = (palm || produce) ? 'InputSupplier' : 'FeedSupplier';
   const groups = [
     ['โรงงานและแผนจัดซื้อ', ['points','โรงงาน กำลังผลิต และจุดรับสินค้า'], ['forecast','แผนความต้องการรายเดือน'], ['prices','ราคาตลาดย้อนหลัง']],
-    ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter',starch?'เปิดรับซื้อมันสำปะหลังสดและเปรียบเทียบข้อเสนอ':'เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
+    ['จัดหาวัตถุดิบ', ['sources','ค้นหาผู้ขายและปริมาณพร้อมขาย'], ['exporter',palm?'รับซื้อปาล์มสดและเปรียบเทียบข้อเสนอ':starch?'เปิดรับซื้อมันสำปะหลังสดและเปรียบเทียบข้อเสนอ':'เปิดรับซื้อและเปรียบเทียบข้อเสนอ'], ['negotiation','เจรจาราคาและเงื่อนไข']],
     ['สัญญาและใบสั่งซื้อ', ['frameworks','สัญญาระยะยาวและสั่งเป็นงวด'], ['masterpo','ใบสั่งซื้อหลัก']],
     ['ตรวจรับและคุณภาพ', ['inspection','งานตรวจคุณภาพโดยผู้ตรวจภายนอก'], ['exporter','ติดตามการส่งมอบและตรวจรับตามรอบ',{view:'rounds'}]],
     ['ขนส่งและคิวรถ', ['shipping','จัดการคำสั่งขนส่ง'], ['dock','จองคิวรถเข้าโรงงานและลงสินค้า']],
@@ -34,7 +35,7 @@
   function link(page,title,more) {
     const el = node('a',title);
     const q = new URLSearchParams({feedPage:page,...more});
-    if (processor) q.set('factory',produce?'produce':'starch');
+    if (processor) q.set('factory',palm?'palm':produce?'produce':'starch');
     if ($('material').value) q.set('material',$('material').value);
     el.href = 'dashboard.html?' + q;
     el.onclick = () => current();
@@ -60,7 +61,7 @@
     const quick = $('quick');
     quick.replaceChildren();
     if (id) {
-      quick.append(link('exporter','เปิดรับซื้อ'),link('sources','ค้นหาผู้ขาย'),link('prices','ดูราคา'),link('forecast','วางแผน'));
+      quick.append(link('exporter',palm?'เปิดรับซื้อปาล์มสด':'เปิดรับซื้อ'),link('sources','ค้นหาผู้ขาย'),link('prices','ดูราคา'),link('forecast','วางแผน'));
       const forecasts = plan?.filter(f=>f.commodity_id===id && f.forecast_month===month && ['approved','published'].includes(f.status));
       $('plan').textContent = !forecasts ? 'โหลดแผนจัดซื้อไม่ได้' : 'แผนที่อนุมัติหรือเผยแพร่แล้ว เดือน '+month+' · '+
         (forecasts.length ? fmt(forecasts.reduce((sum,f)=>sum+Number(f.est_tons),0))+' ตัน' : 'ยังไม่มีแผน');
@@ -91,7 +92,7 @@
     const select = $('material');
     const old = select.value;
     select.replaceChildren();
-    const materials = (catalog||[]).filter(c=>produce ? ['PRODUCE-VEG','PRODUCE-FRUIT'].includes(c.code) : starch ? c.code==='CASSAVA-FRESH' : c.domain==='feed');
+    const materials = (catalog||[]).filter(c=>palm ? c.code==='PRODUCE-PALM-FFB' : produce ? ['PRODUCE-VEG','PRODUCE-FRUIT'].includes(c.code) : starch ? c.code==='CASSAVA-FRESH' : c.domain==='feed');
     for (const item of materials) select.add(new Option(item.name_th,item.commodity_id));
     if (materials.some(c=>c.commodity_id===old)) select.value=old;
     plan=forecasts;
@@ -131,7 +132,7 @@
       state ? 'กำลังตรวจสอบคำขอผู้ขาย' : 'ขอเพิ่มบทบาทผู้ขายในบัญชีเดิม เมื่ออนุมัติแล้วจึงลงประกาศได้';
   }
   if (processor) $('askSales').onclick=async()=>{
-    if (!current() || !confirm((produce?'ส่งคำขอบทบาทผู้จำหน่ายสินค้าให้ ':'ส่งคำขอบทบาทผู้ขายวัตถุดิบอาหารสัตว์ให้ ')+$('org').textContent+' หรือไม่')) return;
+    if (!current() || !confirm(((palm||produce)?'ส่งคำขอบทบาทผู้จำหน่ายสินค้าให้ ':'ส่งคำขอบทบาทผู้ขายวัตถุดิบอาหารสัตว์ให้ ')+$('org').textContent+' หรือไม่')) return;
     $('askSales').disabled=true;
     try { await api.post('/organization/roles',{role_type:salesRole}); await load(); }
     catch { $('salesStatus').textContent='ส่งคำขอไม่สำเร็จ กรุณาตรวจสอบสถานะอีกครั้ง'; }
@@ -172,7 +173,7 @@
   };
   $('exit').onclick=()=>{
     for (const k of [key,'agrolink_buyer_session']) if (read(k)===token) localStorage.removeItem(k);
-    location.replace(produce?'produce-plant.html':starch?'starch-mill.html':'feed-mill.html');
+    location.replace(palm?'palm-mill.html':produce?'produce-plant.html':starch?'starch-mill.html':'feed-mill.html');
   };
   $('reload').onclick=$('refresh').onclick=load;
   $('material').onchange=display;
