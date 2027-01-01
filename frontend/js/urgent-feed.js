@@ -5,7 +5,7 @@
   if(!box||box.dataset.ready)return;
   box.dataset.ready='true';
   box.style.cssText='margin:22px auto;padding:20px;background:#fff8eb;border:1px solid #eeddbd;border-radius:18px;width:min(100%,1100px);box-sizing:border-box;color:#143e30;text-align:left';
-  box.innerHTML=`<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong style="color:#9f381e;font-size:20px">ประกาศขายด่วนทั่วไทย</strong><a style="color:#126342;font-weight:700" href="${base}/urgent-sale.html">ดูตลาดทั้งหมด →</a></div><div data-rows style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px"></div><a href="${base}/urgent-sale.html#post" style="color:#10573c;display:inline-block;margin-top:10px">ลงประกาศ 100 บาท / 7 วัน · เผยแพร่ครบ 77 จังหวัด</a>`;
+  box.innerHTML=`<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong style="color:#9f381e;font-size:20px">ประกาศขายด่วนทั่วไทย</strong><a style="color:#126342;font-weight:700" href="${base}/urgent-sale.html">ดูตลาดทั้งหมด →</a></div><div data-rows style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px"></div><a href="${base}/urgent-sale.html#post" style="color:#10573c;display:inline-block;margin-top:10px">ลงประกาศขายด่วน · เผยแพร่ครบ 77 จังหวัด →</a>`;
   const rows=box.querySelector('[data-rows]');
   async function refresh(){
    if(!box.isConnected)return;
