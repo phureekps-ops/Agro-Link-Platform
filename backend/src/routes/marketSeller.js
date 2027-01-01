@@ -436,7 +436,7 @@ router.post('/arrivals/listen', wrap(async (req) => ({ text: await LR.read((fn) 
 router.get('/stall', read(async (c, me, x) => ({ ...(await SS.forSeller(c, me, x)), listen: (await LR.status(c, { type: 'organization', id: me })).ai })));
 router.post('/stall/:id/ask', write(async (c, me, x, req) => { needOwner(req); await SS.ask(c, me, await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }), x.actor); return SS.forSeller(c, me, x); }));
 router.put('/stall/:id/rule', write(async (c, me, x, req, b) => { needOwner(req); await require('../lib/stallOrder').saveRule(c, me, await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }), b, x.actor); return SS.forSeller(c, me, x); })); // วิธีรับออเดอร์ของแผง { weigh, box_fee, quick_answer, pickup_code } // eslint-disable-line global-require
-router.put('/stall/:id', write(async (c, me, x, req, b) => { needOwner(req); await SS.show(c, me, await branchOf(c, me, x, req.params.id), b.visible, x.actor); return SS.forSeller(c, me, x); }));
+router.put('/stall/:id', write(async (c, me, x, req, b) => { needOwner(req); const br = await branchOf(c, me, x, req.params.id); await (b.on_map === undefined ? SS.show(c, me, br, b.visible, x.actor) : SS.putOnMap(c, me, br, b.on_map, x.actor)); return SS.forSeller(c, me, x); }));
 
 router.post('/lots/:id/adjust', write(async (c, me, x, req, b) => {
   const l = await lotOf(c, me, x, req.params.id); if (l.tail_id) fail(409, 'tail_lot'); const count = num(b.counted, 'counted'); const seen = num(b.expected_on_hand, 'expected_on_hand', { required: false });

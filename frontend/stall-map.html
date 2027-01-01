@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>แผนที่ตลาด | AgroLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+/* แผนที่ตลาด (js/stall-map.js · backend GET /stall-map) */
+:root{--g:#154a30;--g2:#2f7d32;--line:#dfe7e1;--mute:#4b5b52}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f3;color:#17251d;font:16px/1.6 "Noto Sans Thai",sans-serif}a{color:#17603a}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;background:var(--g);color:#fff;font-weight:700}header a{color:#fff;font-weight:600;padding:10px 0}
+main{max-width:900px;margin:0 auto;padding:16px 14px 48px}h1{margin:0;font-size:25px;line-height:1.35;overflow-wrap:anywhere}h2{margin:22px 0 10px;font-size:19px}.mute{color:var(--mute)}p{margin:6px 0 0}
+.top,.card{padding:18px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 18px;border:1px solid var(--g2);border-radius:10px;background:#fff;color:var(--g);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.btn.main{background:var(--g2);color:#fff}
+form{display:flex;gap:10px;margin-top:14px}form input{flex:1;min-width:0;min-height:48px;padding:8px 14px;border:1px solid #b9c7be;border-radius:10px;font:inherit}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}.seg[hidden]{display:none}.seg button{min-height:44px;padding:6px 16px;border:1px solid var(--line);border-radius:999px;background:#fff;color:inherit;font:inherit;font-weight:600;cursor:pointer}.seg [aria-pressed=true]{border-color:var(--g);background:var(--g);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.s{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-decoration:none}.s:hover{border-color:var(--g2)}.s .no{grid-row:span 6;align-self:start;min-width:58px;padding:8px 10px;border-radius:10px;background:#e6f2e8;color:var(--g);font-size:20px;font-weight:700;text-align:center;overflow-wrap:anywhere}.s b{font-size:17px;line-height:1.4;overflow-wrap:anywhere}.s small{display:block;color:var(--mute);font-size:14.5px;line-height:1.5}.s .pr{color:#17251d;font-size:15.5px}.s.off .no{background:#edf0ed;color:#55635a}
+.deal{color:#a83600!important;font-weight:700}.shut{color:#7a3d00!important}
+.pick{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 12px;padding:14px 0;border-top:1px solid var(--line)}.pick:first-of-type{border-top:0}.pick i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--g);color:#fff;font-style:normal;font-weight:700}.pick b{font-size:17px}.pick .ac{grid-column:2;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#map{height:min(62vh,520px);margin-top:14px;border:1px solid var(--line);border-radius:14px;background:#e9efe9}.pin{display:inline-block;transform:translate(-50%,-100%);padding:3px 9px;border:2px solid #fff;border-radius:9px;background:var(--g);color:#fff;font:700 14px/1.4 "Noto Sans Thai",sans-serif;white-space:nowrap;box-shadow:0 1px 4px #0006}.pin.off{background:#6b776f}
+.empty{margin-top:14px;padding:18px;border-radius:14px;background:#fff;text-align:center;color:var(--mute)}
+:focus-visible{outline:3px solid #9fd0a8;outline-offset:1px}
+</style>
+<script src="js/app-mode.js?v=1"></script>
+</head>
+<body>
+<header><span>AgroLink</span><a href="market.html">ตลาดสินค้า</a></header>
+<main id="m"><p>กำลังโหลด…</p></main>
+<script src="js/stall-map.js?v=ss5"></script>
+</body>
+</html>

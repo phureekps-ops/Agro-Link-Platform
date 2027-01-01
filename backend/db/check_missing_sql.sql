@@ -259,7 +259,8 @@ WITH f(seq, file) AS (VALUES
 (245,'grant_market_store_cs3.sql'),
 (246,'grant_market_store_cs4.sql'),
 (247,'grant_market_smart_stall_ss3.sql'),
-(248,'grant_market_smart_stall_ss4.sql')
+(248,'grant_market_smart_stall_ss4.sql'),
+(249,'grant_market_smart_stall_ss5.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -13370,7 +13371,12 @@ WITH f(seq, file) AS (VALUES
 (248,'k','market.sale_promo sale_promo_base_goods_check','59eccfe79357168cda7b485e83bb60e1'),
 (248,'k','market.sale_promo sale_promo_check','89ec60471103d0787c57a2229037b9c1'),
 (248,'k','market.sale_promo sale_promo_kind_check','ac6650fe0e840a789f251264ef523198'),
-(248,'k','market.sale_promo sale_promo_label_check','9c7e4b679e65c7a995d472695b30dd75')
+(248,'k','market.sale_promo sale_promo_label_check','9c7e4b679e65c7a995d472695b30dd75'),
+(249,'C','market.coupon','told'),
+(249,'C','market.stall_follow','coupons,coupons_at'),
+(249,'C','market.stall_page','on_map'),
+(249,'K','market.coupon coupon_told_check',''),
+(249,'k','market.coupon coupon_told_check','48654d6883f990e800090fc6df05bdfa')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),
