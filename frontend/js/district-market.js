@@ -13,9 +13,13 @@ const back={buyer:['สมาชิกทั่วไป','consumer.html?as='+ro
 $('back').textContent=back[0];$('back').href=back[1];
 const status={new:'ยังไม่ได้ตั้งตลาด',recruiting:'กำลังรับสมัคร',live:'เปิดตลาดแล้ว',paused:'พักตลาด',pending:'รอ CEO ตรวจสอบ',approved:'เข้าร่วมแล้ว',declined:'ไม่อนุมัติ / พักสิทธิ์',withdrawn:'ถอนตัวแล้ว'};
 const vehicle={motorcycle:'มอเตอร์ไซค์',car:'รถเก๋ง',suv:'SUV',pickup:'รถกระบะ','6w':'6 ล้อ','10w':'10 ล้อ',trailer:'รถพ่วง'};
-const categories={fresh_vegetable:'ผักสด',fresh_fruit:'ผลไม้',fresh_seafood:'อาหารทะเล',fresh_chicken:'ไก่สด',fresh_pork:'เนื้อหมู',fresh_fish:'ปลาน้ำจืด',food_egg:'ไข่',food_rice:'ข้าวและธัญพืช',food_dairy:'นมและผลิตภัณฑ์นม',food_ready:'อาหารปรุงสำเร็จ'};
+const categories={fresh_vegetable:'ผักสด',fresh_fruit:'ผลไม้',fresh_seafood:'อาหารทะเล',fresh_chicken:'ไก่สด',fresh_pork:'เนื้อหมู',fresh_fish:'ปลาน้ำจืด',food_egg:'ไข่',food_rice:'ข้าวและธัญพืช',food_dairy:'นมและผลิตภัณฑ์นม',food_ready:'อาหารปรุงสำเร็จ',food_frozen:'อาหารแช่แข็งและแปรรูป',food_honey:'น้ำผึ้ง',food_herb:'สมุนไพรและเครื่องเทศ',food_local:'อาหารพื้นบ้านและของฝาก'};
 const p=$('province'),d=$('district'),root=$('content');
 let territories=[],offset=0,q='',category='',epoch=0;
+// สินค้าเพื่อสุขภาพและของดีประจำถิ่น (backend lib/productProof.js) ใช้ได้เมื่อส่วนกลางเปิดอำเภอนั้น
+let good=params.get('healthy')==='1',std='',max='',slots=false,sort='';
+const PR=window.AgroLinkProof;
+const clear=()=>{offset=0;q='';category='';std='';max='';slots=false;sort=''};
 function node(parent,tag,text='',cls=''){
   const a=document.createElement(tag);a.className=cls;a.textContent=text;parent.append(a);return a;
 }
@@ -34,7 +38,7 @@ function button(parent,text,fn,main=false){
   return b;
 }
 function badge(parent,state){node(parent,'span',status[state]||state,'flag '+(['approved','live'].includes(state)?'good':''))}
-const url=(m,id='')=>'district-market.html?'+new URLSearchParams({mode:m,as:role,district:d.value,...(id?{network:id}:{}),...(dest?{for:dest}:{})});
+const url=(m,id='')=>'district-market.html?'+new URLSearchParams({mode:m,as:role,district:d.value,...(m==='buyer'&&good?{healthy:1}:{}),...(id?{network:id}:{}),...(dest?{for:dest}:{})});
 const territory=()=>territories.find(t=>t.iso_code===p.value)?.province_code;
 async function request(path,body,auth=true){
   if(auth&&(!token||tokenFor(account)!==token))throw {status:401};
@@ -65,24 +69,55 @@ function buyer(data){
     return;
   }
   note(top,'เครือข่าย '+live.map(m=>m.name).join(' • '));
+  if(data.healthy){
+    const view=div(top,'view');
+    for(const [on,title,sub] of [[false,'ของสดทั้งหมด','ทุกร้านในตลาดของอำเภอนี้'],[true,'สินค้าเพื่อสุขภาพและของดีประจำถิ่น','มีหลักฐานที่ตรวจแล้ว หรือเป็นสินค้าพื้นเมือง']]){
+      const b=node(view,'button',title,on===good?'primary':'');b.type='button';b.setAttribute('aria-pressed',String(on===good));node(b,'small',sub);
+      b.onclick=()=>{good=on;clear();load()};
+    }
+  }
   const form=node(top,'form','','buttons');form.id='search';
   const term=node(form,'input');term.type='search';term.placeholder='ชื่อสินค้า ร้าน หรือชื่อตลาด';term.value=q;term.maxLength=80;term.setAttribute('aria-label','ค้นหาสินค้าหรือร้านค้า');
   const cat=node(form,'select');cat.setAttribute('aria-label','หมวดสินค้า');cat.add(new Option('ของสดทุกหมวด',''));
   for(const [k,v] of Object.entries(categories))cat.add(new Option(v,k));
-  cat.value=category;node(form,'button','ค้นหา','primary').type='submit';
-  form.onsubmit=e=>{e.preventDefault();q=term.value.trim();category=cat.value;offset=0;load()};
+  cat.value=category;
+  node(form,'button','ค้นหา','primary').type='submit';
+  const extra=node(form,'details');extra.open=Boolean(std||max||slots||sort);node(extra,'summary','ตัวกรองเพิ่มเติม');
+  const box=div(extra,'extra');
+  let pick=null;
+  if(data.healthy){
+    pick=node(box,'select');pick.setAttribute('aria-label','มาตรฐานหรือที่มา');pick.add(new Option('ทุกมาตรฐานและที่มา',''));
+    for(const [k,v] of data.healthy.filters)pick.add(new Option(v,k));
+    pick.value=std;
+  }
+  const most=node(box,'input');most.inputMode='decimal';most.placeholder='ราคาไม่เกิน (บาท)';most.value=max;most.maxLength=10;most.setAttribute('aria-label','ราคาต่อหน่วยไม่เกินกี่บาท');
+  const order=node(box,'select');order.setAttribute('aria-label','เรียงตาม');order.add(new Option('เรียงตามชื่อ',''));order.add(new Option('ราคาต่ำสุดก่อน','price'));order.value=sort;
+  const ck=node(box,'label','','ck'),only=document.createElement('input');only.type='checkbox';only.className='tick';only.checked=slots;ck.append(only,'ร้านที่เลือกรอบส่งได้');
+  form.onsubmit=e=>{
+    e.preventDefault();const m=most.value.replace(/[,\s]/g,'');
+    if(m&&!(/^\d{1,7}(\.\d{1,2})?$/.test(m)&&Number(m)>0)){$('message').textContent='ราคาไม่เกิน ให้ใส่เป็นตัวเลข';most.focus();return}
+    q=term.value.trim();category=cat.value;std=pick?pick.value:'';max=m;sort=order.value;slots=only.checked;offset=0;load();
+  };
   const grid=div(root,'grid');
   for(const item of data.items){
     const tile=node(grid,'article');
+    if(item.photo_url){const im=node(tile,'img','','pic');im.src=item.photo_url;im.alt='';im.loading='lazy'}
     node(tile,'small',item.category);
     node(tile,'h3',item.name);
+    if(item.proofs.length||item.origin?.local)div(tile,'').innerHTML=PR.chips(item.proofs.map(z=>z.label),item.origin?.local);
     node(tile,'p',[item.branch,item.market_name,item.stall_no?'แผง '+item.stall_no:''].filter(Boolean).join(' · '));
     node(tile,'div',item.price.toLocaleString('th-TH',{maximumFractionDigits:2})+' บาท / '+item.unit,'price');
-    note(tile,'ขั้นต่ำ '+item.minimum+' '+item.unit+' · ยังไม่รวมค่าส่ง');
+    const n=v=>Number(v).toLocaleString('th-TH',{maximumFractionDigits:2});
+    note(tile,['มี '+n(item.available)+' '+item.unit,item.minimum>1?'ขั้นต่ำ '+n(item.minimum):'',item.expires_on?'หมดอายุ '+PR.day(item.expires_on):'',item.cutoff?'สั่งก่อน '+item.cutoff+' น.':'',item.slots?'เลือกรอบส่งได้':'','ยังไม่รวมค่าส่ง'].filter(Boolean).join(' · '));
+    if(item.origin||item.proofs.length){
+      const more=node(tile,'details');node(more,'summary','ที่มาและหลักฐาน');
+      const b=div(more,'');b.innerHTML=PR.from(item.origin)+(item.origin?'<small>ร้านเป็นผู้แจ้งที่มา</small>':'')+item.proofs.map(PR.line).join('');
+    }
+    if(item.warn.length)div(tile,'').innerHTML=PR.warn(item);
     const order='market.html?from=consumer&as='+role+(dest?'&for='+dest:'')+'#p='+item.product_id+'/'+item.branch_id;
     link(tile,token?'เลือกจำนวนและสั่งซื้อ':'เข้าสู่ระบบเพื่อสั่งซื้อ',token?order:'login.html?next=district&district='+d.value,true);
   }
-  if(!data.items.length)note(top,q||category?'ไม่พบสินค้าที่ตรงกับการค้นหา':'ยังไม่มีของสดพร้อมขายในอำเภอนี้');
+  if(!data.items.length)note(top,q||category||std||max||slots?'ไม่พบสินค้าที่ตรงกับการค้นหา':good&&data.healthy?'ยังไม่มีสินค้าที่ผ่านการตรวจหลักฐานหรือสินค้าพื้นเมืองในอำเภอนี้':'ยังไม่มีของสดพร้อมขายในอำเภอนี้');
   const pages=div(root,'buttons');
   if(offset)button(pages,'ย้อนกลับ',()=>{offset-=24;load()});
   if(data.more)button(pages,'ถัดไป',()=>{offset+=24;load()});
@@ -180,23 +215,43 @@ function summary(h){
   for(const s of h.shops){const r=div(box,'row');node(r,'b',s.name);note(r,n(s.orders)+' ใบ · '+n(s.homes)+' ครัวเรือน · '+n(s.total)+' บาท'+(s.late?' · ส่งช้า '+n(s.late)+' ใบ':''));}
   note(box,(h.alone?'':'จังหวัดนี้มี CEO หลายราย นับเฉพาะคำสั่งซื้อที่ผูกกับเขตของคุณ · ')+'แสดงยอดรวมเท่านั้น ไม่มีข้อมูลรายคน');
 }
+// ยอดขายรายอำเภอ (GET /district-market/metrics) ยอดรวมของร้านที่อนุมัติ ไม่มีชื่อร้านหรือผู้ซื้อ
+async function sales(){
+  const t=territory();
+  return t?request(api+'/metrics?province='+encodeURIComponent(t)).catch(()=>null):null;
+}
+function salesTable(m){
+  if(!m?.districts?.length)return;
+  const n=x=>Number(x).toLocaleString('th-TH',{maximumFractionDigits:0}),box=div(root);
+  node(box,'h2','ยอดขายตลาดสดรายอำเภอเดือนนี้');
+  const t=node(div(box,'scroll'),'table','','stack'),h=node(node(t,'thead'),'tr');
+  const cols=[['อำเภอ'],['ร้าน / รถ',1],['สินค้าเพื่อสุขภาพ',1],['คำสั่งซื้อ',1],['ส่งถึงแล้ว',1],['ส่งช้า',1],['ขอคืนของ',1],['มูลค่าสินค้า',1],['ค่าธรรมเนียม',1]];
+  for(const [c,r] of cols)node(h,'th',c,r?'n':'');
+  const body=node(t,'tbody');
+  for(const x of m.districts){
+    const a=x.now,b=x.before,r=node(body,'tr');
+    const vals=[x.name,n(x.shops)+' / '+n(x.drivers),x.healthy_open?n(x.healthy_items)+' รายการ':'ยังไม่เปิด',n(a.orders)+' ใบ'+(a.dropped?' (ยกเลิก '+n(a.dropped)+')':''),n(a.arrived)+' ใบ',n(a.late)+' ใบ',n(a.issues)+' ใบ',n(a.goods)+' บาท',n(a.fee)+' บาท'];
+    vals.forEach((v,i)=>{const c=node(r,'td','',i?'n':'');c.dataset.l=cols[i][0];const s=node(c,'span',v);if(i===7)node(s,'small','เดือนก่อน '+n(b.goods)).style.display='block'});
+  }
+  note(box,'นับเฉพาะร้านที่คุณอนุมัติ ตั้งแต่วันที่ร้านเข้าร่วม · มูลค่าสินค้าหลังหักส่วนลด ไม่รวมค่าส่ง · ค่าธรรมเนียมคือยอดที่เกิดขึ้นจริง ไม่ใช่ส่วนแบ่งของคุณ');
+}
 async function load(){
   const t=++epoch;
   root.replaceChildren();$('message').textContent='';menu();
   if(!d.value){
     note(div(root),'เลือกจังหวัดและอำเภอเพื่อดูข้อมูลตลาด');
-    if(mode==='ceo')try{const h=await homeSummary();if(t===epoch)summary(h)}catch(e){if(t===epoch)error(e)}
+    if(mode==='ceo')try{const [h,m]=await Promise.all([homeSummary(),sales()]);if(t===epoch){salesTable(m);summary(h)}}catch(e){if(t===epoch)error(e)}
     return;
   }
   history.replaceState(null,'',url(mode,params.get('network')));
   $('message').textContent='กำลังโหลด…';
   try{
-    const query=new URLSearchParams({district:d.value,q,category,offset});
+    const query=new URLSearchParams({district:d.value,q,category,offset,max,sort,...(slots?{slots:1}:{}),...(std?{std}:{}),...(good?{healthy:1}:{})});
     if(mode==='ceo'){
       const data=await request(api+'/manage?district='+d.value+'&province='+encodeURIComponent(territory()));
-      const h=await homeSummary().catch(()=>null);
+      const [h,m]=await Promise.all([homeSummary().catch(()=>null),sales()]);
       if(t!==epoch)return;
-      manage(data);summary(h);
+      manage(data);salesTable(m);summary(h);
     }else{
       const [data,mine]=await Promise.all([request(api+'?'+query,null,false),mode!=='buyer'&&token?request(api+'/mine?district='+d.value+'&kind='+mode):null]);
       if(t!==epoch)return;
@@ -209,7 +264,7 @@ function districts(selected){
   d.replaceChildren(new Option('เลือกอำเภอ / เขต',''));
   for(const [id,name,prov] of TH_DISTRICTS)if(prov===p.value)d.add(new Option(name,id));
   d.disabled=!p.value;
-  d.value=selected||'';offset=0;q='';category='';load();
+  d.value=selected||'';clear();load();
 }
 async function init(){
   menu();
@@ -228,7 +283,7 @@ async function init(){
   p.disabled=false;p.value=selected.slice(0,5);
   if(!p.value)p.value=territories[0]?.iso_code||'';
   p.onchange=()=>districts('');
-  d.onchange=()=>{offset=0;q='';category='';load()};
+  d.onchange=()=>{clear();load()};
   districts(selected);
 }
 window.addEventListener('storage',()=>{if(token!==tokenFor(account))location.reload()});

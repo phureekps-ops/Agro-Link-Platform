@@ -31,6 +31,7 @@ const ADMIN_PAGE_BREADCRUMB_TH = {
   "market-quality": "คุณภาพและเรียกคืนสินค้า",
   "market-tails": "เปิดท้ายตู้",
   "market-stalls": "หน้าร้านและ QR ของแผง",
+  "market-proofs": "ตรารับรองและตลาดสุขภาพ",
   "market-stores": "ร้านสมาชิกและห้องเย็น",
   "market-pilot": "นำร่องรายการซื้อ",
   family: "ครัวเรือนและดูแลคนที่บ้าน",

@@ -6,6 +6,7 @@ const {wrap,txn,fail,UUID_RE}=require('../lib/logisticsCommon');
 const AC=require('../lib/provincialAccess');
 const Areas=require('../lib/pickupAreas');
 const M=require('../lib/marketCore');
+const PF=require('../lib/productProof');
 const router=express.Router();
 async function setup(pool){
   const c=await pool.connect();
@@ -38,8 +39,12 @@ const drivers=`logistics.join_application a JOIN logistics.carrier_vehicle v ON 
  JOIN identity.organization o ON o.org_id=a.org_id AND o.kyb_status='Verified'
  JOIN identity.organization_role vr ON vr.org_id=o.org_id AND vr.role_type='Logistics' AND vr.status='Verified'`;
 const driverOk=`a.person_type='individual' AND a.status='approved'`;
-const catalog=`SELECT DISTINCT b.branch_id,b.name AS branch,s.market_name,s.stall_no,p.product_id,p.name,p.unit,k.name_th AS category,
-  p.category_code,pb.min_qty::float8 AS minimum,price.unit_price::float8 AS price
+const TODAY=`(now() AT TIME ZONE 'Asia/Bangkok')::date`;
+// f = { healthy, std[], max, slots, sort } เงื่อนไขเพิ่มจากตัวกรองของผู้ซื้อ (ค่าที่ตรวจแล้วเท่านั้น)
+const catalog=(f)=>`SELECT DISTINCT b.branch_id,b.name AS branch,s.market_name,s.stall_no,p.product_id,p.name,p.unit,p.photo_url,k.name_th AS category,
+  p.category_code,pb.min_qty::float8 AS minimum,price.unit_price::float8 AS price,market.available(p.product_id,b.branch_id)::float8 AS available,to_char(b.cutoff_time,'HH24:MI') AS cutoff,
+  EXISTS(SELECT 1 FROM market.slot z WHERE z.branch_id=b.branch_id AND z.active) AS slots,
+  (SELECT to_char(min(l.expires_on),'YYYY-MM-DD') FROM market.lot l WHERE l.product_id=p.product_id AND l.branch_id=b.branch_id AND l.status='ok' AND l.on_hand>l.reserved AND l.expires_on>=${TODAY} AND ${M.ON_SALE('l')}) AS expires_on
  FROM ${shops}
  JOIN market.product_branch pb ON pb.branch_id=b.branch_id JOIN market.product p ON p.product_id=pb.product_id AND p.org_id=b.org_id
  JOIN market.category k ON k.category_code=p.category_code
@@ -53,7 +58,9 @@ const catalog=`SELECT DISTINCT b.branch_id,b.name AS branch,s.market_name,s.stal
  AND cardinality(${M.BLOCK_SQL})=0 AND market.available(p.product_id,b.branch_id)>=pb.min_qty
  AND ($2='' OR strpos(lower(concat_ws(' ',p.name,b.name,s.market_name)),lower($2))>0)
  AND ($3='' OR p.category_code=$3)
- ORDER BY p.name,b.name,b.branch_id,p.product_id LIMIT 25 OFFSET $4`;
+ ${f.healthy?`AND ${PF.HEALTHY('p','b.branch_id')}`:''} ${f.std.map(k=>`AND ${PF.FILTER('p','b.branch_id',k)}`).join(' ')}
+ ${f.max?`AND price.unit_price<=${Number(f.max)}`:''} ${f.slots?'AND EXISTS(SELECT 1 FROM market.slot z WHERE z.branch_id=b.branch_id AND z.active)':''}
+ ORDER BY ${f.sort==='price'?'price,':''}p.name,b.name,b.branch_id,p.product_id LIMIT 25 OFFSET $4`;
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
 router.get('/',wrap(req=>withServiceRole(async c=>{
   const d=area(req.query.district);
@@ -62,11 +69,20 @@ router.get('/',wrap(req=>withServiceRole(async c=>{
   const offset=Math.max(0,Math.min(100000,parseInt(req.query.offset,10)||0));
   const markets=(await c.query(`SELECT n.id,n.state,ce.org_name AS name FROM ${network}
     WHERE n.district=$1 AND n.state<>'paused' ORDER BY ce.org_name`,[d])).rows;
-  const items=markets.some(m=>m.state==='live')?(await c.query(catalog,[d,q,category,offset])).rows:[];
+  // สินค้าเพื่อสุขภาพและของดีประจำถิ่น: เปิดทีละอำเภอโดยส่วนกลาง ยังไม่เปิด = ไม่รับตัวกรองและไม่แสดงตรา
+  const healthy=await PF.areaOpen(c,d),on=v=>String(v||'')==='1';
+  const std=healthy?[...new Set(String(req.query.std||'').split(',').filter(Boolean))].slice(0,5):[];
+  if(std.some(k=>!PF.FILTERS.some(([x])=>x===k)))fail(400,'invalid_input',{field:'std'});
+  const max=String(req.query.max||'').trim();
+  if(max&&!(/^\d{1,7}(\.\d{1,2})?$/.test(max)&&Number(max)>0))fail(400,'invalid_input',{field:'max'});
+  const f={healthy:healthy&&on(req.query.healthy),std,max,slots:on(req.query.slots),sort:req.query.sort==='price'?'price':''};
+  const rows=markets.some(m=>m.state==='live')?(await c.query(catalog(f),[d,q,category,offset])).rows:[];
+  const tags=healthy?await PF.shown(c,rows):new Map();
+  const items=rows.map(r=>({...r,...(tags.get(r.product_id+'|'+r.branch_id)||{proofs:[],origin:null,warn:[]})}));
   const delivery=(await c.query(`SELECT r.wheel_class FROM logistics.hire_rule r,logistics.on_demand_setting g
     WHERE g.id AND g.booking_open AND r.open AND r.wheel_class IN ('car','motorcycle')
     AND EXISTS(SELECT 1 FROM logistics.on_demand_province WHERE province_code=$1 AND enabled)`,[d.slice(0,5)])).rows.map(x=>x.wheel_class);
-  return {markets,delivery,items:items.slice(0,24),more:items.length>24};
+  return {markets,delivery,items:items.slice(0,24),more:items.length>24,healthy:healthy?{filters:PF.FILTERS,on:f.healthy}:null};
 })));
 router.use(requireAuth,(req,res,next)=>{
   if(req.demoToken||req.apiCall||req.actingStaff)return res.status(403).json({error:'owner_only'});
@@ -113,6 +129,11 @@ router.post('/leave',own(async(c,id,req)=>{
 router.get('/homes',requireOrganizationOrStaff,AC.route(req=>AC.db(req,async c=>{
   const {t}=await AC.scope(c,req);
   return require('../lib/family').ceo(c,t);
+})));
+// ยอดขายรายอำเภอของตลาดที่ CEO ดูแล (lib/districtStats.js) ยอดรวมเท่านั้น
+router.get('/metrics',requireOrganizationOrStaff,AC.route(req=>AC.db(req,async c=>{
+  const {t,org}=await AC.scope(c,req);
+  return {districts:await require('../lib/districtStats').byDistrict(c,t,org.org_id)};
 })));
 router.use('/manage',requireOrganizationOrStaff);
 const manage=fn=>AC.route(req=>AC.db(req,c=>txn(c,async()=>{
