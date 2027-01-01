@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  // ---- คลิปแนะนำบริการ 18 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรมและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
+  // ---- คลิปแนะนำบริการ 19 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรมและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
   var CLIPS = [
     { id: 'role', th: 'CEO จังหวัดทำอะไร', en: 'What a Provincial CEO does', file: 'AgroLink_Provincial_Partner_TH_v2', sec: 232 },
     { id: 'rice', th: 'บริการรวบรวมข้าวสาร', en: 'Milled rice aggregation', file: 'AgroLink_Rice', sec: 163 },
@@ -25,6 +25,7 @@
     { id: 'riceJourney', th: 'AgroLink ทำจบครบวงจร — ระบบรวบรวมข้าว', en: 'AgroLink rice procurement — from planting to export', file: 'AgroLink_Rice_Procurement_TH', sec: 126, v: 'ai1', cc: true, more: ['/ricetrade/index.html?product=milled','pv_rice_journey_link','เปิดพอร์ทัลผู้ส่งออกข้าวและพืชไร่ →','Open the rice and field crop exporter portal →'] },
     { id: 'mahachaiQueue', th: 'สร้างตลาดใหม่ทั่วประเทศด้วยคิวรถอัจฉริยะ', en: 'Reach new markets nationwide with smart truck dispatch', file: 'AgroLink_Smart_Queue_Mahachai_TH', sec: 162, cc: true, more: ['/logistics-portal.html','pv_mahachai_link','ดูบริการขนส่งอัจฉริยะ →','Explore Smart Logistics →'] },
     { id: 'localDelivery', th: 'บริการรับส่งอิสระในอำเภอ', en: 'Independent local rides and deliveries', file: 'AgroLink_Local_Delivery_TH', sec: 57, cc: true },
+    { id: 'districtMarket', th: 'ตลาดสดออนไลน์ประจำอำเภอ', en: 'District online fresh market', file: 'AgroLink-District-Market', sec: 80, cc: true },
     { id: 'awdCarbon', th: 'นาเปียกสลับแห้ง เพิ่มรายได้จากคาร์บอนเครดิต', en: 'Alternate wetting and drying and carbon credit income', file: 'AgroLink-AWD-v3', sec: 92, cc: true }
   ];
   var canPlay = typeof document.createElement('dialog').showModal === 'function';
