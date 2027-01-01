@@ -24,10 +24,11 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
 .actions .btn { pointer-events:auto; border-radius:9px; padding:12px 20px; }
 .outline { border:1px solid #19763a; color:#114927; background:white; }
 .outline:hover { background:#edffed; }
-.film { position:absolute; z-index:2; left:24px; left:max(24px, calc((100% - var(--container)) / 2 + 24px)); bottom:14px; display:flex; align-items:center; gap:3px; padding:2px; color:white; background:#082511cc; border:1px solid #fff9; border-radius:10px; }
-.film button { font-size:20px; min-width:28px; min-height:32px; line-height:1; }
-.film [data-go] { min-height:24px; width:3.8vw; max-width:46px; border:2px solid #ffffff66; overflow:hidden; border-radius:6px; }
-.film img { width:100%; height:clamp(21px,1.9vw,26px); object-fit:cover; }
+.film { position:absolute; z-index:2; left:24px; left:max(24px, calc((100% - var(--container)) / 2 + 24px)); bottom:10px; display:flex; align-items:center; gap:2px; padding:2px; color:white; background:#082511cc; border:1px solid #fff9; border-radius:7px; }
+.film button { position:relative; font-size:14px; min-width:20px; min-height:20px; line-height:1; }
+.film button::before { content:''; position:absolute; inset:-8px 0; } /* ปุ่มเล็ก แต่พื้นที่กดสูงเท่าเดิม */
+.film [data-go] { min-height:0; width:28px; border:1.5px solid #ffffff66; border-radius:4px; }
+.film img { display:block; width:100%; height:16px; object-fit:cover; border-radius:2px; }
 .film [aria-pressed=true] { border-color:#d6fc54; }
 .band-eco { background:white; padding:22px 0; }
 .eco-tiles { grid-template-columns:repeat(10,minmax(0,1fr)); margin-top:10px; gap:5px; }
@@ -81,8 +82,8 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
   .intro p,html[lang=en] .intro h1 { max-width:100%; }
   .intro h1 { font-size:clamp(23px,6.5vw,36px); }
   .intro p { margin-top:10px; }
-  .film { left:16px; bottom:6px; gap:2px; padding:2px; }
-  .film [data-go] { width:8vw; }
+  .film { left:16px; bottom:5px; gap:2px; padding:2px; }
+  .film button { min-width:24px; }
 
 
 
@@ -103,7 +104,7 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
 .gallery::after { top:0; right:0; bottom:0; left:0; }
 .scene .ticket { font-size:var(--screen-size, .6vw); }
 @media(max-width:900px) {
-  .gallery { height:66.67vw; }
+  .gallery { height:calc(52.5vw + 34px); aspect-ratio:auto; }
 }
 @supports not (aspect-ratio:1) {
   .actions .btn { margin:3px; }
@@ -120,7 +121,7 @@ html[lang=en] .intro h1 { max-width:47%; font-size:clamp(28px,3vw,46px); }
 .scene .ticket dl { line-height:1.72; }
 .mini { display:block; position:relative; width:100%; overflow:hidden; }
 .mini>img { width:100%; height:auto; }
-.film .mini>img { height:clamp(21px,1.9vw,26px); }
+.film .mini>img { height:16px; }
 @media(max-width:400px) { .sh-row {gap:3px} .sh-actions {gap:1px} .sh-lang {padding-inline:4px!important} }
 @media(max-width:900px) { .scene-3 .scene-photo { top:0; transform:none; } }
 #shSearchBtn { position:relative; }
