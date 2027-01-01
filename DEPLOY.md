@@ -267,6 +267,11 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2027-01-01 (200): ภาพสโลแกนใน Hero 1 หน้าแรก**
+
+**push ได้เลย ไม่มี SQL ไม่มีสวิตช์ และไม่มีตัวแปร Render ใหม่**
+- Hero 1 ใช้ `assets/home/slogan-hero.webp` (สัดส่วน 3:1 ตามกรอบเดิม) บนคอมพิวเตอร์ และ `assets/home/share-slogan.jpg` บนมือถือ (เต็มกรอบพอดี) แทน `province-economy.webp` · ไฟล์ภาพเดิมยังเก็บไว้ · กดภาพแล้วไปหน้า NextGen Thailand เหมือนเดิม
+
 **เพิ่มเมื่อ 2027-01-01 (199): ใส่สโลแกน AgroLink บนเว็บ**
 
 **push ได้เลย ไม่มี SQL ไม่มีสวิตช์ และไม่มีตัวแปร Render ใหม่**
