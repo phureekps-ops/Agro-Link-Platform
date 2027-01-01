@@ -9,6 +9,7 @@ const M=require('../lib/marketCore');
 const PF=require('../lib/productProof');
 const DF=require('../lib/districtFee');
 const AK=require('../lib/districtAsk');
+const HB=require('../lib/healthyBasket');
 const router=express.Router();
 async function setup(pool){
   const c=await pool.connect();
@@ -88,13 +89,23 @@ router.get('/',wrap(req=>withServiceRole(async c=>{
 })));
 // บอกสิ่งที่อยากซื้อเป็นประโยค (lib/districtAsk.js) ตอบสินค้าจริงของอำเภอนั้น ไม่สั่งซื้อและไม่เก็บข้อความ
 // POST /ask { district, text, healthy?, lat?, lng? } ทุกคนใช้ได้ แยกด้วยกติกา · POST /ask/ai สมาชิกที่ล็อกอิน ใช้ AI ตามงบของผู้ช่วยผู้ซื้อ ไม่พร้อม = ใช้กติกา
+const goods=async(c,d,healthy,only=false)=>{ // ของที่ขายอยู่ทั้งหมดของอำเภอ พร้อมตราที่ตรวจแล้ว
+  const rows=(await c.query(catalog({healthy:only,std:[],max:'',slots:false,sort:'',all:true}),[d,'','',0])).rows;
+  const tags=healthy?await PF.shown(c,rows):new Map();
+  return rows.map(r=>({...r,...(tags.get(r.product_id+'|'+r.branch_id)||{proofs:[],origin:null})}));
+};
+// GET /sets?district= ชุดตะกร้าที่ CEO จังหวัดจัดไว้ (lib/healthyBasket.js) เฉพาะอำเภอที่เปิดสินค้าเพื่อสุขภาพ
+router.get('/sets',wrap(req=>withServiceRole(async c=>{
+  const d=area(req.query.district);
+  if(!await HB.ready(c)||!await PF.areaOpen(c,d)||!(await c.query(`SELECT 1 FROM ${network} WHERE n.district=$1 AND n.state='live' LIMIT 1`,[d])).rowCount)return {sets:[]};
+  return {sets:await HB.sets(c,d,await goods(c,d,true))};
+})));
 const answer=(d,b,need)=>withServiceRole(async c=>{
   const live=(await c.query(`SELECT 1 FROM ${network} WHERE n.district=$1 AND n.state='live' LIMIT 1`,[d])).rowCount>0;
   if(!live)fail(409,'market_closed');
   const healthy=await PF.areaOpen(c,d);
-  const rows=(await c.query(catalog({healthy:healthy&&b.healthy===true,std:[],max:'',slots:false,sort:'',all:true}),[d,'','',0])).rows;
-  const tags=healthy?await PF.shown(c,rows):new Map();
-  return {...await AK.match(c,need,rows.map(r=>({...r,...(tags.get(r.product_id+'|'+r.branch_id)||{proofs:[],origin:null})})),{point:AK.readPoint(b)}),healthy};
+  const rows=await goods(c,d,healthy,healthy&&b.healthy===true);
+  return {...await AK.match(c,need,rows,{point:AK.readPoint(b)}),healthy};
 });
 router.post('/ask',wrap(async req=>{const b=req.body||{},d=area(b.district);return answer(d,b,AK.read(AK.readText(b)))}));
 router.post('/ask/ai',requireAuth,wrap(async req=>{
@@ -193,5 +204,12 @@ router.post('/manage',manage(async(c,keys,req)=>{
     await logAccess(c,'write','provincial.district_market',r.rows[0].id);
   }
   return {ok:true};
+}));
+// ชุดตะกร้าของ CEO: รายการแนะนำจากร้านที่อนุมัติในตลาดของตัวเอง
+const pack=async(c,[,owner,d])=>{const open=await PF.areaOpen(c,d),items=await goods(c,d,open);return {ready:await HB.ready(c),open,sets:await HB.sets(c,d,items,{owner}),items:items.map(({product_id,branch_id,name,branch,unit,price,available,minimum,proofs,origin})=>({product_id,branch_id,name,branch,unit,price,available,minimum,proofs:proofs.map(z=>z.label),local:Boolean(origin?.local)}))}};
+router.get('/manage/sets',manage((c,keys)=>pack(c,keys)));
+router.post('/manage/sets',manage(async(c,keys,req)=>{
+  await HB.saveSet(c,{district:keys[2],owner:keys[1],actor:'org:'+keys[1]},req.body||{},await goods(c,keys[2],true));
+  return pack(c,keys);
 }));
 module.exports={router,setup};

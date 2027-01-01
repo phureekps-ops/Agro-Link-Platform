@@ -165,21 +165,32 @@ async function buyerNow(c, p) {
   if (p.buyer_type === 'member') { try { return await FM.memberBuyer(c, p.buyer_id); } catch (e) { if (e && e.body) return null; throw e; } }
   const w = p.buyer_type === 'farmer' ? (await c.query('SELECT full_name AS name, status FROM identity.farmer WHERE farmer_id = $1', [p.buyer_id])).rows[0] : (await c.query('SELECT org_name AS name, kyb_status FROM identity.organization WHERE org_id = $1', [p.buyer_id])).rows[0]; if (!w || ['suspended', 'closed'].includes(w.status) || (p.buyer_type === 'organization' && w.kyb_status !== 'Verified')) return null; return { type: p.buyer_type, id: p.buyer_id, name: w.name };
 }
+/** ของของรอบ: จำนวนเฉพาะรอบ และของแทนที่ผู้ซื้อยืนยันแล้ว */
+async function roundLines(c, p, r) {
+  const rows = (await c.query('SELECT l.product_id, l.qty::float8 AS qty, l.ceiling::float8 AS ceiling, p.name, p.unit FROM market.plan_line l JOIN market.product p USING (product_id) WHERE l.plan_id = $1 ORDER BY p.name', [p.plan_id])).rows; const subs = (r && r.subs) || {}; const ids = Object.values(subs).map((x) => x.product_id); const T = new Map(ids.length ? (await c.query('SELECT product_id, name, unit FROM market.product WHERE product_id = ANY($1::uuid[])', [ids])).rows.map((x) => [x.product_id, x]) : []);
+  return rows.map((l) => { const x = subs[l.product_id]; return x ? { ...l, ...T.get(x.product_id), qty: Number(x.qty), ceiling: Number(x.price), instead: l.name } : { ...l, qty: (r && r.qty && r.qty[l.product_id]) ?? l.qty }; }).filter((l) => l.qty > 0);
+}
 /** แผนล็อกแล้ว · สำเร็จ = รอบเป็น ordered พร้อมเลขคำสั่งซื้อ · ไม่สำเร็จ = waiting พร้อมเหตุผล */
 async function tryRound(c, p, date) {
   const old = (await c.query('SELECT * FROM market.plan_round WHERE plan_id = $1 AND round_date = $2 FOR UPDATE', [p.plan_id, date])).rows[0]; if (old && ['ordered', 'skipped', 'missed'].includes(old.status)) return old.status; const slot = await slotRow(c, p.slot_id);
   if (at(date, slot.time_to) <= new Date()) { await setRound(c, p, date, 'missed', { why: old && old.why, detail: old && old.detail }); for (const to of ['buyer', 'seller']) await tell(c, p, to, 'รอบส่งนี้ไม่มีคำสั่งซื้อ', `วัน${thDay(date)}${old && WAIT[old.why] ? ` เพราะ${to === 'seller' ? sellerWhy(old.why) : WAIT[old.why]}` : ''} ระบบไม่ทบไปรอบถัดไป`); return 'missed'; } // eslint-disable-line no-await-in-loop
-  const lines = (await c.query('SELECT l.product_id, l.qty::float8 AS qty, l.ceiling::float8 AS ceiling, p.name, p.unit FROM market.plan_line l JOIN market.product p USING (product_id) WHERE l.plan_id = $1 ORDER BY p.name', [p.plan_id])).rows.map((l) => ({ ...l, qty: (old && old.qty && old.qty[l.product_id]) ?? l.qty })).filter((l) => l.qty > 0); let why = null; let detail = null; let saleId = null; const buyer = await buyerNow(c, p);
-  await c.query('SAVEPOINT round');
+  let lines = await roundLines(c, p, old); const left = []; let why = null; let detail = null; let saleId = null; const buyer = await buyerNow(c, p);
+  for (let go = 0; go < 3; go += 1) {
+  why = null; detail = null; saleId = null; await c.query('SAVEPOINT round'); // eslint-disable-line no-await-in-loop
+  /* eslint-disable no-await-in-loop, no-loop-func */
   try {
     if (!buyer) fail(409, 'buyer'); if (p.recipient_id) await FM.dietGate(c, p.recipient_id, lines.map((l) => l.product_id), p.diet_ok); const q = await S.quote(c, buyer, { lines: lines.map((l) => ({ product_id: l.product_id, branch_id: p.branch_id, qty: l.qty })), modes: { [p.branch_id]: p.mode }, deliver_to: p.deliver_to || undefined, slots: { [p.branch_id]: { slot_id: p.slot_id, date } }, ...(p.recipient_id ? { recipient_id: p.recipient_id } : {}) }, { plan: p });
     const high = q.groups[0].lines.map((l) => { const x = lines.find((z) => z.product_id === l.product_id); return { product_id: l.product_id, name: l.name, unit: l.unit, price: l.unit_price, ceiling: Math.max(x.ceiling, Number((old && old.ok_price && old.ok_price[l.product_id]) || 0)) }; }).filter((l) => l.price > l.ceiling); if (high.length) fail(409, 'price', { lines: high });
     saleId = (await S.place(c, buyer, { quote_id: q.quote_id, note: p.note, budget_ok: Boolean(old && old.budget_ok) }, { plan: p })).sales[0].sale_id; await c.query('RELEASE SAVEPOINT round');
   } catch (e) {
     if (!e || !e.body || !e.status) throw e; await c.query('ROLLBACK TO SAVEPOINT round'); const b = e.body; const ps = b.problems || []; why = b.error === 'price' ? 'price' : ['diet_blocked', 'diet_confirm'].includes(b.error) ? 'diet' : b.error === 'over_budget' ? 'budget' : b.error === 'over_limit' ? 'limit' : ['recipient_not_ready', 'recipient_not_found', 'family_closed'].includes(b.error) ? 'recipient' : b.error === 'buyer' ? 'buyer' : b.error === 'slot_closed' ? 'slot' : b.error === 'stock_changed' || ps.some((x) => x.why.some((w) => ['out_of_stock', 'not_enough'].includes(w))) ? 'stock' : 'product';
-    detail = { blocked: b.error === 'diet_blocked' || undefined, lines: b.items ? b.items.map((x) => ({ name: x.name })) : b.lines || b.short || ps.map((x) => ({ name: x.name, unit: x.unit, available: x.available })) };
+    detail = { blocked: b.error === 'diet_blocked' || undefined, lines: b.items ? b.items.map((x) => ({ name: x.name })) : b.lines || b.short || ps.map((x) => ({ name: x.name, unit: x.unit, available: x.available, product_id: x.product_id })) };
   }
-  if (saleId) { await setRound(c, p, date, 'ordered', { sale: saleId }); return 'ordered'; } await setRound(c, p, date, 'waiting', { why, detail });
+  // ตะกร้าที่เลือก "ส่งเท่าที่มี": ตัดเฉพาะของที่ขาดแล้วลองใหม่ ไม่เปลี่ยนเป็นของอื่นเอง (lib/healthyBasket.js)
+  const gone = p.on_short === 'rest' && ['stock', 'product'].includes(why) ? lines.filter((l) => detail.lines.some((x) => (x.product_id ? x.product_id === l.product_id : x.name === l.name))) : []; if (!gone.length || gone.length === lines.length) break; left.push(...gone.map((l) => l.name)); lines = lines.filter((l) => !gone.includes(l));
+  /* eslint-enable no-await-in-loop, no-loop-func */
+  }
+  if (saleId) { await setRound(c, p, date, 'ordered', { sale: saleId, detail: left.length ? { left } : null }); if (left.length) await tell(c, p, 'buyer', 'รอบนี้ของไม่ครบ ส่งเท่าที่มี', `วัน${thDay(date)} ไม่มี ${left.join(', ')}`); return 'ordered'; } await setRound(c, p, date, 'waiting', { why, detail });
   if (!old || old.why !== why) { const names = (detail.lines || []).map((l) => l.name).filter(Boolean).join(', '); await tell(c, p, 'buyer', why === 'price' ? 'ราคาเกินเพดาน รอคุณยืนยันรอบนี้' : why === 'budget' ? 'เกินงบเดือนนี้ รอคุณยืนยันรอบนี้' : why === 'diet' ? 'ตรวจสินค้ารอบนี้ก่อนสั่ง' : 'รอบส่งนี้ยังสั่งไม่ได้', `วัน${thDay(date)} ${WAIT[why]}${names ? `: ${names}` : ''}`); if (!['price', 'budget', 'limit', 'diet'].includes(why)) await tell(c, p, 'seller', 'รอบส่งประจำยังสร้างไม่ได้', `วัน${thDay(date)} ${p.buyer_name}: ${WAIT[why]}${names ? ` ${names}` : ''}`); }
   return 'waiting';
 }
@@ -238,4 +249,4 @@ function start() {
   if (started || process.env.NODE_ENV === 'test') return; started = true; const { withSessionContext } = require('../db/pool'); // eslint-disable-line global-require
   require('./jobs').schedule('market-plans', 60e3, () => withSessionContext('platform', null, (c) => tick(c)), { firstDelayMs: 65e3 }); // eslint-disable-line global-require
 }
-module.exports = { SLOT, WAIT, due, nextDate, slotFor, board, saveSlot, dayOff, preview, create, forBuyer, forSeller, accept, agree, end, skip, onlyOnce, edit, pause, resume, okPrice, tick, reslot, answerSlot, list, view, runs, sendMany, thDay, start };
+module.exports = { SLOT, WAIT, due, nextDate, slotFor, board, saveSlot, dayOff, preview, create, readLines, roundLines, tryRound, upcoming, slotRow, cutOf, buyerNow, PLAN, forBuyer, forSeller, accept, agree, end, skip, onlyOnce, edit, pause, resume, okPrice, tick, reslot, answerSlot, list, view, runs, sendMany, thDay, start };

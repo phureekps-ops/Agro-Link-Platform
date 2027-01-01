@@ -618,6 +618,7 @@ require('./lib/marketTruck').start();
 require('./lib/marketRfq').start();
 require('./lib/marketSourcing').start();
 require('./lib/buyerHelper').start();
+require('./lib/healthyBasket').start();
 require('./lib/ceoDispatch').start();
 require('./lib/marketFuel').start();
 require('./lib/productProof').start(); // เตือนหลักฐานใกล้หมดอายุ

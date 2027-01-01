@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&a
 const admin=new URLSearchParams(location.search).get('admin')==='1';
 const root=['localhost','127.0.0.1'].includes(location.hostname)?'http://localhost:4000':'https://agrolink-backend-vhv6.onrender.com',api=root+'/nextgen77';
 const PB=20; // ข้อสอบคู่มือ 90 วัน เฉพาะ CEO จังหวัดและทีม (backend /agent/playbook/exam)
+const MK=30; // บทเรียนเสริมตลาดสดประจำอำเภอ (market-lessons.js) ไม่นับในหลักสูตร ไม่เก็บคะแนน
 const login='<a class="cta" href="/register-provider.html?type=ProvincialAgent">สมัครเป็น CEO จังหวัด</a> <a href="/login.html?next=academy">เข้าสู่ระบบสมาชิก</a>';
 const date=x=>new Date(x).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',year:'numeric',month:'long',day:'numeric'});
 let token,course={lessons:preview,state:{done:0}},member=false,active=0,page=0;
@@ -21,7 +22,11 @@ function menu(){
  $('account').innerHTML=member?esc(s.learner)+' <button class="soft" id="leave">ออกจากห้องเรียน</button>':login;
  if(member)$('leave').onclick=leave;
  $('meter').innerHTML=(member?'ผ่านแล้ว '+s.done+' / 12 บท':'ทดลองเรียน 2 บท')+'<progress max="12" value="'+s.done+'"></progress>'+(member?(s.certificate?'ผ่านหลักสูตรแล้ว':'บันทึกผลในบัญชีนี้'):'เข้าสู่ระบบเพื่อบันทึกผล');
- $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('')+'<button data-to="'+PB+'" aria-current="'+(active===PB)+'"><i>90</i><span>ข้อสอบคู่มือ 90 วัน<br><span class="note">สำหรับ CEO จังหวัดและทีม</span></span></button>';
+ $('list').innerHTML=[...titles,'สอบปลายหลักสูตร'].map((name,i)=>'<button data-to="'+i+'" aria-current="'+(active===i)+'"><i>'+(i<s.done||i===12&&s.certificate?'✓':i===12?'→':String(i+1).padStart(2,'0'))+'</i>'+esc(name)+'</button>').join('')+'<button data-to="'+PB+'" aria-current="'+(active===PB)+'"><i>90</i><span>ข้อสอบคู่มือ 90 วัน<br><span class="note">สำหรับ CEO จังหวัดและทีม</span></span></button><div class="part">บทเรียนเสริม: ตลาดสดประจำอำเภอ</div>'+MARKET_LESSONS.map((x,i)=>'<button data-to="'+(MK+i)+'" aria-current="'+(active===MK+i)+'"><i>'+String(i+1).padStart(2,'0')+'</i><span>'+esc(x.name)+'<br><span class="note">'+esc(x.who)+'</span></span></button>').join('');
+}
+function market(i){
+ const x=MARKET_LESSONS[i];
+ return '<small>บทเรียนเสริม '+(i+1)+' / '+MARKET_LESSONS.length+' · '+esc(x.who)+'</small><h2>'+esc(x.name)+'</h2><p>'+esc(x.goal)+'</p><ol>'+x.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol><div class="box"><b>ฝึกจากสถานการณ์จริง</b>'+esc(x.practice)+'</div><div class="row"><a class="cta" href="'+x.to[0]+'">'+esc(x.to[1])+'</a><button class="soft" id="print">พิมพ์เอกสารบทเรียน / PDF</button></div><h3 style="margin-top:28px">ทบทวน</h3><form id="mkq">'+question(x,0)+'<button type="submit">ตรวจคำตอบ</button></form><div id="result" aria-live="polite"></div>';
 }
 function go(i){return '<button data-to="'+i+'">'+(i===12?'ไปหน้าสอบ':i===13?'ดูใบรับรอง':'ไปบทที่ '+(i+1))+' →</button>'}
 function question(item,i){return '<fieldset><legend>'+(i+1)+'. '+esc(item.q)+'</legend>'+item.options.map((x,j)=>'<label><input type="radio" name="q'+i+'" required value="'+j+'">'+esc(x)+'</label>').join('')+'</fieldset>'}
@@ -70,7 +75,7 @@ async function playbook(){
  };
 }
 function show(i,scroll=true){
- active=i;menu();if(i===PB)playbook();else $('view').innerHTML=i===12?exam():lesson(i);
+ active=i;menu();if(i===PB)playbook();else if(i>=MK){$('view').innerHTML=market(i-MK);$('mkq').onsubmit=e=>{e.preventDefault();const ok=Number(new FormData(e.currentTarget).get('q0'))===MARKET_LESSONS[i-MK].key,next=i-MK+1<MARKET_LESSONS.length;$('result').innerHTML='<div class="box">'+(ok?'ตอบถูกแล้ว '+(next?'<button data-to="'+(i+1)+'">บทถัดไป →</button>':'ครบทุกบทแล้ว'):'ยังไม่ถูก ลองอ่านขั้นตอนด้านบนอีกครั้ง')+'</div>';$('result').scrollIntoView({block:'nearest'})}}else $('view').innerHTML=i===12?exam():lesson(i);
  if($('print'))$('print').onclick=()=>window.print();
  // มีใบสมัครค้างอยู่ = พาไปใบเดิม
  if($('apply'))fetch(root+'/ceo/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{const x=m&&m.applications.find(z=>!['rejected','withdrawn'].includes(z.status)),b=$('apply');if(x&&b){b.href='/nextgen77/apply/?id='+x.id;if(x.status==='draft')b.textContent='กรอกใบสมัครต่อ';else b.style.display='none'}}).catch(()=>{});
@@ -80,7 +85,7 @@ function show(i,scroll=true){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-to]');if(!b)return;
- const i=+b.dataset.to;history.replaceState(null,'','#'+(i===PB?'playbook':i===12?'exam':i+1));show(i);
+ const i=+b.dataset.to;history.replaceState(null,'','#'+(i>=MK?'market-'+(i-MK+1):i===PB?'playbook':i===12?'exam':i+1));show(i);
 });
 async function submit(e){
  e.preventDefault();
@@ -117,6 +122,7 @@ async function start(){
   if(admin){$('view').innerHTML='<a href="/admin/index.html">เข้าสู่ระบบผู้ดูแล</a>';return}
  }
  const hash=location.hash.slice(1);
- show(hash==='playbook'?PB:hash==='exam'?12:/^([1-9]|1[0-2])$/.test(hash)?+hash-1:course.state.done,false);
+ const mk=/^market-([1-9])$/.exec(hash);
+ show(mk&&MARKET_LESSONS[mk[1]-1]?MK+Number(mk[1])-1:hash==='playbook'?PB:hash==='exam'?12:/^([1-9]|1[0-2])$/.test(hash)?+hash-1:course.state.done,false);
 }
 start();

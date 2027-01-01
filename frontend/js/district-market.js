@@ -21,6 +21,55 @@ let good=params.get('healthy')==='1',std='',max='',slots=false,sort='';
 const PR=window.AgroLinkProof;
 // บอกเป็นประโยค (backend lib/districtAsk.js) ตอบสินค้าจริงของอำเภอนี้ ไม่สั่งซื้อให้
 let said='',found=null,spot=null;
+// ชุดตะกร้าที่ CEO จังหวัดจัดไว้ (backend lib/healthyBasket.js)
+async function packs(box){
+  const r=await request(api+'/sets?district='+d.value,null,false).catch(()=>null),t=epoch;
+  if(!r?.sets.length||!box.isConnected||t!==epoch)return;
+  box.hidden=false;node(box,'h2','ชุดที่จัดไว้ให้');note(box,'ของจากร้านในอำเภอนี้ ราคาตามร้านวันนี้ ตั้งเป็นตะกร้าประจำแล้วแก้จำนวน ข้ามรอบ หรือเลิกได้');
+  const grid=div(box,'grid');
+  for(const s of r.sets){
+    const a=node(grid,'article');node(a,'h3',s.name);if(s.note)note(a,s.note);
+    const ul=node(a,'ul','','pack');
+    for(const l of s.lines){const li=node(ul,'li');node(li,'span',l.name+' '+n2(l.qty)+' '+l.unit);node(li,'small',l.branch+(l.state==='gone'?' · หยุดขายชั่วคราว':l.state==='short'?' · ของไม่พอตอนนี้':l.proofs.length?' · '+l.proofs.join(', '):l.local?' · สินค้าพื้นเมือง':''))}
+    node(a,'div','ประมาณ '+n2(s.total)+' บาท','price');
+    note(a,[s.short?'ไม่รวมของที่ยังไม่มี '+s.short+' อย่าง':'',s.proven===s.lines.length?'ทุกอย่างมีหลักฐานที่ตรวจแล้วหรือเป็นสินค้าพื้นเมือง':s.proven?'มีหลักฐานหรือเป็นสินค้าพื้นเมือง '+s.proven+' จาก '+s.lines.length+' อย่าง':'',s.shops+' ร้าน ยังไม่รวมค่าส่ง','จัดโดย '+s.by].filter(Boolean).join(' · '));
+    link(a,token?'ตั้งเป็นตะกร้าประจำ':'เข้าสู่ระบบเพื่อตั้งตะกร้า',token?'market.html?from=consumer&as='+role+(dest?'&for='+dest:'')+'#newbasket='+s.set_id:'login.html?next=district&district='+d.value,true);
+  }
+}
+function packEditor(data){
+  if(!data?.ready)return;
+  const box=div(root);let form=null;
+  const body={district:d.value,province:territory()};
+  const draw=()=>{
+    box.replaceChildren();node(box,'h2','ชุดตะกร้าของอำเภอ');
+    note(box,data.open?'เลือกของจากร้านที่คุณอนุมัติ ผู้ซื้อตั้งเป็นตะกร้าประจำได้ ราคาเปลี่ยนตามร้าน ห้ามใช้คำที่อ้างว่ารักษาหรือลดโรค':'เตรียมชุดไว้ก่อนได้ ผู้ซื้อจะเห็นเมื่อส่วนกลางเปิดสินค้าเพื่อสุขภาพในอำเภอนี้');
+    for(const s of data.sets){
+      const r=div(box,'row');node(r,'b',s.name+' ');node(r,'span',s.live?'แสดงอยู่':'ซ่อนอยู่','flag '+(s.live?'good':''));
+      note(r,s.lines.map(l=>l.name+' '+n2(l.qty)+' '+l.unit+(l.state==='ok'?'':l.state==='gone'?' (หยุดขาย)':' (ของไม่พอ)')).join(', ')+' · ประมาณ '+n2(s.total)+' บาท');
+      const bs=div(r,'buttons');
+      button(bs,'แก้ชุดนี้',()=>{form={set_id:s.set_id,name:s.name,note:s.note||'',live:s.live,lines:s.lines.map(l=>({...l}))};draw()});
+      button(bs,s.live?'ซ่อน':'แสดง',()=>send({...s,live:!s.live,toggle:true}));
+    }
+    if(!form){button(div(box,'buttons'),'สร้างชุดใหม่',()=>{form={name:'',note:'',live:true,lines:[]};draw();box.querySelector('input').focus()},!data.sets.length);return}
+    const f=node(box,'form','','row');
+    const field=(t,v,max,ph)=>{const l=node(f,'label',t),i=node(l,'input');i.value=v;i.maxLength=max;i.placeholder=ph;return i};
+    const name=field('ชื่อชุด',form.name,80,'เช่น ผักสดและไข่สำหรับ 2 คน'),memo=field('คำอธิบาย (ไม่บังคับ)',form.note,200,'เช่น พอสำหรับหนึ่งสัปดาห์');
+    const keep=()=>{form.name=name.value.trim();form.note=memo.value.trim();f.querySelectorAll('[data-n]').forEach(i=>{form.lines[i.dataset.n].qty=i.value})};
+    form.lines.forEach((l,i)=>{const r=div(f,'pick');node(r,'span',l.name+' · '+l.branch);const q=node(r,'input');q.inputMode='decimal';q.value=l.qty;q.dataset.n=i;q.setAttribute('aria-label','จำนวน '+l.name);node(r,'span',l.unit);button(r,'เอาออก',()=>{keep();form.lines.splice(i,1);draw()})});
+    const rest=data.items.filter(x=>!form.lines.some(l=>l.product_id===x.product_id&&l.branch_id===x.branch_id));
+    const pl=node(f,'label','เพิ่มของ'),sel=node(pl,'select');sel.add(new Option(rest.length?'เลือกสินค้า':'ไม่มีสินค้าอื่นที่ขายอยู่',''));
+    rest.forEach((x,i)=>sel.add(new Option(x.name+' · '+x.branch+' · '+n2(x.price)+' บาท/'+x.unit+(x.proofs.length?' · '+x.proofs.join(', '):''),i)));
+    sel.onchange=()=>{if(sel.value==='')return;keep();const x=rest[sel.value];form.lines.push({...x,qty:x.minimum});draw()};
+    const bs=div(f,'buttons'),ok=node(bs,'button','บันทึกชุด','primary');ok.type='submit';button(bs,'ยกเลิก',()=>{form=null;draw()});
+    f.onsubmit=async e=>{e.preventDefault();keep();ok.disabled=true;if(form.lines.length<2){$('message').textContent='ใส่ของอย่างน้อย 2 อย่าง';ok.disabled=false;return}await send(form);if(ok.isConnected)ok.disabled=false};
+  };
+  const send=async s=>{
+    const t=epoch;$('message').textContent='';
+    try{const r=await request(api+'/manage/sets',{...body,toggle:s.toggle,set_id:s.set_id,name:s.name,note:s.note||'',live:s.live,lines:s.lines.map(l=>({product_id:l.product_id,branch_id:l.branch_id,qty:l.qty}))});if(t!==epoch)return;data=r;form=null;draw();$('message').textContent='บันทึกแล้ว'}
+    catch(e){if(t!==epoch)return;const b=e.body||{};$('message').textContent=b.error==='claim_not_allowed'?'ชื่อหรือคำอธิบายมีคำที่อ้างเรื่องโรคหรือการรักษา เปลี่ยนคำก่อน':b.field==='lines'?'มีของที่หยุดขายหรือร้านออกจากตลาดแล้ว เอาออกก่อน':b.field==='qty'?'จำนวนของ '+(b.name||'สินค้า')+' ต้องไม่น้อยกว่าขั้นต่ำ':b.field==='name'?'ตั้งชื่อชุดอย่างน้อย 2 ตัวอักษร':b.error==='set_limit'?'ตั้งได้ไม่เกิน 20 ชุดต่ออำเภอ':'บันทึกไม่ได้ กรุณาลองอีกครั้ง'}
+  };
+  draw();
+}
 const clear=()=>{said='';found=null;offset=0;q='';category='';std='';max='';slots=false;sort=''};
 function node(parent,tag,text='',cls=''){
   const a=document.createElement(tag);a.className=cls;a.textContent=text;parent.append(a);return a;
@@ -46,7 +95,7 @@ async function request(path,body,auth=true){
   if(auth&&(!token||tokenFor(account)!==token))throw {status:401};
   const r=await fetch(API_BASE+path,{cache:'no-store',method:body?'POST':'GET',
     headers:{...(auth?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-  if(!r.ok)throw {status:r.status};
+  if(!r.ok)throw {status:r.status,body:await r.json().catch(()=>null)};
   return r.json();
 }
 const api='/district-market';
@@ -162,6 +211,7 @@ function buyer(data){
     q=term.value.trim();category=cat.value;std=pick?pick.value:'';max=m;sort=order.value;slots=only.checked;offset=0;load();
   };
   const asked=div(root);asked.id='asked';askOut();
+  const set=div(root);set.hidden=true;if(data.healthy)packs(set);
   const grid=div(root,'grid');
   for(const item of data.items){
     const tile=node(grid,'article');
@@ -316,9 +366,10 @@ async function load(){
     const query=new URLSearchParams({district:d.value,q,category,offset,max,sort,...(slots?{slots:1}:{}),...(std?{std}:{}),...(good?{healthy:1}:{})});
     if(mode==='ceo'){
       const data=await request(api+'/manage?district='+d.value+'&province='+encodeURIComponent(territory()));
-      const [h,m]=await Promise.all([homeSummary().catch(()=>null),sales()]);
+      const [h,m,k]=await Promise.all([homeSummary().catch(()=>null),sales(),data.id?request(api+'/manage/sets?district='+d.value+'&province='+encodeURIComponent(territory())).catch(()=>null):null]);
       if(t!==epoch)return;
-      manage(data);salesTable(m);summary(h);
+      manage(data);packEditor(k);salesTable(m);summary(h);
+      link(div(root,'buttons'),'บทเรียนเรื่องตลาดสดประจำอำเภอ','nextgen77/academy/#market-1');
     }else{
       const [data,mine]=await Promise.all([request(api+'?'+query,null,false),mode!=='buyer'&&token?request(api+'/mine?district='+d.value+'&kind='+mode):null]);
       if(t!==epoch)return;
