@@ -19,7 +19,9 @@ let territories=[],offset=0,q='',category='',epoch=0;
 // สินค้าเพื่อสุขภาพและของดีประจำถิ่น (backend lib/productProof.js) ใช้ได้เมื่อส่วนกลางเปิดอำเภอนั้น
 let good=params.get('healthy')==='1',std='',max='',slots=false,sort='';
 const PR=window.AgroLinkProof;
-const clear=()=>{offset=0;q='';category='';std='';max='';slots=false;sort=''};
+// บอกเป็นประโยค (backend lib/districtAsk.js) ตอบสินค้าจริงของอำเภอนี้ ไม่สั่งซื้อให้
+let said='',found=null,spot=null;
+const clear=()=>{said='';found=null;offset=0;q='';category='';std='';max='';slots=false;sort=''};
 function node(parent,tag,text='',cls=''){
   const a=document.createElement(tag);a.className=cls;a.textContent=text;parent.append(a);return a;
 }
@@ -59,6 +61,66 @@ function menu(){
     if(mode===m)a.setAttribute('aria-current','page');
   }
 }
+const n2=v=>Number(v).toLocaleString('th-TH',{maximumFractionDigits:2});
+const orderUrl=(pid,bid)=>token?'market.html?from=consumer&as='+role+(dest?'&for='+dest:'')+'#p='+pid+'/'+bid:'login.html?next=district&district='+d.value;
+async function ask(){
+  const body={district:d.value,text:said,healthy:good,...(spot||{})};
+  const ai=token&&role!=='member';
+  try{found=await request(api+(ai?'/ask/ai':'/ask'),body,Boolean(ai))}
+  catch(e){if(!ai||![401,403].includes(e.status))throw e;found=await request(api+'/ask',body,false)}
+}
+function askBox(parent){
+  const box=div(parent,'ask'),form=node(box,'form');
+  const label=node(form,'label','บอกสิ่งที่อยากซื้อ'),area=node(label,'textarea');
+  area.rows=3;area.maxLength=300;area.value=said;area.placeholder='เช่น นมสด 2 ขวด ไข่ไก่ 1 แผง และผักสลัด ส่งพรุ่งนี้เช้า';
+  const go=node(form,'button','หาให้','primary');go.type='submit';
+  form.onsubmit=async e=>{
+    e.preventDefault();said=area.value.trim();
+    if(said.length<2){$('message').textContent='พิมพ์ชื่อของที่อยากซื้อก่อน';area.focus();return}
+    go.disabled=true;$('message').textContent='กำลังหา…';const t=epoch;
+    try{await ask();if(t!==epoch)return;$('message').textContent='';askOut();$('asked').scrollIntoView({block:'start',behavior:'smooth'})}
+    catch(x){if(t===epoch){if(x.status===409)$('message').textContent='ตลาดของอำเภอนี้ปิดอยู่';else error(x)}}finally{go.disabled=false}
+  };
+}
+function askOut(){
+  const box=$('asked');box.replaceChildren();box.hidden=!found;if(!found)return;
+  const head=div(box,'line');node(head,'h2','ของที่หาเจอ');
+  const close=node(head,'button','ปิด');close.type='button';close.onclick=()=>{found=null;askOut()};
+  const day=found.date?new Date(found.date+'T12:00:00+07:00').toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'short'}):'';
+  note(box,(day||found.part_th?'ต้องการ'+[day,found.part_th].filter(Boolean).join(' ')+' · ':'')+'ตรวจชื่อ จำนวน และหน่วยก่อนสั่ง ระบบยังไม่ได้สั่งซื้อให้'+(found.by==='ai'?' · AI ช่วยแยกคำ ราคาและของมาจากร้าน':''));
+  const full=found.shops.filter(s=>s.items>0);
+  if(full.length){
+    const sum=div(box,'shops');
+    for(const s of full.slice(0,4)){
+      const r=div(sum,'row');
+      node(r,'b',s.name+' ');node(r,'span',s.items===found.items.length?'มีครบทุกอย่าง':'คิดยอดได้ '+s.items+' จาก '+found.items.length+' อย่าง','flag '+(s.items===found.items.length?'good':''));
+      note(r,['ค่าสินค้าประมาณ '+n2(s.goods)+' บาท',s.freight?'ค่าส่ง '+n2(s.freight.total)+' บาท ระยะ '+n2(s.freight.km)+' กม. รวม '+n2(s.total)+' บาท':found.priced?'ร้านแจ้งค่าส่งก่อนยืนยัน':'ยังไม่รวมค่าส่ง'].join(' · '));
+      if(found.date)note(r,s.times.length?(s.fits?'ส่งได้ ':'ไม่มีรอบ'+(found.part_th||'เวลาที่ต้องการ')+' รอบอื่นในวันนั้น ')+s.times.join(', ')+' น.':s.off?'วันนั้นร้านหยุด':s.has_slots?'วันนั้นไม่มีรอบส่งที่ว่าง':'ร้านยังไม่เปิดให้เลือกรอบส่ง ตกลงเวลาหลังสั่งซื้อ');
+    }
+    if(!found.priced&&navigator.geolocation){
+      const b=node(div(box,'buttons'),'button','คิดค่าส่งถึงที่ฉันอยู่');b.type='button';
+      b.onclick=()=>{b.disabled=true;navigator.geolocation.getCurrentPosition(async g=>{spot={lat:g.coords.latitude,lng:g.coords.longitude};try{await ask();askOut()}catch(x){error(x)}},()=>{b.disabled=false;$('message').textContent='เปิดตำแหน่งไม่ได้ ดูค่าส่งได้หลังใส่ที่อยู่ตอนสั่งซื้อ'},{timeout:10000})};
+    }
+  }
+  for(const i of found.items){
+    const r=div(box,'want');
+    node(r,'h3',i.said+(i.qty?' '+n2(i.qty)+' '+i.unit:''));
+    if(!i.options.length){note(r,'ยังไม่มีร้านในอำเภอนี้ขายอยู่ตอนนี้');continue}
+    if(i.near)note(r,'ไม่มีชื่อตรงกัน นี่คือของที่ใกล้เคียง');
+    if(i.claim&&!i.proven)note(r,found.healthy?'ยังไม่มีร้านที่มีหลักฐานผ่านการตรวจตามที่ขอ รายการนี้ชื่อใกล้เคียงเท่านั้น':'อำเภอนี้ยังไม่เปิดตรวจหลักฐานสินค้า ตรวจคำที่ร้านใช้กับร้านโดยตรง');
+    for(const o of i.options){
+      const c=div(r,'hit'),tx=div(c,'');
+      node(tx,'b',o.name);
+      if(o.proofs.length||o.local)div(tx,'').innerHTML=PR.chips(o.proofs,o.local);
+      note(tx,o.branch+' · มี '+n2(o.available)+' '+o.unit);
+      const why=o.why==='unit'?'ร้านขายเป็น'+o.unit+' ดูขนาดในหน้าสินค้า':o.why==='not_enough'?'ของไม่พอ':o.why==='min_qty'?'ขั้นต่ำ '+n2(o.minimum)+' '+o.unit:'';
+      if(why)note(tx,why);
+      const pr=div(c,'sum');node(pr,'div',n2(o.price)+' บาท / '+o.unit,'price');
+      if(o.goods!==null)node(pr,'small',n2(o.need)+' '+o.unit+' ประมาณ '+n2(o.goods)+' บาท');
+      link(pr,token?'ดูและสั่งซื้อ':'เข้าสู่ระบบเพื่อสั่ง',orderUrl(o.product_id,o.branch_id));
+    }
+  }
+}
 function buyer(data){
   const top=div(root);
   const live=data.markets.filter(m=>m.state==='live');
@@ -76,6 +138,7 @@ function buyer(data){
       b.onclick=()=>{good=on;clear();load()};
     }
   }
+  askBox(top);
   const form=node(top,'form','','buttons');form.id='search';
   const term=node(form,'input');term.type='search';term.placeholder='ชื่อสินค้า ร้าน หรือชื่อตลาด';term.value=q;term.maxLength=80;term.setAttribute('aria-label','ค้นหาสินค้าหรือร้านค้า');
   const cat=node(form,'select');cat.setAttribute('aria-label','หมวดสินค้า');cat.add(new Option('ของสดทุกหมวด',''));
@@ -98,6 +161,7 @@ function buyer(data){
     if(m&&!(/^\d{1,7}(\.\d{1,2})?$/.test(m)&&Number(m)>0)){$('message').textContent='ราคาไม่เกิน ให้ใส่เป็นตัวเลข';most.focus();return}
     q=term.value.trim();category=cat.value;std=pick?pick.value:'';max=m;sort=order.value;slots=only.checked;offset=0;load();
   };
+  const asked=div(root);asked.id='asked';askOut();
   const grid=div(root,'grid');
   for(const item of data.items){
     const tile=node(grid,'article');
@@ -114,8 +178,7 @@ function buyer(data){
       const b=div(more,'');b.innerHTML=PR.from(item.origin)+(item.origin?'<small>ร้านเป็นผู้แจ้งที่มา</small>':'')+item.proofs.map(PR.line).join('');
     }
     if(item.warn.length)div(tile,'').innerHTML=PR.warn(item);
-    const order='market.html?from=consumer&as='+role+(dest?'&for='+dest:'')+'#p='+item.product_id+'/'+item.branch_id;
-    link(tile,token?'เลือกจำนวนและสั่งซื้อ':'เข้าสู่ระบบเพื่อสั่งซื้อ',token?order:'login.html?next=district&district='+d.value,true);
+    link(tile,token?'เลือกจำนวนและสั่งซื้อ':'เข้าสู่ระบบเพื่อสั่งซื้อ',orderUrl(item.product_id,item.branch_id),true);
   }
   if(!data.items.length)note(top,q||category||std||max||slots?'ไม่พบสินค้าที่ตรงกับการค้นหา':good&&data.healthy?'ยังไม่มีสินค้าที่ผ่านการตรวจหลักฐานหรือสินค้าพื้นเมืองในอำเภอนี้':'ยังไม่มีของสดพร้อมขายในอำเภอนี้');
   const pages=div(root,'buttons');
@@ -132,6 +195,8 @@ function participant(data,mine){
   const box=div(root),shop=mode==='shop';
   node(box,'h2',shop?'นำร้านเข้าตลาดสด':'เข้าร่วมเครือข่ายรถรับส่งสินค้า');
   note(box,shop?'ใช้สาขาที่เปิดใช้งานและอนุญาตให้แสดงในทะเบียนร้านค้าปลีกของอำเภอนี้ เมื่อ CEO อนุมัติ ระบบจะแสดงเฉพาะอาหารสดที่เปิดขาย มีราคาทั่วไป และมีสต็อกถึงขั้นต่ำ':'ใช้รถส่วนบุคคลที่ผ่านการอนุมัติในจังหวัดหรือพื้นที่รับงานนี้ การเข้าร่วมเครือข่ายไม่เปลี่ยนสิทธิ์รับงาน ลำดับคิว หรือสถานะ GPS');
+  const rate=(data.rates||{})[shop?'sale':'freight'];
+  if(rate!==undefined)note(box,rate>0?(shop?'ค่าธรรมเนียม AgroLink '+n2(rate)+'% ของค่าสินค้าที่ขายได้ ไม่คิดจากค่าส่ง ร้านเป็นผู้จ่าย':'ค่าบริหาร AgroLink '+n2(rate)+'% ของค่าขนส่ง งานที่รับของจากร้านในตลาดนี้และส่งในจังหวัด เจ้าของรถเป็นผู้จ่าย'):(shop?'ตอนนี้ไม่คิดค่าธรรมเนียมขายกับร้านในตลาดนี้':'ตอนนี้ไม่คิดค่าบริหารกับงานที่รับของจากร้านในตลาดนี้'));
   link(box,shop?'จัดการร้านและแผงค้า':'ตรวจสถานะรถ',back[1]);
   if(!token){
     note(box,'เข้าสู่ระบบด้วยบัญชีเจ้าของเพื่อเลือก'+(shop?'สาขา':'รถ')+' แล้วกลับมาที่ลิงก์เชิญนี้');
@@ -233,6 +298,8 @@ function salesTable(m){
     const vals=[x.name,n(x.shops)+' / '+n(x.drivers),x.healthy_open?n(x.healthy_items)+' รายการ':'ยังไม่เปิด',n(a.orders)+' ใบ'+(a.dropped?' (ยกเลิก '+n(a.dropped)+')':''),n(a.arrived)+' ใบ',n(a.late)+' ใบ',n(a.issues)+' ใบ',n(a.goods)+' บาท',n(a.fee)+' บาท'];
     vals.forEach((v,i)=>{const c=node(r,'td','',i?'n':'');c.dataset.l=cols[i][0];const s=node(c,'span',v);if(i===7)node(s,'small','เดือนก่อน '+n(b.goods)).style.display='block'});
   }
+  const rated=m.districts.filter(x=>x.rates&&(x.rates.sale!==undefined||x.rates.freight!==undefined));
+  if(rated.length)note(box,'อัตราที่ส่วนกลางตั้งไว้: '+rated.map(x=>x.name+' '+[x.rates.sale!==undefined?'ขาย '+n2(x.rates.sale)+'%':'',x.rates.freight!==undefined?'ขนส่ง '+n2(x.rates.freight)+'%':''].filter(Boolean).join(' ')).join(' · '));
   note(box,'นับเฉพาะร้านที่คุณอนุมัติ ตั้งแต่วันที่ร้านเข้าร่วม · มูลค่าสินค้าหลังหักส่วนลด ไม่รวมค่าส่ง · ค่าธรรมเนียมคือยอดที่เกิดขึ้นจริง ไม่ใช่ส่วนแบ่งของคุณ');
 }
 async function load(){

@@ -7,6 +7,8 @@ const AC=require('../lib/provincialAccess');
 const Areas=require('../lib/pickupAreas');
 const M=require('../lib/marketCore');
 const PF=require('../lib/productProof');
+const DF=require('../lib/districtFee');
+const AK=require('../lib/districtAsk');
 const router=express.Router();
 async function setup(pool){
   const c=await pool.connect();
@@ -60,7 +62,7 @@ const catalog=(f)=>`SELECT DISTINCT b.branch_id,b.name AS branch,s.market_name,s
  AND ($3='' OR p.category_code=$3)
  ${f.healthy?`AND ${PF.HEALTHY('p','b.branch_id')}`:''} ${f.std.map(k=>`AND ${PF.FILTER('p','b.branch_id',k)}`).join(' ')}
  ${f.max?`AND price.unit_price<=${Number(f.max)}`:''} ${f.slots?'AND EXISTS(SELECT 1 FROM market.slot z WHERE z.branch_id=b.branch_id AND z.active)':''}
- ORDER BY ${f.sort==='price'?'price,':''}p.name,b.name,b.branch_id,p.product_id LIMIT 25 OFFSET $4`;
+ ORDER BY ${f.sort==='price'?'price,':''}p.name,b.name,b.branch_id,p.product_id LIMIT ${f.all?400:25} OFFSET $4`;
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
 router.get('/',wrap(req=>withServiceRole(async c=>{
   const d=area(req.query.district);
@@ -82,8 +84,25 @@ router.get('/',wrap(req=>withServiceRole(async c=>{
   const delivery=(await c.query(`SELECT r.wheel_class FROM logistics.hire_rule r,logistics.on_demand_setting g
     WHERE g.id AND g.booking_open AND r.open AND r.wheel_class IN ('car','motorcycle')
     AND EXISTS(SELECT 1 FROM logistics.on_demand_province WHERE province_code=$1 AND enabled)`,[d.slice(0,5)])).rows.map(x=>x.wheel_class);
-  return {markets,delivery,items:items.slice(0,24),more:items.length>24,healthy:healthy?{filters:PF.FILTERS,on:f.healthy}:null};
+  return {markets,delivery,items:items.slice(0,24),more:items.length>24,healthy:healthy?{filters:PF.FILTERS,on:f.healthy}:null,rates:await DF.both(c,d)};
 })));
+// บอกสิ่งที่อยากซื้อเป็นประโยค (lib/districtAsk.js) ตอบสินค้าจริงของอำเภอนั้น ไม่สั่งซื้อและไม่เก็บข้อความ
+// POST /ask { district, text, healthy?, lat?, lng? } ทุกคนใช้ได้ แยกด้วยกติกา · POST /ask/ai สมาชิกที่ล็อกอิน ใช้ AI ตามงบของผู้ช่วยผู้ซื้อ ไม่พร้อม = ใช้กติกา
+const answer=(d,b,need)=>withServiceRole(async c=>{
+  const live=(await c.query(`SELECT 1 FROM ${network} WHERE n.district=$1 AND n.state='live' LIMIT 1`,[d])).rowCount>0;
+  if(!live)fail(409,'market_closed');
+  const healthy=await PF.areaOpen(c,d);
+  const rows=(await c.query(catalog({healthy:healthy&&b.healthy===true,std:[],max:'',slots:false,sort:'',all:true}),[d,'','',0])).rows;
+  const tags=healthy?await PF.shown(c,rows):new Map();
+  return {...await AK.match(c,need,rows.map(r=>({...r,...(tags.get(r.product_id+'|'+r.branch_id)||{proofs:[],origin:null})})),{point:AK.readPoint(b)}),healthy};
+});
+router.post('/ask',wrap(async req=>{const b=req.body||{},d=area(b.district);return answer(d,b,AK.read(AK.readText(b)))}));
+router.post('/ask/ai',requireAuth,wrap(async req=>{
+  const b=req.body||{},d=area(b.district),raw=AK.readText(b);
+  const who=req.subject.subjectType;
+  const need=!req.demoToken&&!req.actingStaff&&['farmer','organization'].includes(who)?await AK.readAI(fn=>require('./marketBuyer').db(req,fn,true),raw):AK.read(raw);
+  return answer(d,b,need);
+}));
 router.use(requireAuth,(req,res,next)=>{
   if(req.demoToken||req.apiCall||req.actingStaff)return res.status(403).json({error:'owner_only'});
   return next();

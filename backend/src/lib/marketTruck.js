@@ -8,6 +8,7 @@ const M = require('./marketCore');
 const S = require('./marketSale');
 const OD = require('./onDemand');
 const LD = require('./localDelivery');
+const DC = require('./districtCold');
 const MS = require('./multiStop');
 const WP = require('./workProof');
 const Areas = require('./pickupAreas');
@@ -34,7 +35,7 @@ async function pick(c, me, x, v, kg = {}) {
   for (const id of ids) {
     /* eslint-disable no-await-in-loop */
     const s = rows.find((r) => r.sale_id === id); if (s.mode !== 'seller_delivers' || s.tail_id || s.fuel) fail(409, 'wrong_mode', { sale_no: s.sale_no }); await S.gate(c, s); if (await S.roundOf(c, s)) fail(409, 'in_round', { sale_no: s.sale_no }); await free(c, s);
-    const lines = (await c.query(`SELECT l.name, l.unit, (l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)::float8 AS left, l.weight_kg::float8 AS kg, l.weigh_basis, k.group_code, p.temp_min_c::float8 AS lo, p.temp_max_c::float8 AS hi FROM market.sale_line l JOIN market.product p USING (product_id) JOIN market.category k ON k.category_code = l.category_code WHERE l.sale_id = $1 AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty ORDER BY l.name`, [id])).rows;
+    const lines = (await c.query(`SELECT l.name, l.unit, l.category_code, (l.qty - l.moving_qty - l.accepted_qty - l.dropped_qty)::float8 AS left, l.weight_kg::float8 AS kg, l.weigh_basis, k.group_code, p.temp_min_c::float8 AS lo, p.temp_max_c::float8 AS hi FROM market.sale_line l JOIN market.product p USING (product_id) JOIN market.category k ON k.category_code = l.category_code WHERE l.sale_id = $1 AND l.qty > l.moving_qty + l.accepted_qty + l.dropped_qty ORDER BY l.name`, [id])).rows;
     if (!lines.length) fail(409, 'nothing_left', { sale_no: s.sale_no }); if (lines.some((l) => l.weigh_basis === 'origin')) fail(409, 'truck_weigh', { sale_no: s.sale_no });
     const given = kg && str(kg[id]) !== '' ? num(kg[id], 'kg', { above: true, dp: 2, max: 20000 }) : null; const sum = lines.every((l) => l.kg) ? Math.max(0.01, Math.round(lines.reduce((a, l) => a + l.left * l.kg, 0) * 100) / 100) : null; const w = given ?? sum; if (w === null) blank.push({ sale_id: id, sale_no: s.sale_no, name: s.deliver_to.contact_name });
     homes.push({ s, lines, kg: w });
@@ -55,7 +56,7 @@ const destOf = (h) => ({ lat: Number(h.s.deliver_to.lat), lng: Number(h.s.delive
 
 async function quote(c, me, x, b) {
   await need(c); const homes = await pick(c, me, x, b.sale_ids, b.kg); const br = (await c.query('SELECT * FROM market.branch WHERE branch_id = $1', [homes[0].s.branch_id])).rows[0]; const o = await options(c, br); if (!o.open) fail(409, 'booking_closed'); if (homes.length > o.max_drops) fail(400, 'too_many_drops', { max: o.max_drops });
-  const d = str(b.district_code) || o.district_code; if (!Areas.valid(br.province_code, d)) bad('district_code'); const t = tempOf(homes); if (b.cold === true && (!t || t.clash)) fail(409, 'truck_temp_clash');
+  const d = str(b.district_code) || o.district_code; if (!Areas.valid(br.province_code, d)) bad('district_code'); const t = tempOf(homes); if (b.cold === true && (!t || t.clash)) fail(409, 'truck_temp_clash'); DC.check(await DC.rule(c, br.branch_id, homes.flatMap((h) => h.lines)), b); // ตลาดสดอำเภอ: ของเย็นต้องรถเย็น แยกของดิบ
   const q = await LD.quote(c, caller(me, x), { origin: { lat: Number(br.lat), lng: Number(br.lng), province: TH_PROVINCE_NAME[br.province_code], district_code: d }, destinations: homes.map(destOf), cargo_kind: homes.every((h) => h.lines.every((l) => FOOD.includes(l.group_code))) ? 'food' : 'goods', kind: b.kind, pickup_at: b.pickup_at, help_load: b.help_load === true, ...(b.cold === true ? { temp_min_c: t.lo, temp_max_c: t.hi } : {}) });
   return { ...q, temp: t, homes: q.drops.map((i) => ({ sale_id: homes[i].s.sale_id, sale_no: homes[i].s.sale_no, name: homes[i].s.deliver_to.contact_name, address: homes[i].s.deliver_to.address, kg: homes[i].kg })) };
 }
@@ -65,7 +66,8 @@ async function book(c, me, x, b) {
   if (row.job_id) return { ...(await c.query('SELECT job_id, job_no FROM procurement.transport_job WHERE job_id = $1', [row.job_id])).rows[0], already: true };
   const homes = await pick(c, me, x, b.sale_ids, b.kg); const D = row.data.trip.drops; const same = D.length === homes.length && D.every((d) => { const h = homes[d.at]; const g = h && destOf(h); return g && Math.abs(g.lat - d.lat) < 1e-5 && Math.abs(g.lng - d.lng) < 1e-5 && Math.abs(g.weight_kg - d.weight_kg) < 0.02; }); if (!same) fail(409, 'truck_changed');
   const br = (await c.query('SELECT b.*, o.org_name FROM market.branch b JOIN identity.organization o USING (org_id) WHERE b.branch_id = $1', [homes[0].s.branch_id])).rows[0]; const TJ = require('../routes/transportJobs'); // eslint-disable-line global-require
-  const r = await LD.book(c, caller(me, x), { quote_id: b.quote_id, wheel_class: b.wheel_class, cargo_desc: `ส่งของ ${homes.length} บ้าน จาก${br.name}`.slice(0, 300), origin: { address: br.address, name: br.org_name, contact_name: br.contact_name, contact_phone: br.contact_phone }, destinations: homes.map(destOf), payer: 'requester', payment_method: b.payment_method, requirements: str(b.requirements).slice(0, 500), accept_terms: b.accept_terms }, { parseJob: TJ.parseJob, insertJob: TJ.insertJob, saveFiles: WP.saveFiles, files: [] });
+  const safe = DC.check(await DC.rule(c, br.branch_id, homes.flatMap((h) => h.lines)), { ...b, cold: row.data.trip.temp_min_c !== null && row.data.trip.temp_min_c !== undefined });
+  const r = await LD.book(c, caller(me, x), { quote_id: b.quote_id, wheel_class: b.wheel_class, cargo_desc: `ส่งของ ${homes.length} บ้าน จาก${br.name}`.slice(0, 300), origin: { address: br.address, name: br.org_name, contact_name: br.contact_name, contact_phone: br.contact_phone }, destinations: homes.map(destOf), payer: 'requester', payment_method: b.payment_method, requirements: [...safe.notes, str(b.requirements)].filter(Boolean).join(' · ').slice(0, 500), accept_terms: b.accept_terms }, { parseJob: TJ.parseJob, insertJob: TJ.insertJob, saveFiles: WP.saveFiles, files: [], cold: safe.cold });
   const stops = (await c.query(`SELECT stop_id FROM logistics.work_stop WHERE job_id = $1 AND kind = 'delivery' ORDER BY seq`, [r.job_id])).rows;
   for (const [i, d] of D.entries()) { const h = homes[d.at]; await c.query('INSERT INTO market.truck_sale (job_id, sale_id, stop_id, org_id, created_by) VALUES ($1, $2, $3, $4, $5)', [r.job_id, h.s.sale_id, stops[i].stop_id, me, x.actor]); await S.say(c, h.s, 'truck_shared', x.actor, { reason: r.job_no }); } // eslint-disable-line no-await-in-loop
   return { job_id: r.job_id, job_no: r.job_no };

@@ -136,7 +136,7 @@ async function quote(c, me, b) {
   return { ...q, delivery_mode:x.delivery_mode,delivery_window:x.delivery_window, route: road, classes, drops, recommended: pick.code, kind: x.kind, pickup_at: x.pickup_at };
 }
 /** ยืนยันเรียกรถจากใบเสนอราคา · TJ = { parseJob, insertJob } ของ routes/transportJobs.js · กดซ้ำด้วยใบเดิม = งานเดิม */
-async function book(c, me, b, { parseJob, insertJob, saveFiles, files }) {
+async function book(c, me, b, { parseJob, insertJob, saveFiles, files, cold = null }) {
   await needReady(c); if (!UUID_RE.test(str(b.quote_id))) fail(404, 'quote_not_found');
   const q = (await c.query('SELECT * FROM logistics.local_quote WHERE quote_id = $1 AND requester_type = $2 AND requester_id = $3 FOR UPDATE', [b.quote_id, me.type, me.id])).rows[0] || fail(404, 'quote_not_found');
   if (q.job_id) return { ...(await c.query('SELECT job_id, job_no, track_token FROM procurement.transport_job WHERE job_id = $1', [q.job_id])).rows[0], already: true };
@@ -163,7 +163,7 @@ async function book(c, me, b, { parseJob, insertJob, saveFiles, files }) {
   const p = parseJob(body(last)); if (x.drops.length > 1) p.drops = x.drops.map((d) => { try { return parseJob(body(d)).d; } catch (e) { if (e.body && /^destination\./.test(e.body.field || '')) e.body.field = e.body.field.replace('destination.', `destinations.${d.at}.`); throw e; } });
   const until = x.kind === 'now' ? new Date(Date.now() + s.search_minutes * 60e3) : at;
   const r = await insertJob(c, me, { ...p, weight: Math.max(0.001, x.weight_kg / 1000), vc: k.code, road, multi: x.drops.length > 1 ? multiPlan(x, b, p, at, s) : undefined, local: {
-    quote: { ...k, delivery_mode:x.delivery_mode,delivery_window:x.delivery_window, pickup_district: x.origin.district_code, vehicle_class: k.code, vehicle_name: k.name, distance_km: road.distance_km, handling_minutes: s.handling_minutes },
+    quote: { ...k, cargo_kind: x.cargo_kind, ...(cold ? { cold } : {}), delivery_mode:x.delivery_mode,delivery_window:x.delivery_window, pickup_district: x.origin.district_code, vehicle_class: k.code, vehicle_name: k.name, distance_km: road.distance_km, handling_minutes: s.handling_minutes },
     row: { kind: x.kind, service_type: k.service_type, cargo_kind: x.cargo_kind, weight_kg: x.weight_kg, pieces: x.pieces, longest_cm: x.longest_cm, help_load: x.help_load, drops: x.drops.length, share_ok: x.share_ok, rate_id: k.rate_id, pickup_at: at, search_at: x.kind === 'now' ? new Date() : new Date(at.getTime() - s.schedule_lead_minutes * 60e3), search_until: until } } }, { type: 'local', ref: null });
   await c.query('UPDATE logistics.local_quote SET job_id = $2 WHERE quote_id = $1', [q.quote_id, r.job_id]); if (files.length) await saveFiles(c, 'local_job', r.job_id, files, me.actor);
   return r;

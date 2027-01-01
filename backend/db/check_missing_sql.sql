@@ -261,7 +261,8 @@ WITH f(seq, file) AS (VALUES
 (247,'grant_market_smart_stall_ss3.sql'),
 (248,'grant_market_smart_stall_ss4.sql'),
 (249,'grant_market_smart_stall_ss5.sql'),
-(250,'grant_market_healthy_hp1.sql')
+(250,'grant_market_healthy_hp1.sql'),
+(251,'grant_market_healthy_hp2.sql')
 ), e(seq, k, o, d) AS (VALUES
 (2,'C','audit.access_log','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_type'),
 (2,'C','audit.v_recent_access','access_id,action,occurred_at,resource_id,resource_type,subject_id,subject_name,subject_type'),
@@ -13423,7 +13424,23 @@ WITH f(seq, file) AS (VALUES
 (250,'k','market.proof proof_review_note_check','f0243e6c4af91e8d62cbd6e73136cb9a'),
 (250,'k','market.proof proof_scope_check','4be61c23d8aeaf0977df005651913fb5'),
 (250,'k','market.proof proof_status','71a31130d25a4229d17bc358e5666a90'),
-(250,'k','market.proof proof_until','e9399c07b00a307d8c88e5f2fe2043d4')
+(250,'k','market.proof proof_until','e9399c07b00a307d8c88e5f2fe2043d4'),
+(251,'C','market.district_fee','created_at,created_by,district,effective_from,fee_id,fee_percent,kind,note,version'),
+(251,'C','market.quote_line','district_fee_id'),
+(251,'C','market.sale_line','district_fee_id'),
+(251,'C','market.setting','district_box_ok'),
+(251,'G','market.district_fee district_fee_frozen',''),
+(251,'I','market.district_fee_now',''),
+(251,'I','market.district_fee_pkey',''),
+(251,'K','market.district_fee district_fee_district',''),
+(251,'K','market.district_fee district_fee_kind',''),
+(251,'K','market.district_fee district_fee_note_check',''),
+(251,'K','market.district_fee district_fee_percent',''),
+(251,'T','market.district_fee',''),
+(251,'k','market.district_fee district_fee_district','4300e4b527e541e31d186339cde09834'),
+(251,'k','market.district_fee district_fee_kind','39a29cd9e106e0344b83622d1cd795a9'),
+(251,'k','market.district_fee district_fee_note_check','e2f059e796412d35e4d44fc3c572a0ab'),
+(251,'k','market.district_fee district_fee_percent','1fe4b6e55c6588afa5ae17ac8090ba21')
 ), fn AS MATERIALIZED (SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS o, md5(replace(p.prosrc, E'\r', '')) AS d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')),
 cn AS MATERIALIZED (SELECT conrelid::regclass::text || ' ' || conname AS o, md5(regexp_replace(pg_get_constraintdef(oid), '''[^'']*''(::text)?(, )?', '', 'g') || COALESCE((SELECT string_agg(DISTINCT m[1], ',' ORDER BY m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m), '')) AS d FROM pg_constraint WHERE contype IN ('c', 'u', 'x') AND conrelid <> 0),
 rel AS MATERIALIZED (SELECT c.oid, n.nspname || '.' || c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'v', 'm', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')),

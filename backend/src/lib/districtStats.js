@@ -4,6 +4,7 @@
  *   goods  มูลค่าสินค้าหลังส่วนลดของคำสั่งซื้อที่ไม่ถูกยกเลิก (ไม่รวมค่าส่ง) · fee ค่าธรรมเนียม AgroLink ที่เกิดขึ้นจริง ไม่ใช่ประมาณการ
  */
 const PF = require('./productProof');
+const DF = require('./districtFee');
 
 const MONTH = `date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok'`;
 const ZERO = { orders: 0, done: 0, dropped: 0, goods: 0, healthy: 0, ship: 0, fee: 0, arrived: 0, late: 0, issues: 0 };
@@ -26,6 +27,7 @@ async function byDistrict(c, t, owner) {
     SELECT id, now_on, count(*) FILTER (WHERE live)::int AS orders, count(*) FILTER (WHERE status = 'completed')::int AS done, count(*) FILTER (WHERE NOT live)::int AS dropped, COALESCE(sum(goods) FILTER (WHERE live), 0)::float8 AS goods, COALESCE(sum(healthy) FILTER (WHERE live), 0)::float8 AS healthy, COALESCE(sum(ship) FILTER (WHERE live), 0)::float8 AS ship, COALESCE(sum(fee) FILTER (WHERE live), 0)::float8 AS fee,
       count(*) FILTER (WHERE live AND came IS NOT NULL)::int AS arrived, count(*) FILTER (WHERE live AND slot_to IS NOT NULL AND (came > slot_to OR (came IS NULL AND slot_to < now() AND status = 'confirmed')))::int AS late, count(*) FILTER (WHERE live AND issue)::int AS issues FROM s GROUP BY 1, 2`, [t.territory_id, owner])).rows;
   const of = (id, on) => { const { id: _i, now_on: _n, ...r } = rows.find((z) => z.id === id && z.now_on === on) || {}; return { ...ZERO, ...r }; };
-  return markets.map(({ id, ...m }) => ({ ...m, name: PF.placeOf(m.district), now: of(id, true), before: of(id, false) }));
+  const out = []; for (const { id, ...m } of markets) out.push({ ...m, name: PF.placeOf(m.district), rates: await DF.both(c, m.district), now: of(id, true), before: of(id, false) }); // eslint-disable-line no-await-in-loop
+  return out;
 }
 module.exports = { byDistrict };

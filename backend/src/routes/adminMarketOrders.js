@@ -6,12 +6,13 @@ const { wrap, txn } = require('../lib/logisticsCommon');
 const { TH_PROVINCE_NAME } = require('../lib/thProvinces');
 const M = require('../lib/marketCore');
 const S = require('../lib/marketSale');
+const DF = require('../lib/districtFee');
 
 /**
  * ทีมงาน: คำสั่งซื้อ เรื่องที่ส่งให้ชี้ขาด และค่าธรรมเนียมของตลาดหลายหมวด ช่วง 2 (grant_market_order_mk2.sql)
  *   orders (/admin/market/orders · หน้าที่ market)
  *     GET / ?tab=cases|open|done&q= · GET /:id · POST /:id/changes/:h/decide { approve, lines?, waive_shipping?, answer } · GET|PUT /settings
- *   fees (/admin/market-fees · หน้าที่ finance)
+ *   fees (/admin/market-fees · หน้าที่ finance) · POST /district { district?, sale?, freight?, note } อัตราเฉพาะตลาดสดอำเภอ · PUT /district/box { box_ok } (lib/districtFee.js)
  *     GET / ?status=&q= · POST /rates { category_code, fee_percent, note } · POST /:id/confirm|reject|waive { note } · POST /:id/credit { ref }
  */
 const { fail, bad, str, num, text, isUuid } = M;
@@ -48,13 +49,15 @@ async function list(c, req) {
      FROM market.fee_charge f LEFT JOIN market.sale s USING (sale_id) LEFT JOIN market.booking k USING (booking_id) JOIN identity.organization o ON o.org_id = f.seller_org_id WHERE ($1 = '' OR f.charge_no ILIKE '%' || $1 || '%' OR COALESCE(s.sale_no, k.booking_no) ILIKE '%' || $1 || '%' OR o.org_name ILIKE '%' || $1 || '%') ${cond ? `AND ${cond}` : ''} ORDER BY (f.status = 'reported') DESC, f.created_at DESC LIMIT 50 OFFSET $2`, [like(req), (page - 1) * 50])).rows;
   const t = (await c.query(`SELECT COALESCE(sum(fee_amount) FILTER (WHERE status = 'due'), 0)::float8 AS due, COALESCE(sum(fee_amount) FILTER (WHERE status = 'reported'), 0)::float8 AS reported, count(*) FILTER (WHERE status = 'reported')::int AS reported_count, COALESCE(sum(fee_amount) FILTER (WHERE status = 'paid'), 0)::float8 AS paid, COALESCE(sum(credit_amount) FILTER (WHERE credited_at IS NULL), 0)::float8 AS credit FROM market.fee_charge`)).rows[0];
   const rates = (await c.query(`SELECT k.category_code, k.name_th, market.fee_now(k.category_code)::float8 AS fee_percent, (SELECT json_agg(json_build_object('fee_percent', r.fee_percent, 'from', r.effective_from, 'by', r.created_by, 'note', r.note) ORDER BY r.effective_from DESC) FROM market.fee_rate r WHERE r.category_code = k.category_code) AS history FROM market.category k ORDER BY k.sort_order, k.name_th`)).rows;
-  return { rates: rates.map((r) => ({ ...r, history: r.history || [] })), charges: rows.map(({ n: _n, ...r }) => r), total: rows.length ? rows[0].n : 0, page, size: 50, totals: t };
+  return { rates: rates.map((r) => ({ ...r, history: r.history || [] })), district: await DF.view(c), charges: rows.map(({ n: _n, ...r }) => r), total: rows.length ? rows[0].n : 0, page, size: 50, totals: t };
 }
 fees.get('/', read(list));
 fees.post('/rates', save(async (c, req, b) => {
   const code = str(b.category_code); if (!(await c.query('SELECT 1 FROM market.category WHERE category_code = $1', [code])).rowCount) fail(404, 'category_not_found'); const pct = num(b.fee_percent, 'fee_percent', { dp: 2, max: 20 });
   await c.query('INSERT INTO market.fee_rate (category_code, fee_percent, note, created_by) VALUES ($1, $2, $3, $4)', [code, pct, text(b.note, 'note', 0, 300), by(req)]); await M.log(c, { subject: 'category', id: code, action: 'fee_rate', detail: { fee_percent: pct }, actor: by(req) }); return list(c, req);
 }));
+fees.post('/district', save(async (c, req, b) => { await DF.save(c, b, by(req)); return list(c, req); }));
+fees.put('/district/box', save(async (c, req, b) => { await DF.setBox(c, b.box_ok, by(req)); return list(c, req); }));
 const chargeOf = async (c, id) => (isUuid(id) ? (await c.query('SELECT * FROM market.fee_charge WHERE charge_id = $1 FOR UPDATE', [id])).rows[0] : null) || fail(404, 'charge_not_found');
 const NEXT = { confirm: ['paid', ['due', 'reported']], reject: ['due', ['reported']], waive: ['waived', ['due', 'reported']] };
 for (const [act, [status, from]] of Object.entries(NEXT)) fees.post(`/:id/${act}`, save(async (c, req, b) => {

@@ -18,6 +18,7 @@ const RG = require('../lib/rig');
 const BD = require('../lib/border');
 const FN = require('../lib/finance');
 const LD = require('../lib/localDelivery');
+const DC = require('../lib/districtCold');
 const IR = require('../lib/insuredReturn');
 const BH = require('../lib/backhaul');
 const QR = require('../lib/queueReturn');
@@ -252,7 +253,7 @@ function driverView(j, ev) {
   return {
     job_no: j.job_no, status: j.status, cargo_type: j.cargo_type, cargo_desc: j.cargo_desc, quantity: n(j.quantity), quantity_unit: j.quantity_unit,
     weight_tons: n(j.weight_tons), volume_cbm: n(j.volume_cbm), temp_min_c: n(j.temp_min_c), temp_max_c: n(j.temp_max_c), vehicle_class: j.vehicle_class,
-    vehicle_name: FP.VEHICLE_TH[j.vehicle_class], reefer: /_reefer$/.test(j.vehicle_class) || j.temp_min_c !== null,
+    vehicle_name: FP.VEHICLE_TH[j.vehicle_class], reefer: /_reefer$/.test(j.vehicle_class) || j.temp_min_c !== null, cold: (j.quote || {}).cold || null,
     pickup_date: j.pickup_day, pickup_time_from: j.time_from, pickup_time_to: j.time_to, requirements: j.requirements, at_queue: j.gather ? j.gather.sales.filter((s) => s.self).map((s) => s.seller) : [],
     distance_km: n(j.distance_km), carrier_name: j.carrier_name,
     vehicle: j.vehicle_snapshot ? { license_plate: j.vehicle_snapshot.license_plate, refrigerated: j.vehicle_snapshot.refrigerated } : null,
@@ -384,8 +385,9 @@ async function insertJob(c, me, p, source = null) {
   if (p.border) BD.assertPlan(p.border, { origin: o.province, dest: d.province, start: FB.bkk(day, tf || '08:00'), minutes: (await FB.settings(c)).load_minutes + Number(road.duration_min) });
   const deal = await FN.contractFor(c, p.contractId, { type: me.type, id: me.id }, p);   // ราคาตามสัญญา (ช่วง 9)
   const q0 = p.local ? p.local.quote : await FP.quote(c, { vehicle_class: vc, distance_km: road.distance_km, surcharges: p.surcharges, tons: weight, job_type: 'direct' }); const q = p.agreed ? { ...q0, freight_price: p.agreed.price, standard_price: q0.freight_price, agreed: p.agreed.ref } : deal ? FN.contractQuote(q0, deal, weight) : q0;   // agreed = ราคาที่ผู้ซื้อตกลงกับคิวหรือรถไว้ก่อน (จัดซื้ออัจฉริยะ ช่วง 2)
+  if (p.cold) q.cold = p.cold;   // ของเย็นจากตลาดสดอำเภอ: คนขับต้องวัดอุณหภูมิ (lib/districtCold.js)
   if (p.gather) { q.gather = p.gather.amount; if (mode === 'fixed') q.freight_price = Math.round((q.freight_price + p.gather.amount) * 100) / 100; }   // ค่ารวบรวมสินค้าเป็นรายได้ค่าขนส่ง (lib/marketGather.js) · งานแข่งราคาบวกตอนเลือกผู้ขนส่ง
-  const estimate = await FP.feeOfJob(c, { vehicle_class: vc, cargo_type: cargoType, returnTrip: Boolean(p.cover), source_type: p.local ? 'local' : 'direct', system_price: q.freight_price, quote: q }, q.freight_price, null, 'general');
+  const estimate = await FP.feeOfJob(c, { vehicle_class: vc, cargo_type: cargoType, returnTrip: Boolean(p.cover), source_type: p.local ? 'local' : 'direct', source_kind: p.local ? 'local' : source && source.type, origin_lat: o.lat, origin_lng: o.lng, origin_province: o.province, dest_province: d.province, system_price: q.freight_price, quote: q }, q.freight_price, null, 'general');
   if (estimate) Object.assign(q,{fee:estimate,fee_regular:null,provider_net:Math.round((q.freight_price-estimate.fee_amount)*100)/100});
   const payDays = method === 'cash' || p.local ? 0 : deal ? deal.pay_days : (await FN.settings(c)).default_pay_days;
   const no = (await c.query(
@@ -982,12 +984,8 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
     return stopStatus(c, j, left[0].stop_id, body, actor, at);
   }
   let note = str(body && body.note).slice(0, 300) || null;
-  let tempC = null;
-  if (body && body.temp_c !== undefined && body.temp_c !== null && body.temp_c !== '') {
-    tempC = Number(body.temp_c);
-    if (!Number.isFinite(tempC) || tempC < -40 || tempC > 60) bad('temp_c');
-    tempC = Math.round(tempC * 10) / 10;
-  }
+  let tempC = readTemp(body);
+  const warm = ['picked_up', 'delivered'].includes(to) && !custody ? DC.reading(j, to, tempC) : false;
   if (to === 'delivered' && !custody && (await c.query('SELECT require_delivery_proof AS r FROM logistics.transport_settings')).rows[0].r
     && !stops && !(await c.query(`SELECT 1 FROM logistics.work_proof WHERE work_kind = 'transport_job' AND work_id = $1 AND stage = 'delivery'`, [j.job_id])).rowCount) fail(409, 'delivery_proof_required');
   if (to === 'delivered' && LD.isLocal(j)) await LD.checkDelivery(c, j, body);
@@ -1004,7 +1002,7 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
   if (border && (to === 'picked_up') === (border.direction === 'import')) { if (await BD.handover(c, j, border, body, { actor, at: when })) note = [note, 'ส่งมอบที่ด่าน ลงนามครบสองฝ่าย'].filter(Boolean).join(' · ').slice(0, 300); }
   const loaded = to === 'picked_up' && stops ? await MS.loadFirst(c, j.job_id, body, when) : null;
   await c.query(`UPDATE procurement.transport_job SET status = $2, ${set}, updated_at = now() WHERE job_id = $1`, [j.job_id, to, when]);
-  await event(c, j.job_id, to, actor, note, tempC, when);
+  await event(c, j.job_id, to, actor, note, tempC, when); if (warm) await tooWarm(c, j, tempC, actor, when);
   if (loaded) { const short = loaded.rows.filter((x) => x.missing); if (short.length) await BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: 'quantity_mismatch', detail: `ขึ้นรถไม่ครบ: ${short.map((x) => `${x.product} (${x.lot_no}) ขาด ${x.missing} ${x.unit}`).join(' · ')}`, source: 'system', actor, at: when || new Date() }); }
   if (to === 'in_transit' && stops) await c.query(`UPDATE logistics.work_stop SET eta_at = COALESCE($2, now()) + (planned_at - (SELECT planned_at FROM logistics.work_stop WHERE job_id = $1 AND seq = 1)) - make_interval(mins => COALESCE($3::int, (SELECT load_minutes FROM logistics.transport_settings)::int)) WHERE job_id = $1 AND status = 'pending' AND planned_at IS NOT NULL`, [j.job_id, when, LD.isLocal(j) ? j.quote.handling_minutes ?? 15 : null]);
   if (to !== 'delivered') await BK.originalContinues(c, j, actor); else if (rig) await RG.afterDelivered(c, j);
@@ -1013,6 +1011,8 @@ async function applyStatus(c, j, body, actor, at = null, { custody = false } = {
 }
 const STOP_TH = { arrived: 'ถึงจุด', loaded: 'รับสินค้าที่จุด', delivered: 'ส่งแล้วที่จุด', failed: 'ส่งไม่ได้ที่จุด' };
 /** จุดรับ-ส่งหนึ่งจุด (คนขับ ผู้ขนส่ง หรือศูนย์ที่รับของ) · จุดสุดท้ายจบ = งานส่งถึงแล้ว — j ต้องล็อกแล้ว */
+const readTemp = (b) => { if (!b || b.temp_c === undefined || b.temp_c === null || b.temp_c === '') return null; const t = Number(b.temp_c); if (!Number.isFinite(t) || t < -40 || t > 60) bad('temp_c'); return Math.round(t * 10) / 10; };
+const tooWarm = async (c, j, t, actor, at) => BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: 'temperature', detail: `อุณหภูมิตอนส่ง ${t} °C เกินกำหนด ${j.quote.cold.hi} °C`, source: actor.startsWith('driver') ? 'driver' : 'carrier', actor, at: at || new Date() });
 async function stopStatus(c, j0, stopId, d, actor, at = null, { hub = false, custody = false } = {}) {
   let j = j0;
   if (d && d.status === 'delivered' && !custody && (await c.query(`SELECT 1 FROM logistics.work_rig r JOIN logistics.work_stop s ON s.job_id = r.job_id AND s.stop_id = $2 WHERE r.job_id = $1 AND r.mode = 'drop' AND r.dropped_at IS NULL AND s.hub_id = r.drop_hub_id`, [j.job_id, UUID_RE.test(str(stopId)) ? stopId : null])).rowCount) fail(409, 'custody_required');
@@ -1024,10 +1024,11 @@ async function stopStatus(c, j0, stopId, d, actor, at = null, { hub = false, cus
   if (d && d.status === 'delivered' && ['in_transit'].includes(j.status)) {   // ส่งออกหลายจุด: จุดสุดท้าย = ด่าน
     const w = await BD.borderOf(c, j.job_id); if (w && w.direction === 'export' && (await c.query('SELECT 1 FROM logistics.work_stop WHERE stop_id = $2 AND seq = (SELECT max(seq) FROM logistics.work_stop WHERE job_id = $1)', [j.job_id, UUID_RE.test(str(stopId)) ? stopId : null])).rowCount) await BD.handover(c, j, w, d, { actor, at: when });
   }
+  const tempC = readTemp(d); const warm = d && d.status === 'delivered' && !hub && !custody ? DC.reading(j, 'delivered', tempC) : false;
   const r = await MS.finishStop(c, j, stopId, d, when);
   if (r.already) return { ok: true, status: j.status, stop_status: r.stop.status, already: true };
   const name = `${STOP_TH[d.status]} ${r.stop.seq} ${r.stop.name || r.stop.province}`;
-  await event(c, j.job_id, `stop_${d.status}`, actor, `${name}${r.rows ? ` · ${r.rows.map((x) => `${x.product} ${x.good} ${x.unit}`).join(', ')}` : ''}${d.note ? ` · ${str(d.note)}` : ''}`.slice(0, 300), null, when);
+  await event(c, j.job_id, `stop_${d.status}`, actor, `${name}${r.rows ? ` · ${r.rows.map((x) => `${x.product} ${x.good} ${x.unit}`).join(', ')}` : ''}${d.note ? ` · ${str(d.note)}` : ''}`.slice(0, 300), tempC, when); if (warm) await tooWarm(c, j, tempC, actor, when);
   if (r.problem || r.failed) await BK.report(c, await BK.work(c, 'transport_job', j.job_id), { code: r.failed ? 'delivery_failed' : 'quantity_mismatch', detail: `จุดที่ ${r.stop.seq}: ${r.failed ? str(d.note) : r.problem}`, source: hub ? 'system' : actor.startsWith('driver') ? 'driver' : 'carrier', actor, at: when });
   const done = await closeIfDone(c, j, r.left, actor, when); await MR.hook(c, j);
   return { ok: true, status: done ? 'delivered' : j.status, stop_status: d.status, stops_left: r.left };

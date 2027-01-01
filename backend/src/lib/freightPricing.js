@@ -107,6 +107,12 @@ function transportFee(j, amount, bodyType = null, rates = START_FEES) {
   return { rule_id: null, fee_percent: rate, min_fee: null, max_fee: null, fee_amount: Math.round((Math.round(base * 100) * rate) / 100) / 100,
     fee_base: base, fee_basis: 'freight', job_type: j.source_type === 'local' ? 'local' : 'direct', service, return_trip: service === 'return_trip' };
 }
+const DF = () => require('./districtFee'); // eslint-disable-line global-require
+function districtFee(j, amount, local) {
+  const base = r2(Math.max(0, Number(amount))); if (!Number.isFinite(base)) throw httpErr(400, 'invalid_freight_amount');
+  return { rule_id: null, fee_percent: local.fee_percent, min_fee: null, max_fee: null, fee_amount: Math.round((Math.round(base * 100) * local.fee_percent) / 100) / 100,
+    fee_base: base, fee_basis: 'freight', job_type: j.source_type === 'local' ? 'local' : 'direct', service: 'district_market', service_th: 'รับของจากร้านในตลาดสดอำเภอ', return_trip: false, district: local.area, district_fee_id: local.fee_id, policy_version: local.version };
+}
 const typesOf = async (c, j) => (j.source_type === 'local' ? ['local', 'direct'] : j.job_id ? jobTypes(c, j.job_id) : ['direct']);
 /** ค่าธรรมเนียมจากแถวในตารางอัตรา · ฐาน trip = ไม่รวมค่าบริการเพิ่มเติม */
 function feeByRule(rule, j, amount) {
@@ -119,12 +125,14 @@ function feeByRule(rule, j, amount) {
 async function feeOfJob(c, j, amount, carrierOrgId, truckTier = null, bodyType = null, known = {}) {
   const find = async (first) => (Number(amount) > 0 ? findFeeRule(c, { jobType: known.types || await typesOf(c, j), carrierOrgId, truckTier, first }) : null);
   if (await hasServiceFees(c)) { const rule = await find(true); if (rule) return feeByRule(rule, j, amount); }
-  const applied = transportFee(j, amount, bodyType, known.rates || await serviceFees(c));
+  // ตลาดสดอำเภอ: ส่วนกลางตั้งอัตราเฉพาะไว้ = ใช้แทนอัตราตามบริการ · เก็บรหัสนโยบายไว้กับค่าธรรมเนียมที่ล็อก
+  const local = known.local !== undefined ? known.local : await DF().forJob(c, j);
+  const applied = local ? districtFee(j, amount, local) : transportFee(j, amount, bodyType, known.rates || await serviceFees(c));
   return applied || feeByRule(await find(false), j, amount);
 }
 /** ค่าบริหารของรถทั้งสองแบบ + แบบที่ใช้ก่อนรู้ว่าเป็นรถคันใด · same = เท่ากัน */
 async function feeBoth(c, j, amount, carrierOrgId) {
-  const known = { rates: await serviceFees(c), types: await typesOf(c, j) };
+  const known = { rates: await serviceFees(c), types: await typesOf(c, j), local: await DF().forJob(c, j) };
   const of = (tier, body) => feeOfJob(c, j, amount, carrierOrgId, tier, body, known);
   const regular = await of('regular'); const general = await of('general');
   const tier = (await c.query('SELECT logistics.org_truck_tier($1) AS t', [carrierOrgId])).rows[0].t;
