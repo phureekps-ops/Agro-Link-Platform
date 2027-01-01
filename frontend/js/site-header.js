@@ -187,7 +187,7 @@
       CLIPS.forEach(function(c,i) {
         var li = document.createElement('li'), link = document.createElement('a');
         link.href = '/training-room.html#clip-' + c.id;
-        link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>';
+        link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b>';
         caption(link.querySelector('b'),'pv_menu_'+c.id,c.th,c.en);
         if (canPlay) {
           link.setAttribute('aria-haspopup','dialog');
@@ -225,22 +225,23 @@
           .pv-split > .pv-panel{flex:0 0 100%;min-width:0}
         }
         .pv-panel{max-height:calc(100vh - 88px);overflow:auto}
-        .pv-panel .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
-        .pv-panel ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
+        .pv-panel .pv-menu{max-width:1160px;margin:auto;padding:10px 24px}
+        .pv-panel ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 12px;list-style:none;padding:0;margin:0}
         .pv-panel a{display:flex;align-items:center;gap:12px;border-radius:10px;padding:10px 12px;color:var(--sh-ink);font-size:15px;line-height:1.55}
         .pv-panel a:hover,.pv-panel a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
         .pv-panel b{font-weight:600}
-        .pv-panel ol span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
+        .pv-panel ol a{gap:8px;min-height:38px;padding:4px 12px;font-size:14px;line-height:1.35}
+        .pv-panel ol span{flex:none;text-align:center;width:24px;line-height:22px;border-radius:6px;background:#e7f4ea;color:#196243;font-size:11px;font-weight:700}
         .pv-panel .pv-overview{display:flex;flex-wrap:wrap;gap:4px 20px}
         .pv-panel .pv-all{width:fit-content;color:var(--sh-green);font-weight:600}
-        .pv-panel summary,.pv-panel .pv-sub{display:flex;align-items:center;gap:10px;width:auto;min-height:48px;padding:8px 12px;border-radius:10px;color:var(--sh-green);font-size:17px;font-weight:700;cursor:pointer;list-style:none}
+        .pv-panel summary,.pv-panel .pv-sub{display:flex;align-items:center;gap:10px;width:auto;min-height:42px;padding:4px 12px;border-radius:10px;color:var(--sh-green);font-size:16px;font-weight:700;cursor:pointer;list-style:none}
         .pv-panel summary b{font-weight:700}
         .pv-panel summary::-webkit-details-marker{display:none}
         .pv-panel summary::after{content:"";width:9px;height:9px;margin:-5px 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
         .pv-panel details[open] summary::after{margin-top:5px;transform:rotate(225deg)}
         .pv-panel summary:hover,.pv-panel summary:focus-visible{background:var(--sh-leaf-soft)}
-        .pv-panel .pv-sub{margin-top:8px;border-top:1px solid var(--sh-border);border-radius:0 0 10px 10px}
-        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:1fr}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel summary,.pv-panel .pv-sub{padding:8px 4px;font-size:16px}}
+        .pv-panel .pv-sub{margin-top:4px;border-top:1px solid var(--sh-border);border-radius:0 0 10px 10px}
+        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel ol a{min-height:44px;padding:3px 4px;gap:6px;font-size:13px}.pv-panel summary,.pv-panel .pv-sub{min-height:48px;padding:8px 4px;font-size:16px}}
       `;
       header.appendChild(pvStyle);
     }
