@@ -6,6 +6,69 @@
 (function () {
   "use strict";
 
+  // ---- คลิปแนะนำบริการ 16 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรมและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
+  var CLIPS = [
+    { id: 'role', th: 'CEO จังหวัดทำอะไร', en: 'What a Provincial CEO does', file: 'AgroLink_Provincial_Partner_TH_v2', sec: 232 },
+    { id: 'rice', th: 'บริการรวบรวมข้าวสาร', en: 'Milled rice aggregation', file: 'AgroLink_Rice', sec: 163 },
+    { id: 'parcel', th: 'บริการจุดรับส่งพัสดุ', en: 'Parcel pickup and drop-off', file: 'AgroLink_Community_Parcel', sec: 123 },
+    { id: 'fresh', th: 'บริการสั่งอาหารทะเลและอาหารสด', en: 'Seafood and fresh food orders', file: 'AgroLink_Seafood_Fresh', sec: 115 },
+    { id: 'fruit', th: 'บริการสั่งผลไม้ท้ายตู้', en: 'Fruit orders at container unloading', file: 'AgroLink_Fruit', sec: 157 },
+    { id: 'machinery', th: 'บริการเรียกเครื่องจักรกล', en: 'Farm machinery booking', file: 'AgroLink_Machinery', sec: 91 },
+    { id: 'satellite', th: 'ประโยชน์จากดาวเทียม', en: 'Benefits of satellite data', file: 'AgroLink_Satellite', sec: 150 },
+    { id: 'income', th: 'ลดรายจ่าย/เพิ่มรายได้', en: 'Lower costs and increase income', file: 'AgroLink_Farm_Income', sec: 157 },
+    { id: 'fertilizer', th: 'บริการประมูลปุ๋ย', en: 'Fertilizer auctions', file: 'AgroLink_Fertilizer', sec: 126 },
+    { id: 'queue', th: 'สร้างธุรกิจคิวรถขนส่ง', en: 'Start a transport dispatch business', file: 'AgroLink_Queue_Business_TH_v2', sec: 96 },
+    { id: 'aiBuyer', th: 'ผู้ช่วยจัดซื้อ AI', en: 'AI purchasing assistant', file: 'AgroLink_AI_Buyer_TH', sec: 70 },
+    { id: 'urgentSale', th: 'ประกาศขายด่วน', en: 'Urgent sale announcements', file: 'AgroLink_Urgent_Sale_TH', sec: 93 },
+    { id: 'inspection', th: 'บริการตรวจสอบคุณภาพสินค้า', en: 'Quality inspection and reviews', file: 'AgroLink_Inspection_TH', sec: 123, cc: true, more: ['/inspection.html','pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →'] },
+    { id: 'nextgenThailand', th: 'รู้จักเครือข่าย NextGen Thailand', en: 'Meet the NextGen Thailand network', file: 'AgroLink_NextGen_Thailand_TH', sec: 132, cc: true, more: ['/nextgen77/','pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →'] },
+    { id: 'riceJourney', th: 'AgroLink ทำจบครบวงจร — ระบบรวบรวมข้าว', en: 'AgroLink rice procurement — from planting to export', file: 'AgroLink_Rice_Procurement_TH', sec: 126, v: 'ai1', cc: true, more: ['/ricetrade/index.html?product=milled','pv_rice_journey_link','เปิดพอร์ทัลผู้ส่งออกข้าวและพืชไร่ →','Open the rice and field crop exporter portal →'] },
+    { id: 'mahachaiQueue', th: 'สร้างตลาดใหม่ทั่วประเทศด้วยคิวรถอัจฉริยะ', en: 'Reach new markets nationwide with smart truck dispatch', file: 'AgroLink_Smart_Queue_Mahachai_TH', sec: 162, cc: true, more: ['/logistics-portal.html','pv_mahachai_link','ดูบริการขนส่งอัจฉริยะ →','Explore Smart Logistics →'] }
+  ];
+  var canPlay = typeof document.createElement('dialog').showModal === 'function';
+  function say(th, en) { return document.documentElement.lang === 'en' ? en : th; }
+  /** เปิดคลิปในหน้าต่างซ้อน · back = ปุ่มที่รับโฟกัสคืนเมื่อปิด · ปิดแล้วหยุดเล่นและเอาออกจากหน้า */
+  function playClip(id, back, onClose) {
+    var c = CLIPS.filter(function (x) { return x.id === id; })[0];
+    if (!c) return false;
+    var src = '/assets/video/' + c.file + '.mp4' + (c.v ? '?v=' + c.v : '');
+    if (!canPlay) { location.href = src; return true; }
+    var film = document.createElement('dialog');
+    film.className = 'pv-film';
+    film.setAttribute('aria-labelledby','pv-film-title');
+    film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
+    film.innerHTML = '<style>.pv-film::backdrop{background:rgba(3,18,13,.82)}</style><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="pv-film-title" style="display:block;min-width:0;margin:0;font-family:inherit;font-size:17px;font-weight:600;line-height:1.5;letter-spacing:0;color:white"></strong><button type="button" style="flex:none;background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
+    film.querySelector('strong').textContent = say(c.th,c.en);
+    var player = film.querySelector('video'), close = film.querySelector('button');
+    close.textContent = say('ปิด ×','Close ×');
+    if (c.cc) {
+      var track = document.createElement('track');
+      track.kind = 'captions'; track.label = 'ไทย'; track.srclang = 'th'; track.src = '/assets/video/' + c.file + '.vtt';
+      player.appendChild(track);
+    }
+    if (c.more) {
+      var more = document.createElement('a');
+      more.href = c.more[0];
+      more.textContent = say(c.more[2],c.more[3]);
+      more.style.cssText = 'display:block;padding:12px 16px;border:0;background:none;color:#d6f59e;text-align:center;font-weight:600';
+      film.appendChild(more);
+    }
+    player.src = src;
+    document.body.appendChild(film);
+    close.addEventListener('click',function () { film.close(); });
+    film.addEventListener('keydown',function (e) { if (e.key === 'Escape') e.stopPropagation(); });
+    film.addEventListener('close',function () {
+      player.pause(); player.removeAttribute('src'); player.load(); film.remove();
+      if (back && back.isConnected) back.focus();
+      if (onClose) onClose();
+    });
+    film.showModal();
+    var playing = player.play();
+    if (playing) playing.catch(function () { /* ปุ่มเล่นของเบราว์เซอร์ยังใช้ได้ */ });
+    return true;
+  }
+  window.AgroLinkClips = { list: CLIPS, play: playClip };
+
   function init() {
     var header = document.getElementById("shHeader");
     if (!header) return;
@@ -60,182 +123,127 @@
       entry.querySelector('b').textContent = words[document.documentElement.lang] || words.th;
       partners.appendChild(entry);
     });
-    var province = header.querySelector('.sh-list > li > a.provincial-link');
-    if (province) {
-      var parent = province.parentElement;
-      var base = province.getAttribute('href').split('#')[0];
-      var topics = [
-        ['role','CEO จังหวัดทำอะไร','What a Provincial CEO does'],
-        ['rice','บริการรวบรวมข้าวสาร','Milled rice aggregation'],
-        ['parcel','บริการจุดรับส่งพัสดุ','Parcel pickup and drop-off'],
-        ['fresh','บริการสั่งอาหารทะเลและอาหารสด','Seafood and fresh food orders'],
-        ['fruit','บริการสั่งผลไม้ท้ายตู้','Fruit orders at container unloading'],
-        ['machinery','บริการเรียกเครื่องจักรกล','Farm machinery booking'],
-        ['satellite','ประโยชน์จากดาวเทียม','Benefits of satellite data'],
-        ['income','ลดรายจ่าย/เพิ่มรายได้','Lower costs and increase income'],
-        ['fertilizer','บริการประมูลปุ๋ย','Fertilizer auctions'],
-        ['queue','สร้างธุรกิจคิวรถขนส่ง','Start a transport dispatch business'],
-        ['aiBuyer','ผู้ช่วยจัดซื้อ AI','AI purchasing assistant'],
-        ['urgentSale','ประกาศขายด่วน','Urgent sale announcements'],
-        ['inspection','บริการตรวจสอบคุณภาพสินค้า','Quality inspection and reviews'],
-        ['nextgenThailand','รู้จักเครือข่าย NextGen Thailand','Meet the NextGen Thailand network'],
-        ['riceJourney','AgroLink ทำจบครบวงจร — ระบบรวบรวมข้าว','AgroLink rice procurement — from planting to export'],
-        ['mahachaiQueue','สร้างตลาดใหม่ทั่วประเทศด้วยคิวรถอัจฉริยะ','Reach new markets nationwide with smart truck dispatch']
-      ];
-      function caption(el, key, th, en) {
-        var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
-        dict[key] = {th:th,en:en};
-        el.setAttribute('data-i18n',key);
-        el.textContent = label(key,th);
-      }
-      parent.classList.add('sh-has-mega');
+    var nav = document.getElementById("shNav");
+    var menu = nav && nav.querySelector('.sh-list');
+    var toggle = document.getElementById("shToggle");
+    var mobileMq = window.matchMedia("(max-width: 1179px)");
+    function caption(el, key, th, en) {
+      var dict = window.AGROLINK_I18N || (window.AGROLINK_I18N = {});
+      dict[key] = {th:th,en:en};
+      el.setAttribute('data-i18n',key);
+      el.textContent = label(key,th);
+    }
+    /** เมนูหลักที่กดชื่อแล้วไปหน้าเต็ม กดลูกศรแล้วเปิดเมนูย่อย → { trigger, panel } */
+    function split(parent, link, id, key, th, en) {
       var trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'sh-link sh-trigger';
       trigger.setAttribute('aria-expanded','false');
-      trigger.setAttribute('aria-controls','sh-province');
+      trigger.setAttribute('aria-controls',id);
       trigger.innerHTML = '<span></span><svg aria-hidden="true" class="sh-chev" width="10" height="7" viewBox="0 0 10 7"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-      parent.classList.add('pv-split');
-      caption(province,'pv_menu_title','CEO จังหวัด','Provincial CEOs');
-      caption(trigger.firstChild,'pv_menu_videos','เมนูวิดีโอ CEO จังหวัด','Provincial CEO videos');
+      caption(trigger.firstChild,key,th,en);
+      link.classList.add('pv-title');
+      parent.classList.add('sh-has-mega','pv-split');
       var panel = document.createElement('div');
-      panel.id = 'sh-province';
-      panel.className = 'sh-mega';
-      panel.innerHTML = '<div class="pv-menu"><div class="pv-overview"></div><ol></ol></div>';
-      topics.forEach(function(t,i) {
-        var li = document.createElement('li'), link = document.createElement('a');
-        link.href = t[0]==='inspection' ? 'inspection.html' : base + '#topic-' + t[0];
-        link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b>';
-        caption(link.lastChild,'pv_menu_'+t[0],t[1],t[2]);
-        var videoPath = {
-          role: 'assets/video/AgroLink_Provincial_Partner_TH_v2.mp4',
-          rice: 'assets/video/AgroLink_Rice.mp4',
-          parcel: 'assets/video/AgroLink_Community_Parcel.mp4',
-          fresh: 'assets/video/AgroLink_Seafood_Fresh.mp4',
-          fruit: 'assets/video/AgroLink_Fruit.mp4',
-          machinery: 'assets/video/AgroLink_Machinery.mp4',
-          satellite: 'assets/video/AgroLink_Satellite.mp4',
-          income: 'assets/video/AgroLink_Farm_Income.mp4',
-          fertilizer: 'assets/video/AgroLink_Fertilizer.mp4',
-          queue: 'assets/video/AgroLink_Queue_Business_TH_v2.mp4',
-          aiBuyer: 'assets/video/AgroLink_AI_Buyer_TH.mp4',
-          urgentSale: 'assets/video/AgroLink_Urgent_Sale_TH.mp4',
-          inspection: '/assets/video/AgroLink_Inspection_TH.mp4',
-          nextgenThailand: '/assets/video/AgroLink_NextGen_Thailand_TH.mp4',
-          riceJourney: '/assets/video/AgroLink_Rice_Procurement_TH.mp4?v=ai1',
-          mahachaiQueue: '/assets/video/AgroLink_Smart_Queue_Mahachai_TH.mp4'
-        }[t[0]];
-        if (videoPath) {
-          link.href = videoPath;
-          link.lastChild.insertAdjacentHTML('afterend','<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>');
-          var film = document.createElement('dialog');
-          if (typeof film.showModal === 'function') {
-            link.setAttribute('aria-haspopup','dialog');
-            var titleId = 'pv-film-title-' + t[0];
-            film.setAttribute('aria-labelledby',titleId);
-            film.id = 'pv-film-' + t[0];
-            film.className = 'pv-film';
-            film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
-            film.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="' + titleId + '"></strong><button type="button" style="background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls preload="none" style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
-            var player = film.querySelector('video');
-            var isNextGen = t[0] === 'nextgenThailand';
-            var isRiceJourney = t[0] === 'riceJourney';
-            var isMahachai = t[0] === 'mahachaiQueue';
-            if (t[0] === 'inspection' || isNextGen || isRiceJourney || isMahachai) {
-              var subtitles = document.createElement('track');
-              subtitles.kind = 'captions';
-              subtitles.label = 'ไทย';
-              subtitles.srclang = 'th';
-              subtitles.src = videoPath.replace('.mp4', '.vtt');
-              player.appendChild(subtitles);
-              var requestLink = document.createElement('a');
-              requestLink.href = isMahachai ? '/logistics-portal.html' : isRiceJourney ? '/ricetrade/index.html?product=milled' : isNextGen ? '/nextgen77/' : '/inspection.html';
-              requestLink.style.cssText = 'display:block;padding:12px 16px;color:#d6f59e;text-align:center;font-weight:600';
-              if (isMahachai) caption(requestLink,'pv_mahachai_link','ดูบริการขนส่งอัจฉริยะ →','Explore Smart Logistics →');
-              else if (isRiceJourney) caption(requestLink,'pv_rice_journey_link','เปิดพอร์ทัลผู้ส่งออกข้าวและพืชไร่ →','Open the rice and field crop exporter portal →');
-              else if (isNextGen) caption(requestLink,'pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →');
-              else caption(requestLink,'pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →');
-              film.appendChild(requestLink);
-            }
-            var closeFilm = film.querySelector('button');
-            caption(closeFilm,'pv_film_close','ปิด ×','Close ×');
-            document.body.appendChild(film);
-            link.addEventListener('click',function(event) {
-              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              closeAll();
-              film.querySelector('strong').textContent = link.querySelector('b').textContent;
-              if (!player.hasAttribute('src')) player.src = link.href;
-              film.showModal();
-              var playing = player.play();
-              if (playing) playing.catch(function(){ /* Native controls remain available. */ });
-            });
-            closeFilm.addEventListener('click',function(){film.close();});
-            film.addEventListener('keydown',function(e){if(e.key==='Escape') e.stopPropagation();});
-            film.addEventListener('close',function(){
-              player.pause();
-              (mobileMq.matches && toggle ? toggle : trigger).focus();
-            });
-          }
-        }
-        li.appendChild(link);
-        panel.querySelector('ol').appendChild(li);
-      });
+      panel.id = id;
+      panel.className = 'sh-mega pv-panel';
+      panel.innerHTML = '<div class="pv-menu"></div>';
       parent.appendChild(trigger);
-      var overview = document.createElement('a');
-      overview.className = 'pv-all';
-      overview.href = base;
-      caption(overview,'pv_overview','เข้าพอร์ทัล CEO จังหวัด →','Open Provincial CEO portal →');
-      var nextGen = document.createElement('a');
-      nextGen.className = 'pv-all';
-      nextGen.href = '/nextgen77/';
-      nextGen.textContent = 'AgroLink NextGen Thailand →';
-      panel.querySelector('.pv-overview').appendChild(nextGen);
-      panel.querySelector('.pv-overview').appendChild(overview);
       parent.appendChild(panel);
-      var pvStyle = document.createElement('style');
-      pvStyle.textContent = `
-        .sh-list > .pv-split{display:flex;align-items:center;flex-wrap:nowrap}
-        .pv-split > .provincial-link{padding-right:2px}
-        .pv-split > button.sh-trigger{width:28px;padding:0;justify-content:center;flex:none}
-        .pv-split > .sh-trigger > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-        .pv-split > .sh-trigger:focus-visible{outline:2px solid var(--sh-green)}
-        @media(max-width:1179px){
-          .sh-list > .pv-split{flex-wrap:wrap}
-          .pv-split > .provincial-link{flex:1;min-width:0}
-          .pv-split > button.sh-trigger{width:48px;height:48px}
-          .pv-split > #sh-province{flex:0 0 100%;min-width:0}
-        }
-        .pv-film::backdrop{background:rgba(3,18,13,.82)}
-        #sh-province{max-height:calc(100vh - 88px);overflow:auto}
-        #sh-province .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
-        #sh-province ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
-        #sh-province a{display:flex;align-items:center;gap:12px;border-radius:10px;padding:10px 12px;color:var(--sh-ink);font-size:15px;line-height:1.55}
-        #sh-province a:hover,#sh-province a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
-        #sh-province b{font-weight:600}
-        #sh-province span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
-        #sh-province .pv-overview{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--sh-border)}
-        #sh-province .pv-all{width:fit-content;font-size:14px;color:var(--sh-green);font-weight:600}
-        @media(max-width:1179px){#sh-province .pv-overview{flex-direction:column}#sh-province{max-height:none;overflow:visible}#sh-province .pv-menu{padding:0 0 12px}#sh-province ol{grid-template-columns:1fr}#sh-province a{padding:7px 4px;gap:9px;font-size:14px}}
-      `;
-      header.appendChild(pvStyle);
+      return { trigger: trigger, box: panel.firstChild };
     }
-    var nav = document.getElementById("shNav");
-    var menu = nav && nav.querySelector('.sh-list');
+    function sub(href, key, th, en) {
+      var a = document.createElement('a');
+      a.className = 'pv-all';
+      a.href = href;
+      caption(a,key,th,en);
+      return a;
+    }
+    var province = header.querySelector('.sh-list > li > a.provincial-link');
+    if (province) {
+      var ceo = split(province.parentElement, province, 'sh-province', 'pv_menu_more', 'เมนูย่อย CEO จังหวัด', 'Provincial CEO submenu');
+      caption(province,'pv_menu_title','CEO จังหวัด','Provincial CEOs');
+      var overview = document.createElement('div');
+      overview.className = 'pv-overview';
+      overview.appendChild(sub(province.getAttribute('href').split('#')[0],'pv_overview','เข้าพอร์ทัล CEO จังหวัด →','Open Provincial CEO portal →'));
+      overview.appendChild(sub('/nextgen77/','pv_nextgen_menu','AgroLink NextGen Thailand →','AgroLink NextGen Thailand →'));
+      ceo.box.appendChild(overview);
+    }
     if (menu && !menu.querySelector('a[href="/training-room.html"]')) {
       var room = document.createElement('li');
       var roomLink = document.createElement('a');
       roomLink.className = 'sh-link';
       roomLink.href = '/training-room.html';
-      roomLink.textContent = 'ห้องอบรม';
       room.appendChild(roomLink);
       menu.appendChild(room);
+      caption(roomLink,'tr_menu_title','ห้องอบรม','Training room');
+      var training = split(room, roomLink, 'sh-training', 'tr_menu_more', 'เมนูย่อยห้องอบรม', 'Training room submenu');
+      // เมนูย่อย 1: คลิปแนะนำบริการ (จอใหญ่กางไว้ มือถือกดเปิด)
+      var clips = document.createElement('details');
+      clips.className = 'pv-clips';
+      clips.open = !mobileMq.matches;
+      clips.innerHTML = '<summary><b></b></summary><ol></ol>';
+      caption(clips.querySelector('b'),'tr_menu_clips','คลิปแนะนำบริการ','Service introduction clips');
+      CLIPS.forEach(function(c,i) {
+        var li = document.createElement('li'), link = document.createElement('a');
+        link.href = '/training-room.html#clip-' + c.id;
+        link.innerHTML = '<span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><b></b><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" style="flex:none;color:#196243"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7l7 5-7 5z" fill="white"/></svg>';
+        caption(link.querySelector('b'),'pv_menu_'+c.id,c.th,c.en);
+        if (canPlay) {
+          link.setAttribute('aria-haspopup','dialog');
+          link.addEventListener('click',function(event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            closeAll();
+            playClip(c.id, mobileMq.matches && toggle ? toggle : training.trigger);
+          });
+        }
+        li.appendChild(link);
+        clips.querySelector('ol').appendChild(li);
+      });
+      training.box.appendChild(clips);
+      // เมนูย่อย 2: ตารางอบรมออนไลน์
+      var online = sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule');
+      online.classList.add('pv-sub');
+      training.box.appendChild(online);
       var fit = document.createElement('style');
-      fit.textContent = '@media(min-width:1180px) and (max-width:1500px){#shHeader .sh-list{gap:0}#shHeader .sh-list .sh-link{padding-inline:5px;font-size:14px}#shHeader .sh-row{gap:10px}}';
+      fit.textContent = '@media(min-width:1180px) and (max-width:1500px){#shHeader .sh-list{gap:0}#shHeader .sh-list .sh-link{padding-inline:5px;font-size:14px}#shHeader .sh-row{gap:10px}#shHeader .pv-split > button.sh-trigger{width:20px;padding:0}}';
       header.appendChild(fit);
     }
-    var toggle = document.getElementById("shToggle");
-    var mobileMq = window.matchMedia("(max-width: 1179px)");
+    if (header.querySelector('.pv-split')) {
+      var pvStyle = document.createElement('style');
+      pvStyle.textContent = `
+        .sh-list > .pv-split{display:flex;align-items:center;flex-wrap:nowrap}
+        .pv-split > .pv-title{padding-right:2px}
+        .pv-split > button.sh-trigger{width:28px;padding:0;justify-content:center;flex:none}
+        .pv-split > .sh-trigger > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        .pv-split > .sh-trigger:focus-visible{outline:2px solid var(--sh-green)}
+        @media(max-width:1179px){
+          .sh-list > .pv-split{flex-wrap:wrap}
+          .pv-split > .pv-title{flex:1;min-width:0}
+          .pv-split > button.sh-trigger{width:48px;height:48px}
+          .pv-split > .pv-panel{flex:0 0 100%;min-width:0}
+        }
+        .pv-panel{max-height:calc(100vh - 88px);overflow:auto}
+        .pv-panel .pv-menu{max-width:840px;margin:auto;padding:20px 24px 16px}
+        .pv-panel ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;list-style:none;padding:0;margin:0}
+        .pv-panel a{display:flex;align-items:center;gap:12px;border-radius:10px;padding:10px 12px;color:var(--sh-ink);font-size:15px;line-height:1.55}
+        .pv-panel a:hover,.pv-panel a:focus-visible{background:var(--sh-leaf-soft);color:var(--sh-green)}
+        .pv-panel b{font-weight:600}
+        .pv-panel ol span{flex:none;text-align:center;width:32px;line-height:32px;border-radius:9px;background:#e7f4ea;color:#196243;font-size:13px;font-weight:700}
+        .pv-panel .pv-overview{display:flex;flex-wrap:wrap;gap:4px 20px}
+        .pv-panel .pv-all{width:fit-content;color:var(--sh-green);font-weight:600}
+        .pv-panel summary,.pv-panel .pv-sub{display:flex;align-items:center;gap:10px;width:auto;min-height:48px;padding:8px 12px;border-radius:10px;color:var(--sh-green);font-size:17px;font-weight:700;cursor:pointer;list-style:none}
+        .pv-panel summary b{font-weight:700}
+        .pv-panel summary::-webkit-details-marker{display:none}
+        .pv-panel summary::after{content:"";width:9px;height:9px;margin:-5px 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+        .pv-panel details[open] summary::after{margin-top:5px;transform:rotate(225deg)}
+        .pv-panel summary:hover,.pv-panel summary:focus-visible{background:var(--sh-leaf-soft)}
+        .pv-panel .pv-sub{margin-top:8px;border-top:1px solid var(--sh-border);border-radius:0 0 10px 10px}
+        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:1fr}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel summary,.pv-panel .pv-sub{padding:8px 4px;font-size:16px}}
+      `;
+      header.appendChild(pvStyle);
+    }
     var megaItems = Array.prototype.slice.call(header.querySelectorAll(".sh-has-mega"));
 
     // ---- current page ----
