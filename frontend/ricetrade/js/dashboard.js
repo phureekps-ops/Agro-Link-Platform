@@ -203,7 +203,11 @@ async function loadMe() {
   if (feedHome && ME.roles.exporter && !ME.staff) {
     const starch = new URLSearchParams(location.search).get('factory') === 'starch';
     const produce = new URLSearchParams(location.search).get('factory') === 'produce';
-    if (produce) {
+    const palm = new URLSearchParams(location.search).get('factory') === 'palm';
+    if (palm) {
+      feedHome.href='palm-mill.html';
+      feedHome.textContent='🌴 โรงงานสกัดน้ำมันปาล์ม';
+    } else if (produce) {
       feedHome.href='produce-plant.html';
       feedHome.textContent='🍍 โรงงานแปรรูปผักผลไม้';
     } else if (starch) {
@@ -214,7 +218,7 @@ async function loadMe() {
     if (feedPage && ['points','exporter','prices','forecast','sources','frameworks','inspection','shipping','dock','negotiation','masterpo','settlement','billing','reports'].includes(feedPage)) {
       const target = Array.from(document.querySelectorAll('#rtNav [data-page]')).find(b => b.dataset.page === feedPage && !b.hidden);
       if (target) {
-        const millLabel = produce ? 'โรงงานแปรรูปผักผลไม้' : starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
+        const millLabel = palm ? 'โรงงานสกัดน้ำมันปาล์ม' : produce ? 'โรงงานแปรรูปผักผลไม้' : starch ? 'โรงงานแป้งมัน' : 'โรงงานอาหารสัตว์';
         document.title = millLabel + ' | AgroLink';
         document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = millLabel; });
         if (window.FactoryUI) { FactoryUI.init(); if (FactoryUI.round) opened.add(FactoryUI.round); }
@@ -222,10 +226,10 @@ async function loadMe() {
       }
     }
   }
-  if ((starchSaleCode || produceSaleCode) && ME.roles.supplier && !ME.staff) {
-    const label = produceSaleCode ? 'โรงงานแปรรูปผักผลไม้' : 'โรงงานแป้งมัน';
-    feedHome.href = produceSaleCode ? 'produce-plant.html' : 'starch-mill.html';
-    feedHome.textContent = (produceSaleCode?'🍍 ':'🌿 ')+label;
+  if ((palmSaleCode || starchSaleCode || produceSaleCode) && ME.roles.supplier && !ME.staff) {
+    const label = palmSaleCode ? 'โรงงานสกัดน้ำมันปาล์ม' : produceSaleCode ? 'โรงงานแปรรูปผักผลไม้' : 'โรงงานแป้งมัน';
+    feedHome.href = palmSaleCode ? 'palm-mill.html' : produceSaleCode ? 'produce-plant.html' : 'starch-mill.html';
+    feedHome.textContent = (palmSaleCode?'🌴 ':produceSaleCode?'🍍 ':'🌿 ')+label;
     feedHome.hidden = false;
     document.title = 'ขายสินค้าจาก'+label+' | AgroLink';
     document.querySelectorAll('.rt-brand-sub,.brand span').forEach(el => { el.textContent = label; });
@@ -753,6 +757,10 @@ document.getElementById("reqForm").addEventListener("submit", async (e) => {
   if (new URLSearchParams(location.search).get('factory') === 'starch' &&
       comById(v('rqCommodity'))?.code !== 'CASSAVA-FRESH') {
     return toast('กรุณาเลือกมันสำปะหลังสดก่อนเปิดรับซื้อ', true);
+  }
+  if (new URLSearchParams(location.search).get('factory') === 'palm' &&
+      comById(v('rqCommodity'))?.code !== 'PRODUCE-PALM-FFB') {
+    return toast('กรุณาเลือกปาล์มสดจากพอร์ทัลโรงงานก่อนเปิดรับซื้อ', true);
   }
   if (new URLSearchParams(location.search).get('factory') === 'produce' &&
       !['PRODUCE-VEG','PRODUCE-FRUIT'].includes(comById(v('rqCommodity'))?.code)) {

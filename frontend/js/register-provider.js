@@ -133,6 +133,7 @@ const consumerParams=new URLSearchParams(location.search);
 const exporterFlow = consumerParams.get('factory') === 'exporter' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const feedMillFlow = consumerParams.get('factory') === 'feed_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const starchMillFlow = consumerParams.get('factory') === 'starch_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
+const palmMillFlow = consumerParams.get('factory') === 'palm_mill' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const producePlantFlow = consumerParams.get('factory') === 'produce_plant' && consumerParams.get('type') === 'Buyer' && !consumerParams.has('consumer') && !consumerParams.has('shop');
 const consumerFlow=consumerParams.get("consumer")==="1" && consumerParams.get("type")==="Buyer" && consumerParams.get("shop")!=="1";
 const shopFlow = new URLSearchParams(location.search).get("shop")==="1";
@@ -327,14 +328,14 @@ registerForm.addEventListener("submit", async (e) => {
       rail: at("agrolink_carrier_session", "rail.html"), ocean: at("agrolink_carrier_session", "ocean.html"), air: at("agrolink_carrier_session", "air.html"),
       shipping: at("agrolink_shipping_session", "shipping.html"), independent: at("agrolink_logistics_session", "independent-driver.html"),
       merchant: at("agrolink_inputsupplier_session", "inputsupplier/merchant.html"), inputsupplier: at("agrolink_inputsupplier_session", "inputsupplier/dashboard.html"),
-      feedmill: at("agrolink_ricetrade_session", "ricetrade/feed-mill.html"), starchmill: at("agrolink_ricetrade_session", "ricetrade/starch-mill.html"), produceplant: at("agrolink_ricetrade_session", "ricetrade/produce-plant.html"),
+      feedmill: at("agrolink_ricetrade_session", "ricetrade/feed-mill.html"), starchmill: at("agrolink_ricetrade_session", "ricetrade/starch-mill.html"), palmmill: at("agrolink_ricetrade_session", "ricetrade/palm-mill.html"), produceplant: at("agrolink_ricetrade_session", "ricetrade/produce-plant.html"),
       booking: at("agrolink_booking_session", "booking/dashboard.html"), rental: at("agrolink_booking_session", "rental/dashboard.html"),
     };
     const PORTAL_BY_ORG_TYPE = {
       // พอร์ทัลสหกรณ์ (สมัครเองได้ตั้งแต่ 2026-12-09 — รอทีมงานอนุมัติ KYB)
       Cooperative: { sessionKey: "agrolink_coop_session", dashboardUrl: "coop/dashboard.html" },
       Lender: { sessionKey: "agrolink_lender_session", dashboardUrl: "lender/dashboard.html" },
-      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : producePlantFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/produce-plant.html" } : starchMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/starch-mill.html" } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
+      Buyer: exporterFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/index.html?product=" + encodeURIComponent(consumerParams.get('product') || '') } : palmMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/palm-mill.html" } : producePlantFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/produce-plant.html" } : starchMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/starch-mill.html" } : feedMillFlow ? { sessionKey: "agrolink_ricetrade_session", dashboardUrl: "ricetrade/feed-mill.html" } : { sessionKey: "agrolink_buyer_session", dashboardUrl: consumerFlow?"consumer.html?as=buyer":"buyer/dashboard.html" },
       InputSupplier: { sessionKey: "agrolink_inputsupplier_session", dashboardUrl: "inputsupplier/dashboard.html" },
       VillageFund: { sessionKey: "agrolink_villagefund_session", dashboardUrl: "villagefund/dashboard.html" },
       Logistics: { sessionKey: "agrolink_logistics_session", dashboardUrl: "logistics/dashboard.html" },
@@ -447,7 +448,7 @@ copyClaimBtn.addEventListener("click", async () => {
 (() => {
   let t = new URLSearchParams(window.location.search).get("type");
   if (t === "RiceCollector") t = "Buyer"; // ลิงก์เก่าของผู้รวบรวมข้าว = ลานรับซื้อพืชผล
-  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === (feedMillFlow ? "feedmill" : starchMillFlow ? "starchmill" : producePlantFlow ? "produceplant" : t)); // feedmill | starchmill | produceplant | ?type=rail | ocean | air | shipping | independent | merchant | inputsupplier | booking | rental
+  const mode = [...orgTypeSelect.options].find((o) => o.dataset.portal && o.dataset.portal === (feedMillFlow ? "feedmill" : starchMillFlow ? "starchmill" : palmMillFlow ? "palmmill" : producePlantFlow ? "produceplant" : t)); // feedmill | starchmill | produceplant | ?type=rail | ocean | air | shipping | independent | merchant | inputsupplier | booking | rental
   if (mode) { mode.selected = true; orgTypeSelect.dispatchEvent(new Event("change")); return; }
   if (t && [...orgTypeSelect.options].some((o) => o.value === t)) {
     orgTypeSelect.value = t;
@@ -476,6 +477,12 @@ if (starchMillFlow) {
   document.title = 'สมัครโรงงานแป้งมัน | AgroLink';
   document.querySelector('h1').textContent = 'สมัครโรงงานแป้งมัน';
   document.querySelector('.login-sub').textContent = 'สมัครในบทบาทผู้ซื้อ เมื่อได้รับอนุมัติแล้ว ให้เพิ่มจุดรับซื้อมันสำปะหลังสดและเลือกประเภทโรงงานแปรรูป';
+  orgTypeSelect.disabled = true;
+}
+if (palmMillFlow) {
+  document.title = 'สมัครโรงงานสกัดน้ำมันปาล์ม | AgroLink';
+  document.querySelector('h1').textContent = 'สมัครโรงงานสกัดน้ำมันปาล์ม';
+  document.querySelector('.login-sub').textContent = 'สมัครเป็นผู้ซื้อ เมื่อผ่านอนุมัติแล้วเพิ่มจุดรับปาล์มสดประเภทโรงงานแปรรูป และขอสิทธิ์ผู้ขายในบัญชีเดิม';
   orgTypeSelect.disabled = true;
 }
 if (producePlantFlow) {

@@ -23,6 +23,7 @@ const PORTALS = {
   dairy: { name_th: 'สหกรณ์โคนม', desc_th: 'รับน้ำนม คุณภาพและราคา ฝูงโค ส่งโรงงาน รอบจ่ายสมาชิก', icon: '🐄', url: 'coop/dairy.html', storage_key: 'agrolink_coop_session' },
   feedmill: { name_th: 'โรงงานอาหารสัตว์', desc_th: 'แผนวัตถุดิบ จัดซื้อ ตรวจรับ และขนส่ง', icon: '🌽', url: 'ricetrade/feed-mill.html', storage_key: 'agrolink_ricetrade_session' },
   starchmill: { name_th: 'โรงงานแป้งมัน', desc_th: 'รับซื้อมันสำปะหลังสด ขายแป้งมันและกากมัน', icon: '🌿', url: 'ricetrade/starch-mill.html', storage_key: 'agrolink_ricetrade_session' },
+  palmmill: { name_th: 'โรงงานสกัดน้ำมันปาล์ม', desc_th: 'รับซื้อปาล์มสด ขายน้ำมันปาล์มและกากปาล์ม', icon: '🌴', url: 'ricetrade/palm-mill.html', storage_key: 'agrolink_ricetrade_session' },
   produceplant: { name_th: 'โรงงานแปรรูปผักผลไม้', desc_th: 'รับซื้อผักและผลไม้สด ขายสินค้ากระป๋อง แช่แข็ง หมักดอง และอบแห้ง', icon: '🍍', url: 'ricetrade/produce-plant.html', storage_key: 'agrolink_ricetrade_session' },
   mill: { name_th: 'โรงสีข้าว', desc_th: 'รับซื้อข้าวเปลือก สีข้าว จัดการสต๊อก และขายข้าวสาร', icon: '🏭', url: 'ricetrade/mill.html', storage_key: 'agrolink_ricetrade_session' },
   buyer: { name_th: 'ลานรับซื้อพืชผล', desc_th: 'รับซื้อผลผลิตจากเกษตรกร และขายต่อให้โรงงาน โรงสี ผู้ส่งออก', icon: '📦', url: 'buyer/dashboard.html', storage_key: 'agrolink_buyer_session' },
@@ -123,6 +124,11 @@ async function orgPortals(c, orgId) {
           WHERE p.org_id = $1 AND p.active AND f.factory_type = 'processing_plant'
             AND p.name ILIKE ANY (ARRAY['%แป้งมัน%', '%starch%'])) AS has_starch_mill,
           EXISTS (SELECT 1 FROM procurement.receiving_point p
+           JOIN procurement.buyer_factory f ON f.point_id=p.point_id
+           JOIN identity.organization o ON o.org_id=p.org_id
+           WHERE p.org_id=$1 AND p.active AND f.factory_type='processing_plant'
+           AND concat_ws(' ',p.name,o.org_name) ILIKE ANY(ARRAY['%ปาล์ม%','%palm oil%','%palm mill%'])) AS has_palm_mill,
+          EXISTS (SELECT 1 FROM procurement.receiving_point p
           JOIN procurement.buyer_factory f ON f.point_id = p.point_id
           WHERE p.org_id = $1 AND p.active AND f.factory_type = 'processing_plant'
             AND (p.name ILIKE ANY (ARRAY['%ผัก%', '%ผลไม้%', '%fruit%', '%vegetable%'])
@@ -131,6 +137,7 @@ async function orgPortals(c, orgId) {
       );
       if (feed.rows[0]?.has_feed_mill) out.feedmill = 'ready';
       if (feed.rows[0]?.has_starch_mill) out.starchmill = 'ready';
+      if (feed.rows[0]?.has_palm_mill) out.palmmill = 'ready';
       if (feed.rows[0]?.has_produce_plant) out.produceplant = 'ready';
     } catch (err) {
       if (err.code !== '42P01') throw err;
