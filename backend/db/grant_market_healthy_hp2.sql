@@ -27,8 +27,15 @@ CREATE TRIGGER district_fee_frozen BEFORE UPDATE OR DELETE ON market.district_fe
 
 ALTER TABLE market.quote_line ADD COLUMN IF NOT EXISTS district_fee_id uuid REFERENCES market.district_fee(fee_id);
 ALTER TABLE market.sale_line ADD COLUMN IF NOT EXISTS district_fee_id uuid REFERENCES market.district_fee(fee_id);
--- ของแช่เย็นไปกับกล่องเก็บความเย็นของร้านได้ไหม (ปิด = ต้องเป็นรถที่ทำความเย็นเท่านั้น) · ของแช่แข็งต้องรถทำความเย็นเสมอ
-ALTER TABLE market.setting ADD COLUMN IF NOT EXISTS district_box_ok boolean NOT NULL DEFAULT false;
+-- ของแช่เย็นและแช่แข็งไปกับกล่องเก็บความเย็นของร้านแทนรถห้องเย็นได้ (ค่าเริ่มต้น = ได้ · แอดมินปิดได้)
+-- ไฟล์รุ่นแรกเริ่มที่ไม่อนุญาต: ใครรันรุ่นแรกไปแล้ว รันไฟล์นี้ซ้ำจะเปลี่ยนเป็นอนุญาตครั้งเดียว หลังจากนั้นรันซ้ำไม่ทับค่าที่แอดมินตั้ง
+ALTER TABLE market.setting ADD COLUMN IF NOT EXISTS district_box_ok boolean NOT NULL DEFAULT true;
+DO $$ BEGIN
+  IF (SELECT column_default FROM information_schema.columns WHERE table_schema = 'market' AND table_name = 'setting' AND column_name = 'district_box_ok') = 'false' THEN
+    ALTER TABLE market.setting ALTER COLUMN district_box_ok SET DEFAULT true;
+    UPDATE market.setting SET district_box_ok = true;
+  END IF;
+END $$;
 GRANT SELECT, INSERT ON market.district_fee TO agrolink_app;
 GRANT UPDATE (district_fee_id) ON market.quote_line, market.sale_line TO agrolink_app;
 COMMIT;

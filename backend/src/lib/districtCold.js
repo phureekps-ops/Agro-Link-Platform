@@ -1,7 +1,7 @@
 /**
  * กติกาส่งของเย็นและแยกของดิบของตลาดสดอำเภอ (District Fresh Market SDS v1.0 · FR-07, UAT-05)
  *   ใช้กับร้านในตลาดสดของอำเภอที่ส่วนกลางเปิดสินค้าเพื่อสุขภาพแล้วเท่านั้น (market.healthy_area) พื้นที่อื่นทำงานเหมือนเดิม
- *   ของแช่เย็นหรือแช่แข็ง = ต้องรถที่ทำความเย็น · กล่องเก็บความเย็นของร้านใช้แทนได้เฉพาะของแช่เย็น และเมื่อส่วนกลางอนุญาต (market.setting.district_box_ok)
+ *   ของแช่เย็นหรือแช่แข็ง = รถห้องเย็น หรือกล่องเก็บความเย็นของร้าน (ส่วนกลางปิดการใช้กล่องได้ · market.setting.district_box_ok)
  *   ของดิบกับอาหารพร้อมกินไปคันเดียวกันได้เมื่อร้านยืนยันว่าแยกภาชนะปิดสนิท
  *   คนขับวัดอุณหภูมิตอนรับของและตอนส่งทุกจุด · ตอนรับร้อนเกินกำหนด = รับขึ้นรถไม่ได้ · ตอนส่งร้อนเกิน = บันทึกและแจ้งเหตุ
  */
@@ -14,9 +14,9 @@ const names = (l) => [...new Set(l.map((x) => x.name))].slice(0, 5);
 /** lines = [{ name, category_code, lo, hi }] · null = พื้นที่นี้ไม่ใช้กติกา */
 async function rule(c, branch, lines) {
   if (!(await DF.ready(c))) return null; const d = await DF.ofBranch(c, branch); if (!d || !(await PF.areaOpen(c, d))) return null;
-  const chill = lines.filter((l) => l.hi !== null && l.hi !== undefined && l.hi <= 10); const frozen = chill.filter((l) => l.hi <= -10); const raw = lines.filter((l) => RAW.includes(l.category_code)); const eat = lines.filter((l) => READY.includes(l.category_code));
+  const chill = lines.filter((l) => l.hi !== null && l.hi !== undefined && l.hi <= 10); const raw = lines.filter((l) => RAW.includes(l.category_code)); const eat = lines.filter((l) => READY.includes(l.category_code));
   const lo = chill.length ? Math.max(...chill.map((l) => l.lo)) : null; const hi = chill.length ? Math.min(...chill.map((l) => l.hi)) : null;
-  return { chill: names(chill), lo, hi, clash: chill.length > 0 && lo > hi, mix: raw.length && eat.length ? { raw: names(raw), ready: names(eat) } : null, box_ok: chill.length > 0 && !frozen.length && (await c.query('SELECT district_box_ok AS ok FROM market.setting WHERE id = 1')).rows[0].ok };
+  return { chill: names(chill), lo, hi, clash: chill.length > 0 && lo > hi, mix: raw.length && eat.length ? { raw: names(raw), ready: names(eat) } : null, box_ok: chill.length > 0 && (await c.query('SELECT district_box_ok AS ok FROM market.setting WHERE id = 1')).rows[0].ok };
 }
 /** how = { cold: รถทำความเย็น, box: ใช้กล่องของร้าน, apart: แยกภาชนะแล้ว } → { cold, notes } ที่เก็บไว้กับงานขนส่ง */
 function check(r, how) {
