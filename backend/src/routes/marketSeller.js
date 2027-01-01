@@ -418,6 +418,8 @@ router.post('/lots/receive', write(async (c, me, x, req, b) => {
   const l = await M.receive(c, { productId: p.product_id, branchId: br.branch_id, lotNo, origin: text(b.origin, 'origin', 0, 200), producedOn: made, expiresOn: exp, qty: num(b.qty, 'qty', { above: true }), reason: text(b.note, 'note', 0, 300), requestId: requestId(b), actor: x.actor });
   return { ...(await lotNow(c, l.lot_id)), repeat: l.repeat === true };
 }, 201));
+/** ควรเตรียมของเท่าไร ?branch_id=&start=today|next&days=1|2|3 (lib/stallForecast.js) */
+router.get('/plan-ahead', read(async (c, me, x, req) => require('../lib/stallForecast').board(c, me, x, req.query))); // eslint-disable-line global-require
 router.get('/today', read(async (c, me, x) => require('../lib/stallToday').today(c, me, x))); // eslint-disable-line global-require
 router.get('/arrivals', read(async (c, me, x, req) => AR.sheet(c, me, x, await branchOf(c, me, x, req.query.branch_id))));
 router.post('/arrivals', write(async (c, me, x, req, b) => AR.post(c, me, x, b, { branch: await branchOf(c, me, x, b.branch_id), staff: Boolean(req.actingStaff), role: (req.actingStaff || {}).roleCode, requestId: requestId(b), branchOf }), 201));
