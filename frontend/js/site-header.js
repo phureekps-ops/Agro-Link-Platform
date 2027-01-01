@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  // ---- คลิปแนะนำบริการ 16 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรมและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
+  // ---- คลิปแนะนำบริการ 17 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรมและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
   var CLIPS = [
     { id: 'role', th: 'CEO จังหวัดทำอะไร', en: 'What a Provincial CEO does', file: 'AgroLink_Provincial_Partner_TH_v2', sec: 232 },
     { id: 'rice', th: 'บริการรวบรวมข้าวสาร', en: 'Milled rice aggregation', file: 'AgroLink_Rice', sec: 163 },
@@ -23,7 +23,8 @@
     { id: 'inspection', th: 'บริการตรวจสอบคุณภาพสินค้า', en: 'Quality inspection and reviews', file: 'AgroLink_Inspection_TH', sec: 123, cc: true, more: ['/inspection.html','pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →'] },
     { id: 'nextgenThailand', th: 'รู้จักเครือข่าย NextGen Thailand', en: 'Meet the NextGen Thailand network', file: 'AgroLink_NextGen_Thailand_TH', sec: 132, cc: true, more: ['/nextgen77/','pv_nextgen_link','ดูโครงการ NextGen Thailand →','Explore NextGen Thailand →'] },
     { id: 'riceJourney', th: 'AgroLink ทำจบครบวงจร — ระบบรวบรวมข้าว', en: 'AgroLink rice procurement — from planting to export', file: 'AgroLink_Rice_Procurement_TH', sec: 126, v: 'ai1', cc: true, more: ['/ricetrade/index.html?product=milled','pv_rice_journey_link','เปิดพอร์ทัลผู้ส่งออกข้าวและพืชไร่ →','Open the rice and field crop exporter portal →'] },
-    { id: 'mahachaiQueue', th: 'สร้างตลาดใหม่ทั่วประเทศด้วยคิวรถอัจฉริยะ', en: 'Reach new markets nationwide with smart truck dispatch', file: 'AgroLink_Smart_Queue_Mahachai_TH', sec: 162, cc: true, more: ['/logistics-portal.html','pv_mahachai_link','ดูบริการขนส่งอัจฉริยะ →','Explore Smart Logistics →'] }
+    { id: 'mahachaiQueue', th: 'สร้างตลาดใหม่ทั่วประเทศด้วยคิวรถอัจฉริยะ', en: 'Reach new markets nationwide with smart truck dispatch', file: 'AgroLink_Smart_Queue_Mahachai_TH', sec: 162, cc: true, more: ['/logistics-portal.html','pv_mahachai_link','ดูบริการขนส่งอัจฉริยะ →','Explore Smart Logistics →'] },
+    { id: 'localDelivery', th: 'บริการรับส่งอิสระในอำเภอ', en: 'Independent local rides and deliveries', file: 'AgroLink_Local_Delivery_TH', sec: 57, cc: true }
   ];
   var canPlay = typeof document.createElement('dialog').showModal === 'function';
   function say(th, en) { return document.documentElement.lang === 'en' ? en : th; }
