@@ -209,7 +209,13 @@
       menu.appendChild(room);
       caption(roomLink,'tr_menu_title','ห้องอบรม/ห้องไลฟ์สด','Training / Live');
       var training = split(room, roomLink, 'sh-training', 'tr_menu_more', 'เมนูย่อยห้องอบรม/ห้องไลฟ์สด', 'Training / Live submenu');
-      // เมนูย่อย 1: คลิปแนะนำบริการ (จอใหญ่กางไว้ มือถือกดเปิด)
+      // ปุ่มบนสุด: ตารางอบรมออนไลน์ และ AgroLink Live
+      var top = document.createElement('div');
+      top.className = 'pv-top';
+      [sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule'),
+       sub('/training-room.html#live','tr_menu_live','AgroLink Live','AgroLink Live')].forEach(function (a) { a.classList.add('pv-sub'); top.appendChild(a); });
+      training.box.appendChild(top);
+      // ถัดลงมา: คลิปแนะนำบริการ (จอใหญ่กางไว้ มือถือกดเปิด)
       var clips = document.createElement('details');
       clips.className = 'pv-clips';
       clips.open = !mobileMq.matches;
@@ -233,13 +239,6 @@
         clips.querySelector('ol').appendChild(li);
       });
       training.box.appendChild(clips);
-      // เมนูย่อย 2: ตารางอบรมออนไลน์
-      var online = sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule');
-      online.classList.add('pv-sub');
-      training.box.appendChild(online);
-      var liveLink = sub('/training-room.html#live','tr_menu_live','AgroLink Live','AgroLink Live');
-      liveLink.classList.add('pv-sub');
-      training.box.appendChild(liveLink);
     }
     if (header.querySelector('.pv-split')) {
       var pvStyle = document.createElement('style');
@@ -271,8 +270,10 @@
         .pv-panel summary::after{content:"";width:9px;height:9px;margin:-5px 3px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
         .pv-panel details[open] summary::after{margin-top:5px;transform:rotate(225deg)}
         .pv-panel summary:hover,.pv-panel summary:focus-visible{background:var(--sh-leaf-soft)}
-        .pv-panel .pv-sub{margin-top:4px;border-top:1px solid var(--sh-border);border-radius:0 0 10px 10px}
-        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel ol a{min-height:44px;padding:3px 4px;gap:6px;font-size:13px}.pv-panel summary,.pv-panel .pv-sub{min-height:48px;padding:8px 4px;font-size:16px}}
+        .pv-panel .pv-top{display:flex;flex-wrap:wrap;gap:10px;padding:4px 12px 10px}
+        .pv-panel .pv-top .pv-sub{justify-content:center;min-height:44px;padding:6px 20px;border:1px solid #b9d8c4;background:var(--sh-leaf-soft);text-align:center}
+        .pv-panel .pv-top .pv-sub:hover,.pv-panel .pv-top .pv-sub:focus-visible{background:var(--sh-green);border-color:var(--sh-green);color:#fff}
+        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel ol a{min-height:44px;padding:3px 4px;gap:6px;font-size:13px}.pv-panel summary,.pv-panel .pv-sub{min-height:48px;padding:8px 4px;font-size:16px}.pv-panel .pv-top{gap:8px;padding:8px 4px}.pv-panel .pv-top .pv-sub{flex:1 1 130px;padding:6px 10px;font-size:15px}}
       `;
       header.appendChild(pvStyle);
     }

@@ -267,6 +267,8 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2027-01-02 (212): เมนูห้องอบรม/ห้องไลฟ์สด ย้ายปุ่มตารางอบรมออนไลน์และ AgroLink Live ขึ้นบนสุด ก่อนรายการคลิป** (ไม่มี SQL · `js/site-header.js`)
+
 **เพิ่มเมื่อ 2027-01-02 (211): ปุ่มแชร์ในหน้าต่างคลิปแนะนำบริการ** (ไม่มี SQL · `js/site-header.js` `training-room.html` `clip/*.html` `assets/video/share/*.jpg`)
 - ใต้คลิปมีปุ่ม Facebook LINE X WhatsApp คัดลอกลิงก์ และ "แอปอื่น…" (เครื่องที่รองรับ เช่น มือถือ ใช้ส่งไป Messenger TikTok Instagram) · แชร์เป็นลิงก์ `https://www.agrolinkthai.com/clip/<id>.html` มีชื่อและภาพตัวอย่างของคลิปนั้น คนกดแล้วคลิปเปิดทันที
 - **เพิ่มหรือแก้คลิปใน `js/site-header.js` แล้วให้รัน `node tools/clip-pages.js`** และวางภาพ `assets/video/share/<id>.jpg` ขนาด 1200x630 (ไม่มีใช้ภาพปกแทน) · ถ้ายังไม่รัน ปุ่มแชร์ใช้ลิงก์ห้องอบรมแทน แต่ไม่มีภาพของคลิป
