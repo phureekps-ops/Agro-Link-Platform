@@ -8,6 +8,9 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'buy-straw':['ซื้อฟาง','ซื้อฟางข้าว','ซื้อฟางอัดก้อน'],'sell-straw':['ขายฟางข้าว','ขายฟาง','ขายฟางอัดก้อน'],
+ 'buy-palm':['ซื้อทะลายปาล์มสด'],'sell-palm':['ขายทะลายปาล์มสด'],
+ 'buy-empty-palm':['ซื้อทะลายปาล์มเปล่า'],'sell-empty-palm':['ขายทะลายปาล์มเปล่า'],
  'pack-guide':['บรรจุภัณฑ์','packaging','วัสดุแพ็กสินค้า'],
  'call-drone':['โดรน','จองโดรน','เรียกโดรน','drone'],
  'call-harvester':['รถเกี่ยว','เรียกรถเกี่ยว','จองรถเกี่ยวข้าว','เกี่ยวข้าว'],
@@ -52,3 +55,8 @@ console.log(bookLessons.size,'lessons',Object.values(cases).flat().length,'queri
 assert.deepEqual(find('ขนส่ง').map(r=>r.id),find('Logistics').map(r=>r.id));
 assert(!find('ขายปลา').some(x=>x.title.includes('ปลายข้าว')));
 for(const [q,prefix] of [['ซื้อบรรจุภัณฑ์','buy-'],['ขายบรรจุภัณฑ์','sell-']])assert(find(q).length===2&&find(q).every(r=>r.id.startsWith(prefix)));
+
+for(const [q,prefix] of [['ซื้อทะลายปาล์ม','buy-'],['ขายทะลายปาล์ม','sell-']]){
+ const results=find(q).slice(0,2);
+ assert(results.some(r=>r.id===prefix+'palm')&&results.some(r=>r.id===prefix+'empty-palm'));
+}
