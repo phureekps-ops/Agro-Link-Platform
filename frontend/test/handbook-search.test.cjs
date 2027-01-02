@@ -20,7 +20,11 @@ const cases={
  'auction-shrimp':['ประมูลซื้อกุ้ง','เสนอราคาประมูลกุ้ง'],'auction-fertilizer':['ประมูลปุ๋ย','เปิดประมูลซื้อปุ๋ย'],
  'auction-supplier':['เสนอราคาประมูลปุ๋ย'],'flash-sell':['ประกาศขายด่วน','ประกาศขายกุ้งด่วน'],
  'flash-buy':['ประกาศซื้อด่วน','ประกาศรับซื้อด่วน'],
- 'sell-seafood':['ขายอาหารทะเล','อยากขายกุ้ง','ขายปลาหมึก'],
+ 'sell-seafood':['ขายอาหารทะเล'],
+ 'sell-shrimp':['ขายกุ้ง','อยากขายกุ้ง'],'sell-squid':['ขายหมึก','ขายปลาหมึก'],'sell-fish':['ขายปลา','ขายปลาแล่'],
+ 'buy-ice':['ซื้อน้ำแข็ง','ซื้อน้ำแข็งหลอด'],'sell-ice':['ขายน้ำแข็ง','ขายน้ำแข็งเกล็ด'],
+ 'buy-foam':['ซื้อลังโฟม','ซื้อกล่องโฟม'],'sell-foam':['ขายลังโฟม','ขายกล่องโฟม'],
+ 'buy-bags':['ซื้อถุง','ซื้อถุงพลาสติก'],'sell-bags':['ขายถุง','ขายถุงใส่อาหาร'],
  'sell-chicken':['ขายไก่','มีไก่สดอยากขาย'],
  'sell-pork':['ขายหมู','ขายเนื้อหมู','ขายหมูสามชั้น'],
  'sell-fruit':['ขายผลไม้','ขายทุเรียน','มีมะม่วงต้องการขาย'],
@@ -43,3 +47,4 @@ assert.equal(find('').length,bookLessons.size);
 for(const r of bookLessons.values())assert(find(r.title).some(x=>x.id===r.id),r.title);
 console.log(bookLessons.size,'lessons',Object.values(cases).flat().length,'queries passed');
 assert.deepEqual(find('ขนส่ง').map(r=>r.id),find('Logistics').map(r=>r.id));
+assert(!find('ขายปลา').some(x=>x.title.includes('ปลายข้าว')));

@@ -91,6 +91,18 @@
     if(/รวบรวมข้าว|จัดหาข้าวสาร|จัดซื้อข้าวสาร|รวมข้าวสาร|รับซื้อข้าวสาร/.test(q))boost('rice-sourcing',1100);
     if(/^(ระบบ|บริการ|งาน)?ขนส่ง(อัจฉริยะ)?$/.test(q))boost('transport-guide',1100);
     if(q==='สหกรณ์'||q==='พอร์ทัลสหกรณ์')boost('coop-guide',1100);
+    // Keep packaging orders distinct from items sold by the bag or packed in foam.
+    const material=/น้ำแข็ง|น้ําแข็ง/.test(q)?'ice':/(กล่อง|ลัง|กล่องลัง)โฟม|โฟมใส่/.test(q)?'foam':/^(?:สั่งซื้อ|สั่ง|ซื้อ|ขาย|หา|มี|ขอราคา)?ถุง(?!มือ|เท้า)/.test(q)?'bags':null;
+    if(material && !/ขายด่วน|ซื้อด่วน/.test(q)){
+      const ids=sell?['sell-']:buy?['buy-']:['buy-','sell-'];
+      ids.forEach(prefix=>boost(prefix+material,1150));
+    }
+    const fish=/ปลา(?!ยข้าว|ยทาง|ยเดือน|ยปี|ยแถว|หมึก|ป่น)/.test(q);
+    if(sell&&!/ประมูล|ด่วน|ไลฟ์|live/.test(q)){
+      if(q.includes('กุ้ง'))boost('sell-shrimp',970);
+      if(q.includes('หมึก'))boost('sell-squid',970);
+      if(fish)boost('sell-fish',970);
+    }
     if(/ขายท้ายตู้/.test(q))boost('seller-pp8lfu',920);
     if(/ขายผลผลิต/.test(q))boost('farmer-1olcedx',800);
     if(/^(ขาย|ขายของ|ขายสินค้า)$/.test(q))boost('seller-11haqvh',800);
@@ -101,6 +113,8 @@
     for(const r of all){
       const [title,tags,role,body]=index(r);
       let score=top.get(r.id)||0;
+      if(material&&!score&&!title.includes(q)&&!tags.includes(q)&&!body.includes(q))continue;
+      if(fish && !score && /ปลายข้าว/.test(title))continue;
       if(!score && title!==raw){
         if(sell && r.id.startsWith('buy-'))continue;
         if(sell && ['pork','chicken','seafood','fruit-tail','flash-buy','buyer-ld9qsg'].includes(r.id))continue;
