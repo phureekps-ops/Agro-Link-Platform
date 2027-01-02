@@ -7,12 +7,12 @@
 เลือกงานที่ต้องการทำ แล้วเปิดอ่านทีละขั้นตอน
 <p id="count"></p></section>
 <div class="bar"><input type="search" id="q" placeholder="ค้นหา เช่น ท้ายตู้ จองรถ ลงทะเบียน" aria-label="ค้นหาคู่มือ"><select id="role" aria-label="กลุ่มสมาชิก"><option value="">ทุกหมวด</option></select><button id="all">ล้างตัวกรอง</button></div>
-<div class="bar"><a href="#seafood">ซื้ออาหารทะเล</a><a href="#fruit-tail">ผลไม้ท้ายตู้</a><a href="#start-live">ดูไลฟ์สด</a><a href="#start-training">เข้าอบรม</a><a href="/training-room.html#clips">คลิปทั้งหมด</a></div>
+<div class="bar"><a href="#seafood">ซื้ออาหารทะเล</a><a href="#chicken">ซื้อไก่</a><a href="#pork">ซื้อหมู</a><a href="#fruit-tail">ผลไม้ท้ายตู้</a><a href="#start-live">ดูไลฟ์สด</a><a href="#start-training">เข้าอบรม</a><a href="/training-room.html#clips">คลิปทั้งหมด</a></div>
 <div id="message" role="status"></div>
 <div class="pages"><aside id="index"><b id="total" aria-live="polite"></b><nav id="list" aria-label="สารบัญ"></nav></aside>
 <article id="page" tabindex="-1"><p>กำลังเปิดคู่มือ…</p></article></div>
 </main>
-<script src="/js/agrolink-auth.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js?v=seafood1"></script>
+<script src="/js/agrolink-auth.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js?v=meat2"></script>
 <script>
 const $=id=>document.getElementById(id);
 const node=(tag,s)=>{const e=document.createElement(tag);e.textContent=s;return e};
@@ -51,7 +51,7 @@ function render(id,move=false){
   if(move){page.focus({preventScroll:true});page.scrollIntoView({block:'start'})}
 }
 function filter(id,move=false){
-  const normalize=s=>s.toLowerCase().replace(/[\s\u200b]+/g,'').replace(/สั่งซื้อ|สั่ง(?=อาหารทะเล|กุ้ง|ปลา|หมึก|ปู|หอย)/g,'ซื้อ');
+  const normalize=s=>s.toLowerCase().replace(/[\s\u200b]+/g,'').replace(/สั่งซื้อ|สั่ง(?=อาหารทะเล|กุ้ง|ปลา|หมึก|ปู|หอย|หมู|ไก่|เนื้อหมู|เนื้อไก่)/g,'ซื้อ');
   const term=normalize($('q').value);
   rows=[...bookLessons.values()].filter(r=>(!$('role').value||r.group===$('role').value)&&[r.title,r.group,r.body,r.keywords||''].some(s=>normalize(s).includes(term)));
   $('total').textContent='สารบัญ · '+rows.length+' หัวข้อ';
