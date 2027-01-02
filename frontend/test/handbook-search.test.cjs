@@ -8,6 +8,10 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'carbon-guide':['คาร์บอนเครดิต','คาร์บอน เครดิต','Carbon Credit','carboncredit','CARBON CREDITS','Carbon-Credit','เครดิตคาร์บอน'],
+ 'rice-awd':['นาเปียกสลับแห้ง','ทำนาเปียกสลับแห้ง','เปียกสลับแห้ง','AWD','ข้าวคาร์บอนต่ำ','บันทึกระดับน้ำในนา','Alternate Wetting and Drying'],
+ 'buyer-1qplmzo':['ซื้อ Carbon Credit','ซื้อคาร์บอนเครดิต'],
+ 'coop-zb22ly':['คาร์บอนเครดิตสหกรณ์'],
  'buy-straw':['ซื้อฟาง','ซื้อฟางข้าว','ซื้อฟางอัดก้อน'],'sell-straw':['ขายฟางข้าว','ขายฟาง','ขายฟางอัดก้อน'],
  'buy-palm':['ซื้อทะลายปาล์มสด'],'sell-palm':['ขายทะลายปาล์มสด'],
  'buy-empty-palm':['ซื้อทะลายปาล์มเปล่า'],'sell-empty-palm':['ขายทะลายปาล์มเปล่า'],
@@ -60,3 +64,5 @@ for(const [q,prefix] of [['ซื้อทะลายปาล์ม','buy-'],[
  const results=find(q).slice(0,2);
  assert(results.some(r=>r.id===prefix+'palm')&&results.some(r=>r.id===prefix+'empty-palm'));
 }
+
+assert.deepEqual(find('คาร์บอนเครดิต').map(x=>x.id),find('Carbon Credit').map(x=>x.id));

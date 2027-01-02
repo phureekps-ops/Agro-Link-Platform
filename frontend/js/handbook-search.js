@@ -45,7 +45,7 @@
     [/ประกันพืช|ประกันภัยเกษตร|ประกันข้าว/,'farmer-42fggz'],
     [/ประมูลปุ๋ย|รวมซื้อปุ๋ย/,'coop-b7a3mq'],
     [/ซื้อปุ๋ย|สั่งปุ๋ย|ซื้อยา|ซื้ออุปกรณ์/,'farmer-1rsp0ok'],
-    [/คาร์บอนเครดิต|เครดิตคาร์บอน/,'coop-zb22ly'],
+    [/นาเปียกสลับแห้ง|เปียกสลับแห้ง|ข้าวคาร์บอนต่ำ|บันทึกระดับน้ำ|ระดับน้ำในนา|awd|alternatewettinganddrying/,'rice-awd'],
     [/รายได้ceo|ส่วนแบ่งceo/,'agent-1wd7s9g']
   ];
   const segmenter=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter('th',{granularity:'word'}):null;
@@ -56,7 +56,7 @@
   }
   function search(items,query,group=''){
     const all=Array.from(items).filter(r=>!group||r.group===group);
-    const raw=compact(query.slice(0,256));
+    const raw=compact(query.slice(0,256)).replace(/carboncredits?|เครดิตคาร์บอน|คาบอนเครดิต|คาร์บอนเครดิด/g,'คาร์บอนเครดิต');
     const q=(clean(raw)||raw).replace(/logistics?|โลจิสติกส์|โลจิสติคส์|โลจิสติก|โลจิสติกซ์/g,'ขนส่ง').replace(/สหกรณ์การเกษตร|สหกรณ์เกษตร/g,'สหกรณ์');
     if(!raw)return all;
     const sell=/ขาย|ปล่อยของ|หาคนซื้อ|หาผู้ซื้อ|หาตลาด|หาที่รับซื้อ/.test(q)&&!/^รับซื้อ/.test(q);
@@ -64,6 +64,14 @@
     const top=new Map();
     const boost=(id,score)=>{if(id)top.set(id,Math.max(top.get(id)||0,score))};
     for(const [re,...ids] of tasks)if(re.test(q))ids.forEach((id,i)=>boost(id,700-i));
+    if(/คาร์บอน|carbon/.test(q)){
+      boost('carbon-guide',1100);
+      if(buy||q.includes('ตลาด'))boost('buyer-1qplmzo',1200);
+      if(q.includes('สหกรณ์'))boost('coop-zb22ly',1200);
+      if(q.includes('วิสาหกิจ'))boost('communityenterprise-zb22ly',1200);
+      if(q.includes('กองทุน'))boost('villagefund-zb22ly',1200);
+    }
+    if(top.has('rice-awd'))boost('rice-awd',1300);
     if(!top.size&&/จองรถ|เรียกรถ|หารถ|รถคอก|รถกระบะ|ส่งของ|ส่งพัสดุ|ขนของ|ส่งสินค้า|ขนส่งสินค้า/.test(q)){
       boost('call-freight',710);boost('consumer-f1j46k',560);boost('farmer-gy3bb0',540);
     }
