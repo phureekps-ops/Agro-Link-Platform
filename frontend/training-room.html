@@ -10,7 +10,7 @@
 <style>@media(max-width:520px){header nav{height:auto;min-height:64px;flex-wrap:wrap;padding-block:7px}header nav a{padding:4px}.hero h1{font-size:clamp(21px,6.3vw,30px)}}</style>
 <header><nav><a href="/" aria-label="หน้าหลัก AgroLink"><img src="/assets/agrolink-logo.png" alt="AgroLink"></a><a href="/">หน้าหลัก</a><a class="active" href="/training-room.html">ห้องอบรม/ไลฟ์สด</a><a class="push" href="/member.html#training">รอบของฉัน</a></nav></header>
 <main><section class="hero"><svg class="art" viewBox="0 0 450 180"><circle cx="330" cy="91" r="75" fill="#e8ed9f"/><path fill="#649967" d="M0 180Q90 73 204 109T450 61V180"/><path fill="#94bd70" d="M120 180Q300 58 450 115V180"/><path fill="#28785a" d="M0 134Q182 110 333 180H0M250 180Q360 102 450 130V180"/><g fill="none" stroke="#bfdd83" opacity=".65"><path d="M44 135Q155 137 270 180M44 135Q139 149 196 180M44 135L127 180M450 139Q363 143 299 180M450 147Q385 156 341 180M450 158L390 180"/></g><g transform="translate(146 29) rotate(-6 73 57)"><rect width="146" height="112" rx="13" fill="#fff"/><path d="M0 33V13Q0 0 13 0H133Q146 0 146 13V33" fill="#acd978"/><path stroke="#163f32" stroke-width="8" stroke-linecap="round" d="M30 -5V14M116 -5V14"/><path stroke="#d8e6dc" stroke-width="14" stroke-dasharray="16 12" d="M23 56H127M23 85H127"/><circle cx="116" cy="82" r="33" fill="#007451"/><path fill="white" d="M98 72h23v20H98zM124 78l10-6v20l-10-6"/></g></svg><div><div class="kicker">NEXTGEN THAILAND · PARTNER ACADEMY</div><h1>ห้องอบรม/ไลฟ์สด</h1><p>เรียนรู้การใช้ AgroLink กับทีมงาน ผ่านคลิปแนะนำและการอบรมออนไลน์</p></div></section>
-<div class="sub" role="navigation" aria-label="เมนูย่อยห้องอบรม/ไลฟ์สด"><a href="#clips">คลิปแนะนำบริการ</a><a href="#schedule">ตารางอบรมออนไลน์</a><a href="#live">AgroLink Live</a></div>
+<div class="sub" role="navigation" aria-label="เมนูย่อยห้องอบรม/ไลฟ์สด"><a href="#clips">คลิปแนะนำบริการ</a><a href="#schedule">ตารางอบรมออนไลน์</a><a href="#live">AgroLink ไลฟ์สด</a></div>
 <style>
 #liveView{background:white;border:1px solid #d8e6dc;border-radius:18px;padding:clamp(16px,4vw,32px)}
 #liveView h2{margin:8px 0;font-size:26px}#liveView h3{margin:24px 0 8px}
@@ -24,7 +24,7 @@
 </style>
 <section id="liveView" hidden aria-labelledby="liveHeading">
 <span class="notice" data-soon>เตรียมเปิดบริการ</span>
-<h2 id="liveHeading">AgroLink Live</h2>
+<h2 id="liveHeading">AgroLink ไลฟ์สด</h2>
 <p data-soon>ชมสินค้าจริงและถามผู้ขายผ่าน Facebook Live หรือ YouTube Live เมื่อเปิดบริการแล้ว คุณจะเลือกสินค้าจากรายการและยืนยันคำสั่งซื้อผ่านหน้าร้าน AgroLink ได้</p>
 <p class="muted" data-soon>ยังไม่มีรอบถ่ายทอดสดที่เปิดรับคำสั่งซื้อ</p>
 <div id="liveNow" aria-live="polite"></div>
@@ -95,7 +95,7 @@ function tab(){
  const live=location.hash==='#live',current=live?'#live':on?'#clips':'#schedule';
  $("liveView").hidden=!live;$("clipsView").hidden=!on;$("scheduleView").hidden=!!on||live;
  document.querySelectorAll('.sub a').forEach(a=>{if(a.hash===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- document.title=(live?'AgroLink Live':on?'คลิปแนะนำบริการ':'ตารางอบรมออนไลน์')+' | ห้องอบรม/ไลฟ์สด AgroLink';
+ document.title=(live?'AgroLink ไลฟ์สด':on?'คลิปแนะนำบริการ':'ตารางอบรมออนไลน์')+' | ห้องอบรม/ไลฟ์สด AgroLink';
  if(clip&&!document.querySelector('dialog[open]'))watch(clip[1],document.querySelector('[data-clip="'+clip[1]+'"]'));
 }
 // AgroLink Live: แผงที่กำลัง Live และรอบถัดไป (backend GET /stall-live · lib/stallLive.js) · ยังไม่เปิดระบบ = แสดงข้อความเตรียมเปิดเหมือนเดิม

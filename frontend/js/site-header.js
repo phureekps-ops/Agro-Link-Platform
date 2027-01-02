@@ -233,7 +233,7 @@
       var top = document.createElement('div');
       top.className = 'pv-top';
       [sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule'),
-       sub('/training-room.html#live','tr_menu_live','AgroLink Live','AgroLink Live')].forEach(function (a) { a.classList.add('pv-sub'); top.appendChild(a); });
+       sub('/training-room.html#live','tr_menu_live','AgroLink ไลฟ์สด','AgroLink Live')].forEach(function (a) { a.classList.add('pv-sub'); top.appendChild(a); });
       training.box.appendChild(top);
       // ถัดลงมา: คลิปแนะนำบริการ (จอใหญ่กางไว้ มือถือกดเปิด)
       var clips = document.createElement('details');
