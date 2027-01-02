@@ -122,6 +122,28 @@
 
 body.sh-nav-open { overflow: hidden; }
 
+/* เมนูหลักมี 9 รายการ แถวเดียวกับโลโก้ไม่พอในจอ 1180–1599 px → แยกเป็นสองแถว: บน = โลโก้และปุ่ม · ล่าง = เมนู
+   เลื่อนหน้าลงแล้วแถวบนเลื่อนพ้นจอ เหลือแถวเมนูติดด้านบน · จอ 1600 px ขึ้นไปใช้แถวเดียวที่กว้างขึ้น
+   เพิ่มเมนูหลักอีก ให้ตรวจที่ 1180 และ 1600 px ทั้งไทยและอังกฤษ */
+@media (min-width: 1180px) {
+  .sh-list > .pv-split:hover, .sh-list > .pv-split.sh-open { background: var(--sh-leaf-soft); border-radius: 10px; }
+}
+@media (min-width: 1180px) and (max-width: 1599px) {
+  #shHeader { --sh-top: 62px; top: calc(-1 * var(--sh-top)); }
+  #shHeader .sh-row { flex-wrap: wrap; gap: 0; height: auto; }
+  #shHeader .sh-brand, #shHeader .sh-actions { height: var(--sh-top); }
+  #shHeader .sh-brand img { height: 50px; }
+  #shHeader .sh-actions { margin-left: auto; gap: 10px; }
+  #shHeader .sh-nav { order: 3; flex: 0 0 100%; border-top: 1px solid var(--sh-border); padding: 2px 0; }
+  #shHeader .sh-list { flex: none; width: calc(100% + 20px); margin: 0 -10px; gap: 0; justify-content: space-between; }
+  #shHeader .sh-list .sh-link { font-size: 15px; padding-inline: 10px; }
+  #shHeader .sh-list > .pv-split > .pv-title { padding-right: 2px; }
+  #shHeader .sh-list > .pv-split > .sh-trigger { padding: 0; }
+  #shHeader .pv-panel { max-height: calc(100vh - 118px); }
+}
+@media (min-width: 1180px) and (max-width: 1279px) { #shHeader .sh-list .sh-link { font-size: 14px; } }
+@media (min-width: 1600px) { .sh-container.sh-row { max-width: 1640px; } }
+
 /* ปุ่มเข้าสู่ระบบแสดงถาวรทุกขนาดจอ (ขวาบน) — จอแคบลงใช้ขนาดกะทัดรัดแทนการซ่อน */
 .sh-actions .sh-btn-ghost { flex: none; }
 @media (max-width: 1365px) {
@@ -130,10 +152,6 @@ body.sh-nav-open { overflow: hidden; }
   .sh-actions .sh-btn-green { padding: 8px 14px; }
 }
 @media (max-width: 1179px) { .sh-search { position: fixed; top: var(--sh-h); bottom: auto; } }
-@media (max-width: 1279px) {
-  .sh-link { padding: 0 9px; font-size: 14px; }
-  html[lang="en"] .sh-link { padding: 0 7px; }
-}
 @media (max-width: 1179px) {
   .sh-actions { margin-left: auto; }
   .sh-toggle { display: grid; place-items: center; }
