@@ -40,6 +40,7 @@ window.AgroLinkMarketStore = function marketStore(x) {
   function draw() {
     if (!d.ready || !d.open) { main.innerHTML = '<div class="empty-state">ยังไม่เปิดใช้ร้านสมาชิก</div>'; return; } const s = d.store; const tabs = s && ["open", "blocked"].includes(s.status); if (!tabs) sub = "home";
     main.innerHTML = `${css}${tabs ? `<div class="mk-tabs" style="margin-bottom:12px;">${[["home", "ร้านและลิงก์"], ["who", `ลูกค้า${d.counts.pending ? ` รออนุมัติ ${num(d.counts.pending)}` : ` ${num(d.counts.approved)}`}`], ["what", "สินค้าที่เห็น"]].map(([k, t]) => `<button type="button" class="mk-tab${sub === k ? " on" : ""}" data-srtab="${k}">${t}</button>`).join("")}</div>` : ""}${sub === "who" ? who() : sub === "what" ? what() : home()}`;
+    if(sub==="home" && s && s.status==="open" && s.mode!=="private" && window.liveSeller) window.liveSeller(main,api);
   }
   const load = async () => { const mine = sub; if (mine === "who") { people = (await api("GET", `/store/members?${new URLSearchParams(F)}`)).members; } if (mine === "what") goods = (await api("GET", "/store/products")).products; if (x.active("store") && sub === mine) draw(); };
   async function page() { d = await api("GET", "/store"); if (!x.active("store")) return; window.history.replaceState(null, "", "#store"); if (sub === "home" && d.counts && d.counts.pending) sub = "who"; act = null; draw(); await load(); }

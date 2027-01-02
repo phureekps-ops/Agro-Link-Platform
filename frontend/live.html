@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>ตลาดไลฟ์ | AgroLink</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6ef;
+      color: #123e32;
+      font:
+        17px/1.65 system-ui,
+        sans-serif;
+    }
+    main,
+    nav {
+      width: min(1060px, 92%);
+      margin: auto;
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      padding: 20px 0;
+    }
+    a {
+      color: #126544;
+      font-weight: 700;
+    }
+    header {
+      background: #103d31;
+      color: white;
+      padding: 32px;
+      border-radius: 20px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 6px 0;
+    }
+    small {
+      color: #beed95;
+      letter-spacing: 2px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(295px, 100%), 1fr));
+      gap: 15px;
+      padding-bottom: 22px;
+    }
+    article {
+      background: white;
+      border: 1px solid #dbe4da;
+      border-radius: 16px;
+      padding: 20px;
+      overflow-wrap: anywhere;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    .go {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 10px;
+      background: #b9ee89;
+      color: #0d3829;
+      text-decoration: none;
+      margin-top: 14px;
+    }
+    strong {
+      color: #9c491f;
+    }
+    button {
+      font: inherit;
+      border: 1px solid #aec4b4;
+      background: white;
+      border-radius: 10px;
+      padding: 8px 16px;
+      margin: 14px 0;
+      cursor: pointer;
+    }
+    #msg {
+      margin: 14px 0;
+    }
+  </style>
+  <nav><a href="/">AgroLink</a><a href="/live.html">ตารางไลฟ์ทั้งหมด</a></nav>
+  <main>
+    <header id="hero">
+      <small>AGROLINK LIVE COMMERCE</small>
+      <h1>ตลาดไลฟ์</h1>
+    </header>
+    <p id="msg" role="status">กำลังโหลด…</p>
+    <section id="cards"></section>
+    <button id="reload">อัปเดตข้อมูล</button>
+  </main>
+  <script src="/js/live.js"></script>
+</html>

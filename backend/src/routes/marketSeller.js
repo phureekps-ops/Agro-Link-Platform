@@ -455,6 +455,7 @@ for (const act of ['hold', 'release']) router.post(`/lots/:id/${act}`, write(asy
   await M.move(c, l.lot_id, { kind: act, reason, actor: x.actor }); return lotNow(c, l.lot_id);
 }));
 // ------------------------------------------------------------------ ร้านสมาชิกและห้องเย็น (lib/store.js) · เฉพาะเจ้าของร้าน
+require('./liveShow').seller(router);
 const STORE = require('../lib/store'); // eslint-disable-line global-require
 const own = (fn) => write(async (c, me, x, req, b) => { needOwner(req); const extra = await fn(c, me, req, b, x.actor); return { ...(await STORE.forSeller(c, me)), ...(extra || {}) }; });
 router.get('/store', read(async (c, me, x, req) => { needOwner(req); return STORE.forSeller(c, me); }));

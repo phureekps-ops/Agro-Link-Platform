@@ -77,6 +77,14 @@
     var header = document.getElementById("shHeader");
     if (!header) return;
     var platform = header.querySelector('#sh-mega-platform');
+    if (platform && !platform.querySelector('a[href="/live.html"]')) {
+      var liveList = platform.querySelector('ul');
+      if (liveList) {
+        var liveItem = document.createElement('li');
+        liveItem.innerHTML = '<a href="/live.html"><span class="sh-mi"><i class="fa-solid fa-video" aria-hidden="true"></i></span><span><b>Live Commerce</b></span></a>';
+        liveList.appendChild(liveItem);
+      }
+    }
     var portalTitle = platform && platform.querySelector('[data-i18n="sh_mh_portal"]');
     var portals = portalTitle && portalTitle.parentElement.querySelector('ul');
     if (portals && !platform.querySelector('a[href="logistics-portal.html"]')) {
