@@ -114,6 +114,15 @@
       boost(machine,1080);boost('farmer-1p4ooev',690);boost('coop-dw93to',580);
       if(/รับงาน|ลงทะเบียน|ให้บริการ/.test(q))boost('machinery-1nqo5ab',1150);
     }
+    const palm=/ทะลายปาล์ม|ทลายปาล์ม|ปาล์มสด|ผลปาล์ม|ปาล์มเปล่า|ปาล์มทะลาย/.test(q);
+    const straw=/ฟาง(?!เห็ด)/.test(q)&&!q.includes('เห็ดฟาง');
+    if((straw||palm)&&!/จอง|เรียก|เครื่อง|รถอัด/.test(q)){
+      const types=straw?['straw']:/เปล่า|เก่า|ชีวมวล|หลังสกัด/.test(q)?['empty-palm']:/สด|ผลปาล์ม/.test(q)?['palm']:['palm','empty-palm'];
+      for(const name of types){
+        if(!sell)boost('buy-'+name,1200);
+        if(!buy)boost('sell-'+name,1200);
+      }
+    }
     if(/ขายท้ายตู้/.test(q))boost('seller-pp8lfu',920);
     if(/ขายผลผลิต/.test(q))boost('farmer-1olcedx',800);
     if(/^(ขาย|ขายของ|ขายสินค้า)$/.test(q))boost('seller-11haqvh',800);
@@ -124,6 +133,7 @@
     for(const r of all){
       const [title,tags,role,body]=index(r);
       let score=top.get(r.id)||0;
+      if((straw||palm)&&!score&&/^(sell|buy)-(straw|palm|empty-palm)$/.test(r.id))continue;
       if(packaging&&!material&&(buy||sell)&&!score&&!title.includes(q))continue;
       if(machine&&!score&&!title.includes(q)&&!body.includes(q))continue;
       if(material&&!score&&!title.includes(q)&&!tags.includes(q)&&!body.includes(q))continue;
