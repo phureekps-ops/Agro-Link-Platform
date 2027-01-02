@@ -199,6 +199,26 @@
       overview.appendChild(sub(province.getAttribute('href').split('#')[0],'pv_overview','เข้าพอร์ทัล CEO จังหวัด →','Open Provincial CEO portal →'));
       overview.appendChild(sub('/nextgen77/','pv_nextgen_menu','AgroLink NextGen Thailand →','AgroLink NextGen Thailand →'));
       ceo.box.appendChild(overview);
+      // คลิปในเมนู CEO จังหวัด (ชุดเดียวกับรายการ CLIPS ด้านบน)
+      var ceoClip = CLIPS.filter(function (c) { return c.id === 'ceoProvince'; })[0];
+      if (ceoClip) {
+        var film = document.createElement('a');
+        film.className = 'pv-clip';
+        film.href = '/training-room.html#clip-' + ceoClip.id;
+        film.innerHTML = '<span aria-hidden="true"><img alt="" loading="lazy" width="480" height="270" src="/assets/video/posters/' + ceoClip.id + '.webp"><svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="25" fill="#0b6b49e6" stroke="white" stroke-width="2"/><path d="M22 17l17 10-17 10z" fill="white"/></svg></span><span><b></b><small></small></span>';
+        caption(film.querySelector('b'),'pv_menu_'+ceoClip.id,ceoClip.th,ceoClip.en);
+        caption(film.querySelector('small'),'pv_ceo_clip','ชมคลิป '+Math.floor(ceoClip.sec/60)+':'+String(ceoClip.sec%60).padStart(2,'0')+' นาที','Watch the '+Math.floor(ceoClip.sec/60)+':'+String(ceoClip.sec%60).padStart(2,'0')+' video');
+        if (canPlay) {
+          film.setAttribute('aria-haspopup','dialog');
+          film.addEventListener('click',function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            closeAll();
+            playClip(ceoClip.id, mobileMq.matches && toggle ? toggle : ceo.trigger);
+          });
+        }
+        ceo.box.appendChild(film);
+      }
     }
     if (menu && !menu.querySelector('a[href="/training-room.html"]')) {
       var room = document.createElement('li');
@@ -264,6 +284,11 @@
         .pv-panel ol span{flex:none;text-align:center;width:24px;line-height:22px;border-radius:6px;background:#e7f4ea;color:#196243;font-size:11px;font-weight:700}
         .pv-panel .pv-overview{display:flex;flex-wrap:wrap;gap:4px 20px}
         .pv-panel .pv-all{width:fit-content;color:var(--sh-green);font-weight:600}
+        .pv-panel .pv-clip{width:fit-content;max-width:100%;margin:8px 12px 6px;padding:8px 18px 8px 8px;gap:14px;border:1px solid #b9d8c4;border-radius:14px}
+        .pv-panel .pv-clip>span:first-child{position:relative;flex:none;width:150px;border-radius:9px;overflow:hidden;background:#0e493b}
+        .pv-panel .pv-clip img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+        .pv-panel .pv-clip svg{position:absolute;inset:0;margin:auto;width:36px;height:36px}
+        .pv-panel .pv-clip b,.pv-panel .pv-clip small{display:block}.pv-panel .pv-clip b{font-size:16px}.pv-panel .pv-clip small{font-size:14px;color:#4c6358}
         .pv-panel summary,.pv-panel .pv-sub{display:flex;align-items:center;gap:10px;width:auto;min-height:42px;padding:4px 12px;border-radius:10px;color:var(--sh-green);font-size:16px;font-weight:700;cursor:pointer;list-style:none}
         .pv-panel summary b{font-weight:700}
         .pv-panel summary::-webkit-details-marker{display:none}
@@ -273,7 +298,7 @@
         .pv-panel .pv-top{display:flex;flex-wrap:wrap;gap:10px;padding:4px 12px 10px}
         .pv-panel .pv-top .pv-sub{justify-content:center;min-height:44px;padding:6px 20px;border:1px solid #b9d8c4;background:var(--sh-leaf-soft);text-align:center}
         .pv-panel .pv-top .pv-sub:hover,.pv-panel .pv-top .pv-sub:focus-visible{background:var(--sh-green);border-color:var(--sh-green);color:#fff}
-        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel ol a{min-height:44px;padding:3px 4px;gap:6px;font-size:13px}.pv-panel summary,.pv-panel .pv-sub{min-height:48px;padding:8px 4px;font-size:16px}.pv-panel .pv-top{gap:8px;padding:8px 4px}.pv-panel .pv-top .pv-sub{flex:1 1 130px;padding:6px 10px;font-size:15px}}
+        @media(max-width:1179px){.pv-panel{max-height:none;overflow:visible}.pv-panel .pv-menu{padding:0 0 12px}.pv-panel .pv-overview{flex-direction:column}.pv-panel ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.pv-panel a{padding:7px 4px;gap:9px;font-size:14px}.pv-panel ol a{min-height:44px;padding:3px 4px;gap:6px;font-size:13px}.pv-panel summary,.pv-panel .pv-sub{min-height:48px;padding:8px 4px;font-size:16px}.pv-panel .pv-clip{width:auto;padding:8px;margin:8px 4px}.pv-panel .pv-clip>span:first-child{width:112px}.pv-panel .pv-clip b{font-size:15px}.pv-panel .pv-top{gap:8px;padding:8px 4px}.pv-panel .pv-top .pv-sub{flex:1 1 130px;padding:6px 10px;font-size:15px}}
       `;
       header.appendChild(pvStyle);
     }

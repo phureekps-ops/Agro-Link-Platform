@@ -267,6 +267,8 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2027-01-02 (216): คลิป "จะเป็น CEO จังหวัดได้อย่างไร?" ในเมนูย่อย CEO จังหวัด** (ไม่มี SQL · `js/site-header.js`) ใช้ไฟล์เดียวกับรายการคลิปในห้องอบรม
+
 **เพิ่มเมื่อ 2027-01-02 (215): AgroLink Live ของแผงค้า** (SQL: `grant_market_stall_live_sl1.sql` รันหลัง ss5 · รันก่อน push · รันซ้ำได้)
 - แผงที่เปิดหน้าร้าน QR แล้วตั้งรอบหรือเริ่ม Live ที่เมนู **Live ขายของ** (`inputsupplier/js/market-live.js`) วางลิงก์ Facebook YouTube หรือ TikTok แตะสินค้าที่กำลังขายให้ลูกค้าเห็นบนสุด และดูออเดอร์ตั้งแต่เริ่ม · AgroLink เก็บเฉพาะลิงก์ ไม่ถ่ายทอดเอง
 - ลูกค้าดูและใส่ตะกร้าได้ในหน้าร้านเดียวกัน (`stall.html`) · TikTok และลิงก์แชร์ของ Facebook เปิดในแอปแทน · หน้า `training-room.html#live` แสดงแผงที่กำลัง Live และรอบถัดไป
