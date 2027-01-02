@@ -52,7 +52,8 @@
   }
   function search(items,query,group=''){
     const all=Array.from(items).filter(r=>!group||r.group===group);
-    const raw=compact(query.slice(0,256)), q=clean(raw)||raw;
+    const raw=compact(query.slice(0,256));
+    const q=(clean(raw)||raw).replace(/logistics?|โลจิสติกส์|โลจิสติคส์|โลจิสติก|โลจิสติกซ์/g,'ขนส่ง').replace(/สหกรณ์การเกษตร|สหกรณ์เกษตร/g,'สหกรณ์');
     if(!raw)return all;
     const sell=/ขาย|ปล่อยของ|หาคนซื้อ|หาผู้ซื้อ|หาตลาด|หาที่รับซื้อ/.test(q)&&!/^รับซื้อ/.test(q);
     const buy=!sell&&/ซื้อ|^สั่ง|หาซื้อ/.test(q);
@@ -81,6 +82,9 @@
     }
     if(/ขาย.*ด่วน|นาทีทอง|ระบายของ/.test(q))boost('flash-sell',960);
     if(/(?:รับ)?ซื้อ.*ด่วน|ด่วน.*รับซื้อ/.test(q))boost('flash-buy',1050);
+    if(/รวบรวมข้าว|จัดหาข้าวสาร|จัดซื้อข้าวสาร|รวมข้าวสาร|รับซื้อข้าวสาร/.test(q))boost('rice-sourcing',1100);
+    if(/^(ระบบ|บริการ|งาน)?ขนส่ง(อัจฉริยะ)?$/.test(q))boost('transport-guide',1100);
+    if(q==='สหกรณ์'||q==='พอร์ทัลสหกรณ์')boost('coop-guide',1100);
     if(/ขายท้ายตู้/.test(q))boost('seller-pp8lfu',920);
     if(/ขายผลผลิต/.test(q))boost('farmer-1olcedx',800);
     if(/^(ขาย|ขายของ|ขายสินค้า)$/.test(q))boost('seller-11haqvh',800);
