@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const {runInNewContext}=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const ctx={window:{AgroLinkHowTo:{},location:{pathname:'/handbook.html'}},document:{readyState:'loading',addEventListener(){}}};
+for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/handbook-search'])
+  runInNewContext(fs.readFileSync(path.join(__dirname,'../'+name+'.js'),'utf8'),ctx);
+const {bookLessons,searchHandbook}=ctx.window;
+const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
+const cases={
+ 'auction-guide':['ประมูล','เปิดประมูล'],'auction-pond':['ประมูลกุ้ง','เปิดประมูลกุ้ง'],
+ 'auction-shrimp':['ประมูลซื้อกุ้ง','เสนอราคาประมูลกุ้ง'],'auction-fertilizer':['ประมูลปุ๋ย','เปิดประมูลซื้อปุ๋ย'],
+ 'auction-supplier':['เสนอราคาประมูลปุ๋ย'],'flash-sell':['ประกาศขายด่วน','ประกาศขายกุ้งด่วน'],
+ 'flash-buy':['ประกาศซื้อด่วน','ประกาศรับซื้อด่วน'],
+ 'sell-seafood':['ขายอาหารทะเล','อยากขายกุ้ง','ขายปลาหมึก'],
+ 'sell-chicken':['ขายไก่','มีไก่สดอยากขาย'],
+ 'sell-pork':['ขายหมู','ขายเนื้อหมู','ขายหมูสามชั้น'],
+ 'sell-fruit':['ขายผลไม้','ขายทุเรียน','มีมะม่วงต้องการขาย'],
+ 'sell-vegetables':['ขายผัก','มีผักต้องการขาย','ขายคะน้า'],
+ 'sell-paddy':['ขายข้าวเปลือก','อยากขายข้าว','ขายข้าวหอมมะลิ','มีข้าวอยากขาย'],
+ 'call-tractor':['เรียกรถไถ','จองรถไถ','ต้องการรถไถนา','เรียก รถ ไถ'],
+ 'call-motorbike':['เรียกมอร์เตอร์ไซค์','เรียกมอเตอร์ไซค์','เรียกมอไซค์','เรียกรถมอเตอร์ไซค์ส่งของ','เรียกวินมอไซค์'],
+ 'call-freight':['เรียกรถขนของ','จองรถ','เรียกรถขนส่งสินค้า'],
+ 'start-account':['สมัครสมาชิก','อยากสมัครสมาชิกทำยังไงครับ','เข้าสู่ระบบ'],
+ 'start-training':['เข้าอบรม','ลงทะเบียนอบรม'],
+ 'seller-wt3rxj':['เปิดร้าน','อยากเปิดแผง'],
+ 'farmer-81dv2m':['อยากกู้เงิน'],'farmer-1p4ooev':['เรียกโดรน'],
+ chicken:['ซื้อไก่','ซื้อ ไก่'],pork:['ซื้อหมู','สั่งซื้อหมู'],seafood:['ซื้ออาหารทะเล','ซื้อกุ้ง'],
+ 'fruit-tail':['ซื้อผลไม้ท้ายตู้'],'mill-1cf7a1r':['ซื้อข้าวเปลือก'],'mill-12bf9sj':['ขายข้าวสาร']
+};
+for(const [key,queries] of Object.entries(cases))for(const q of queries)assert.equal(find(q)[0]?.id,key,q);
+assert.equal(find('ขายหมู','เกษตรกร').length,0);
+assert.equal(find('zzzzzzz').length,0);
+assert.equal(find('').length,bookLessons.size);
+for(const r of bookLessons.values())assert(find(r.title).some(x=>x.id===r.id),r.title);
+console.log(bookLessons.size,'lessons',Object.values(cases).flat().length,'queries passed');

@@ -6,13 +6,17 @@
 <section class="cover"><small>AGROLINK　 /　 E-BOOK</small><h1>คู่มือสมาชิก</h1>
 เลือกงานที่ต้องการทำ แล้วเปิดอ่านทีละขั้นตอน
 <p id="count"></p></section>
-<div class="bar"><input type="search" id="q" placeholder="ค้นหา เช่น ท้ายตู้ จองรถ ลงทะเบียน" aria-label="ค้นหาคู่มือ"><select id="role" aria-label="กลุ่มสมาชิก"><option value="">ทุกหมวด</option></select><button id="all">ล้างตัวกรอง</button></div>
+<div class="bar"><input type="search" id="q" placeholder="อยากทำอะไร เช่น ขายผัก เรียกรถไถ" aria-label="ค้นหาคู่มือ"><select id="role" aria-label="กลุ่มสมาชิก"><option value="">ทุกหมวด</option></select><button id="all">ล้างตัวกรอง</button></div>
 <div class="bar"><a href="#seafood">ซื้ออาหารทะเล</a><a href="#chicken">ซื้อไก่</a><a href="#pork">ซื้อหมู</a><a href="#fruit-tail">ผลไม้ท้ายตู้</a><a href="#start-live">ดูไลฟ์สด</a><a href="#start-training">เข้าอบรม</a><a href="/training-room.html#clips">คลิปทั้งหมด</a></div>
+<details><summary style="cursor:pointer">เลือกงานขาย เรียกรถ ประมูล หรือประกาศด่วน</summary>
+<div class="bar"><a href="#sell-seafood">ขายอาหารทะเล</a><a href="#sell-chicken">ขายไก่</a><a href="#sell-pork">ขายหมู</a><a href="#sell-fruit">ขายผลไม้</a><a href="#sell-vegetables">ขายผัก</a><a href="#sell-paddy">ขายข้าวเปลือก</a></div>
+<div class="bar"><a href="#call-tractor">เรียกรถไถ</a><a href="#call-motorbike">เรียกมอเตอร์ไซค์</a><a href="#call-freight">เรียกรถขนของ</a></div>
+<div class="bar"><a href="#auction-guide">ประมูล</a><a href="#auction-fertilizer">ประมูลปุ๋ย</a><a href="#auction-pond">ประมูลกุ้ง · เจ้าของบ่อ</a><a href="#auction-shrimp">ประมูลกุ้ง · ผู้ซื้อ</a><a href="#flash-sell">ประกาศขายด่วน</a><a href="#flash-buy">ประกาศซื้อด่วน</a></div></details>
 <div id="message" role="status"></div>
 <div class="pages"><aside id="index"><b id="total" aria-live="polite"></b><nav id="list" aria-label="สารบัญ"></nav></aside>
 <article id="page" tabindex="-1"><p>กำลังเปิดคู่มือ…</p></article></div>
 </main>
-<script src="/js/agrolink-auth.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js?v=meat2"></script>
+<script src="/js/agrolink-auth.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js?v=tasks3"></script><script src="/js/handbook-search.js?v=1"></script>
 <script>
 const $=id=>document.getElementById(id);
 const node=(tag,s)=>{const e=document.createElement(tag);e.textContent=s;return e};
@@ -26,7 +30,16 @@ function render(id,move=false){
     if(a.hash==='#'+selected){a.setAttribute('aria-current','page');$('list').scrollTop=a.offsetTop-60}
     else a.removeAttribute('aria-current');
   }
-  if(!r){page.append(node('h2','ไม่พบหัวข้อที่ตรงกัน'),node('p','ลองคำสั้น ๆ หรือกดล้างตัวกรองเพื่อดูทุกหมวด'));return}
+  if(!r){
+    page.append(node('h2','ไม่พบหัวข้อที่ตรงกัน'));
+    const other=$('role').value&&window.searchHandbook(bookLessons.values(),$('q').value).length;
+    if(other){
+      const btn=node('button','ค้นทุกหมวด · '+other+' หัวข้อ');
+      btn.onclick=()=>{$('role').value='';filter(null,true)};
+      page.append(btn);
+    }else page.append(node('p','ลองพิมพ์สิ่งที่อยากทำ เช่น ขายข้าวเปลือก จองรถไถ หรือ สมัครสมาชิก'),link('แจ้งหัวข้อที่ต้องการเพิ่มเติม','#start-help'));
+    return;
+  }
   page.append(node('small',r.group+'　/　'+(i+1)+' จาก '+rows.length),node('h2',r.title));
   if(r.date)page.append(node('small','ปรับปรุง '+new Date(r.date).toLocaleDateString('th-TH',{dateStyle:'long',timeZone:'Asia/Bangkok'})));
   const ol=node('ol','');
@@ -51,9 +64,7 @@ function render(id,move=false){
   if(move){page.focus({preventScroll:true});page.scrollIntoView({block:'start'})}
 }
 function filter(id,move=false){
-  const normalize=s=>s.toLowerCase().replace(/[\s\u200b]+/g,'').replace(/สั่งซื้อ|สั่ง(?=อาหารทะเล|กุ้ง|ปลา|หมึก|ปู|หอย|หมู|ไก่|เนื้อหมู|เนื้อไก่)/g,'ซื้อ');
-  const term=normalize($('q').value);
-  rows=[...bookLessons.values()].filter(r=>(!$('role').value||r.group===$('role').value)&&[r.title,r.group,r.body,r.keywords||''].some(s=>normalize(s).includes(term)));
+  rows=window.searchHandbook(bookLessons.values(),$('q').value,$('role').value);
   $('total').textContent='สารบัญ · '+rows.length+' หัวข้อ';
   $('list').replaceChildren(...rows.map(r=>{const a=link(r.title,'#'+r.id);a.prepend(node('small',r.group));return a}));
   render(rows.some(r=>r.id===id)?id:rows[0]?.id,move);
@@ -79,3 +90,4 @@ AgroLinkAuth.api('GET','/membership/handbook').then(data=>{
  if(data.length){init();if(idFromHash()&&bookLessons.has(idFromHash()))jump()}
 }).catch(()=>{$('message').textContent='กำลังแสดงคู่มือจากพอร์ทัล โหลดฉบับแก้ไขล่าสุดไม่ได้ กรุณารีเฟรชเพื่อลองใหม่'});
 </script></html>
+
