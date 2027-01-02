@@ -27,6 +27,7 @@ const FI = require('../lib/foodInfo');
 const AR = require('../lib/marketArrival');
 const SH = require('../lib/marketShow');
 const SS = require('../lib/smartStall');
+const LV = require('../lib/stallLive');
 const SP2 = require('../lib/stallSpeech');
 const LR = require('../lib/listReader');
 const objectStorage = require('../lib/storage');
@@ -44,6 +45,7 @@ const { needOwner, db, read, write, branchOf } = require('../lib/marketSession')
  *   GET  /arrivals?branch_id= · POST /arrivals { branch_id, origin?, request_id, lines: [{ product_id, qty, unit_price?, expires_on?, lot_no? }] }  ประกาศของเข้าหลายชนิดในครั้งเดียว (lib/marketArrival.js)
  *   POST /arrivals/draft { branch_id, text } ร่างจากคำพูดหรือข้อความ ไม่บันทึก (lib/stallSpeech.js) · /arrivals/listen { content_type, file_base64, consent } → ข้อความ (lib/listReader.js)
  *   GET  /stall · POST /stall/:branch/ask ส่งตรวจ · PUT /stall/:branch { visible }   หน้าร้านจาก QR (lib/smartStall.js)
+ *   GET|POST /live { branch_id, title, url, starts_at } · POST /live/:id/:act (start | end | cancel | edit | pin)   รอบ Live ของแผง เจ้าของหรือผู้จัดการ (lib/stallLive.js)
  *   GET  /today                           แผงวันนี้ของร้านอาหารสด (lib/stallToday.js)
  *   GET  /prices/pending · POST /prices/:id/approve|reject|cancel · POST /price-check
  *   GET  /import/template.xlsx · POST /import { category_code, file_base64, dry_run } · GET /log · GET /buyers?q=
@@ -208,7 +210,7 @@ router.get('/me', read(async (c, me, x, req) => {
     ...(await c.query(`SELECT (SELECT count(*)::int FROM ${S.LIST_FROM} WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND ${S.TODO.seller}) AS orders_todo, EXISTS (SELECT 1 FROM market.sale s WHERE s.seller_org_id = $1) AS has_orders, EXISTS (SELECT 1 FROM market.seller_account a WHERE a.org_id = $1) AS has_account,
        (SELECT count(*)::int FROM market.plan p WHERE p.seller_org_id = $1 AND p.status = 'asked' AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))) AS plans_todo, (SELECT count(*)::int FROM market.tank_claim k JOIN market.tank_account a USING (account_id) WHERE a.org_id = $1 AND k.status = 'open' AND k.side = 'buyer' AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM market.tank_event e JOIN market.sale z USING (sale_id) WHERE e.account_id = a.account_id AND z.branch_id = ANY($2::uuid[])))) AS tanks_todo`, [me, x.branches])).rows[0],
     services_todo: (await c.query(`SELECT (SELECT count(*)::int FROM market.claim k JOIN market.sale s USING (sale_id) WHERE s.seller_org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND (k.status IN ('open', 'review') OR (k.status = 'approved' AND k.remedy IN ('shop', 'replace')))) + (SELECT count(*)::int FROM market.job j JOIN market.sale s USING (sale_id) WHERE j.org_id = $1 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[])) AND j.status = 'hold' AND j.hold_why <> 'extra') + (SELECT count(*)::int FROM market.unit u LEFT JOIN market.sale s USING (sale_id) WHERE u.org_id = $1 AND u.status IN ('back', 'checking') AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))) AS n`, [me, x.branches])).rows[0].n,
-    stall_open: await SS.isOpen(c), stall_order_open: await require('../lib/stallOrder').isOn(c), // eslint-disable-line global-require
+    stall_open: await SS.isOpen(c), live_open: await LV.isOpen(c), stall_order_open: await require('../lib/stallOrder').isOn(c), // eslint-disable-line global-require
     listen: (await LR.status(c, { type: 'organization', id: me })).ai, deals: await DL.todo(c, me, x.branches), shop: await ST.kindOf(c, me), rfqs_todo: (await RF.listSeller(c, me, x, 'open')).filter((q) => q.my_bid !== 'active').length,
     // เมนูของร้านแสดงตามหมวดที่ขาย และส่วนที่เคยใช้งานแล้ว
     sells: (await c.query(`SELECT DISTINCT category_code FROM market.product WHERE org_id = $1 AND status <> 'archived'`, [me])).rows.map((r) => r.category_code), uses: (await c.query(USES, [me])).rows[0],
@@ -436,6 +438,9 @@ router.post('/arrivals/draft', read(async (c, me, x, req) => {
 }));
 router.post('/arrivals/listen', wrap(async (req) => ({ text: await LR.read((fn) => db(req, (c, me) => fn(c, { type: 'organization', id: me }), true), req.body || {}, { audio: true, system: HEAR, ask: 'ถอดเสียงนี้' }) })));
 router.get('/stall', read(async (c, me, x) => ({ ...(await SS.forSeller(c, me, x)), listen: (await LR.status(c, { type: 'organization', id: me })).ai })));
+router.get('/live', read((c, me, x) => LV.forSeller(c, me, x)));
+router.post('/live', write(async (c, me, x, req, b) => { needSales(req); await LV.plan(c, me, await branchOf(c, me, x, b.branch_id, { lock: 'FOR UPDATE' }), b, x.actor); return LV.forSeller(c, me, x); }, 201));
+router.post('/live/:id/:act', write(async (c, me, x, req, b) => { needSales(req); await LV.act(c, me, x, req.params.id, req.params.act, b, x.actor, (id) => branchOf(c, me, x, id, { lock: 'FOR UPDATE' })); return LV.forSeller(c, me, x); }));
 router.post('/stall/:id/ask', write(async (c, me, x, req) => { needOwner(req); await SS.ask(c, me, await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }), x.actor); return SS.forSeller(c, me, x); }));
 router.put('/stall/:id/rule', write(async (c, me, x, req, b) => { needOwner(req); await require('../lib/stallOrder').saveRule(c, me, await branchOf(c, me, x, req.params.id, { lock: 'FOR UPDATE' }), b, x.actor); return SS.forSeller(c, me, x); })); // วิธีรับออเดอร์ของแผง { weigh, box_fee, quick_answer, pickup_code } // eslint-disable-line global-require
 router.put('/stall/:id', write(async (c, me, x, req, b) => { needOwner(req); const br = await branchOf(c, me, x, req.params.id); await (b.on_map === undefined ? SS.show(c, me, br, b.visible, x.actor) : SS.putOnMap(c, me, br, b.on_map, x.actor)); return SS.forSeller(c, me, x); }));

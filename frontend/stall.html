@@ -21,6 +21,10 @@ main{max-width:760px;margin:0 auto;padding:16px 14px 48px}
 .it h2{margin:0;font-size:18px;line-height:1.4;overflow-wrap:anywhere}.it small{display:block;color:var(--mute);font-size:14.5px;line-height:1.5}.pr{margin:4px 0 0;font-size:21px;font-weight:700}.pr small{display:inline;font-size:15px;font-weight:400}.pr s{margin-left:6px;font-size:16px;font-weight:400;color:#6b6b6b}
 .tag{display:inline-block;margin:0 6px 4px 0;padding:2px 10px;border-radius:999px;background:#dff1e2;color:#14532d;font-size:13.5px;font-weight:700}.tag.f{background:#a83600;color:#fff}.fl{margin:6px 0 0;padding:8px 12px;border-radius:10px;background:#fff3df;color:#7a3d00;font-size:15px;line-height:1.5}
 .it .btn{grid-column:1/-1;width:100%}.out{opacity:.7}.box{margin:16px 0 0;padding:16px;border-radius:12px;background:#fff2d3}
+.lv{overflow:hidden;margin:0 0 14px;border-radius:16px;background:#10231a;color:#fff}.lv-h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 16px}.lv-h b{flex:1;min-width:160px;font-size:18px;line-height:1.4;overflow-wrap:anywhere}.lv-on{display:inline-flex;gap:7px;align-items:center;padding:3px 12px;border-radius:999px;background:#c4281b;font-size:14px;font-weight:700}.lv-on::before{content:"";width:9px;height:9px;border-radius:50%;background:#fff}
+.lv-v{position:relative;display:grid;place-items:center;aspect-ratio:16/9;max-height:62vh;width:100%;background:#000}.lv-v iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.lv-v button{display:inline-flex;gap:10px;align-items:center;min-height:56px;padding:10px 26px;border:0;border-radius:999px;background:#fff;color:#14331f;font:inherit;font-size:18px;font-weight:700;cursor:pointer}.lv-f{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 16px;font-size:15px}.lv-f a{color:#c9f0d0}
+.lv:not(.play) .lv-v{aspect-ratio:auto;height:150px}.lv-h small{display:block;font-size:14.5px;font-weight:400;color:#c9dccf}.live #m{display:flex;flex-direction:column}.live #m>.top:first-child{order:9;margin:6px 0 14px}.live #m>.seg{margin-top:0}.pin{border:2px solid #c4281b!important}.tag.p{background:#c4281b;color:#fff}.qty{display:flex;gap:8px}.qty input{width:84px;min-height:48px;padding:6px 10px;border:1px solid #b9c8be;border-radius:10px;font:inherit;text-align:right}.qty .btn{flex:1;white-space:nowrap}.bag{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff;box-shadow:0 -4px 16px #0002}.bag span{font-weight:600}.has-bag main{padding-bottom:110px}
+@media(max-width:619px){.it .qty{grid-column:1/-1}.lv.play{position:sticky;top:0;z-index:4;margin:0 -14px 14px;border-radius:0}.lv.play .lv-v{max-height:38vh}.lv.fb.play .lv-v{aspect-ratio:4/5;max-height:42vh}.live .it,.live .qty *{scroll-margin-top:54vh}.lv.play .lv-h,.lv.play .lv-f{padding-top:6px;padding-bottom:6px}}
 .btn:focus-visible,.seg button:focus-visible{outline:3px solid #9fd0a8;outline-offset:1px}
 @media(min-width:620px){.it{grid-template-columns:120px minmax(0,1fr) auto;align-items:center}.it img,.it .ph{width:120px;height:120px}.it .btn{grid-column:auto;width:auto}}
 </style>
@@ -28,7 +32,7 @@ main{max-width:760px;margin:0 auto;padding:16px 14px 48px}
 </head>
 <body>
 <header>AgroLink</header>
-<main id="m"><p>กำลังโหลด…</p></main>
-<script src="js/product-icon.js?v=214"></script><script src="js/stall.js?v=214"></script>
+<main><div id="lv"></div><div id="m"><p>กำลังโหลด…</p></div></main><div id="bag"></div>
+<script src="js/product-icon.js?v=214"></script><script src="js/stall.js?v=215"></script>
 </body>
 </html>

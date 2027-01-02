@@ -85,6 +85,9 @@ router.get('/stalls', wrap((req) => db(req, (c) => SS.board(c))));
 router.put('/stalls', save(async (c, req, b) => { await SS.saveSetting(c, b); return SS.board(c); }));
 router.put('/stalls/orders', save(async (c, req, b) => { await require('../lib/stallOrder').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
 router.put('/stalls/bundle', save(async (c, req, b) => { await require('../lib/stallBundle').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
+/** AgroLink Live (lib/stallLive.js): เปิดปิดทั้งระบบ และหยุดรอบที่มีปัญหา */
+router.put('/stalls/live', save(async (c, req, b) => { await require('../lib/stallLive').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
+router.post('/stalls/lives/:id', save(async (c, req, b) => { await require('../lib/stallLive').stop(c, req.params.id, b, by(req)); return SS.board(c); })); // eslint-disable-line global-require
 router.put('/stalls/promo', save(async (c, req, b) => { await require('../lib/stallPromo').saveSetting(c, b); return SS.board(c); })); // eslint-disable-line global-require
 router.post('/stalls/bundlers/:id', save(async (c, req, b) => { await require('../lib/stallBundle').decide(c, req.params.id, b, by(req)); return SS.board(c); })); // eslint-disable-line global-require
 router.post('/stalls/:id', save(async (c, req, b) => { await SS.decide(c, req.params.id, b, by(req)); return SS.board(c); }));

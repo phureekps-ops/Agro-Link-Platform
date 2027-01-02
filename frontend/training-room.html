@@ -19,13 +19,15 @@
 #liveView .examples a{display:block;color:#144632;text-decoration:none;background:#f3f8f4;overflow:hidden;border-radius:12px}
 #liveView img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
 #liveView b{display:block;padding:12px}
+#liveNow h3{display:flex;gap:10px;align-items:center;font-size:20px}#liveNow h3 i{width:11px;height:11px;border-radius:50%;background:#c4281b}#liveNow .lvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px}#liveNow .lvs>a{display:block;padding:0;overflow:hidden;border-radius:14px;border:1px solid #d8e6dc;background:white;white-space:normal}#liveNow .lvs>a:hover{background:#f3f8f4}#liveNow .pic{display:flex;height:130px;background:#edf5eb}#liveNow .pic>*{flex:1;min-width:0;height:100%;display:grid;place-items:center;font-size:46px;font-style:normal}#liveNow .pic img{object-fit:cover;aspect-ratio:auto}#liveNow .tx{padding:12px 14px;display:block;font-weight:400;font-size:15px}#liveNow .tx b{padding:0;font-size:17px;line-height:1.45}#liveNow .on{display:inline-block;padding:1px 10px;border-radius:99px;background:#c4281b;color:white;font-size:13px;font-weight:700;margin-bottom:5px}#liveNow .on.wait{background:#fff1cf;color:#785512}#liveNow .go{display:block;margin-top:8px;color:#076344;font-weight:700}
 @media(max-width:540px){.sub a{flex:1 1 40%}.sub a:last-child{flex-basis:100%}}
 </style>
 <section id="liveView" hidden aria-labelledby="liveHeading">
-<span class="notice">เตรียมเปิดบริการ</span>
+<span class="notice" data-soon>เตรียมเปิดบริการ</span>
 <h2 id="liveHeading">AgroLink Live</h2>
-<p>ชมสินค้าจริงและถามผู้ขายผ่าน Facebook Live หรือ YouTube Live เมื่อเปิดบริการแล้ว คุณจะเลือกสินค้าจากรายการและยืนยันคำสั่งซื้อผ่านหน้าร้าน AgroLink ได้</p>
-<p class="muted">ยังไม่มีรอบถ่ายทอดสดที่เปิดรับคำสั่งซื้อ</p>
+<p data-soon>ชมสินค้าจริงและถามผู้ขายผ่าน Facebook Live หรือ YouTube Live เมื่อเปิดบริการแล้ว คุณจะเลือกสินค้าจากรายการและยืนยันคำสั่งซื้อผ่านหน้าร้าน AgroLink ได้</p>
+<p class="muted" data-soon>ยังไม่มีรอบถ่ายทอดสดที่เปิดรับคำสั่งซื้อ</p>
+<div id="liveNow" aria-live="polite"></div>
 <h3>คลิปแนะนำก่อนเริ่มขาย</h3>
 <div class="examples">
 <a href="#clip-fresh"><img src="/assets/video/posters/fresh.webp" loading="lazy" alt=""><b>▶ อาหารทะเลและอาหารสด</b></a>
@@ -37,6 +39,7 @@
 <aside><div class="row"><b id="month"></b><button class="push flat" id="prev" aria-label="เดือนก่อน">❮</button><button class="flat" id="next" aria-label="เดือนถัดไป">❯</button></div><div class="cal" id="calendar"></div><div class="row"><small>🟢 วันที่มีอบรม</small><button class="push flat" id="reset">ดูทุกวัน</button></div><hr><b>เวลาไทย (GMT+7)</b><p class="muted">ลงทะเบียนแล้วดูรอบของคุณได้ที่ “รอบของฉัน” ปุ่มเข้าห้องจะเปิดก่อนเริ่ม 15 นาที</p><hr><a class="foot" href="/admin/index.html">ผู้จัดอบรม · เข้าสู่ระบบผู้ดูแล</a></aside></div></main>
 <script src="/js/agrolink-auth.js"></script>
 <script src="/js/site-header.js?v=211"></script>
+<script src="/js/product-icon.js?v=214"></script>
 <script>
 const $=id=>document.getElementById(id),esc=AgroLinkAuth.esc,pad=n=>String(n).padStart(2,'0');
 const thai=(date,opts)=>new Date(date).toLocaleDateString('th-TH',{...opts,timeZone:'Asia/Bangkok'});
@@ -95,6 +98,18 @@ function tab(){
  document.title=(live?'AgroLink Live':on?'คลิปแนะนำบริการ':'ตารางอบรมออนไลน์')+' | ห้องอบรม/ไลฟ์สด AgroLink';
  if(clip&&!document.querySelector('dialog[open]'))watch(clip[1],document.querySelector('[data-clip="'+clip[1]+'"]'));
 }
-window.addEventListener('hashchange',()=>{tab();window.scrollTo(0,0)});
+// AgroLink Live: แผงที่กำลัง Live และรอบถัดไป (backend GET /stall-live · lib/stallLive.js) · ยังไม่เปิดระบบ = แสดงข้อความเตรียมเปิดเหมือนเดิม
+const WEB={facebook:'Facebook',youtube:'YouTube',tiktok:'TikTok'},slot=d=>thai(d,{weekday:'short',day:'numeric',month:'short'})+' '+clock(d)+' น.';
+function liveCard(r,on){
+ const p=r.place||{},g=r.goods.slice(0,3);
+ return '<a href="/stall.html?s='+encodeURIComponent(r.slug)+'"><span class="pic">'+(g.length?g:[{}]).map(x=>x.photo_url?'<img src="'+esc(x.photo_url)+'" alt="" loading="lazy">':'<i aria-hidden="true">'+AgroLinkIcon(x)+'</i>').join('')+'</span><span class="tx"><span class="on'+(on?'':' wait')+'">'+(on?'กำลัง Live':slot(r.starts_at))+'</span><b>'+esc(r.title)+'</b>'+esc(r.name)+'<br><small>'+esc([p.market,p.stall_no&&'แผง '+p.stall_no,r.province].filter(Boolean).join(' · '))+(r.provider?' · '+WEB[r.provider]:'')+'</small>'+(g.length?'<br><small>'+r.goods.map(x=>esc(x.name)).join(' · ')+'</small>':'')+'<span class="go">'+(on?'ดู Live และสั่งซื้อ →':'ดูหน้าร้านและติดตาม →')+'</span></span></a>';
+}
+async function lives(){
+ let d;try{d=await AgroLinkAuth.api('GET','/stall-live')}catch(e){return}
+ document.querySelectorAll('[data-soon]').forEach(x=>{x.hidden=!!d.open});if(!d.open){$('liveNow').innerHTML='';return}
+ $('liveNow').innerHTML='<p>ดูสินค้าจริงจากแผงที่ถ่าย Live ผ่าน Facebook YouTube หรือ TikTok แล้วเลือกสินค้าและสั่งซื้อผ่านหน้าร้าน AgroLink จ่ายเงินให้ร้านโดยตรง</p><h3><i></i>กำลัง Live ตอนนี้</h3>'+(d.live.length?'<div class="lvs">'+d.live.map(r=>liveCard(r,true)).join('')+'</div>':'<p class="muted">ตอนนี้ยังไม่มีแผงที่กำลัง Live</p>')+(d.next.length?'<h3>รอบถัดไป</h3><div class="lvs">'+d.next.map(r=>liveCard(r,false)).join('')+'</div>':'')+'<p class="muted" style="margin-top:16px">เป็นเจ้าของแผง? <a href="/inputsupplier/market.html#live" style="padding:5px 12px">ตั้งรอบ Live ของแผง</a></p>';
+}
+lives();setInterval(()=>{if(!document.hidden&&location.hash==='#live')lives()},60000);
+window.addEventListener('hashchange',()=>{if(location.hash==='#live')lives();tab();window.scrollTo(0,0)});
 tab();
 </script></html>

@@ -242,7 +242,7 @@ app.use('/shop-quote', require('./routes/myShop').guest); // ร้านตอ�
 app.use('/seller-invite', require('./routes/myShop').invite); // ร้านตอบลิงก์ชวนเข้าระบบ (grant_origin_seller_or1.sql)
 app.use('/shop-order', require('./routes/myShop').order); // ร้านยืนยันคำสั่งซื้อจากลิงก์ (grant_market_my_shop_ms2.sql)
 app.use('/store', require('./routes/store')); // ลิงก์ร้านสมาชิกและห้องเย็น ไม่ต้องเข้าสู่ระบบ (grant_market_store_cs1.sql)
-app.use('/stall-map', require('./routes/stallMap')); app.use('/stall', require('./routes/smartStall')); // หน้าร้านจาก QR ของแผง ไม่ต้องเข้าสู่ระบบ (grant_market_smart_stall_ss1.sql)
+app.use('/stall-map', require('./routes/stallMap')); app.use('/stall-live', require('./routes/stallLive')); app.use('/stall', require('./routes/smartStall')); // หน้าร้านจาก QR ของแผง ไม่ต้องเข้าสู่ระบบ (grant_market_smart_stall_ss1.sql)
 app.use('/market-lot', require('./routes/adminMarketQuality').publicLot); // QR บนกล่อง (grant_market_fresh_mk3.sql)
 app.use('/admin/market/quality', require('./routes/adminMarketQuality').router);
 app.use('/market-tech', require('./routes/marketService').tech); // หน้าของช่าง เปิดด้วยลิงก์ส่วนตัว (grant_market_appliance_mk7.sql)
