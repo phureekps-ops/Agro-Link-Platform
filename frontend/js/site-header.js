@@ -232,7 +232,8 @@
       // ปุ่มบนสุด: ตารางอบรมออนไลน์ และ AgroLink Live
       var top = document.createElement('div');
       top.className = 'pv-top';
-      [sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule'),
+      [sub('/handbook.html','tr_menu_handbook','e-Book คู่มือสมาชิก','Member handbook'),
+       sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule'),
        sub('/training-room.html#live','tr_menu_live','AgroLink ไลฟ์สด','AgroLink Live')].forEach(function (a) { a.classList.add('pv-sub'); top.appendChild(a); });
       training.box.appendChild(top);
       // ถัดลงมา: คลิปแนะนำบริการ (จอใหญ่กางไว้ มือถือกดเปิด)
