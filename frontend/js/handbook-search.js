@@ -103,6 +103,17 @@
       if(q.includes('หมึก'))boost('sell-squid',970);
       if(fish)boost('sell-fish',970);
     }
+    const packaging=/บรรจุภัณฑ|บรรจุพันธ์|บรรจุภัน|แพ็กเกจจิ้ง|แพ็คเกจจิ้ง|packaging|วัสดุ(?:แพ็ก|แพ็ค|บรรจุ)|อุปกรณ์(?:แพ็ก|แพ็ค)/.test(q);
+    if(packaging&&!material){
+      if(!buy&&!sell)boost('pack-guide',1100);
+      if(!sell){boost('buy-foam',890);boost('buy-bags',890)}
+      if(!buy){boost('sell-foam',890);boost('sell-bags',890)}
+    }
+    const machine=/โดรน|โดรณ|โดรนพ่น|ดรอน|drone/.test(q)?'call-drone':/รถเกี่ยว|รถเกียว|รถเก็บเกี่ยว|เกี่ยวข้าว|เกี่ยวข้าวโพด|harvester/.test(q)&&!q.includes('ข้าวโพด')?'call-harvester':null;
+    if(machine){
+      boost(machine,1080);boost('farmer-1p4ooev',690);boost('coop-dw93to',580);
+      if(/รับงาน|ลงทะเบียน|ให้บริการ/.test(q))boost('machinery-1nqo5ab',1150);
+    }
     if(/ขายท้ายตู้/.test(q))boost('seller-pp8lfu',920);
     if(/ขายผลผลิต/.test(q))boost('farmer-1olcedx',800);
     if(/^(ขาย|ขายของ|ขายสินค้า)$/.test(q))boost('seller-11haqvh',800);
@@ -113,6 +124,8 @@
     for(const r of all){
       const [title,tags,role,body]=index(r);
       let score=top.get(r.id)||0;
+      if(packaging&&!material&&(buy||sell)&&!score&&!title.includes(q))continue;
+      if(machine&&!score&&!title.includes(q)&&!body.includes(q))continue;
       if(material&&!score&&!title.includes(q)&&!tags.includes(q)&&!body.includes(q))continue;
       if(fish && !score && /ปลายข้าว/.test(title))continue;
       if(!score && title!==raw){
