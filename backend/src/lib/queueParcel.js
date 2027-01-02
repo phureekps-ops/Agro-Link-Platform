@@ -17,7 +17,7 @@ const mine = async (c, me, id, lock) => (isUuid(id) ? (await c.query(`SELECT * F
 // ------------------------------------------------------------------ ตั้งค่า
 async function setup(c, me, id) {
   await need(c); const q = await mine(c, me, id);
-  const p = (await c.query(`SELECT active, address, lat::float8 AS lat, lng::float8 AS lng, to_char(drop_from, 'HH24:MI') AS drop_from, to_char(cutoff, 'HH24:MI') AS cutoff, cold, min_charge::float8 AS min_charge, pay_how, note, updated_at FROM logistics.queue_parcel WHERE queue_id = $1`, [q.queue_id])).rows[0] || null;
+  const p = (await c.query(`SELECT left(to_jsonb(queue_parcel)->>'mahachai_depart',5) AS mahachai_depart, active, address, lat::float8 AS lat, lng::float8 AS lng, to_char(drop_from, 'HH24:MI') AS drop_from, to_char(cutoff, 'HH24:MI') AS cutoff, cold, min_charge::float8 AS min_charge, pay_how, note, updated_at FROM logistics.queue_parcel WHERE queue_id = $1`, [q.queue_id])).rows[0] || null;
   const rates = (await c.query('SELECT provinces, deliver, point_note, max_kg::float8 AS max_kg, price::float8 AS price, hours FROM logistics.queue_parcel_rate WHERE queue_id = $1 AND active ORDER BY created_at, provinces[1], max_kg', [q.queue_id])).rows;
   const fee = (await c.query(`SELECT fee_percent::float8 AS p FROM procurement.transport_service_fee WHERE service_key = 'queue_parcel' AND active`)).rows[0];
   return { queue: { queue_id: q.queue_id, name: q.name, hub_name: q.hub_name, province: q.province, status: q.status, dest_provinces: q.dest_provinces }, parcel: p, rates, fee_percent: fee ? fee.p : 0, regions: Object.fromEntries((await c.query('SELECT region_th AS r, array_agg(province_name_th ORDER BY province_name_th) AS p FROM registry.province GROUP BY 1 ORDER BY 1')).rows.map((r) => [r.r, r.p])) };
@@ -33,9 +33,16 @@ function readRates(v, dest) {
 }
 async function save(c, me, id, b, actor) {
   await need(c); const q = await mine(c, me, id, true); const time = (k, must) => { const v = str(b[k]); if ((v || must) && !TIME_RE.test(v)) bad(k); return v || null; }; const active = b.active === true; const rates = readRates(b.rates, q.dest_provinces); if (active && !rates.length) fail(409, 'rate_needed');
+  const departure = time('mahachai_depart');
   const lat = num(b.lat, 'lat', { min: 5, max: 21, dp: 30, required: false }); const lng = num(b.lng, 'lng', { min: 97, max: 106, dp: 30, required: false }); if ((lat === null) !== (lng === null)) bad('lat'); const from = time('drop_from'); const cutoff = time('cutoff', true); if (from && from >= cutoff) bad('cutoff');
   await c.query(`INSERT INTO logistics.queue_parcel (queue_id, active, address, lat, lng, drop_from, cutoff, cold, min_charge, pay_how, note, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (queue_id) DO UPDATE SET active = EXCLUDED.active, address = EXCLUDED.address, lat = EXCLUDED.lat, lng = EXCLUDED.lng, drop_from = EXCLUDED.drop_from, cutoff = EXCLUDED.cutoff, cold = EXCLUDED.cold, min_charge = EXCLUDED.min_charge, pay_how = EXCLUDED.pay_how, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by, updated_at = now()`,
     [q.queue_id, active, text(b.address, 'address', 5, 300), lat, lng, from, cutoff, b.cold === true, num(b.min_charge || 0, 'min_charge', { dp: 2, max: 1e6 }), text(b.pay_how, 'pay_how', 0, 300), text(b.note, 'note', 0, 300), actor]);
+  if (Object.hasOwn(b, 'mahachai_depart')) {
+    if (departure && (q.province !== 'สมุทรสาคร' || departure < cutoff)) bad('mahachai_depart');
+    const ready = (await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema='logistics' AND table_name='queue_parcel' AND column_name='mahachai_depart'")).rows.length;
+    if (ready) await c.query('UPDATE logistics.queue_parcel SET mahachai_depart=$2 WHERE queue_id=$1', [q.queue_id, departure]);
+    else if (departure) fail(503, 'queue_ship_not_ready');
+  }
   const key = (r) => JSON.stringify([[...r.provinces].sort(), r.deliver, r.point_note, r.max_kg, r.price, r.hours]); const old = (await setup(c, me, id)).rates.map(key).sort().join(); if (old !== rates.map(key).sort().join()) {
     await c.query('UPDATE logistics.queue_parcel_rate SET active = false, closed_at = now() WHERE queue_id = $1 AND active', [q.queue_id]);
     for (const r of rates) await c.query('INSERT INTO logistics.queue_parcel_rate (queue_id, provinces, deliver, point_note, max_kg, price, hours, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp())', [q.queue_id, r.provinces, r.deliver, r.point_note, r.max_kg, r.price, r.hours, actor]); // eslint-disable-line no-await-in-loop

@@ -103,6 +103,53 @@ window.liveSeller = function (main, api) {
             p.unit,
         );
       });
+      let category, queue, prep;
+      if (data.categories) {
+        const select = (name) => {
+          const l = add(f, "label", name);
+          l.style.display = "block";
+          const s = add(l, "select", "");
+          s.style.cssText =
+            "display:block;width:100%;padding:10px;margin:6px 0";
+          return s;
+        };
+        category = select("กลุ่มผู้ขาย / สินค้า");
+        for (const [k, v] of Object.entries(data.categories))
+          add(category, "option", v).value = k;
+        category.value = "other";
+        queue = select("คิวรถมหาชัยที่แนะนำ (ยังไม่จองรถ)");
+        add(queue, "option", "ไม่ระบุคิว").value = "";
+        for (const q of data.queues)
+          add(
+            queue,
+            "option",
+            q.name +
+              " • " +
+              q.open_days
+                .map((i) => "อา จ อ พ พฤ ศ ส".split(" ")[i])
+                .join(" ") +
+              " • ปิดรับ " +
+              q.cutoff +
+              " ออก " +
+              q.depart +
+              (q.cold ? " • รถเย็น" : ""),
+          ).value = q.queue_id;
+        prep = field("เวลาแพ็กและนำของไปถึงคิว (นาที)", "number");
+        prep.min = 1;
+        prep.max = 720;
+        prep.value = 90;
+        queue.onchange = () => {
+          prep.disabled = !queue.value;
+          prep.parentElement.hidden = prep.disabled;
+          prep.parentElement.style.display = prep.disabled ? "none" : "block";
+        };
+        queue.onchange();
+        add(
+          f,
+          "p",
+          "เลือกคิวได้เมื่อทุกสาขาเปิดฝากส่ง และมีเวลาแพ็กและเดินทางถึงคิวก่อนปิดรับในวันปิดขาย",
+        );
+      }
       const submit = add(f, "button", "เผยแพร่รายการและสร้าง QR");
       submit.className = "btn btn-primary";
       const msg = add(f, "p", "");
@@ -110,7 +157,7 @@ window.liveSeller = function (main, api) {
       f.onsubmit = async (e) => {
         e.preventDefault();
         const items = Array.from(
-          f.querySelectorAll(":checked"),
+          f.querySelectorAll("input[type=checkbox]:checked"),
           (i) => i.value,
         );
         if (!items.length || items.length > 20) {
@@ -125,12 +172,16 @@ window.liveSeller = function (main, api) {
             starts: start.value + "+07:00",
             ends: end.value + "+07:00",
             items,
+            ...(category ? { category: category.value } : {}),
+            ...(queue?.value
+              ? { queue_id: queue.value, prep_minutes: Number(prep.value) }
+              : {}),
           });
           await refresh();
         } catch {
           submit.disabled = false;
           msg.textContent =
-            "เผยแพร่ไม่สำเร็จ ตรวจลิงก์ เวลา และสต็อก แล้วโหลดรายการใหม่ก่อนลองอีกครั้ง";
+            "เผยแพร่ไม่สำเร็จ ตรวจวันเดินรถ เวลาปิดรับ การฝากส่งของสาขา ลิงก์ และสต็อก แล้วโหลดรายการใหม่ก่อนลองอีกครั้ง";
         }
       };
     } catch {

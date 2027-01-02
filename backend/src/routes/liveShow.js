@@ -40,6 +40,7 @@ function seller(r) {
         )
       ).rows;
       return {
+        ...(await L.directory(c)),
         goods,
         shows: shows.map((s) => {
           const url = new URL("/live.html?id=" + s.id, ST.urlOf("")).href;
@@ -88,7 +89,20 @@ function viewer(r) {
         if (id) check(id);
         await enabled(c);
         const rows = await L.list(c, id);
-        if (!id) return { shows: rows };
+        const dir = await L.directory(c);
+        for (const row of rows)
+          if (
+            row.queue_id &&
+            !L.fits(
+              new Date(row.ends),
+              dir.queues?.find((q) => q.queue_id === row.queue_id),
+              row.prep_minutes,
+            )
+          ) {
+            row.queue_id = null;
+            row.schedule_changed = true;
+          }
+        if (!id) return { ...dir, shows: rows };
         if (!rows.length) fail(404, "live_missing");
         const { items, ...show } = rows[0];
         const page = await ST.page(c, show.slug);
@@ -99,7 +113,7 @@ function viewer(r) {
             return p && { ...p, code: "A" + String(i + 1).padStart(2, "0") };
           })
           .filter(Boolean);
-        return { show, goods };
+        return { ...dir, show, goods };
       }),
     ),
   );

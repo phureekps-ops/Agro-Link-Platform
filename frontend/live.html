@@ -85,16 +85,80 @@
     #msg {
       margin: 14px 0;
     }
+    nav,
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .filters {
+      margin: 18px 0;
+    }
+    select {
+      max-width: 100%;
+      font: inherit;
+      background: white;
+      border: 1px solid #aec4b4;
+      padding: 9px;
+      border-radius: 10px;
+      color: inherit;
+    }
+    [hidden] {
+      display: none;
+    }
+    header {
+      background: linear-gradient(115deg, #103d31, #166557);
+    }
+    header p {
+      color: #e8f6dc;
+    }
+    #trucks {
+      border-top: 2px solid #d3decb;
+      padding: 20px 0;
+    }
+    article {
+      overflow-wrap: anywhere;
+    }
+    #routes article {
+      border-top: 4px solid #76a43e;
+    }
   </style>
-  <nav><a href="/">AgroLink</a><a href="/live.html">ตารางไลฟ์ทั้งหมด</a></nav>
+  <nav>
+    <a href="/">AgroLink</a><a href="/live.html">ตารางไลฟ์ทั้งหมด</a
+    ><a href="/urgent-sale.html">ประกาศขายด่วน</a
+    ><a href="#trucks">ตารางรถมหาชัย</a
+    ><a href="/market.html#orders">ติดตามสินค้าของฉัน</a>
+  </nav>
   <main>
     <header id="hero">
-      <small>AGROLINK LIVE COMMERCE</small>
-      <h1>ตลาดไลฟ์</h1>
+      <small>AGROLINK LIVE / MAHACHAI</small>
+      <h1>ตลาดไลฟ์มหาชัย</h1>
+      <p>เลือกซื้อจากแหล่งผลิตช่วงกลางวัน ตรวจรอบส่งช่วงเย็นและกลางคืน</p>
     </header>
+    <div class="filters" id="filters" hidden>
+      <select id="period" aria-label="ช่วงเวลา">
+        <option value="">ทุกรอบ</option>
+        <option value="now">อยู่ในช่วงไลฟ์ตามกำหนด</option>
+        <option value="today">ตารางไลฟ์วันนี้</option>
+      </select>
+      <select id="group" aria-label="กลุ่มสินค้า"></select>
+      <select id="area" aria-label="ปลายทางคิวที่ร้านแนะนำ"></select>
+    </div>
     <p id="msg" role="status">กำลังโหลด…</p>
     <section id="cards"></section>
     <button id="reload">อัปเดตข้อมูล</button>
+    <div id="trucks">
+      <h2>ตารางรถออกจากมหาชัย</h2>
+      <p>
+        เวลาประเทศไทยตามที่เจ้าของคิวประกาศ กรุณายืนยันที่ว่างและเงื่อนไขการขนส่งก่อนส่งสินค้า
+      </p>
+      <div class="filters">
+        <select id="dest" aria-label="จังหวัดปลายทาง"></select
+        ><label><input type="checkbox" id="cold" /> เฉพาะรถเย็น</label>
+      </div>
+      <section id="routes" aria-live="polite"></section>
+    </div>
   </main>
-  <script src="/js/live.js"></script>
+  <script src="/js/live.js?v=2"></script>
 </html>

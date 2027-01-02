@@ -45,7 +45,12 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
   let sent;
   w.liveSeller(d.body, async (m, path, b) => {
     if (m === "POST") sent = b;
-    return { shows: [], goods };
+    return {
+      shows: [],
+      goods,
+      categories: { shrimp: "กุ้ง", other: "อื่น ๆ" },
+      queues: [],
+    };
   });
   d.querySelector("details").open = true;
   await tick();
@@ -58,7 +63,41 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
   await f.onsubmit({ preventDefault() {} });
   a.equal(sent.items[0], "abc/12345678");
   a.equal(sent.starts, "2027-01-02T08:00+07:00");
+  a.equal(sent.category, "other");
+  a.equal(sent.items.length, 1);
   w.close();
+  const v = new JSDOM(fs.readFileSync("frontend/live.html", "utf8"), {
+    url: "https://www.agrolinkthai.com/live.html",
+    runScripts: "outside-only",
+  }).window;
+  v.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      categories: { shrimp: "กุ้ง", fruit: "ผลไม้" },
+      shows: [{ ...show, category: "shrimp", queue_id: "q" }],
+      queues: [
+        {
+          queue_id: "q",
+          name: "ทดสอบ",
+          open_days: [1],
+          destinations: ["ขอนแก่น"],
+          depart: "21:00",
+          cutoff: "18:00",
+          cold: false,
+        },
+      ],
+    }),
+  });
+  v.eval(fs.readFileSync("frontend/js/live.js", "utf8"));
+  await tick();
+  const query = (x) => v.document.querySelector(x);
+  a.match(query("#cards").textContent, /21:00/);
+  query("#group").value = "fruit";
+  query("#group").onchange();
+  a.equal(query("#cards article"), null);
+  query("#cold").click();
+  a.equal(query("#routes article"), null);
+  v.close();
   console.log("UI PASS");
 })().catch((e) => {
   console.error(e);

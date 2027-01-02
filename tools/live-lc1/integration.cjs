@@ -12,11 +12,13 @@ const fail = (status, msg) => {
 const wrap = (fn) => async (req, res) => res.json(await fn(req));
 const db = {
   query: async (sql) => ({
-    rows: sql.includes("to_regclass")
-      ? [{ live: true }]
-      : sql.startsWith("SELECT slug")
-        ? [{ slug: "SHOP" }]
-        : [{ id, items: ["x/b", "y/b"], slug: "SHOP" }],
+    rows: sql.includes("information_schema")
+      ? []
+      : sql.includes("to_regclass")
+        ? [{ live: true }]
+        : sql.startsWith("SELECT slug")
+          ? [{ slug: "SHOP" }]
+          : [{ id, items: ["x/b", "y/b"], slug: "SHOP" }],
   }),
 };
 const st = {
