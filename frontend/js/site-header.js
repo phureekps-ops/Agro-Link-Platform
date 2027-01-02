@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  // ---- คลิปแนะนำบริการ 20 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรม/ห้องไลฟ์สดและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp ----
+  // ---- คลิปแนะนำบริการ 20 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรม/ห้องไลฟ์สดและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp · เพิ่มหรือแก้คลิปแล้วรัน node tools/clip-pages.js (หน้าแชร์ clip/<id>.html) ----
   var CLIPS = [
     { id: 'role', th: 'CEO จังหวัดทำอะไร', en: 'What a Provincial CEO does', file: 'AgroLink_Provincial_Partner_TH_v2', sec: 232 },
     { id: 'rice', th: 'บริการรวบรวมข้าวสาร', en: 'Milled rice aggregation', file: 'AgroLink_Rice', sec: 163 },
@@ -29,8 +29,33 @@
     { id: 'awdCarbon', th: 'นาเปียกสลับแห้ง เพิ่มรายได้จากคาร์บอนเครดิต', en: 'Alternate wetting and drying and carbon credit income', file: 'AgroLink-AWD-v3', sec: 92, cc: true },
     { id: 'ceoProvince', th: 'จะเป็น CEO จังหวัดได้อย่างไร?', en: 'How to become a provincial CEO', file: 'AgroLink-CEO-Province', sec: 107, cc: true, more: ['/register-provider.html?type=ProvincialAgent','pv_ceo_apply_link','สมัครเป็น CEO จังหวัด →','Apply to become a provincial CEO →'] }
   ];
+  var SHARE = /*SHARE*/["role","rice","parcel","fresh","fruit","machinery","satellite","income","fertilizer","queue","aiBuyer","urgentSale","inspection","nextgenThailand","riceJourney","mahachaiQueue","localDelivery","districtMarket","awdCarbon","ceoProvince"]/*END*/; // คลิปที่มีหน้าแชร์พร้อมภาพตัวอย่างแล้ว (tools/clip-pages.js เขียนรายการนี้) · คลิปที่ยังไม่มี ใช้ลิงก์ห้องอบรมแทน
   var canPlay = typeof document.createElement('dialog').showModal === 'function';
   function say(th, en) { return document.documentElement.lang === 'en' ? en : th; }
+  /** แถวปุ่มแชร์คลิป: ส่งลิงก์หน้าเว็บ ไม่ส่งไฟล์วิดีโอ · TikTok Instagram Messenger ไม่มีลิงก์แชร์จากเว็บ ใช้ "แอปอื่น" ของเครื่อง */
+  function shareRow(c, player) {
+    var site = 'https://www.agrolinkthai.com/', url = site + (SHARE.indexOf(c.id) >= 0 ? 'clip/' + c.id + '.html' : 'training-room.html#clip-' + c.id);
+    var text = say(c.th,c.en) + ' | AgroLink', u = encodeURIComponent(url), t = encodeURIComponent(text);
+    var row = document.createElement('div'), head = document.createElement('span'), look = 'display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin:0;padding:5px 14px;border:1px solid #ffffff40;border-radius:20px;color:white;font:inherit;font-size:14px;font-weight:600;line-height:1.3;text-decoration:none;white-space:nowrap;cursor:pointer;background:';
+    row.className = 'pv-share'; row.setAttribute('role','group'); row.setAttribute('aria-label',say('แชร์คลิปนี้','Share this clip'));
+    row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px';
+    head.textContent = say('แชร์คลิปนี้','Share this clip'); head.style.cssText = 'font-size:14px;font-weight:600;margin-right:4px'; row.appendChild(head);
+    [['Facebook','#1560c4','https://www.facebook.com/sharer/sharer.php?u=' + u],
+     ['LINE','#067a3c','https://social-plugins.line.me/lineit/share?url=' + u + '&text=' + t],
+     ['X','#000','https://x.com/intent/post?text=' + t + '&url=' + u],
+     ['WhatsApp','#0c6b5d','https://wa.me/?text=' + encodeURIComponent(text + '\n' + url)]].forEach(function (s) {
+      var a = document.createElement('a'); a.href = s[2]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = s[0]; a.style.cssText = look + s[1];
+      a.addEventListener('click',function () { player.pause(); }); row.appendChild(a);
+    });
+    function button(label, run) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = look + '#ffffff1c'; b.addEventListener('click',function () { run(b); }); row.appendChild(b); return b; }
+    var label = say('คัดลอกลิงก์','Copy link'), wait, copy = button(label,function (b) {
+      function done(ok) { b.textContent = ok ? say('คัดลอกแล้ว ✓','Copied ✓') : label; if (!ok) window.prompt(say('คัดลอกลิงก์นี้','Copy this link'),url); clearTimeout(wait); wait = setTimeout(function () { b.textContent = label; },2500); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done(true); },function () { done(false); }); else done(false);
+    });
+    copy.setAttribute('aria-live','polite');
+    if (navigator.share) button(say('แอปอื่น…','More apps…'),function () { player.pause(); Promise.resolve(navigator.share({ title: text, text: text, url: url })).catch(function () { /* ผู้ใช้ปิดหน้าต่างแชร์ */ }); });
+    return row;
+  }
   /** เปิดคลิปในหน้าต่างซ้อน · back = ปุ่มที่รับโฟกัสคืนเมื่อปิด · ปิดแล้วหยุดเล่นและเอาออกจากหน้า */
   function playClip(id, back, onClose) {
     var c = CLIPS.filter(function (x) { return x.id === id; })[0];
@@ -41,7 +66,7 @@
     film.className = 'pv-film';
     film.setAttribute('aria-labelledby','pv-film-title');
     film.style.cssText = 'position:fixed;margin:auto;padding:0;border:none;border-radius:14px;width:min(94vw,960px);background:#102d23;color:white;overflow:auto;max-height:92vh';
-    film.innerHTML = '<style>.pv-film::backdrop{background:rgba(3,18,13,.82)}</style><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="pv-film-title" style="display:block;min-width:0;margin:0;font-family:inherit;font-size:17px;font-weight:600;line-height:1.5;letter-spacing:0;color:white"></strong><button type="button" style="flex:none;background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls style="display:block;width:100%;max-height:73vh;aspect-ratio:16/9;background:black"></video>';
+    film.innerHTML = '<style>.pv-film::backdrop{background:rgba(3,18,13,.82)}</style><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px"><strong id="pv-film-title" style="display:block;min-width:0;margin:0;font-family:inherit;font-size:17px;font-weight:600;line-height:1.5;letter-spacing:0;color:white"></strong><button type="button" style="flex:none;background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;min-height:40px;padding:5px 14px;font:inherit;cursor:pointer"></button></div><video playsinline controls style="display:block;width:100%;max-height:max(44vh,calc(92vh - ' + (c.more ? 176 : 128) + 'px));aspect-ratio:16/9;background:black"></video>';
     film.querySelector('strong').textContent = say(c.th,c.en);
     var player = film.querySelector('video'), close = film.querySelector('button');
     close.textContent = say('ปิด ×','Close ×');
@@ -50,11 +75,13 @@
       track.kind = 'captions'; track.label = 'ไทย'; track.srclang = 'th'; track.src = '/assets/video/' + c.file + '.vtt';
       player.appendChild(track);
     }
+    player.poster = '/assets/video/posters/' + c.id + '.webp';
+    film.appendChild(shareRow(c,player));
     if (c.more) {
       var more = document.createElement('a');
       more.href = c.more[0];
       more.textContent = say(c.more[2],c.more[3]);
-      more.style.cssText = 'display:block;padding:12px 16px;border:0;background:none;color:#d6f59e;text-align:center;font-weight:600';
+      more.style.cssText = 'display:block;padding:4px 16px 14px;border:0;background:none;color:#d6f59e;text-align:center;font-weight:600';
       film.appendChild(more);
     }
     player.src = src;

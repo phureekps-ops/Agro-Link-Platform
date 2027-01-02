@@ -36,7 +36,7 @@
 <div class="grid" id="scheduleView"><section><div class="row"><h2>ตารางอบรมออนไลน์</h2><select class="push" id="filter" aria-label="หัวข้อ"><option value="">ทุกหัวข้อ</option></select></div><div id="list" aria-live="polite">กำลังโหลดตารางอบรม…</div></section>
 <aside><div class="row"><b id="month"></b><button class="push flat" id="prev" aria-label="เดือนก่อน">❮</button><button class="flat" id="next" aria-label="เดือนถัดไป">❯</button></div><div class="cal" id="calendar"></div><div class="row"><small>🟢 วันที่มีอบรม</small><button class="push flat" id="reset">ดูทุกวัน</button></div><hr><b>เวลาไทย (GMT+7)</b><p class="muted">ลงทะเบียนแล้วดูรอบของคุณได้ที่ “รอบของฉัน” ปุ่มเข้าห้องจะเปิดก่อนเริ่ม 15 นาที</p><hr><a class="foot" href="/admin/index.html">ผู้จัดอบรม · เข้าสู่ระบบผู้ดูแล</a></aside></div></main>
 <script src="/js/agrolink-auth.js"></script>
-<script src="/js/site-header.js?v=204"></script>
+<script src="/js/site-header.js?v=211"></script>
 <script>
 const $=id=>document.getElementById(id),esc=AgroLinkAuth.esc,pad=n=>String(n).padStart(2,'0');
 const thai=(date,opts)=>new Date(date).toLocaleDateString('th-TH',{...opts,timeZone:'Asia/Bangkok'});

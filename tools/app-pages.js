@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', 'frontend'); const V = '1'; const CHECK = process.argv.includes('--check');
-const SKIP_DIR = new Set(['admin', 'workos', 'nextgen77', 'nextgen-thailand', 'knowledge', '_to_delete', 'assets', 'css', 'js']);
+const SKIP_DIR = new Set(['admin', 'workos', 'nextgen77', 'nextgen-thailand', 'knowledge', '_to_delete', 'assets', 'css', 'js', 'clip']);
 // หน้าแนะนำบริการและบทความ ไม่ใช่หน้าทำงานของสมาชิก
 const MARKETING = /^(index|member-portals|about(-video)?|advisor|agri-insurance-ecosystem|.*-article|ai-satellite-guide|auction-(intro|place)|biomass-economy|(biomass|buyer|coop|finance|gov|input-supplier|insurance|logistics|machinery|processing)-portal|business-model|carbon-module-guide|custom-fertilizer|demo-preview|(finance|marketplace|technology)-partners|for-farmers.*|guide-.*|insurance-marketplace|integrated-.*|logistics-api|market-tech|production-cycle-template|province|rap-t-.*|straw-mushroom-cooperative)$/;
 const pages = []; const walk = (d, rel) => fs.readdirSync(d, { withFileTypes: true }).forEach((f) => { if (f.isDirectory()) { if (!(rel === '' && SKIP_DIR.has(f.name)) && f.name !== 'js') walk(path.join(d, f.name), `${rel}${f.name}/`); } else if (f.name.endsWith('.html')) pages.push(rel + f.name.slice(0, -5)); });
