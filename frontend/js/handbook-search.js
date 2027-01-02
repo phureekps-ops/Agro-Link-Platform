@@ -4,8 +4,12 @@
   const clean=s=>compact(s).replace(/^(?:ผม|หนู|ฉัน|ดิฉัน|เรา|ช่วย|ขอวิธี|วิธีการ|วิธี|อยากจะ|อยาก|ต้องการ|จะ|ขอทราบ|อยากทราบ|วิธีใช้)+/,'')
     .replace(/(?:ต้องทำอย่างไร|ต้องทำยังไง|ทำอย่างไร|ทำยังไง|ทำไง|อย่างไร|ยังไง|ตรงไหน|ที่ไหน|ได้ไหม|หน่อย|ได้บ้าง|ครับ|ค่ะ|คะ|นะ|[?？])+$/,'');
   const products=[
-    [/ข้าวเปลือก|ข้าวหอมมะลิ|ข้าวเหนียว|ข้าวเจ้า|ข้าวสด|ข้าวแห้ง|ข้าวใหม่|^ข้าว$|ขายข้าว(?!สาร|โพด|เหนียวสุก)|มีข้าว(?!สาร|โพด)/,'sell-paddy','coop-1yq84b5'],
-    [/ข้าวสาร|ปลายข้าว|รำข้าว/,'mill-12bf9sj','ricetrade-xc6hhn'],
+    [/ข้าวเปลือก|ข้าวหอมมะลิ|ข้าวเหนียว|ข้าวเจ้า|ข้าวสด|ข้าวแห้ง|ข้าวใหม่|^ข้าว$|ขายข้าว(?!สาร|หัก|ถุง|โพด|เหนียวสุก)|มีข้าว(?!สาร|หัก|ถุง|โพด)/,'sell-paddy','coop-1yq84b5'],
+    [/ข้าวสาร|ข้าวถุง/,'mill-12bf9sj','buy-rice'],
+    [/ข้าวโพดเลี้ยงสัตว์|ข้าวโพดอาหารสัตว์|ข้าวโพดเมล็ด|เมล็ดข้าวโพด|ข้าวโพด(?!หวาน|อ่อน)|maize/,'sell-maize','buy-maize'],
+    [/ปลายข้าว|ข้าวหัก/,'sell-broken','buy-broken'],
+    [/รำข้าว|รําข้าว|รำละเอียด|รำสด|รำหยาบ/,'sell-bran','buy-bran'],
+    [/มันสำปะหลังเส้น|มันเส้น|กากถั่วเหลือง|ปลาป่น|ข้าวสาลีอาหารสัตว์|ddgs/,'ricetrade-1uuib7z','feedmill-c7gx7a'],
     [/อาหารทะเล|ของทะเล|กุ้ง|ปลาหมึก|หมึก|ปลาทะเล|ปลาสด|ปลาแล่|ปูม้า|ปูทะเล|หอย|ซีฟู้ด|ซีฟู๊ด|seafood|มหาชัย|(?:ซื้อ|ขาย|สั่ง)(?:ปลา|ปู)$/,'sell-seafood','seafood'],
     [/ไก่|chicken/,'sell-chicken','chicken'],
     [/หมู|สุกร|สามชั้น|สันคอ|pork/,'sell-pork','pork'],
@@ -68,6 +72,8 @@
       if(!buy)boost(s,sell?850:470);
       if(!sell)boost(b,buy?850:490);
     }
+    if(buy&&/ข้าวหอมมะลิ|ข้าวถุง/.test(q)&&!q.includes('เปลือก'))boost('buy-rice',920);
+    if(sell&&q.includes('ข้าวโพด'))boost('farmer-1olcedx',500);
     if(/ซื้อข้าวเปลือก/.test(q))boost('mill-1cf7a1r',910);
     if(/^(?:เปิด|เข้า|ระบบ)?ประมูล$|^eauction$/.test(q))boost('auction-guide',950);
     if(/ประมูล|แข่งราคา|ยื่นซอง|eauction/.test(q)){
@@ -96,8 +102,9 @@
       const [title,tags,role,body]=index(r);
       let score=top.get(r.id)||0;
       if(!score && title!==raw){
+        if(sell && r.id.startsWith('buy-'))continue;
         if(sell && ['pork','chicken','seafood','fruit-tail','flash-buy','buyer-ld9qsg'].includes(r.id))continue;
-        if(buy && (r.id.startsWith('sell-')||r.id==='flash-sell'))continue;
+        if(buy && (r.id==='mill-12bf9sj'||r.id.startsWith('sell-')||r.id==='flash-sell'))continue;
         if((top.has('flash-buy')||top.has('flash-sell'))&&!title.includes('ด่วน'))continue;
         if(top.has('call-freight') && !/ขนส่ง|ส่งของ|ส่งสินค้า|ขนของ/.test(title))continue;
       }
