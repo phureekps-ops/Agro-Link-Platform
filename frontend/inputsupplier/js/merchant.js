@@ -14,7 +14,7 @@ const tools=[
  ['ตรวจคุณภาพ','ขอตรวจสินค้าหรือตรวจรวมชุด','../inspection.html?from=merchant#request','M12 2l9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6'],
  ['ขนส่ง','เลือกรถและติดตามงาน','merchant.html?tool=truck','M2 17V5h13v12M15 9h4l3 5v3h-2M8 17h8M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
  ['จัดส่งในพื้นที่','ส่งถึงลูกค้าในพื้นที่ให้บริการ','merchant.html?tool=local','M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13zM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
- ['ประกาศขายด่วนทั่วไทย','ประกาศสาธารณะ ค่าประกาศ 100 บาท','../urgent-sale.html?from=merchant#post','M3 9h5l12-5v16L8 15H3zM6 15l2 6h4l-2-5M8 9v6'],
+ ['ประกาศขายด่วนทั่วไทย','ให้ผู้ซื้อทั่วประเทศเห็นประกาศ','../urgent-sale.html?from=merchant#post','M3 9h5l12-5v16L8 15H3zM6 15l2 6h4l-2-5M8 9v6'],
  ['การเงิน','รับเงิน คืนเงิน และค่าธรรมเนียม','market.html#money','M3 6h18v14H3zM3 6l14-4v4m4 5h-6v5h6']
 ];
 el('menu').innerHTML=tools.map(([name,note,url,path])=>`<a class="tile" href="${url}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span><b>${name}</b><small>${note}</small></span>›</a>`).join('');
