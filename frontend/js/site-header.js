@@ -17,7 +17,7 @@
     { id: 'satellite', th: 'ประโยชน์จากดาวเทียม', en: 'Benefits of satellite data', file: 'AgroLink_Satellite', sec: 150 },
     { id: 'income', th: 'ลดรายจ่าย/เพิ่มรายได้', en: 'Lower costs and increase income', file: 'AgroLink_Farm_Income', sec: 157 },
     { id: 'fertilizer', th: 'บริการประมูลปุ๋ย', en: 'Fertilizer auctions', file: 'AgroLink_Fertilizer', sec: 126 },
-    { id: 'queue', th: 'สร้างธุรกิจคิวรถขนส่ง', en: 'Start a transport dispatch business', file: 'AgroLink_Queue_Business_TH_v2', sec: 96 },
+    { id: 'queue', th: 'สร้างธุรกิจคิวรถขนส่ง', en: 'Start a transport dispatch business', file: 'AgroLink_Queue_Business_TH_v3', sec: 94 },
     { id: 'aiBuyer', th: 'ผู้ช่วยจัดซื้อ AI', en: 'AI purchasing assistant', file: 'AgroLink_AI_Buyer_TH', sec: 70 },
     { id: 'urgentSale', th: 'ประกาศขายด่วน', en: 'Urgent sale announcements', file: 'AgroLink_Urgent_Sale_TH', sec: 93 },
     { id: 'inspection', th: 'บริการตรวจสอบคุณภาพสินค้า', en: 'Quality inspection and reviews', file: 'AgroLink_Inspection_TH', sec: 123, cc: true, more: ['/inspection.html','pv_inspect_link','ขอตรวจสินค้าและดูรีวิวผู้ตรวจ →','Request inspection and read reviews →'] },
