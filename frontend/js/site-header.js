@@ -210,6 +210,9 @@
       var online = sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule');
       online.classList.add('pv-sub');
       training.box.appendChild(online);
+      var liveLink = sub('/training-room.html#live','tr_menu_live','AgroLink Live','AgroLink Live');
+      liveLink.classList.add('pv-sub');
+      training.box.appendChild(liveLink);
       var fit = document.createElement('style');
       fit.textContent = '@media(min-width:1180px) and (max-width:1500px){#shHeader .sh-list{gap:0}#shHeader .sh-list .sh-link{padding-inline:5px;font-size:14px}#shHeader .sh-row{gap:10px}#shHeader .pv-split > button.sh-trigger{width:20px;padding:0}}';
       header.appendChild(fit);
