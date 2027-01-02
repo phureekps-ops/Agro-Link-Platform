@@ -131,6 +131,13 @@
         if(!buy)boost('sell-'+name,1200);
       }
     }
+    const dairy=/โคนม|วัวนม|น้ำนมดิบ|นมดิบ|ค่านม|ส่งน้ำนม|ส่งนม|dairy/.test(q);
+    const milk=/นมสด|นมพาสเจอ|นมพร้อมดื่ม|นมโรงเรียน|^(ซื้อ|ขาย|สั่ง)นม$|freshmilk/.test(q);
+    if(dairy)boost('dairy-member',1250);
+    if(milk&&!dairy){
+      if(!sell)boost('buy-milk',1200);
+      if(!buy)boost('sell-milk',1200);
+    }
     if(/ขายท้ายตู้/.test(q))boost('seller-pp8lfu',920);
     if(/ขายผลผลิต/.test(q))boost('farmer-1olcedx',800);
     if(/^(ขาย|ขายของ|ขายสินค้า)$/.test(q))boost('seller-11haqvh',800);
@@ -141,6 +148,7 @@
     for(const r of all){
       const [title,tags,role,body]=index(r);
       let score=top.get(r.id)||0;
+      if((milk||dairy)&&!score&&!title.includes(q)&&!body.includes(q))continue;
       if((straw||palm)&&!score&&/^(sell|buy)-(straw|palm|empty-palm)$/.test(r.id))continue;
       if(packaging&&!material&&(buy||sell)&&!score&&!title.includes(q))continue;
       if(machine&&!score&&!title.includes(q)&&!body.includes(q))continue;

@@ -8,6 +8,9 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'buy-milk':['ซื้อนมสด','สั่งนมสด','ซื้อนมพาสเจอร์ไรส์'],
+ 'sell-milk':['ขายนมสด','อยากขายนมสด','ขายนมพร้อมดื่ม'],
+ 'dairy-member':['โคนม','วัวนม','ค่านม','น้ำนมดิบ','ขายน้ำนมดิบ','ส่งนม','dairy'],
  'carbon-guide':['คาร์บอนเครดิต','คาร์บอน เครดิต','Carbon Credit','carboncredit','CARBON CREDITS','Carbon-Credit','เครดิตคาร์บอน'],
  'rice-awd':['นาเปียกสลับแห้ง','ทำนาเปียกสลับแห้ง','เปียกสลับแห้ง','AWD','ข้าวคาร์บอนต่ำ','บันทึกระดับน้ำในนา','Alternate Wetting and Drying'],
  'buyer-1qplmzo':['ซื้อ Carbon Credit','ซื้อคาร์บอนเครดิต'],
