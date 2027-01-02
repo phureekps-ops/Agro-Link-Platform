@@ -267,6 +267,8 @@ grant_rice_milled_grades.sql
 grant_market_standard_all_buyers.sql
 ```
 
+**เพิ่มเมื่อ 2027-01-02 (213): เปลี่ยนชื่อเมนูและหน้าห้องอบรมเป็น "ห้องอบรม/ไลฟ์สด"** (ไม่มี SQL · `js/site-header.js` `training-room.html`)
+
 **เพิ่มเมื่อ 2027-01-02 (212): เมนูห้องอบรม/ห้องไลฟ์สด ย้ายปุ่มตารางอบรมออนไลน์และ AgroLink Live ขึ้นบนสุด ก่อนรายการคลิป** (ไม่มี SQL · `js/site-header.js`)
 
 **เพิ่มเมื่อ 2027-01-02 (211): ปุ่มแชร์ในหน้าต่างคลิปแนะนำบริการ** (ไม่มี SQL · `js/site-header.js` `training-room.html` `clip/*.html` `assets/video/share/*.jpg`)

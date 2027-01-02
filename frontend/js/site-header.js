@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  // ---- คลิปแนะนำบริการ 20 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรม/ห้องไลฟ์สดและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp · เพิ่มหรือแก้คลิปแล้วรัน node tools/clip-pages.js (หน้าแชร์ clip/<id>.html) ----
+  // ---- คลิปแนะนำบริการ 20 เรื่อง: ที่เดียวใช้ทั้งเมนูห้องอบรม/ไลฟ์สดและหน้า training-room.html (window.AgroLinkClips) · ภาพปก assets/video/posters/<id>.webp · เพิ่มหรือแก้คลิปแล้วรัน node tools/clip-pages.js (หน้าแชร์ clip/<id>.html) ----
   var CLIPS = [
     { id: 'role', th: 'CEO จังหวัดทำอะไร', en: 'What a Provincial CEO does', file: 'AgroLink_Provincial_Partner_TH_v2', sec: 232 },
     { id: 'rice', th: 'บริการรวบรวมข้าวสาร', en: 'Milled rice aggregation', file: 'AgroLink_Rice', sec: 163 },
@@ -207,8 +207,8 @@
       roomLink.href = '/training-room.html';
       room.appendChild(roomLink);
       menu.appendChild(room);
-      caption(roomLink,'tr_menu_title','ห้องอบรม/ห้องไลฟ์สด','Training / Live');
-      var training = split(room, roomLink, 'sh-training', 'tr_menu_more', 'เมนูย่อยห้องอบรม/ห้องไลฟ์สด', 'Training / Live submenu');
+      caption(roomLink,'tr_menu_title','ห้องอบรม/ไลฟ์สด','Training / Live');
+      var training = split(room, roomLink, 'sh-training', 'tr_menu_more', 'เมนูย่อยห้องอบรม/ไลฟ์สด', 'Training / Live submenu');
       // ปุ่มบนสุด: ตารางอบรมออนไลน์ และ AgroLink Live
       var top = document.createElement('div');
       top.className = 'pv-top';
