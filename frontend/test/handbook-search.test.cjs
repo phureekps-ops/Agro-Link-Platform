@@ -8,6 +8,9 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'rice-sourcing':['รวบรวมข้าวสาร','รวมข้าวสาร','จัดซื้อข้าวสาร'],
+ 'transport-guide':['ขนส่ง','Logistics','logistics','LOGISTICS','โลจิสติกส์'],
+ 'coop-guide':['สหกรณ์การเกษตร','สหกรณ์','สหกรณ์เกษตร'],
  'auction-guide':['ประมูล','เปิดประมูล'],'auction-pond':['ประมูลกุ้ง','เปิดประมูลกุ้ง'],
  'auction-shrimp':['ประมูลซื้อกุ้ง','เสนอราคาประมูลกุ้ง'],'auction-fertilizer':['ประมูลปุ๋ย','เปิดประมูลซื้อปุ๋ย'],
  'auction-supplier':['เสนอราคาประมูลปุ๋ย'],'flash-sell':['ประกาศขายด่วน','ประกาศขายกุ้งด่วน'],
@@ -34,3 +37,4 @@ assert.equal(find('zzzzzzz').length,0);
 assert.equal(find('').length,bookLessons.size);
 for(const r of bookLessons.values())assert(find(r.title).some(x=>x.id===r.id),r.title);
 console.log(bookLessons.size,'lessons',Object.values(cases).flat().length,'queries passed');
+assert.deepEqual(find('ขนส่ง').map(r=>r.id),find('Logistics').map(r=>r.id));
