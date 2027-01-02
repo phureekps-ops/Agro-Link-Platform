@@ -1,0 +1,49 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>จัดการคู่มือ | AgroLink</title><link rel="stylesheet" href="/handbook.css">
+<main><header><a href="dashboard.html">← ระบบผู้ดูแล</a><a href="/handbook.html" target="_blank">เปิดคู่มือสมาชิก ↗</a></header>
+<h2>จัดการ e-Book คู่มือสมาชิก</h2>
+<p>บทที่ยังไม่แก้จะใช้เนื้อหาจากพอร์ทัลเสมอ เมื่อเผยแพร่ฉบับแก้ไขจะใช้ข้อความนี้แทนจนกว่าจะคืนต้นฉบับ การบันทึกร่างยังไม่เปลี่ยนสิ่งที่สมาชิกเห็น</p>
+<div id="message" role="status">กำลังตรวจสิทธิ์…</div>
+<article hidden id="editor">
+<div class="bar"><select id="pick" aria-label="บทเรียน"></select><button id="new">เพิ่มบท</button></div>
+<label>หมวด<input maxlength="100" id="group" list="groups"></label><datalist id="groups"></datalist>
+<label>ชื่อบท<input maxlength="160" id="title"></label>
+<label>หนึ่งขั้นตอนต่อบรรทัด ใช้ **ตัวหนา** สำหรับชื่อปุ่ม และขึ้นต้นด้วย - เว้นวรรค สำหรับหมายเหตุ<textarea maxlength="6000" id="body"></textarea></label>
+<div class="bar"><button id="draft">บันทึกร่าง</button><button class="primary" id="publish">เผยแพร่</button><button id="reset">คืนต้นฉบับ / ถอนบทที่เพิ่ม</button></div>
+<details><summary>เทียบกับข้อความต้นฉบับ</summary><div style="white-space:pre-wrap" id="base"></div></details></article></main>
+<script src="js/api.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js"></script>
+<script>
+const $=id=>document.getElementById(id),api=AgroLinkAdminAPI,path='/admin/trainings/handbook',edits=new Map(),fields=['group','title','body'];
+let id,dirty=false;
+function message(t){$('message').textContent=t}
+function draw(key){
+ const all=new Map(bookLessons);
+ for(const [k,v] of edits)if(v.draft||v.published)all.set(k,v.draft||v.published);
+ if(key?.startsWith('extra-')&&!all.has(key))all.set(key,{title:'บทใหม่',group:''});
+ $('pick').replaceChildren();
+ for(const [k,v] of all){const e=edits.get(k);$('pick').add(new Option((e?.draft?'[ร่าง] ':e?.published?'[เผยแพร่] ':'')+v.group+' · '+v.title,k))}
+ $('groups').replaceChildren(...[...new Set([...all.values()].map(x=>x.group))].map(g=>new Option(g,g)));
+ if(all.has(key))$('pick').value=key;
+ id=$('pick').value;dirty=false;
+ for(const f of fields)$(f).value=all.get(id)[f]||'';
+ $('base').textContent=bookLessons.get(id)?.body||'บทที่เพิ่มโดยส่วนกลาง';
+}
+const leave=()=>!dirty||confirm('ออกโดยไม่บันทึกข้อความที่แก้ไขหรือไม่');
+$('pick').onchange=()=>{if(leave()){draw($('pick').value);message('')}else $('pick').value=id};
+$('new').onclick=()=>{if(leave()){draw('extra-'+crypto.randomUUID());message('กรอกชื่อหมวด ชื่อบท และขั้นตอน')}};
+fields.forEach(f=>$(f).oninput=()=>dirty=true);
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
+for(const action of ['draft','publish','reset'])$(action).onclick=async()=>{
+ const values=Object.fromEntries(fields.map(f=>[f,$(f).value.trim()]));
+ if(action!=='reset'&&Object.values(values).some(x=>!x)){message('กรอกข้อมูลให้ครบก่อนบันทึก');return}
+ if(action!=='draft'&&!confirm(action==='publish'?'เผยแพร่ข้อความนี้ให้ทุกคนอ่านได้ทันทีหรือไม่':'ลบทั้งร่างและฉบับแก้ไขที่เผยแพร่ของบทนี้หรือไม่'))return;
+ $('editor').inert=true;
+ try{
+  const out=await api.put(path,{...values,lesson:id,revision:edits.get(id)?.revision||0,action});
+  edits.set(id,out);draw(action==='reset'&&!bookLessons.has(id)?null:id);
+  message({draft:'บันทึกร่างแล้ว',publish:'เผยแพร่แล้ว',reset:'คืนค่าแล้ว'}[action]);
+ }catch(e){message(e.status===409?'มีผู้แก้ไขก่อนหน้า คัดลอกข้อความไว้แล้วโหลดหน้าใหม่':'บันทึกไม่ได้ โปรดตรวจสิทธิ์และการเชื่อมต่อ')}
+ finally{$('editor').inert=false;$('message').scrollIntoView()}
+};
+if(api.requireSessionOrRedirect())api.get(path).then(rows=>{rows.forEach(x=>edits.set(x.lesson,x));draw();$('editor').hidden=false;message('')}).catch(()=>message('เปิดระบบแก้ไขไม่ได้ โปรดตรวจสิทธิ์อบรมสมาชิกและการเชื่อมต่อ'));
+</script></html>

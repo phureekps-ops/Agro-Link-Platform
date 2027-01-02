@@ -56,6 +56,8 @@ async function txn(c, fn) {
 
 /* ---------------------------------------------------------------- สมาชิก */
 const member = express.Router();
+const handbook = require('./handbook');
+member.get('/handbook', route(() => handbook.read(false)));
 
 // ---- สมัคร (ก่อน requireAuth)
 member.get('/signup-options', route(() => withServiceRole(async (c) => {
@@ -167,6 +169,8 @@ member.post('/links/:id/end', route((req) => mdb(req, (c, s) => txn(c, async () 
 
 /* ---------------------------------------------------------------- ส่วนกลาง */
 const admin = express.Router();
+admin.get('/trainings/handbook', requireAuth, requirePlatform, route(() => handbook.read(true)));
+admin.put('/trainings/handbook', requireAuth, requirePlatform, route(handbook.save));
 admin.use(['/members', '/member-links'], requireAuth, requirePlatform);
 const adb = (req, fn) => withSessionContext('platform', req.subject.subjectId, async (c) => { await M.ready(c); return fn(c); });
 const by = (req) => `admin:${req.subject.adminId || 'platform'}`;

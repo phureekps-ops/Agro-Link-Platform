@@ -1,0 +1,80 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>e-Book คู่มือสมาชิก | AgroLink</title>
+<link rel="stylesheet" href="/handbook.css">
+<header><a href="/"><img src="/assets/agrolink-logo.png" alt="AgroLink"></a><a href="/training-room.html">← ห้องอบรม/ไลฟ์สด</a><a href="/contact.html">ติดต่อเรา</a></header>
+<main>
+<section class="cover"><small>AGROLINK　 /　 E-BOOK</small><h1>คู่มือสมาชิก</h1>
+เลือกงานที่ต้องการทำ แล้วเปิดอ่านทีละขั้นตอน
+<p id="count"></p></section>
+<div class="bar"><input type="search" id="q" placeholder="ค้นหา เช่น ท้ายตู้ จองรถ ลงทะเบียน" aria-label="ค้นหาคู่มือ"><select id="role" aria-label="กลุ่มสมาชิก"><option value="">ทุกหมวด</option></select><button id="all">ล้างตัวกรอง</button></div>
+<div class="bar"><a href="#fruit-tail">ผลไม้ท้ายตู้</a><a href="#start-live">ดูไลฟ์สด</a><a href="#start-training">เข้าอบรม</a><a href="/training-room.html#clips">คลิปทั้งหมด</a></div>
+<div id="message" role="status"></div>
+<div class="pages"><aside id="index"><b id="total" aria-live="polite"></b><nav id="list" aria-label="สารบัญ"></nav></aside>
+<article id="page" tabindex="-1"><p>กำลังเปิดคู่มือ…</p></article></div>
+</main>
+<script src="/js/agrolink-auth.js"></script><script src="/js/how-to.js"></script><script src="/js/how-to-portals.js"></script><script src="/agent/js/how-to-ceo.js"></script><script src="/js/handbook.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const node=(tag,s)=>{const e=document.createElement(tag);e.textContent=s;return e};
+const link=(s,url)=>{const a=node('a',s);a.href=url;return a};
+let rows=[],selected='';
+const idFromHash=()=>location.hash.slice(1);
+function render(id,move=false){
+  const page=$('page');page.replaceChildren();
+  const i=rows.findIndex(r=>r.id===id),r=rows[i];selected=r?.id||'';
+  for(const a of $('list').children){
+    if(a.hash==='#'+selected){a.setAttribute('aria-current','page');$('list').scrollTop=a.offsetTop-60}
+    else a.removeAttribute('aria-current');
+  }
+  if(!r){page.append(node('h2','ไม่พบหัวข้อที่ตรงกัน'),node('p','ลองคำสั้น ๆ หรือกดล้างตัวกรองเพื่อดูทุกหมวด'));return}
+  page.append(node('small',r.group+'　/　'+(i+1)+' จาก '+rows.length),node('h2',r.title));
+  if(r.date)page.append(node('small','ปรับปรุง '+new Date(r.date).toLocaleDateString('th-TH',{dateStyle:'long',timeZone:'Asia/Bangkok'})));
+  const ol=node('ol','');
+  page.append(ol);
+  for(const line of r.body.split('\n').map(x=>x.trim()).filter(Boolean)){
+    const note=line.startsWith('- '),el=node(note?'p':'li','');
+    line.replace(/^- /,'').split('**').forEach((x,i)=>el.append(i%2?node('strong',x):x));
+    if(note){el.className='note';page.append(el)}else ol.append(el);
+  }
+  const buttons=node('div','');buttons.className='bar';
+  if(r.url)buttons.append(link(r.url==='/member-portals.html'?'เลือกพอร์ทัล':'เปิดหน้าที่เกี่ยวข้อง ↗',r.url));
+  if(r.clip){
+    const a=link('▶ ดูคลิปประกอบ','/training-room.html#clip-'+r.clip);
+    const img=node('img','');img.src='/assets/video/posters/'+r.clip+'.webp';img.alt='';img.loading='lazy';a.prepend(img);buttons.append(a);
+  }
+  const print=node('button','พิมพ์ / บันทึก PDF');print.onclick=()=>window.print();buttons.append(print);page.append(buttons);
+  const foot=node('footer','');
+  if(i>0)foot.append(link('← ก่อนหน้า','#'+rows[i-1].id));
+  const toc=node('button','สารบัญ');toc.onclick=()=>$('index').scrollIntoView();foot.append(toc);
+  if(i+1<rows.length)foot.append(link('ถัดไป →','#'+rows[i+1].id));
+  page.append(foot);
+  if(move){page.focus({preventScroll:true});page.scrollIntoView({block:'start'})}
+}
+function filter(id,move=false){
+  const term=$('q').value.toLowerCase().trim();
+  rows=[...bookLessons.values()].filter(r=>(!$('role').value||r.group===$('role').value)&&[r.title,r.group,r.body].join(' ').toLowerCase().includes(term));
+  $('total').textContent='สารบัญ · '+rows.length+' หัวข้อ';
+  $('list').replaceChildren(...rows.map(r=>{const a=link(r.title,'#'+r.id);a.prepend(node('small',r.group));return a}));
+  render(rows.some(r=>r.id===id)?id:rows[0]?.id,move);
+}
+function jump(){
+  const id=idFromHash();
+  if(!rows.some(r=>r.id===id)){$('q').value=$('role').value='';filter(id,true)}else render(id,true)
+}
+function init(){
+  const groups=[...new Set([...bookLessons.values()].map(r=>r.group))];
+  const old=$('role').value;
+  $('role').length=1;groups.forEach(g=>$('role').add(new Option(g,g)));$('role').value=old;
+  $('count').textContent=groups.length+' หมวด　·　'+bookLessons.size+' หัวข้อ';
+  filter(selected||idFromHash());
+}
+window.addEventListener('hashchange',jump);
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&a.getAttribute('href')===location.hash){e.preventDefault();jump()}});
+$('q').oninput=$('role').onchange=()=>{history.replaceState(null,'',location.pathname);filter()};
+$('all').onclick=()=>{$('q').value=$('role').value='';$('q').oninput()};
+init();if(idFromHash())jump();
+AgroLinkAuth.api('GET','/membership/handbook').then(data=>{
+ for(const x of data)if(bookLessons.has(x.lesson)||x.lesson.startsWith('extra-'))bookLessons.set(x.lesson,{...bookLessons.get(x.lesson),...x.published,id:x.lesson,date:x.published_at});
+ if(data.length){init();if(idFromHash()&&bookLessons.has(idFromHash()))jump()}
+}).catch(()=>{$('message').textContent='กำลังแสดงคู่มือจากพอร์ทัล โหลดฉบับแก้ไขล่าสุดไม่ได้ กรุณารีเฟรชเพื่อลองใหม่'});
+</script></html>
