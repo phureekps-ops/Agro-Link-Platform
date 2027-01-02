@@ -77,14 +77,6 @@
     var header = document.getElementById("shHeader");
     if (!header) return;
     var platform = header.querySelector('#sh-mega-platform');
-    if (platform && !platform.querySelector('a[href="/live.html"]')) {
-      var liveList = platform.querySelector('ul');
-      if (liveList) {
-        var liveItem = document.createElement('li');
-        liveItem.innerHTML = '<a href="/live.html"><span class="sh-mi"><i class="fa-solid fa-video" aria-hidden="true"></i></span><span><b>Live Commerce</b></span></a>';
-        liveList.appendChild(liveItem);
-      }
-    }
     var portalTitle = platform && platform.querySelector('[data-i18n="sh_mh_portal"]');
     var portals = portalTitle && portalTitle.parentElement.querySelector('ul');
     if (portals && !platform.querySelector('a[href="logistics-portal.html"]')) {
@@ -218,6 +210,9 @@
       var online = sub('/training-room.html#schedule','tr_menu_schedule','ตารางอบรมออนไลน์','Online training schedule');
       online.classList.add('pv-sub');
       training.box.appendChild(online);
+      var liveLink = sub('/training-room.html#live','tr_menu_live','AgroLink Live','AgroLink Live');
+      liveLink.classList.add('pv-sub');
+      training.box.appendChild(liveLink);
       var fit = document.createElement('style');
       fit.textContent = '@media(min-width:1180px) and (max-width:1500px){#shHeader .sh-list{gap:0}#shHeader .sh-list .sh-link{padding-inline:5px;font-size:14px}#shHeader .sh-row{gap:10px}#shHeader .pv-split > button.sh-trigger{width:20px;padding:0}}';
       header.appendChild(fit);
