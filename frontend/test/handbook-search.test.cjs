@@ -8,6 +8,9 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'pack-guide':['บรรจุภัณฑ์','packaging','วัสดุแพ็กสินค้า'],
+ 'call-drone':['โดรน','จองโดรน','เรียกโดรน','drone'],
+ 'call-harvester':['รถเกี่ยว','เรียกรถเกี่ยว','จองรถเกี่ยวข้าว','เกี่ยวข้าว'],
  'sell-maize':['ขายข้าวโพด','ขายข้าวโพดเลี้ยงสัตว์','มีข้าวโพดอยากขาย'],
  'sell-bran':['ขายรำข้าว','ขายรำละเอียด'],'sell-broken':['ขายปลายข้าว','ขายข้าวหัก'],
  'buy-rice':['ซื้อข้าวสาร','สั่งซื้อข้าวสาร','ซื้อข้าวหอมมะลิ'],
@@ -36,7 +39,7 @@ const cases={
  'start-account':['สมัครสมาชิก','อยากสมัครสมาชิกทำยังไงครับ','เข้าสู่ระบบ'],
  'start-training':['เข้าอบรม','ลงทะเบียนอบรม'],
  'seller-wt3rxj':['เปิดร้าน','อยากเปิดแผง'],
- 'farmer-81dv2m':['อยากกู้เงิน'],'farmer-1p4ooev':['เรียกโดรน'],
+ 'farmer-81dv2m':['อยากกู้เงิน'],
  chicken:['ซื้อไก่','ซื้อ ไก่'],pork:['ซื้อหมู','สั่งซื้อหมู'],seafood:['ซื้ออาหารทะเล','ซื้อกุ้ง'],
  'fruit-tail':['ซื้อผลไม้ท้ายตู้'],'mill-1cf7a1r':['ซื้อข้าวเปลือก'],'mill-12bf9sj':['ขายข้าวสาร']
 };
@@ -48,3 +51,4 @@ for(const r of bookLessons.values())assert(find(r.title).some(x=>x.id===r.id),r.
 console.log(bookLessons.size,'lessons',Object.values(cases).flat().length,'queries passed');
 assert.deepEqual(find('ขนส่ง').map(r=>r.id),find('Logistics').map(r=>r.id));
 assert(!find('ขายปลา').some(x=>x.title.includes('ปลายข้าว')));
+for(const [q,prefix] of [['ซื้อบรรจุภัณฑ์','buy-'],['ขายบรรจุภัณฑ์','sell-']])assert(find(q).length===2&&find(q).every(r=>r.id.startsWith(prefix)));
