@@ -8,6 +8,11 @@ for(const name of ['js/how-to-portals','agent/js/how-to-ceo','js/handbook','js/h
 const {bookLessons,searchHandbook}=ctx.window;
 const find=(q,g)=>searchHandbook(bookLessons.values(),q,g);
 const cases={
+ 'sell-maize':['ขายข้าวโพด','ขายข้าวโพดเลี้ยงสัตว์','มีข้าวโพดอยากขาย'],
+ 'sell-bran':['ขายรำข้าว','ขายรำละเอียด'],'sell-broken':['ขายปลายข้าว','ขายข้าวหัก'],
+ 'buy-rice':['ซื้อข้าวสาร','สั่งซื้อข้าวสาร','ซื้อข้าวหอมมะลิ'],
+ 'buy-maize':['ซื้อข้าวโพดเลี้ยงสัตว์','ซื้อข้าวโพด','ซื้อข้าวโพดอาหารสัตว์'],
+ 'buy-broken':['ซื้อปลายข้าว','ซื้อข้าวหัก'],'buy-bran':['ซื้อรำข้าว','ซื้อรำละเอียด'],
  'rice-sourcing':['รวบรวมข้าวสาร','รวมข้าวสาร','จัดซื้อข้าวสาร'],
  'transport-guide':['ขนส่ง','Logistics','logistics','LOGISTICS','โลจิสติกส์'],
  'coop-guide':['สหกรณ์การเกษตร','สหกรณ์','สหกรณ์เกษตร'],
